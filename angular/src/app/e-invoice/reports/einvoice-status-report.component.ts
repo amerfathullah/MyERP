@@ -95,7 +95,7 @@ export class EinvoiceStatusReportComponent implements OnInit {
 
   private handleError(err: any): void {
     const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
-    this.toaster?.error(reason || 'Failed to load e-Invoice report');
+    this.toaster?.error(reason || '::FailedToLoadEInvoiceReport');
   }
 }
 

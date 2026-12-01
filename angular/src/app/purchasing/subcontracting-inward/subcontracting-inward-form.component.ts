@@ -322,7 +322,7 @@ export class SubcontractingInwardFormComponent implements OnInit {
       },
       error: (err) => {
         this.isSaving.set(false);
-        this.toaster.error(err?.error?.error?.message || 'Failed to create subcontracting inward order');
+        this.toaster.error(err?.error?.error?.message || '::FailedToCreateSubcontractingInwardOrder');
       }
     });
   }

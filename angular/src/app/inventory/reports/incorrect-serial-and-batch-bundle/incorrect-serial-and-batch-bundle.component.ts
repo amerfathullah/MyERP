@@ -142,7 +142,7 @@ export class IncorrectSerialAndBatchBundleComponent implements OnInit {
       },
       error: err => {
         this.isFixing.set(false);
-        this.toaster.error(err?.error?.error?.message || 'Error fixing bundles');
+        this.toaster.error(err?.error?.error?.message || '::ErrorFixingBundles');
       },
     });
   }

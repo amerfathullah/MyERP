@@ -329,6 +329,47 @@ public class BomValidationService : DomainService
     public static (string Uom, decimal ConversionFactor, bool DoNotExplode) NormalizeOperationBomMaterialRow(
         string stockUom)
         => (stockUom, 1m, true);
+
+    /// <summary>
+    /// Validates whether operations can be enabled on a BOM per ERPNext PR #69405
+    /// (<c>bom.py: validate_operations_enabled_in_manufacturing_settings</c>):
+    /// throws when <paramref name="withOperations"/> is enabled while
+    /// <c>ManufacturingSettings.EnableOperationsAndJobCards</c> is disabled, unless the BOM
+    /// already had <c>with_operations</c> enabled prior to save (grandfathered).
+    /// </summary>
+    public static void ValidateOperationsEnabledForBom(
+        bool withOperations,
+        bool enableOperationsAndJobCards,
+        bool wasPreviouslyWithOperations = false)
+    {
+        if (!withOperations || enableOperationsAndJobCards || wasPreviouslyWithOperations)
+            return;
+
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("detail",
+                "Cannot enable With Operations as Enable Operations & Job Cards is disabled in Manufacturing Settings.");
+    }
+
+    /// <summary>
+    /// Validates disabling <c>EnableOperationsAndJobCards</c> in Manufacturing Settings per ERPNext PR #69405
+    /// (<c>manufacturing_settings.py: validate_operations_and_job_cards</c>):
+    /// forbids disabling when any non-cancelled BOM (<c>docstatus &lt; 2</c>) has <c>with_operations = 1</c>.
+    /// </summary>
+    public static void ValidateCanDisableOperationsAndJobCards(
+        bool enableOperationsAndJobCards,
+        bool hasValueChanged,
+        bool hasNonCancelledBomsWithOperations)
+    {
+        if (enableOperationsAndJobCards || !hasValueChanged)
+            return;
+
+        if (hasNonCancelledBomsWithOperations)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail",
+                    "Cannot disable Enable Operations & Job Cards, as there are BOMs with operations.");
+        }
+    }
 }
 
 /// <summary>

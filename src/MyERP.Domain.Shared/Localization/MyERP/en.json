@@ -7877,7 +7877,17 @@
     "NoWorkOrdersCreatedHint": "No Work Orders were created (all items fulfilled or missing BOMs).",
     "SubcontractingInwardOrderCreatedSuccessfully": "Subcontracting inward order created successfully",
     "UpdateFailed": "Update failed",
-    "ReconciliationFailed": "Reconciliation failed"
+    "ReconciliationFailed": "Reconciliation failed",
+    "FailedToGenerateConsolidatedFinancialStatement": "Failed to generate Consolidated Financial Statement.",
+    "FailedToGenerateSalesPartnersCommissionReport": "Failed to generate Sales Partners Commission report.",
+    "FailedToFetchAccessToken": "Failed to fetch access token.",
+    "FailedToLoadEInvoiceReport": "Failed to load e-Invoice report",
+    "FailedToLoadBatchBalanceHistory": "Failed to load batch balance history",
+    "FailedToLoadStockBalanceReport": "Failed to load stock balance report",
+    "ErrorFixingBundles": "Error fixing bundles",
+    "FailedToFetchQuickStockBalance": "Failed to fetch Quick Stock Balance.",
+    "FailedToCreateWarrantyClaim": "Failed to create warranty claim",
+    "FailedToCreateSubcontractingInwardOrder": "Failed to create subcontracting inward order"
   }
 }
 

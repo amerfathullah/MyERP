@@ -114,7 +114,7 @@ export class ConsolidatedFinancialStatementComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message || 'Failed to generate Consolidated Financial Statement.');
+          this.toaster.error(err?.error?.error?.message || '::FailedToGenerateConsolidatedFinancialStatement');
           this.isLoading.set(false);
         },
       });

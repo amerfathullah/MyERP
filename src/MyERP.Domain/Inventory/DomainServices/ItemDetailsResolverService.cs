@@ -1200,6 +1200,19 @@ public class ItemDetailsResolverService : DomainService
 
         return true;
     }
+
+    /// <summary>
+    /// Determines whether <c>get_item_details</c> should query company-wide stock totals per ERPNext PR #69853
+    /// (<c>get_item_details.py: needs_company_total_stock</c>):
+    /// returns <c>true</c> only when no child doctype is specified or the child doctype actually defines
+    /// a <c>company_total_stock</c> field, avoiding unnecessary cross-warehouse aggregation queries.
+    /// </summary>
+    public static bool NeedsCompanyTotalStockLookup(
+        string? childDoctype,
+        bool childHasCompanyTotalStockField)
+    {
+        return string.IsNullOrWhiteSpace(childDoctype) || childHasCompanyTotalStockField;
+    }
 }
 
 // --- Supporting types ---

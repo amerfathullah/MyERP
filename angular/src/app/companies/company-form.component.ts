@@ -175,12 +175,12 @@ export class CompanyFormComponent implements OnInit {
         if (res.isSuccess) {
           this.toaster.success('::AccessTokenFetchedSuccessfully');
         } else {
-          this.toaster.error(res.errorMessage || 'Failed to fetch access token.');
+          this.toaster.error(res.errorMessage || '::FailedToFetchAccessToken');
         }
       },
       error: (err: any) => {
         this.testingLhdnLogin.set(false);
-        this.toaster.error(err?.error?.error?.message || 'Failed to fetch access token.');
+        this.toaster.error(err?.error?.error?.message || '::FailedToFetchAccessToken');
       },
     });
   }

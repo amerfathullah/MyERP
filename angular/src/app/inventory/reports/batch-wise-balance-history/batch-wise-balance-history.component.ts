@@ -334,7 +334,7 @@ export class BatchWiseBalanceHistoryComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: err => {
-          this.toaster.error(err.message || 'Failed to load batch balance history');
+          this.toaster.error(err.message || '::FailedToLoadBatchBalanceHistory');
           this.isLoading.set(false);
         },
       });

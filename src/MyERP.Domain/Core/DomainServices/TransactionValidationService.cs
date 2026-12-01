@@ -1110,4 +1110,23 @@ public class TransactionValidationService : DomainService
 
         return System.Net.WebUtility.HtmlEncode(value);
     }
+
+    /// <summary>
+    /// Enforces guest endpoint rate limiting per ERPNext PR #69686
+    /// (<c>help_search / guest whitelisted endpoints: @rate_limit(limit=30, seconds=60)</c>).
+    /// Rejects calls once <paramref name="requestsInWindow"/> exceeds <paramref name="maxRequestsPerWindow"/>.
+    /// </summary>
+    public static void ValidateGuestEndpointRateLimit(
+        int requestsInWindow,
+        int maxRequestsPerWindow = 30)
+    {
+        if (maxRequestsPerWindow <= 0 || requestsInWindow > maxRequestsPerWindow)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("requestsInWindow", requestsInWindow)
+                .WithData("maxRequestsPerWindow", maxRequestsPerWindow)
+                .WithData("detail",
+                    $"Guest endpoint rate limit exceeded ({requestsInWindow}/{maxRequestsPerWindow} requests per window).");
+        }
+    }
 }

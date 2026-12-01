@@ -85,7 +85,7 @@ export class SalesPartnersCommissionComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message || 'Failed to generate Sales Partners Commission report.');
+          this.toaster.error(err?.error?.error?.message || '::FailedToGenerateSalesPartnersCommissionReport');
           this.isLoading.set(false);
         },
       });

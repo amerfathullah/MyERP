@@ -577,7 +577,9 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
             throw new BusinessException(MyERPDomainErrorCodes.ReleaseDateMustBeFuture);
 
         OnHold = onHold;
-        HoldComment = onHold ? holdComment : null;
+        HoldComment = onHold
+            ? MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(holdComment)
+            : null;
         ReleaseDate = onHold ? releaseDate : null;
     }
 

@@ -417,6 +417,70 @@ public class FinancialReportFormulaEngine : DomainService
             }
         }
     }
+
+    private static readonly HashSet<string> ValidNamedReportColors = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "aqua", "black", "blue", "brown", "cyan", "fuchsia", "gray", "grey", "green",
+        "lime", "magenta", "maroon", "navy", "olive", "orange", "pink", "purple",
+        "red", "silver", "teal", "white", "yellow"
+    };
+
+    /// <summary>
+    /// Validates a financial report row color per ERPNext PR #62750
+    /// (<c>financial_report_validation.py: is_valid_color</c>):
+    /// accepts a 3- or 6-digit hex code (<c>#RGB</c> / <c>#RRGGBB</c>) or a standard named color
+    /// accepted by both web reports and Excel exports, rejecting malformed hex lengths or CSS injection.
+    /// </summary>
+    public static bool IsValidReportRowColor(string? color)
+    {
+        if (string.IsNullOrWhiteSpace(color))
+            return false;
+
+        var trimmed = color.Trim();
+        if (trimmed.StartsWith('#'))
+        {
+            if (trimmed.Length != 4 && trimmed.Length != 7)
+                return false;
+
+            for (var i = 1; i < trimmed.Length; i++)
+            {
+                var c = trimmed[i];
+                var isHex = (c >= '0' && c <= '9')
+                    || (c >= 'a' && c <= 'f')
+                    || (c >= 'A' && c <= 'F');
+                if (!isHex)
+                    return false;
+            }
+
+            return true;
+        }
+
+        return ValidNamedReportColors.Contains(trimmed);
+    }
+
+    /// <summary>
+    /// Validates all non-empty row colors in a Financial Report Template per ERPNext PR #62750.
+    /// </summary>
+    public static void ValidateReportRowColors(IEnumerable<(int RowIdx, string? Color)> rows)
+    {
+        if (rows == null)
+            return;
+
+        foreach (var (rowIdx, color) in rows)
+        {
+            if (string.IsNullOrWhiteSpace(color))
+                continue;
+
+            if (!IsValidReportRowColor(color))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", rowIdx)
+                    .WithData("color", color)
+                    .WithData("detail",
+                        $"Invalid color: '{color}'. Use a hex code such as #1F2937 or a color name such as red.");
+            }
+        }
+    }
 }
 
 /// <summary>Result of executing a financial report template.</summary>

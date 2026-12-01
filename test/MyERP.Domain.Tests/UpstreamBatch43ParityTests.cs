@@ -31,14 +31,14 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #60438, #62747, #62752, #64854, #65443, #65793, #66229, #66569,
+/// Parity tests for upstream ERPNext PRs #60438, #62747, #62750, #62752, #64854, #65443, #65793, #66229, #66569,
 /// #67235, #67287, #67356, #67441, #67446, #67478, #67491, #67508, #67695, #67697, #67700, #67736, #67764,
 /// #67901, #68461, #68871, #69096, #69154, #69155, #69178, #69197, #69226, #69228, #69237, #69241, #69242,
-/// #69265, #69266, #69352, #69353, #69359, #69373, #69374, #69375, #69396, #69397, #69398, #69399, #69413,
+/// #69265, #69266, #69352, #69353, #69359, #69373, #69374, #69375, #69396, #69397, #69398, #69399, #69405, #69413,
 /// #69442, #69481, #69494, #69497, #69502, #69503, #69506, #69515, #69531, #69546, #69567, #69568, #69576,
 /// #69579, #69582, #69585, #69588, #69589, #69590, #69602, #69607, #69608, #69609, #69610, #69623, #69624,
-/// #69625, #69632, #69641, #69643, #69646, #69661, #69662, #69663, #69681, #69682, #69690, #69694, #69815,
-/// #69867, #69894, #69905, #69917, #69930, #69988, #69993, #69994, #69995, #69996, #69997, #69998, #70001,
+/// #69625, #69632, #69641, #69643, #69646, #69661, #69662, #69663, #69681, #69682, #69686, #69690, #69694, #69815,
+/// #69853, #69867, #69894, #69905, #69917, #69930, #69988, #69993, #69994, #69995, #69996, #69997, #69998, #70001,
 /// #70003, #70004, #70007, #70035, #70037, #70050, #70072, #70096, #70097, #70098, #70099, #70103, #70104,
 /// #70113, #70116, #70117, #70125, #70207, #70208, #70209, #70210, #70230, #70232.
 /// </summary>
@@ -1794,5 +1794,44 @@ public class UpstreamBatch43ParityTests
         // PR #69576: HTML-escape Bank Reconciliation Tool grid cells
         TransactionValidationService.EscapeHtmlForGridCell("<img src=x onerror=alert(1)>")
             .ShouldBe("&lt;img src=x onerror=alert(1)&gt;");
+    }
+
+    [Fact]
+    public void Pr62747_62750_69405_69686_69853_HoldSanitizeRowColorBomOpsRateLimitAndStockLookupParity()
+    {
+        // PR #62747 (live entity hook): PurchaseInvoice.SetHold sanitizes XSS payloads in HoldComment
+        var invoice = new PurchaseInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "PI-HOLD-001", DateTime.UtcNow);
+        invoice.SetHold(true, "<script>alert(1)</script>Disputed price", DateTime.UtcNow.AddDays(5));
+        invoice.HoldComment.ShouldNotBeNull();
+        invoice.HoldComment!.ShouldNotContain("<script>");
+        invoice.HoldComment!.ShouldContain("Disputed price");
+        invoice.SetHold(false, "ignored", null);
+        invoice.HoldComment.ShouldBeNull();
+
+        // PR #62750: Financial report row color validation accepts #RGB/#RRGGBB or standard named colors only
+        FinancialReportFormulaEngine.IsValidReportRowColor("#1F2937").ShouldBeTrue();
+        FinancialReportFormulaEngine.IsValidReportRowColor("#f0a").ShouldBeTrue();
+        FinancialReportFormulaEngine.IsValidReportRowColor("red").ShouldBeTrue();
+        FinancialReportFormulaEngine.IsValidReportRowColor("#12345").ShouldBeFalse();
+        FinancialReportFormulaEngine.IsValidReportRowColor("red; background:url(javascript:alert(1))").ShouldBeFalse();
+        Should.NotThrow(() => FinancialReportFormulaEngine.ValidateReportRowColors(new (int, string?)[] { (1, "#1F2937"), (2, null), (3, "green") }));
+        Should.Throw<BusinessException>(() => FinancialReportFormulaEngine.ValidateReportRowColors(new (int, string?)[] { (1, "#12345") }));
+
+        // PR #69405: Enable Operations & Job Cards setting gate on BOM and Manufacturing Settings
+        Should.NotThrow(() => BomValidationService.ValidateOperationsEnabledForBom(withOperations: false, enableOperationsAndJobCards: false));
+        Should.NotThrow(() => BomValidationService.ValidateOperationsEnabledForBom(withOperations: true, enableOperationsAndJobCards: true));
+        Should.NotThrow(() => BomValidationService.ValidateOperationsEnabledForBom(withOperations: true, enableOperationsAndJobCards: false, wasPreviouslyWithOperations: true));
+        Should.Throw<BusinessException>(() => BomValidationService.ValidateOperationsEnabledForBom(withOperations: true, enableOperationsAndJobCards: false));
+        Should.Throw<BusinessException>(() => BomValidationService.ValidateCanDisableOperationsAndJobCards(enableOperationsAndJobCards: false, hasValueChanged: true, hasNonCancelledBomsWithOperations: true));
+        Should.NotThrow(() => BomValidationService.ValidateCanDisableOperationsAndJobCards(enableOperationsAndJobCards: false, hasValueChanged: true, hasNonCancelledBomsWithOperations: false));
+
+        // PR #69686: Guest endpoint rate limit rejects requests above window limit (default 30/min)
+        Should.NotThrow(() => TransactionValidationService.ValidateGuestEndpointRateLimit(30, 30));
+        Should.Throw<BusinessException>(() => TransactionValidationService.ValidateGuestEndpointRateLimit(31, 30));
+
+        // PR #69853: Skip company_total_stock lookup when child doctype does not define the field
+        ItemDetailsResolverService.NeedsCompanyTotalStockLookup(null, childHasCompanyTotalStockField: false).ShouldBeTrue();
+        ItemDetailsResolverService.NeedsCompanyTotalStockLookup("Sales Order Item", childHasCompanyTotalStockField: true).ShouldBeTrue();
+        ItemDetailsResolverService.NeedsCompanyTotalStockLookup("Purchase Order Item", childHasCompanyTotalStockField: false).ShouldBeFalse();
     }
 }

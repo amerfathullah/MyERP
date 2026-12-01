@@ -325,7 +325,7 @@ export class SerialAndBatchWiseStockBalanceComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: err => {
-          this.toaster.error(err.message || 'Failed to load stock balance report');
+          this.toaster.error(err.message || '::FailedToLoadStockBalanceReport');
           this.isLoading.set(false);
         },
       });

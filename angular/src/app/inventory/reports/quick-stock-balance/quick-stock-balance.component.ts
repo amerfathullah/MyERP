@@ -134,7 +134,7 @@ export class QuickStockBalanceComponent implements OnInit {
         },
         error: err => {
           this.result.set(null);
-          this.toaster.error(err?.error?.error?.message || 'Failed to fetch Quick Stock Balance.');
+          this.toaster.error(err?.error?.error?.message || '::FailedToFetchQuickStockBalance');
           this.isLoading.set(false);
         },
       });

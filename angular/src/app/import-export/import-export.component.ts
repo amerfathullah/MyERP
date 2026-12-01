@@ -120,7 +120,7 @@ export class ImportExportComponent implements OnInit {
       },
       error: (err) => {
         this.refreshingJobId.set(null);
-        this.toaster.error(err?.error?.error?.message ?? 'Failed to refresh status');
+        this.toaster.error(err?.error?.error?.message ?? '::FailedToRefreshStatus');
       },
     });
   }
