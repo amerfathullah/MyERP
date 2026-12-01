@@ -94,7 +94,7 @@ export class CodeListListComponent implements OnInit {
     if (!item.id || !identifier) return;
     this.service.getDefaultCode(identifier).subscribe({
       next: code => { this.defaultCodes[item.id!] = code ?? ''; },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
@@ -112,7 +112,7 @@ export class CodeListListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
     });
   }

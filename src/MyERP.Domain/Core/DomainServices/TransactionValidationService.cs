@@ -1097,4 +1097,17 @@ public class TransactionValidationService : DomainService
     {
         return string.Equals(action?.Trim(), "select", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// HTML-escapes bank transaction description, reference number, and party columns displayed in the
+    /// Bank Reconciliation Tool data table and dialog per ERPNext PR #69576 (<c>data_table_manager.js</c>
+    /// &amp; <c>dialog_manager.js</c>).
+    /// </summary>
+    public static string EscapeHtmlForGridCell(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+
+        return System.Net.WebUtility.HtmlEncode(value);
+    }
 }

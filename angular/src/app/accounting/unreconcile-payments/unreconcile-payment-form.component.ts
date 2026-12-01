@@ -64,7 +64,7 @@ export class UnreconcilePaymentFormComponent {
       voucherId: val.voucherId!,
     }).subscribe({
       next: (created) => this.router.navigate(['/accounting/unreconcile-payments', created.id]),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 }

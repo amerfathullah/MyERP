@@ -292,7 +292,7 @@ export class AccountsSettingsComponent implements OnInit {
       next: () => {
         this.toaster.success('::SuccessfullySaved');
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 }

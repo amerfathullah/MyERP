@@ -223,7 +223,7 @@ export class TerritoryFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.targetSaving.set(false);
-        this.toaster.error(err?.error?.error?.message ?? 'Failed');
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
       },
     });
   }
@@ -239,7 +239,7 @@ export class TerritoryFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.targetSaving.set(false);
-        this.toaster.error(err?.error?.error?.message ?? 'Failed');
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
       },
     });
   }
@@ -255,7 +255,7 @@ export class TerritoryFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/settings/territories']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 }

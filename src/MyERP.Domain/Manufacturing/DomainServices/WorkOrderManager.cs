@@ -1688,6 +1688,24 @@ public class WorkOrderManager : DomainService
                              || wo.ProductionPlanSubAssemblyItemId.Value == Guid.Empty))
             .Sum(wo => wo.Qty);
     }
+
+    /// <summary>
+    /// Computes the raw-material share for a partial Manufacture Stock Entry when the raw material UOM
+    /// requires whole numbers per ERPNext PR #67356 (<c>stock_entry/services/manufacturing.py</c>):
+    /// rounds on the Work Order's running cumulative total so earlier partial entries that already
+    /// consumed a whole unit leave 0 for subsequent entries within the same whole unit.
+    /// </summary>
+    public static decimal CalculateWholeNumberRunningTotalRmQty(
+        decimal cumulativeFgQtyAfterThisEntry,
+        decimal bomRmQtyPerUnitFg,
+        decimal alreadyConsumedRmQty)
+    {
+        if (cumulativeFgQtyAfterThisEntry <= 0m || bomRmQtyPerUnitFg <= 0m)
+            return 0m;
+
+        var runningTotalRequired = Math.Ceiling(cumulativeFgQtyAfterThisEntry * bomRmQtyPerUnitFg);
+        return Math.Max(0m, runningTotalRequired - alreadyConsumedRmQty);
+    }
 }
 
 public sealed record WorkOrderOperationCostInput(

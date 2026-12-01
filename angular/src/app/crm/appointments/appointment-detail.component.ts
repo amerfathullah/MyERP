@@ -77,7 +77,7 @@ export class AppointmentDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.close(id).subscribe({
       next: () => { this.toaster.success('::SuccessfullyClosed'); this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
@@ -86,7 +86,7 @@ export class AppointmentDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.verify(id, { token: this.verificationToken }).subscribe({
       next: () => { this.toaster.success('::SuccessfullyVerified'); this.verificationToken = ''; this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 }

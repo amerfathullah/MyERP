@@ -78,7 +78,7 @@ export class UnreconcilePaymentDetailComponent implements OnInit {
         const id = this.route.snapshot.paramMap.get('id')!;
         this.service.submit(id).subscribe({
           next: () => { this.toaster.success('::SuccessfullyUnreconciled'); this.load(); },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
         });
       }
     });

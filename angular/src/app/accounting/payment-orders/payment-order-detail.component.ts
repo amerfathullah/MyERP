@@ -122,7 +122,7 @@ export class PaymentOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.generatingBankFile = false;
-        this.toaster.error(err?.error?.error?.message ?? 'Failed');
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
       },
     });
   }
@@ -132,7 +132,7 @@ export class PaymentOrderDetailComponent implements OnInit {
     const modeOfPayment = (this.d?.references ?? []).find((r) => r.supplierId === supplierId)?.modeOfPayment ?? undefined;
     this.service.makePaymentRecords(id, { supplierId, modeOfPayment }).subscribe({
       next: () => this.toaster.success('::JournalEntryCreated'),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 }

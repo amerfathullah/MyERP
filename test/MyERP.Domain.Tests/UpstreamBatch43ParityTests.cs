@@ -32,15 +32,15 @@ namespace MyERP;
 
 /// <summary>
 /// Parity tests for upstream ERPNext PRs #60438, #62747, #62752, #64854, #65443, #65793, #66229, #66569,
-/// #67235, #67287, #67441, #67446, #67478, #67491, #67508, #67695, #67697, #67700, #67736, #67764, #67901,
-/// #68461, #68871, #69096, #69154, #69155, #69178, #69197, #69226, #69228, #69242, #69265, #69266, #69352,
-/// #69353, #69359, #69373, #69374, #69375, #69396, #69397, #69398, #69399, #69413, #69442, #69481, #69497,
-/// #69502, #69503, #69506, #69515, #69531, #69546, #69567, #69568, #69579, #69582, #69588, #69589, #69590,
-/// #69602, #69607, #69608, #69609, #69610, #69623, #69624, #69625, #69632, #69641, #69643, #69646, #69661,
-/// #69662, #69663, #69681, #69682, #69690, #69694, #69815, #69867, #69894, #69905, #69917, #69930, #69988,
-/// #69993, #69994, #69995, #69996, #69997, #69998, #70001, #70003, #70004, #70007, #70035, #70037, #70050,
-/// #70072, #70096, #70097, #70098, #70099, #70103, #70104, #70116, #70117, #70125, #70207, #70208, #70209,
-/// #70210, #70230, #70232.
+/// #67235, #67287, #67356, #67441, #67446, #67478, #67491, #67508, #67695, #67697, #67700, #67736, #67764,
+/// #67901, #68461, #68871, #69096, #69154, #69155, #69178, #69197, #69226, #69228, #69237, #69241, #69242,
+/// #69265, #69266, #69352, #69353, #69359, #69373, #69374, #69375, #69396, #69397, #69398, #69399, #69413,
+/// #69442, #69481, #69494, #69497, #69502, #69503, #69506, #69515, #69531, #69546, #69567, #69568, #69576,
+/// #69579, #69582, #69585, #69588, #69589, #69590, #69602, #69607, #69608, #69609, #69610, #69623, #69624,
+/// #69625, #69632, #69641, #69643, #69646, #69661, #69662, #69663, #69681, #69682, #69690, #69694, #69815,
+/// #69867, #69894, #69905, #69917, #69930, #69988, #69993, #69994, #69995, #69996, #69997, #69998, #70001,
+/// #70003, #70004, #70007, #70035, #70037, #70050, #70072, #70096, #70097, #70098, #70099, #70103, #70104,
+/// #70113, #70116, #70117, #70125, #70207, #70208, #70209, #70210, #70230, #70232.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -1728,5 +1728,71 @@ public class UpstreamBatch43ParityTests
         PaymentEntryManager.IsPayableRecordPaymentDoctype("Sales Invoice").ShouldBeTrue();
         PaymentEntryManager.IsPayableRecordPaymentDoctype("Purchase Order").ShouldBeTrue();
         PaymentEntryManager.IsPayableRecordPaymentDoctype("Journal Entry").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Pr67356_69237_69241_69494_69576_69585_70113_SubconTransferCancelWholeNumRmInterCoTaxRefreshAndEscapeParity()
+    {
+        // PR #69241 & #69237: Allocate RM consumption to own transfer first, then sibling transfers; track unsupplied batch
+        var fg1 = Guid.NewGuid();
+        var fg2 = Guid.NewGuid();
+        var rm = Guid.NewGuid();
+        var batch = Guid.NewGuid();
+        var t1 = Guid.NewGuid();
+        var t2 = Guid.NewGuid();
+
+        var (consumedByTransfer, unsupplied) = SubcontractingManager.AllocateSubcontractingConsumptionAcrossTransfers(
+            new[]
+            {
+                (t1, fg1, rm, (Guid?)batch, 6m),
+                (t2, fg2, rm, (Guid?)batch, 4m),
+            },
+            new[]
+            {
+                (fg1, rm, (Guid?)batch, 8m),
+            });
+        consumedByTransfer[t1].ShouldBe(6m);
+        consumedByTransfer[t2].ShouldBe(2m);
+        unsupplied.Count.ShouldBe(0);
+        SubcontractingManager.CanCancelSubcontractingTransferEntry(10m, 8m, unsupplied).ShouldBeTrue();
+
+        var (_, unsuppliedShort) = SubcontractingManager.AllocateSubcontractingConsumptionAcrossTransfers(
+            new[] { (t1, fg1, rm, (Guid?)batch, 6m) },
+            new[] { (fg1, rm, (Guid?)batch, 8m) });
+        unsuppliedShort[(rm, batch)].ShouldBe(2m);
+        SubcontractingManager.CanCancelSubcontractingTransferEntry(6m, 8m, unsuppliedShort).ShouldBeFalse();
+
+        // PR #67356: Whole-number RM rounds on running cumulative FG total (0.4 + 0.4 -> 1st consumes 1, 2nd consumes 0)
+        var first = WorkOrderManager.CalculateWholeNumberRunningTotalRmQty(1m, 0.4m, alreadyConsumedRmQty: 0m);
+        first.ShouldBe(1m);
+        var second = WorkOrderManager.CalculateWholeNumberRunningTotalRmQty(2m, 0.4m, alreadyConsumedRmQty: first);
+        second.ShouldBe(0m);
+        var third = WorkOrderManager.CalculateWholeNumberRunningTotalRmQty(3m, 0.4m, alreadyConsumedRmQty: first + second);
+        third.ShouldBe(1m); // ceil(1.2) = 2 -> 2 - 1 = 1
+
+        // PR #69494: Inter-company Purchase Invoice button hidden when made from PI or no pending stock qty
+        var siRow1 = Guid.NewGuid();
+        SalesInvoiceManager.ShouldShowInterCompanyPurchaseInvoiceButton(
+            isSubmitted: true, isInternalCustomer: true, hasInterCompanyInvoiceReference: true,
+            receivedQtyBySiItemId: new Dictionary<Guid, decimal>(),
+            items: new[] { (siRow1, 5m) }).ShouldBeFalse();
+        SalesInvoiceManager.ShouldShowInterCompanyPurchaseInvoiceButton(
+            isSubmitted: true, isInternalCustomer: true, hasInterCompanyInvoiceReference: false,
+            receivedQtyBySiItemId: new Dictionary<Guid, decimal> { [siRow1] = 3m },
+            items: new[] { (siRow1, 5m) }).ShouldBeTrue();
+        SalesInvoiceManager.ShouldShowInterCompanyPurchaseInvoiceButton(
+            isSubmitted: true, isInternalCustomer: true, hasInterCompanyInvoiceReference: false,
+            receivedQtyBySiItemId: new Dictionary<Guid, decimal> { [siRow1] = 5m },
+            items: new[] { (siRow1, 5m) }).ShouldBeFalse();
+
+        // PR #70113 & #69585: Refresh item tax templates on tax category change & rebuild map on tax rate change
+        TaxesAndTotalsService.ShouldRefreshItemTaxTemplatesAfterPartyDetails("SST-6%", "SST-Exempt").ShouldBeTrue();
+        TaxesAndTotalsService.ShouldRefreshItemTaxTemplatesAfterPartyDetails("SST-6%", "SST-6%").ShouldBeFalse();
+        TaxesAndTotalsService.ShouldRebuildItemTaxMapOnTaxRateChange(itemCount: 2).ShouldBeTrue();
+        TaxesAndTotalsService.ShouldRebuildItemTaxMapOnTaxRateChange(itemCount: 0).ShouldBeFalse();
+
+        // PR #69576: HTML-escape Bank Reconciliation Tool grid cells
+        TransactionValidationService.EscapeHtmlForGridCell("<img src=x onerror=alert(1)>")
+            .ShouldBe("&lt;img src=x onerror=alert(1)&gt;");
     }
 }

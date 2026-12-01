@@ -883,6 +883,31 @@ public class SalesInvoiceManager : DomainService
                 .WithData("detail", "Not permitted to resend Payment Request (email permission required).");
         }
     }
+
+    /// <summary>
+    /// Determines whether the <c>Inter Company / Internal Purchase Invoice</c> Create button should
+    /// be shown on a submitted Sales Invoice per ERPNext PR #69494 (<c>sales_invoice.js</c>):
+    /// hides when the invoice was created from a Purchase Invoice (inter-company reference present with
+    /// no item-level received map) or when every item has 0 pending stock qty.
+    /// </summary>
+    public static bool ShouldShowInterCompanyPurchaseInvoiceButton(
+        bool isSubmitted,
+        bool isInternalCustomer,
+        bool hasInterCompanyInvoiceReference,
+        IReadOnlyDictionary<Guid, decimal>? receivedQtyBySiItemId,
+        IEnumerable<(Guid SiItemId, decimal StockQty)>? items,
+        int precision = 4)
+    {
+        if (!isSubmitted || !isInternalCustomer || items == null)
+            return false;
+
+        var received = receivedQtyBySiItemId ?? new Dictionary<Guid, decimal>();
+        if (hasInterCompanyInvoiceReference && received.Count == 0)
+            return false;
+
+        return items.Any(item =>
+            Math.Round(item.StockQty - received.GetValueOrDefault(item.SiItemId, 0m), precision, MidpointRounding.AwayFromZero) > 0m);
+    }
 }
 
 /// <summary>Result of selling price validation. Contains warnings when action is "Warn".</summary>

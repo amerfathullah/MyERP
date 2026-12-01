@@ -1082,6 +1082,31 @@ public class TaxesAndTotalsService : DomainService
             || string.Equals(normalized, "utm_campaign", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalized, "utmCampaign", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Returns true when updating party details changed <c>TaxCategory</c>, requiring item tax templates
+    /// and totals to be refreshed after <c>updating_party_details</c> completes per ERPNext PR #70113
+    /// (<c>party.js: get_party_details</c>).
+    /// </summary>
+    public static bool ShouldRefreshItemTaxTemplatesAfterPartyDetails(
+        string? previousTaxCategory,
+        string? newTaxCategory)
+    {
+        return !string.Equals(
+            previousTaxCategory?.Trim() ?? string.Empty,
+            newTaxCategory?.Trim() ?? string.Empty,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Returns true when a tax row's rate changed on a transaction containing items, requiring the
+    /// per-item <c>item_tax_rate</c> map to be rebuilt like the server does on save per ERPNext PR #69585
+    /// (<c>transaction.js: refresh_item_tax_rates</c>).
+    /// </summary>
+    public static bool ShouldRebuildItemTaxMapOnTaxRateChange(int itemCount)
+    {
+        return itemCount > 0;
+    }
 }
 
 /// <summary>Return row input for Actual valuation charge scaling (ERPNext PR #66553).</summary>

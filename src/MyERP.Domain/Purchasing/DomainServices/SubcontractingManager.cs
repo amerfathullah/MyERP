@@ -3787,6 +3787,86 @@ public class SubcontractingManager : DomainService
             precision,
             MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Allocates each finished good's raw-material consumption across transfers of the order
+    /// per ERPNext PR #69241 (<c>subcontracting_controller.py: deduct_consumed_qty</c>):
+    /// takes from each finished good's own transfer first, then from the order's other transfers
+    /// of that raw material in posting order; any batch consumption exceeding available supply is
+    /// returned in <c>UnsuppliedBatchQty</c> (PR #69237).
+    /// </summary>
+    public static (Dictionary<Guid, decimal> ConsumedByTransferId, Dictionary<(Guid RmItemId, Guid BatchId), decimal> UnsuppliedBatchQty)
+        AllocateSubcontractingConsumptionAcrossTransfers(
+            IReadOnlyList<(Guid TransferId, Guid FgItemId, Guid RmItemId, Guid? BatchId, decimal SuppliedQty)> transfers,
+            IReadOnlyList<(Guid FgItemId, Guid RmItemId, Guid? BatchId, decimal ConsumedQty)> consumptions)
+    {
+        var consumedByTransfer = new Dictionary<Guid, decimal>();
+        var unsuppliedBatch = new Dictionary<(Guid, Guid), decimal>();
+        if (transfers == null || consumptions == null)
+            return (consumedByTransfer, unsuppliedBatch);
+
+        var remaining = transfers.ToDictionary(t => t.TransferId, t => t.SuppliedQty);
+        var pending = consumptions.Select(c => (c.FgItemId, c.RmItemId, c.BatchId, Remaining: c.ConsumedQty)).ToArray();
+
+        foreach (var ownTransferOnly in new[] { true, false })
+        {
+            for (int i = 0; i < pending.Length; i++)
+            {
+                if (pending[i].Remaining <= 0m)
+                    continue;
+
+                foreach (var t in transfers)
+                {
+                    if (t.RmItemId != pending[i].RmItemId)
+                        continue;
+                    if (pending[i].BatchId.HasValue && t.BatchId != pending[i].BatchId)
+                        continue;
+                    if (ownTransferOnly && t.FgItemId != pending[i].FgItemId)
+                        continue;
+
+                    var avail = remaining[t.TransferId];
+                    if (avail <= 0m)
+                        continue;
+
+                    var take = Math.Min(avail, pending[i].Remaining);
+                    remaining[t.TransferId] = avail - take;
+                    pending[i].Remaining -= take;
+                    consumedByTransfer[t.TransferId] = consumedByTransfer.GetValueOrDefault(t.TransferId, 0m) + take;
+                    if (pending[i].Remaining <= 0m)
+                        break;
+                }
+            }
+        }
+
+        foreach (var p in pending)
+        {
+            if (p.BatchId.HasValue && p.Remaining > 0m)
+            {
+                var key = (p.RmItemId, p.BatchId.Value);
+                unsuppliedBatch[key] = unsuppliedBatch.GetValueOrDefault(key, 0m) + p.Remaining;
+            }
+        }
+
+        return (consumedByTransfer, unsuppliedBatch);
+    }
+
+    /// <summary>
+    /// Determines whether cancelling a <c>Send to Subcontractor</c> transfer is permitted
+    /// per ERPNext PR #69237 (<c>stock_entry/services/subcontracting.py</c>):
+    /// allowed when the remaining active transfers on the order still cover all consumed qty
+    /// (and no batch consumption becomes unsupplied).
+    /// </summary>
+    public static bool CanCancelSubcontractingTransferEntry(
+        decimal remainingOrderSuppliedQty,
+        decimal totalConsumedQty,
+        IReadOnlyDictionary<(Guid RmItemId, Guid BatchId), decimal>? unsuppliedBatchQtyAfterCancel)
+    {
+        if (remainingOrderSuppliedQty < totalConsumedQty)
+            return false;
+
+        return unsuppliedBatchQtyAfterCancel == null
+            || unsuppliedBatchQtyAfterCancel.Values.All(v => v <= 0m);
+    }
 }
 
 public sealed record InwardSecondaryItemReconciliationResult(

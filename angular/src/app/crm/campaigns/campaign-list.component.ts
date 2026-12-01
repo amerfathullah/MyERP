@@ -68,7 +68,7 @@ export class CampaignListComponent implements OnInit {
   loadUtmSlug(id: string): void {
     this.service.getUtmCampaign(id).subscribe({
       next: slug => this.utmSlugs.update(map => ({ ...map, [id]: slug ?? '' })),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 

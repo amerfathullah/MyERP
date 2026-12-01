@@ -53,7 +53,7 @@ export class LeadDetailComponent implements OnInit {
     const id = this.lead?.id ?? this.route.snapshot.paramMap.get('id')!;
     this.service.addNote(id, { noteText: this.newNoteText }).subscribe({
       next: () => { this.newNoteText = ''; this.loadNotes(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
@@ -78,7 +78,7 @@ export class LeadDetailComponent implements OnInit {
         this.editingNoteText.set('');
         this.loadNotes();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
@@ -91,7 +91,7 @@ export class LeadDetailComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.loadNotes();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
     });
   }
@@ -138,7 +138,7 @@ export class LeadDetailComponent implements OnInit {
         }
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? 'Failed');
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
       },
     });
   }

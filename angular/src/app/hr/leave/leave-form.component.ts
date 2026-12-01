@@ -187,7 +187,7 @@ export class LeaveFormComponent implements OnInit {
       reason: val.reason || undefined,
     }).subscribe({
       next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullySubmitted'); this.router.navigate(['/hr/leave']); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
