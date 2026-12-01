@@ -569,4 +569,69 @@ public class AssetLifecycleManager : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Returns true when the asset's disposal date matches the schedule row's exact schedule date
+    /// per ERPNext PR #69588 (<c>deppreciation_schedule_controller.py: is_disposed_on_schedule_date</c>).
+    /// </summary>
+    public static bool IsDisposedOnScheduleDate(DateTime scheduleDate, DateTime? disposalDate)
+    {
+        return disposalDate.HasValue && scheduleDate.Date == disposalDate.Value.Date;
+    }
+
+    /// <summary>
+    /// Determines whether disposal falls inside a depreciation schedule row's period so the row must
+    /// be pro-rated to the disposal date per ERPNext PR #69588 (<c>is_disposed_within_period</c>):
+    /// when disposed ON the exact schedule date, books the full schedule row (returns false) EXCEPT
+    /// for a pro-rata final row (<paramref name="hasProRata"/> &amp;&amp; <paramref name="rowIndex"/> == <paramref name="finalNumberOfDepreciations"/> - 1).
+    /// </summary>
+    public static bool IsDisposedWithinPeriod(
+        DateTime scheduleDate,
+        DateTime? disposalDate,
+        bool hasProRata,
+        int rowIndex,
+        int finalNumberOfDepreciations)
+    {
+        if (!disposalDate.HasValue)
+            return false;
+
+        if (IsDisposedOnScheduleDate(scheduleDate, disposalDate))
+            return hasProRata && rowIndex == finalNumberOfDepreciations - 1;
+
+        return scheduleDate.Date > disposalDate.Value.Date;
+    }
+
+    /// <summary>
+    /// Computes asset net book value on a disposal date starting from gross asset value (which includes
+    /// revaluations/value adjustments and capitalized repair/asset costs, not raw net purchase amount)
+    /// per ERPNext PR #69589 (<c>asset/depreciation.py: calculate_value_after_depreciation_on_disposal_date</c>).
+    /// </summary>
+    public static decimal CalculateValueAfterDepreciationOnDisposalDate(
+        decimal grossAssetValue,
+        DateTime availableForUseDate,
+        DateTime disposalDate,
+        bool calculateDepreciation,
+        decimal currentValueAfterDepreciation,
+        decimal openingAccumulatedDepreciation,
+        decimal accumulatedDepreciationOnDisposal,
+        int precision = 2)
+    {
+        if (disposalDate.Date < availableForUseDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Disposal date cannot be before Available-for-use Date.");
+        }
+
+        if (availableForUseDate.Date == disposalDate.Date)
+        {
+            return Math.Round(grossAssetValue - openingAccumulatedDepreciation, precision, MidpointRounding.AwayFromZero);
+        }
+
+        if (!calculateDepreciation)
+        {
+            return Math.Round(currentValueAfterDepreciation, precision, MidpointRounding.AwayFromZero);
+        }
+
+        return Math.Round(grossAssetValue - accumulatedDepreciationOnDisposal, precision, MidpointRounding.AwayFromZero);
+    }
 }

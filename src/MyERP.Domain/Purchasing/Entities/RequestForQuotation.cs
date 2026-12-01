@@ -132,6 +132,27 @@ public class RequestForQuotation : FullAuditedAggregateRoot<Guid>, IMultiTenant
             }
         }
     }
+
+    /// <summary>
+    /// Determines whether an existing user account may be linked as a Supplier portal user on RFQ submit
+    /// per ERPNext PR #70104 (<c>request_for_quotation.py: can_link_portal_user</c>):
+    /// only a <c>Website User</c> not already linked as a portal user to another party may be linked.
+    /// </summary>
+    public static bool CanLinkSupplierPortalUser(
+        string? userType,
+        Guid targetSupplierId,
+        IEnumerable<(string PartyType, Guid PartyId)>? existingPortalLinks)
+    {
+        if (!string.Equals(userType?.Trim(), "Website User", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (existingPortalLinks == null)
+            return true;
+
+        return existingPortalLinks.All(link =>
+            string.Equals(link.PartyType?.Trim(), "Supplier", StringComparison.OrdinalIgnoreCase)
+            && link.PartyId == targetSupplierId);
+    }
 }
 
 public class RfqItem : CreationAuditedEntity<Guid>

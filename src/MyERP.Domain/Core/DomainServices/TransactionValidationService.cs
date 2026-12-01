@@ -922,4 +922,34 @@ public class TransactionValidationService : DomainService
 
         return (validateMaxDiscount, validateSameRate);
     }
+
+    /// <summary>
+    /// Blocks changing the item code of an existing child row during submitted order <c>Update Items</c>
+    /// per ERPNext PR #70232 (<c>child_item_update.py: _validate_item_codes_unchanged</c>):
+    /// callers must remove the row and add a new one instead.
+    /// </summary>
+    public static void ValidateUpdateItemsCodesUnchanged(
+        IReadOnlyDictionary<Guid, (int RowIdx, string ItemCode)> existingRowsById,
+        IEnumerable<(Guid? RowId, string? ItemCode)> updatedRows)
+    {
+        if (existingRowsById == null || updatedRows == null)
+            return;
+
+        foreach (var row in updatedRows)
+        {
+            if (!row.RowId.HasValue || !existingRowsById.TryGetValue(row.RowId.Value, out var existing))
+                continue;
+
+            if (!string.IsNullOrWhiteSpace(row.ItemCode)
+                && !string.Equals(row.ItemCode.Trim(), existing.ItemCode?.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", existing.RowIdx)
+                    .WithData("existingItemCode", existing.ItemCode ?? string.Empty)
+                    .WithData("newItemCode", row.ItemCode.Trim())
+                    .WithData("detail",
+                        $"Row #{existing.RowIdx}: Cannot change the item of an existing row from {existing.ItemCode} to {row.ItemCode.Trim()}. Remove the row and add a new one instead.");
+            }
+        }
+    }
 }

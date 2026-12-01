@@ -317,7 +317,7 @@ export class SubcontractingInwardFormComponent implements OnInit {
 
     this.inwardService.create(dto as any).subscribe({
       next: (res) => {
-        this.toaster.success('Subcontracting inward order created successfully');
+        this.toaster.success('::SubcontractingInwardOrderCreatedSuccessfully');
         this.router.navigate(['/purchasing/subcontracting-inward', res.id]);
       },
       error: (err) => {

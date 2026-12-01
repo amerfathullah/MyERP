@@ -227,8 +227,9 @@ public class PaymentScheduleValidationService : DomainService
 
     /// <summary>
     /// Maps payment schedule entries from a source document (e.g. Sales Order / Purchase Order)
-    /// onto a target invoice while preserving early-payment discount metadata and scaling fixed
-    /// discount amounts proportionally to the target grand total (ERPNext commit 240a3a97a3).
+    /// onto a target invoice while preserving early-payment discount metadata, scaling fixed
+    /// discount amounts proportionally to the target grand total (ERPNext commit 240a3a97a3),
+    /// and never copying the source order's <c>PaidAmount</c> (ERPNext PR #69997).
     /// </summary>
     public List<PaymentScheduleEntry> MapScheduleEntries(
         IReadOnlyList<PaymentScheduleEntry> sourceEntries,

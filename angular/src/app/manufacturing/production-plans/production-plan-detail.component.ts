@@ -202,7 +202,7 @@ export class ProductionPlanDetailComponent implements OnInit {
         this.downloadingMaterials.set(false);
       },
       error: () => {
-        this.toaster.error('Failed to download raw materials');
+        this.toaster.error('::FailedToDownloadRawMaterials');
         this.downloadingMaterials.set(false);
       },
     });

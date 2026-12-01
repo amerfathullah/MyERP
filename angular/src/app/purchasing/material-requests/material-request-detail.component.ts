@@ -155,7 +155,7 @@ export class MaterialRequestDetailComponent implements OnInit {
           this.toaster.success(`Successfully created ${res.createdCount} Work Order(s).`);
           this.reload();
         } else {
-          this.toaster.warn('No Work Orders were created (all items fulfilled or missing BOMs).');
+          this.toaster.warn('::NoWorkOrdersCreatedHint');
         }
       },
       error: (err: any) => {

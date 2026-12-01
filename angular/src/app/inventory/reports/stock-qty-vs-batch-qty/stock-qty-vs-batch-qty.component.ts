@@ -239,7 +239,7 @@ export class StockQtyVsBatchQtyComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: () => {
-          this.toaster.error('Failed to load Stock Qty vs Batch Qty report.');
+          this.toaster.error('::FailedToLoadStockQtyVsBatchQtyReport');
           this.isLoading.set(false);
         },
       });
@@ -275,7 +275,7 @@ export class StockQtyVsBatchQtyComponent implements OnInit {
       },
       error: () => {
         this.isReconciling.set(false);
-        this.toaster.error('Failed to reconcile batch stock quantities.');
+        this.toaster.error('::FailedToReconcileBatchStockQuantities');
       },
     });
   }

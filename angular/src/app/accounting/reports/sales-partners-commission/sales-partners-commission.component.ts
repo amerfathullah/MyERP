@@ -68,7 +68,7 @@ export class SalesPartnersCommissionComponent implements OnInit {
   generate(): void {
     const val = this.filters.getRawValue();
     if (!val.companyId) {
-      this.toaster.warn('Select Company first.');
+      this.toaster.warn('::SelectCompanyFirst');
       return;
     }
 

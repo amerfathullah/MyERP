@@ -433,6 +433,50 @@ public class AgingBucketService : DomainService
             return $"{bucketDays[bucketIndex - 1] + 1}-{bucketDays[bucketIndex]}";
         return $"{bucketDays[^1] + 1}+";
     }
+
+    /// <summary>
+    /// Computes net overdue receivables/payables for dashboard KPIs per ERPNext PR #69930
+    /// (<c>insights_workbook/accounts.json</c> &amp; <c>payments.json</c>):
+    /// includes invoices due TODAY (<c>dueDate &lt;= asOfDate</c>) and nets negative credit/unallocated
+    /// balances when <c>abs(outstanding) &gt;= 0.005</c>.
+    /// </summary>
+    public static decimal CalculateDashboardOverdueNetAmount(
+        IEnumerable<(decimal Outstanding, DateTime DueDate)> entries,
+        DateTime asOfDate,
+        int precision = 2)
+    {
+        if (entries == null)
+            return 0m;
+
+        var today = asOfDate.Date;
+        var sum = entries
+            .Where(e => Math.Abs(e.Outstanding) >= 0.005m && e.DueDate.Date <= today)
+            .Sum(e => e.Outstanding);
+
+        return Math.Round(sum, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Computes upcoming 30-day due receivables/payables for dashboard KPIs per ERPNext PR #69930:
+    /// strictly excludes items due today (<c>dueDate &gt; asOfDate &amp;&amp; dueDate &lt;= asOfDate + 30d</c>)
+    /// because items due today are already counted in the <c>0-30 Days</c> overdue figure.
+    /// </summary>
+    public static decimal CalculateDashboardUpcomingDue30Days(
+        IEnumerable<(decimal Outstanding, DateTime DueDate)> entries,
+        DateTime asOfDate,
+        int precision = 2)
+    {
+        if (entries == null)
+            return 0m;
+
+        var today = asOfDate.Date;
+        var horizon = today.AddDays(30);
+        var sum = entries
+            .Where(e => e.Outstanding >= 0.005m && e.DueDate.Date > today && e.DueDate.Date <= horizon)
+            .Sum(e => e.Outstanding);
+
+        return Math.Round(sum, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public class AgingReport

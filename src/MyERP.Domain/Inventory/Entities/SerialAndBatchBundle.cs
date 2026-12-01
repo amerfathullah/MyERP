@@ -367,6 +367,22 @@ public class SerialAndBatchBundle : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return bundle;
     }
+
+    /// <summary>
+    /// Refuses rate, quantity, or valuation edits on a submitted Serial and Batch Bundle
+    /// per ERPNext PR #70099 (<c>serial_and_batch_bundle.json</c> / <c>serial_and_batch_entry.json</c>
+    /// removed <c>allow_on_submit</c> on <c>avg_rate</c>, <c>total_amount</c>, <c>total_qty</c>, and <c>incoming_rate</c>).
+    /// </summary>
+    public void ValidateRateAndValueEditAllowed()
+    {
+        if (Status == DocumentStatus.Submitted || IsCancelled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("bundleId", Id)
+                .WithData("status", Status.ToString())
+                .WithData("detail", "Cannot modify rates, quantities, or totals on a submitted or cancelled Serial and Batch Bundle.");
+        }
+    }
 }
 
 /// <summary>

@@ -448,6 +448,22 @@ public class TaxWithholdingService : DomainService
 
         return total;
     }
+
+    /// <summary>
+    /// Recalculates a Tax Withholding Entry's <c>withholding_amount</c> when <c>taxable_amount</c>
+    /// or <c>tax_rate</c> is edited on Payment Entry or invoice forms per ERPNext PR #60438
+    /// (<c>erpnext.utils.set_withholding_amount</c>): rounds to 0 decimals when
+    /// <paramref name="roundOffTaxAmount"/> is enabled on the Tax Withholding Category, else currency precision.
+    /// </summary>
+    public static decimal CalculateEditedWithholdingAmount(
+        decimal taxableAmount,
+        decimal taxRate,
+        bool roundOffTaxAmount,
+        int currencyPrecision = 2)
+    {
+        var digits = roundOffTaxAmount ? 0 : Math.Max(0, currencyPrecision);
+        return Math.Round(taxableAmount * taxRate / 100m, digits, MidpointRounding.AwayFromZero);
+    }
 }
 
 /// <summary>Lightweight Journal Entry line snapshot for TDS reconciliation (PR #69351).</summary>

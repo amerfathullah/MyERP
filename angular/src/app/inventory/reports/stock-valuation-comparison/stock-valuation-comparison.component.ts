@@ -132,7 +132,7 @@ export class StockValuationComparisonComponent implements OnInit {
   generate(): void {
     const val = this.filters.getRawValue();
     if (!val.companyId) {
-      this.toaster.warn('Please select a Company.');
+      this.toaster.warn('::PleaseSelectCompanyFirst');
       return;
     }
 
@@ -156,7 +156,7 @@ export class StockValuationComparisonComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: () => {
-          this.toaster.error('Failed to load Stock Valuation Comparison.');
+          this.toaster.error('::FailedToLoadStockValuationComparison');
           this.isLoading.set(false);
         },
       });
@@ -200,7 +200,7 @@ export class StockValuationComparisonComponent implements OnInit {
           .map(r => r.stockLedgerEntryId!);
 
     if (!targetIds.length) {
-      this.toaster.info('There are no differences to fix.');
+      this.toaster.info('::NoDifferencesToFix');
       return;
     }
 
@@ -220,7 +220,7 @@ export class StockValuationComparisonComponent implements OnInit {
         },
         error: () => {
           this.isReposting.set(false);
-          this.toaster.error('Failed to queue repost entries.');
+          this.toaster.error('::FailedToQueueRepostEntries');
         },
       });
   }

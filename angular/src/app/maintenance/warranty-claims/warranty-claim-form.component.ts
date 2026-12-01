@@ -182,7 +182,7 @@ export class WarrantyClaimFormComponent implements OnInit {
 
     this.claimService.create(dto).subscribe({
       next: (res) => {
-        this.toaster.success('Warranty claim created successfully');
+        this.toaster.success('::WarrantyClaimCreatedSuccessfully');
         this.router.navigate(['/maintenance/warranty-claims', res.id]);
       },
       error: (err) => {

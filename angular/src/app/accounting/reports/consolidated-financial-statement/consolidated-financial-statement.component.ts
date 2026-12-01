@@ -91,7 +91,7 @@ export class ConsolidatedFinancialStatementComponent implements OnInit {
   generate(): void {
     const val = this.filters.getRawValue();
     if (!val.companyId || !val.fromDate || !val.toDate) {
-      this.toaster.warn('Select Company, From Date, and To Date.');
+      this.toaster.warn('::SelectCompanyFromAndToDate');
       return;
     }
 

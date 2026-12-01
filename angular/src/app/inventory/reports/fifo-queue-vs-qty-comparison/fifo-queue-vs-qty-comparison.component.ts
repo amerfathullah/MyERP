@@ -108,7 +108,7 @@ export class FifoQueueVsQtyComparisonComponent implements OnInit {
   generate(): void {
     const { companyId, itemId, itemGroupId, warehouseId, fromDate, toDate } = this.filters.getRawValue();
     if (!warehouseId && !itemId && !itemGroupId) {
-      this.toaster.warn('Select Warehouse, Item, or Item Group.');
+      this.toaster.warn('::SelectWarehouseItemOrGroup');
       return;
     }
     this.isLoading.set(true);

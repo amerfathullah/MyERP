@@ -267,7 +267,7 @@ export class WorkOrderStatusReportComponent implements OnInit {
         this.isLoading.set(false);
       },
       error: () => {
-        this.toaster.error('Failed to load Work Orders report.');
+        this.toaster.error('::FailedToLoadWorkOrdersReport');
         this.isLoading.set(false);
       },
     });

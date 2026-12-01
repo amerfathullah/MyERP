@@ -76,7 +76,7 @@ export class GrossAndNetProfitComponent implements OnInit {
   generate(): void {
     const val = this.filters.getRawValue();
     if (!val.companyId || !val.fromDate || !val.toDate) {
-      this.toaster.warn('Select Company, From Date, and To Date.');
+      this.toaster.warn('::SelectCompanyFromAndToDate');
       return;
     }
 
@@ -95,7 +95,7 @@ export class GrossAndNetProfitComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: () => {
-          this.toaster.error('Failed to generate Gross and Net Profit report.');
+          this.toaster.error('::FailedToGenerateGrossAndNetProfitReport');
           this.isLoading.set(false);
         },
       });

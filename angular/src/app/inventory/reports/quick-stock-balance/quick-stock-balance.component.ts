@@ -97,7 +97,7 @@ export class QuickStockBalanceComponent implements OnInit {
   lookupBalance(): void {
     const { warehouseId, date, itemId, barcode } = this.filters.getRawValue();
     if (!warehouseId || !date) {
-      this.toaster.warn('Please enter Warehouse and Date.');
+      this.toaster.warn('::PleaseEnterWarehouseAndDate');
       return;
     }
 

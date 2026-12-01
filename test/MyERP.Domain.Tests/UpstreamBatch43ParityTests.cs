@@ -30,12 +30,13 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #62752, #65443, #65793, #66229, #67736, #67764, #68461,
+/// Parity tests for upstream ERPNext PRs #60438, #62752, #65443, #65793, #66229, #67736, #67764, #68461,
 /// #69155, #69178, #69226, #69228, #69265, #69266, #69352, #69353, #69396, #69397, #69398, #69399,
-/// #69413, #69481, #69497, #69546, #69567, #69568, #69579, #69582, #69590, #69632, #69641, #69643,
-/// #69646, #69661, #69662, #69663, #69682, #69694, #69815, #69867, #69905, #69988, #69993, #69994, #69995,
-/// #69996, #69998, #70001, #70003, #70004, #70035, #70037, #70050, #70096, #70097, #70098, #70103, #70116,
-/// #70117, #70207, #70208, #70209, #70210, #70230.
+/// #69413, #69481, #69497, #69546, #69567, #69568, #69579, #69582, #69588, #69589, #69590, #69632,
+/// #69641, #69643, #69646, #69661, #69662, #69663, #69682, #69694, #69815, #69867, #69905, #69930,
+/// #69988, #69993, #69994, #69995, #69996, #69997, #69998, #70001, #70003, #70004, #70035, #70037,
+/// #70050, #70096, #70097, #70098, #70099, #70103, #70104, #70116, #70117, #70207, #70208, #70209,
+/// #70210, #70230, #70232.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -1194,5 +1195,109 @@ public class UpstreamBatch43ParityTests
             (Guid.NewGuid(), 10m, 0m),
             (null, 5m, 5m),
         }).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Pr60438_69588_69589_69930_69997_70099_70104_70232_AssetsTdsScheduleBundleRfqDashboardAndUpdateItemsParity()
+    {
+        // PR #70232: Block changing item code on an existing row during Update Items
+        var existingRowId = Guid.NewGuid();
+        var existingRows = new Dictionary<Guid, (int RowIdx, string ItemCode)>
+        {
+            [existingRowId] = (1, "ITEM-A"),
+        };
+        Should.Throw<BusinessException>(() =>
+            TransactionValidationService.ValidateUpdateItemsCodesUnchanged(
+                existingRows,
+                new (Guid?, string?)[] { (existingRowId, "ITEM-B") }));
+        Should.NotThrow(() =>
+            TransactionValidationService.ValidateUpdateItemsCodesUnchanged(
+                existingRows,
+                new (Guid?, string?)[] { (existingRowId, "ITEM-A"), (null, "ITEM-NEW") }));
+
+        // PR #60438: Recalculate TDS withholding amount respecting category round_off_tax_amount
+        TaxWithholdingService.CalculateEditedWithholdingAmount(1234.56m, 10m, roundOffTaxAmount: false, currencyPrecision: 2)
+            .ShouldBe(123.46m);
+        TaxWithholdingService.CalculateEditedWithholdingAmount(1234.56m, 10m, roundOffTaxAmount: true, currencyPrecision: 2)
+            .ShouldBe(123m);
+
+        // PR #69588: Asset sold on exact schedule date books full row (not pro-rated), except final pro-rata row
+        var schedDate = new DateTime(2026, 6, 30);
+        AssetLifecycleManager.IsDisposedOnScheduleDate(schedDate, schedDate).ShouldBeTrue();
+        AssetLifecycleManager.IsDisposedWithinPeriod(schedDate, schedDate, hasProRata: false, rowIndex: 2, finalNumberOfDepreciations: 3)
+            .ShouldBeFalse();
+        AssetLifecycleManager.IsDisposedWithinPeriod(schedDate, schedDate, hasProRata: true, rowIndex: 2, finalNumberOfDepreciations: 3)
+            .ShouldBeTrue();
+        AssetLifecycleManager.IsDisposedWithinPeriod(schedDate, new DateTime(2026, 6, 15), hasProRata: false, rowIndex: 1, finalNumberOfDepreciations: 3)
+            .ShouldBeTrue();
+
+        // PR #69589: Disposal net book value starts from gross asset value (including revaluations/capitalized costs)
+        var availDate = new DateTime(2026, 1, 1);
+        AssetLifecycleManager.CalculateValueAfterDepreciationOnDisposalDate(
+            grossAssetValue: 15000m,
+            availableForUseDate: availDate,
+            disposalDate: availDate,
+            calculateDepreciation: true,
+            currentValueAfterDepreciation: 14000m,
+            openingAccumulatedDepreciation: 1000m,
+            accumulatedDepreciationOnDisposal: 0m)
+            .ShouldBe(14000m);
+        AssetLifecycleManager.CalculateValueAfterDepreciationOnDisposalDate(
+            grossAssetValue: 15000m,
+            availableForUseDate: availDate,
+            disposalDate: new DateTime(2026, 6, 30),
+            calculateDepreciation: true,
+            currentValueAfterDepreciation: 12000m,
+            openingAccumulatedDepreciation: 0m,
+            accumulatedDepreciationOnDisposal: 3500m)
+            .ShouldBe(11500m);
+
+        // PR #69997: Mapping order payment schedule to invoice never copies order's PaidAmount
+        var psService = new PaymentScheduleValidationService();
+        var orderSchedule = new PaymentScheduleEntry(
+            Guid.NewGuid(), "SalesOrder", Guid.NewGuid(), new DateTime(2026, 12, 31), 100m, 1000m, "Full")
+        {
+            PaidAmount = 400m,
+        };
+        var mapped = psService.MapScheduleEntries(
+            new[] { orderSchedule }, "SalesInvoice", Guid.NewGuid(), targetGrandTotal: 1000m);
+        mapped.Count.ShouldBe(1);
+        mapped[0].PaidAmount.ShouldBe(0m);
+
+        // PR #70099: Submitted Serial and Batch Bundle blocks rate/qty/total edits
+        var bundle = new SerialAndBatchBundle(
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            BundleTransactionType.Inward, "Purchase Receipt", Guid.NewGuid(), new DateTime(2026, 11, 30));
+        Should.NotThrow(() => bundle.ValidateRateAndValueEditAllowed());
+        bundle.Submit();
+        Should.Throw<BusinessException>(() => bundle.ValidateRateAndValueEditAllowed());
+
+        // PR #70104: RFQ portal user linking allows only Website User not linked to another party
+        var supplierA = Guid.NewGuid();
+        var supplierB = Guid.NewGuid();
+        RequestForQuotation.CanLinkSupplierPortalUser("System User", supplierA, Array.Empty<(string, Guid)>())
+            .ShouldBeFalse();
+        RequestForQuotation.CanLinkSupplierPortalUser("Website User", supplierA, new[] { ("Supplier", supplierB) })
+            .ShouldBeFalse();
+        RequestForQuotation.CanLinkSupplierPortalUser("Website User", supplierA, new[] { ("Customer", supplierA) })
+            .ShouldBeFalse();
+        RequestForQuotation.CanLinkSupplierPortalUser("Website User", supplierA, new[] { ("Supplier", supplierA) })
+            .ShouldBeTrue();
+        RequestForQuotation.CanLinkSupplierPortalUser("Website User", supplierA, Array.Empty<(string, Guid)>())
+            .ShouldBeTrue();
+
+        // PR #69930: Dashboard overdue nets credits and counts due-today; upcoming 30d strictly excludes today
+        var today = new DateTime(2026, 12, 1);
+        var entries = new[]
+        {
+            (Outstanding: 1000m, DueDate: today.AddDays(-5)), // overdue
+            (Outstanding: 500m, DueDate: today),              // due today -> overdue (0-30 Days), NOT upcoming
+            (Outstanding: -200m, DueDate: today.AddDays(-2)), // credit note -> netted in overdue
+            (Outstanding: 750m, DueDate: today.AddDays(10)),  // upcoming within 30d
+            (Outstanding: 300m, DueDate: today.AddDays(30)),  // upcoming on day 30 boundary
+            (Outstanding: 900m, DueDate: today.AddDays(31)),  // outside 30d window
+        };
+        AgingBucketService.CalculateDashboardOverdueNetAmount(entries, today).ShouldBe(1300m);
+        AgingBucketService.CalculateDashboardUpcomingDue30Days(entries, today).ShouldBe(1050m);
     }
 }

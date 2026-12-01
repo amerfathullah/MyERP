@@ -7861,7 +7861,21 @@
     "EnterResolutionTextFirst": "Please enter resolution text before marking resolved.",
     "ActionMarkedAsResolved": "Action marked as resolved.",
     "ActionClosed": "Action closed.",
-    "SelectAtLeastOneItemToOrder": "Select at least one item to order."
+    "SelectAtLeastOneItemToOrder": "Select at least one item to order.",
+    "SelectCompanyFromAndToDate": "Select Company, From Date, and To Date.",
+    "FailedToGenerateGrossAndNetProfitReport": "Failed to generate Gross and Net Profit report.",
+    "SelectWarehouseItemOrGroup": "Select Warehouse, Item, or Item Group.",
+    "FailedToLoadStockValuationComparison": "Failed to load Stock Valuation Comparison.",
+    "NoDifferencesToFix": "There are no differences to fix.",
+    "FailedToQueueRepostEntries": "Failed to queue repost entries.",
+    "PleaseEnterWarehouseAndDate": "Please enter Warehouse and Date.",
+    "FailedToLoadStockQtyVsBatchQtyReport": "Failed to load Stock Qty vs Batch Qty report.",
+    "FailedToReconcileBatchStockQuantities": "Failed to reconcile batch stock quantities.",
+    "WarrantyClaimCreatedSuccessfully": "Warranty claim created successfully",
+    "FailedToDownloadRawMaterials": "Failed to download raw materials",
+    "FailedToLoadWorkOrdersReport": "Failed to load Work Orders report.",
+    "NoWorkOrdersCreatedHint": "No Work Orders were created (all items fulfilled or missing BOMs).",
+    "SubcontractingInwardOrderCreatedSuccessfully": "Subcontracting inward order created successfully"
   }
 }
 
