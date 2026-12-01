@@ -102,7 +102,7 @@ export class AssetShiftAllocationListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.submit(item.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullySubmitted'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Submit failed'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SubmitFailed'),
       });
     });
   }
@@ -112,7 +112,7 @@ export class AssetShiftAllocationListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(item.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Cancel failed'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CancelFailed'),
       });
     });
   }

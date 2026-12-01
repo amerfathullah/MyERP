@@ -62,7 +62,7 @@ export const OpportunityStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false, error: err?.error?.error?.message });
-          toaster.error(err?.error?.error?.message ?? 'Create failed');
+          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
           return EMPTY;
         }),
       )
@@ -79,7 +79,7 @@ export const OpportunityStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false, error: err?.error?.error?.message });
-          toaster.error(err?.error?.error?.message ?? 'Update failed');
+          toaster.error(err?.error?.error?.message ?? '::UpdateFailed');
           return EMPTY;
         }),
       )

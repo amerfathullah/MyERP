@@ -29,7 +29,7 @@ export const AssetStore = signalStore(
       pipe(
         switchMap((input) => service.create(input)),
         tap((created) => { patchState(store, addEntity(created as AssetEntity, { selectId: (e) => e.id! })); toaster.success('::SuccessfullyCreated'); }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? 'Create failed'); return EMPTY; }),
+        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::CreateFailed'); return EMPTY; }),
       )
     ),
     remove: rxMethod<string>(

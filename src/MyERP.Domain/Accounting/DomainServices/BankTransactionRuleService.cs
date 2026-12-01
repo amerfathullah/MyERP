@@ -138,6 +138,18 @@ public class BankTransactionRuleService : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Returns the deduplicated background job ID for Bank Transaction rule evaluation
+    /// per ERPNext PR #69690 (<c>bank_transaction_rule.py: run_rule_evaluation</c>):
+    /// each run covers all transactions, so at most one queued/running job per mode is allowed.
+    /// </summary>
+    public static string GetDeduplicatedRuleEvaluationJobId(bool forceEvaluate)
+    {
+        return forceEvaluate
+            ? "bank_transaction_rule_evaluation_forced"
+            : "bank_transaction_rule_evaluation";
+    }
 }
 
 /// <summary>

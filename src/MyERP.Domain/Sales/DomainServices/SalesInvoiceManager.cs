@@ -852,6 +852,24 @@ public class SalesInvoiceManager : DomainService
 
         return true;
     }
+
+    /// <summary>
+    /// Resets <c>ConversionRate</c> to <c>0</c> whenever copying fields from a POS Profile changes the
+    /// Sales Invoice currency per ERPNext PR #66569 (<c>sales_invoice/services/pos.py</c>), ensuring
+    /// the exchange rate is refreshed for the new currency instead of keeping the old rate.
+    /// </summary>
+    public static decimal ResolveConversionRateAfterPosProfileCopy(
+        string? previousCurrency,
+        string? newCurrency,
+        decimal currentConversionRate)
+    {
+        var changed = !string.Equals(
+            previousCurrency?.Trim(),
+            newCurrency?.Trim(),
+            StringComparison.OrdinalIgnoreCase);
+
+        return changed ? 0m : currentConversionRate;
+    }
 }
 
 /// <summary>Result of selling price validation. Contains warnings when action is "Warn".</summary>

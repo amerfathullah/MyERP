@@ -185,4 +185,38 @@ public class AssetRepair : FullAuditedAggregateRoot<Guid>, IMultiTenant
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = AssetRepairStatus.Cancelled;
     }
+
+    /// <summary>
+    /// Resolves the stock posting timestamp used to pick and price consumed items on Asset Repair
+    /// per ERPNext PR #69503 (<c>asset_repair.js: get_stock_posting_datetime</c>):
+    /// uses <paramref name="completionDate"/> when set because submit issues stock at completion date.
+    /// </summary>
+    public static DateTime ResolveConsumedItemStockPostingDateTime(DateTime? completionDate, DateTime fallbackNow)
+    {
+        return completionDate ?? fallbackNow;
+    }
+
+    /// <summary>
+    /// Returns true when changing a consumed item's item or warehouse requires clearing its stale
+    /// Serial and Batch Bundle and Serial No before refetching its rate per ERPNext PR #69502.
+    /// </summary>
+    public static bool ShouldClearConsumedItemBundleOnChange(
+        Guid? previousItemId,
+        Guid? newItemId,
+        Guid? previousWarehouseId,
+        Guid? newWarehouseId)
+    {
+        return previousItemId != newItemId || previousWarehouseId != newWarehouseId;
+    }
+
+    /// <summary>
+    /// Returns true when an Asset Repair consumed item row must refetch its valuation rate on
+    /// completion date, item, or warehouse change per ERPNext PRs #69375 and #69503 (including rows
+    /// that already carry a Serial and Batch Bundle).
+    /// </summary>
+    public static bool ShouldRefreshConsumedItemRate(Guid? itemId, Guid? warehouseId)
+    {
+        return itemId.HasValue && itemId.Value != Guid.Empty
+            && warehouseId.HasValue && warehouseId.Value != Guid.Empty;
+    }
 }

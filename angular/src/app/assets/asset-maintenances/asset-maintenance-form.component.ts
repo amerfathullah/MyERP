@@ -270,7 +270,7 @@ export class AssetMaintenanceFormComponent implements OnInit {
           },
           error: (err) => {
             this.isSaving.set(false);
-            this.toaster.error(err?.error?.error?.message ?? 'Save failed');
+            this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
           },
         });
     } else {
@@ -290,7 +290,7 @@ export class AssetMaintenanceFormComponent implements OnInit {
           },
           error: (err) => {
             this.isSaving.set(false);
-            this.toaster.error(err?.error?.error?.message ?? 'Create failed');
+            this.toaster.error(err?.error?.error?.message ?? '::CreateFailed');
           },
         });
     }

@@ -157,7 +157,7 @@ export class AppointmentBookingSettingsComponent implements OnInit {
       })),
     }).subscribe({
       next: () => this.toaster.success('::SuccessfullyUpdated'),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Save failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
     });
   }
 }

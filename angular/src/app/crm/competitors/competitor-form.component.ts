@@ -73,7 +73,7 @@ export class CompetitorFormComponent implements OnInit {
         this.toaster.success(this.id ? '::SuccessfullyUpdated' : '::SuccessfullyCreated');
         this.router.navigate(['/crm/competitors']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Save failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
     });
   }
 }

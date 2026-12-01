@@ -3613,6 +3613,36 @@ public class StockEntryManager : DomainService
             .WithData("detail",
                 $"Posting Date and Time {postingDateTime:yyyy-MM-dd HH:mm:ss} cannot be before {sourcePostingDateTime:yyyy-MM-dd HH:mm:ss}, when Stock Entry {sourceReferenceNumber} {relationVerb}.");
     }
+
+    /// <summary>
+    /// Validates Material Request Item links across Stock Entries of EVERY purpose (Manufacture, Repack,
+    /// Material Receipt, Material Issue, Material Transfer, etc.) per ERPNext PR #69096
+    /// (<c>stock_entry.py: validate</c>): every row referencing a Material Request must link to a valid
+    /// Material Request Item belonging to that Material Request.
+    /// </summary>
+    public static void ValidateMaterialRequestItemLinksForAnyPurpose(
+        IEnumerable<(int RowIdx, Guid? MaterialRequestId, Guid? MaterialRequestItemId, bool IsValidMrItemLink)> rows)
+    {
+        if (rows == null)
+            return;
+
+        foreach (var row in rows)
+        {
+            if (!row.MaterialRequestId.HasValue || row.MaterialRequestId.Value == Guid.Empty)
+                continue;
+
+            if (!row.MaterialRequestItemId.HasValue
+                || row.MaterialRequestItemId.Value == Guid.Empty
+                || !row.IsValidMrItemLink)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", row.RowIdx)
+                    .WithData("materialRequestId", row.MaterialRequestId.Value)
+                    .WithData("detail",
+                        $"Row #{row.RowIdx}: Invalid or missing Material Request Item for Material Request {row.MaterialRequestId.Value}.");
+            }
+        }
+    }
 }
 
 public sealed record OverflowReservedBatchRowResult(

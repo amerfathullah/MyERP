@@ -82,7 +82,7 @@ export class AppointmentFormComponent {
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/crm/appointments', created.id]);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Create failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CreateFailed'),
     });
   }
 }

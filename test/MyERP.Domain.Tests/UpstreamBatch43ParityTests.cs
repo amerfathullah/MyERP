@@ -6,6 +6,7 @@ using MyERP.Accounting;
 using MyERP.Accounting.DomainServices;
 using MyERP.Accounting.Entities;
 using MyERP.Assets.DomainServices;
+using MyERP.Assets.Entities;
 using MyERP.Core;
 using MyERP.Core.DomainServices;
 using MyERP.Core.Entities;
@@ -30,14 +31,14 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #60438, #62752, #65443, #65793, #66229, #67441, #67446, #67478,
-/// #67491, #67508, #67695, #67697, #67700, #67736, #67764, #67901, #68461, #68871, #69155, #69178, #69226,
-/// #69228, #69242, #69265, #69266, #69352, #69353, #69374, #69396, #69397, #69398, #69399, #69413, #69442,
-/// #69481, #69497, #69531, #69546, #69567, #69568, #69579, #69582, #69588, #69589, #69590, #69607, #69608,
-/// #69623, #69624, #69625, #69632, #69641, #69643, #69646, #69661, #69662, #69663, #69682, #69694, #69815,
-/// #69867, #69905, #69930, #69988, #69993, #69994, #69995, #69996, #69997, #69998, #70001, #70003, #70004,
-/// #70035, #70037, #70050, #70096, #70097, #70098, #70099, #70103, #70104, #70116, #70117, #70207, #70208,
-/// #70209, #70210, #70230, #70232.
+/// Parity tests for upstream ERPNext PRs #60438, #62752, #65443, #65793, #66229, #66569, #67441, #67446,
+/// #67478, #67491, #67508, #67695, #67697, #67700, #67736, #67764, #67901, #68461, #68871, #69096, #69155,
+/// #69178, #69226, #69228, #69242, #69265, #69266, #69352, #69353, #69373, #69374, #69375, #69396, #69397,
+/// #69398, #69399, #69413, #69442, #69481, #69497, #69502, #69503, #69531, #69546, #69567, #69568, #69579,
+/// #69582, #69588, #69589, #69590, #69607, #69608, #69623, #69624, #69625, #69632, #69641, #69643, #69646,
+/// #69661, #69662, #69663, #69682, #69690, #69694, #69815, #69867, #69905, #69930, #69988, #69993, #69994,
+/// #69995, #69996, #69997, #69998, #70001, #70003, #70004, #70035, #70037, #70050, #70096, #70097, #70098,
+/// #70099, #70103, #70104, #70116, #70117, #70207, #70208, #70209, #70210, #70230, #70232.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -1536,5 +1537,53 @@ public class UpstreamBatch43ParityTests
         Should.Throw<BusinessException>(() =>
             PurchaseInvoiceManager.CalculateStandaloneDebitNoteRate(
                 rowIdx: 1, itemCode: "ITEM-TINY", valuationRate: 0.01m, conversionFactor: 1m, exchangeRate: 10m, ratePrecision: 2));
+    }
+
+    [Fact]
+    public void Pr66569_69096_69373_69375_69502_69503_69690_AssetRepairScheduleStockEntryBankJobAndPosFxParity()
+    {
+        // PR #69503 / #69502 / #69375: Asset Repair prices consumed items at completion date and clears bundle on item/warehouse change
+        var completion = new DateTime(2026, 11, 25, 14, 30, 0);
+        var now = new DateTime(2026, 12, 1, 9, 0, 0);
+        AssetRepair.ResolveConsumedItemStockPostingDateTime(completion, now).ShouldBe(completion);
+        AssetRepair.ResolveConsumedItemStockPostingDateTime(null, now).ShouldBe(now);
+
+        var itemA = Guid.NewGuid();
+        var itemB = Guid.NewGuid();
+        var wh1 = Guid.NewGuid();
+        var wh2 = Guid.NewGuid();
+        AssetRepair.ShouldClearConsumedItemBundleOnChange(itemA, itemB, wh1, wh1).ShouldBeTrue();
+        AssetRepair.ShouldClearConsumedItemBundleOnChange(itemA, itemA, wh1, wh2).ShouldBeTrue();
+        AssetRepair.ShouldClearConsumedItemBundleOnChange(itemA, itemA, wh1, wh1).ShouldBeFalse();
+        AssetRepair.ShouldRefreshConsumedItemRate(itemA, wh1).ShouldBeTrue();
+        AssetRepair.ShouldRefreshConsumedItemRate(itemA, null).ShouldBeFalse();
+
+        // PR #69373: Clear previous party's payment schedule when switching to a party without payment terms
+        PaymentScheduleValidationService.ShouldClearScheduleOnPartyChange(null, isUpdatingPartyDetails: true, existingScheduleCount: 2)
+            .ShouldBeTrue();
+        PaymentScheduleValidationService.ShouldClearScheduleOnPartyChange(Guid.NewGuid(), isUpdatingPartyDetails: true, existingScheduleCount: 2)
+            .ShouldBeFalse();
+        PaymentScheduleValidationService.ShouldClearScheduleOnPartyChange(null, isUpdatingPartyDetails: false, existingScheduleCount: 2)
+            .ShouldBeFalse();
+
+        // PR #69096: Material Request Item links validated on Stock Entries of every purpose
+        var mrId = Guid.NewGuid();
+        var mrItemId = Guid.NewGuid();
+        Should.Throw<BusinessException>(() =>
+            StockEntryManager.ValidateMaterialRequestItemLinksForAnyPurpose(
+                new (int, Guid?, Guid?, bool)[] { (1, mrId, mrItemId, false) }));
+        Should.NotThrow(() =>
+            StockEntryManager.ValidateMaterialRequestItemLinksForAnyPurpose(
+                new (int, Guid?, Guid?, bool)[] { (1, mrId, mrItemId, true), (2, null, null, false) }));
+
+        // PR #69690: Deduplicated background job IDs per mode for bank transaction rule evaluation
+        BankTransactionRuleService.GetDeduplicatedRuleEvaluationJobId(forceEvaluate: false)
+            .ShouldBe("bank_transaction_rule_evaluation");
+        BankTransactionRuleService.GetDeduplicatedRuleEvaluationJobId(forceEvaluate: true)
+            .ShouldBe("bank_transaction_rule_evaluation_forced");
+
+        // PR #66569: Reset conversion rate to 0 when POS Profile changes invoice currency
+        SalesInvoiceManager.ResolveConversionRateAfterPosProfileCopy("MYR", "USD", 1m).ShouldBe(0m);
+        SalesInvoiceManager.ResolveConversionRateAfterPosProfileCopy("USD", "USD", 4.5m).ShouldBe(4.5m);
     }
 }

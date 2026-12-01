@@ -295,6 +295,21 @@ public class PaymentScheduleValidationService : DomainService
 
         return existingDueDates.Select(d => d.Date.AddDays(deltaDays)).ToList();
     }
+
+    /// <summary>
+    /// Returns true when switching to a new Customer/Supplier with no default Payment Terms Template
+    /// must clear the previous party's payment schedule rows per ERPNext PR #69373
+    /// (<c>transaction.js</c>).
+    /// </summary>
+    public static bool ShouldClearScheduleOnPartyChange(
+        Guid? newPaymentTermsTemplateId,
+        bool isUpdatingPartyDetails,
+        int existingScheduleCount)
+    {
+        return (!newPaymentTermsTemplateId.HasValue || newPaymentTermsTemplateId.Value == Guid.Empty)
+            && isUpdatingPartyDetails
+            && existingScheduleCount > 0;
+    }
 }
 
 // --- Supporting types ---

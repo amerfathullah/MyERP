@@ -163,7 +163,7 @@ export class AssetMaintenanceLogListComponent implements OnInit {
             this.toaster.success('::MaintenanceCancelled');
             this.loadData();
           },
-          error: (err) => this.toaster.error(err?.error?.error?.message ?? 'Cancel failed'),
+          error: (err) => this.toaster.error(err?.error?.error?.message ?? '::CancelFailed'),
         });
       }
     });

@@ -114,7 +114,7 @@ export class CampaignFormComponent implements OnInit {
         this.toaster.success(this.id ? '::SuccessfullyUpdated' : '::SuccessfullyCreated');
         this.router.navigate(['/crm/campaigns']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Save failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
     });
   }
 }
