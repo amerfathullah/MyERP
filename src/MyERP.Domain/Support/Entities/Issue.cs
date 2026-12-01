@@ -15,8 +15,19 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public Guid? TenantId { get; set; }
     public Guid CompanyId { get; set; }
 
+    private string? _description;
+    private string? _resolution;
+
     public string Subject { get; set; } = null!;
-    public string? Description { get; set; }
+
+    /// <summary>Issue body, sanitized on write per ERPNext PR #62747/#69154.</summary>
+    public string? Description
+    {
+        get => _description;
+        set => _description = value == null
+            ? null
+            : MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
 
     public IssueStatus Status { get; private set; } = IssueStatus.Open;
 
@@ -97,7 +108,14 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
             ? (decimal)(FirstRespondedOn.Value - OpeningDate).TotalHours
             : 0;
 
-    public string? Resolution { get; set; }
+    /// <summary>Resolution notes, sanitized on write per ERPNext PR #62747/#69154.</summary>
+    public string? Resolution
+    {
+        get => _resolution;
+        set => _resolution = value == null
+            ? null
+            : MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
 
     protected Issue() { }
 

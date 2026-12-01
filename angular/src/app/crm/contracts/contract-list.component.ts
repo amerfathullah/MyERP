@@ -114,7 +114,7 @@ export class ContractListComponent implements OnInit {
   sign(id: string) {
     this.service.sign(id).subscribe({
       next: () => { this.toaster.success('MyERP::SuccessfullyUpdated'); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Sign failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SignFailed'),
     });
   }
 

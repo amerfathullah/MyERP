@@ -58,7 +58,7 @@ export const AssetMaintenanceLogStore = signalStore(
           )
         ),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Complete failed');
+          toaster.error(err?.error?.error?.message ?? '::CompleteFailed');
           return EMPTY;
         }),
       )

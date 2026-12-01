@@ -97,7 +97,7 @@ export class ImportExportComponent implements OnInit {
       },
       error: (err) => {
         this.isExporting.set(false);
-        this.toaster.error(err?.error?.error?.message ?? 'Export failed');
+        this.toaster.error(err?.error?.error?.message ?? '::ExportFailed');
       },
     });
   }

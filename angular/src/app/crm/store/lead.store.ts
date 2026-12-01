@@ -108,7 +108,7 @@ export const LeadStore = signalStore(
           toaster.success('::SuccessfullyQualified');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Qualify failed');
+          toaster.error(err?.error?.error?.message ?? '::QualifyFailed');
           return EMPTY;
         }),
       )
@@ -122,7 +122,7 @@ export const LeadStore = signalStore(
           toaster.success('::MarkedLost');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Operation failed');
+          toaster.error(err?.error?.error?.message ?? '::OperationFailed');
           return EMPTY;
         }),
       )

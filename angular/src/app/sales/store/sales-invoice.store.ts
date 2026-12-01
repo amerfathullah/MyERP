@@ -120,7 +120,7 @@ export const SalesInvoiceStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? 'Post failed');
+          toaster.error(err?.error?.error?.message ?? '::PostFailed');
           return EMPTY;
         }),
       )

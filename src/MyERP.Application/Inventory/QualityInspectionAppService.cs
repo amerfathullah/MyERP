@@ -154,6 +154,7 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
         Guid companyId, Guid itemId, string referenceType, Guid referenceId)
     {
         bool isSubmitted = false;
+        bool isCancelled = false;
         string docNumber = string.Empty;
         Guid? docCompanyId = null;
 
@@ -166,7 +167,12 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
                 if (doc != null)
                 {
                     docCompanyId = doc.CompanyId;
-                    if (doc.Status == Core.DocumentStatus.Submitted)
+                    if (doc.Status == Core.DocumentStatus.Cancelled)
+                    {
+                        isCancelled = true;
+                        docNumber = doc.ReceiptNumber;
+                    }
+                    else if (doc.Status == Core.DocumentStatus.Submitted || doc.Status == Core.DocumentStatus.Posted)
                     {
                         isSubmitted = true;
                         docNumber = doc.ReceiptNumber;
@@ -181,7 +187,12 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
                 if (doc != null)
                 {
                     docCompanyId = doc.CompanyId;
-                    if (doc.Status == Core.DocumentStatus.Submitted)
+                    if (doc.Status == Core.DocumentStatus.Cancelled)
+                    {
+                        isCancelled = true;
+                        docNumber = doc.InvoiceNumber;
+                    }
+                    else if (doc.Status == Core.DocumentStatus.Submitted || doc.Status == Core.DocumentStatus.Posted)
                     {
                         isSubmitted = true;
                         docNumber = doc.InvoiceNumber;
@@ -196,7 +207,12 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
                 if (doc != null)
                 {
                     docCompanyId = doc.CompanyId;
-                    if (doc.Status == Core.DocumentStatus.Submitted)
+                    if (doc.Status == Core.DocumentStatus.Cancelled)
+                    {
+                        isCancelled = true;
+                        docNumber = doc.DeliveryNumber;
+                    }
+                    else if (doc.Status == Core.DocumentStatus.Submitted || doc.Status == Core.DocumentStatus.Posted)
                     {
                         isSubmitted = true;
                         docNumber = doc.DeliveryNumber;
@@ -211,7 +227,12 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
                 if (doc != null)
                 {
                     docCompanyId = doc.CompanyId;
-                    if (doc.Status == Core.DocumentStatus.Submitted)
+                    if (doc.Status == Core.DocumentStatus.Cancelled)
+                    {
+                        isCancelled = true;
+                        docNumber = doc.InvoiceNumber;
+                    }
+                    else if (doc.Status == Core.DocumentStatus.Submitted || doc.Status == Core.DocumentStatus.Posted)
                     {
                         isSubmitted = true;
                         docNumber = doc.InvoiceNumber;
@@ -226,7 +247,12 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
                 if (doc != null)
                 {
                     docCompanyId = doc.CompanyId;
-                    if (doc.Status == Core.DocumentStatus.Submitted)
+                    if (doc.Status == Core.DocumentStatus.Cancelled)
+                    {
+                        isCancelled = true;
+                        docNumber = doc.EntryNumber ?? string.Empty;
+                    }
+                    else if (doc.Status == Core.DocumentStatus.Submitted || doc.Status == Core.DocumentStatus.Posted)
                     {
                         isSubmitted = true;
                         docNumber = doc.EntryNumber ?? string.Empty;
@@ -241,7 +267,12 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
                 if (doc != null)
                 {
                     docCompanyId = doc.CompanyId;
-                    if (doc.Status == Manufacturing.WorkOrderStatus.Completed)
+                    if (doc.Status == Manufacturing.WorkOrderStatus.Cancelled)
+                    {
+                        isCancelled = true;
+                        docNumber = doc.WorkOrderNumber;
+                    }
+                    else if (doc.Status == Manufacturing.WorkOrderStatus.Completed)
                     {
                         isSubmitted = true;
                         docNumber = doc.WorkOrderNumber;
@@ -259,6 +290,14 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
                 }
                 break;
             }
+        }
+
+        if (isCancelled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("referenceType", referenceType)
+                .WithData("referenceName", docNumber)
+                .WithData("detail", $"Cannot create Quality Inspection for cancelled {referenceType} '{docNumber}'.");
         }
 
         if (docCompanyId.HasValue && docCompanyId.Value != companyId)

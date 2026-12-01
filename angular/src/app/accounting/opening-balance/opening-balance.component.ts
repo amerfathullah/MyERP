@@ -338,7 +338,7 @@ export class OpeningBalanceComponent implements OnInit {
         if (result.failed && result.failed > 0) {
           this.toaster.warn('::MessageWithFailedCount', undefined, { messageLocalizationParams: [result.message ?? '', String(result.failed)] });
         } else {
-          this.toaster.success(result.message ?? 'Success');
+          this.toaster.success(result.message ?? '::Success');
         }
         this.loadStatus();
         this.invoiceRows.set([]);
@@ -418,7 +418,7 @@ export class OpeningBalanceComponent implements OnInit {
       lines
     } as any).subscribe({
       next: (result) => {
-        this.toaster.success(result.message ?? 'Success');
+        this.toaster.success(result.message ?? '::Success');
         this.saving.set(false);
         this.loadStatus();
         // Reset form

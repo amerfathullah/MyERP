@@ -288,7 +288,7 @@ export class CouponCodeListComponent implements OnInit {
 
   toggle(coupon: CouponCodeDto) {
     this.couponCodeService.toggle(coupon.id).subscribe({
-      next: () => { this.toaster.success(coupon.isEnabled ? 'Disabled' : 'Enabled'); this.loadData(); },
+      next: () => { this.toaster.success(coupon.isEnabled ? '::Disabled' : '::Enabled'); this.loadData(); },
       error: () => {}
     });
   }

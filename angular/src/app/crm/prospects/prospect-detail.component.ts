@@ -168,7 +168,7 @@ export class ProspectDetailComponent implements OnInit {
     const id = this.prospect()!.id!;
     this.prospectService.convertToCustomer(id, this.selectedCustomerId).subscribe({
       next: (updated: any) => { this.prospect.set(updated); this.toaster.success('::SuccessfullyConverted'); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Conversion failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::ConversionFailed'),
     });
   }
 }

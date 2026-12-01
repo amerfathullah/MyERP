@@ -59,7 +59,7 @@ export const ProductionPlanStore = signalStore(
           patchState(store, { selectedPlan: updated });
           toaster.success('::SuccessfullyCalculated');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? 'Calculation failed'); return EMPTY; }),
+        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::CalculationFailed'); return EMPTY; }),
       )
     ),
     generateWorkOrders: rxMethod<string>(
@@ -70,7 +70,7 @@ export const ProductionPlanStore = signalStore(
           patchState(store, { selectedPlan: updated });
           toaster.success('::SuccessfullyGenerated');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? 'Generation failed'); return EMPTY; }),
+        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::GenerationFailed'); return EMPTY; }),
       )
     ),
     generateMaterialRequests: rxMethod<string>(
@@ -81,7 +81,7 @@ export const ProductionPlanStore = signalStore(
           patchState(store, { selectedPlan: updated });
           toaster.success('::SuccessfullyGenerated');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? 'Generation failed'); return EMPTY; }),
+        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::GenerationFailed'); return EMPTY; }),
       )
     ),
     cancel: rxMethod<string>(

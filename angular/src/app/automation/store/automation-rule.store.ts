@@ -70,10 +70,10 @@ export const AutomationRuleStore = signalStore(
         switchMap((id) => service.toggleActive(id)),
         tap((updated) => {
           patchState(store, updateEntity({ id: updated.id!, changes: updated as AutomationRuleEntity }));
-          toaster.success(updated.isActive ? 'Rule activated' : 'Rule deactivated');
+          toaster.success(updated.isActive ? '::RuleActivated' : '::RuleDeactivated');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Toggle failed');
+          toaster.error(err?.error?.error?.message ?? '::ToggleFailed');
           return EMPTY;
         }),
       )

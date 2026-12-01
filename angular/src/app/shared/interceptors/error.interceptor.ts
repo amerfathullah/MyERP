@@ -24,7 +24,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       const abpError = error.error?.error;
       if (abpError?.message) {
         // ABP business exception with structured message
-        toaster.error(abpError.message, abpError.code ?? 'Error');
+        toaster.error(abpError.message, abpError.code ?? '::Error');
       } else if (error.status === 403) {
         toaster.warn('::AccessDenied', '::Error');
       } else if (error.status === 429) {

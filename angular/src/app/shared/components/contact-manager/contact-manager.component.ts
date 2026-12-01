@@ -45,7 +45,7 @@ interface ContactDto {
         } @else if (contacts().length === 0 && !showForm()) {
           <div class="text-center text-muted py-3">
             <i class="fas fa-user-plus fa-2x mb-2 d-block opacity-50"></i>
-            <p>No contacts added yet.</p>
+            <p>{{ '::NoContactsAddedYet' | abpLocalization }}</p>
           </div>
         } @else {
           <div class="table-responsive">

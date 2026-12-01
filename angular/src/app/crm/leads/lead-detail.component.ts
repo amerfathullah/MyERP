@@ -121,7 +121,7 @@ export class LeadDetailComponent implements OnInit {
         this.router.navigate(['/crm/opportunities', opp.id]);
       },
       error: (err) => {
-        this.toaster.error(err?.error?.error?.message ?? 'Conversion failed');
+        this.toaster.error(err?.error?.error?.message ?? '::ConversionFailed');
       },
     });
   }
@@ -151,7 +151,7 @@ export class LeadDetailComponent implements OnInit {
         this.router.navigate(['/customers', customerId.replace(/^"|"$/g, ''), 'edit']);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? 'Conversion failed');
+        this.toaster.error(err?.error?.error?.message ?? '::ConversionFailed');
       },
     });
   }

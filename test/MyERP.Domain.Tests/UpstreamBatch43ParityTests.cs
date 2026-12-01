@@ -1941,4 +1941,104 @@ public class UpstreamBatch43ParityTests
         var ex = await Should.ThrowAsync<BusinessException>(() => dunningAppService.CreateFromSalesInvoiceAsync(siId));
         ex.Data["detail"]!.ToString()!.ShouldContain("Credit Note");
     }
+
+    [Fact]
+    public async Task LiveHooks_IssueXssSanitization_AndQualityInspectionCancelledAndPostedReferenceGuards()
+    {
+        // PR #62747/#69154 (live entity hook): Issue.Description and Resolution sanitize XSS on write
+        var issue = new MyERP.Support.Entities.Issue(Guid.NewGuid(), Guid.NewGuid(), "Login broken")
+        {
+            Description = "<p>Steps</p><script>steal()</script><img src=x onerror=alert(1)>",
+            Resolution = "<b>Fixed</b><iframe src=evil></iframe>"
+        };
+        issue.Description.ShouldNotBeNull();
+        issue.Description!.ShouldContain("Steps");
+        issue.Description!.ShouldNotContain("<script>");
+        issue.Description!.ShouldNotContain("onerror");
+        issue.Resolution.ShouldNotBeNull();
+        issue.Resolution!.ShouldContain("Fixed");
+        issue.Resolution!.ShouldNotContain("<iframe");
+        issue.Description = null;
+        issue.Description.ShouldBeNull();
+
+        // Live AppService hook: QualityInspectionAppService rejects Cancelled reference documents and treats Posted invoices as submitted
+        var companyId = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+
+        var item = new Item(itemId, companyId, "ITEM-QI", "QI Item", ItemType.Goods);
+        var itemRepo = Substitute.For<IRepository<Item, Guid>>();
+        itemRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { item }.AsQueryable()));
+        itemRepo.GetListAsync(Arg.Any<System.Linq.Expressions.Expression<Func<Item, bool>>>(), Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>())
+            .Returns(Task.FromResult(new List<Item> { item }));
+
+        var restrictionRepo = Substitute.For<IRepository<CompanyRestrictionEntry, Guid>>();
+        restrictionRepo.GetQueryableAsync().Returns(Task.FromResult(Enumerable.Empty<CompanyRestrictionEntry>().AsQueryable()));
+        restrictionRepo.GetListAsync(Arg.Any<System.Linq.Expressions.Expression<Func<CompanyRestrictionEntry, bool>>>(), Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>())
+            .Returns(Task.FromResult(new List<CompanyRestrictionEntry>()));
+
+        var itemValidation = new ItemTransactionValidationService(itemRepo);
+        var companyRestriction = new CompanyRestrictionValidationService(
+            restrictionRepo,
+            itemRepo,
+            Substitute.For<IRepository<Customer, Guid>>(),
+            Substitute.For<IRepository<MyERP.Purchasing.Entities.Supplier, Guid>>(),
+            Substitute.For<IRepository<Account, Guid>>(),
+            Substitute.For<IRepository<Warehouse, Guid>>());
+
+        var cancelledSiId = Guid.NewGuid();
+        var cancelledSi = new SalesInvoice(cancelledSiId, companyId, customerId, "SI-CANC-01", DateTime.UtcNow);
+        cancelledSi.AddItem(itemId, "QI Item", 1m, 100m, 0m);
+        cancelledSi.Submit();
+        cancelledSi.Post();
+        cancelledSi.Cancel();
+
+        var postedSiId = Guid.NewGuid();
+        var postedSi = new SalesInvoice(postedSiId, companyId, customerId, "SI-POST-01", DateTime.UtcNow);
+        postedSi.AddItem(itemId, "QI Item", 1m, 100m, 0m);
+        postedSi.Submit();
+        postedSi.Post();
+
+        var siRepo = Substitute.For<IRepository<SalesInvoice, Guid>>();
+        siRepo.FindAsync(cancelledSiId).Returns(Task.FromResult<SalesInvoice?>(cancelledSi));
+        siRepo.FindAsync(postedSiId).Returns(Task.FromResult<SalesInvoice?>(postedSi));
+
+        var settings = Substitute.For<ISettingProvider>();
+        settings.GetOrNullAsync(MyERP.Settings.MyERPSettings.Stock.AllowToMakeQualityInspectionAfterPurchaseOrDelivery)
+            .Returns(Task.FromResult<string?>("false"));
+
+        var lazyProvider = Substitute.For<Volo.Abp.DependencyInjection.IAbpLazyServiceProvider>();
+        lazyProvider.LazyGetRequiredService<ItemTransactionValidationService>().Returns(itemValidation);
+        lazyProvider.LazyGetRequiredService<CompanyRestrictionValidationService>().Returns(companyRestriction);
+        lazyProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>().Returns(siRepo);
+        lazyProvider.LazyGetRequiredService<ISettingProvider>().Returns(settings);
+
+        var qiRepo = Substitute.For<IRepository<QualityInspection, Guid>>();
+        var numGen = Substitute.For<IDocumentNumberGenerator>();
+        var qiAppService = new MyERP.Inventory.QualityInspectionAppService(qiRepo, numGen)
+        {
+            LazyServiceProvider = lazyProvider
+        };
+
+        var cancelledEx = await Should.ThrowAsync<BusinessException>(() => qiAppService.CreateAsync(new MyERP.Dtos.CreateQualityInspectionDto
+        {
+            CompanyId = companyId,
+            ItemId = itemId,
+            InspectionType = InspectionType.Outgoing,
+            InspectionDate = DateTime.UtcNow,
+            ReferenceType = "SalesInvoice",
+            ReferenceId = cancelledSiId
+        }));
+        cancelledEx.Data["detail"]!.ToString()!.ShouldContain("cancelled");
+
+        await Should.ThrowAsync<BusinessException>(() => qiAppService.CreateAsync(new MyERP.Dtos.CreateQualityInspectionDto
+        {
+            CompanyId = companyId,
+            ItemId = itemId,
+            InspectionType = InspectionType.Outgoing,
+            InspectionDate = DateTime.UtcNow,
+            ReferenceType = "SalesInvoice",
+            ReferenceId = postedSiId
+        }));
+    }
 }

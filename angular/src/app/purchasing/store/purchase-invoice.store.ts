@@ -86,7 +86,7 @@ export const PurchaseInvoiceStore = signalStore(
           toaster.success('::SuccessfullyPosted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Post failed');
+          toaster.error(err?.error?.error?.message ?? '::PostFailed');
           return EMPTY;
         }),
       )
@@ -114,7 +114,7 @@ export const PurchaseInvoiceStore = signalStore(
           toaster.success('::SuccessfullySaved');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Block failed');
+          toaster.error(err?.error?.error?.message ?? '::BlockFailed');
           return EMPTY;
         }),
       )
@@ -128,7 +128,7 @@ export const PurchaseInvoiceStore = signalStore(
           toaster.success('::SuccessfullySaved');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Unblock failed');
+          toaster.error(err?.error?.error?.message ?? '::UnblockFailed');
           return EMPTY;
         }),
       )

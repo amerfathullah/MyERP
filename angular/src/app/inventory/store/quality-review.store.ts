@@ -76,7 +76,7 @@ export const QualityReviewStore = signalStore(
             }),
             catchError((err) => {
               patchState(store, { isLoading: false });
-              toaster.error(err?.error?.error?.message ?? 'Evaluation failed');
+              toaster.error(err?.error?.error?.message ?? '::EvaluationFailed');
               return EMPTY;
             })
           )
@@ -97,7 +97,7 @@ export const QualityReviewStore = signalStore(
             }),
             catchError((err) => {
               patchState(store, { isLoading: false });
-              toaster.error(err?.error?.error?.message ?? 'Evaluation failed');
+              toaster.error(err?.error?.error?.message ?? '::EvaluationFailed');
               return EMPTY;
             })
           )

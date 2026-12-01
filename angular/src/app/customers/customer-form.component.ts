@@ -189,7 +189,7 @@ export class CustomerFormComponent implements OnInit {
     op.subscribe({
       next: () => {
         this.form.markAsPristine();
-        this.toaster.success(this.isEditMode ? 'Customer updated' : 'Customer created');
+        this.toaster.success(this.isEditMode ? '::CustomerUpdated' : '::CustomerCreated');
         this.router.navigate(['/customers']);
       },
       error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
@@ -225,7 +225,7 @@ export class CustomerFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.searchingTaxpayer.set(false);
-        this.toaster.error(err?.error?.error?.message ?? 'Taxpayer verification failed');
+        this.toaster.error(err?.error?.error?.message ?? '::TaxpayerVerificationFailed');
       }
     });
   }

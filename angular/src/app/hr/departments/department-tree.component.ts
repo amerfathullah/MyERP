@@ -85,7 +85,7 @@ export interface DepartmentNode {
           } @else if (tree().length === 0) {
             <div class="text-center text-muted py-5">
               <i class="fas fa-sitemap d-block mb-2" style="font-size: 2rem;"></i>
-              <p>No departments defined yet.</p>
+              <p>{{ '::NoDepartmentsDefinedYet' | abpLocalization }}</p>
             </div>
           } @else {
             <div class="tree-view">

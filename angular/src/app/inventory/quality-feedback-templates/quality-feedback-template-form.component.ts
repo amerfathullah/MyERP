@@ -44,7 +44,7 @@ import type { CreateUpdateQualityFeedbackTemplateDto } from '../../proxy/invento
                   </tr>
                 }
                 @if (parameters.length === 0) {
-                  <tr><td colspan="2" class="text-center text-muted py-3">No parameters yet.</td></tr>
+                  <tr><td colspan="2" class="text-center text-muted py-3">{{ '::NoParametersYet' | abpLocalization }}</td></tr>
                 }
               </tbody>
             </table>

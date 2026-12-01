@@ -151,7 +151,7 @@ export class AssetMaintenanceLogListComponent implements OnInit {
           this.toaster.success('::MaintenanceCompleted');
           this.loadData();
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message ?? 'Complete failed'),
+        error: (err) => this.toaster.error(err?.error?.error?.message ?? '::CompleteFailed'),
       });
   }
 

@@ -172,7 +172,7 @@ export class PutawayRuleListComponent implements OnInit {
   toggle(id: string) {
     this.putawayService.toggle(id).subscribe({
       next: () => { this.toaster.success('::SuccessfullyUpdated'); this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Toggle failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::ToggleFailed'),
     });
   }
 

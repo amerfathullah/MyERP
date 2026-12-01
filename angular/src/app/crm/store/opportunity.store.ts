@@ -109,7 +109,7 @@ export const OpportunityStore = signalStore(
           toaster.success('::SuccessfullyConverted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Convert failed');
+          toaster.error(err?.error?.error?.message ?? '::ConvertFailed');
           return EMPTY;
         }),
       )
@@ -123,7 +123,7 @@ export const OpportunityStore = signalStore(
           toaster.success('::MarkedLost');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Operation failed');
+          toaster.error(err?.error?.error?.message ?? '::OperationFailed');
           return EMPTY;
         }),
       )

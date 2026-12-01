@@ -21,7 +21,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
       @if (!isLoading && notes.length === 0) {
         <div class="text-center py-5">
           <i class="fa fa-screwdriver-wrench fa-3x text-muted mb-3 d-block"></i>
-          <p class="text-muted">No installation notes yet.</p>
+          <p class="text-muted">{{ '::NoInstallationNotesYet' | abpLocalization }}</p>
         </div>
       } @else if (!isLoading) {
         <div class="card"><div class="card-body">

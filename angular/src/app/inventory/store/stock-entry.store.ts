@@ -51,7 +51,7 @@ export const StockEntryStore = signalStore(
           toaster.success('::SuccessfullyPosted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Post failed');
+          toaster.error(err?.error?.error?.message ?? '::PostFailed');
           return EMPTY;
         }),
       )

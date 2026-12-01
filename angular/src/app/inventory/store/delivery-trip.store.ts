@@ -98,7 +98,7 @@ export const DeliveryTripStore = signalStore(
           toaster.success('::SuccessfullyScheduled');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Schedule failed');
+          toaster.error(err?.error?.error?.message ?? '::ScheduleFailed');
           return EMPTY;
         }),
       )
@@ -112,7 +112,7 @@ export const DeliveryTripStore = signalStore(
           toaster.success('::TransitStarted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Start transit failed');
+          toaster.error(err?.error?.error?.message ?? '::StartTransitFailed');
           return EMPTY;
         }),
       )
@@ -126,7 +126,7 @@ export const DeliveryTripStore = signalStore(
           toaster.success('::SuccessfullyCompleted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Complete failed');
+          toaster.error(err?.error?.error?.message ?? '::CompleteFailed');
           return EMPTY;
         }),
       )
@@ -154,7 +154,7 @@ export const DeliveryTripStore = signalStore(
           toaster.success('::CustomersNotified');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Notify customers failed');
+          toaster.error(err?.error?.error?.message ?? '::NotifyCustomersFailed');
           return EMPTY;
         }),
       )
@@ -168,7 +168,7 @@ export const DeliveryTripStore = signalStore(
           toaster.success('::ArrivalTimesCalculated');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Calculate arrival times failed');
+          toaster.error(err?.error?.error?.message ?? '::CalculateArrivalTimesFailed');
           return EMPTY;
         }),
       )

@@ -181,7 +181,7 @@ export class SupplierFormComponent implements OnInit {
     op.subscribe({
       next: () => {
         this.form.markAsPristine();
-        this.toaster.success(this.isEditMode ? 'Supplier updated' : 'Supplier created');
+        this.toaster.success(this.isEditMode ? '::SupplierUpdated' : '::SupplierCreated');
         this.router.navigate(['/suppliers']);
       },
       error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
@@ -217,7 +217,7 @@ export class SupplierFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.searchingTaxpayer.set(false);
-        this.toaster.error(err?.error?.error?.message ?? 'Taxpayer verification failed');
+        this.toaster.error(err?.error?.error?.message ?? '::TaxpayerVerificationFailed');
       }
     });
   }

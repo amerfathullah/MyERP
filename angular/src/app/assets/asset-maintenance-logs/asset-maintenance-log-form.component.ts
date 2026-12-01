@@ -191,7 +191,7 @@ export class AssetMaintenanceLogFormComponent implements OnInit {
         },
         error: (err) => {
           this.isSaving.set(false);
-          this.toaster.error(err?.error?.error?.message ?? 'Complete failed');
+          this.toaster.error(err?.error?.error?.message ?? '::CompleteFailed');
         },
       });
   }

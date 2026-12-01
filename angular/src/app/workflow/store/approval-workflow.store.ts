@@ -70,7 +70,7 @@ export const ApprovalWorkflowStore = signalStore(
           toaster.success('::SuccessfullyApproved');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Approve failed');
+          toaster.error(err?.error?.error?.message ?? '::ApproveFailed');
           return EMPTY;
         }),
       )
@@ -103,7 +103,7 @@ export const ApprovalWorkflowStore = signalStore(
           toaster.success('::SuccessfullyRejected');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Reject failed');
+          toaster.error(err?.error?.error?.message ?? '::RejectFailed');
           return EMPTY;
         }),
       )
