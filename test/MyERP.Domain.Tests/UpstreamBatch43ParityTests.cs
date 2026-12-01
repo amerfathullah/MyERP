@@ -2932,4 +2932,75 @@ public class UpstreamBatch43ParityTests
             FromDate = new DateTime(2026, 1, 1),
         }))).Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
     }
+
+    [Fact]
+    public async Task Batch15_GlRepost_And_RepostAccountingLedger_Enforce_Input_Company_And_Details_Loading()
+    {
+        var companyA = Guid.NewGuid();
+        var companyB = Guid.NewGuid();
+        var invId = Guid.NewGuid();
+        var foreignInv = new SalesInvoice(invId, companyB, Guid.NewGuid(), "SINV-B", new DateTime(2026, 6, 1));
+
+        var siRepo = Substitute.For<IRepository<SalesInvoice, Guid>>();
+        siRepo.FindAsync(invId, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(foreignInv);
+
+        var glSvc = new MyERP.Accounting.GlRepostAppService(null!, siRepo, null!, null!, null!, null!, null!, null!);
+
+        // GlRepost rejects empty CompanyId, invalid VoucherType, empty VoucherId, and cross-company documents
+        (await Should.ThrowAsync<BusinessException>(() => glSvc.RepostAsync(new MyERP.Accounting.RepostGlDto
+        {
+            CompanyId = Guid.Empty,
+            VoucherType = "SalesInvoice",
+            VoucherId = invId,
+        }))).Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        (await Should.ThrowAsync<BusinessException>(() => glSvc.RepostAsync(new MyERP.Accounting.RepostGlDto
+        {
+            CompanyId = companyA,
+            VoucherType = "UnknownDoc",
+            VoucherId = invId,
+        }))).Code.ShouldBe(MyERPDomainErrorCodes.RepostVoucherTypeNotAllowed);
+
+        (await Should.ThrowAsync<BusinessException>(() => glSvc.RepostAsync(new MyERP.Accounting.RepostGlDto
+        {
+            CompanyId = companyA,
+            VoucherType = "SalesInvoice",
+            VoucherId = Guid.Empty,
+        }))).Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        (await Should.ThrowAsync<BusinessException>(() => glSvc.RepostAsync(new MyERP.Accounting.RepostGlDto
+        {
+            CompanyId = companyA,
+            VoucherType = "SalesInvoice",
+            VoucherId = invId,
+        }))).Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        (await Should.ThrowAsync<BusinessException>(() => glSvc.RepostBatchAsync(new MyERP.Accounting.RepostBatchGlDto
+        {
+            CompanyId = companyA,
+            Vouchers = [],
+        }))).Code.ShouldBe(MyERPDomainErrorCodes.RepostNoVouchersSelected);
+
+        // RepostAccountingLedgerAppService: CreateAsync rejects empty voucher list, and CancelAsync loads via WithDetailsAsync
+        var ralRepo = Substitute.For<IRepository<MyERP.Accounting.Entities.RepostAccountingLedger, Guid>>();
+        var ral = new MyERP.Accounting.Entities.RepostAccountingLedger(Guid.NewGuid(), companyA);
+        ral.SetVouchers(new[]
+        {
+            new MyERP.Accounting.Entities.RepostAccountingLedgerVoucher(Guid.NewGuid(), ral.Id, "SalesInvoice", invId, "SINV-A"),
+        });
+        ralRepo.WithDetailsAsync(Arg.Any<System.Linq.Expressions.Expression<Func<MyERP.Accounting.Entities.RepostAccountingLedger, object>>[]>())
+            .Returns(new[] { ral }.AsQueryable());
+
+        var ralSvc = new MyERP.Accounting.RepostAccountingLedgerAppService(ralRepo, siRepo, null!, null!, null!, null!);
+
+        (await Should.ThrowAsync<BusinessException>(() => ralSvc.CreateAsync(new MyERP.Accounting.CreateRepostAccountingLedgerDto
+        {
+            CompanyId = companyA,
+            Vouchers = new List<MyERP.Accounting.RepostAccountingLedgerVoucherInputDto>(),
+        }))).Code.ShouldBe(MyERPDomainErrorCodes.RepostNoVouchersSelected);
+
+        var cancelled = await ralSvc.CancelAsync(ral.Id);
+        cancelled.Status.ShouldBe((int)MyERP.Accounting.Entities.RepostAccountingLedgerStatus.Cancelled);
+        cancelled.Vouchers.Count.ShouldBe(1);
+    }
 }

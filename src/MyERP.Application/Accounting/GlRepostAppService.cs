@@ -12,6 +12,7 @@ using MyERP.Purchasing.Entities;
 using MyERP.Sales.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging;
+using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 
@@ -59,6 +60,16 @@ public class GlRepostAppService : ApplicationService, IGlRepostAppService
     /// </summary>
     public async Task<GlRepostResultDto> RepostAsync(RepostGlDto input)
     {
+        if (input.CompanyId == Guid.Empty)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "CompanyId is required for GL repost.");
+        if (string.IsNullOrWhiteSpace(input.VoucherType) || !GlRepostService.IsRepostAllowed(input.VoucherType))
+            throw new BusinessException(MyERPDomainErrorCodes.RepostVoucherTypeNotAllowed)
+                .WithData("voucherType", input.VoucherType ?? string.Empty);
+        if (input.VoucherId == Guid.Empty)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "VoucherId is required for GL repost.");
+
         var document = await ResolveDocumentAsync(input.VoucherType, input.VoucherId);
         if (document == null)
             return new GlRepostResultDto
@@ -66,6 +77,10 @@ public class GlRepostAppService : ApplicationService, IGlRepostAppService
                 SkippedCount = 1, TotalProcessed = 1,
                 Errors = [$"Document not found: {input.VoucherType}/{input.VoucherId}"]
             };
+
+        if (document.CompanyId != input.CompanyId)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"{input.VoucherType} {input.VoucherId} does not belong to the selected company.");
 
         var result = await _glRepostService.RepostForVoucherAsync(
             input.CompanyId, input.VoucherType, input.VoucherId, document);
@@ -84,13 +99,31 @@ public class GlRepostAppService : ApplicationService, IGlRepostAppService
     /// </summary>
     public async Task<GlRepostResultDto> RepostBatchAsync(RepostBatchGlDto input)
     {
+        if (input.CompanyId == Guid.Empty)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "CompanyId is required for GL batch repost.");
+        if (input.Vouchers == null || input.Vouchers.Count == 0)
+            throw new BusinessException(MyERPDomainErrorCodes.RepostNoVouchersSelected);
+
         var resolvedVouchers = new List<(string VoucherType, Guid VoucherId, IAccountableDocument Document)>();
 
         foreach (var v in input.Vouchers)
         {
+            if (string.IsNullOrWhiteSpace(v.VoucherType) || !GlRepostService.IsRepostAllowed(v.VoucherType))
+                throw new BusinessException(MyERPDomainErrorCodes.RepostVoucherTypeNotAllowed)
+                    .WithData("voucherType", v.VoucherType ?? string.Empty);
+            if (v.VoucherId == Guid.Empty)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "VoucherId is required for each batch repost row.");
+
             var doc = await ResolveDocumentAsync(v.VoucherType, v.VoucherId);
             if (doc != null)
+            {
+                if (doc.CompanyId != input.CompanyId)
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"{v.VoucherType} {v.VoucherId} does not belong to the selected company.");
                 resolvedVouchers.Add((v.VoucherType, v.VoucherId, doc));
+            }
         }
 
         if (!resolvedVouchers.Any())

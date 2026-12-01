@@ -66,9 +66,14 @@ public class RepostAccountingLedgerAppService : ApplicationService, IRepostAccou
 
     public async Task<RepostAccountingLedgerDto> GetAsync(Guid id)
     {
-        var query = await _repository.WithDetailsAsync(x => x.Vouchers);
-        var entity = query.First(x => x.Id == id);
+        var entity = await LoadWithVouchersAsync(id);
         return ToDto(entity);
+    }
+
+    private async Task<Entities.RepostAccountingLedger> LoadWithVouchersAsync(Guid id)
+    {
+        var query = await _repository.WithDetailsAsync(x => x.Vouchers);
+        return query.FirstOrDefault(x => x.Id == id) ?? await _repository.GetAsync(id);
     }
 
     public Task<List<string>> GetAllowedVoucherTypesAsync() => Task.FromResult(RepostAllowedVoucherTypes.Values.ToList());
@@ -129,12 +134,15 @@ public class RepostAccountingLedgerAppService : ApplicationService, IRepostAccou
     [Authorize(MyERPPermissions.RepostAccountingLedger.Create)]
     public async Task<RepostAccountingLedgerDto> CreateAsync(CreateRepostAccountingLedgerDto input)
     {
+        if (input.Vouchers == null || input.Vouchers.Count == 0)
+            throw new BusinessException(MyERPDomainErrorCodes.RepostNoVouchersSelected);
+
         var entity = new Entities.RepostAccountingLedger(GuidGenerator.Create(), input.CompanyId, CurrentTenant.Id);
 
         var vouchers = new List<RepostAccountingLedgerVoucher>();
         foreach (var v in input.Vouchers)
         {
-            var resolved = await ResolveVoucherByIdAsync(v.VoucherType, v.VoucherId);
+            var resolved = await ResolveVoucherByIdAsync(v.VoucherType, v.VoucherId, input.CompanyId);
             vouchers.Add(new RepostAccountingLedgerVoucher(
                 GuidGenerator.Create(), entity.Id, resolved.VoucherType, resolved.VoucherId, resolved.VoucherNumber));
         }
@@ -144,7 +152,7 @@ public class RepostAccountingLedgerAppService : ApplicationService, IRepostAccou
         return ToDto(entity);
     }
 
-    private async Task<RepostableVoucherDto> ResolveVoucherByIdAsync(string voucherType, Guid voucherId)
+    private async Task<RepostableVoucherDto> ResolveVoucherByIdAsync(string voucherType, Guid voucherId, Guid? expectedCompanyId = null)
     {
         if (!RepostAllowedVoucherTypes.IsAllowed(voucherType))
             throw new BusinessException(MyERPDomainErrorCodes.RepostVoucherTypeNotAllowed)
@@ -157,7 +165,8 @@ public class RepostAccountingLedgerAppService : ApplicationService, IRepostAccou
                 var query = await _salesInvoiceRepository.WithDetailsAsync(x => x.Items);
                 var invoice = query.FirstOrDefault(x => x.Id == voucherId);
                 RequirePosted(invoice?.Status, voucherType, voucherId.ToString());
-                RequireNoDeferredAccounting(invoice!.Items.Any(i => i.EnableDeferredRevenue), voucherType, invoice.InvoiceNumber);
+                RequireSameCompany(invoice!.CompanyId, expectedCompanyId, voucherType, invoice.InvoiceNumber);
+                RequireNoDeferredAccounting(invoice.Items.Any(i => i.EnableDeferredRevenue), voucherType, invoice.InvoiceNumber);
                 return new RepostableVoucherDto { VoucherType = voucherType, VoucherId = invoice.Id, VoucherNumber = invoice.InvoiceNumber, PostingDate = invoice.IssueDate };
             }
             case "PurchaseInvoice":
@@ -165,7 +174,8 @@ public class RepostAccountingLedgerAppService : ApplicationService, IRepostAccou
                 var query = await _purchaseInvoiceRepository.WithDetailsAsync(x => x.Items);
                 var invoice = query.FirstOrDefault(x => x.Id == voucherId);
                 RequirePosted(invoice?.Status, voucherType, voucherId.ToString());
-                RequireNoDeferredAccounting(invoice!.Items.Any(i => i.EnableDeferredExpense), voucherType, invoice.InvoiceNumber);
+                RequireSameCompany(invoice!.CompanyId, expectedCompanyId, voucherType, invoice.InvoiceNumber);
+                RequireNoDeferredAccounting(invoice.Items.Any(i => i.EnableDeferredExpense), voucherType, invoice.InvoiceNumber);
                 return new RepostableVoucherDto { VoucherType = voucherType, VoucherId = invoice.Id, VoucherNumber = invoice.InvoiceNumber, PostingDate = invoice.IssueDate };
             }
             case "StockEntry":
@@ -173,7 +183,8 @@ public class RepostAccountingLedgerAppService : ApplicationService, IRepostAccou
                 var query = await _stockEntryRepository.GetQueryableAsync();
                 var entry = query.FirstOrDefault(x => x.Id == voucherId);
                 RequirePosted(entry?.Status, voucherType, voucherId.ToString());
-                return new RepostableVoucherDto { VoucherType = voucherType, VoucherId = entry!.Id, VoucherNumber = entry.EntryNumber!, PostingDate = entry.PostingDate };
+                RequireSameCompany(entry!.CompanyId, expectedCompanyId, voucherType, entry.EntryNumber ?? voucherId.ToString());
+                return new RepostableVoucherDto { VoucherType = voucherType, VoucherId = entry.Id, VoucherNumber = entry.EntryNumber!, PostingDate = entry.PostingDate };
             }
             default:
                 throw new BusinessException(MyERPDomainErrorCodes.RepostVoucherTypeNotAllowed)
@@ -181,16 +192,23 @@ public class RepostAccountingLedgerAppService : ApplicationService, IRepostAccou
         }
     }
 
+    private static void RequireSameCompany(Guid voucherCompanyId, Guid? expectedCompanyId, string voucherType, string voucherNumber)
+    {
+        if (expectedCompanyId.HasValue && expectedCompanyId.Value != Guid.Empty && voucherCompanyId != expectedCompanyId.Value)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"{voucherType} {voucherNumber} does not belong to the selected company.");
+    }
+
     [Authorize(MyERPPermissions.RepostAccountingLedger.Submit)]
     public async Task<RepostAccountingLedgerDto> SubmitAsync(Guid id)
     {
-        var entity = await _repository.GetAsync(id);
+        var entity = await LoadWithVouchersAsync(id);
 
         // Preconditions a repost queued earlier could have outlived — re-checked here rather than
         // only at create time, per ERPNext's validate_repost_preconditions.
         foreach (var voucher in entity.Vouchers)
         {
-            var resolved = await ResolveVoucherByIdAsync(voucher.VoucherType, voucher.VoucherId);
+            var resolved = await ResolveVoucherByIdAsync(voucher.VoucherType, voucher.VoucherId, entity.CompanyId);
             await _postingOrchestrator.ValidatePostingPeriodAsync(entity.CompanyId, resolved.PostingDate, voucher.VoucherType);
         }
 
@@ -209,7 +227,7 @@ public class RepostAccountingLedgerAppService : ApplicationService, IRepostAccou
     [Authorize(MyERPPermissions.RepostAccountingLedger.Cancel)]
     public async Task<RepostAccountingLedgerDto> CancelAsync(Guid id)
     {
-        var entity = await _repository.GetAsync(id);
+        var entity = await LoadWithVouchersAsync(id);
         entity.Cancel();
         await _repository.UpdateAsync(entity, autoSave: true);
         return ToDto(entity);

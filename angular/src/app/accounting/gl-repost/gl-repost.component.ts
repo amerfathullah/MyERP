@@ -54,7 +54,7 @@ interface RepostResultDto {
                      [placeholder]="'::Placeholder:EnterDocumentId' | abpLocalization">
             </div>
             <div class="col-md-3">
-              <button class="btn btn-warning btn-sm w-100" (click)="repostSingle()" [disabled]="isProcessing() || isVoucherTypeAllowed() === false">
+              <button class="btn btn-warning btn-sm w-100" (click)="repostSingle()" [disabled]="isProcessing() || isVoucherTypeAllowed() === false || !voucherId.trim()">
                 <i class="fas fa-rotate me-1"></i> {{ '::Repost' | abpLocalization }}
               </button>
             </div>
@@ -219,13 +219,14 @@ export class GlRepostComponent {
 
   repostSingle(): void {
     const cid = this.companyContext.currentCompanyId();
-    if (!cid || !this.voucherId) return;
+    const id = this.voucherId.trim();
+    if (!cid || !id) return;
 
     this.isProcessing.set(true);
     this.glRepostService.repost({
       companyId: cid,
       voucherType: this.voucherType,
-      voucherId: this.voucherId
+      voucherId: id
     } as any).subscribe({
       next: result => {
         this.lastResult.set(result as any);
@@ -241,8 +242,13 @@ export class GlRepostComponent {
   }
 
   addToBatch(): void {
-    if (!this.batchVoucherId) return;
-    this.batchVouchers.update(list => [...list, { voucherType: this.batchVoucherType, voucherId: this.batchVoucherId }]);
+    const id = this.batchVoucherId.trim();
+    if (!id) return;
+    if (this.batchVouchers().some(v => v.voucherType === this.batchVoucherType && v.voucherId === id)) {
+      this.toaster.warn('::AlreadyAdded');
+      return;
+    }
+    this.batchVouchers.update(list => [...list, { voucherType: this.batchVoucherType, voucherId: id }]);
     this.batchVoucherId = '';
   }
 

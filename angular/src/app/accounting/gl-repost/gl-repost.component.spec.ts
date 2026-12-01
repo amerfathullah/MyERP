@@ -37,4 +37,16 @@ describe('GlRepostComponent Allowance Check', () => {
     expect(repostServiceMock.isRepostAllowed).toHaveBeenCalledWith('JournalEntry');
     expect(comp.isVoucherTypeAllowed()).toBe(false);
   });
+
+  it('trims voucherId and deduplicates batch additions', () => {
+    const { comp } = createComponent();
+    comp.batchVoucherType = 'SalesInvoice';
+    comp.batchVoucherId = '  inv-1  ';
+    comp.addToBatch();
+    expect(comp.batchVouchers()).toEqual([{ voucherType: 'SalesInvoice', voucherId: 'inv-1' }]);
+
+    comp.batchVoucherId = 'inv-1';
+    comp.addToBatch();
+    expect(comp.batchVouchers().length).toBe(1);
+  });
 });
