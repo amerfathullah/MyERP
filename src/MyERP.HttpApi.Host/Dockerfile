@@ -11,7 +11,13 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 LABEL org.opencontainers.image.source="https://github.com/amerfathullah/MyERP"
 LABEL org.opencontainers.image.description="MyERP API Server"
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl openssl && rm -rf /var/lib/apt/lists/*
+RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries \
+    && for i in 1 2 3; do \
+         (apt-get update && apt-get install -y --no-install-recommends curl openssl) && break; \
+         echo "apt attempt $i failed, retrying..."; sleep $((i*10)); \
+       done \
+    && command -v curl && command -v openssl \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY --from=build /app/publish .
