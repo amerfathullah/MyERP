@@ -227,7 +227,7 @@ describe('JournalEntryDetailComponent Logic', () => {
 
       comp.onAction('reverse_draft');
       expect(jeMock.createReverseJournalEntry).toHaveBeenCalledWith('je-1');
-      expect(routerMock.navigate).toHaveBeenCalledWith(['/accounting/journal-entries', 'je-draft-rev-1', 'edit']);
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/accounting/journal-entries', 'je-draft-rev-1']);
 
       jeMock.createReversal.mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Already reversed' } } } })));
       comp.onAction('reverse');

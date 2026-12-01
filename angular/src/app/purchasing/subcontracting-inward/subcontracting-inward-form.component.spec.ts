@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
 import { SubcontractingInwardFormComponent } from './subcontracting-inward-form.component';
 import { SubcontractingInwardOrderService } from '../../proxy/purchasing/subcontracting-inward-order.service';
+import { SubcontractingService } from '../../proxy/purchasing/subcontracting.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
@@ -22,6 +23,7 @@ describe('SubcontractingInwardFormComponent', () => {
         { provide: FormBuilder, useValue: new FormBuilder() },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: SubcontractingInwardOrderService, useValue: inwardMock },
+        { provide: SubcontractingService, useValue: { getOrderList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
