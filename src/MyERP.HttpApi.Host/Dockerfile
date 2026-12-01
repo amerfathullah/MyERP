@@ -11,12 +11,12 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 LABEL org.opencontainers.image.source="https://github.com/amerfathullah/MyERP"
 LABEL org.opencontainers.image.description="MyERP API Server"
 
-RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' > /etc/apt/apt.conf.d/80-retries \
-    && for i in 1 2 3; do \
-         (apt-get update && apt-get install -y --no-install-recommends curl openssl) && break; \
-         echo "apt attempt $i failed, retrying..."; sleep $((i*10)); \
-       done \
-    && command -v curl && command -v openssl \
+# Ubuntu archive can be unreachable from CI runners; retry, then fall back to the Azure mirror.
+RUN printf 'Acquire::Retries "3";\nAcquire::http::Timeout "15";\nAcquire::ForceIPv4 "true";\n' > /etc/apt/apt.conf.d/80-retries \
+    && ( apt-get update && apt-get install -y --no-install-recommends curl openssl ) \
+    || ( echo "Default mirror failed, falling back to Azure mirror" \
+         && sed -i -E 's#https?://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#g' /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list 2>/dev/null \
+         ; apt-get update && apt-get install -y --no-install-recommends curl openssl ) \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
