@@ -24,12 +24,12 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
           <div class="col-md-2">
             <div class="form-check mt-4">
               <input type="checkbox" class="form-check-input" id="isNumeric" [(ngModel)]="isNumeric">
-              <label class="form-check-label" for="isNumeric">Numeric</label>
+              <label class="form-check-label" for="isNumeric">{{ '::Numeric' | abpLocalization }}</label>
             </div>
           </div>
           @if (isNumeric) {
             <div class="col-md-2">
-              <label class="form-label">From</label>
+              <label class="form-label">{{ '::From' | abpLocalization }}</label>
               <input type="number" class="form-control form-control-sm" [(ngModel)]="fromRange">
             </div>
             <div class="col-md-2">
@@ -37,7 +37,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
               <input type="number" class="form-control form-control-sm" [(ngModel)]="toRange">
             </div>
             <div class="col-md-1">
-              <label class="form-label">Step</label>
+              <label class="form-label">{{ '::Step' | abpLocalization }}</label>
               <input type="number" class="form-control form-control-sm" [(ngModel)]="increment">
             </div>
           }

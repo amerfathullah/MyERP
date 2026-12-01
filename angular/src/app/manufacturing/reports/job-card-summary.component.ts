@@ -108,7 +108,7 @@ import { exportToCsv } from '../../shared/utils/csv-export';
                   <table class="table table-sm table-bordered text-center mb-0">
                     <thead class="table-light">
                       <tr>
-                        <th>Status</th>
+                        <th>{{ '::Status' | abpLocalization }}</th>
                         @for (lbl of d.chart.labels; track lbl) {
                           <th>{{ lbl }}</th>
                         }
@@ -151,7 +151,7 @@ import { exportToCsv } from '../../shared/utils/csv-export';
                   <th>{{ '::Workstation' | abpLocalization }}</th>
                   <th class="text-end">{{ '::CompletedQty' | abpLocalization }}</th>
                   <th class="text-end">{{ '::TimeInMins' | abpLocalization }}</th>
-                  <th>Time Log</th>
+                  <th>{{ '::TimeLog' | abpLocalization }}</th>
                 </tr>
               </thead>
               <tbody>

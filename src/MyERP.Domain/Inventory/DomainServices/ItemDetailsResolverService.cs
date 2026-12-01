@@ -1163,6 +1163,43 @@ public class ItemDetailsResolverService : DomainService
             _ => "for_buying"
         };
     }
+
+    /// <summary>
+    /// Computes an Item Prices report BOM unit rate in company currency (<c>baseTotalCost / quantity</c>)
+    /// and determines whether a purchase document qualifies for Last Purchase Rate lookup
+    /// per ERPNext PR #69663 (<c>item_prices.py</c>):
+    /// Purchase Receipt and Purchase Invoice rows must exclude returns (<c>!isReturn</c>), and Purchase
+    /// Invoices additionally require <c>updateStock == true</c>.
+    /// </summary>
+    public static decimal CalculateItemBomRateInCompanyCurrency(decimal baseTotalCost, decimal bomQuantity)
+    {
+        return bomQuantity > 0m ? baseTotalCost / bomQuantity : 0m;
+    }
+
+    /// <summary>
+    /// Returns true if a purchase document row qualifies for Last Purchase Rate in the Item Prices
+    /// report per ERPNext PR #69663 (<c>item_prices.py: get_purchase_rate_query</c>).
+    /// </summary>
+    public static bool IsEligibleForItemPricesLastPurchaseRate(string doctype, bool isReturn, bool updateStock = true)
+    {
+        var normalized = doctype?.Trim() ?? string.Empty;
+        if (string.Equals(normalized, "Purchase Order", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "PurchaseOrder", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (isReturn)
+            return false;
+
+        if (string.Equals(normalized, "Purchase Invoice", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase))
+        {
+            return updateStock;
+        }
+
+        return true;
+    }
 }
 
 // --- Supporting types ---

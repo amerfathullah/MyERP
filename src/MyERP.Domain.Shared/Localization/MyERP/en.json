@@ -7843,7 +7843,13 @@
     "SelectAttributeValuesHint": "Select attribute values to create a new variant of {0}. Each unique combination creates a distinct product variant.",
     "NoItemAttributesDefinedHint": "No item attributes defined. Please create Item Attributes first.",
     "VariantCreated": "Variant created: {0}",
-    "EditCallType": "Edit Call Type"
+    "EditCallType": "Edit Call Type",
+    "Check": "Check",
+    "Step": "Step",
+    "Parameter": "Parameter",
+    "TimeLog": "Time Log",
+    "PrimaryContact": "Primary Contact",
+    "BillingContact": "Billing Contact"
   }
 }
 

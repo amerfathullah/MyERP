@@ -70,7 +70,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
             </div>
             @if ((fb.parameters ?? []).length > 0) {
               <table class="table table-sm mb-0">
-                <thead><tr><th>Parameter</th><th>{{ '::Rating' | abpLocalization }}</th><th>{{ '::Remarks' | abpLocalization }}</th></tr></thead>
+                <thead><tr><th>{{ '::Parameter' | abpLocalization }}</th><th>{{ '::Rating' | abpLocalization }}</th><th>{{ '::Remarks' | abpLocalization }}</th></tr></thead>
                 <tbody>
                   @for (p of fb.parameters ?? []; track $index) {
                     <tr>

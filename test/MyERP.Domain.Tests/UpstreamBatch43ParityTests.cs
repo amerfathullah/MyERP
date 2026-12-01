@@ -30,11 +30,12 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #62752, #65793, #66229, #67736, #67764, #68461, #69155,
-/// #69178, #69226, #69228, #69265, #69266, #69352, #69353, #69396, #69397, #69398, #69399, #69413,
-/// #69481, #69497, #69546, #69567, #69568, #69579, #69590, #69632, #69641, #69643, #69661, #69662,
-/// #69682, #69694, #69815, #69867, #69905, #69993, #69994, #69995, #69996, #69998, #70001, #70003,
-/// #70004, #70116, #70117, #70207, #70208, #70209, #70210, #70230.
+/// Parity tests for upstream ERPNext PRs #62752, #65443, #65793, #66229, #67736, #67764, #68461,
+/// #69155, #69178, #69226, #69228, #69265, #69266, #69352, #69353, #69396, #69397, #69398, #69399,
+/// #69413, #69481, #69497, #69546, #69567, #69568, #69579, #69582, #69590, #69632, #69641, #69643,
+/// #69646, #69661, #69662, #69663, #69682, #69694, #69815, #69867, #69905, #69993, #69994, #69995,
+/// #69996, #69998, #70001, #70003, #70004, #70096, #70098, #70116, #70117, #70207, #70208, #70209,
+/// #70210, #70230.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -1014,5 +1015,76 @@ public class UpstreamBatch43ParityTests
             TransactionValidationService.ValidateProcessPaymentReconciliationReadAccess("PPR-001", hasDocumentReadPermission: false));
         Should.NotThrow(() =>
             TransactionValidationService.ValidateProcessPaymentReconciliationReadAccess("PPR-001", hasDocumentReadPermission: true));
+    }
+
+    [Fact]
+    public void Pr69663Pr69582Pr65443Pr69646Pr70098AndPr70096_ItemPricesTaxCategoryBlanketOrderAndPermissions()
+    {
+        // PR #69663: BOM rate in company currency and purchase returns excluded from Last Purchase Rate
+        ItemDetailsResolverService.CalculateItemBomRateInCompanyCurrency(baseTotalCost: 4500m, bomQuantity: 10m)
+            .ShouldBe(450m);
+        ItemDetailsResolverService.IsEligibleForItemPricesLastPurchaseRate("Purchase Receipt", isReturn: true).ShouldBeFalse();
+        ItemDetailsResolverService.IsEligibleForItemPricesLastPurchaseRate("Purchase Invoice", isReturn: false, updateStock: false).ShouldBeFalse();
+        ItemDetailsResolverService.IsEligibleForItemPricesLastPurchaseRate("Purchase Invoice", isReturn: false, updateStock: true).ShouldBeTrue();
+        ItemDetailsResolverService.IsEligibleForItemPricesLastPurchaseRate("Purchase Order", isReturn: true).ShouldBeTrue();
+
+        // PR #69582: Address without tax category falls back to party tax category (or POS profile), requiring select perm
+        TaxesAndTotalsService.ResolveAddressTaxCategory(
+            explicitTaxCategory: null, addressTaxCategory: null, partyType: "Customer",
+            partyTaxCategory: "SST-Standard", hasPartySelectPermission: true)
+            .ShouldBe("SST-Standard");
+
+        TaxesAndTotalsService.ResolveAddressTaxCategory(
+            explicitTaxCategory: null, addressTaxCategory: null, partyType: "Customer",
+            partyTaxCategory: null, hasPartySelectPermission: true, posProfileTaxCategory: "POS-Tax")
+            .ShouldBe("POS-Tax");
+
+        Should.Throw<BusinessException>(() =>
+            TaxesAndTotalsService.ResolveAddressTaxCategory(
+                explicitTaxCategory: null, addressTaxCategory: null, partyType: "Supplier",
+                partyTaxCategory: "Import", hasPartySelectPermission: false));
+
+        // PR #65443: Blanket order rate retained on qty change when no pricing rules apply
+        TaxesAndTotalsService.ResolveEffectiveBaseRateWithBlanketOrder(
+            priceListRate: 100m, blanketOrderRate: 85m, conversionFactor: 2m, hasAppliedPricingRules: false)
+            .ShouldBe(170m);
+        TaxesAndTotalsService.ResolveEffectiveBaseRateWithBlanketOrder(
+            priceListRate: 100m, blanketOrderRate: 85m, conversionFactor: 2m, hasAppliedPricingRules: true)
+            .ShouldBe(100m);
+
+        // PR #69646: Non-company billing address requires Address read permission; company's own address allowed
+        Should.Throw<BusinessException>(() =>
+            TransactionValidationService.ValidateBillingAddressRenderAccess(
+                ignorePermissions: false, isLinkedToCompany: false, hasAddressReadPermission: false, "ADDR-OTHER"));
+        Should.NotThrow(() =>
+            TransactionValidationService.ValidateBillingAddressRenderAccess(
+                ignorePermissions: false, isLinkedToCompany: true, hasAddressReadPermission: false, "ADDR-CO"));
+
+        // PR #70098: Pick List search filters by Pick List, Sales Order, and Customer user permissions
+        var pl1 = Guid.NewGuid();
+        var pl2 = Guid.NewGuid();
+        var so1 = Guid.NewGuid();
+        var so2 = Guid.NewGuid();
+        var custA = Guid.NewGuid();
+        var custB = Guid.NewGuid();
+
+        var searchRows = new[]
+        {
+            (Pl: pl1, So: (Guid?)so1, Cust: (Guid?)custA),
+            (Pl: pl2, So: (Guid?)so2, Cust: (Guid?)custB),
+        };
+        var permitted = PickListManager.FilterPickListSearchRowsByUserPermissions(
+            searchRows, r => r.Pl, r => r.So, r => r.Cust,
+            allowedCustomerIds: new HashSet<Guid> { custA });
+        permitted.Count.ShouldBe(1);
+        permitted[0].Pl.ShouldBe(pl1);
+
+        // PR #70096: make_production_plan requires both SO read and Production Plan create permissions
+        Should.Throw<BusinessException>(() =>
+            TransactionValidationService.ValidateMakeProductionPlanAccess(false, true, "SO-001"));
+        Should.Throw<BusinessException>(() =>
+            TransactionValidationService.ValidateMakeProductionPlanAccess(true, false, "SO-001"));
+        Should.NotThrow(() =>
+            TransactionValidationService.ValidateMakeProductionPlanAccess(true, true, "SO-001"));
     }
 }

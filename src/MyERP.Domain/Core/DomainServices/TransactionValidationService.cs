@@ -854,4 +854,49 @@ public class TransactionValidationService : DomainService
                 .WithData("detail", $"Not permitted to read Process Payment Reconciliation {documentName}.");
         }
     }
+
+    /// <summary>
+    /// Determines whether rendering a billing address during party details lookup requires Address read
+    /// permission per ERPNext PR #69646 (<c>party.py: set_address_details</c>):
+    /// skips permission checks only when <paramref name="ignorePermissions"/> is true OR the address
+    /// is linked to the transaction's own company (<paramref name="isLinkedToCompany"/>).
+    /// </summary>
+    public static void ValidateBillingAddressRenderAccess(
+        bool ignorePermissions,
+        bool isLinkedToCompany,
+        bool hasAddressReadPermission,
+        string? addressName = null)
+    {
+        var checkPermissions = !ignorePermissions && !isLinkedToCompany;
+        if (checkPermissions && !hasAddressReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("address", addressName ?? string.Empty)
+                .WithData("detail", $"Not permitted to read Address {addressName}.");
+        }
+    }
+
+    /// <summary>
+    /// Enforces both <c>Sales Order</c> read permission and <c>Production Plan</c> create permission
+    /// before creating a Production Plan from a Sales Order per ERPNext PR #70096
+    /// (<c>sales_order/mapper.py: make_production_plan</c>).
+    /// </summary>
+    public static void ValidateMakeProductionPlanAccess(
+        bool hasSalesOrderReadPermission,
+        bool hasProductionPlanCreatePermission,
+        string? salesOrderNumber = null)
+    {
+        if (!hasSalesOrderReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("salesOrder", salesOrderNumber ?? string.Empty)
+                .WithData("detail", $"Not permitted to read Sales Order {salesOrderNumber}.");
+        }
+
+        if (!hasProductionPlanCreatePermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Not permitted to create Production Plan.");
+        }
+    }
 }

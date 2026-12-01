@@ -1360,6 +1360,49 @@ public class PickListManager : DomainService
 
         return stockQty;
     }
+
+    /// <summary>
+    /// Filters Pick List search query rows by both Pick List AND Sales Order User Permissions
+    /// (e.g. permitted Pick List IDs, Sales Order IDs, and Customer IDs) per ERPNext PR #70098
+    /// (<c>pick_list.py: get_pick_list_query</c>).
+    /// </summary>
+    public static IReadOnlyList<TRow> FilterPickListSearchRowsByUserPermissions<TRow>(
+        IEnumerable<TRow> rows,
+        Func<TRow, Guid> getPickListId,
+        Func<TRow, Guid?> getSalesOrderId,
+        Func<TRow, Guid?> getCustomerId,
+        IReadOnlySet<Guid>? allowedPickListIds = null,
+        IReadOnlySet<Guid>? allowedSalesOrderIds = null,
+        IReadOnlySet<Guid>? allowedCustomerIds = null)
+    {
+        if (rows == null)
+            return Array.Empty<TRow>();
+
+        return rows.Where(row =>
+        {
+            if (allowedPickListIds != null && allowedPickListIds.Count > 0
+                && !allowedPickListIds.Contains(getPickListId(row)))
+            {
+                return false;
+            }
+
+            if (allowedSalesOrderIds != null && allowedSalesOrderIds.Count > 0)
+            {
+                var soId = getSalesOrderId(row);
+                if (!soId.HasValue || !allowedSalesOrderIds.Contains(soId.Value))
+                    return false;
+            }
+
+            if (allowedCustomerIds != null && allowedCustomerIds.Count > 0)
+            {
+                var customerId = getCustomerId(row);
+                if (!customerId.HasValue || !allowedCustomerIds.Contains(customerId.Value))
+                    return false;
+            }
+
+            return true;
+        }).ToList();
+    }
 }
 
 public sealed record RepackedPackedItemRow(

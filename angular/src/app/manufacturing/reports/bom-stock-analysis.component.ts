@@ -25,7 +25,7 @@ import { exportToCsv } from '../../shared/utils/csv-export';
         <!-- BOM selector + Qty -->
         <div class="row g-2 mb-4">
           <div class="col-md-5">
-            <label class="form-label">BOM</label>
+            <label class="form-label">{{ '::BOM' | abpLocalization }}</label>
             <select class="form-select form-select-sm" [(ngModel)]="selectedBomId">
               <option value="">{{ '::Select' | abpLocalization }}</option>
               @for (b of boms(); track b.id) {

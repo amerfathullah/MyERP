@@ -126,8 +126,8 @@ interface CloseStatus {
                 <thead class="table-light">
                   <tr>
                     <th style="width: 50px"></th>
-                    <th>Check</th>
-                    <th>Details</th>
+                    <th>{{ '::Check' | abpLocalization }}</th>
+                    <th>{{ '::Details' | abpLocalization }}</th>
                   </tr>
                 </thead>
                 <tbody>

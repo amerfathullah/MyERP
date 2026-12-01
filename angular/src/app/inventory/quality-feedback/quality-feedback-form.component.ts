@@ -60,7 +60,7 @@ import type { CreateQualityFeedbackDto, QualityFeedbackTemplateDto } from '../..
             <div class="card-header py-2"><span class="fw-semibold">{{ '::Rating' | abpLocalization }}</span></div>
             <div class="card-body p-0">
               <table class="table table-sm mb-0">
-                <thead><tr><th>Parameter</th><th style="width:200px">{{ '::Rating' | abpLocalization }} (1-5)</th><th>{{ '::Remarks' | abpLocalization }}</th></tr></thead>
+                <thead><tr><th>{{ '::Parameter' | abpLocalization }}</th><th style="width:200px">{{ '::Rating' | abpLocalization }} (1-5)</th><th>{{ '::Remarks' | abpLocalization }}</th></tr></thead>
                 <tbody>
                   @for (row of parameterRows; track row.parameter) {
                     <tr>

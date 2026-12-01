@@ -831,6 +831,75 @@ public class TaxesAndTotalsService : DomainService
     {
         return (postingDate ?? transactionDate)?.Date;
     }
+
+    /// <summary>
+    /// Resolves effective Tax Category when an address changes per ERPNext PR #69582
+    /// (<c>party.py: get_address_tax_category</c>):
+    /// when no explicit <paramref name="taxCategory"/> is supplied, falls back to the party's tax category
+    /// (requiring select permission on Customer/Supplier) and then to the POS Profile's tax category,
+    /// before overriding with the billing/shipping address tax category if present.
+    /// </summary>
+    public static string ResolveAddressTaxCategory(
+        string? explicitTaxCategory,
+        string? addressTaxCategory,
+        string? partyType,
+        string? partyTaxCategory,
+        bool hasPartySelectPermission,
+        string? posProfileTaxCategory = null)
+    {
+        var resolved = explicitTaxCategory;
+        if (string.IsNullOrWhiteSpace(resolved) && !string.IsNullOrWhiteSpace(partyType))
+        {
+            var isCustomerOrSupplier = string.Equals(partyType, "Customer", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(partyType, "Supplier", StringComparison.OrdinalIgnoreCase);
+
+            if (isCustomerOrSupplier)
+            {
+                if (!hasPartySelectPermission)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("partyType", partyType)
+                        .WithData("detail", $"Not permitted to select {partyType}.");
+                }
+
+                resolved = partyTaxCategory;
+            }
+
+            if (string.IsNullOrWhiteSpace(resolved))
+                resolved = posProfileTaxCategory;
+        }
+
+        if (!string.IsNullOrWhiteSpace(addressTaxCategory))
+            resolved = addressTaxCategory;
+
+        return resolved ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Resolves the effective base rate before margin/discount calculation per ERPNext PR #65443
+    /// (<c>taxes_and_totals.py: calculate_item_rate</c>):
+    /// applies pricing rules on <paramref name="priceListRate"/> when active pricing rules exist,
+    /// otherwise retains <paramref name="blanketOrderRate"/> (scaled by <paramref name="conversionFactor"/>)
+    /// across quantity changes.
+    /// </summary>
+    public static decimal ResolveEffectiveBaseRateWithBlanketOrder(
+        decimal priceListRate,
+        decimal? blanketOrderRate,
+        decimal conversionFactor,
+        bool hasAppliedPricingRules,
+        bool ignorePricingRule = false)
+    {
+        if (hasAppliedPricingRules && !ignorePricingRule)
+            return priceListRate;
+
+        if (blanketOrderRate.HasValue && blanketOrderRate.Value > 0m)
+        {
+            var factor = conversionFactor > 0m ? conversionFactor : 1m;
+            return blanketOrderRate.Value * factor;
+        }
+
+        return priceListRate;
+    }
 }
 
 /// <summary>Return row input for Actual valuation charge scaling (ERPNext PR #66553).</summary>

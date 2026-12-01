@@ -142,13 +142,13 @@ interface ContactDto {
                 <div class="col-md-3">
                   <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="isPrimary_c" formControlName="isPrimaryContact" />
-                    <label class="form-check-label" for="isPrimary_c">Primary Contact</label>
+                    <label class="form-check-label" for="isPrimary_c">{{ '::PrimaryContact' | abpLocalization }}</label>
                   </div>
                 </div>
                 <div class="col-md-3">
                   <div class="form-check">
                     <input class="form-check-input" type="checkbox" id="isBilling_c" formControlName="isBillingContact" />
-                    <label class="form-check-label" for="isBilling_c">Billing Contact</label>
+                    <label class="form-check-label" for="isBilling_c">{{ '::BillingContact' | abpLocalization }}</label>
                   </div>
                 </div>
               </div>
