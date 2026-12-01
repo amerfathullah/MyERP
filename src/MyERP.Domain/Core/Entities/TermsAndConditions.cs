@@ -16,8 +16,19 @@ public class TermsAndConditions : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public string Title { get; set; } = null!;
 
-    /// <summary>Raw or HTML terms content.</summary>
-    public string? Terms { get; set; }
+    private string? _terms;
+
+    /// <summary>
+    /// Raw or HTML terms content, sanitized on write per ERPNext PR #69154
+    /// (<c>terms_and_conditions.py</c>) to strip script/iframe/event-handler XSS payloads.
+    /// </summary>
+    public string? Terms
+    {
+        get => _terms;
+        set => _terms = value == null
+            ? null
+            : MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
 
     /// <summary>Applicable for Selling transactions (Quotation, Sales Order, Sales Invoice, Delivery Note).</summary>
     public bool IsSelling { get; set; } = true;

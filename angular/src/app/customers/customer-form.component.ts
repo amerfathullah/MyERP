@@ -213,8 +213,12 @@ export class CustomerFormComponent implements OnInit {
           if (res.name && !this.form.get('name')?.value) {
             this.form.patchValue({ name: res.name });
           }
-          const savedMsg = res.isPersisted ? ' (saved)' : '';
-          this.toaster.success(`TIN verified${savedMsg}: ${res.tin}${res.name ? ' (' + res.name + ')' : ''}`);
+          const tinDisplay = res.name ? `${res.tin} (${res.name})` : (res.tin ?? '');
+          this.toaster.success(
+            res.isPersisted ? '::TinVerifiedAndSavedMessage' : '::TinVerifiedMessage',
+            undefined,
+            { messageLocalizationParams: [tinDisplay] }
+          );
         } else {
           this.toaster.error(res.errorMessage || 'Taxpayer not found with given ID');
         }

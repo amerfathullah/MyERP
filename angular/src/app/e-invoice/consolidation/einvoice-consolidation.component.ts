@@ -158,7 +158,7 @@ export class EinvoiceConsolidationComponent implements OnInit {
       }).subscribe({
         next: (createdIds) => {
           this.consolidating.set(false);
-          this.toaster.success(`Successfully created ${createdIds.length} consolidated invoice(s).`);
+          this.toaster.success('::ConsolidatedInvoicesCreatedCount', undefined, { messageLocalizationParams: [String(createdIds.length)] });
           this.loadCandidates();
           this.loadHistory();
           this.setTab('history');
@@ -213,7 +213,7 @@ export class EinvoiceConsolidationComponent implements OnInit {
         documentTypeCode: '01'
       }).subscribe({
         next: (submission) => {
-          this.toaster.success(`LHDN Submission status: ${submission.status}`);
+          this.toaster.success('::LhdnSubmissionStatusValue', undefined, { messageLocalizationParams: [String(submission.status ?? '')] });
           this.loadHistory(this.historyPage());
         },
         error: (err) => {

@@ -93,10 +93,11 @@ public class FinancialReportTemplate : FullAuditedAggregateRoot<Guid>, IMultiTen
     };
 
     /// <summary>
-    /// Validates formula dependencies for circular references using Kahn's algorithm (topological sort).
+    /// Validates formula dependencies for circular references using Kahn's algorithm (topological sort),
+    /// and optionally enforces the Custom API method allowlist per ERPNext PR #67287.
     /// Returns list of error messages (empty = valid).
     /// </summary>
-    public IReadOnlyList<string> ValidateFormulas()
+    public IReadOnlyList<string> ValidateFormulas(ISet<string>? registeredCustomApiMethods = null)
     {
         var errors = new List<string>();
 
@@ -144,6 +145,11 @@ public class FinancialReportTemplate : FullAuditedAggregateRoot<Guid>, IMultiTen
             else if (row.CustomApiPath.Contains(' ') || row.CustomApiPath.Any(c => c == ';' || c == '|' || c == '&' || c == '<' || c == '>' || c == '"' || c == '\''))
             {
                 errors.Add($"Row '{row.Label}' specifies an invalid API method path '{row.CustomApiPath}'.");
+            }
+            else if (registeredCustomApiMethods != null && !registeredCustomApiMethods.Contains(row.CustomApiPath.Trim()))
+            {
+                // Per ERPNext PR #67287: reject unregistered Custom API methods
+                errors.Add($"Row '{row.Label}' specifies an unregistered Custom API method '{row.CustomApiPath.Trim()}'.");
             }
         }
 

@@ -85,7 +85,7 @@ export class EinvoiceLogsComponent implements OnInit {
     this.eInvoiceService.refreshStatus(log.submissionId).subscribe({
       next: (sub) => {
         this.refreshingId.set(null);
-        this.toaster.success(`Status updated: ${sub.status}`);
+        this.toaster.success('::StatusUpdatedValue', undefined, { messageLocalizationParams: [String(sub.status ?? '')] });
         this.loadLogs(this.currentPage());
       },
       error: (err) => {

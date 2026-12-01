@@ -257,7 +257,7 @@ export class OpportunityKanbanComponent implements OnInit {
     // Persist stage change to backend
     this.opportunityService.updateStage(card.id, { salesStage: targetStage } as any).subscribe({
       next: () => {
-        this.toaster.success(`Moved to ${targetStage}`);
+        this.toaster.success('::MovedToStage', undefined, { messageLocalizationParams: [targetStage] });
       },
       error: () => {
         this.toaster.error('::OperationFailed');

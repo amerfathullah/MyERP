@@ -1,7 +1,8 @@
 import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
+import { LocalizationPipe } from '@abp/ng.core';
+import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
 import { StockLedgerEntriesOfCancelledVouchersService } from '../../../proxy/inventory/stock-ledger-entries-of-cancelled-vouchers.service';
 import type {
   StockLedgerEntriesOfCancelledVouchersReportDto,
@@ -259,7 +260,7 @@ export class StockLedgerEntriesOfCancelledVouchersComponent implements OnInit {
   private readonly itemService = inject(ItemService);
   private readonly warehouseService = inject(WarehouseService);
   private readonly companyContext = inject(CompanyContextService);
-  private readonly l = inject(LocalizationService);
+  private readonly confirmation = inject(ConfirmationService);
 
   // Filters
   selectedVoucherType = 'All';
@@ -393,23 +394,25 @@ export class StockLedgerEntriesOfCancelledVouchersComponent implements OnInit {
     const keys = this.selectedVoucherKeys();
     if (!keys.length) return;
 
-    if (!confirm(this.l.instant('::ConfirmFixCancelledSle'))) {
-      return;
-    }
+    this.confirmation.warn('::ConfirmFixCancelledSle', '::AreYouSure').subscribe(status => {
+      if (status !== Confirmation.Status.confirm) {
+        return;
+      }
 
-    this.isFixing.set(true);
-    this.reportService
-      .fixUncancelledEntries({ voucherKeys: keys })
-      .subscribe({
-        next: res => {
-          this.isFixing.set(false);
-          this.repairMessages.set(res.messages || []);
-          this.loadData();
-        },
-        error: () => {
-          this.isFixing.set(false);
-        },
-      });
+      this.isFixing.set(true);
+      this.reportService
+        .fixUncancelledEntries({ voucherKeys: keys })
+        .subscribe({
+          next: res => {
+            this.isFixing.set(false);
+            this.repairMessages.set(res.messages || []);
+            this.loadData();
+          },
+          error: () => {
+            this.isFixing.set(false);
+          },
+        });
+    });
   }
 
   clearMessages(): void {

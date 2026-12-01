@@ -191,7 +191,7 @@ export class HierarchyTreeComponent implements OnInit {
   }
 
   deleteNode(node: TreeNode) {
-    this.confirmation.warn(`Delete "${node.name}"?`, 'MyERP::AreYouSure').subscribe(status => {
+    this.confirmation.warn('::DeleteNamedConfirmation', 'MyERP::AreYouSure', { messageLocalizationParams: [node.name] }).subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
       const obs = this.type === 'CustomerGroup' ? this.service.deleteCustomerGroup(node.id)
         : this.type === 'SupplierGroup' ? this.service.deleteSupplierGroup(node.id)

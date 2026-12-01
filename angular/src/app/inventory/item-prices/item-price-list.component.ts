@@ -273,7 +273,7 @@ export class ItemPriceListComponent implements OnInit {
     const dto = { priceListId: this.bulkPriceListId, percentageChange: this.bulkPercentage };
     this.itemPriceService.bulkUpdate(dto).subscribe({
       next: (res) => {
-        this.toaster.success(`Updated ${res.updatedCount} prices by ${res.percentageApplied}%`);
+        this.toaster.success('::UpdatedPricesByPercentage', undefined, { messageLocalizationParams: [String(res.updatedCount), String(res.percentageApplied)] });
         this.showBulkUpdate.set(false);
         this.bulkPercentage = 0;
         this.loadData();

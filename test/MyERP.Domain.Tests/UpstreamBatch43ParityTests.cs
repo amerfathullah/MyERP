@@ -1834,4 +1834,57 @@ public class UpstreamBatch43ParityTests
         ItemDetailsResolverService.NeedsCompanyTotalStockLookup("Sales Order Item", childHasCompanyTotalStockField: true).ShouldBeTrue();
         ItemDetailsResolverService.NeedsCompanyTotalStockLookup("Purchase Order Item", childHasCompanyTotalStockField: false).ShouldBeFalse();
     }
+
+    [Fact]
+    public async Task LiveHooks_TermsAndEmailPreviewXss_FinancialReportAllowlist_AndMyInvois7552df2Formatting()
+    {
+        // PR #69154 (live entity hook): TermsAndConditions.Terms sanitizes XSS payloads on assignment
+        var terms = new TermsAndConditions(Guid.NewGuid(), Guid.NewGuid(), "Net 30")
+        {
+            Terms = "<p>Pay within 30 days</p><script>alert(1)</script><img src=x onerror=evil()>"
+        };
+        terms.Terms.ShouldNotBeNull();
+        terms.Terms!.ShouldContain("Pay within 30 days");
+        terms.Terms!.ShouldNotContain("<script>");
+        terms.Terms!.ShouldNotContain("onerror");
+        terms.Terms = null;
+        terms.Terms.ShouldBeNull();
+
+        // PR #62747/#69154 (live AppService hook): EmailTemplateAppService.PreviewAsync sanitizes rendered HTML
+        var tplId = Guid.NewGuid();
+        var tpl = new EmailTemplate(tplId, "Invoice Reminder", "Invoice {{no}}", "<p>Hello {{name}}</p><script>steal()</script>");
+        var tplRepo = Substitute.For<IRepository<EmailTemplate, Guid>>();
+        tplRepo.GetAsync(tplId).Returns(Task.FromResult(tpl));
+        var emailSvc = new EmailTemplateAppService(tplRepo);
+        var rendered = await emailSvc.PreviewAsync(tplId, new Dictionary<string, string> { ["no"] = "SI-001", ["name"] = "Acme" });
+        rendered.Subject.ShouldBe("Invoice SI-001");
+        rendered.Body.ShouldContain("Hello Acme");
+        rendered.Body.ShouldNotContain("<script>");
+
+        // PR #67287 (live entity hook): FinancialReportTemplate.ValidateFormulas enforces Custom API allowlist when provided
+        var reportTpl = new FinancialReportTemplate(Guid.NewGuid(), "Custom BS", FinancialReportType.BalanceSheet);
+        reportTpl.AddRow("Safe API", FinancialReportDataSource.CustomApi, 10, customApiPath: "MyERP.Accounting.Reports.GetCash");
+        reportTpl.AddRow("Evil API", FinancialReportDataSource.CustomApi, 20, customApiPath: "MyERP.Admin.DropAll");
+        var allowlist = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "MyERP.Accounting.Reports.GetCash" };
+        var allowlistErrors = reportTpl.ValidateFormulas(allowlist);
+        allowlistErrors.Count.ShouldBe(1);
+        allowlistErrors[0].ShouldContain("unregistered Custom API method");
+        reportTpl.ValidateFormulas().ShouldBeEmpty();
+
+        // MyInvois commit 7552df2 (live service hook): TaxpayerValidationService formats HTTP 4xx/5xx error messages cleanly
+        var lhdnClient = Substitute.For<MyERP.EInvoice.Services.ILhdnApiClient>();
+        var settings = Substitute.For<ISettingProvider>();
+        settings.GetOrNullAsync("EInvoice.AccessToken").Returns(Task.FromResult<string?>("tok"));
+        settings.GetOrNullAsync("EInvoice.Environment").Returns(Task.FromResult<string?>("Sandbox"));
+        lhdnClient.SearchTaxpayerAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<MyERP.EInvoice.LhdnEnvironment>(), Arg.Any<string?>())
+            .Returns(Task.FromResult(new MyERP.EInvoice.Services.LhdnTaxpayerSearchResponse
+            {
+                IsFound = false,
+                StatusCode = 400,
+                ErrorMessage = null
+            }));
+        var taxpayerSvc = new MyERP.EInvoice.Services.TaxpayerValidationService(lhdnClient, settings);
+        var ex = await Should.ThrowAsync<UserFriendlyException>(() => taxpayerSvc.ValidateTaxpayerAsync("BRN", "202001012345"));
+        ex.Message.ShouldContain("Status code: 400 As per LHDN,either type or value or taxpayer data is wrong");
+    }
 }

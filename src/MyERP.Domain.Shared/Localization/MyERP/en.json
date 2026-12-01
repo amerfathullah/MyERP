@@ -7887,7 +7887,27 @@
     "ErrorFixingBundles": "Error fixing bundles",
     "FailedToFetchQuickStockBalance": "Failed to fetch Quick Stock Balance.",
     "FailedToCreateWarrantyClaim": "Failed to create warranty claim",
-    "FailedToCreateSubcontractingInwardOrder": "Failed to create subcontracting inward order"
+    "FailedToCreateSubcontractingInwardOrder": "Failed to create subcontracting inward order",
+    "DeleteNamedConfirmation": "Delete \"{0}\"?",
+    "RebuiltClosingBalances": "Rebuilt {0} closing balances",
+    "ImportedTransactionsCount": "Imported {0} transactions",
+    "MessageWithFailedCount": "{0} ({1} failed)",
+    "BulkSubmitPartialResult": "{0} submitted, {1} failed",
+    "BulkPaymentsSubmitted": "{0} payments submitted",
+    "BulkPostPartialResult": "{0} posted, {1} failed",
+    "BulkPaymentsPosted": "{0} payments posted",
+    "TinVerifiedMessage": "TIN verified: {0}",
+    "TinVerifiedAndSavedMessage": "TIN verified (saved): {0}",
+    "MovedToStage": "Moved to {0}",
+    "ConsolidatedInvoicesCreatedCount": "Successfully created {0} consolidated invoice(s).",
+    "LhdnSubmissionStatusValue": "LHDN Submission status: {0}",
+    "StatusUpdatedValue": "Status updated: {0}",
+    "ImportCompletedRows": "Import completed: {0} rows imported",
+    "PartialImportSummary": "Partial import: {0} succeeded, {1} failed",
+    "ImportFailedWithDetails": "Import failed: {0}",
+    "UpdatedPricesByPercentage": "Updated {0} prices by {1}%",
+    "QueuedRepostsSkippedSummary": "Queued {0} repost(s), skipped {1}.",
+    "ImportFailed": "Import failed"
   }
 }
 

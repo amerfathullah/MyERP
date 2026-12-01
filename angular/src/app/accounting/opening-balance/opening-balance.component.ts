@@ -336,7 +336,7 @@ export class OpeningBalanceComponent implements OnInit {
       next: (result) => {
         this.savingInvoices.set(false);
         if (result.failed && result.failed > 0) {
-          this.toaster.warn(`${result.message} (${result.failed} failed)`);
+          this.toaster.warn('::MessageWithFailedCount', undefined, { messageLocalizationParams: [result.message ?? '', String(result.failed)] });
         } else {
           this.toaster.success(result.message ?? 'Success');
         }

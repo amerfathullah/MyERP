@@ -62,17 +62,17 @@ export class ImportExportComponent implements OnInit {
         next: (result) => {
           this.isImporting.set(false);
           if (result.status === 2) { // Completed
-            this.toaster.success(`Import completed: ${result.successCount} rows imported`);
+            this.toaster.success('::ImportCompletedRows', undefined, { messageLocalizationParams: [String(result.successCount)] });
           } else if (result.status === 4) { // PartialSuccess
-            this.toaster.warn(`Partial import: ${result.successCount} succeeded, ${result.failureCount} failed`);
+            this.toaster.warn('::PartialImportSummary', undefined, { messageLocalizationParams: [String(result.successCount), String(result.failureCount)] });
           } else {
-            this.toaster.error(`Import failed: ${result.errorDetails}`);
+            this.toaster.error('::ImportFailedWithDetails', undefined, { messageLocalizationParams: [result.errorDetails ?? ''] });
           }
           this.loadHistory();
         },
         error: (err) => {
           this.isImporting.set(false);
-          this.toaster.error(err?.error?.error?.message ?? 'Import failed');
+          this.toaster.error(err?.error?.error?.message ?? '::ImportFailed');
         },
       });
     };

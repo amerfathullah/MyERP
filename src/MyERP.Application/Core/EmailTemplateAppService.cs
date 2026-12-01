@@ -70,6 +70,7 @@ public class EmailTemplateAppService : ApplicationService, IEmailTemplateAppServ
 
     /// <summary>
     /// Preview a rendered template with sample variables.
+    /// Sanitizes rendered HTML body per ERPNext PR #62747/#69154 before client [innerHTML] display.
     /// </summary>
     public async Task<RenderedTemplateDto> PreviewAsync(Guid id, Dictionary<string, string> variables)
     {
@@ -77,7 +78,7 @@ public class EmailTemplateAppService : ApplicationService, IEmailTemplateAppServ
         return new RenderedTemplateDto
         {
             Subject = template.RenderSubject(variables),
-            Body = template.RenderBody(variables)
+            Body = DomainServices.TransactionValidationService.SanitizeRichTextInput(template.RenderBody(variables))
         };
     }
 }

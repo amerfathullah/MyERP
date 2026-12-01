@@ -193,7 +193,7 @@ export class AccountClosingBalanceComponent implements OnInit {
       companyId: cid, closingDate: this.closingDate, period: this.period
     } as any).subscribe({
       next: count => {
-        this.toaster.success(`Rebuilt ${count} closing balances`, 'Success');
+        this.toaster.success('::RebuiltClosingBalances', '::Success', { messageLocalizationParams: [String(count)] });
         this.isRebuilding.set(false);
         this.loadBalances();
         this.loadStatus();

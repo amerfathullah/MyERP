@@ -215,7 +215,7 @@ export class StockValuationComparisonComponent implements OnInit {
           this.isReposting.set(false);
           const createdCount = res.created?.length ?? 0;
           const skippedCount = res.skipped?.length ?? 0;
-          this.toaster.success(`Queued ${createdCount} repost(s), skipped ${skippedCount}.`);
+          this.toaster.success('::QueuedRepostsSkippedSummary', undefined, { messageLocalizationParams: [String(createdCount), String(skippedCount)] });
           this.generate();
         },
         error: () => {

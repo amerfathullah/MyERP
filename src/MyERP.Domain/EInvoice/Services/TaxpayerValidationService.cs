@@ -55,9 +55,16 @@ public class TaxpayerValidationService : ITransientDependency
             }
         }
 
-        if (!result.IsFound && !string.IsNullOrEmpty(result.ErrorMessage))
+        if (!result.IsFound && (!string.IsNullOrEmpty(result.ErrorMessage) || result.StatusCode >= 400))
         {
-            throw new Volo.Abp.UserFriendlyException($"API request failed: {result.ErrorMessage}");
+            var hasStatusPrefix = !string.IsNullOrWhiteSpace(result.ErrorMessage)
+                && result.ErrorMessage.TrimStart().StartsWith("Status code:", StringComparison.OrdinalIgnoreCase);
+
+            var formatted = result.StatusCode >= 400 && !hasStatusPrefix
+                ? FormatTaxpayerSearchFailureMessage(result.StatusCode, result.ErrorMessage)
+                : $"API request failed: {result.ErrorMessage}";
+
+            throw new Volo.Abp.UserFriendlyException(formatted);
         }
 
         return result;
