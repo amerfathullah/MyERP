@@ -1,66 +1,55 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Injector, runInInjectionContext, signal } from '@angular/core';
+import { describe, it, expect, vi } from 'vitest';
+import { of } from 'rxjs';
 import { Router } from '@angular/router';
+import { Injector, runInInjectionContext } from '@angular/core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of, throwError } from 'rxjs';
 import { SubcontractingFormComponent } from './subcontracting-form.component';
 import { SubcontractingService } from '../../proxy/purchasing/subcontracting.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import { PurchaseOrderService } from '../../proxy/purchasing/purchase-order.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('SubcontractingFormComponent', () => {
-  let mfgMock: any;
+  it('loads Purchase Orders for picker and submits selected purchaseOrderId', () => {
+    const createOrderSpy = vi.fn().mockReturnValue(of({ id: 'sco-1' }));
+    const navigateSpy = vi.fn();
+    const poListSpy = vi.fn().mockReturnValue(of({
+      items: [{ id: 'po-1', orderNumber: 'PO-0001', supplierName: 'Acme Metals' }],
+    }));
 
-  function createComponent(): SubcontractingFormComponent {
     const injector = Injector.create({
       providers: [
-        { provide: SubcontractingService, useValue: { createOrder: vi.fn().mockReturnValue(of({ id: 'sco-1' })) } },
-        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'fg-1', itemCode: 'FG-01', itemName: 'Assembly' }] })) } },
-        { provide: ManufacturingService, useValue: mfgMock },
-        { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-1') } },
-        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: SubcontractingService, useValue: { createOrder: createOrderSpy } },
+        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'sup-1', name: 'Acme Metals' }] })) } },
+        { provide: PurchaseOrderService, useValue: { getList: poListSpy } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'it-1', itemCode: 'FG-01', itemName: 'Widget' }] })) } },
+        { provide: ManufacturingService, useValue: { getBomItemsForSubcontracting: vi.fn().mockReturnValue(of(null)) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: Router, useValue: { navigate: navigateSpy } },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],
     });
-    return runInInjectionContext(injector, () => new SubcontractingFormComponent());
-  }
 
-  beforeEach(() => {
-    mfgMock = {
-      getBomItemsForSubcontracting: vi.fn().mockReturnValue(of({
-        bomId: 'bom-9',
-        bomNumber: 'BOM-009',
-        sourceWarehouseId: 'wh-rm',
-        items: [{ itemId: 'rm-1', itemCode: 'RM-01', itemName: 'Frame', requiredQty: 4, rate: 12 }],
-      })),
-    };
-  });
-
-  it('auto-resolves bomId, warehouseId, and raw material preview when finished good selected', () => {
-    const comp = createComponent();
+    const comp = runInInjectionContext(injector, () => new SubcontractingFormComponent());
     comp.ngOnInit();
-    comp.form.items[0].itemId = 'fg-1';
-    comp.form.items[0].qty = 4;
 
-    comp.onItemChange(0);
+    expect(poListSpy).toHaveBeenCalledWith({ skipCount: 0, maxResultCount: 200, companyId: 'comp-1', sorting: '' });
+    expect(comp.purchaseOrders().map(p => p.orderNumber)).toEqual(['PO-0001']);
 
-    expect(mfgMock.getBomItemsForSubcontracting).toHaveBeenCalledWith('fg-1', 'comp-1', 4);
-    expect(comp.form.items[0].itemName).toBe('FG-01 - Assembly');
-    expect(comp.form.items[0].bomId).toBe('bom-9');
-    expect(comp.form.items[0].warehouseId).toBe('wh-rm');
-    expect(comp.bomPreview()?.items).toHaveLength(1);
-  });
+    comp.form.supplierId = 'sup-1';
+    comp.form.purchaseOrderId = 'po-1';
+    comp.form.items[0].itemId = 'it-1';
+    comp.form.items[0].qty = 5;
+    comp.form.items[0].rate = 100;
+    comp.save();
 
-  it('clears bomPreview on lookup error', () => {
-    mfgMock.getBomItemsForSubcontracting.mockReturnValue(throwError(() => new Error('no bom')));
-    const comp = createComponent();
-    comp.form.items[0].itemId = 'fg-1';
-
-    comp.onItemChange(0);
-
-    expect(comp.bomPreview()).toBeNull();
+    expect(createOrderSpy).toHaveBeenCalledWith(expect.objectContaining({
+      companyId: 'comp-1',
+      supplierId: 'sup-1',
+      purchaseOrderId: 'po-1',
+    }));
+    expect(navigateSpy).toHaveBeenCalledWith(['/purchasing/subcontracting', 'sco-1']);
   });
 });

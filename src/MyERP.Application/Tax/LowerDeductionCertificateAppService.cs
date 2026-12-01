@@ -55,6 +55,7 @@ public class LowerDeductionCertificateAppService : ApplicationService, ILowerDed
         return new PagedResultDto<LowerDeductionCertificateDto>(totalCount, dtos.ToList());
     }
 
+    [Authorize(MyERPPermissions.TaxCategories.Create)]
     public async Task<LowerDeductionCertificateDto> CreateAsync(CreateUpdateLowerDeductionCertificateDto input)
     {
         var companyRestriction = LazyServiceProvider.LazyGetRequiredService<MyERP.Core.DomainServices.CompanyRestrictionValidationService>();
@@ -71,6 +72,7 @@ public class LowerDeductionCertificateAppService : ApplicationService, ILowerDed
         return await ToDtoAsync(entity);
     }
 
+    [Authorize(MyERPPermissions.TaxCategories.Edit)]
     public async Task<LowerDeductionCertificateDto> UpdateAsync(Guid id, CreateUpdateLowerDeductionCertificateDto input)
     {
         var entity = await _repository.GetAsync(id);
@@ -82,6 +84,7 @@ public class LowerDeductionCertificateAppService : ApplicationService, ILowerDed
         return await ToDtoAsync(entity);
     }
 
+    [Authorize(MyERPPermissions.TaxCategories.Delete)]
     public async Task DeleteAsync(Guid id)
     {
         await _repository.DeleteAsync(id);

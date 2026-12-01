@@ -86,6 +86,7 @@ public class QualityInspectionTemplateAppService : ApplicationService, IQualityI
         return MapToDto(entity);
     }
 
+    [Authorize(MyERPPermissions.QualityInspections.Edit)]
     public async Task ToggleAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
@@ -93,6 +94,7 @@ public class QualityInspectionTemplateAppService : ApplicationService, IQualityI
         await _repository.UpdateAsync(entity);
     }
 
+    [Authorize(MyERPPermissions.QualityInspections.Delete)]
     public async Task DeleteAsync(Guid id)
     {
         await _repository.DeleteAsync(id);

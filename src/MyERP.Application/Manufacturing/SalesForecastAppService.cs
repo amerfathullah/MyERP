@@ -164,7 +164,17 @@ public class SalesForecastAppService : ApplicationService, ISalesForecastAppServ
     }
 
     [Authorize(MyERPPermissions.SalesForecasts.Delete)]
-    public async Task DeleteAsync(Guid id) => await _repository.DeleteAsync(id);
+    public async Task DeleteAsync(Guid id)
+    {
+        var forecast = await _repository.GetAsync(id);
+        if (forecast.Status != DocumentStatus.Draft)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "SalesForecast")
+                .WithData("status", forecast.Status.ToString());
+        }
+        await _repository.DeleteAsync(forecast);
+    }
 
     /// <summary>Projects one demand row per selected item per period. Per ERPNext generate_demand().</summary>
     [Authorize(MyERPPermissions.SalesForecasts.Edit)]

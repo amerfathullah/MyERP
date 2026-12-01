@@ -163,6 +163,13 @@ public class DeliveryTripAppService :
             throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound);
         }
 
+        if (entity.Status != DeliveryTripStatus.Draft && entity.Status != DeliveryTripStatus.Scheduled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "DeliveryTrip")
+                .WithData("status", entity.Status.ToString());
+        }
+
         entity.NamingSeries = input.NamingSeries;
         entity.Driver = input.Driver;
         entity.DriverName = input.DriverName;
@@ -256,6 +263,20 @@ public class DeliveryTripAppService :
         entity.ValidateStopAddresses();
         await Repository.UpdateAsync(entity, autoSave: true);
         return ObjectMapper.Map<DeliveryTrip, DeliveryTripDto>(entity);
+    }
+
+    [Authorize(MyERPPermissions.DeliveryTrips.Delete)]
+    public override async Task DeleteAsync(Guid id)
+    {
+        var entity = await Repository.GetAsync(id);
+        if (entity.Status != DeliveryTripStatus.Draft)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "DeliveryTrip")
+                .WithData("status", entity.Status.ToString());
+        }
+
+        await Repository.DeleteAsync(entity, autoSave: true);
     }
 
     [Authorize(MyERPPermissions.DeliveryTrips.Schedule)]

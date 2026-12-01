@@ -44,7 +44,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
                   <td><a [routerLink]="['/sales/shipping-rules', r.id]">{{ r.label }}</a></td>
                   <td><span class="badge bg-info">{{ r.ruleType }}</span></td>
                   <td>{{ r.calculationMode }}</td>
-                  <td>{{ r.shippingAmount > 0 ? ('RM ' + r.shippingAmount) : 'Tiered' }}</td>
+                  <td>{{ r.shippingAmount > 0 ? (r.shippingAmount | number:'1.2-2') : 'Tiered' }}</td>
                   <td>{{ r.countries?.length ? r.countries.join(', ') : 'Global' }}</td>
                   <td>
                     <span class="badge" [class]="r.isEnabled ? 'bg-success' : 'bg-secondary'">

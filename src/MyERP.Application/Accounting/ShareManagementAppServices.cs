@@ -206,6 +206,10 @@ public class ShareTransferAppService : ApplicationService, IShareTransferAppServ
     public async Task<ShareTransferDto> UpdateAsync(Guid id, CreateUpdateShareTransferDto input)
     {
         var transfer = await _repository.GetAsync(id);
+        if (transfer.Status != Core.DocumentStatus.Draft)
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "ShareTransfer")
+                .WithData("status", transfer.Status.ToString());
         ApplyInput(transfer, input);
         transfer.Validate();
         await _repository.UpdateAsync(transfer);
@@ -213,7 +217,15 @@ public class ShareTransferAppService : ApplicationService, IShareTransferAppServ
     }
 
     [Authorize(MyERPPermissions.ShareManagement.Delete)]
-    public async Task DeleteAsync(Guid id) => await _repository.DeleteAsync(id);
+    public async Task DeleteAsync(Guid id)
+    {
+        var transfer = await _repository.GetAsync(id);
+        if (transfer.Status != Core.DocumentStatus.Draft)
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "ShareTransfer")
+                .WithData("status", transfer.Status.ToString());
+        await _repository.DeleteAsync(transfer);
+    }
 
     [Authorize(MyERPPermissions.ShareManagement.Submit)]
     public async Task<ShareTransferDto> SubmitAsync(Guid id)

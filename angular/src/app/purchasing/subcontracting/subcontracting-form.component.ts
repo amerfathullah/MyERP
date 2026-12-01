@@ -5,6 +5,8 @@ import { Router, RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
 import { SubcontractingService } from '../../proxy/purchasing/subcontracting.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import { PurchaseOrderService } from '../../proxy/purchasing/purchase-order.service';
+import type { PurchaseOrderDto } from '../../proxy/purchasing/models';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import type { SubcontractingBomItemsDto } from '../../proxy/manufacturing/models';
@@ -47,7 +49,12 @@ interface ScoFormItem {
           </div>
           <div class="col-md-4">
             <label class="form-label">{{ 'MyERP::PurchaseOrder' | abpLocalization }}</label>
-            <input type="text" class="form-control" [(ngModel)]="form.purchaseOrderId" name="poId" [placeholder]="'::Placeholder:PurchaseOrderId' | abpLocalization" />
+            <select class="form-select" [(ngModel)]="form.purchaseOrderId" name="poId">
+              <option value="">-- {{ 'MyERP::PurchaseOrder' | abpLocalization }} --</option>
+              @for (po of purchaseOrders(); track po.id) {
+                <option [value]="po.id">{{ po.orderNumber }}{{ po.supplierName ? (' — ' + po.supplierName) : '' }}</option>
+              }
+            </select>
           </div>
         </div>
 
@@ -152,6 +159,7 @@ interface ScoFormItem {
 export class SubcontractingFormComponent implements OnInit {
   private service = inject(SubcontractingService);
   private supplierService = inject(SupplierService);
+  private purchaseOrderService = inject(PurchaseOrderService);
   private itemService = inject(ItemService);
   private mfgService = inject(ManufacturingService);
   private companyContext = inject(CompanyContextService);
@@ -159,6 +167,7 @@ export class SubcontractingFormComponent implements OnInit {
   private toaster = inject(ToasterService);
 
   suppliers = signal<{ id: string; name: string }[]>([]);
+  purchaseOrders = signal<PurchaseOrderDto[]>([]);
   items = signal<{ id: string; itemCode: string; itemName: string }[]>([]);
   bomPreview = signal<SubcontractingBomItemsDto | null>(null);
   saving = false;
@@ -181,6 +190,10 @@ export class SubcontractingFormComponent implements OnInit {
     });
     this.itemService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe(res => {
       this.items.set((res.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode ?? '', itemName: i.itemName ?? '' })));
+    });
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.purchaseOrderService.getList({ skipCount: 0, maxResultCount: 200, companyId, sorting: '' }).subscribe({
+      next: res => this.purchaseOrders.set(res.items ?? []),
     });
   }
 

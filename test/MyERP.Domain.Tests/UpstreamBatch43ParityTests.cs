@@ -2591,4 +2591,117 @@ public class UpstreamBatch43ParityTests
         await shipmentSvc.DeleteAsync(draftShipment.Id);
         await shipmentRepo.Received(1).DeleteAsync(draftShipment, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>());
     }
+
+    [Fact]
+    public async Task Batch8_Workflow_Guards_And_Granular_Authorization_Protect_Share_Forecast_Trip_Maintenance_QI_Ldc()
+    {
+        // 1. Granular [Authorize] on QualityInspectionTemplateAppService and LowerDeductionCertificateAppService
+        typeof(MyERP.Inventory.QualityInspectionTemplateAppService)
+            .GetMethod(nameof(MyERP.Inventory.QualityInspectionTemplateAppService.ToggleAsync))!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+            .Select(a => a.Policy)
+            .ShouldContain(MyERP.Permissions.MyERPPermissions.QualityInspections.Edit);
+
+        typeof(MyERP.Inventory.QualityInspectionTemplateAppService)
+            .GetMethod(nameof(MyERP.Inventory.QualityInspectionTemplateAppService.DeleteAsync))!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+            .Select(a => a.Policy)
+            .ShouldContain(MyERP.Permissions.MyERPPermissions.QualityInspections.Delete);
+
+        typeof(MyERP.Tax.LowerDeductionCertificateAppService)
+            .GetMethod(nameof(MyERP.Tax.LowerDeductionCertificateAppService.CreateAsync))!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+            .Select(a => a.Policy)
+            .ShouldContain(MyERP.Permissions.MyERPPermissions.TaxCategories.Create);
+
+        typeof(MyERP.Tax.LowerDeductionCertificateAppService)
+            .GetMethod(nameof(MyERP.Tax.LowerDeductionCertificateAppService.UpdateAsync))!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+            .Select(a => a.Policy)
+            .ShouldContain(MyERP.Permissions.MyERPPermissions.TaxCategories.Edit);
+
+        typeof(MyERP.Tax.LowerDeductionCertificateAppService)
+            .GetMethod(nameof(MyERP.Tax.LowerDeductionCertificateAppService.DeleteAsync))!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+            .Select(a => a.Policy)
+            .ShouldContain(MyERP.Permissions.MyERPPermissions.TaxCategories.Delete);
+
+        var cid = Guid.NewGuid();
+        var now = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        // 2. ShareTransferAppService: submitted blocks Update and Delete; draft delete succeeds
+        var subTransfer = new MyERP.Accounting.Entities.ShareTransfer(
+            Guid.NewGuid(), cid, MyERP.Accounting.ShareTransferType.Issue, now, Guid.NewGuid(), 1, 10, 5m);
+        subTransfer.MarkSubmitted();
+        var draftTransfer = new MyERP.Accounting.Entities.ShareTransfer(
+            Guid.NewGuid(), cid, MyERP.Accounting.ShareTransferType.Issue, now, Guid.NewGuid(), 11, 20, 5m);
+        var stRepo = Substitute.For<IRepository<MyERP.Accounting.Entities.ShareTransfer, Guid>>();
+        stRepo.GetAsync(subTransfer.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(subTransfer);
+        stRepo.GetAsync(draftTransfer.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(draftTransfer);
+        var stSvc = new MyERP.Accounting.ShareTransferAppService(stRepo, null!, null!);
+
+        (await Should.ThrowAsync<BusinessException>(() =>
+            stSvc.UpdateAsync(subTransfer.Id, new MyERP.Accounting.CreateUpdateShareTransferDto())))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+        (await Should.ThrowAsync<BusinessException>(() => stSvc.DeleteAsync(subTransfer.Id)))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+        await stSvc.DeleteAsync(draftTransfer.Id);
+        await stRepo.Received(1).DeleteAsync(draftTransfer, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>());
+
+        // 3. SalesForecastAppService: submitted blocks Delete; draft delete succeeds
+        var sfItemId = Guid.NewGuid();
+        var subForecast = new MyERP.Manufacturing.Entities.SalesForecast(Guid.NewGuid(), cid, "SF-001", now, Guid.NewGuid());
+        subForecast.SetSelectedItems(new[] { sfItemId });
+        subForecast.GenerateDemand(new Dictionary<Guid, (string Name, string Uom)> { [sfItemId] = ("Widget", "Unit") });
+        subForecast.Submit();
+        var draftForecast = new MyERP.Manufacturing.Entities.SalesForecast(Guid.NewGuid(), cid, "SF-002", now, Guid.NewGuid());
+        var sfRepo = Substitute.For<IRepository<MyERP.Manufacturing.Entities.SalesForecast, Guid>>();
+        sfRepo.GetAsync(subForecast.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(subForecast);
+        sfRepo.GetAsync(draftForecast.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(draftForecast);
+        var sfSvc = new MyERP.Manufacturing.SalesForecastAppService(sfRepo, null!, null!, null!, null!);
+
+        (await Should.ThrowAsync<BusinessException>(() => sfSvc.DeleteAsync(subForecast.Id)))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+        await sfSvc.DeleteAsync(draftForecast.Id);
+        await sfRepo.Received(1).DeleteAsync(draftForecast, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>());
+
+        // 4. DeliveryTripAppService: scheduled blocks Delete; draft delete succeeds
+        var schedTrip = new MyERP.Inventory.Entities.DeliveryTrip(Guid.NewGuid(), cid, "DT-001", "DRV-1", "VEH-1", now);
+        schedTrip.AddStop("123 Main St");
+        schedTrip.Schedule();
+        var draftTrip = new MyERP.Inventory.Entities.DeliveryTrip(Guid.NewGuid(), cid, "DT-002", "DRV-1", "VEH-1", now);
+        var dtRepo = Substitute.For<IRepository<MyERP.Inventory.Entities.DeliveryTrip, Guid>>();
+        dtRepo.GetAsync(schedTrip.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(schedTrip);
+        dtRepo.GetAsync(draftTrip.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(draftTrip);
+        var dtSvc = new MyERP.Inventory.DeliveryTripAppService(dtRepo, null!, null!, null!);
+
+        (await Should.ThrowAsync<BusinessException>(() => dtSvc.DeleteAsync(schedTrip.Id)))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+        await dtSvc.DeleteAsync(draftTrip.Id);
+        await dtRepo.Received(1).DeleteAsync(draftTrip, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>());
+
+        // 5. AssetMaintenanceLogAppService: completed blocks Update and Delete; planned delete succeeds
+        var doneLog = new MyERP.Maintenance.Entities.AssetMaintenanceLog(
+            Guid.NewGuid(), cid, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Oil Change", now);
+        doneLog.Complete(now, "Changed oil");
+        var plannedLog = new MyERP.Maintenance.Entities.AssetMaintenanceLog(
+            Guid.NewGuid(), cid, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Belt Check", now);
+        var amlRepo = Substitute.For<IRepository<MyERP.Maintenance.Entities.AssetMaintenanceLog, Guid>>();
+        amlRepo.GetAsync(doneLog.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(doneLog);
+        amlRepo.GetAsync(plannedLog.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(plannedLog);
+        var amlSvc = new MyERP.Assets.AssetMaintenanceLogAppService(amlRepo, null!, null!);
+
+        (await Should.ThrowAsync<BusinessException>(() =>
+            amlSvc.UpdateAsync(doneLog.Id, new MyERP.Assets.CreateUpdateAssetMaintenanceLogDto())))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+        (await Should.ThrowAsync<BusinessException>(() => amlSvc.DeleteAsync(doneLog.Id)))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+        await amlSvc.DeleteAsync(plannedLog.Id);
+        await amlRepo.Received(1).DeleteAsync(plannedLog, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>());
+    }
 }

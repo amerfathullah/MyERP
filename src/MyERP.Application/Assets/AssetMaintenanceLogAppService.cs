@@ -108,6 +108,12 @@ public class AssetMaintenanceLogAppService :
     public override async Task<AssetMaintenanceLogDto> UpdateAsync(Guid id, CreateUpdateAssetMaintenanceLogDto input)
     {
         var entity = await Repository.GetAsync(id);
+        if (entity.Status == AssetMaintenanceStatus.Completed || entity.Status == AssetMaintenanceStatus.Cancelled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "AssetMaintenanceLog")
+                .WithData("status", entity.Status.ToString());
+        }
 
         entity.DueDate = input.DueDate;
         entity.Periodicity = input.Periodicity;
@@ -125,6 +131,20 @@ public class AssetMaintenanceLogAppService :
         entity.CheckOverdue(DateTime.UtcNow);
         await Repository.UpdateAsync(entity, autoSave: true);
         return ObjectMapper.Map<AssetMaintenanceLog, AssetMaintenanceLogDto>(entity);
+    }
+
+    [Authorize(MyERPPermissions.AssetMaintenanceLogs.Delete)]
+    public override async Task DeleteAsync(Guid id)
+    {
+        var entity = await Repository.GetAsync(id);
+        if (entity.Status == AssetMaintenanceStatus.Completed || entity.Status == AssetMaintenanceStatus.Cancelled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "AssetMaintenanceLog")
+                .WithData("status", entity.Status.ToString());
+        }
+
+        await Repository.DeleteAsync(entity, autoSave: true);
     }
 
     [Authorize(MyERPPermissions.AssetMaintenanceLogs.Complete)]

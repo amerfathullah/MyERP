@@ -5,6 +5,8 @@ import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } fr
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { SubcontractingInwardOrderService } from '../../proxy/purchasing/subcontracting-inward-order.service';
+import { SubcontractingService } from '../../proxy/purchasing/subcontracting.service';
+import type { SubcontractingOrderDto } from '../../proxy/purchasing/models';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
@@ -68,8 +70,13 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
               </div>
             </div>
             <div class="col-md-6">
-              <label class="form-label">{{ 'MyERP::SubcontractingOrder' | abpLocalization }} (SCO ID)</label>
-              <input type="text" class="form-control" formControlName="subcontractingOrderId" [placeholder]="'::Placeholder:ScoReferenceGuidOrNumber' | abpLocalization" />
+              <label class="form-label">{{ 'MyERP::SubcontractingOrder' | abpLocalization }}</label>
+              <select class="form-select" formControlName="subcontractingOrderId">
+                <option value="">-- {{ 'MyERP::SubcontractingOrder' | abpLocalization }} --</option>
+                @for (sco of subcontractingOrders(); track sco.id) {
+                  <option [value]="sco.id">{{ sco.orderNumber }}{{ sco.supplierName ? (' — ' + sco.supplierName) : '' }}</option>
+                }
+              </select>
             </div>
           </div>
 
@@ -166,6 +173,7 @@ export class SubcontractingInwardFormComponent implements OnInit {
   private fb = inject(FormBuilder);
   private router = inject(Router);
   private inwardService = inject(SubcontractingInwardOrderService);
+  private subcontractingService = inject(SubcontractingService);
   private supplierService = inject(SupplierService);
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
@@ -177,6 +185,7 @@ export class SubcontractingInwardFormComponent implements OnInit {
   items = signal<any[]>([]);
   warehouses = signal<any[]>([]);
   salesOrders = signal<any[]>([]);
+  subcontractingOrders = signal<SubcontractingOrderDto[]>([]);
   grandTotal = signal<number>(0);
   isSaving = signal(false);
   mappingFromSo = signal(false);
@@ -215,6 +224,10 @@ export class SubcontractingInwardFormComponent implements OnInit {
 
     this.salesOrderService.getList({ maxResultCount: 500, skipCount: 0 } as any).subscribe({
       next: (res: any) => this.salesOrders.set(res.items || [])
+    });
+
+    this.subcontractingService.getOrderList({ maxResultCount: 200, skipCount: 0, companyId, sorting: '' }).subscribe({
+      next: res => this.subcontractingOrders.set(res.items ?? [])
     });
   }
 
