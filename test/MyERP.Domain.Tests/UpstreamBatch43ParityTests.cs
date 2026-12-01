@@ -30,9 +30,10 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #66229, #67736, #69226, #69265, #69266, #69398, #69399,
-/// #69579, #69590, #69632, #69815, #69867, #69905, #69993, #69994, #69995, #69996, #69998,
-/// #70001, #70003, #70004, #70116, #70117, #70207, #70208, #70209, #70210, #70230.
+/// Parity tests for upstream ERPNext PRs #66229, #67736, #69155, #69178, #69226, #69265, #69266,
+/// #69398, #69399, #69481, #69546, #69579, #69590, #69632, #69641, #69694, #69815, #69867, #69905,
+/// #69993, #69994, #69995, #69996, #69998, #70001, #70003, #70004, #70116, #70117,
+/// #70207, #70208, #70209, #70210, #70230.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -715,5 +716,106 @@ public class UpstreamBatch43ParityTests
         // PR #69867: Serial and batch labels HTML-escaped for server report PDFs
         StockEntryManager.EscapeSerialBatchReportLabel("<script>SN&1</script>")
             .ShouldBe("&lt;script&gt;SN&amp;1&lt;/script&gt;");
+    }
+
+    [Fact]
+    public void Pr69694_ImmutableLedgerReversal_BooksAndValidatesOnCancellationDate()
+    {
+        var originalDate = new DateTime(2026, 1, 15);
+        var cancelDate = new DateTime(2026, 4, 1);
+
+        // Immutable ledger enabled -> reversal booked & validated on cancellation date with IsCancelled=false
+        var immutable = DocumentPostingOrchestrator.ResolveReversalDates(
+            immutableLedgerEnabled: true, originalPostingDate: originalDate, explicitPostingDate: null, cancellationDate: cancelDate);
+        immutable.ReversalPostingDate.ShouldBe(cancelDate);
+        immutable.ValidationDate.ShouldBe(cancelDate);
+        immutable.MarkCancelled.ShouldBeFalse();
+
+        // Standard ledger -> reversal uses original posting date with IsCancelled=true
+        var standard = DocumentPostingOrchestrator.ResolveReversalDates(
+            immutableLedgerEnabled: false, originalPostingDate: originalDate, explicitPostingDate: null, cancellationDate: cancelDate);
+        standard.ReversalPostingDate.ShouldBe(originalDate);
+        standard.ValidationDate.ShouldBe(originalDate);
+        standard.MarkCancelled.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Pr69546_UnreconcilePayment_ValidatesVoucherPermsAndPopulatesAllocationsFromLedger()
+    {
+        // Missing voucher write permission rejected
+        Should.Throw<BusinessException>(() =>
+            PaymentReconciliationEngine.ValidateUnreconcilePaymentPermissions(
+                ignorePermissions: false, "Payment Entry", "PE-001", hasVoucherWritePermission: false,
+                allocations: new[] { ("Sales Invoice", "SI-001", true) }));
+
+        // Missing user permission on reference doc rejected
+        Should.Throw<BusinessException>(() =>
+            PaymentReconciliationEngine.ValidateUnreconcilePaymentPermissions(
+                ignorePermissions: false, "Payment Entry", "PE-001", hasVoucherWritePermission: true,
+                allocations: new[] { ("Sales Invoice", "SI-001", false) }));
+
+        // Ledger allocation lookup overwrites client fields & blocks unlinked references
+        var accountId = Guid.NewGuid();
+        var partyId = Guid.NewGuid();
+        var ledger = new[]
+        {
+            new UnreconcileLedgerAllocation("Sales Invoice", "SI-001", accountId, "Customer", partyId, 250m, "MYR"),
+        };
+
+        var resolved = PaymentReconciliationEngine.ResolveUnreconcileAllocationsFromLedger(
+            "Payment Entry", "PE-001",
+            requestedAllocations: new[] { (1, "Sales Invoice", "SI-001") },
+            ledgerAllocations: ledger);
+        resolved.Count.ShouldBe(1);
+        resolved[0].AllocatedAmount.ShouldBe(250m);
+        resolved[0].AccountId.ShouldBe(accountId);
+
+        var ex = Should.Throw<BusinessException>(() =>
+            PaymentReconciliationEngine.ResolveUnreconcileAllocationsFromLedger(
+                "Payment Entry", "PE-001",
+                requestedAllocations: new[] { (1, "Sales Invoice", "SI-FORGED") },
+                ledgerAllocations: ledger));
+        (ex.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("SI-FORGED");
+    }
+
+    [Fact]
+    public void Pr69481Pr69155Pr69178AndPr69641_GuardsOutstandingLookupClosedSourcePackedBatchAndSalesPersonUrl()
+    {
+        // PR #69481: JE get_outstanding only allows JE/SI/PI and enforces doc read permission
+        TransactionValidationService.ValidateJournalEntryOutstandingLookup("Customer", "CUST-1", true).ShouldBeFalse();
+        TransactionValidationService.ValidateJournalEntryOutstandingLookup("Sales Invoice", "SI-1", true).ShouldBeTrue();
+        Should.Throw<BusinessException>(() =>
+            TransactionValidationService.ValidateJournalEntryOutstandingLookup("Purchase Invoice", "PI-1", false));
+
+        // PR #69155: Closed source row blocks regular submit, allows returns, and allows excluded receipt link
+        var closedPoRow = Guid.NewGuid();
+        var closedSet = new HashSet<Guid> { closedPoRow };
+
+        Should.Throw<BusinessException>(() =>
+            TransactionValidationService.ValidateClosedSourceRows(
+                isSubmitted: true, isReturn: false,
+                rows: new[] { (1, (Guid?)closedPoRow, false) },
+                closedSourceRowIds: closedSet));
+
+        Should.NotThrow(() =>
+            TransactionValidationService.ValidateClosedSourceRows(
+                isSubmitted: true, isReturn: true,
+                rows: new[] { (1, (Guid?)closedPoRow, false) },
+                closedSourceRowIds: closedSet));
+
+        Should.NotThrow(() =>
+            TransactionValidationService.ValidateClosedSourceRows(
+                isSubmitted: true, isReturn: false,
+                rows: new[] { (1, (Guid?)closedPoRow, true) },
+                closedSourceRowIds: closedSet));
+
+        // PR #69178: Packed bundle rows included alongside item rows for batch field validation
+        var combined = SerialBatchBundleValidationService.CollectRowsForBatchFieldValidation(
+            new[] { "MAIN-1" }, new[] { "PACKED-1", "PACKED-2" });
+        combined.ShouldBe(new[] { "MAIN-1", "PACKED-1", "PACKED-2" });
+
+        // PR #69641: Sales Person name properly URL-encoded in linked Customers list URL
+        TransactionValidationService.BuildLinkedCustomersUrlForSalesPerson("/app/customer", "Ali & Co / #1")
+            .ShouldBe("/app/customer?sales_person=Ali%20%26%20Co%20%2F%20%231");
     }
 }

@@ -27,7 +27,7 @@ import { CreateVariantDialogComponent } from './create-variant-dialog.component'
     @if (loading()) {
       <div class="d-flex justify-content-center py-5">
         <div class="spinner-border text-primary" role="status">
-          <span class="visually-hidden">Loading...</span>
+          <span class="visually-hidden">{{ '::Loading' | abpLocalization }}</span>
         </div>
       </div>
     } @else if (entity(); as item) {

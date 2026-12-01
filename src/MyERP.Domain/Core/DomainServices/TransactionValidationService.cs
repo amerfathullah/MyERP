@@ -735,4 +735,76 @@ public class TransactionValidationService : DomainService
                 .WithData("detail", $"Not permitted to fetch advances for company {companyId.Value}.");
         }
     }
+
+    private static readonly HashSet<string> JournalOutstandingAllowedDoctypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Journal Entry", "JournalEntry",
+        "Sales Invoice", "SalesInvoice",
+        "Purchase Invoice", "PurchaseInvoice"
+    };
+
+    /// <summary>
+    /// Guards Journal Entry <c>get_outstanding</c> reference lookups per ERPNext PR #69481
+    /// (<c>journal_entry.py: get_outstanding</c>): returns <c>false</c> for unsupported doctypes,
+    /// and throws when the caller lacks read permission on the referenced document.
+    /// </summary>
+    public static bool ValidateJournalEntryOutstandingLookup(
+        string? referenceDoctype,
+        string? referenceName,
+        bool hasDocumentReadPermission)
+    {
+        if (string.IsNullOrWhiteSpace(referenceDoctype)
+            || !JournalOutstandingAllowedDoctypes.Contains(referenceDoctype.Trim()))
+        {
+            return false;
+        }
+
+        if (!hasDocumentReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("doctype", referenceDoctype)
+                .WithData("docname", referenceName ?? string.Empty)
+                .WithData("detail", $"Not permitted to read {referenceDoctype} {referenceName}.");
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Validates that submitted transaction rows do not reference closed source document rows
+    /// per ERPNext PR #69155 (<c>StatusUpdater.validate_closed_source_items</c>):
+    /// allows returns against closed source rows, and skips rows with an excluded secondary link
+    /// (e.g. a Purchase Invoice row billing a Purchase Receipt after its Purchase Order row closed).
+    /// </summary>
+    public static void ValidateClosedSourceRows(
+        bool isSubmitted,
+        bool isReturn,
+        IEnumerable<(int RowIdx, Guid? SourceRowId, bool HasExcludedSecondaryLink)> rows,
+        IReadOnlySet<Guid>? closedSourceRowIds)
+    {
+        if (!isSubmitted || isReturn || rows == null || closedSourceRowIds == null || closedSourceRowIds.Count == 0)
+            return;
+
+        foreach (var row in rows)
+        {
+            if (row.HasExcludedSecondaryLink || !row.SourceRowId.HasValue)
+                continue;
+
+            if (closedSourceRowIds.Contains(row.SourceRowId.Value))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", row.RowIdx)
+                    .WithData("detail", $"Row #{row.RowIdx}: Source document row is closed and cannot be referenced.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Encodes the Sales Person name query parameter when building the linked Customers list URL
+    /// per ERPNext PR #69641 (<c>sales_person.py</c>).
+    /// </summary>
+    public static string BuildLinkedCustomersUrlForSalesPerson(string customersListUrl, string salesPersonName)
+    {
+        return $"{customersListUrl}?sales_person={Uri.EscapeDataString(salesPersonName ?? string.Empty)}";
+    }
 }

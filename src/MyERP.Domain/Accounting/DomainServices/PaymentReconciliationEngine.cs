@@ -667,7 +667,86 @@ public class PaymentReconciliationEngine : DomainService
 
         return parsed;
     }
+
+    /// <summary>
+    /// Validates permissions on an Unreconcile Payment document per ERPNext PR #69546
+    /// (<c>UnreconcilePayment.validate_voucher_permissions</c>): requires write access on the payment
+    /// voucher and User Permission on each allocated reference document.
+    /// </summary>
+    public static void ValidateUnreconcilePaymentPermissions(
+        bool ignorePermissions,
+        string voucherType,
+        string voucherNumber,
+        bool hasVoucherWritePermission,
+        IEnumerable<(string ReferenceDoctype, string ReferenceName, bool HasUserPermission)> allocations)
+    {
+        if (ignorePermissions)
+            return;
+
+        if (!hasVoucherWritePermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("voucherType", voucherType)
+                .WithData("voucherNumber", voucherNumber)
+                .WithData("detail", $"Not permitted to write {voucherType} {voucherNumber}.");
+        }
+
+        if (allocations == null)
+            return;
+
+        foreach (var alloc in allocations)
+        {
+            if (!alloc.HasUserPermission)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("referenceDoctype", alloc.ReferenceDoctype)
+                    .WithData("referenceName", alloc.ReferenceName)
+                    .WithData("detail", $"Not permitted for {alloc.ReferenceDoctype} {alloc.ReferenceName}.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies each requested unreconcile allocation exists in the ledger for the payment voucher
+    /// and replaces untrusted client fields with authoritative ledger details per ERPNext PR #69546
+    /// (<c>UnreconcilePayment.set_allocations_from_ledger</c>).
+    /// </summary>
+    public static IReadOnlyList<UnreconcileLedgerAllocation> ResolveUnreconcileAllocationsFromLedger(
+        string voucherType,
+        string voucherNumber,
+        IEnumerable<(int RowIdx, string ReferenceDoctype, string ReferenceName)> requestedAllocations,
+        IEnumerable<UnreconcileLedgerAllocation> ledgerAllocations)
+    {
+        var byKey = (ledgerAllocations ?? Array.Empty<UnreconcileLedgerAllocation>())
+            .ToDictionary(
+                x => (x.ReferenceDoctype, x.ReferenceName),
+                x => x);
+
+        var resolved = new List<UnreconcileLedgerAllocation>();
+        foreach (var req in requestedAllocations ?? Array.Empty<(int, string, string)>())
+        {
+            if (!byKey.TryGetValue((req.ReferenceDoctype, req.ReferenceName), out var details))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail",
+                        $"Row #{req.RowIdx}: {req.ReferenceDoctype} {req.ReferenceName} is not allocated against {voucherType} {voucherNumber}.");
+            }
+
+            resolved.Add(details);
+        }
+
+        return resolved;
+    }
 }
+
+public sealed record UnreconcileLedgerAllocation(
+    string ReferenceDoctype,
+    string ReferenceName,
+    Guid AccountId,
+    string PartyType,
+    Guid PartyId,
+    decimal AllocatedAmount,
+    string AccountCurrency);
 
 /// <summary>An unreconciled payment available for allocation.</summary>
 public class UnreconciledPayment

@@ -995,6 +995,29 @@ public class DocumentPostingOrchestrator : DomainService
                 .WithData("postingDate", postingDate.ToString("yyyy-MM-dd"));
         }
     }
+
+    /// <summary>
+    /// Computes reversal posting date, period/freeze validation date, and cancellation flag
+    /// for GL and Payment Ledger reversal entries per ERPNext PR #69694
+    /// (<c>general_ledger.py: make_reverse_gl_entries</c>):
+    /// when Immutable Ledger is enabled, reversals book on <paramref name="explicitPostingDate"/> or
+    /// <paramref name="cancellationDate"/> (with <c>IsCancelled = false</c>) and validate against that same date.
+    /// </summary>
+    public static (DateTime ReversalPostingDate, DateTime ValidationDate, bool MarkCancelled) ResolveReversalDates(
+        bool immutableLedgerEnabled,
+        DateTime originalPostingDate,
+        DateTime? explicitPostingDate,
+        DateTime cancellationDate)
+    {
+        if (immutableLedgerEnabled)
+        {
+            var effective = (explicitPostingDate ?? cancellationDate).Date;
+            return (effective, effective, false);
+        }
+
+        var date = (explicitPostingDate ?? originalPostingDate).Date;
+        return (date, date, true);
+    }
 }
 
 /// <summary>Payment allocation against a specific invoice.</summary>

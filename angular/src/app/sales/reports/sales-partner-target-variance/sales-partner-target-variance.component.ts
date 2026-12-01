@@ -243,7 +243,7 @@ export function clampAchievementProgress(percentage: number | undefined): number
           @if (loading()) {
             <div class="text-center py-5">
               <div class="spinner-border text-primary" role="status">
-                <span class="visually-hidden">Loading...</span>
+                <span class="visually-hidden">{{ '::Loading' | abpLocalization }}</span>
               </div>
             </div>
           } @else if (filteredRows().length === 0) {

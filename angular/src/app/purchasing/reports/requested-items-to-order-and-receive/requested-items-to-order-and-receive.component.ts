@@ -126,7 +126,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
           @if (loading()) {
             <div class="text-center py-5">
               <div class="spinner-border text-primary" role="status">
-                <span class="visually-hidden">Loading...</span>
+                <span class="visually-hidden">{{ '::Loading' | abpLocalization }}</span>
               </div>
             </div>
           } @else if (!report() || filteredRows().length === 0) {

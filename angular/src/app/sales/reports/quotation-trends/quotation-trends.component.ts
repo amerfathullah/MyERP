@@ -190,7 +190,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
       @if (isLoading()) {
         <div class="text-center py-5">
           <div class="spinner-border text-primary" role="status">
-            <span class="visually-hidden">Loading...</span>
+            <span class="visually-hidden">{{ '::Loading' | abpLocalization }}</span>
           </div>
           <div class="text-muted mt-2 small">{{ '::Loading' | abpLocalization }}...</div>
         </div>

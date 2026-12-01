@@ -28,7 +28,7 @@ import { BankGuaranteeType } from '../../proxy/accounting/bank-guarantee-type.en
         @if (store.isLoading()) {
           <div class="text-center py-4">
             <div class="spinner-border text-primary" role="status">
-              <span class="visually-hidden">Loading...</span>
+              <span class="visually-hidden">{{ '::Loading' | abpLocalization }}</span>
             </div>
           </div>
         } @else {

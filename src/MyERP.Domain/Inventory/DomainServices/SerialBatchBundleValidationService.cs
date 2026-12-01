@@ -1625,6 +1625,21 @@ public class SerialBatchBundleValidationService : DomainService
 
         return selected;
     }
+
+    /// <summary>
+    /// Combines primary item rows and Product Bundle packed item rows for batch/serial field
+    /// validation per ERPNext PR #69178 (<c>SerialBatchBundleService</c>), because packed rows
+    /// using direct batch fields only receive their bundle at submit time.
+    /// </summary>
+    public static IReadOnlyList<TRow> CollectRowsForBatchFieldValidation<TRow>(
+        IEnumerable<TRow>? itemRows,
+        IEnumerable<TRow>? packedRows)
+    {
+        var result = new List<TRow>();
+        if (itemRows != null) result.AddRange(itemRows);
+        if (packedRows != null) result.AddRange(packedRows);
+        return result;
+    }
 }
 
 public readonly record struct DocumentBatchRowUsage(
