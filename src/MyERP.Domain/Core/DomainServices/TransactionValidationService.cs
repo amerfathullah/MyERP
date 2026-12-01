@@ -703,4 +703,36 @@ public class TransactionValidationService : DomainService
 
         return query.ToList();
     }
+
+    /// <summary>
+    /// Enforces read permissions on both <c>Payment Entry</c> and <c>Journal Entry</c> (plus optional
+    /// company scope) before exposing advance entries on an invoice per ERPNext PR #66229
+    /// (<c>accounts_controller.py: set_advances</c>).
+    /// </summary>
+    public static void ValidateGetAdvancesAccess(
+        bool ignorePermissions,
+        bool hasPaymentEntryReadPermission,
+        bool hasJournalEntryReadPermission,
+        Guid? companyId = null,
+        IReadOnlySet<Guid>? allowedCompanyIds = null)
+    {
+        if (ignorePermissions)
+            return;
+
+        if (!hasPaymentEntryReadPermission || !hasJournalEntryReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "You need read permission on Payment Entry and Journal Entry to get advances.");
+        }
+
+        if (companyId.HasValue
+            && allowedCompanyIds != null
+            && allowedCompanyIds.Count > 0
+            && !allowedCompanyIds.Contains(companyId.Value))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("companyId", companyId.Value)
+                .WithData("detail", $"Not permitted to fetch advances for company {companyId.Value}.");
+        }
+    }
 }

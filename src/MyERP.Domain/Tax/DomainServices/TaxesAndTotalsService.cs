@@ -792,6 +792,45 @@ public class TaxesAndTotalsService : DomainService
 
         return (rateWithMargin, Math.Round(rate, precision, MidpointRounding.AwayFromZero));
     }
+
+    /// <summary>
+    /// Validates an item's tax template rate band against the rate WITHOUT inclusive tax
+    /// per ERPNext PR #70117 (<c>calculate_taxes_and_totals.validate_item_tax_template</c>).
+    /// Returns whether the template changed so the caller re-runs item tax map and exclusive rate calculation.
+    /// </summary>
+    public static (bool TemplateChanged, string? ResolvedTemplate, decimal ExclusiveRate) ValidateItemTaxTemplateOnExclusiveRate(
+        decimal itemRate,
+        decimal inclusiveTaxRatePercent,
+        string? currentTemplate,
+        Func<decimal, IReadOnlyList<string>> getValidTemplatesForRate,
+        bool isReturnWithOriginal = false,
+        bool ignoreTaxTemplateValidation = false)
+    {
+        var exclusiveRate = inclusiveTaxRatePercent > 0m
+            ? Math.Round(itemRate / (1m + (inclusiveTaxRatePercent / 100m)), 6, MidpointRounding.AwayFromZero)
+            : itemRate;
+
+        if (ignoreTaxTemplateValidation || isReturnWithOriginal || string.IsNullOrWhiteSpace(currentTemplate))
+            return (false, currentTemplate, exclusiveRate);
+
+        var validTemplates = getValidTemplatesForRate(exclusiveRate);
+        if (validTemplates == null || validTemplates.Count == 0)
+            return (false, currentTemplate, exclusiveRate);
+
+        if (validTemplates.Any(t => string.Equals(t, currentTemplate, StringComparison.OrdinalIgnoreCase)))
+            return (false, currentTemplate, exclusiveRate);
+
+        return (true, validTemplates[0], exclusiveRate);
+    }
+
+    /// <summary>
+    /// Resolves the effective date used to match dated Tax Rules on orders and invoices
+    /// per ERPNext PR #70116 (<c>posting_date or transaction_date</c>).
+    /// </summary>
+    public static DateTime? ResolveTaxRuleEffectiveDate(DateTime? postingDate, DateTime? transactionDate)
+    {
+        return (postingDate ?? transactionDate)?.Date;
+    }
 }
 
 /// <summary>Return row input for Actual valuation charge scaling (ERPNext PR #66553).</summary>

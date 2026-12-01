@@ -1286,6 +1286,42 @@ public class PickListManager : DomainService
 
         return trimmed;
     }
+
+    /// <summary>
+    /// Returns true when a Sales Order row is already settled (delivered in full, row closed,
+    /// or parent Sales Order closed), so its Pick List rows no longer hold stock
+    /// per ERPNext PR #69815 (<c>pick_list.py: get_settled_sales_order_item_query</c>).
+    /// </summary>
+    public static bool IsSalesOrderRowSettledForPickList(
+        decimal orderedQty,
+        decimal deliveredQty,
+        bool isRowClosed,
+        Core.DocumentStatus orderStatus)
+    {
+        return deliveredQty >= orderedQty
+            || isRowClosed
+            || orderStatus == Core.DocumentStatus.Closed;
+    }
+
+    /// <summary>
+    /// Blocks closing a Sales Order item row if reserved stock exists on the row itself OR
+    /// on any of its Product Bundle packed item rows per ERPNext PR #69815 (<c>SalesOrder.validate_item_close</c>).
+    /// </summary>
+    public static void ValidateSalesOrderRowCloseNoReservedStock(
+        int rowIdx,
+        string itemCode,
+        Guid rowId,
+        IEnumerable<Guid>? packedRowIds,
+        Func<Guid, bool> hasReservedStock)
+    {
+        if (hasReservedStock(rowId)
+            || (packedRowIds != null && packedRowIds.Any(hasReservedStock)))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("itemCode", itemCode)
+                .WithData("detail", $"Row #{rowIdx}: {itemCode} has reserved stock. Unreserve it before closing the row.");
+        }
+    }
 }
 
 public sealed record RepackedPackedItemRow(

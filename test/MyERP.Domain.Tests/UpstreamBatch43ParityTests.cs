@@ -2,15 +2,23 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using MyERP.Accounting;
 using MyERP.Accounting.DomainServices;
 using MyERP.Accounting.Entities;
+using MyERP.Assets.DomainServices;
+using MyERP.Core;
+using MyERP.Core.DomainServices;
 using MyERP.Core.Entities;
 using MyERP.Inventory;
 using MyERP.Inventory.DomainServices;
 using MyERP.Inventory.Entities;
+using MyERP.Projects;
+using MyERP.Projects.Entities;
+using MyERP.Purchasing.DomainServices;
 using MyERP.Purchasing.Entities;
 using MyERP.Sales.DomainServices;
 using MyERP.Sales.Entities;
+using MyERP.Tax.DomainServices;
 using NSubstitute;
 using Shouldly;
 using Volo.Abp;
@@ -21,8 +29,8 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #69265, #69266, #69993, #69994, #69995, #69996, #69998,
-/// #70207, #70208, #70209, #70210, and #70230.
+/// Parity tests for upstream ERPNext PRs #66229, #67736, #69265, #69266, #69579, #69590, #69632,
+/// #69815, #69993, #69994, #69995, #69996, #69998, #70116, #70117, #70207, #70208, #70209, #70210, #70230.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -404,5 +412,213 @@ public class UpstreamBatch43ParityTests
         var prefixEx = Should.Throw<BusinessException>(() =>
             Item.ValidateSeriesFormat("---.####", "Serial Number Series", "Serial No"));
         (prefixEx.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("SN-.####");
+    }
+
+    [Fact]
+    public async Task Pr67736_ProcessDeferredAccounting_RejectsAccountFromDifferentCompany()
+    {
+        var companyA = Guid.NewGuid();
+        var companyB = Guid.NewGuid();
+        var accountInB = new Account(Guid.NewGuid(), companyB, "2100", "Deferred Rev B", AccountType.Liability);
+
+        var pdaRepo = Substitute.For<IRepository<ProcessDeferredAccounting, Guid>>();
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        var accountRepo = Substitute.For<IRepository<Account, Guid>>();
+        var siRepo = Substitute.For<IRepository<SalesInvoice, Guid>>();
+        var piRepo = Substitute.For<IRepository<PurchaseInvoice, Guid>>();
+        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
+        var fyRepo = Substitute.For<IRepository<FiscalYear, Guid>>();
+
+        accountRepo.FindAsync(accountInB.Id).Returns(Task.FromResult<Account?>(accountInB));
+
+        var deferredService = new DeferredAccountingService(jeRepo, siRepo, piRepo, fyRepo, companyRepo);
+        var appService = new ProcessDeferredAccountingAppService(
+            pdaRepo, companyRepo, accountRepo, siRepo, piRepo, jeRepo, deferredService);
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => appService.CreateAsync(new CreateProcessDeferredAccountingDto
+        {
+            CompanyId = companyA,
+            AccountId = accountInB.Id,
+            Type = DeferredAccountingType.Income,
+            PostingDate = new DateTime(2026, 3, 31),
+            StartDate = new DateTime(2026, 3, 1),
+            EndDate = new DateTime(2026, 3, 31),
+        }));
+
+        (ex.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("does not belong");
+    }
+
+    [Fact]
+    public void Pr69590_AssetReturnCancel_RefusesWhenDepreciationBookedAfterSaleDate()
+    {
+        var saleDate = new DateTime(2026, 3, 15);
+
+        // Depreciation booked after sale date blocks cancelling the return
+        var ex = Should.Throw<BusinessException>(() =>
+            AssetLifecycleManager.ValidateAssetReturnCancellation(
+                isReturn: true,
+                isInternalTransfer: false,
+                saleDate: saleDate,
+                items: new[] { (1, "ASS-001", true, (DateTime?)new DateTime(2026, 3, 31)) }));
+        (ex.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("ASS-001");
+
+        // Depreciation on or before sale date is allowed
+        Should.NotThrow(() =>
+            AssetLifecycleManager.ValidateAssetReturnCancellation(
+                isReturn: true,
+                isInternalTransfer: false,
+                saleDate: saleDate,
+                items: new[] { (1, "ASS-001", true, (DateTime?)new DateTime(2026, 3, 15)) }));
+
+        // Internal transfer skips check
+        Should.NotThrow(() =>
+            AssetLifecycleManager.ValidateAssetReturnCancellation(
+                isReturn: true,
+                isInternalTransfer: true,
+                saleDate: saleDate,
+                items: new[] { (1, "ASS-001", true, (DateTime?)new DateTime(2026, 4, 30)) }));
+    }
+
+    [Fact]
+    public void Pr69815_PickList_ClosedSalesOrderReleasesHoldAndBundleReservedStockBlocksRowClose()
+    {
+        // Closed Sales Order or closed row is treated as settled so Pick List releases held stock
+        PickListManager.IsSalesOrderRowSettledForPickList(10m, 2m, isRowClosed: false, DocumentStatus.Closed).ShouldBeTrue();
+        PickListManager.IsSalesOrderRowSettledForPickList(10m, 2m, isRowClosed: true, DocumentStatus.Submitted).ShouldBeTrue();
+        PickListManager.IsSalesOrderRowSettledForPickList(10m, 10m, isRowClosed: false, DocumentStatus.Submitted).ShouldBeTrue();
+        PickListManager.IsSalesOrderRowSettledForPickList(10m, 2m, isRowClosed: false, DocumentStatus.Submitted).ShouldBeFalse();
+
+        // Product Bundle row with reserved stock on one of its packed child rows cannot be closed
+        var parentRowId = Guid.NewGuid();
+        var packedRow1 = Guid.NewGuid();
+        var packedRow2 = Guid.NewGuid();
+
+        var ex = Should.Throw<BusinessException>(() =>
+            PickListManager.ValidateSalesOrderRowCloseNoReservedStock(
+                rowIdx: 1,
+                itemCode: "BUNDLE-01",
+                rowId: parentRowId,
+                packedRowIds: new[] { packedRow1, packedRow2 },
+                hasReservedStock: id => id == packedRow2));
+        (ex.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("reserved stock");
+
+        Should.NotThrow(() =>
+            PickListManager.ValidateSalesOrderRowCloseNoReservedStock(
+                rowIdx: 1,
+                itemCode: "BUNDLE-01",
+                rowId: parentRowId,
+                packedRowIds: new[] { packedRow1, packedRow2 },
+                hasReservedStock: _ => false));
+    }
+
+    [Fact]
+    public void Pr69579_Subcontracting_SuppliesOnlyJobCardOperationMaterials()
+    {
+        var woBomId = Guid.NewGuid();
+        var opRowA = Guid.NewGuid();
+        var opRowB = Guid.NewGuid();
+
+        var bomMaterials = new[]
+        {
+            (ItemId: Guid.NewGuid(), Op: (string?)"Cutting", OpRowId: (Guid?)opRowA),
+            (ItemId: Guid.NewGuid(), Op: (string?)"Painting", OpRowId: (Guid?)opRowB),
+        };
+
+        var filtered = SubcontractingManager.FilterBomMaterialsForJobCard(
+            bomMaterials, woBomId, woBomId, "Painting", opRowB,
+            m => m.Op, m => m.OpRowId);
+
+        filtered.Count.ShouldBe(1);
+        filtered[0].Op.ShouldBe("Painting");
+
+        // Different BOM returns all materials untouched
+        var otherBom = SubcontractingManager.FilterBomMaterialsForJobCard(
+            bomMaterials, Guid.NewGuid(), woBomId, "Painting", opRowB,
+            m => m.Op, m => m.OpRowId);
+        otherBom.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Pr70116AndPr70117_Taxes_ValidatesRateBandsOnExclusiveRateAndResolvesOrderDate()
+    {
+        // PR #70117: Item rate 110 with 10% inclusive tax -> exclusive rate is 100.
+        // Low-band template applies up to 100; high-band applies above 100.
+        IReadOnlyList<string> BandResolver(decimal netRate) =>
+            netRate <= 100m ? new[] { "GST-5" } : new[] { "GST-12" };
+
+        var changed = TaxesAndTotalsService.ValidateItemTaxTemplateOnExclusiveRate(
+            itemRate: 110m,
+            inclusiveTaxRatePercent: 10m,
+            currentTemplate: "GST-12",
+            getValidTemplatesForRate: BandResolver);
+
+        changed.ExclusiveRate.ShouldBe(100m);
+        changed.TemplateChanged.ShouldBeTrue();
+        changed.ResolvedTemplate.ShouldBe("GST-5");
+
+        // Already matching band returns TemplateChanged = false
+        var unchanged = TaxesAndTotalsService.ValidateItemTaxTemplateOnExclusiveRate(
+            itemRate: 110m,
+            inclusiveTaxRatePercent: 10m,
+            currentTemplate: "GST-5",
+            getValidTemplatesForRate: BandResolver);
+        unchanged.TemplateChanged.ShouldBeFalse();
+
+        // PR #70116: Order without posting_date falls back to transaction_date for dated Tax Rules
+        var txDate = new DateTime(2026, 6, 15, 14, 30, 0);
+        TaxesAndTotalsService.ResolveTaxRuleEffectiveDate(null, txDate).ShouldBe(new DateTime(2026, 6, 15));
+        TaxesAndTotalsService.ResolveTaxRuleEffectiveDate(new DateTime(2026, 6, 20), txDate).ShouldBe(new DateTime(2026, 6, 20));
+    }
+
+    [Fact]
+    public void Pr66229_GetAdvances_RequiresBothPaymentEntryAndJournalEntryReadPermissions()
+    {
+        var compA = Guid.NewGuid();
+        var compB = Guid.NewGuid();
+
+        Should.Throw<BusinessException>(() =>
+            TransactionValidationService.ValidateGetAdvancesAccess(
+                ignorePermissions: false, hasPaymentEntryReadPermission: true, hasJournalEntryReadPermission: false));
+
+        Should.Throw<BusinessException>(() =>
+            TransactionValidationService.ValidateGetAdvancesAccess(
+                ignorePermissions: false, hasPaymentEntryReadPermission: false, hasJournalEntryReadPermission: true));
+
+        // Disallowed company rejected
+        Should.Throw<BusinessException>(() =>
+            TransactionValidationService.ValidateGetAdvancesAccess(
+                ignorePermissions: false, hasPaymentEntryReadPermission: true, hasJournalEntryReadPermission: true,
+                companyId: compB, allowedCompanyIds: new HashSet<Guid> { compA }));
+
+        // Permitted caller succeeds; ignorePermissions bypasses check
+        Should.NotThrow(() =>
+            TransactionValidationService.ValidateGetAdvancesAccess(
+                ignorePermissions: false, hasPaymentEntryReadPermission: true, hasJournalEntryReadPermission: true,
+                companyId: compA, allowedCompanyIds: new HashSet<Guid> { compA }));
+
+        Should.NotThrow(() =>
+            TransactionValidationService.ValidateGetAdvancesAccess(
+                ignorePermissions: true, hasPaymentEntryReadPermission: false, hasJournalEntryReadPermission: false));
+    }
+
+    [Fact]
+    public void Pr69632_ProjectTask_CompleteFromTimesheetUsesLastCompletedLogDateCappedAtToday()
+    {
+        var task = new ProjectTask(Guid.NewGuid(), Guid.NewGuid(), "TASK-001", "Build Migration");
+        task.Start();
+
+        // Last completed log ended 3 days ago; submitting timesheet today records 3 days ago
+        var logDate = new DateTime(2026, 5, 10, 17, 30, 0);
+        var today = new DateTime(2026, 5, 13);
+        task.CompleteFromTimesheet(logDate, today);
+
+        task.Status.ShouldBe(ProjectTaskStatus.Completed);
+        task.Progress.ShouldBe(100);
+        task.ActualEndDate.ShouldBe(new DateTime(2026, 5, 10));
+
+        // Future log date is capped at today
+        var task2 = new ProjectTask(Guid.NewGuid(), Guid.NewGuid(), "TASK-002", "Future Log Task");
+        task2.CompleteFromTimesheet(new DateTime(2026, 5, 20), today);
+        task2.ActualEndDate.ShouldBe(today);
     }
 }

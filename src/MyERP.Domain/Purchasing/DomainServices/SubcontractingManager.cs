@@ -3639,6 +3639,36 @@ public class SubcontractingManager : DomainService
 
         return unreserved;
     }
+
+    /// <summary>
+    /// Filters Work Order BOM materials to only those belonging to a subcontracted Job Card's
+    /// operation when the BOM matches the Work Order's BOM per ERPNext PR #69579
+    /// (<c>SubcontractingController.get_job_card_materials</c>).
+    /// </summary>
+    public static IReadOnlyList<TMaterial> FilterBomMaterialsForJobCard<TMaterial>(
+        IEnumerable<TMaterial> bomMaterials,
+        Guid bomId,
+        Guid? workOrderBomId,
+        string? jobCardOperation,
+        Guid? jobCardOperationRowId,
+        Func<TMaterial, string?> getMaterialOperation,
+        Func<TMaterial, Guid?> getMaterialOperationRowId)
+    {
+        var all = bomMaterials?.ToList() ?? new List<TMaterial>();
+        if (!workOrderBomId.HasValue || bomId != workOrderBomId.Value)
+            return all;
+
+        return all.Where(row =>
+        {
+            var matOpRowId = getMaterialOperationRowId(row);
+            if (jobCardOperationRowId.HasValue && matOpRowId.HasValue)
+                return matOpRowId.Value == jobCardOperationRowId.Value;
+
+            var matOp = getMaterialOperation(row);
+            return !string.IsNullOrWhiteSpace(jobCardOperation)
+                && string.Equals(matOp, jobCardOperation, StringComparison.OrdinalIgnoreCase);
+        }).ToList();
+    }
 }
 
 public sealed record InwardSecondaryItemReconciliationResult(

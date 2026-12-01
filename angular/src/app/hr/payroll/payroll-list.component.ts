@@ -38,10 +38,10 @@ export class PayrollListComponent implements OnInit {
   employeePreview = signal<any>(null);
 
   months = [
-    { value: 1, label: 'January' }, { value: 2, label: 'February' }, { value: 3, label: 'March' },
-    { value: 4, label: 'April' }, { value: 5, label: 'May' }, { value: 6, label: 'June' },
-    { value: 7, label: 'July' }, { value: 8, label: 'August' }, { value: 9, label: 'September' },
-    { value: 10, label: 'October' }, { value: 11, label: 'November' }, { value: 12, label: 'December' },
+    { value: 1, labelKey: '::January' }, { value: 2, labelKey: '::February' }, { value: 3, labelKey: '::March' },
+    { value: 4, labelKey: '::April' }, { value: 5, labelKey: '::May' }, { value: 6, labelKey: '::June' },
+    { value: 7, labelKey: '::July' }, { value: 8, labelKey: '::August' }, { value: 9, labelKey: '::September' },
+    { value: 10, labelKey: '::October' }, { value: 11, labelKey: '::November' }, { value: 12, labelKey: '::December' },
   ];
 
   createForm = this.fb.group({

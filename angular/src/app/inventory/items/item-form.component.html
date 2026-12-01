@@ -18,7 +18,7 @@
             <label class="form-label">{{ '::ItemType' | abpLocalization }}</label>
             <select class="form-select" formControlName="itemType" [class.is-invalid]="form.get('itemType')?.invalid && form.get('itemType')?.touched">
               @for (t of itemTypes; track t.value) {
-                <option [ngValue]="t.value">{{ t.label }}</option>
+                <option [ngValue]="t.value">{{ t.labelKey | abpLocalization }}</option>
               }
             </select>
           </div>

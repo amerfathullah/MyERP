@@ -132,6 +132,29 @@ public class ProjectTask : FullAuditedEntity<Guid>
         ActualEndDate = DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// Marks this task completed from a submitted Timesheet per ERPNext PR #69632
+    /// (<c>timesheet.py: update_task</c>): when transitioning into Completed and no completion date
+    /// is recorded yet, sets <see cref="ActualEndDate"/> to the earlier of the last completed time
+    /// log's date and today (rather than the later timesheet submission date).
+    /// </summary>
+    public void CompleteFromTimesheet(DateTime? lastCompletedLogTime, DateTime? todayUtc = null)
+    {
+        if (Status is ProjectTaskStatus.Completed or ProjectTaskStatus.Cancelled)
+            return;
+
+        var today = (todayUtc ?? DateTime.UtcNow).Date;
+        if (!ActualEndDate.HasValue)
+        {
+            ActualEndDate = lastCompletedLogTime.HasValue && lastCompletedLogTime.Value.Date < today
+                ? lastCompletedLogTime.Value.Date
+                : today;
+        }
+
+        Status = ProjectTaskStatus.Completed;
+        Progress = 100;
+    }
+
     public void Cancel()
     {
         if (Status == ProjectTaskStatus.Completed)

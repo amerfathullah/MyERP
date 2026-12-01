@@ -118,6 +118,8 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
     [Authorize(MyERPPermissions.ProcessDeferredAccountings.Create)]
     public async Task<ProcessDeferredAccountingDto> CreateAsync(CreateProcessDeferredAccountingDto input)
     {
+        await ValidateAccountCompanyAsync(input.CompanyId, input.AccountId);
+
         var processNumber = $"ACC-PDA-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToString()[..6].ToUpperInvariant()}";
 
         var entity = new ProcessDeferredAccounting(
@@ -144,6 +146,8 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
             throw new BusinessException("MyERP:ProcessDeferredAccounting:CannotEditSubmitted", "Cannot edit a submitted Process Deferred Accounting.");
         }
 
+        await ValidateAccountCompanyAsync(input.CompanyId, input.AccountId);
+
         entity.CompanyId = input.CompanyId;
         entity.Type = input.Type;
         entity.AccountId = input.AccountId;
@@ -154,6 +158,25 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
 
         await _repository.UpdateAsync(entity, autoSave: true);
         return await GetAsync(entity.Id);
+    }
+
+    /// <summary>
+    /// Validates that the selected deferred account belongs to the run's company
+    /// per ERPNext PR #67736 (<c>ProcessDeferredAccounting.validate_account_company</c>).
+    /// </summary>
+    private async Task ValidateAccountCompanyAsync(Guid companyId, Guid? accountId)
+    {
+        if (!accountId.HasValue)
+            return;
+
+        var account = await _accountRepository.FindAsync(accountId.Value);
+        if (account != null && account.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("accountId", accountId.Value)
+                .WithData("companyId", companyId)
+                .WithData("detail", $"Account '{account.AccountName}' does not belong to the selected Company.");
+        }
     }
 
     [Authorize(MyERPPermissions.ProcessDeferredAccountings.Delete)]

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Accounting.Entities;
@@ -536,6 +537,36 @@ public class AssetLifecycleManager : DomainService
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("assetCategoryId", assetCategoryId)
                 .WithData("detail", $"Not permitted to read Asset Category {assetCategoryId}.");
+        }
+    }
+
+    /// <summary>
+    /// Refuses cancellation of a fixed-asset sales return if depreciation has already been booked
+    /// after the original sale date, because cancelling the return sells the asset again on the sale date
+    /// per ERPNext PR #69590 (<c>FixedAssetService.validate_return_cancellation</c>).
+    /// </summary>
+    public static void ValidateAssetReturnCancellation(
+        bool isReturn,
+        bool isInternalTransfer,
+        DateTime saleDate,
+        IEnumerable<(int RowIdx, string AssetCode, bool IsFixedAsset, DateTime? LastDepreciationDate)> items)
+    {
+        if (!isReturn || isInternalTransfer || items == null)
+            return;
+
+        var disposalDate = saleDate.Date;
+        foreach (var item in items)
+        {
+            if (!item.IsFixedAsset || string.IsNullOrWhiteSpace(item.AssetCode))
+                continue;
+
+            if (item.LastDepreciationDate.HasValue && item.LastDepreciationDate.Value.Date > disposalDate)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("asset", item.AssetCode)
+                    .WithData("detail",
+                        $"Row #{item.RowIdx}: Asset {item.AssetCode} has a depreciation entry dated {item.LastDepreciationDate.Value:yyyy-MM-dd}, after its sale date {disposalDate:yyyy-MM-dd}. Cancel the depreciation entries made after the sale before cancelling this return.");
+            }
         }
     }
 }

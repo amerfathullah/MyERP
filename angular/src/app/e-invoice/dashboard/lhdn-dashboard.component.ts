@@ -2,14 +2,14 @@ import { Component, inject, OnInit, AfterViewInit, ViewChild, ElementRef, effect
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
-import { LocalizationPipe } from '@abp/ng.core';
+import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { LhdnDashboardStore } from '../store/lhdn-dashboard.store';
 import { Chart, ArcElement, BarElement, LineElement, PointElement, CategoryScale, LinearScale, Tooltip, Legend, PieController, BarController, LineController } from 'chart.js';
 
 Chart.register(ArcElement, BarElement, LineElement, PointElement, CategoryScale, LinearScale, Tooltip, Legend, PieController, BarController, LineController);
 
 interface StatCard {
-  label: string;
+  labelKey: string;
   count: number;
   textClass: string;
   icon: string;
@@ -30,6 +30,7 @@ interface StatCard {
 export class LhdnDashboardComponent implements OnInit, AfterViewInit {
   readonly store = inject(LhdnDashboardStore);
   private router = inject(Router);
+  private localization = inject(LocalizationService);
 
   @ViewChild('pieCanvas') pieCanvas!: ElementRef<HTMLCanvasElement>;
   @ViewChild('barCanvas') barCanvas!: ElementRef<HTMLCanvasElement>;
@@ -42,12 +43,12 @@ export class LhdnDashboardComponent implements OnInit, AfterViewInit {
   get statusCards(): StatCard[] {
     const stats = this.store.salesStats();
     return [
-      { label: 'Valid', count: stats.valid, textClass: 'text-success', icon: 'fa-circle-check', statusFilter: 'Valid' },
-      { label: 'Invalid', count: stats.invalid, textClass: 'text-danger', icon: 'fa-circle-xmark', statusFilter: 'Invalid' },
-      { label: 'Submitted', count: stats.submitted, textClass: 'text-primary', icon: 'fa-clock', statusFilter: 'Pending' },
-      { label: 'Cancelled', count: stats.cancelled, textClass: 'text-secondary', icon: 'fa-ban', statusFilter: 'Cancelled' },
-      { label: 'Failed', count: stats.failed, textClass: 'text-warning', icon: 'fa-triangle-exclamation', statusFilter: 'Invalid' },
-      { label: 'Not Submitted', count: stats.notSubmitted, textClass: 'text-muted', icon: 'fa-file', statusFilter: 'NotSubmitted' }];
+      { labelKey: '::Valid', count: stats.valid, textClass: 'text-success', icon: 'fa-circle-check', statusFilter: 'Valid' },
+      { labelKey: '::Invalid', count: stats.invalid, textClass: 'text-danger', icon: 'fa-circle-xmark', statusFilter: 'Invalid' },
+      { labelKey: '::Submitted', count: stats.submitted, textClass: 'text-primary', icon: 'fa-clock', statusFilter: 'Pending' },
+      { labelKey: '::Cancelled', count: stats.cancelled, textClass: 'text-secondary', icon: 'fa-ban', statusFilter: 'Cancelled' },
+      { labelKey: '::Failed', count: stats.failed, textClass: 'text-warning', icon: 'fa-triangle-exclamation', statusFilter: 'Invalid' },
+      { labelKey: '::NotSubmitted', count: stats.notSubmitted, textClass: 'text-muted', icon: 'fa-file', statusFilter: 'NotSubmitted' }];
   }
 
   openStatusReport(statusFilter: string): void {
@@ -92,13 +93,23 @@ export class LhdnDashboardComponent implements OnInit, AfterViewInit {
     this.initTrendChart();
   }
 
+  private get statusChartLabels(): string[] {
+    return [
+      this.localization.instant('::Valid'),
+      this.localization.instant('::Invalid'),
+      this.localization.instant('::Submitted'),
+      this.localization.instant('::Cancelled'),
+      this.localization.instant('::Failed'),
+    ];
+  }
+
   private initPieChart(): void {
     const ctx = this.pieCanvas?.nativeElement?.getContext('2d');
     if (!ctx) return;
     this.pieChart = new Chart(ctx, {
       type: 'pie',
       data: {
-        labels: ['Valid', 'Invalid', 'Submitted', 'Cancelled', 'Failed'],
+        labels: this.statusChartLabels,
         datasets: [{
           data: [0, 0, 0, 0, 0],
           backgroundColor: ['#16a34a', '#dc2626', '#2563eb', '#6b7280', '#ea580c'],
@@ -114,10 +125,10 @@ export class LhdnDashboardComponent implements OnInit, AfterViewInit {
     this.barChart = new Chart(ctx, {
       type: 'bar',
       data: {
-        labels: ['Valid', 'Invalid', 'Submitted', 'Cancelled', 'Failed'],
+        labels: this.statusChartLabels,
         datasets: [
-          { label: 'Sales', data: [0, 0, 0, 0, 0], backgroundColor: '#2563eb' },
-          { label: 'Purchase', data: [0, 0, 0, 0, 0], backgroundColor: '#7c3aed' }],
+          { label: this.localization.instant('::Sales'), data: [0, 0, 0, 0, 0], backgroundColor: '#2563eb' },
+          { label: this.localization.instant('::Purchase'), data: [0, 0, 0, 0, 0], backgroundColor: '#7c3aed' }],
       },
       options: { responsive: true, plugins: { legend: { position: 'bottom' } } },
     });
@@ -131,9 +142,9 @@ export class LhdnDashboardComponent implements OnInit, AfterViewInit {
       data: {
         labels: [],
         datasets: [
-          { label: 'Valid', data: [], borderColor: '#16a34a', backgroundColor: '#16a34a', tension: 0.3 },
-          { label: 'Invalid', data: [], borderColor: '#dc2626', backgroundColor: '#dc2626', tension: 0.3 },
-          { label: 'Submitted', data: [], borderColor: '#2563eb', backgroundColor: '#2563eb', tension: 0.3 }],
+          { label: this.localization.instant('::Valid'), data: [], borderColor: '#16a34a', backgroundColor: '#16a34a', tension: 0.3 },
+          { label: this.localization.instant('::Invalid'), data: [], borderColor: '#dc2626', backgroundColor: '#dc2626', tension: 0.3 },
+          { label: this.localization.instant('::Submitted'), data: [], borderColor: '#2563eb', backgroundColor: '#2563eb', tension: 0.3 }],
       },
       options: { responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true } } },
     });

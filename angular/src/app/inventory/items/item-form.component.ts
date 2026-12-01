@@ -83,9 +83,9 @@ export class ItemFormComponent implements OnInit {
   entityId: string | null = null;
 
   itemTypes = [
-    { value: 0, label: 'Goods' },
-    { value: 1, label: 'Service' },
-    { value: 2, label: 'Fixed Asset' }];
+    { value: 0, labelKey: '::Goods' },
+    { value: 1, labelKey: '::Service' },
+    { value: 2, labelKey: '::FixedAsset' }];
 
   barcodeTypeOptions = barcodeTypeOptions;
   classificationCodes = LHDN_CLASSIFICATION_CODES;
