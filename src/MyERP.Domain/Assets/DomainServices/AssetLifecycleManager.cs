@@ -262,14 +262,15 @@ public class AssetLifecycleManager : DomainService
         Guid? depExpenseAccount = null;
         Guid? accDepAccount = null;
 
-        // Try category first
+        // Try category first (per-company AssetCategoryAccount row takes precedence over legacy fallback fields)
         if (categoryId.HasValue)
         {
             var category = await _categoryRepository.FindAsync(categoryId.Value);
             if (category != null)
             {
-                depExpenseAccount = category.DepreciationAccountId;
-                accDepAccount = category.AccumulatedDepreciationAccountId;
+                var companyAccounts = category.GetAccountForCompany(companyId);
+                depExpenseAccount = companyAccounts?.DepreciationExpenseAccountId ?? category.DepreciationAccountId;
+                accDepAccount = companyAccounts?.AccumulatedDepreciationAccountId ?? category.AccumulatedDepreciationAccountId;
             }
         }
 

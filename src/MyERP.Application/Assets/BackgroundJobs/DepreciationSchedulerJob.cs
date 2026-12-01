@@ -122,8 +122,13 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
             if (asset.AssetCategoryId.HasValue)
             {
                 var category = await _assetCategoryRepository.GetAsync(asset.AssetCategoryId.Value);
-                depreciationExpenseAccountId = category.DepreciationAccountId ?? company.DepreciationExpenseAccountId;
-                accumulatedDepAccountId = category.AccumulatedDepreciationAccountId ?? company.AccumulatedDepreciationAccountId;
+                var companyAccounts = category.GetAccountForCompany(asset.CompanyId);
+                depreciationExpenseAccountId = companyAccounts?.DepreciationExpenseAccountId
+                    ?? category.DepreciationAccountId
+                    ?? company.DepreciationExpenseAccountId;
+                accumulatedDepAccountId = companyAccounts?.AccumulatedDepreciationAccountId
+                    ?? category.AccumulatedDepreciationAccountId
+                    ?? company.AccumulatedDepreciationAccountId;
             }
             else
             {

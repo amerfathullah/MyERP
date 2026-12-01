@@ -917,6 +917,7 @@ public class MyERPDbContext :
             b.Navigation(x => x.Suppliers).AutoInclude();
             b.Navigation(x => x.CustomerDetails).AutoInclude();
             b.Navigation(x => x.Reorders).AutoInclude();
+            b.Navigation(x => x.VariantAttributes).AutoInclude();
         });
 
         builder.Entity<Warehouse>(b =>
@@ -1026,6 +1027,7 @@ public class MyERPDbContext :
             b.ConfigureByConvention();
             b.Property(x => x.Name).IsRequired().HasMaxLength(200);
             b.HasMany(x => x.Rows).WithOne().HasForeignKey(x => x.TaxChargesTemplateId);
+            b.Navigation(x => x.Rows).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.TemplateType, x.IsDefault });
         });
 
@@ -2009,6 +2011,7 @@ public class MyERPDbContext :
             b.ConfigureByConvention();
             b.Property(x => x.TemplateName).IsRequired().HasMaxLength(200);
             b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).IsRequired();
+            b.Navigation(x => x.Lines).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.TemplateName }).IsUnique();
         });
 
@@ -4324,8 +4327,10 @@ public class MyERPDbContext :
             b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).IsRequired();
             b.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).IsRequired();
             b.HasMany(x => x.Earnings).WithOne().HasForeignKey(x => x.SalarySlipId).IsRequired();
-            b.Navigation(x => x.Earnings).AutoInclude();
             b.HasMany(x => x.Deductions).WithOne().HasForeignKey(x => x.SalarySlipId).IsRequired();
+            // AutoInclude must come AFTER both HasMany calls because Deductions re-binds SalarySlipId
+            // and EF re-creates Earnings on SalarySlipId1 (wiping any earlier AutoInclude on Earnings).
+            b.Navigation(x => x.Earnings).AutoInclude();
             b.Navigation(x => x.Deductions).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartDate, x.EndDate });
         });
@@ -5337,6 +5342,7 @@ public class MyERPDbContext :
             b.Property(x => x.BsSummary).HasPrecision(18, 2);
             b.Property(x => x.Difference).HasPrecision(18, 2);
             b.HasMany(x => x.Nodes).WithOne().HasForeignKey(x => x.BisectAccountingStatementsId).IsRequired();
+            b.Navigation(x => x.Nodes).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.FromDate, x.ToDate });
         });
 
@@ -5436,6 +5442,7 @@ public class MyERPDbContext :
             b.ConfigureByConvention();
             b.Property(x => x.GroupName).IsRequired().HasMaxLength(MyERP.HumanResources.EmployeeGroupConsts.MaxGroupNameLength);
             b.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.EmployeeGroupId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+            b.Navigation(x => x.Items).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.GroupName });
         });
 
@@ -5594,6 +5601,7 @@ public class MyERPDbContext :
                 .HasForeignKey(x => x.DeliveryTripId)
                 .IsRequired()
                 .OnDelete(Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade);
+            b.Navigation(x => x.DeliveryStops).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.TripNumber });
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.Status });
         });
@@ -5673,6 +5681,7 @@ public class MyERPDbContext :
                 .HasForeignKey(x => x.AssetMaintenanceId)
                 .IsRequired()
                 .OnDelete(Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade);
+            b.Navigation(x => x.Tasks).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.AssetId });
         });
 
@@ -5738,6 +5747,7 @@ public class MyERPDbContext :
                 .HasForeignKey(x => x.AssetCategoryId)
                 .IsRequired()
                 .OnDelete(Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade);
+            b.Navigation(x => x.Accounts).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CategoryName });
         });
 
@@ -5776,6 +5786,7 @@ public class MyERPDbContext :
                 .HasForeignKey(x => x.DriverId)
                 .IsRequired()
                 .OnDelete(Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade);
+            b.Navigation(x => x.LicenseCategories).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CompanyId });
             b.HasIndex(x => new { x.TenantId, x.LicenseNumber });
         });
@@ -5851,6 +5862,7 @@ public class MyERPDbContext :
                 .HasForeignKey(x => x.AssetShiftAllocationId)
                 .IsRequired()
                 .OnDelete(Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade);
+            b.Navigation(x => x.Lines).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.AssetId });
         });
 
@@ -5893,6 +5905,7 @@ public class MyERPDbContext :
                 .HasForeignKey(x => x.AssetMovementId)
                 .IsRequired()
                 .OnDelete(Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade);
+            b.Navigation(x => x.Items).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.MovementNumber });
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.Status });
             b.HasOne<Location>().WithMany().HasForeignKey(x => x.SourceLocationId).OnDelete(Microsoft.EntityFrameworkCore.DeleteBehavior.Restrict);
@@ -5925,11 +5938,13 @@ public class MyERPDbContext :
                 .HasForeignKey(x => x.AssetRepairId)
                 .IsRequired()
                 .OnDelete(Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade);
+            b.Navigation(x => x.StockItems).AutoInclude();
             b.HasMany(x => x.Invoices)
                 .WithOne()
                 .HasForeignKey(x => x.AssetRepairId)
                 .IsRequired()
                 .OnDelete(Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade);
+            b.Navigation(x => x.Invoices).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.RepairNumber });
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.AssetId });
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.Status });
@@ -5975,6 +5990,11 @@ public class MyERPDbContext :
                 .HasForeignKey("AssetCapitalizationId")
                 .IsRequired()
                 .OnDelete(Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade);
+            // AutoInclude must come AFTER both StockItems/ServiceItems HasMany calls because ServiceItems
+            // re-binds AssetCapitalizationId and EF re-creates StockItems on AssetCapitalizationId1.
+            b.Navigation(x => x.StockItems).AutoInclude();
+            b.Navigation(x => x.ServiceItems).AutoInclude();
+            b.Navigation(x => x.ConsumedAssets).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.CapitalizationNumber });
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.Status });
         });

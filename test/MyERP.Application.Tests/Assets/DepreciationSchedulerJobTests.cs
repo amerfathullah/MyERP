@@ -146,4 +146,62 @@ public abstract class DepreciationSchedulerJobTests<TStartupModule> : MyERPAppli
         var journalsAfterCancel = await journalAppService.GetListAsync(new CompanyFilteredPagedRequestDto { CompanyId = company.Id, MaxResultCount = 100 });
         journalsAfterCancel.Items.Count.ShouldBeGreaterThan(1); // original + reversal
     }
+
+    [Fact]
+    public async Task ExecuteAsync_UsesPerCompanyAssetCategoryAccounts_WhenCompanyDefaultsNull()
+    {
+        var companyRepository = GetRequiredService<IRepository<Company, Guid>>();
+        var accountRepository = GetRequiredService<IRepository<Account, Guid>>();
+        var categoryRepository = GetRequiredService<IRepository<MyERP.Assets.Entities.AssetCategory, Guid>>();
+        var fiscalYearRepository = GetRequiredService<IRepository<FiscalYear, Guid>>();
+        var seriesRepository = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+        var journalAppService = GetRequiredService<IJournalEntryAppService>();
+        var assetAppService = GetRequiredService<IAssetAppService>();
+        var job = GetRequiredService<DepreciationSchedulerJob>();
+
+        var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "Depr CatAcct Co"), autoSave: true);
+        await fiscalYearRepository.InsertAsync(
+            new FiscalYear(Guid.NewGuid(), company.Id, "FY-DEPRCAT", new DateTime(2020, 1, 1), new DateTime(2030, 12, 31)),
+            autoSave: true);
+        await seriesRepository.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "Asset Series DeprCat", "Asset", "ASTDCAT-"), autoSave: true);
+
+        var fixedAssetAccount = await accountRepository.InsertAsync(
+            new Account(Guid.NewGuid(), company.Id, "15DCAT", "Category Fixed Asset", AccountType.Asset), autoSave: true);
+        var expenseAccount = await accountRepository.InsertAsync(
+            new Account(Guid.NewGuid(), company.Id, "18DCAT", "Category Depreciation Expense", AccountType.Expense), autoSave: true);
+        var accumDepAccount = await accountRepository.InsertAsync(
+            new Account(Guid.NewGuid(), company.Id, "19DCAT", "Category Accumulated Depreciation", AccountType.Asset), autoSave: true);
+
+        // Configure accounts ONLY via per-company AssetCategory.Accounts (no legacy fallback or company defaults)
+        var category = new MyERP.Assets.Entities.AssetCategory(Guid.NewGuid(), "Machinery CatAcct");
+        category.AddAccount(Guid.NewGuid(), company.Id, fixedAssetAccount.Id, accumDepAccount.Id, expenseAccount.Id);
+        await categoryRepository.InsertAsync(category, autoSave: true);
+
+        var created = await assetAppService.CreateAsync(new CreateAssetDto
+        {
+            AssetName = "Category Account Asset",
+            CompanyId = company.Id,
+            AssetCategoryId = category.Id,
+            PurchaseDate = DateTime.Today.AddMonths(-13),
+            PurchaseAmount = 1200m,
+            CalculateDepreciation = true,
+            UsefulLifeMonths = 12,
+            FrequencyMonths = 12,
+            AvailableForUseDate = DateTime.Today.AddMonths(-13),
+        });
+        await assetAppService.SubmitAsync(created.Id);
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            await job.ExecuteAsync(new DepreciationSchedulerArgs { CompanyId = company.Id, TenantId = company.TenantId });
+        });
+
+        var journals = await journalAppService.GetListAsync(new CompanyFilteredPagedRequestDto { CompanyId = company.Id, MaxResultCount = 100 });
+        var journal = journals.Items.SingleOrDefault(j => j.Lines.Any(l => l.AccountId == accumDepAccount.Id));
+
+        journal.ShouldNotBeNull();
+        journal!.Lines.ShouldContain(l => l.AccountId == expenseAccount.Id && l.IsDebit);
+        journal.Lines.ShouldContain(l => l.AccountId == accumDepAccount.Id && !l.IsDebit);
+        journal.TotalDebit.ShouldBe(journal.TotalCredit);
+    }
 }
