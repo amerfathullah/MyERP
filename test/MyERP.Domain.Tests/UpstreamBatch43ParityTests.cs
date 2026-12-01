@@ -2890,4 +2890,46 @@ public class UpstreamBatch43ParityTests
         AssertPolicy(typeof(MyERP.Sales.CouponCodeAppService), nameof(MyERP.Sales.CouponCodeAppService.ReverseUsageAsync), MyERP.Permissions.MyERPPermissions.SalesInvoices.Edit);
         AssertPolicy(typeof(MyERP.Assets.AssetActivityAppService), nameof(MyERP.Assets.AssetActivityAppService.CreateAsync), MyERP.Permissions.MyERPPermissions.Assets.Edit);
     }
+
+    [Fact]
+    public async Task Batch14_PaymentLedgerRepost_Enforces_Mandatory_Company_VoucherType_And_VoucherId()
+    {
+        var svc = new MyERP.Accounting.PaymentLedgerRepostAppService(null!);
+        var cid = Guid.NewGuid();
+        var vid = Guid.NewGuid();
+
+        (await Should.ThrowAsync<BusinessException>(() => svc.RepostAsync(new MyERP.Accounting.RepostPaymentLedgerDto
+        {
+            CompanyId = Guid.Empty,
+            VoucherType = "SalesInvoice",
+            VoucherId = vid,
+        }))).Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        (await Should.ThrowAsync<BusinessException>(() => svc.RepostAsync(new MyERP.Accounting.RepostPaymentLedgerDto
+        {
+            CompanyId = cid,
+            VoucherType = "",
+            VoucherId = vid,
+        }))).Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        (await Should.ThrowAsync<BusinessException>(() => svc.RepostAsync(new MyERP.Accounting.RepostPaymentLedgerDto
+        {
+            CompanyId = cid,
+            VoucherType = "InvalidDocType",
+            VoucherId = vid,
+        }))).Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        (await Should.ThrowAsync<BusinessException>(() => svc.RepostAsync(new MyERP.Accounting.RepostPaymentLedgerDto
+        {
+            CompanyId = cid,
+            VoucherType = "SalesInvoice",
+            VoucherId = Guid.Empty,
+        }))).Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        (await Should.ThrowAsync<BusinessException>(() => svc.RepostForCompanyAsync(new MyERP.Accounting.RepostPaymentLedgerForCompanyDto
+        {
+            CompanyId = Guid.Empty,
+            FromDate = new DateTime(2026, 1, 1),
+        }))).Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+    }
 }

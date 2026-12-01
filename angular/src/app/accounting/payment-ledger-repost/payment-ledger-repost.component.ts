@@ -1,13 +1,22 @@
-import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PaymentLedgerRepostService } from '../../proxy/accounting/payment-ledger-repost.service';
+import { PaymentEntryService } from '../../proxy/accounting/payment-entry.service';
+import { JournalEntryService } from '../../proxy/accounting/journal-entry.service';
+import { SalesInvoiceService } from '../../proxy/sales/sales-invoice.service';
+import { PurchaseInvoiceService } from '../../proxy/purchasing/purchase-invoice.service';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { PaymentLedgerRepostResultDto } from '../../proxy/accounting/models';
 
-const ALLOWED_TYPES = ['SalesInvoice', 'PurchaseInvoice', 'PaymentEntry', 'JournalEntry'];
+const ALLOWED_TYPES = ['SalesInvoice', 'PurchaseInvoice', 'PaymentEntry', 'JournalEntry'] as const;
+
+interface VoucherOption {
+  id: string;
+  label: string;
+}
 
 @Component({
   selector: 'app-payment-ledger-repost',
@@ -28,20 +37,24 @@ const ALLOWED_TYPES = ['SalesInvoice', 'PurchaseInvoice', 'PaymentEntry', 'Journ
         <div class="card-body">
           <div class="row g-2 align-items-end">
             <div class="col-md-4">
-              <label class="form-label">{{ '::VoucherType' | abpLocalization }}</label>
-              <select class="form-select form-select-sm" [(ngModel)]="voucherType">
+              <label class="form-label" for="plr-voucher-type">{{ '::VoucherType' | abpLocalization }} *</label>
+              <select id="plr-voucher-type" class="form-select form-select-sm" [(ngModel)]="voucherType" (ngModelChange)="onVoucherTypeChange()">
                 @for (t of allowedTypes; track t) {
                   <option [value]="t">{{ t }}</option>
                 }
               </select>
             </div>
             <div class="col-md-5">
-              <label class="form-label">{{ '::VoucherId' | abpLocalization }}</label>
-              <input type="text" class="form-control form-control-sm" [(ngModel)]="voucherId"
-                     [placeholder]="'::Placeholder:EnterDocumentId' | abpLocalization">
+              <label class="form-label" for="plr-voucher-id">{{ '::VoucherId' | abpLocalization }} *</label>
+              <select id="plr-voucher-id" class="form-select form-select-sm" [(ngModel)]="voucherId">
+                <option value="">-- {{ '::Select' | abpLocalization }} --</option>
+                @for (v of voucherOptions(); track v.id) {
+                  <option [value]="v.id">{{ v.label }}</option>
+                }
+              </select>
             </div>
             <div class="col-md-3">
-              <button class="btn btn-warning btn-sm w-100" (click)="repostSingle()" [disabled]="isProcessing()">
+              <button class="btn btn-warning btn-sm w-100" (click)="repostSingle()" [disabled]="isProcessing() || !voucherType || !voucherId">
                 <i class="fas fa-rotate me-1"></i> {{ '::Repost' | abpLocalization }}
               </button>
             </div>
@@ -61,8 +74,8 @@ const ALLOWED_TYPES = ['SalesInvoice', 'PurchaseInvoice', 'PaymentEntry', 'Journ
         <div class="card-body">
           <div class="row g-2 align-items-end">
             <div class="col-md-6">
-              <label class="form-label">{{ '::FromDate' | abpLocalization }}</label>
-              <input type="date" class="form-control form-control-sm" [(ngModel)]="fromDate" />
+              <label class="form-label" for="plr-from-date">{{ '::FromDate' | abpLocalization }}</label>
+              <input id="plr-from-date" type="date" class="form-control form-control-sm" [(ngModel)]="fromDate" />
             </div>
             <div class="col-md-3">
               <button class="btn btn-warning btn-sm w-100" (click)="repostCompany()" [disabled]="isProcessing() || !fromDate">
@@ -110,21 +123,68 @@ const ALLOWED_TYPES = ['SalesInvoice', 'PurchaseInvoice', 'PaymentEntry', 'Journ
     </div>
   `,
 })
-export class PaymentLedgerRepostComponent {
+export class PaymentLedgerRepostComponent implements OnInit {
   private service = inject(PaymentLedgerRepostService);
+  private salesInvoiceService = inject(SalesInvoiceService);
+  private purchaseInvoiceService = inject(PurchaseInvoiceService);
+  private paymentEntryService = inject(PaymentEntryService);
+  private journalEntryService = inject(JournalEntryService);
   private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
 
   allowedTypes = ALLOWED_TYPES;
+  voucherOptions = signal<VoucherOption[]>([]);
   lastResult = signal<PaymentLedgerRepostResultDto | null>(null);
   isProcessing = signal(false);
   voucherType = 'SalesInvoice';
   voucherId = '';
   fromDate = '';
 
+  ngOnInit(): void {
+    this.loadVouchers();
+  }
+
+  onVoucherTypeChange(): void {
+    this.voucherId = '';
+    this.loadVouchers();
+  }
+
+  loadVouchers(): void {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    const req = { companyId, skipCount: 0, maxResultCount: 200, sorting: '' };
+    switch (this.voucherType) {
+      case 'SalesInvoice':
+        this.salesInvoiceService.getList(req).subscribe({
+          next: res => this.voucherOptions.set((res.items ?? []).filter(i => i.id).map(i => ({ id: i.id!, label: i.invoiceNumber || i.id! }))),
+          error: () => this.voucherOptions.set([]),
+        });
+        break;
+      case 'PurchaseInvoice':
+        this.purchaseInvoiceService.getList(req).subscribe({
+          next: res => this.voucherOptions.set((res.items ?? []).filter(i => i.id).map(i => ({ id: i.id!, label: i.invoiceNumber || i.id! }))),
+          error: () => this.voucherOptions.set([]),
+        });
+        break;
+      case 'PaymentEntry':
+        this.paymentEntryService.getList(req).subscribe({
+          next: res => this.voucherOptions.set((res.items ?? []).filter(p => p.id).map(p => ({ id: p.id!, label: p.paymentNumber || p.id! }))),
+          error: () => this.voucherOptions.set([]),
+        });
+        break;
+      case 'JournalEntry':
+        this.journalEntryService.getList(req).subscribe({
+          next: res => this.voucherOptions.set((res.items ?? []).filter(j => j.id).map(j => ({ id: j.id!, label: j.entryNumber || j.id! }))),
+          error: () => this.voucherOptions.set([]),
+        });
+        break;
+      default:
+        this.voucherOptions.set([]);
+    }
+  }
+
   repostSingle(): void {
     const cid = this.companyContext.currentCompanyId();
-    if (!cid || !this.voucherId) return;
+    if (!cid || !this.voucherType || !this.voucherId) return;
 
     this.isProcessing.set(true);
     this.service.repost({
