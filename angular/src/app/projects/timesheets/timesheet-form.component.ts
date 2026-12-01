@@ -1,10 +1,12 @@
-import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { FormBuilder, FormArray, ReactiveFormsModule, Validators } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { TimesheetService } from '../../proxy/projects/timesheet.service';
+import { CompanyService } from '../../proxy/core/company.service';
+import type { CompanyDto } from '../../proxy/core/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 
@@ -28,7 +30,12 @@ import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.dir
               </div>
               <div class="col-md-4">
                 <label class="form-label">{{ '::Company' | abpLocalization }} *</label>
-                <input type="text" class="form-control" formControlName="companyId">
+                <select class="form-select" formControlName="companyId">
+                  <option value="">{{ '::SelectCompany' | abpLocalization }}</option>
+                  @for (c of companies(); track c.id) {
+                    <option [value]="c.id">{{ c.name }}</option>
+                  }
+                </select>
               </div>
               <div class="col-md-4">
                 <label class="form-label">{{ '::Employee' | abpLocalization }} *</label>
@@ -73,8 +80,8 @@ import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.dir
             <div class="col-md-4">
               <div class="card border-0 bg-light">
                 <div class="card-body py-2 text-center">
-                  <div class="text-muted small">{{ '::TotalBillingAmount' | abpLocalization }}</div>
-                  <div class="fs-4 fw-bold">{{ totalBillingAmount | number:'1.2-2' }}</div>
+                  <div class="text-muted small">{{ '::TotalBillingAmount' | abpLocalization }} ({{ companyCurrency }})</div>
+                  <div class="fs-4 fw-bold">{{ companyCurrency }} {{ totalBillingAmount | number:'1.2-2' }}</div>
                 </div>
               </div>
             </div>
@@ -96,7 +103,7 @@ import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.dir
                     <th>{{ '::ActivityType' | abpLocalization }}</th>
                     <th>{{ '::TotalHours' | abpLocalization }}</th>
                     <th>{{ '::Billable' | abpLocalization }}</th>
-                    <th>{{ '::BillingRate' | abpLocalization }}</th>
+                    <th>{{ '::BillingRate' | abpLocalization }} ({{ companyCurrency }})</th>
                     <th>{{ '::Description' | abpLocalization }}</th>
                     <th></th>
                   </tr>
@@ -132,8 +139,11 @@ export class TimesheetFormComponent implements OnInit {
   private fb = inject(FormBuilder);
   private router = inject(Router);
   private service = inject(TimesheetService);
+  private companyService = inject(CompanyService, { optional: true });
   private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
+
+  companies = signal<CompanyDto[]>([]);
 
   form = this.fb.group({
     title: [''],
@@ -146,6 +156,15 @@ export class TimesheetFormComponent implements OnInit {
   });
 
   get details(): FormArray { return this.form.get('details') as FormArray; }
+
+  /**
+   * Per ERPNext PR #69400: base currency labels follow the selected Company's default currency,
+   * never a hardcoded global currency.
+   */
+  get companyCurrency(): string {
+    const cid = this.form.get('companyId')?.value;
+    return this.companies().find(c => c.id === cid)?.currencyCode || 'MYR';
+  }
 
   // Per ERPNext PR #59725 (commit 632004d6de): recalculate totals when adding or changing time log rows
   get totalHours(): number {
@@ -167,6 +186,10 @@ export class TimesheetFormComponent implements OnInit {
   ngOnInit(): void {
     const cid = this.companyContext.currentCompanyId();
     if (cid) this.form.patchValue({ companyId: cid });
+    this.companyService?.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
+      next: res => this.companies.set(res.items ?? []),
+      error: () => {},
+    });
   }
 
   addRow(): void {

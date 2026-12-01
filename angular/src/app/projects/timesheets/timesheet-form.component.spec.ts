@@ -1,0 +1,43 @@
+import { describe, it, expect, vi } from 'vitest';
+import { of } from 'rxjs';
+import { FormBuilder } from '@angular/forms';
+import { Router } from '@angular/router';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { TimesheetFormComponent } from './timesheet-form.component';
+import { TimesheetService } from '../../proxy/projects/timesheet.service';
+import { CompanyService } from '../../proxy/core/company.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
+
+describe('TimesheetFormComponent', () => {
+  it('resolves base currency labels from the selected Company currency (ERPNext PR #69400)', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: TimesheetService, useValue: { create: vi.fn() } },
+        {
+          provide: CompanyService,
+          useValue: {
+            getList: vi.fn().mockReturnValue(of({
+              items: [
+                { id: 'comp-my', name: 'MY Corp', currencyCode: 'MYR' },
+                { id: 'comp-sg', name: 'SG Corp', currencyCode: 'SGD' },
+              ],
+            })),
+          },
+        },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-sg' } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new TimesheetFormComponent());
+    comp.ngOnInit();
+
+    expect(comp.companyCurrency).toBe('SGD');
+
+    comp.form.patchValue({ companyId: 'comp-my' });
+    expect(comp.companyCurrency).toBe('MYR');
+  });
+});

@@ -264,9 +264,29 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     }
 
     /// <summary>
+    /// Total outstanding amount across reference rows per ERPNext PR #69626 (<c>total_outstanding_amount</c>).
+    /// </summary>
+    public decimal TotalOutstandingAmount => Math.Round(References.Sum(r => r.OutstandingAmount), 2);
+
+    /// <summary>
     /// Total amount allocated across reference lines (rounded per ERPNext PR #52997).
     /// </summary>
     public decimal TotalAllocatedAmount => Math.Round(Math.Abs(References.Sum(r => r.AllocatedAmount)), 2);
+
+    /// <summary>
+    /// Removes zero-allocated reference rows from <see cref="References"/> per ERPNext PR #69626
+    /// (<c>remove_unallocated_references</c>) and returns the number of removed rows.
+    /// </summary>
+    public int RemoveUnallocatedReferences()
+    {
+        var toRemove = References.Where(r => r.AllocatedAmount == 0m).ToList();
+        foreach (var row in toRemove)
+        {
+            References.Remove(row);
+        }
+
+        return toRemove.Count;
+    }
 
     /// <summary>
     /// Amount not allocated to any invoice/order. 
@@ -323,6 +343,7 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
             SetAmounts();
         }
 
+        RemoveUnallocatedReferences();
         ValidateMandatoryAmounts();
         ValidateInternalTransferAccounts();
         ValidatePaymentTypeWithOutstanding();

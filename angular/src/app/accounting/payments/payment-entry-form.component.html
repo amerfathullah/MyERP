@@ -110,7 +110,7 @@
             <label class="form-label">{{ '::Amount' | abpLocalization }}</label>
             <div class="input-group">
               <span class="input-group-text"><i class="fa fa-money-bill"></i></span>
-              <input type="number" class="form-control" formControlName="amount" [class.is-invalid]="form.get('amount')?.invalid && form.get('amount')?.touched" />
+              <input type="number" class="form-control" formControlName="amount" (input)="onManualAmountInput()" [class.is-invalid]="form.get('amount')?.invalid && form.get('amount')?.touched" />
               <select class="form-select" formControlName="currency" style="max-width: 90px;">
                 <option value="MYR">MYR</option>
                 <option value="USD">USD</option>
@@ -197,6 +197,11 @@
             <button type="button" class="btn btn-outline-success btn-sm" (click)="autoAllocate()" [disabled]="!(form.get('amount')?.value ?? 0) || (form.get('amount')?.value ?? 0) <= 0">
               <i class="fa fa-wand-magic-sparkles me-1"></i>{{ '::AllocateAutomatically' | abpLocalization }}
             </button>
+            @if (selectedTotalOutstanding() > 0) {
+              <span class="badge bg-secondary">
+                {{ '::Outstanding' | abpLocalization }}: {{ selectedTotalOutstanding() | number:'1.2-2' }}
+              </span>
+            }
             @if (totalAllocated() > 0) {
               <span class="badge" [class.bg-success]="unallocatedAmount() === 0" [class.bg-warning]="unallocatedAmount() > 0" [class.bg-danger]="unallocatedAmount() < 0">
                 {{ '::Allocated' | abpLocalization }}: {{ totalAllocated() | number:'1.2-2' }} / {{ (form.get('amount')?.value ?? 0) | number:'1.2-2' }}

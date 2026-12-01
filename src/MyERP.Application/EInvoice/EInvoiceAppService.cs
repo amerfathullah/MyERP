@@ -79,10 +79,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     public async Task<EInvoiceSubmissionDto> SubmitAsync(SubmitEInvoiceDto input)
     {
         var company = await _companyRepository.GetAsync(input.CompanyId);
-        if (!company.EnableLhdnInvoice)
+        if (!EInvoiceValidationService.ShouldProceedWithLhdnSubmission(
+            company.EnableLhdnInvoice,
+            submitToLhdnChecked: true,
+            isExplicitManualSubmission: false))
         {
-            // Per MyInvois PR d9adf36: Gracefully bypass LHDN submission if disabled.
-            // Return an empty/dummy DTO to prevent blocking ERP transactions.
+            // Per MyInvois commit d9adf36: Gracefully bypass LHDN submission if disabled.
             return new EInvoiceSubmissionDto { Status = "NotSubmitted" };
         }
 
@@ -90,7 +92,10 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         if (input.SourceDocumentType == "SalesInvoice")
         {
             var invoice = await _salesInvoiceRepository.GetAsync(input.SourceDocumentId, includeDetails: true);
-            if (!invoice.IsSubmitToLhdn)
+            if (!EInvoiceValidationService.ShouldProceedWithLhdnSubmission(
+                company.EnableLhdnInvoice,
+                invoice.IsSubmitToLhdn,
+                isExplicitManualSubmission: false))
             {
                 // Per MyInvois commit d9adf36: Skip submission if IsSubmitToLhdn is unchecked.
                 return new EInvoiceSubmissionDto { Status = "NotSubmitted" };
@@ -100,7 +105,10 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         else if (input.SourceDocumentType == "PurchaseInvoice")
         {
             var invoice = await _purchaseInvoiceRepository.GetAsync(input.SourceDocumentId, includeDetails: true);
-            if (!invoice.IsSubmitToLhdn)
+            if (!EInvoiceValidationService.ShouldProceedWithLhdnSubmission(
+                company.EnableLhdnInvoice,
+                invoice.IsSubmitToLhdn,
+                isExplicitManualSubmission: false))
             {
                 // Per MyInvois commit d9adf36: Skip submission if IsSubmitToLhdn is unchecked.
                 return new EInvoiceSubmissionDto { Status = "NotSubmitted" };
@@ -358,13 +366,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         billingReferenceNumber ??= invoice.OriginalInvoiceNumber;
         billingReferenceUuid ??= invoice.OriginalInvoiceUuid;
 
-        var supplierCountryCode = InvoiceDocumentBuilder.NormalizeCountryCode(supplier.Country);
+        var (supplierTin, supplierStateCode, supplierCountryCode) = InvoiceDocumentBuilder.ResolveBuyerTinAndStateForCountry(
+            !string.IsNullOrWhiteSpace(invoice.SupplierTin) ? invoice.SupplierTin : supplier.Tin,
+            supplier.State,
+            supplier.Country);
         var isForeignSupplier = supplierCountryCode != "MYS";
-
-        var defaultSupplierTin = isForeignSupplier ? EInvoiceConsts.ForeignPartyTin : EInvoiceConsts.GenericBuyerTin;
-        var supplierTin = !string.IsNullOrWhiteSpace(invoice.SupplierTin)
-            ? invoice.SupplierTin
-            : (!string.IsNullOrWhiteSpace(supplier.Tin) ? supplier.Tin : defaultSupplierTin);
 
         var purchaseLines = invoice.Items.Select(item =>
         {
@@ -410,7 +416,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 SstRegistration = supplier.SstRegistrationNumber,
                 Address = supplier.Address,
                 City = supplier.City,
-                State = supplier.State,
+                State = supplierStateCode,
                 PostalCode = supplier.PostalCode,
                 CountryCode = supplierCountryCode,
                 Phone = supplier.Phone,

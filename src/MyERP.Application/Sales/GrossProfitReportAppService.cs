@@ -150,18 +150,21 @@ public class GrossProfitReportAppService : ApplicationService, IGrossProfitRepor
                 .ToDictionary(g => g.Key, g => g.ToList())
             : new Dictionary<Guid, List<PaymentScheduleEntry>>();
 
-        // Per ERPNext PR #58226 / #59885 (commit 9f03f19f65):
-        // Load drop-ship buying rates from submitted Purchase Invoices against the PO,
-        // falling back to Purchase Order net rate if not yet billed by supplier.
+        // Per ERPNext PR #58226 / #59885 / #70061:
+        // Fetch posted Purchase Invoices once per report run and reuse across drop-ship buying rates
+        // and non-stock last net purchase rates (avoids duplicate full-table query).
         var dropShipBuyingRates = new Dictionary<Guid, decimal>();
+        var lastNetPurchaseRates = new Dictionary<Guid, decimal>();
         if (_purchaseInvoiceRepository != null)
         {
-            var pis = await _purchaseInvoiceRepository.GetListAsync(
+            var postedPis = (await _purchaseInvoiceRepository.GetListAsync(
                 pi => pi.CompanyId == input.CompanyId
                    && pi.Status == Core.DocumentStatus.Posted
-                   && pi.IssueDate < toExclusive);
+                   && pi.IssueDate < toExclusive))
+                .OrderByDescending(pi => pi.IssueDate)
+                .ToList();
 
-            foreach (var pi in pis)
+            foreach (var pi in postedPis)
             {
                 var discountMultiplier = (100m - pi.AdditionalDiscountPercentage) / 100m;
                 foreach (var piItem in pi.Items.Where(i => i.DeliveredBySupplier))
@@ -169,10 +172,37 @@ public class GrossProfitReportAppService : ApplicationService, IGrossProfitRepor
                     if (piItem.StockQty > 0)
                     {
                         var rate = Math.Round((piItem.LineTotal * discountMultiplier) / piItem.StockQty, 4);
-                        dropShipBuyingRates[piItem.ItemId] = rate;
-                        if (piItem.PurchaseOrderItemId.HasValue)
+                        if (!dropShipBuyingRates.ContainsKey(piItem.ItemId))
+                        {
+                            dropShipBuyingRates[piItem.ItemId] = rate;
+                        }
+                        if (piItem.PurchaseOrderItemId.HasValue && !dropShipBuyingRates.ContainsKey(piItem.PurchaseOrderItemId.Value))
                         {
                             dropShipBuyingRates[piItem.PurchaseOrderItemId.Value] = rate;
+                        }
+                    }
+                }
+            }
+
+            // Per ERPNext PR #59885 (commit e8496405d4):
+            // Price non-stock items at the last net purchase rate (discounted base_net_rate).
+            var nonStockItemIds = items.Values
+                .Where(i => i.ItemType != ItemType.Goods)
+                .Select(i => i.Id)
+                .ToHashSet();
+
+            if (nonStockItemIds.Any())
+            {
+                foreach (var pi in postedPis)
+                {
+                    var discountMultiplier = (100m - pi.AdditionalDiscountPercentage) / 100m;
+                    foreach (var piItem in pi.Items)
+                    {
+                        if (nonStockItemIds.Contains(piItem.ItemId) && !lastNetPurchaseRates.ContainsKey(piItem.ItemId))
+                        {
+                            var conversion = piItem.ConversionFactor > 0 ? piItem.ConversionFactor : 1m;
+                            var netRate = Math.Round((piItem.UnitPrice * discountMultiplier) / conversion, 4);
+                            lastNetPurchaseRates[piItem.ItemId] = netRate;
                         }
                     }
                 }
@@ -195,41 +225,6 @@ public class GrossProfitReportAppService : ApplicationService, IGrossProfitRepor
                     {
                         var rate = Math.Round(poItem.LineTotal / poItem.StockQty, 4);
                         dropShipBuyingRates[poItem.ItemId] = rate;
-                    }
-                }
-            }
-        }
-
-        // Per ERPNext PR #59885 (commit e8496405d4):
-        // Price non-stock items at the last net purchase rate (discounted base_net_rate).
-        var lastNetPurchaseRates = new Dictionary<Guid, decimal>();
-        if (_purchaseInvoiceRepository != null)
-        {
-            var nonStockItemIds = items.Values
-                .Where(i => i.ItemType != ItemType.Goods)
-                .Select(i => i.Id)
-                .ToHashSet();
-
-            if (nonStockItemIds.Any())
-            {
-                var pastPis = (await _purchaseInvoiceRepository.GetListAsync(
-                    pi => pi.CompanyId == input.CompanyId
-                       && pi.Status == Core.DocumentStatus.Posted
-                       && pi.IssueDate < toExclusive))
-                    .OrderByDescending(pi => pi.IssueDate)
-                    .ToList();
-
-                foreach (var pi in pastPis)
-                {
-                    var discountMultiplier = (100m - pi.AdditionalDiscountPercentage) / 100m;
-                    foreach (var piItem in pi.Items)
-                    {
-                        if (nonStockItemIds.Contains(piItem.ItemId) && !lastNetPurchaseRates.ContainsKey(piItem.ItemId))
-                        {
-                            var conversion = piItem.ConversionFactor > 0 ? piItem.ConversionFactor : 1m;
-                            var netRate = Math.Round((piItem.UnitPrice * discountMultiplier) / conversion, 4);
-                            lastNetPurchaseRates[piItem.ItemId] = netRate;
-                        }
                     }
                 }
             }

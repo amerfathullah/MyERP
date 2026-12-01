@@ -102,14 +102,28 @@ export class PaymentEntryFormComponent implements OnInit {
     return this.bankAccounts().find(b => b.accountId === acctId && !b.isDisabled) || null;
   });
 
+  // Per ERPNext PR #69626 (invoice-first payment entry): track when paid amount is derived from selected invoices
+  amountFromReferences = signal(false);
+
   totalAllocated = computed(() => {
     let sum = 0;
     this.allocations().forEach(v => sum += v);
-    return sum;
+    return Math.round(sum * 100) / 100;
+  });
+
+  selectedTotalOutstanding = computed(() => {
+    const selected = this.allocations();
+    let sum = 0;
+    for (const inv of this.outstandingInvoices()) {
+      if (selected.has(inv.invoiceId)) {
+        sum += Number(inv.outstanding) || 0;
+      }
+    }
+    return Math.round(sum * 100) / 100;
   });
 
   unallocatedAmount = computed(() => {
-    return (this.form?.get('amount')?.value ?? 0) - this.totalAllocated();
+    return Math.round(((this.form?.get('amount')?.value ?? 0) - this.totalAllocated()) * 100) / 100;
   });
 
   form = this.fb.group({
@@ -388,16 +402,39 @@ export class PaymentEntryFormComponent implements OnInit {
     this.linkedDocLabel.set(`Against ${inv.invoiceType}: ${inv.invoiceNumber}`);
   }
 
+  onManualAmountInput(): void {
+    // Per ERPNext PR #69626: typing a manual amount detaches amount from reference-derived mode
+    this.amountFromReferences.set(false);
+  }
+
   toggleInvoice(inv: any, event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     const newMap = new Map(this.allocations());
+    const currentAmount = Number(this.form.get('amount')?.value) || 0;
+    const deriveFromRefs = this.amountFromReferences() || currentAmount <= 0;
+
     if (checked) {
-      // Allocate remaining unallocated or full outstanding (whichever is less)
-      const remaining = (this.form.get('amount')?.value ?? 0) - this.totalAllocated();
-      const allocateAmount = Math.min(Math.max(remaining, 0), inv.outstanding);
-      newMap.set(inv.invoiceId, allocateAmount > 0 ? allocateAmount : inv.outstanding);
+      if (deriveFromRefs) {
+        // Per ERPNext PR #69626: invoice-first mode allocates full outstanding and derives payment amount
+        newMap.set(inv.invoiceId, inv.outstanding);
+        this.amountFromReferences.set(true);
+      } else {
+        // Allocate remaining unallocated or full outstanding (whichever is less)
+        const remaining = currentAmount - this.totalAllocated();
+        const allocateAmount = Math.min(Math.max(remaining, 0), inv.outstanding);
+        newMap.set(inv.invoiceId, allocateAmount > 0 ? allocateAmount : inv.outstanding);
+      }
     } else {
       newMap.delete(inv.invoiceId);
+      if (newMap.size === 0 && this.amountFromReferences()) {
+        this.amountFromReferences.set(false);
+      }
+    }
+
+    if (deriveFromRefs) {
+      let nextTotal = 0;
+      newMap.forEach(v => nextTotal += v);
+      this.form.patchValue({ amount: Math.round(nextTotal * 100) / 100 });
     }
     this.allocations.set(newMap);
     this.syncAllocationsToForm();
@@ -406,7 +443,19 @@ export class PaymentEntryFormComponent implements OnInit {
   updateAllocation(invoiceId: string, event: Event): void {
     const value = parseFloat((event.target as HTMLInputElement).value) || 0;
     const newMap = new Map(this.allocations());
-    newMap.set(invoiceId, Math.max(0, value));
+    if (value <= 0) {
+      newMap.delete(invoiceId);
+    } else {
+      newMap.set(invoiceId, Math.max(0, value));
+    }
+    if (this.amountFromReferences()) {
+      let nextTotal = 0;
+      newMap.forEach(v => nextTotal += v);
+      this.form.patchValue({ amount: Math.round(nextTotal * 100) / 100 });
+      if (newMap.size === 0) {
+        this.amountFromReferences.set(false);
+      }
+    }
     this.allocations.set(newMap);
     this.syncAllocationsToForm();
   }

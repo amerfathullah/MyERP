@@ -8,6 +8,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { TimesheetService } from '../../proxy/projects/timesheet.service';
+import { CompanyService } from '../../proxy/core/company.service';
 import type { TimesheetDto } from '../../proxy/projects/models';
 
 @Component({
@@ -43,8 +44,8 @@ import type { TimesheetDto } from '../../proxy/projects/models';
           <div class="col-md-4">
             <div class="card">
               <div class="card-body text-center">
-                <div class="text-muted small">{{ '::TotalBillingAmount' | abpLocalization }}</div>
-                <div class="fs-2 fw-bold">{{ ts()!.totalBillingAmount | number:'1.2-2' }}</div>
+                <div class="text-muted small">{{ '::TotalBillingAmount' | abpLocalization }} ({{ companyCurrency() }})</div>
+                <div class="fs-2 fw-bold">{{ companyCurrency() }} {{ ts()!.totalBillingAmount | number:'1.2-2' }}</div>
               </div>
             </div>
           </div>
@@ -84,8 +85,8 @@ import type { TimesheetDto } from '../../proxy/projects/models';
                   <th>{{ '::ActivityType' | abpLocalization }}</th>
                   <th class="text-end">{{ '::Hours' | abpLocalization }}</th>
                   <th class="text-center">{{ '::Billable' | abpLocalization }}</th>
-                  <th class="text-end">{{ '::BillingRate' | abpLocalization }}</th>
-                  <th class="text-end">{{ '::Amount' | abpLocalization }}</th>
+                  <th class="text-end">{{ '::BillingRate' | abpLocalization }} ({{ companyCurrency() }})</th>
+                  <th class="text-end">{{ '::Amount' | abpLocalization }} ({{ companyCurrency() }})</th>
                 </tr>
               </thead>
               <tbody>
@@ -114,10 +115,12 @@ export class TimesheetDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private timesheetService = inject(TimesheetService);
+  private companyService = inject(CompanyService, { optional: true });
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
 
   ts = signal<TimesheetDto | null>(null);
+  companyCurrency = signal<string>('MYR');
 
   getStatusLabel(status: number | undefined): string {
     return ['Draft', 'Submitted', 'Billed', 'Cancelled'][status ?? 0] ?? 'Draft';
@@ -138,7 +141,15 @@ export class TimesheetDetailComponent implements OnInit {
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.timesheetService.get(id).subscribe(data => this.ts.set(data));
+    this.timesheetService.get(id).subscribe(data => {
+      this.ts.set(data);
+      if (data.companyId) {
+        this.companyService?.get(data.companyId).subscribe({
+          next: c => { if (c.currencyCode) this.companyCurrency.set(c.currencyCode); },
+          error: () => {},
+        });
+      }
+    });
   }
 
   onAction(action: string): void {

@@ -300,4 +300,59 @@ describe('PaymentEntry form validation', () => {
       expect(res.paidAmountAfterDiscount).toBe(910);
     });
   });
+
+  describe('Invoice-first payment allocation (ERPNext PR #69626)', () => {
+    it('derives payment amount from selected invoices when amount starts at 0 and detaches on manual amount input', () => {
+      let amount = 0;
+      let amountFromReferences = false;
+      const allocations = new Map<string, number>();
+
+      const totalAllocated = () => {
+        let sum = 0;
+        allocations.forEach(v => sum += v);
+        return Math.round(sum * 100) / 100;
+      };
+
+      const toggleInvoice = (inv: { invoiceId: string; outstanding: number }, checked: boolean) => {
+        const deriveFromRefs = amountFromReferences || amount <= 0;
+        if (checked) {
+          if (deriveFromRefs) {
+            allocations.set(inv.invoiceId, inv.outstanding);
+            amountFromReferences = true;
+          } else {
+            const remaining = amount - totalAllocated();
+            const allocate = Math.min(Math.max(remaining, 0), inv.outstanding);
+            allocations.set(inv.invoiceId, allocate > 0 ? allocate : inv.outstanding);
+          }
+        } else {
+          allocations.delete(inv.invoiceId);
+          if (allocations.size === 0 && amountFromReferences) amountFromReferences = false;
+        }
+        if (deriveFromRefs) amount = totalAllocated();
+      };
+
+      const inv1 = { invoiceId: 'si-1', outstanding: 400 };
+      const inv2 = { invoiceId: 'si-2', outstanding: 250 };
+
+      // Check invoices without typing amount first -> derives amount automatically
+      toggleInvoice(inv1, true);
+      expect(amountFromReferences).toBe(true);
+      expect(amount).toBe(400);
+
+      toggleInvoice(inv2, true);
+      expect(amount).toBe(650);
+
+      // Uncheck inv1 while still in invoice-first mode -> shrinks amount cleanly
+      toggleInvoice(inv1, false);
+      expect(amount).toBe(250);
+
+      // Typing a manual amount detaches from invoice-first mode
+      amount = 500;
+      amountFromReferences = false;
+      toggleInvoice(inv1, true);
+      // Remaining = 500 - 250 = 250 (capped below inv1.outstanding 400), manual amount untouched
+      expect(allocations.get('si-1')).toBe(250);
+      expect(amount).toBe(500);
+    });
+  });
 });

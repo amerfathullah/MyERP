@@ -2191,4 +2191,113 @@ public class UpstreamBatch43ParityTests
             svc.CreateReceiveAtWarehouseAsync(outgoing.Id, dstWh, new DateTime(2026, 11, 4)));
         ex.Data["detail"]!.ToString()!.ShouldContain("already been received");
     }
+
+    [Fact]
+    public void PR69626_PaymentEntry_ComputesTotalOutstandingAndRemovesZeroAllocatedReferencesOnSubmit()
+    {
+        var companyId = Guid.NewGuid();
+        var arId = Guid.NewGuid();
+        var bankId = Guid.NewGuid();
+        var pe = new PaymentEntry(Guid.NewGuid(), companyId, PaymentType.Receive, new DateTime(2026, 12, 1), 300m, arId, bankId);
+        pe.References.Add(new PaymentEntryReference(Guid.NewGuid(), pe.Id, "SalesInvoice", Guid.NewGuid(), 500m, 500m, 300m, "SI-001"));
+        pe.References.Add(new PaymentEntryReference(Guid.NewGuid(), pe.Id, "SalesInvoice", Guid.NewGuid(), 250m, 250m, 0m, "SI-002"));
+
+        pe.TotalOutstandingAmount.ShouldBe(750m);
+        pe.TotalAllocatedAmount.ShouldBe(300m);
+
+        pe.Submit();
+
+        // Zero-allocated row SI-002 is pruned on Submit per ERPNext PR #69626
+        pe.References.Count.ShouldBe(1);
+        pe.References.Single().ReferenceNumber.ShouldBe("SI-001");
+        pe.TotalOutstandingAmount.ShouldBe(500m);
+    }
+
+    [Fact]
+    public async Task PR70061_GrossProfitReportAppService_QueriesPurchaseInvoicesOnlyOncePerReportRun()
+    {
+        var companyId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var serviceItemId = Guid.NewGuid();
+
+        var si = new SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-GP-001", new DateTime(2026, 11, 15));
+        si.AddItem(serviceItemId, "Consulting", 2m, 500m, 0m);
+        si.Submit();
+        si.Post();
+
+        var serviceItem = new Item(serviceItemId, companyId, "SRV-001", "Consulting", ItemType.Service);
+
+        var pi = new PurchaseInvoice(Guid.NewGuid(), companyId, Guid.NewGuid(), "PI-GP-001", new DateTime(2026, 11, 10));
+        pi.AddItem(serviceItemId, "Subcon Consulting", 2m, 300m, 0m);
+        pi.Submit();
+        pi.Post();
+
+        var siRepo = Substitute.For<IRepository<SalesInvoice, Guid>>();
+        siRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { si }.AsQueryable()));
+
+        var custRepo = Substitute.For<IRepository<Customer, Guid>>();
+        custRepo.GetListAsync(
+            Arg.Any<System.Linq.Expressions.Expression<Func<Customer, bool>>>(),
+            Arg.Any<bool>(),
+            Arg.Any<System.Threading.CancellationToken>())
+            .Returns(new List<Customer> { new(customerId, companyId, "Acme") });
+
+        var itemRepo = Substitute.For<IRepository<Item, Guid>>();
+        itemRepo.GetListAsync(
+            Arg.Any<System.Linq.Expressions.Expression<Func<Item, bool>>>(),
+            Arg.Any<bool>(),
+            Arg.Any<System.Threading.CancellationToken>())
+            .Returns(new List<Item> { serviceItem });
+
+        var whRepo = Substitute.For<IRepository<Warehouse, Guid>>();
+        whRepo.GetListAsync(
+            Arg.Any<System.Linq.Expressions.Expression<Func<Warehouse, bool>>>(),
+            Arg.Any<bool>(),
+            Arg.Any<System.Threading.CancellationToken>())
+            .Returns(new List<Warehouse>());
+
+        var piRepo = Substitute.For<IRepository<PurchaseInvoice, Guid>>();
+        piRepo.GetListAsync(
+            Arg.Any<System.Linq.Expressions.Expression<Func<PurchaseInvoice, bool>>>(),
+            Arg.Any<bool>(),
+            Arg.Any<System.Threading.CancellationToken>())
+            .Returns(new List<PurchaseInvoice> { pi });
+
+        var appService = new MyERP.Sales.GrossProfitReportAppService(
+            siRepo,
+            new MyERP.Sales.DomainServices.GrossProfitService(null!),
+            custRepo,
+            itemRepo,
+            whRepo,
+            purchaseInvoiceRepository: piRepo);
+
+        var report = await appService.GetReportAsync(new MyERP.Sales.GrossProfitRequestDto
+        {
+            CompanyId = companyId,
+            FromDate = new DateTime(2026, 11, 1),
+            ToDate = new DateTime(2026, 11, 30),
+        });
+
+        report.Items.Count.ShouldBe(1);
+        report.Items[0].Cost.ShouldBe(600m);
+
+        // PurchaseInvoice table must be fetched only ONCE (shared by drop-ship and non-stock rate lookups)
+        await piRepo.Received(1).GetListAsync(
+            Arg.Any<System.Linq.Expressions.Expression<Func<PurchaseInvoice, bool>>>(),
+            Arg.Any<bool>(),
+            Arg.Any<System.Threading.CancellationToken>());
+    }
+
+    [Fact]
+    public void MyInvois_ForeignSupplierSelfBilledResolution_DefaultsTinAndStateCode17()
+    {
+        var (tin, state, country) = MyERP.EInvoice.Services.InvoiceDocumentBuilder.ResolveBuyerTinAndStateForCountry(
+            buyerTin: null,
+            state: "California",
+            countryCode: "United States");
+
+        tin.ShouldBe("EI00000000030");
+        state.ShouldBe("17");
+        country.ShouldBe("USA");
+    }
 }
