@@ -32,11 +32,12 @@ namespace MyERP;
 /// <summary>
 /// Parity tests for upstream ERPNext PRs #60438, #62752, #65443, #65793, #66229, #67441, #67446, #67478,
 /// #67491, #67508, #67695, #67697, #67700, #67736, #67764, #67901, #68461, #68871, #69155, #69178, #69226,
-/// #69228, #69265, #69266, #69352, #69353, #69396, #69397, #69398, #69399, #69413, #69442, #69481, #69497,
-/// #69531, #69546, #69567, #69568, #69579, #69582, #69588, #69589, #69590, #69632, #69641, #69643, #69646,
-/// #69661, #69662, #69663, #69682, #69694, #69815, #69867, #69905, #69930, #69988, #69993, #69994, #69995,
-/// #69996, #69997, #69998, #70001, #70003, #70004, #70035, #70037, #70050, #70096, #70097, #70098, #70099,
-/// #70103, #70104, #70116, #70117, #70207, #70208, #70209, #70210, #70230, #70232.
+/// #69228, #69242, #69265, #69266, #69352, #69353, #69374, #69396, #69397, #69398, #69399, #69413, #69442,
+/// #69481, #69497, #69531, #69546, #69567, #69568, #69579, #69582, #69588, #69589, #69590, #69607, #69608,
+/// #69623, #69624, #69625, #69632, #69641, #69643, #69646, #69661, #69662, #69663, #69682, #69694, #69815,
+/// #69867, #69905, #69930, #69988, #69993, #69994, #69995, #69996, #69997, #69998, #70001, #70003, #70004,
+/// #70035, #70037, #70050, #70096, #70097, #70098, #70099, #70103, #70104, #70116, #70117, #70207, #70208,
+/// #70209, #70210, #70230, #70232.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -1475,5 +1476,65 @@ public class UpstreamBatch43ParityTests
             (HasCorrectiveCost: false, IsSubmitted: true, IsManufactureStockEntryForWorkOrder: true, IsSubcontractingReceiptForWorkOrder: false, Amount: 30m),
         });
         corrective.ShouldBe(200m);
+    }
+
+    [Fact]
+    public void Pr69242_69374_69607_69608_69623_69624_69625_CurrencyRateDiscountDropShipSchedulePosAndDebitNoteParity()
+    {
+        // PR #69623: Convert typed rate on currency change when item has no price_list_rate
+        var typedOnly = TaxesAndTotalsService.ConvertRowRateOnCurrencyChange(0m, 100m, factor: 4.5m);
+        typedOnly.PriceListRate.ShouldBe(0m);
+        typedOnly.Rate.ShouldBe(450m);
+
+        var withPlr = TaxesAndTotalsService.ConvertRowRateOnCurrencyChange(100m, 95m, factor: 4.5m);
+        withPlr.PriceListRate.ShouldBe(450m);
+        withPlr.Rate.ShouldBe(95m);
+
+        // PR #69625: Reset stale distributed discount on items when additional discount is cleared
+        var distributed = new List<decimal> { 25m, 15m };
+        TaxesAndTotalsService.ResetDistributedDiscountsIfNoAdditionalDiscount(0m, distributed);
+        distributed.ShouldAllBe(d => d == 0m);
+
+        var kept = new List<decimal> { 25m, 15m };
+        TaxesAndTotalsService.ResetDistributedDiscountsIfNoAdditionalDiscount(40m, kept);
+        kept[0].ShouldBe(25m);
+
+        // PR #69624: Drop-ship Purchase Order looks up Tax Rule by Supplier, ignoring Customer
+        TaxesAndTotalsService.ResolvePartyTypeForTaxRuleLookup("Purchase Order", hasLead: false, hasCustomer: true, hasSupplier: true)
+            .ShouldBe("Supplier");
+        TaxesAndTotalsService.ResolvePartyTypeForTaxRuleLookup("Sales Order", hasLead: false, hasCustomer: true, hasSupplier: false)
+            .ShouldBe("Customer");
+
+        // PR #69608: Manual payment schedule dates shift with parent document date movement
+        var shifted = PaymentScheduleValidationService.ShiftManualScheduleDates(
+            new[] { new DateTime(2026, 12, 15), new DateTime(2027, 1, 15) },
+            previousBaseDate: new DateTime(2026, 12, 1),
+            newBaseDate: new DateTime(2026, 12, 6));
+        shifted[0].ShouldBe(new DateTime(2026, 12, 20));
+        shifted[1].ShouldBe(new DateTime(2027, 1, 20));
+
+        // PR #69607: POS return default payment amount is computed in invoice currency (converts party-currency advance)
+        TaxesAndTotalsService.CalculateDefaultPaymentAmountInInvoiceCurrency(
+            grandTotal: -100m,
+            totalAdvance: -90m, // MYR
+            writeOffAmount: 0m,
+            partyAccountCurrency: "MYR",
+            invoiceCurrency: "USD",
+            conversionRate: 4.5m)
+            .ShouldBe(-80m); // -100 - (-90 / 4.5) = -80 USD
+
+        // PR #69374: Zero-qty credit note evaluates at -1 (except Purchase Receipt); zero-qty debit note at +1
+        TaxesAndTotalsService.GetQtyForRowAmount(0m, 0m, isReturn: true, isDebitNote: false, "Sales Invoice").ShouldBe(-1m);
+        TaxesAndTotalsService.GetQtyForRowAmount(0m, 0m, isReturn: true, isDebitNote: false, "Purchase Receipt").ShouldBe(0m);
+        TaxesAndTotalsService.GetQtyForRowAmount(0m, 0m, isReturn: false, isDebitNote: true, "Sales Invoice").ShouldBe(1m);
+        TaxesAndTotalsService.GetQtyForRowAmount(3m, 1m, isReturn: false, isDebitNote: false, "Purchase Receipt").ShouldBe(4m);
+
+        // PR #69242: Standalone debit note rate converts to row UOM and invoice currency; throws if positive rate rounds to 0
+        PurchaseInvoiceManager.CalculateStandaloneDebitNoteRate(
+            rowIdx: 1, itemCode: "ITEM-A", valuationRate: 45m, conversionFactor: 10m, exchangeRate: 4.5m)
+            .ShouldBe(100m);
+        Should.Throw<BusinessException>(() =>
+            PurchaseInvoiceManager.CalculateStandaloneDebitNoteRate(
+                rowIdx: 1, itemCode: "ITEM-TINY", valuationRate: 0.01m, conversionFactor: 1m, exchangeRate: 10m, ratePrecision: 2));
     }
 }

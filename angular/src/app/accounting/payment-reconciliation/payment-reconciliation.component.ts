@@ -184,7 +184,7 @@ export class PaymentReconciliationComponent implements OnInit {
         this.fetchOutstanding();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? 'Reconciliation failed');
+        this.toaster.error(err?.error?.error?.message ?? '::ReconciliationFailed');
         this.reconciling.set(false);
       },
     });

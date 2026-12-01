@@ -900,6 +900,126 @@ public class TaxesAndTotalsService : DomainService
 
         return priceListRate;
     }
+
+    /// <summary>
+    /// Converts a row's price list rate or typed rate on currency change per ERPNext PR #69623
+    /// (<c>transaction.js</c>): converts <c>price_list_rate</c> when set, otherwise converts typed
+    /// <c>rate</c> directly so items without an Item Price still convert cleanly.
+    /// </summary>
+    public static (decimal PriceListRate, decimal Rate) ConvertRowRateOnCurrencyChange(
+        decimal priceListRate,
+        decimal rate,
+        decimal factor,
+        int precision = 2)
+    {
+        if (priceListRate != 0m)
+        {
+            var convertedPlr = Math.Round(priceListRate * factor, precision, MidpointRounding.AwayFromZero);
+            return (convertedPlr, rate);
+        }
+
+        if (rate != 0m)
+        {
+            var convertedRate = Math.Round(rate * factor, precision, MidpointRounding.AwayFromZero);
+            return (priceListRate, convertedRate);
+        }
+
+        return (priceListRate, rate);
+    }
+
+    /// <summary>
+    /// Clears stale per-row <c>DistributedDiscountAmount</c> when no document-level additional discount
+    /// is applied per ERPNext PR #69625 (<c>taxes_and_totals.py: clear_distributed_discount</c>).
+    /// </summary>
+    public static void ResetDistributedDiscountsIfNoAdditionalDiscount(
+        decimal additionalDiscountAmount,
+        IList<decimal> itemDistributedDiscounts)
+    {
+        if (itemDistributedDiscounts == null || additionalDiscountAmount != 0m)
+            return;
+
+        for (int i = 0; i < itemDistributedDiscounts.Count; i++)
+        {
+            itemDistributedDiscounts[i] = 0m;
+        }
+    }
+
+    /// <summary>
+    /// Resolves the party type for Tax Rule lookup per ERPNext PR #69624 (<c>party.js: set_taxes</c>):
+    /// on a drop-ship <c>Purchase Order</c> (which carries both <c>customer</c> and <c>supplier</c>),
+    /// ignores <c>customer</c> and resolves to <c>Supplier</c>.
+    /// </summary>
+    public static string? ResolvePartyTypeForTaxRuleLookup(
+        string? doctype,
+        bool hasLead,
+        bool hasCustomer,
+        bool hasSupplier)
+    {
+        if (hasLead)
+            return "Lead";
+
+        var normalized = doctype?.Trim() ?? string.Empty;
+        var isPurchaseOrder = string.Equals(normalized, "Purchase Order", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "PurchaseOrder", StringComparison.OrdinalIgnoreCase);
+
+        if (!isPurchaseOrder && hasCustomer)
+            return "Customer";
+
+        if (hasSupplier)
+            return "Supplier";
+
+        return null;
+    }
+
+    /// <summary>
+    /// Computes the default Mode of Payment amount (including POS returns) in invoice currency
+    /// per ERPNext PR #69607 (<c>taxes_and_totals.js: set_total_amount_to_default_mop</c>):
+    /// converts <paramref name="totalAdvance"/> from party account currency into invoice currency
+    /// when they differ before subtracting from <paramref name="grandTotal"/> and <paramref name="writeOffAmount"/>.
+    /// </summary>
+    public static decimal CalculateDefaultPaymentAmountInInvoiceCurrency(
+        decimal grandTotal,
+        decimal totalAdvance,
+        decimal writeOffAmount,
+        string? partyAccountCurrency,
+        string? invoiceCurrency,
+        decimal conversionRate,
+        int precision = 2)
+    {
+        var sameCurrency = string.Equals(
+            partyAccountCurrency?.Trim(),
+            invoiceCurrency?.Trim(),
+            StringComparison.OrdinalIgnoreCase);
+        var rate = conversionRate > 0m ? conversionRate : 1m;
+        var advanceInInvoiceCurrency = sameCurrency ? totalAdvance : totalAdvance / rate;
+
+        return Math.Round(grandTotal - advanceInInvoiceCurrency - writeOffAmount, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Returns the effective quantity used to compute a row's amount per ERPNext PR #69374
+    /// (<c>taxes_and_totals.js: get_qty_for_amount</c>): mirrors the server so a zero-qty return
+    /// row (except Purchase Receipt) evaluates at <c>-1</c> and a zero-qty debit note evaluates at <c>1</c>.
+    /// </summary>
+    public static decimal GetQtyForRowAmount(
+        decimal qty,
+        decimal rejectedQty,
+        bool isReturn,
+        bool isDebitNote,
+        string? doctype)
+    {
+        var normalized = doctype?.Trim() ?? string.Empty;
+        var isPurchaseReceipt = string.Equals(normalized, "Purchase Receipt", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "PurchaseReceipt", StringComparison.OrdinalIgnoreCase);
+
+        if (qty == 0m && rejectedQty == 0m && isReturn && !isPurchaseReceipt)
+            return -1m;
+
+        if (qty == 0m && isDebitNote)
+            return 1m;
+
+        return qty + rejectedQty;
+    }
 }
 
 /// <summary>Return row input for Actual valuation charge scaling (ERPNext PR #66553).</summary>

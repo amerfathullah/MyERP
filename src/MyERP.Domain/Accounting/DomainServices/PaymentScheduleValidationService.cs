@@ -275,6 +275,26 @@ public class PaymentScheduleValidationService : DomainService
             DiscountedAmount = r.DiscountedAmount,
         }).ToList();
     }
+
+    /// <summary>
+    /// Shifts manual payment schedule due dates by the exact day delta when the parent document's
+    /// base date (<c>bill_date</c> / <c>posting_date</c> / <c>transaction_date</c>) moves
+    /// per ERPNext PR #69608 (<c>transaction.js: pop_schedule_date_shift</c>).
+    /// </summary>
+    public static IReadOnlyList<DateTime> ShiftManualScheduleDates(
+        IReadOnlyList<DateTime> existingDueDates,
+        DateTime previousBaseDate,
+        DateTime newBaseDate)
+    {
+        if (existingDueDates == null || existingDueDates.Count == 0)
+            return Array.Empty<DateTime>();
+
+        var deltaDays = (newBaseDate.Date - previousBaseDate.Date).Days;
+        if (deltaDays == 0)
+            return existingDueDates.Select(d => d.Date).ToList();
+
+        return existingDueDates.Select(d => d.Date.AddDays(deltaDays)).ToList();
+    }
 }
 
 // --- Supporting types ---

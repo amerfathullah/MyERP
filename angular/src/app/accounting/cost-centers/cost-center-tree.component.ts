@@ -162,7 +162,7 @@ export class CostCenterTreeComponent implements OnInit {
     if (!this.formName) return;
     this.service.create({ name: this.formName, parentId: this.formParentId || undefined, isGroup: this.formIsGroup, companyId: this.companyContext.currentCompanyId() } as any).subscribe({
       next: () => { this.toaster.success('MyERP::SuccessfullySaved'); this.showForm = false; this.loadData(); },
-      error: (err) => this.toaster.error(err?.error?.error?.message ?? 'Save failed'),
+      error: (err) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
     });
   }
 }

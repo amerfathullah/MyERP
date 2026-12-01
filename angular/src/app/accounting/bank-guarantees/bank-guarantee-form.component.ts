@@ -214,7 +214,7 @@ export class BankGuaranteeFormComponent implements OnInit {
       },
       error: (err) => {
         this.isSaving = false;
-        this.toaster.error(err?.error?.error?.message ?? 'Save failed');
+        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
       }
     });
   }

@@ -7875,7 +7875,9 @@
     "FailedToDownloadRawMaterials": "Failed to download raw materials",
     "FailedToLoadWorkOrdersReport": "Failed to load Work Orders report.",
     "NoWorkOrdersCreatedHint": "No Work Orders were created (all items fulfilled or missing BOMs).",
-    "SubcontractingInwardOrderCreatedSuccessfully": "Subcontracting inward order created successfully"
+    "SubcontractingInwardOrderCreatedSuccessfully": "Subcontracting inward order created successfully",
+    "UpdateFailed": "Update failed",
+    "ReconciliationFailed": "Reconciliation failed"
   }
 }
 

@@ -84,7 +84,7 @@ export class PaymentOrderDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.submit(id).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Submit failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SubmitFailed'),
     });
   }
 
@@ -94,7 +94,7 @@ export class PaymentOrderDetailComponent implements OnInit {
         const id = this.route.snapshot.paramMap.get('id')!;
         this.service.cancel(id).subscribe({
           next: () => { this.toaster.success('::SuccessfullyCancelled'); this.load(); },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Cancel failed'),
+          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CancelFailed'),
         });
       }
     });

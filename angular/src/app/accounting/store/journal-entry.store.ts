@@ -57,7 +57,7 @@ export const JournalEntryStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? 'Create failed');
+          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
           return EMPTY;
         }),
       )
@@ -85,7 +85,7 @@ export const JournalEntryStore = signalStore(
           toaster.success('::SuccessfullyCancelled');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Cancel failed');
+          toaster.error(err?.error?.error?.message ?? '::CancelFailed');
           return EMPTY;
         }),
       )

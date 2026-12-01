@@ -990,4 +990,34 @@ public class PurchaseInvoiceManager : DomainService
 
         return (currentApplyTds, false);
     }
+
+    /// <summary>
+    /// Computes the row rate for a standalone stock-updating Debit Note in its own UOM and invoice
+    /// currency per ERPNext PR #69242 (<c>buying_controller.py: set_rate_for_standalone_debit_note</c>):
+    /// <c>round(valuationRate * conversionFactor / exchangeRate, ratePrecision)</c>, throwing if a
+    /// positive valuation rate rounds down to 0 in the invoice currency.
+    /// </summary>
+    public static decimal CalculateStandaloneDebitNoteRate(
+        int rowIdx,
+        string itemCode,
+        decimal valuationRate,
+        decimal conversionFactor,
+        decimal exchangeRate,
+        int ratePrecision = 2)
+    {
+        var cf = conversionFactor > 0m ? conversionFactor : 1m;
+        var fx = exchangeRate > 0m ? exchangeRate : 1m;
+        var rate = Math.Round(valuationRate * cf / fx, ratePrecision, MidpointRounding.AwayFromZero);
+
+        if (rate == 0m && valuationRate > 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("rowIdx", rowIdx)
+                .WithData("itemCode", itemCode)
+                .WithData("detail",
+                    $"Row #{rowIdx}: The valuation rate of Item {itemCode} rounds to 0 in the invoice currency. Increase the precision of Rate or enter the rate.");
+        }
+
+        return rate;
+    }
 }

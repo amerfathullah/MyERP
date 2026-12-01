@@ -128,7 +128,7 @@ export class PartyLinkListComponent implements OnInit {
     if (this.form.invalid) return;
     this.service.create(this.form.getRawValue() as any).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Create failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CreateFailed'),
     });
   }
 
@@ -137,7 +137,7 @@ export class PartyLinkListComponent implements OnInit {
       if (status === 'confirm') {
         this.service.delete(item.id!).subscribe({
           next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Delete failed'),
+          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
         });
       }
     });
