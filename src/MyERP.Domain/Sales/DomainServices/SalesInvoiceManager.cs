@@ -541,8 +541,8 @@ public class SalesInvoiceManager : DomainService
 
     /// <summary>
     /// Validates selling price against last purchase rate and (for external stock items) warehouse valuation rate.
-    /// Per ERPNext selling_controller.py validate_selling_price (commits ed42be1c15 &amp; 8cd5a12107):
-    /// - Return documents and internal transfers (customer represents same company) skip both checks.
+    /// Per ERPNext selling_controller.py validate_selling_price (commits ed42be1c15, 8cd5a12107 &amp; PR #69996):
+    /// - Return documents, debit notes (extra charges on an earlier sale), and internal transfers skip both checks.
     /// - Inter-company sales (internal customer representing another company) keep the last purchase rate check
     ///   and skip the stock valuation rate check.
     /// - External sales validate both last purchase rate (all items) and valuation rate (stock items).
@@ -557,9 +557,10 @@ public class SalesInvoiceManager : DomainService
         StockValuationService valuationService,
         IRepository<Item, Guid> itemRepository,
         IRepository<PurchaseReceipt, Guid>? purchaseReceiptRepository = null,
-        IRepository<PurchaseInvoice, Guid>? purchaseInvoiceRepository = null)
+        IRepository<PurchaseInvoice, Guid>? purchaseInvoiceRepository = null,
+        bool isDebitNote = false)
     {
-        if (isReturn || isInternalTransfer || items.Count == 0)
+        if (isReturn || isDebitNote || isInternalTransfer || items.Count == 0)
             return;
 
         var activeItems = items.Where(i => !i.IsExempt).ToList();

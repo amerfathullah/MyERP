@@ -27,32 +27,32 @@ export class AutomationRuleListComponent implements OnInit {
   executionLogs = signal<AutomationExecutionLogDto[]>([]);
   isLoadingLogs = signal(false);
   readonly triggerLabels: Record<number, string> = {
-    0: 'Document Submitted',
-    1: 'Document Approved',
-    2: 'Document Posted',
-    3: 'Document Cancelled',
-    4: 'Payment Received',
-    5: 'Stock Below Reorder',
-    6: 'Invoice Overdue',
-    7: 'E-Invoice Validated',
-    8: 'E-Invoice Rejected',
-    9: 'Approval Required',
-    100: 'Daily Schedule',
-    101: 'Weekly Schedule',
-    102: 'Monthly Schedule',
+    0: '::DocumentSubmitted',
+    1: '::DocumentApproved',
+    2: '::DocumentPosted',
+    3: '::DocumentCancelled',
+    4: '::PaymentReceived',
+    5: '::StockBelowReorder',
+    6: '::InvoiceOverdue',
+    7: '::EInvoiceValidated',
+    8: '::EInvoiceRejected',
+    9: '::ApprovalRequired',
+    100: '::DailySchedule',
+    101: '::WeeklySchedule',
+    102: '::MonthlySchedule',
   };
 
   pageSize = 10;
   currentPage = 0;
 
   readonly actionLabels: Record<number, string> = {
-    0: 'Send Notification',
-    1: 'Send Email',
-    2: 'Submit to LHDN',
-    3: 'Create Approval',
-    4: 'Update Field',
-    5: 'Create Task',
-    6: 'Post to Accounting',
+    0: '::SendNotification',
+    1: '::SendEmail',
+    2: '::SubmitToLhdn',
+    3: '::CreateApprovalRequest',
+    4: '::UpdateField',
+    5: '::CreateFollowUpTask',
+    6: '::PostToAccounting',
   };
 
   ngOnInit(): void {

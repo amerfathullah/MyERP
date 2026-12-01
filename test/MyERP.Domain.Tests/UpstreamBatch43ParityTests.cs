@@ -1,0 +1,408 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using MyERP.Accounting.DomainServices;
+using MyERP.Accounting.Entities;
+using MyERP.Core.Entities;
+using MyERP.Inventory;
+using MyERP.Inventory.DomainServices;
+using MyERP.Inventory.Entities;
+using MyERP.Purchasing.Entities;
+using MyERP.Sales.DomainServices;
+using MyERP.Sales.Entities;
+using NSubstitute;
+using Shouldly;
+using Volo.Abp;
+using Volo.Abp.Domain.Repositories;
+using Volo.Abp.Settings;
+using Xunit;
+
+namespace MyERP;
+
+/// <summary>
+/// Parity tests for upstream ERPNext PRs #69265, #69266, #69993, #69994, #69995, #69996, #69998,
+/// #70207, #70208, #70209, #70210, and #70230.
+/// </summary>
+public class UpstreamBatch43ParityTests
+{
+    [Fact]
+    public void Pr70209_DeferredAccounting_DoesNotBookServiceDaysAfterRunEndDate()
+    {
+        // Service spans Jan 1 – Mar 31 (90 days), total 900. Run ends mid-last-month on Mar 15.
+        var schedule = DeferredAccountingService.ProjectSchedule(
+            serviceStartDate: new DateTime(2026, 1, 1),
+            serviceEndDate: new DateTime(2026, 3, 31),
+            serviceStopDate: null,
+            netAmount: 900m,
+            baseNetAmount: 900m,
+            basedOn: "Days",
+            postingDate: new DateTime(2026, 3, 15));
+
+        schedule.Count.ShouldBe(3);
+        schedule[2].Start.ShouldBe(new DateTime(2026, 3, 1));
+        schedule[2].End.ShouldBe(new DateTime(2026, 3, 15));
+        // Because service continues until Mar 31, the Mar 15 cut must NOT close out the row as IsLast
+        schedule[2].IsLast.ShouldBeFalse();
+        schedule[2].Amount.ShouldBe(150m); // 15 of 90 days, not the remaining 310m
+        schedule.Sum(p => p.Amount).ShouldBe(740m); // 310 + 280 + 150
+    }
+
+    [Fact]
+    public void Pr70210_DeferredAccounting_CountsPartMonthsByExactInclusiveDaysWithoutRoundingFraction()
+    {
+        // Split March (31 days) across three runs: 1-10 (10d), 11-20 (10d), 21-31 (11d)
+        var part1 = DeferredAccountingService.GetPartOfMonth(new DateTime(2026, 3, 1), new DateTime(2026, 3, 10));
+        var part2 = DeferredAccountingService.GetPartOfMonth(new DateTime(2026, 3, 11), new DateTime(2026, 3, 20));
+        var part3 = DeferredAccountingService.GetPartOfMonth(new DateTime(2026, 3, 21), new DateTime(2026, 3, 31));
+
+        part1.ShouldBe(10m / 31m);
+        part2.ShouldBe(10m / 31m);
+        part3.ShouldBe(11m / 31m);
+        (part1 + part2 + part3).ShouldBe(1m);
+
+        // Single-day slice in 31-day month must not collapse to 0 (previously rounded to 0.0)
+        var oneDay = DeferredAccountingService.GetPartOfMonth(new DateTime(2026, 1, 1), new DateTime(2026, 1, 1));
+        oneDay.ShouldBe(1m / 31m);
+
+        // Months-basis mid-month run uses exact fraction rounded at currency precision (2dp)
+        var schedule = DeferredAccountingService.ProjectSchedule(
+            serviceStartDate: new DateTime(2026, 1, 1),
+            serviceEndDate: new DateTime(2026, 3, 31),
+            serviceStopDate: null,
+            netAmount: 3100m,
+            baseNetAmount: 3100m,
+            basedOn: "Months",
+            postingDate: new DateTime(2026, 1, 1));
+
+        schedule.Count.ShouldBe(1);
+        schedule[0].Amount.ShouldBeGreaterThan(0m);
+        schedule[0].Amount.ShouldBe(Math.Round((1m / 31m) * Math.Round(3100m / 3m, 2), 2));
+    }
+
+    [Fact]
+    public async Task Pr70208_DeferredAccounting_BooksFirstOpenMonthAfterFrozenPeriod()
+    {
+        var companyId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var deferredAccountId = Guid.NewGuid();
+        var janProcessId = Guid.NewGuid();
+
+        var si = new SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-FROZEN-001", new DateTime(2026, 1, 1));
+        si.AddItem(Guid.NewGuid(), "Annual SaaS", 1m, 300m, 0m);
+        var item = si.Items.First();
+        item.EnableDeferredRevenue = true;
+        item.DeferredRevenueAccountId = deferredAccountId;
+        item.ServiceStartDate = new DateTime(2026, 1, 1);
+        item.ServiceEndDate = new DateTime(2026, 3, 31);
+        si.Submit();
+        si.Post();
+
+        // Invoice's own GL parked 300 in deferred revenue
+        var invoiceJe = new JournalEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), si.IssueDate)
+        {
+            ReferenceType = "SalesInvoice",
+            ReferenceId = si.Id,
+        };
+        invoiceJe.AddLine(Guid.NewGuid(), 300m, true);
+        invoiceJe.AddLine(new JournalEntryLine(Guid.NewGuid(), invoiceJe.Id, deferredAccountId, 300m, false)
+        {
+            ReferenceDetailId = item.Id,
+        });
+        invoiceJe.Post();
+
+        // January run (EndDate = Jan 31) had to post on Feb 28 because books were frozen till Jan 31
+        var janRecognitionJe = new JournalEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), new DateTime(2026, 2, 28))
+        {
+            ReferenceType = DeferredAccountingService.RevenueReferenceType,
+            ReferenceId = si.Id,
+            VoucherType = JournalEntryVoucherType.DeferredRevenue,
+        };
+        janRecognitionJe.AddLine(new JournalEntryLine(Guid.NewGuid(), janRecognitionJe.Id, deferredAccountId, 103.33m, true)
+        {
+            ReferenceDetailId = item.Id,
+            AgainstVoucherType = DeferredAccountingService.ProcessVoucherType,
+            AgainstVoucherId = janProcessId,
+        });
+        janRecognitionJe.AddLine(Guid.NewGuid(), 103.33m, false);
+        janRecognitionJe.Post();
+
+        var janProcess = new ProcessDeferredAccounting(
+            janProcessId, "PDA-JAN", companyId, DeferredAccountingType.Income,
+            postingDate: new DateTime(2026, 2, 28),
+            startDate: new DateTime(2026, 1, 1),
+            endDate: new DateTime(2026, 1, 31));
+
+        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
+        var siRepo = Substitute.For<IRepository<SalesInvoice, Guid>>();
+        var piRepo = Substitute.For<IRepository<PurchaseInvoice, Guid>>();
+        var fyRepo = Substitute.For<IRepository<FiscalYear, Guid>>();
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        var pdaRepo = Substitute.For<IRepository<ProcessDeferredAccounting, Guid>>();
+
+        siRepo.GetQueryableAsync().Returns(Task.FromResult(new List<SalesInvoice> { si }.AsQueryable()));
+        jeRepo.GetQueryableAsync().Returns(Task.FromResult(new List<JournalEntry> { invoiceJe, janRecognitionJe }.AsQueryable()));
+        companyRepo.GetAsync(companyId).Returns(Task.FromResult(new Company(companyId, "Frozen Co")));
+        pdaRepo.GetQueryableAsync().Returns(Task.FromResult(new List<ProcessDeferredAccounting> { janProcess }.AsQueryable()));
+
+        var service = new DeferredAccountingService(jeRepo, siRepo, piRepo, fyRepo, companyRepo, null, pdaRepo);
+
+        // Next run for February (Feb 1 – Feb 28) must recognize February instead of skipping it!
+        var plan = await service.PlanDeferredRevenueAsync(
+            companyId,
+            asOfDate: new DateTime(2026, 2, 28),
+            accountId: deferredAccountId,
+            startDate: new DateTime(2026, 2, 1));
+
+        plan.Count.ShouldBe(1);
+        plan[0].PeriodStart.ShouldBe(new DateTime(2026, 2, 1));
+        plan[0].PeriodEnd.ShouldBe(new DateTime(2026, 2, 28));
+    }
+
+    [Fact]
+    public async Task Pr70207_DeferredAccounting_PicksLateUnbookedInvoicesSubmittedAfterServicePeriod()
+    {
+        var companyId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var deferredAccountId = Guid.NewGuid();
+
+        // Invoice dated in Jan (service Jan 1 – Jan 31), submitted late after January's run already completed
+        var lateInvoice = new SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-LATE-001", new DateTime(2026, 1, 15));
+        lateInvoice.AddItem(Guid.NewGuid(), "January Retainer", 1m, 500m, 0m);
+        var item = lateInvoice.Items.First();
+        item.EnableDeferredRevenue = true;
+        item.DeferredRevenueAccountId = deferredAccountId;
+        item.ServiceStartDate = new DateTime(2026, 1, 1);
+        item.ServiceEndDate = new DateTime(2026, 1, 31);
+        lateInvoice.Submit();
+        lateInvoice.Post();
+
+        var invoiceJe = new JournalEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), lateInvoice.IssueDate)
+        {
+            ReferenceType = "SalesInvoice",
+            ReferenceId = lateInvoice.Id,
+        };
+        invoiceJe.AddLine(Guid.NewGuid(), 500m, true);
+        invoiceJe.AddLine(new JournalEntryLine(Guid.NewGuid(), invoiceJe.Id, deferredAccountId, 500m, false)
+        {
+            ReferenceDetailId = item.Id,
+        });
+        invoiceJe.Post();
+
+        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
+        var siRepo = Substitute.For<IRepository<SalesInvoice, Guid>>();
+        var piRepo = Substitute.For<IRepository<PurchaseInvoice, Guid>>();
+        var fyRepo = Substitute.For<IRepository<FiscalYear, Guid>>();
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+
+        siRepo.GetQueryableAsync().Returns(Task.FromResult(new List<SalesInvoice> { lateInvoice }.AsQueryable()));
+        jeRepo.GetQueryableAsync().Returns(Task.FromResult(new List<JournalEntry> { invoiceJe }.AsQueryable()));
+        companyRepo.GetAsync(companyId).Returns(Task.FromResult(new Company(companyId, "Late Invoice Co")));
+
+        var service = new DeferredAccountingService(jeRepo, siRepo, piRepo, fyRepo, companyRepo);
+
+        // Run window is Feb 1 – Feb 28; Jan service ended before startDate but has zero booked recognition
+        var plan = await service.PlanDeferredRevenueAsync(
+            companyId,
+            asOfDate: new DateTime(2026, 2, 28),
+            accountId: deferredAccountId,
+            startDate: new DateTime(2026, 2, 1));
+
+        plan.Count.ShouldBe(1);
+        plan[0].PeriodStart.ShouldBe(new DateTime(2026, 1, 1));
+        plan[0].PeriodEnd.ShouldBe(new DateTime(2026, 1, 31));
+        plan[0].Amount.ShouldBe(500m);
+        plan[0].IsLast.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Pr69993_AccountingPeriodOverlap_IgnoresDisabledPeriods()
+    {
+        var companyId = Guid.NewGuid();
+        var disabledPeriod = new AccountingPeriod(
+            Guid.NewGuid(), companyId, "Q1-Disabled", new DateTime(2026, 1, 1), new DateTime(2026, 3, 31));
+        disabledPeriod.Disable();
+
+        var activePeriod = new AccountingPeriod(
+            Guid.NewGuid(), companyId, "Q1-Active", new DateTime(2026, 1, 1), new DateTime(2026, 3, 31));
+
+        // Active period overlapping only a disabled period is allowed
+        Should.NotThrow(() => activePeriod.ValidateNoOverlap(new[] { disabledPeriod }));
+
+        // Disabled period overlapping an active period is also allowed
+        Should.NotThrow(() => disabledPeriod.ValidateNoOverlap(new[] { activePeriod }));
+
+        // Two active overlapping periods for same company must throw
+        var conflicting = new AccountingPeriod(
+            Guid.NewGuid(), companyId, "Feb-Conflict", new DateTime(2026, 2, 1), new DateTime(2026, 2, 28));
+        Should.Throw<BusinessException>(() => conflicting.ValidateNoOverlap(new[] { activePeriod }));
+    }
+
+    [Fact]
+    public void Pr69994_CalculateServiceEndDate_IsInclusiveOneDayBeforeStartPlusMonths()
+    {
+        // 12 months from 1 Apr 2026 ends on 31 Mar 2027 (not 1 Apr 2027)
+        ItemDetailsResolverService.CalculateServiceEndDate(new DateTime(2026, 4, 1), 12)
+            .ShouldBe(new DateTime(2027, 3, 31));
+
+        // 1 month from 1 Jan 2026 ends on 31 Jan 2026
+        ItemDetailsResolverService.CalculateServiceEndDate(new DateTime(2026, 1, 1), 1)
+            .ShouldBe(new DateTime(2026, 1, 31));
+
+        // 0 months returns start date unchanged
+        ItemDetailsResolverService.CalculateServiceEndDate(new DateTime(2026, 4, 1), 0)
+            .ShouldBe(new DateTime(2026, 4, 1));
+    }
+
+    [Fact]
+    public void Pr69995_ResolveExchangeRateSide_UsesForSellingOnSalesDoctypes()
+    {
+        ItemDetailsResolverService.ResolveExchangeRateSide("Sales Invoice").ShouldBe("for_selling");
+        ItemDetailsResolverService.ResolveExchangeRateSide("SalesOrder").ShouldBe("for_selling");
+        ItemDetailsResolverService.ResolveExchangeRateSide("Quotation").ShouldBe("for_selling");
+        ItemDetailsResolverService.ResolveExchangeRateSide("Sales Invoice Item", parentType: "Sales Invoice").ShouldBe("for_selling");
+
+        ItemDetailsResolverService.ResolveExchangeRateSide("Purchase Invoice").ShouldBe("for_buying");
+        ItemDetailsResolverService.ResolveExchangeRateSide("PurchaseOrder").ShouldBe("for_buying");
+        ItemDetailsResolverService.ResolveExchangeRateSide("Stock Entry").ShouldBe("for_buying");
+    }
+
+    [Fact]
+    public async Task Pr69996_DebitNote_SkipsSellingPriceValidation()
+    {
+        var companyId = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+        var item = new Item(itemId, companyId, "ITEM-DN", "Freight Item", ItemType.Service);
+        var itemRepo = Substitute.For<IRepository<Item, Guid>>();
+        itemRepo.GetQueryableAsync().Returns(Task.FromResult(new List<Item> { item }.AsQueryable()));
+
+        var prRepo = Substitute.For<IRepository<PurchaseReceipt, Guid>>();
+        var pr = new PurchaseReceipt(Guid.NewGuid(), companyId, Guid.NewGuid(), Guid.NewGuid(), "PR-001", new DateTime(2026, 1, 1));
+        pr.AddItem(itemId, "Freight Item", 1m, 500m, 0m);
+        pr.Submit();
+        var prQueryable = new List<PurchaseReceipt> { pr }.AsQueryable();
+        prRepo.GetQueryableAsync().Returns(Task.FromResult(prQueryable));
+        prRepo.WithDetailsAsync(Arg.Any<System.Linq.Expressions.Expression<Func<PurchaseReceipt, object>>[]>())
+            .Returns(Task.FromResult(prQueryable));
+
+        var lines = new[] { new SalesInvoiceManager.SellingPriceLineCheck(itemId, 50m, "Extra charge", 1m, null) };
+        var valuation = new StockValuationService(
+            Substitute.For<IRepository<StockLedgerEntry, Guid>>(),
+            itemRepo,
+            Substitute.For<ISettingProvider>());
+
+        // Regular invoice below last purchase rate throws
+        await Should.ThrowAsync<BusinessException>(() =>
+            SalesInvoiceManager.ValidateDocumentSellingPriceAsync(
+                companyId, isReturn: false, isInternalTransfer: false, isInternalCustomer: false,
+                exchangeRate: 1m, lines, valuation, itemRepo, prRepo, null, isDebitNote: false));
+
+        // Debit note skips selling price validation even when extra charge rate < last purchase rate
+        await Should.NotThrowAsync(() =>
+            SalesInvoiceManager.ValidateDocumentSellingPriceAsync(
+                companyId, isReturn: false, isInternalTransfer: false, isInternalCustomer: false,
+                exchangeRate: 1m, lines, valuation, itemRepo, prRepo, null, isDebitNote: true));
+    }
+
+    [Fact]
+    public void Pr69998_ZeroCreditDaysDueDate_BlocksNonCreditControllerAndFloorsToBaseDate()
+    {
+        var postingDate = new DateTime(2026, 4, 1);
+        var defaultDueDate = postingDate; // 0 credit days
+
+        // Non-credit controller cannot push due date beyond 0-credit-day template due date
+        var ex = Should.Throw<BusinessException>(() =>
+            PaymentScheduleValidationService.ValidateDueDateAgainstTemplate(
+                dueDate: new DateTime(2026, 4, 15),
+                defaultDueDate: defaultDueDate,
+                isCreditController: false,
+                doctype: "Sales Invoice"));
+        (ex.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("customer");
+
+        // Credit controller is allowed
+        Should.NotThrow(() =>
+            PaymentScheduleValidationService.ValidateDueDateAgainstTemplate(
+                dueDate: new DateTime(2026, 4, 15),
+                defaultDueDate: defaultDueDate,
+                isCreditController: true,
+                doctype: "Sales Invoice"));
+
+        // FloorTermDueDate clamps against base date (e.g. bill date), not a later posting date
+        var billDate = new DateTime(2026, 3, 20);
+        PaymentScheduleValidationService.FloorTermDueDate(new DateTime(2026, 3, 15), billDate)
+            .ShouldBe(billDate);
+        PaymentScheduleValidationService.FloorTermDueDate(new DateTime(2026, 3, 25), billDate)
+            .ShouldBe(new DateTime(2026, 3, 25));
+    }
+
+    [Fact]
+    public void Pr69265AndPr69266_PricingRule_RemovesSameItemFreeRowAndClearsRuleMarginOnItemChange()
+    {
+        var rowItemId = Guid.NewGuid();
+        var otherFreeItemId = Guid.NewGuid();
+
+        // PR #69265: Same Item rule (freeItemId == null, isSameItem == true) resolves rowItemId for removal
+        PricingRuleApplicationService.ResolveFreeItemToRemoveOnRuleReset(
+            isSameItem: true, freeItemId: null, rowItemId: rowItemId)
+            .ShouldBe(rowItemId);
+
+        // Explicit free item rule resolves freeItemId
+        PricingRuleApplicationService.ResolveFreeItemToRemoveOnRuleReset(
+            isSameItem: false, freeItemId: otherFreeItemId, rowItemId: rowItemId)
+            .ShouldBe(otherFreeItemId);
+
+        // dontEnforceFreeItemQty disables removal
+        PricingRuleApplicationService.ResolveFreeItemToRemoveOnRuleReset(
+            isSameItem: true, freeItemId: null, rowItemId: rowItemId, dontEnforceFreeItemQty: true)
+            .ShouldBeNull();
+
+        // PR #69266: clears margin set by previous item's pricing rule when row's item changes
+        var cleared = PricingRuleApplicationService.ResetPricingRuleMarginOnItemChange(
+            hasAppliedPricingRules: true, currentMarginType: "Percentage", currentMarginRateOrAmount: 15m);
+        cleared.MarginType.ShouldBeNull();
+        cleared.MarginRateOrAmount.ShouldBe(0m);
+
+        // Keeps manual margin untouched when no pricing rules were applied
+        var kept = PricingRuleApplicationService.ResetPricingRuleMarginOnItemChange(
+            hasAppliedPricingRules: false, currentMarginType: "Amount", currentMarginRateOrAmount: 25m);
+        kept.MarginType.ShouldBe("Amount");
+        kept.MarginRateOrAmount.ShouldBe(25m);
+    }
+
+    [Fact]
+    public void Pr70230_ItemValidateSeriesFormat_ChecksCharactersSeparatorsFieldsAndPrefix()
+    {
+        var batchFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "item", "batch_id", "expiry_date" };
+
+        // Valid series passes and trims whitespace
+        Item.ValidateSeriesFormat("  BATCH-.YYYY.-.#####  ", "Batch Number Series", "Batch", batchFields)
+            .ShouldBe("BATCH-.YYYY.-.#####");
+        Item.ValidateSeriesFormat("{item}.-.####", "Batch Number Series", "Batch", batchFields)
+            .ShouldBe("{item}.-.####");
+
+        // Running number joined to text without dot fails with suggestion
+        var joinedEx = Should.Throw<BusinessException>(() =>
+            Item.ValidateSeriesFormat("SN-####", "Serial Number Series", "Serial No"));
+        (joinedEx.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("SN-.####");
+
+        // Multiple running numbers fail
+        var multiEx = Should.Throw<BusinessException>(() =>
+            Item.ValidateSeriesFormat("SN-.##.-.###", "Serial Number Series", "Serial No"));
+        (multiEx.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("more than one running number");
+
+        // Disallowed character fails
+        var charEx = Should.Throw<BusinessException>(() =>
+            Item.ValidateSeriesFormat("SN@-.####", "Serial Number Series", "Serial No"));
+        (charEx.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("@");
+
+        // Wrong field name suggests alias {item} for {item_code} on Batch
+        var fieldEx = Should.Throw<BusinessException>(() =>
+            Item.ValidateSeriesFormat("{item_code}.-.####", "Batch Number Series", "Batch", batchFields));
+        (fieldEx.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("{item}");
+
+        // Missing meaningful prefix before running number fails
+        var prefixEx = Should.Throw<BusinessException>(() =>
+            Item.ValidateSeriesFormat("---.####", "Serial Number Series", "Serial No"));
+        (prefixEx.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("SN-.####");
+    }
+}

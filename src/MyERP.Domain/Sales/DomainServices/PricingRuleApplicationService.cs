@@ -237,6 +237,48 @@ public class PricingRuleApplicationService : DomainService
         return priceListMatchesSide || isReturnAgainstSamePriceList || isInternalParty;
     }
 
+    /// <summary>
+    /// Resolves which free item should be removed when a pricing rule stops applying to a row
+    /// (ERPNext PR #69265: <c>reset_pricing_rule_details</c>).
+    /// A "Same Item" free-item rule leaves <paramref name="freeItemId"/> unset, so removing the
+    /// free row must check <paramref name="isSameItem"/> as well and return <paramref name="rowItemId"/>.
+    /// </summary>
+    public static Guid? ResolveFreeItemToRemoveOnRuleReset(
+        bool isSameItem,
+        Guid? freeItemId,
+        Guid rowItemId,
+        bool dontEnforceFreeItemQty = false)
+    {
+        if (dontEnforceFreeItemQty)
+            return null;
+
+        if (isSameItem)
+            return rowItemId;
+
+        return freeItemId;
+    }
+
+    /// <summary>
+    /// Clears margin fields set by the previous item's pricing rules when a transaction row's item changes
+    /// (ERPNext PR #69266: <c>TransactionBase.reset_pricing_rule_values</c>).
+    /// </summary>
+    public static (string? MarginType, decimal MarginRateOrAmount) ResetPricingRuleMarginOnItemChange(
+        bool hasAppliedPricingRules,
+        string? currentMarginType,
+        decimal currentMarginRateOrAmount)
+    {
+        if (!hasAppliedPricingRules)
+            return (currentMarginType, currentMarginRateOrAmount);
+
+        if (string.Equals(currentMarginType, "Percentage", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(currentMarginType, "Amount", StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, 0m);
+        }
+
+        return (currentMarginType, currentMarginRateOrAmount);
+    }
+
     private static string? ResolvePriceListSide(string doctype)
     {
         switch (doctype.ToLowerInvariant())

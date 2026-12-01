@@ -1,56 +1,74 @@
-<abp-page [title]="'::NewAutomationRule' | abpLocalization">
+<abp-page [title]="(isEditMode() ? '::EditAutomationRule' : '::NewAutomationRule') | abpLocalization">
   <div class="card">
     <div class="card-body">
       <form [formGroup]="form" (ngSubmit)="save()" class="row g-3">
         <div class="col-12">
-          <label class="form-label">{{ '::Name' | abpLocalization }}</label>
-            <input class="form-control"/>
+          <label class="form-label" for="ruleName">{{ '::Name' | abpLocalization }} *</label>
+          <input id="ruleName" type="text" class="form-control" formControlName="name"
+            [class.is-invalid]="form.get('name')?.invalid && form.get('name')?.touched" />
         </div>
 
         <div class="col-12">
-          <label class="form-label">{{ '::Description' | abpLocalization }}</label>
-            <textarea class="form-control"></textarea>
+          <label class="form-label" for="ruleDescription">{{ '::Description' | abpLocalization }}</label>
+          <textarea id="ruleDescription" rows="2" class="form-control" formControlName="description"></textarea>
         </div>
 
         <div class="col-12 col-md-6">
-          <label class="form-label">{{ '::Trigger' | abpLocalization }}</label>
-            <select class="form-select"></select>
+          <label class="form-label" for="ruleTrigger">{{ '::Trigger' | abpLocalization }} *</label>
+          <select id="ruleTrigger" class="form-select" formControlName="trigger">
+            @for (t of triggers; track t.value) {
+              <option [ngValue]="t.value">{{ t.labelKey | abpLocalization }}</option>
+            }
+          </select>
         </div>
 
         <div class="col-12 col-md-6">
-          <label class="form-label">{{ '::DocumentType' | abpLocalization }}</label>
-            <select class="form-select"></select>
+          <label class="form-label" for="ruleDocumentType">{{ '::DocumentType' | abpLocalization }}</label>
+          <select id="ruleDocumentType" class="form-select" formControlName="documentType">
+            <option value="">{{ '::AllDocumentTypes' | abpLocalization }}</option>
+            @for (dt of documentTypes; track dt.value) {
+              <option [value]="dt.value">{{ dt.labelKey | abpLocalization }}</option>
+            }
+          </select>
         </div>
 
         <div class="col-12">
-          <label class="form-label">{{ '::ConditionExample' | abpLocalization }}</label>
-            <input class="form-control"/>
+          <label class="form-label" for="ruleCondition">{{ '::ConditionExample' | abpLocalization }}</label>
+          <input id="ruleCondition" type="text" class="form-control" formControlName="conditionExpression" />
         </div>
 
         <div class="col-12 col-md-6">
-          <label class="form-label">{{ '::Action' | abpLocalization }}</label>
-            <select class="form-select"></select>
+          <label class="form-label" for="ruleAction">{{ '::Action' | abpLocalization }} *</label>
+          <select id="ruleAction" class="form-select" formControlName="action">
+            @for (a of actions; track a.value) {
+              <option [ngValue]="a.value">{{ a.labelKey | abpLocalization }}</option>
+            }
+          </select>
         </div>
 
         <div class="col-12 col-md-6">
-          <label class="form-label">{{ '::Priority' | abpLocalization }}</label>
-            <input class="form-control"/>
+          <label class="form-label" for="rulePriority">{{ '::Priority' | abpLocalization }}</label>
+          <input id="rulePriority" type="number" class="form-control" formControlName="priority" />
         </div>
 
         <div class="col-12">
-          <label class="form-label">{{ '::ActionConfigJson' | abpLocalization }}</label>
-            <textarea class="form-control"></textarea>
+          <label class="form-label" for="ruleActionConfig">{{ '::ActionConfigJson' | abpLocalization }}</label>
+          <textarea id="ruleActionConfig" rows="3" class="form-control font-monospace" formControlName="actionConfig"></textarea>
         </div>
 
         <div class="col-12">
-          <div class="form-check form-switch"><input class="form-check-input" type="checkbox" formControlName="isActive" id="isActive" /><label class="form-check-label" for="isActive">{{ '::Active' | abpLocalization }}</label></div>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" formControlName="isActive" id="isActive" />
+            <label class="form-check-label" for="isActive">{{ '::Active' | abpLocalization }}</label>
+          </div>
         </div>
 
         <div class="col-12 d-flex gap-2 justify-content-end pt-3">
-          <button class="btn btn-outline-secondary" type="button" routerLink="/automation"><i class="fa fa-times me-1"></i>{{ '::Cancel' | abpLocalization }}
+          <button class="btn btn-outline-secondary" type="button" routerLink="/automation">
+            <i class="fa fa-times me-1"></i>{{ '::Cancel' | abpLocalization }}
           </button>
-          <button class="btn btn-primary" type="submit">
-            <i class="fa fa-save"></i> {{ '::Save' | abpLocalization }}
+          <button class="btn btn-primary" type="submit" [disabled]="saving()">
+            <i class="fa fa-save me-1"></i>{{ '::Save' | abpLocalization }}
           </button>
         </div>
       </form>

@@ -7819,7 +7819,26 @@
     "BundleComponent": "Bundle Component",
     "AllSoItemsRequestedHint": "All Sales Order items have been fully requested in Material Requests!",
     "ThreeWay": "3-Way",
-    "NoPr": "No PR"
+    "NoPr": "No PR",
+    "EditAutomationRule": "Edit Automation Rule",
+    "Activate": "Activate",
+    "DocumentSubmitted": "Document Submitted",
+    "DocumentApproved": "Document Approved",
+    "DocumentPosted": "Document Posted",
+    "DocumentCancelled": "Document Cancelled",
+    "StockBelowReorder": "Stock Below Reorder",
+    "InvoiceOverdue": "Invoice Overdue",
+    "EInvoiceValidated": "E-Invoice Validated",
+    "EInvoiceRejected": "E-Invoice Rejected",
+    "ApprovalRequired": "Approval Required",
+    "DailySchedule": "Daily Schedule",
+    "WeeklySchedule": "Weekly Schedule",
+    "MonthlySchedule": "Monthly Schedule",
+    "SendNotification": "Send Notification",
+    "CreateApprovalRequest": "Create Approval Request",
+    "UpdateField": "Update Field",
+    "CreateFollowUpTask": "Create Follow-up Task",
+    "PostToAccounting": "Post to Accounting"
   }
 }
 

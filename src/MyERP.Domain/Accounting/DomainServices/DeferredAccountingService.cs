@@ -50,6 +50,7 @@ public class DeferredAccountingService : DomainService
     private readonly IRepository<FiscalYear, Guid> _fiscalYearRepository;
     private readonly IRepository<Company, Guid> _companyRepository;
     private readonly IRepository<AccountsSettings, Guid>? _accountsSettingsRepository;
+    private readonly IRepository<ProcessDeferredAccounting, Guid>? _processDeferredAccountingRepository;
 
     public DeferredAccountingService(
         IRepository<JournalEntry, Guid> journalEntryRepository,
@@ -58,6 +59,25 @@ public class DeferredAccountingService : DomainService
         IRepository<FiscalYear, Guid> fiscalYearRepository,
         IRepository<Company, Guid> companyRepository,
         IRepository<AccountsSettings, Guid>? accountsSettingsRepository = null)
+        : this(
+            journalEntryRepository,
+            salesInvoiceRepository,
+            purchaseInvoiceRepository,
+            fiscalYearRepository,
+            companyRepository,
+            accountsSettingsRepository,
+            null)
+    {
+    }
+
+    public DeferredAccountingService(
+        IRepository<JournalEntry, Guid> journalEntryRepository,
+        IRepository<SalesInvoice, Guid> salesInvoiceRepository,
+        IRepository<PurchaseInvoice, Guid> purchaseInvoiceRepository,
+        IRepository<FiscalYear, Guid> fiscalYearRepository,
+        IRepository<Company, Guid> companyRepository,
+        IRepository<AccountsSettings, Guid>? accountsSettingsRepository,
+        IRepository<ProcessDeferredAccounting, Guid>? processDeferredAccountingRepository)
     {
         _journalEntryRepository = journalEntryRepository;
         _salesInvoiceRepository = salesInvoiceRepository;
@@ -65,6 +85,7 @@ public class DeferredAccountingService : DomainService
         _fiscalYearRepository = fiscalYearRepository;
         _companyRepository = companyRepository;
         _accountsSettingsRepository = accountsSettingsRepository;
+        _processDeferredAccountingRepository = processDeferredAccountingRepository;
     }
 
     // ------------------------------------------------------------------------------------------
@@ -260,20 +281,24 @@ public class DeferredAccountingService : DomainService
     {
         asOfDate = asOfDate.Date;
         var query = await _salesInvoiceRepository.GetQueryableAsync();
+        // Per ERPNext PR #70207: include rows whose service ended before startDate as candidates;
+        // once recognition journals are loaded, rows with nothing booked yet are still picked up.
         var invoices = query
             .Where(si => si.CompanyId == companyId && si.Status == DocumentStatus.Posted && !si.IsReturn)
             .ToList()
             .Where(si => si.Items.Any(i =>
                 i.EnableDeferredRevenue
                 && i.DeferredRevenueAccountId.HasValue
-                && IsInServiceWindow(i.ServiceStartDate, i.ServiceEndDate, i.LineTotal, startDate, asOfDate)
+                && IsCandidateForRun(i.ServiceStartDate, i.ServiceEndDate, i.LineTotal, asOfDate)
                 && (!accountId.HasValue || i.DeferredRevenueAccountId == accountId.Value)))
             .ToList();
         if (invoices.Count == 0) return new List<DeferredBookingEntry>();
 
         var invoiceIds = invoices.Select(i => i.Id).ToList();
         var invoiceJournals = (await GetJournalsAsync(SalesInvoiceVoucherType, invoiceIds)).ToLookup(j => j.ReferenceId!.Value);
-        var recognitionJournals = (await GetJournalsAsync(RevenueReferenceType, invoiceIds)).ToLookup(j => j.ReferenceId!.Value);
+        var recognitionJournalList = await GetJournalsAsync(RevenueReferenceType, invoiceIds);
+        var recognitionJournals = recognitionJournalList.ToLookup(j => j.ReferenceId!.Value);
+        var processEndDates = await GetProcessEndDatesAsync(recognitionJournalList);
         var returnedByInvoice = await GetDeferredRevenueReturnsAsync(invoices);
         var basedOn = await GetBookingBasisAsync();
         var frozenTill = (await _companyRepository.GetAsync(companyId)).AccountsFrozenTillDate;
@@ -286,9 +311,16 @@ public class DeferredAccountingService : DomainService
 
             foreach (var item in invoice.Items.Where(i =>
                          i.EnableDeferredRevenue && i.DeferredRevenueAccountId.HasValue
-                         && i.ServiceStartDate.HasValue && i.ServiceEndDate.HasValue))
+                         && i.ServiceStartDate.HasValue && i.ServiceEndDate.HasValue
+                         && (!accountId.HasValue || i.DeferredRevenueAccountId == accountId.Value)))
             {
                 var deferredAccountId = item.DeferredRevenueAccountId!.Value;
+                var rowJournals = recognitionJournals[invoice.Id];
+
+                if (!IsInServiceWindowOrUnbooked(
+                        item.ServiceStartDate, item.ServiceEndDate, item.LineTotal, startDate, asOfDate,
+                        hasBookedRecognition: HasAnyRecognitionEntry(rowJournals, item.Id, deferredAccountId)))
+                    continue;
 
                 // An invoice posted before deferred rows were routed to their deferred account
                 // credited income in full. Recognizing it would count that income a second time,
@@ -318,7 +350,7 @@ public class DeferredAccountingService : DomainService
                     ExchangeRate = invoice.ExchangeRate,
                     CostCenterId = invoice.CostCenterId,
                     ProjectId = invoice.ProjectId,
-                }, recognitionJournals[invoice.Id], asOfDate, basedOn, frozenTill, bookedOnDebitSide: true));
+                }, rowJournals, asOfDate, basedOn, frozenTill, bookedOnDebitSide: true, processEndDates));
             }
         }
 
@@ -331,20 +363,24 @@ public class DeferredAccountingService : DomainService
     {
         asOfDate = asOfDate.Date;
         var query = await _purchaseInvoiceRepository.GetQueryableAsync();
+        // Per ERPNext PR #70207: include rows whose service ended before startDate as candidates;
+        // once recognition journals are loaded, rows with nothing booked yet are still picked up.
         var invoices = query
             .Where(pi => pi.CompanyId == companyId && pi.Status == DocumentStatus.Posted && !pi.IsReturn)
             .ToList()
             .Where(pi => pi.Items.Any(i =>
                 i.EnableDeferredExpense
                 && i.DeferredExpenseAccountId.HasValue
-                && IsInServiceWindow(i.ServiceStartDate, i.ServiceEndDate, i.LineTotal, startDate, asOfDate)
+                && IsCandidateForRun(i.ServiceStartDate, i.ServiceEndDate, i.LineTotal, asOfDate)
                 && (!accountId.HasValue || i.DeferredExpenseAccountId == accountId.Value)))
             .ToList();
         if (invoices.Count == 0) return new List<DeferredBookingEntry>();
 
         var invoiceIds = invoices.Select(i => i.Id).ToList();
         var invoiceJournals = (await GetJournalsAsync(PurchaseInvoiceVoucherType, invoiceIds)).ToLookup(j => j.ReferenceId!.Value);
-        var recognitionJournals = (await GetJournalsAsync(ExpenseReferenceType, invoiceIds)).ToLookup(j => j.ReferenceId!.Value);
+        var recognitionJournalList = await GetJournalsAsync(ExpenseReferenceType, invoiceIds);
+        var recognitionJournals = recognitionJournalList.ToLookup(j => j.ReferenceId!.Value);
+        var processEndDates = await GetProcessEndDatesAsync(recognitionJournalList);
         var basedOn = await GetBookingBasisAsync();
         var frozenTill = (await _companyRepository.GetAsync(companyId)).AccountsFrozenTillDate;
 
@@ -355,9 +391,16 @@ public class DeferredAccountingService : DomainService
 
             foreach (var item in invoice.Items.Where(i =>
                          i.EnableDeferredExpense && i.DeferredExpenseAccountId.HasValue
-                         && i.ServiceStartDate.HasValue && i.ServiceEndDate.HasValue))
+                         && i.ServiceStartDate.HasValue && i.ServiceEndDate.HasValue
+                         && (!accountId.HasValue || i.DeferredExpenseAccountId == accountId.Value)))
             {
                 var deferredAccountId = item.DeferredExpenseAccountId!.Value;
+                var rowJournals = recognitionJournals[invoice.Id];
+
+                if (!IsInServiceWindowOrUnbooked(
+                        item.ServiceStartDate, item.ServiceEndDate, item.LineTotal, startDate, asOfDate,
+                        hasBookedRecognition: HasAnyRecognitionEntry(rowJournals, item.Id, deferredAccountId)))
+                    continue;
 
                 // Same guard as revenue: only cost that was actually parked in the deferred account.
                 if (GetNetPosted(invoiceJournals[invoice.Id], item.Id, deferredAccountId, creditSide: false).Base == 0)
@@ -381,7 +424,7 @@ public class DeferredAccountingService : DomainService
                     ExchangeRate = invoice.ExchangeRate,
                     CostCenterId = invoice.CostCenterId,
                     ProjectId = invoice.ProjectId,
-                }, recognitionJournals[invoice.Id], asOfDate, basedOn, frozenTill, bookedOnDebitSide: false));
+                }, rowJournals, asOfDate, basedOn, frozenTill, bookedOnDebitSide: false, processEndDates));
             }
         }
 
@@ -555,11 +598,12 @@ public class DeferredAccountingService : DomainService
         DateTime postingDate,
         string basedOn,
         DateTime? accountsFrozenTill,
-        bool bookedOnDebitSide)
+        bool bookedOnDebitSide,
+        IReadOnlyDictionary<Guid, DateTime>? processEndDates = null)
     {
         var journals = recognitionJournals.ToList();
         var booked = GetNetPosted(journals, row.RowId, row.DeferredAccountId, creditSide: !bookedOnDebitSide);
-        var previousPostingDate = GetLastBookedDate(journals, row.RowId, row.DeferredAccountId);
+        var previousPostingDate = GetBookedUptoDate(journals, row.RowId, row.DeferredAccountId, processEndDates);
 
         var entries = new List<DeferredBookingEntry>();
         foreach (var period in WalkPeriods(
@@ -705,9 +749,24 @@ public class DeferredAccountingService : DomainService
             isLast = true;
         }
 
-        if (end > postingDate.Date) end = postingDate.Date;
+        if (end > postingDate.Date)
+        {
+            end = postingDate.Date;
+            // Per ERPNext PR #70209: service continues after the run's end date, so this is not the last booking
+            isLast = false;
+        }
 
         return start <= end ? (start, end, isLast) : null;
+    }
+
+    /// <summary>
+    /// Days from <paramref name="startDate"/> to <paramref name="endDate"/> (both inclusive) over the
+    /// total days in that month. Both dates lie in one month, so partial runs sum to 1 (ERPNext PR #70210).
+    /// </summary>
+    public static decimal GetPartOfMonth(DateTime startDate, DateTime endDate)
+    {
+        var daysInMonth = DateTime.DaysInMonth(startDate.Year, startDate.Month);
+        return (decimal)((endDate.Date - startDate.Date).Days + 1) / daysInMonth;
     }
 
     /// <summary>
@@ -752,10 +811,10 @@ public class DeferredAccountingService : DomainService
 
         if (FirstDayOfMonth(periodStart) != periodStart.Date || LastDayOfMonth(periodEnd) != periodEnd.Date)
         {
-            var partialMonth = Math.Round(
-                (decimal)(periodEnd.Date - periodStart.Date).Days / (LastDayOfMonth(periodEnd) - FirstDayOfMonth(periodStart)).Days, 1);
-            baseAmount = partialMonth * baseAmount;
-            amount = partialMonth * amount;
+            // Per ERPNext PR #70210: count partial months by exact inclusive days without rounding fraction to 1 decimal
+            var partialMonth = GetPartOfMonth(periodStart, periodEnd);
+            baseAmount = Math.Round(partialMonth * baseAmount, 2);
+            amount = Math.Round(partialMonth * amount, 2);
         }
 
         return (amount, baseAmount);
@@ -773,12 +832,29 @@ public class DeferredAccountingService : DomainService
         return list.ToDictionary(r => r.Id, r => Math.Round(r.LineTotal * factor, 2));
     }
 
-    private static bool IsInServiceWindow(
-        DateTime? serviceStartDate, DateTime? serviceEndDate, decimal amount, DateTime? windowStart, DateTime windowEnd)
+    private static bool IsCandidateForRun(
+        DateTime? serviceStartDate, DateTime? serviceEndDate, decimal amount, DateTime windowEnd)
     {
         if (!serviceStartDate.HasValue || !serviceEndDate.HasValue || amount <= 0) return false;
-        if (serviceStartDate.Value.Date > windowEnd) return false;
-        return !windowStart.HasValue || serviceEndDate.Value.Date >= windowStart.Value.Date;
+        return serviceStartDate.Value.Date <= windowEnd;
+    }
+
+    /// <summary>
+    /// Per ERPNext PR #70207: selects rows whose service overlaps the run window, OR whose service
+    /// already ended before <paramref name="windowStart"/> when nothing has been booked for the row yet
+    /// (e.g. an invoice submitted after its service month was processed).
+    /// </summary>
+    public static bool IsInServiceWindowOrUnbooked(
+        DateTime? serviceStartDate,
+        DateTime? serviceEndDate,
+        decimal amount,
+        DateTime? windowStart,
+        DateTime windowEnd,
+        bool hasBookedRecognition)
+    {
+        if (!IsCandidateForRun(serviceStartDate, serviceEndDate, amount, windowEnd)) return false;
+        if (!windowStart.HasValue) return true;
+        return serviceEndDate!.Value.Date >= windowStart.Value.Date || !hasBookedRecognition;
     }
 
     /// <summary>Company-currency value of a row, rounded the way the invoice's own GL line is.</summary>
@@ -815,22 +891,95 @@ public class DeferredAccountingService : DomainService
         return (baseAmount, transactionAmount);
     }
 
-    /// <summary>Posting date of the latest recognition entry still in effect for a row.</summary>
-    private static DateTime? GetLastBookedDate(List<JournalEntry> journals, Guid rowId, Guid accountId)
+    /// <summary>
+    /// True if any active (non-reversal, non-reversed, posted or draft) recognition journal has
+    /// already been booked for the row (ERPNext PR #70207).
+    /// </summary>
+    public static bool HasAnyRecognitionEntry(IEnumerable<JournalEntry> journals, Guid rowId, Guid accountId)
     {
-        var reversedIds = journals
+        var list = journals.ToList();
+        var reversedIds = list
             .Where(j => j.VoucherType == JournalEntryVoucherType.Reversal && j.ReversalOfId.HasValue)
             .Select(j => j.ReversalOfId!.Value)
             .ToHashSet();
 
-        var dates = journals
-            .Where(j => j.VoucherType != JournalEntryVoucherType.Reversal
-                        && !reversedIds.Contains(j.Id)
-                        && j.Lines.Any(l => l.ReferenceDetailId == rowId && l.AccountId == accountId))
-            .Select(j => j.PostingDate.Date)
+        return list.Any(j =>
+            j.VoucherType != JournalEntryVoucherType.Reversal
+            && !reversedIds.Contains(j.Id)
+            && j.Lines.Any(l => l.ReferenceDetailId == rowId && l.AccountId == accountId && l.Amount > 0m));
+    }
+
+    /// <summary>
+    /// Last service date booked for a row (ERPNext PR #70208: <c>get_booked_upto_date</c>).
+    /// An entry for a frozen period is posted after the frozen date, so the end date of its
+    /// Process Deferred Accounting run is used when earlier than the journal posting date.
+    /// </summary>
+    public static DateTime? GetBookedUptoDate(
+        IEnumerable<JournalEntry> journals,
+        Guid rowId,
+        Guid accountId,
+        IReadOnlyDictionary<Guid, DateTime>? processEndDates = null)
+    {
+        var list = journals.ToList();
+        var reversedIds = list
+            .Where(j => j.VoucherType == JournalEntryVoucherType.Reversal && j.ReversalOfId.HasValue)
+            .Select(j => j.ReversalOfId!.Value)
+            .ToHashSet();
+
+        DateTime? maxBookedUpto = null;
+        foreach (var journal in list.Where(j => j.VoucherType != JournalEntryVoucherType.Reversal && !reversedIds.Contains(j.Id)))
+        {
+            var matchingLines = journal.Lines
+                .Where(l => l.ReferenceDetailId == rowId && l.AccountId == accountId)
+                .ToList();
+            if (matchingLines.Count == 0) continue;
+
+            var postingDate = journal.PostingDate.Date;
+            foreach (var line in matchingLines)
+            {
+                var effectiveDate = postingDate;
+                if (processEndDates != null
+                    && string.Equals(line.AgainstVoucherType, ProcessVoucherType, StringComparison.OrdinalIgnoreCase)
+                    && line.AgainstVoucherId.HasValue
+                    && processEndDates.TryGetValue(line.AgainstVoucherId.Value, out var runEndDate)
+                    && runEndDate.Date < effectiveDate)
+                {
+                    effectiveDate = runEndDate.Date;
+                }
+
+                if (!maxBookedUpto.HasValue || effectiveDate > maxBookedUpto.Value)
+                    maxBookedUpto = effectiveDate;
+            }
+        }
+
+        return maxBookedUpto;
+    }
+
+    private async Task<Dictionary<Guid, DateTime>> GetProcessEndDatesAsync(IEnumerable<JournalEntry> recognitionJournals)
+    {
+        var processIds = recognitionJournals
+            .SelectMany(j => j.Lines)
+            .Where(l => string.Equals(l.AgainstVoucherType, ProcessVoucherType, StringComparison.OrdinalIgnoreCase)
+                        && l.AgainstVoucherId.HasValue)
+            .Select(l => l.AgainstVoucherId!.Value)
+            .Distinct()
             .ToList();
 
-        return dates.Count > 0 ? dates.Max() : null;
+        if (processIds.Count == 0)
+            return new Dictionary<Guid, DateTime>();
+
+        var repository = _processDeferredAccountingRepository
+            ?? LazyServiceProvider?.LazyGetService<IRepository<ProcessDeferredAccounting, Guid>>();
+        if (repository == null)
+            return new Dictionary<Guid, DateTime>();
+
+        var query = await repository.GetQueryableAsync();
+        if (query == null)
+            return new Dictionary<Guid, DateTime>();
+
+        return query
+            .Where(p => processIds.Contains(p.Id))
+            .ToDictionary(p => p.Id, p => p.EndDate.Date);
     }
 
     /// <summary>

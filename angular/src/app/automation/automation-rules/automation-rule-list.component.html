@@ -1,6 +1,6 @@
 <abp-page [title]="'::AutomationRules' | abpLocalization">
   @if (store.isLoading()) {
-    <div class="d-flex justify-content-center py-3"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div></div>
+    <div class="d-flex justify-content-center py-3"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">{{ '::Loading' | abpLocalization }}</span></div></div>
   }
 
   <div class="d-flex justify-content-between align-items-center mb-3">
@@ -34,16 +34,16 @@
                   <br><small class="text-muted">{{ row.description }}</small>
                   }
                 </td>
-                <td><span class="badge bg-light text-dark">{{ triggerLabels[row.trigger!] || 'Unknown' }}</span></td>
-                <td>{{ row.documentType || 'All' }}</td>
-                <td><span class="badge bg-primary-subtle text-primary">{{ actionLabels[row.action!] || 'Unknown' }}</span></td>
+                <td><span class="badge bg-light text-dark">{{ (triggerLabels[row.trigger!] || '::Unknown') | abpLocalization }}</span></td>
+                <td>{{ row.documentType ? ('::' + row.documentType | abpLocalization) : ('::All' | abpLocalization) }}</td>
+                <td><span class="badge bg-primary-subtle text-primary">{{ (actionLabels[row.action!] || '::Unknown') | abpLocalization }}</span></td>
                 <td>{{ row.priority }}</td>
                 <td>
                   <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox"
                       [checked]="row.isActive"
                       (change)="toggleActive(row.id)"
-                      [title]="row.isActive ? 'Deactivate' : 'Activate'" />
+                      [title]="(row.isActive ? '::Deactivate' : '::Activate') | abpLocalization" />
                   </div>
                 </td>
                 <td>

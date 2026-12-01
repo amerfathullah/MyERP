@@ -28,23 +28,23 @@ import { map, Observable } from 'rxjs';
  * Journal Entry voucher types — per ERPNext's 18 voucher_type values.
  * Each type determines validation rules and which accounts can be debited/credited.
  */
-const VOUCHER_TYPES: { value: number; key: string; label: string }[] = [
-  { value: 0, key: 'JournalEntry', label: 'Journal Entry' },
-  { value: 1, key: 'InterCompanyJournalEntry', label: 'Inter Company Journal Entry' },
-  { value: 2, key: 'BankEntry', label: 'Bank Entry' },
-  { value: 3, key: 'CashEntry', label: 'Cash Entry' },
-  { value: 4, key: 'CreditCardEntry', label: 'Credit Card Entry' },
-  { value: 5, key: 'DebitNote', label: 'Debit Note' },
-  { value: 6, key: 'CreditNote', label: 'Credit Note' },
-  { value: 7, key: 'ContraEntry', label: 'Contra Entry' },
-  { value: 8, key: 'ExciseEntry', label: 'Excise Entry' },
-  { value: 9, key: 'WriteOffEntry', label: 'Write Off Entry' },
-  { value: 10, key: 'OpeningEntry', label: 'Opening Entry' },
-  { value: 11, key: 'DepreciationEntry', label: 'Depreciation Entry' },
-  { value: 12, key: 'ExchangeRateRevaluation', label: 'Exchange Rate Revaluation' },
-  { value: 13, key: 'ExchangeGainOrLoss', label: 'Exchange Gain Or Loss' },
-  { value: 14, key: 'DeferredRevenue', label: 'Deferred Revenue' },
-  { value: 15, key: 'DeferredExpense', label: 'Deferred Expense' },
+const VOUCHER_TYPES: { value: number; key: string }[] = [
+  { value: 0, key: 'JournalEntry' },
+  { value: 1, key: 'InterCompanyJournalEntry' },
+  { value: 2, key: 'BankEntry' },
+  { value: 3, key: 'CashEntry' },
+  { value: 4, key: 'CreditCardEntry' },
+  { value: 5, key: 'DebitNote' },
+  { value: 6, key: 'CreditNote' },
+  { value: 7, key: 'ContraEntry' },
+  { value: 8, key: 'ExciseEntry' },
+  { value: 9, key: 'WriteOffEntry' },
+  { value: 10, key: 'OpeningEntry' },
+  { value: 11, key: 'DepreciationEntry' },
+  { value: 12, key: 'ExchangeRateRevaluation' },
+  { value: 13, key: 'ExchangeGainOrLoss' },
+  { value: 14, key: 'DeferredRevenue' },
+  { value: 15, key: 'DeferredExpense' },
 ];
 
 @Component({

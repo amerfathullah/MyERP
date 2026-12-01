@@ -1390,7 +1390,8 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                     _valuationService,
                     itemRepoForPrice,
                     prRepoForPrice,
-                    piRepoForPrice);
+                    piRepoForPrice,
+                    invoice.IsDebitNote);
             }
 
             // Mandatory SO/DN linkage (Selling Settings or Customer flags: "Is SO/DN required for Sales Invoice?")

@@ -1127,6 +1127,42 @@ public class ItemDetailsResolverService : DomainService
 
         return itemCode;
     }
+
+    /// <summary>
+    /// Computes the default inclusive deferred service end date from a start date and number of months
+    /// per ERPNext PR #69994 (<c>get_item_details.py: calculate_service_end_date</c>):
+    /// because the end date is inclusive, 12 months starting 1 Apr ends on 31 Mar (one day before start + months).
+    /// When <paramref name="noOfMonths"/> &lt;= 0, returns <paramref name="serviceStartDate"/> unchanged.
+    /// </summary>
+    public static DateTime CalculateServiceEndDate(DateTime serviceStartDate, int noOfMonths)
+    {
+        var start = serviceStartDate.Date;
+        if (noOfMonths <= 0)
+            return start;
+
+        return start.AddMonths(noOfMonths).AddDays(-1);
+    }
+
+    /// <summary>
+    /// Resolves the exchange-rate lookup direction (<c>"for_selling"</c> vs <c>"for_buying"</c>)
+    /// for item details currency conversion per ERPNext PR #69995
+    /// (<c>get_item_details.py: validate_conversion_rate</c>).
+    /// </summary>
+    public static string ResolveExchangeRateSide(string? doctype, string? parentType = null)
+    {
+        var effectiveType = !string.IsNullOrWhiteSpace(parentType) ? parentType!.Trim() : doctype?.Trim();
+        if (string.IsNullOrWhiteSpace(effectiveType))
+            return "for_buying";
+
+        return effectiveType.ToLowerInvariant() switch
+        {
+            "quotation" or "sales order" or "salesorder"
+                or "delivery note" or "deliverynote"
+                or "sales invoice" or "salesinvoice"
+                or "pos invoice" or "posinvoice" => "for_selling",
+            _ => "for_buying"
+        };
+    }
 }
 
 // --- Supporting types ---

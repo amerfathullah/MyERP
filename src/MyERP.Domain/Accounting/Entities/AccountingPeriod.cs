@@ -116,6 +116,31 @@ public class AccountingPeriod : FullAuditedAggregateRoot<Guid>, IMultiTenant
         return postingDate >= StartDate && postingDate <= EndDate;
     }
 
+    /// <summary>
+    /// Validates that this active accounting period does not overlap any other active accounting period
+    /// for the same company. Disabled periods (both this period and existing ones) are ignored
+    /// per ERPNext PR #69993 (<c>AccountingPeriod.validate_overlap</c>).
+    /// </summary>
+    public void ValidateNoOverlap(IEnumerable<AccountingPeriod> existingPeriods)
+    {
+        if (IsDisabled || existingPeriods == null)
+            return;
+
+        var overlapping = existingPeriods.FirstOrDefault(p =>
+            p.Id != Id
+            && p.CompanyId == CompanyId
+            && !p.IsDisabled
+            && p.StartDate.Date <= EndDate.Date
+            && p.EndDate.Date >= StartDate.Date);
+
+        if (overlapping != null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail",
+                    $"Accounting Period '{PeriodName}' ({StartDate:yyyy-MM-dd} to {EndDate:yyyy-MM-dd}) overlaps with '{overlapping.PeriodName}' ({overlapping.StartDate:yyyy-MM-dd} to {overlapping.EndDate:yyyy-MM-dd}).");
+        }
+    }
+
     private List<string> GetClosedDocumentTypesList()
     {
         if (string.IsNullOrWhiteSpace(ClosedDocumentTypes))

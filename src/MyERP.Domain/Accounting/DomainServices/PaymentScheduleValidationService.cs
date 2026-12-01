@@ -189,6 +189,43 @@ public class PaymentScheduleValidationService : DomainService
     }
 
     /// <summary>
+    /// Validates a manually supplied due date against the payment terms template's default due date.
+    /// Per ERPNext PR #69998 (<c>party.py: validate_due_date_with_template</c>):
+    /// enforces the template ceiling even when credit days are 0 (i.e. default due date equals posting date),
+    /// rejecting extended due dates unless the user holds the credit controller role.
+    /// </summary>
+    public static void ValidateDueDateAgainstTemplate(
+        DateTime dueDate,
+        DateTime? defaultDueDate,
+        bool isCreditController,
+        string doctype = "Sales Invoice")
+    {
+        if (!defaultDueDate.HasValue)
+            return;
+
+        if (dueDate.Date > defaultDueDate.Value.Date && !isCreditController)
+        {
+            var partyType = string.Equals(doctype, "Purchase Invoice", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(doctype, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase)
+                ? "supplier"
+                : "customer";
+
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail",
+                    $"Due Date {dueDate:yyyy-MM-dd} cannot be after the {partyType}'s payment terms due date {defaultDueDate.Value:yyyy-MM-dd}.");
+        }
+    }
+
+    /// <summary>
+    /// Floors a payment term's calculated due date against the term's base date (bill date if set, else posting date)
+    /// per ERPNext PR #69998 (<c>payment_schedule.py: get_payment_term_details</c>).
+    /// </summary>
+    public static DateTime FloorTermDueDate(DateTime calculatedDueDate, DateTime baseDate)
+    {
+        return calculatedDueDate.Date < baseDate.Date ? baseDate.Date : calculatedDueDate.Date;
+    }
+
+    /// <summary>
     /// Maps payment schedule entries from a source document (e.g. Sales Order / Purchase Order)
     /// onto a target invoice while preserving early-payment discount metadata and scaling fixed
     /// discount amounts proportionally to the target grand total (ERPNext commit 240a3a97a3).

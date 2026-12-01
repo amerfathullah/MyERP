@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using MyERP.Inventory;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
@@ -341,6 +342,145 @@ public class Item : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("item", ItemCode)
                 .WithData("sampleQuantity", SampleQuantity);
         }
+    }
+
+    private static readonly HashSet<string> SeriesDateParts = new(StringComparer.Ordinal)
+    {
+        "YY", "MM", "DD", "YYYY", "JJJ", "WW", "timestamp"
+    };
+
+    private static readonly Regex AllowedSeriesCharRegex = new(@"^[\w\- /.#{}]$", RegexOptions.Compiled);
+    private static readonly Regex FieldPartRegex = new(@"^\{([^{}]+)\}$", RegexOptions.Compiled);
+    private static readonly Regex RunningNumberRegex = new(@"#+", RegexOptions.Compiled);
+    private static readonly Regex FieldTokenRegex = new(@"\{([^{}]+)\}", RegexOptions.Compiled);
+
+    private static readonly Dictionary<string, string> SeriesFieldAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["item_code"] = "item",
+        ["item"] = "item_code"
+    };
+
+    /// <summary>
+    /// Validates a Serial No or Batch Number naming series string per ERPNext PR #70230
+    /// (<c>item_series.py: ItemSeries.validate</c>):
+    /// - Rejects characters outside letters, numbers, spaces, and <c>- / . # { }</c>.
+    /// - Requires running numbers (<c>#+</c>) to be separated from text by a dot (<c>.</c>) and allows at most one running number group.
+    /// - Requires <c>{field}</c> placeholders to have balanced braces, stand alone between dots, and exist in <paramref name="validFields"/> (if supplied).
+    /// - Requires a meaningful prefix (alphanumeric text, date token, or <c>{field}</c>) before the running number.
+    /// Returns the trimmed series (or <c>null</c> when blank).
+    /// </summary>
+    public static string? ValidateSeriesFormat(
+        string? series,
+        string fieldLabel,
+        string targetEntityName,
+        IReadOnlySet<string>? validFields = null)
+    {
+        var trimmed = series?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+            return null;
+
+        var parts = trimmed.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        var problems = new List<string>();
+
+        // 1. Character check
+        var invalidChars = trimmed
+            .Where(c => !AllowedSeriesCharRegex.IsMatch(c.ToString()))
+            .Distinct()
+            .OrderBy(c => c)
+            .ToList();
+        if (invalidChars.Count > 0)
+        {
+            problems.Add(
+                $"It contains {string.Join(", ", invalidChars)}, which cannot be used. Use only letters, numbers, spaces and - / . # {{ }}.");
+        }
+
+        // 2. Running number (#) checks
+        var numberParts = RunningNumberRegex.Matches(trimmed).Select(m => m.Value).ToList();
+        var joinedNumberPart = parts.FirstOrDefault(p => p.Contains('#') && p.Trim('#').Length > 0);
+        if (joinedNumberPart != null)
+        {
+            var suggested = string.Join(".", parts.SelectMany(p =>
+                Regex.Split(p, @"(#+)").Where(piece => !string.IsNullOrEmpty(piece))));
+            var numToken = RunningNumberRegex.Match(joinedNumberPart).Value;
+            problems.Add(
+                $"The running number {numToken} must be separated from the text next to it by a dot (.). Write it as {suggested}.");
+        }
+
+        if (numberParts.Count > 1)
+        {
+            problems.Add(
+                $"It has more than one running number ({string.Join(", ", numberParts)}), but only the first one is used. Keep only one.");
+        }
+
+        // 3. Field placeholder ({field}) checks
+        foreach (var part in parts)
+        {
+            if (!part.Contains('{') && !part.Contains('}'))
+                continue;
+
+            if (part.Count(c => c == '{') != part.Count(c => c == '}'))
+            {
+                problems.Add($"{part} is missing an opening {{ or a closing }}.");
+                continue;
+            }
+
+            if (!FieldPartRegex.IsMatch(part))
+            {
+                var suggested = string.Join(".", Regex.Split(part, @"(\{[^{}]+\})").Where(piece => !string.IsNullOrEmpty(piece)));
+                problems.Add($"{part} must be on its own between dots, otherwise it is left blank. Write it as {suggested}.");
+            }
+
+            if (validFields != null)
+            {
+                foreach (Match match in FieldTokenRegex.Matches(part))
+                {
+                    var field = match.Groups[1].Value.Trim();
+                    if (validFields.Contains(field))
+                        continue;
+
+                    var msg = $"{{{field}}} is not a field of {targetEntityName}, so it would be left blank.";
+                    if (SeriesFieldAliases.TryGetValue(field, out var alias) && validFields.Contains(alias))
+                    {
+                        msg += $" Did you mean {{{alias}}}?";
+                    }
+                    problems.Add(msg);
+                }
+            }
+        }
+
+        // 4. Meaningful prefix check (only when no syntax issues found)
+        if (problems.Count == 0)
+        {
+            var normalizedParts = numberParts.Count > 0
+                ? parts
+                : parts.Append("#####").ToArray();
+            var numberIndex = Array.FindIndex(normalizedParts, p => p.StartsWith('#'));
+            if (numberIndex >= 0)
+            {
+                var hasMeaningfulPrefix = normalizedParts
+                    .Take(numberIndex)
+                    .Any(p => SeriesDateParts.Contains(p) || p.StartsWith('{') || p.Any(char.IsLetterOrDigit));
+
+                if (!hasMeaningfulPrefix)
+                {
+                    var samplePrefix = string.Equals(targetEntityName, "Serial No", StringComparison.OrdinalIgnoreCase)
+                        ? "SN-"
+                        : "BATCH-";
+                    problems.Add(
+                        $"There are no letters or numbers before the running number, so every {targetEntityName} would collide. Add a prefix before it, for example {samplePrefix}.{normalizedParts[numberIndex]}.");
+                }
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", fieldLabel)
+                .WithData("series", trimmed)
+                .WithData("detail", $"Invalid {fieldLabel} '{trimmed}': {string.Join(" ", problems)}");
+        }
+
+        return trimmed;
     }
 
     /// <summary>
