@@ -65,7 +65,7 @@ export class IssuePriorityListComponent implements OnInit {
       if (status === 'confirm') {
         this.service.delete(item.id!).subscribe({
           next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Delete failed'),
+          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
         });
       }
     });

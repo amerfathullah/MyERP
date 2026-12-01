@@ -31,15 +31,16 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #60438, #62747, #62752, #65443, #65793, #66229, #66569, #67287,
-/// #67441, #67446, #67478, #67491, #67508, #67695, #67697, #67700, #67736, #67764, #67901, #68461, #68871,
-/// #69096, #69154, #69155, #69178, #69197, #69226, #69228, #69242, #69265, #69266, #69352, #69353, #69359,
-/// #69373, #69374, #69375, #69396, #69397, #69398, #69399, #69413, #69442, #69481, #69497, #69502, #69503,
-/// #69515, #69531, #69546, #69567, #69568, #69579, #69582, #69588, #69589, #69590, #69602, #69607, #69608,
-/// #69609, #69610, #69623, #69624, #69625, #69632, #69641, #69643, #69646, #69661, #69662, #69663, #69681,
-/// #69682, #69690, #69694, #69815, #69867, #69905, #69930, #69988, #69993, #69994, #69995, #69996, #69997,
-/// #69998, #70001, #70003, #70004, #70007, #70035, #70037, #70050, #70096, #70097, #70098, #70099, #70103,
-/// #70104, #70116, #70117, #70125, #70207, #70208, #70209, #70210, #70230, #70232.
+/// Parity tests for upstream ERPNext PRs #60438, #62747, #62752, #64854, #65443, #65793, #66229, #66569,
+/// #67235, #67287, #67441, #67446, #67478, #67491, #67508, #67695, #67697, #67700, #67736, #67764, #67901,
+/// #68461, #68871, #69096, #69154, #69155, #69178, #69197, #69226, #69228, #69242, #69265, #69266, #69352,
+/// #69353, #69359, #69373, #69374, #69375, #69396, #69397, #69398, #69399, #69413, #69442, #69481, #69497,
+/// #69502, #69503, #69506, #69515, #69531, #69546, #69567, #69568, #69579, #69582, #69588, #69589, #69590,
+/// #69602, #69607, #69608, #69609, #69610, #69623, #69624, #69625, #69632, #69641, #69643, #69646, #69661,
+/// #69662, #69663, #69681, #69682, #69690, #69694, #69815, #69867, #69894, #69905, #69917, #69930, #69988,
+/// #69993, #69994, #69995, #69996, #69997, #69998, #70001, #70003, #70004, #70007, #70035, #70037, #70050,
+/// #70072, #70096, #70097, #70098, #70099, #70103, #70104, #70116, #70117, #70125, #70207, #70208, #70209,
+/// #70210, #70230, #70232.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -1688,5 +1689,44 @@ public class UpstreamBatch43ParityTests
         PaymentLedgerRepostService.ShouldAllowManualRepostVouchersEdit(isDraft: true, addManually: true).ShouldBeTrue();
         PaymentLedgerRepostService.ShouldAllowManualRepostVouchersEdit(isDraft: true, addManually: false).ShouldBeFalse();
         PaymentLedgerRepostService.ShouldAllowManualRepostVouchersEdit(isDraft: false, addManually: true).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Pr64854_67235_69506_69894_69917_70072_IssueGuestTerritoryPosResendSubconCostDunningSandboxAndRecordPaymentParity()
+    {
+        // PR #70072: Issue website permission returns false immediately for Guest users
+        TransactionValidationService.HasIssueWebsitePermission("Guest", "Guest", hasContactPermission: true).ShouldBeFalse();
+        TransactionValidationService.HasIssueWebsitePermission("alice@example.com", "alice@example.com", hasContactPermission: false).ShouldBeTrue();
+        TransactionValidationService.HasIssueWebsitePermission("bob@example.com", "alice@example.com", hasContactPermission: false).ShouldBeFalse();
+
+        // PR #67235: Customer role on Territory has select-only permission
+        TransactionValidationService.HasCustomerTerritoryActionPermission("select").ShouldBeTrue();
+        TransactionValidationService.HasCustomerTerritoryActionPermission("read").ShouldBeFalse();
+        TransactionValidationService.HasCustomerTerritoryActionPermission("export").ShouldBeFalse();
+        TransactionValidationService.HasCustomerTerritoryActionPermission("report").ShouldBeFalse();
+
+        // PR #64854: Resending an existing POS phone payment request requires email permission
+        Should.Throw<BusinessException>(() =>
+            SalesInvoiceManager.ValidateResendPosPhonePaymentRequestPermission(hasPaymentRequestEmailPermission: false));
+        Should.NotThrow(() =>
+            SalesInvoiceManager.ValidateResendPosPhonePaymentRequestPermission(hasPaymentRequestEmailPermission: true));
+
+        // PR #69506: Subcontracting Receipt recomputes proportional share of order additional cost; final receipt absorbs remainder
+        var firstShare = SubcontractingManager.CalculateReceiptShareOfOrderAdditionalCost(
+            orderAdditionalCostAmount: 100m, receiptFgQty: 1m, orderTotalFgQty: 3m, alreadyBookedAmount: 0m, isFinalReceipt: false);
+        firstShare.ShouldBe(33.33m);
+        var finalShare = SubcontractingManager.CalculateReceiptShareOfOrderAdditionalCost(
+            orderAdditionalCostAmount: 100m, receiptFgQty: 1m, orderTotalFgQty: 3m, alreadyBookedAmount: 66.66m, isFinalReceipt: true);
+        finalShare.ShouldBe(33.34m);
+
+        // PR #69917: Dunning letter templates reject sandbox-escape expressions
+        Should.NotThrow(() => DunningManager.ValidateDunningLetterTemplateSafe("Dear {{ customer_name }}, balance is {{ grand_total }}."));
+        Should.Throw<BusinessException>(() => DunningManager.ValidateDunningLetterTemplateSafe("{{ ''.__class__.__mro__ }}"));
+        Should.Throw<BusinessException>(() => DunningManager.ValidateDunningLetterTemplateSafe("{{ frappe.db.sql('select 1') }}"));
+
+        // PR #69894: Quick record_payment accepts only Sales/Purchase Invoice & Order doctypes
+        PaymentEntryManager.IsPayableRecordPaymentDoctype("Sales Invoice").ShouldBeTrue();
+        PaymentEntryManager.IsPayableRecordPaymentDoctype("Purchase Order").ShouldBeTrue();
+        PaymentEntryManager.IsPayableRecordPaymentDoctype("Journal Entry").ShouldBeFalse();
     }
 }

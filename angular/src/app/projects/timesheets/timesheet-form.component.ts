@@ -206,7 +206,7 @@ export class TimesheetFormComponent implements OnInit {
       })),
     }).subscribe({
       next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullyCreated'); this.router.navigate(['/projects/timesheets']); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Create failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CreateFailed'),
     });
   }
 

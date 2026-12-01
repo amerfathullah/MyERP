@@ -533,6 +533,28 @@ public class PaymentEntryManager : DomainService
         var sign = isPay ? -1m : 1m;
         return new EarlyPaymentDiscountLossRow(accountId.Value, costCenterId, pending * sign);
     }
+
+    private static readonly HashSet<string> QuickRecordPaymentDoctypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Sales Invoice",
+        "SalesInvoice",
+        "Purchase Invoice",
+        "PurchaseInvoice",
+        "Sales Order",
+        "SalesOrder",
+        "Purchase Order",
+        "PurchaseOrder"
+    };
+
+    /// <summary>
+    /// Returns true only when <paramref name="doctype"/> is one of the 4 payable doctypes supported by
+    /// invoice-first quick payment recording per ERPNext PR #69894 (<c>record_payment.py: PAYABLE_DOCTYPES</c>).
+    /// </summary>
+    public static bool IsPayableRecordPaymentDoctype(string? doctype)
+    {
+        var normalized = doctype?.Trim() ?? string.Empty;
+        return !string.IsNullOrWhiteSpace(normalized) && QuickRecordPaymentDoctypes.Contains(normalized);
+    }
 }
 
 public sealed record EarlyPaymentDiscountLossRow(

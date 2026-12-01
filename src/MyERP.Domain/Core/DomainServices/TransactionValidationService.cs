@@ -1068,4 +1068,33 @@ public class TransactionValidationService : DomainService
 
         return employeeIds.Where(id => permittedEmployeeIds.Contains(id)).ToList();
     }
+
+    /// <summary>
+    /// Evaluates Issue portal website permission per ERPNext PR #70072 (<c>issue.py: has_website_permission</c>):
+    /// returns <c>false</c> immediately for <c>Guest</c> users before checking <c>raised_by</c>.
+    /// </summary>
+    public static bool HasIssueWebsitePermission(string? user, string? raisedBy, bool hasContactPermission)
+    {
+        var normalizedUser = user?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(normalizedUser)
+            || string.Equals(normalizedUser, "Guest", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (string.Equals(raisedBy?.Trim(), normalizedUser, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return hasContactPermission;
+    }
+
+    /// <summary>
+    /// Restricts the <c>Customer</c> role on <c>Territory</c> to <c>select</c>-only access
+    /// per ERPNext PR #67235 (<c>territory.json</c> / <c>territory.py</c>): denies read, email,
+    /// export, print, report, and share.
+    /// </summary>
+    public static bool HasCustomerTerritoryActionPermission(string? action)
+    {
+        return string.Equals(action?.Trim(), "select", StringComparison.OrdinalIgnoreCase);
+    }
 }

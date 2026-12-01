@@ -32,7 +32,7 @@ export const BomStore = signalStore(
           patchState(store, addEntity(created as BomEntity, { selectId: (e) => e.id! }));
           toaster.success('::SuccessfullyCreated');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? 'Create failed'); return EMPTY; }),
+        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::CreateFailed'); return EMPTY; }),
       )
     ),
     update: rxMethod<{ id: string; input: any }>(
@@ -42,7 +42,7 @@ export const BomStore = signalStore(
           patchState(store, updateEntity({ id: (updated as BomEntity).id!, changes: updated as BomEntity }));
           toaster.success('::SuccessfullyUpdated');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? 'Update failed'); return EMPTY; }),
+        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::UpdateFailed'); return EMPTY; }),
       )
     ),
     remove: rxMethod<string>(

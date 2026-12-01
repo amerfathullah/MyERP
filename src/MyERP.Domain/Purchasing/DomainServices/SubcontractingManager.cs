@@ -3757,6 +3757,36 @@ public class SubcontractingManager : DomainService
 
         return Math.Round(fgQty * salesOrderQty / salesOrderFgItemQty, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Computes a Subcontracting Receipt's share of a Subcontracting Order additional cost row
+    /// proportionally by received finished good quantity per ERPNext PR #69506
+    /// (<c>subcontracting_receipt.py</c>), absorbing any rounding remainder on the final receipt.
+    /// </summary>
+    public static decimal CalculateReceiptShareOfOrderAdditionalCost(
+        decimal orderAdditionalCostAmount,
+        decimal receiptFgQty,
+        decimal orderTotalFgQty,
+        decimal alreadyBookedAmount,
+        bool isFinalReceipt,
+        int precision = 2)
+    {
+        if (orderTotalFgQty <= 0m || receiptFgQty <= 0m)
+            return 0m;
+
+        if (isFinalReceipt)
+        {
+            return Math.Round(
+                Math.Max(0m, orderAdditionalCostAmount - alreadyBookedAmount),
+                precision,
+                MidpointRounding.AwayFromZero);
+        }
+
+        return Math.Round(
+            orderAdditionalCostAmount * receiptFgQty / orderTotalFgQty,
+            precision,
+            MidpointRounding.AwayFromZero);
+    }
 }
 
 public sealed record InwardSecondaryItemReconciliationResult(

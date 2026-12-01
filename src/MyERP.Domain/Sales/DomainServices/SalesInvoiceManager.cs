@@ -870,6 +870,19 @@ public class SalesInvoiceManager : DomainService
 
         return changed ? 0m : currentConversionRate;
     }
+
+    /// <summary>
+    /// Requires <c>Payment Request</c> <c>email</c> permission before resending an existing POS phone
+    /// payment request per ERPNext PR #64854 (<c>pos_invoice.py: create_payment_request</c>).
+    /// </summary>
+    public static void ValidateResendPosPhonePaymentRequestPermission(bool hasPaymentRequestEmailPermission)
+    {
+        if (!hasPaymentRequestEmailPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Not permitted to resend Payment Request (email permission required).");
+        }
+    }
 }
 
 /// <summary>Result of selling price validation. Contains warnings when action is "Warn".</summary>

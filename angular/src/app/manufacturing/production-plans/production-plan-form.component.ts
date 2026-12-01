@@ -197,7 +197,7 @@ export class ProductionPlanFormComponent implements OnInit {
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/manufacturing/production-plans', created.id]);
       },
-      error: (err) => this.toaster.error(err?.error?.error?.message ?? 'Create failed'),
+      error: (err) => this.toaster.error(err?.error?.error?.message ?? '::CreateFailed'),
     });
   }
 

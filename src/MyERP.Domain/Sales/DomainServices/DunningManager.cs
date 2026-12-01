@@ -180,4 +180,35 @@ public class DunningManager : DomainService
         outstanding = Math.Min(outstanding, liveInvoiceOutstanding);
         return Math.Max(0m, outstanding);
     }
+
+    private static readonly string[] DisallowedTemplateTokens =
+    {
+        "__class__",
+        "__mro__",
+        "__subclasses__",
+        "__globals__",
+        "__builtins__",
+        "__import__",
+        "frappe."
+    };
+
+    /// <summary>
+    /// Validates that a Dunning Letter template body/closing does not reference unsafe sandbox-escape
+    /// attributes or global runtime objects per ERPNext PR #69917 (<c>dunning_letter_text.py: render_letter_text</c>).
+    /// </summary>
+    public static void ValidateDunningLetterTemplateSafe(string? templateText)
+    {
+        if (string.IsNullOrWhiteSpace(templateText))
+            return;
+
+        foreach (var token in DisallowedTemplateTokens)
+        {
+            if (templateText.Contains(token, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("token", token)
+                    .WithData("detail", $"Unsafe template expression '{token}' is not permitted in Dunning Letter Text.");
+            }
+        }
+    }
 }

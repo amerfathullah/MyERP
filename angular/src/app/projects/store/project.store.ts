@@ -46,7 +46,7 @@ export const ProjectStore = signalStore(
           toaster.success('::SuccessfullyCreated');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Create failed');
+          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
           return EMPTY;
         }),
       )
@@ -60,7 +60,7 @@ export const ProjectStore = signalStore(
           toaster.success('::SuccessfullyUpdated');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Update failed');
+          toaster.error(err?.error?.error?.message ?? '::UpdateFailed');
           return EMPTY;
         }),
       )
