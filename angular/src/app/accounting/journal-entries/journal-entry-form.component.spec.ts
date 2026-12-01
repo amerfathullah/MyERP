@@ -311,5 +311,51 @@ describe('JournalEntry form logic', () => {
       expect(sentDto.lines[0].amount).toBe(150);
       expect(sentDto.lines[0].amountInAccountCurrency).toBe(0);
     });
+
+    it('fills company currency amounts on Exchange Gain Or Loss input and skips FX refresh on posting date change (PR #70283)', () => {
+      const getAccountDetailsSpy = vi.fn().mockReturnValue(of({
+        accountCurrency: 'USD',
+        companyCurrency: 'MYR',
+        exchangeRate: 4.8,
+      }));
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: AccountService, useValue: { get: vi.fn() } },
+          { provide: JournalEntryService, useValue: { getAccountDetails: getAccountDetailsSpy, create: vi.fn() } },
+          { provide: JournalEntryTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'comp-1', currencyCode: 'MYR' }] })) } },
+          { provide: FiscalYearService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ChangeDetectorRef, useValue: { detectChanges: vi.fn(), markForCheck: vi.fn() } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new JournalEntryFormComponent());
+      comp.ngOnInit();
+      comp.form.patchValue({ companyId: 'comp-1', entryDate: '2026-11-22', voucherType: 13, isMultiCurrency: true });
+      comp.addLine();
+      comp.lines.at(0).patchValue({ accountId: 'acc-usd', accountCurrency: 'USD', exchangeRate: 4.5, debit: 100, credit: 0, baseDebit: 0, baseCredit: 0 });
+
+      // Typing account-currency debit/rate fills company-currency baseDebit even on Exchange Gain Or Loss
+      comp.syncCompanyCurrencyAmounts(0);
+      expect(comp.lines.at(0).get('baseDebit')?.value).toBe(450);
+      expect(comp.lines.at(0).get('baseCredit')?.value).toBe(0);
+
+      // Posting date change must NOT overwrite Exchange Gain Or Loss exchange rates
+      comp.form.patchValue({ entryDate: '2026-12-01' });
+      comp.onPostingDateChange();
+      expect(getAccountDetailsSpy).not.toHaveBeenCalled();
+
+      // Switching to standard Journal Entry (voucherType 0) DOES refresh rates on posting date change
+      comp.form.patchValue({ voucherType: 0 });
+      comp.onPostingDateChange();
+      expect(getAccountDetailsSpy).toHaveBeenCalledWith('comp-1', 'acc-usd', '2026-12-01');
+      expect(comp.lines.at(0).get('exchangeRate')?.value).toBe(4.8);
+      expect(comp.lines.at(0).get('baseDebit')?.value).toBe(480);
+    });
   });
 });

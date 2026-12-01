@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { of } from 'rxjs';
 import { FormBuilder } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import {
@@ -10,6 +10,7 @@ import {
   isBankOrCashLeafAccount,
 } from './cheques-and-deposits-incorrectly-cleared.component';
 import { BankReconciliationService } from '../../../proxy/accounting/bank-reconciliation.service';
+import { FinanceBookService } from '../../../proxy/accounting/finance-book.service';
 import { AccountService } from '../../../proxy/accounting/account.service';
 import { AccountSubType } from '../../../proxy/accounting/account-sub-type.enum';
 import { CompanyService } from '../../../proxy/core/company.service';
@@ -105,5 +106,41 @@ describe('ChequesAndDepositsIncorrectlyClearedComponent', () => {
 
     comp.drillDown({ documentType: 'Journal Entry', documentId: 'je-42' });
     expect(routerMock.navigate).toHaveBeenCalledWith(['/accounting/journal-entries', 'je-42']);
+  });
+
+  it('loads finance books, reads financeBook query param, and forwards it to API (PR #70058)', () => {
+    const financeBookMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [{ id: 'fb-1', name: 'IFRS' }] })),
+    };
+    const queryMap = new Map<string, string>([
+      ['companyId', 'comp-1'],
+      ['bankAccountId', 'acc-bank'],
+      ['reportDate', '2026-11-18'],
+      ['financeBook', 'IFRS'],
+    ]);
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: routerMock },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: (k: string) => queryMap.get(k) ?? null } } } },
+        { provide: BankReconciliationService, useValue: bankReconMock },
+        { provide: FinanceBookService, useValue: financeBookMock },
+        { provide: AccountService, useValue: accountMock },
+        { provide: CompanyService, useValue: companyMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: { error: vi.fn() } },
+      ],
+    });
+
+    const deepLinked = runInInjectionContext(injector, () => new ChequesAndDepositsIncorrectlyClearedComponent());
+    deepLinked.ngOnInit();
+
+    expect(deepLinked.financeBooks().map(f => f.name)).toEqual(['IFRS']);
+    expect(bankReconMock.getIncorrectlyClearedEntries).toHaveBeenCalledWith({
+      companyId: 'comp-1',
+      bankAccountId: 'acc-bank',
+      reportDate: '2026-11-18',
+      financeBook: 'IFRS',
+    });
   });
 });

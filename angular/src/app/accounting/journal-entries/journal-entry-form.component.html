@@ -26,7 +26,7 @@
           </div>
           <div class="col-12 col-md-2 mb-3">
             <label class="form-label">{{ '::Date' | abpLocalization }}</label>
-            <input type="date" class="form-control" formControlName="entryDate" [class.is-invalid]="form.get('entryDate')?.invalid && form.get('entryDate')?.touched" />
+            <input type="date" class="form-control" formControlName="entryDate" (change)="onPostingDateChange()" [class.is-invalid]="form.get('entryDate')?.invalid && form.get('entryDate')?.touched" />
           </div>
           <div class="col-12 col-md-2 mb-3">
             <label class="form-label">{{ '::Reference' | abpLocalization }}</label>
@@ -116,14 +116,14 @@
                     </td>
                     <td>
                       @if (isForeignRow(i)) {
-                        <input type="number" step="any" class="form-control form-control-sm" formControlName="exchangeRate" />
+                        <input type="number" step="any" class="form-control form-control-sm" formControlName="exchangeRate" (input)="syncCompanyCurrencyAmounts(i)" />
                       } @else {
                         <span class="text-muted font-monospace">1</span>
                       }
                     </td>
                   }
-                  <td><input type="number" class="form-control form-control-sm" formControlName="debit" /></td>
-                  <td><input type="number" class="form-control form-control-sm" formControlName="credit" /></td>
+                  <td><input type="number" class="form-control form-control-sm" formControlName="debit" (input)="syncCompanyCurrencyAmounts(i)" /></td>
+                  <td><input type="number" class="form-control form-control-sm" formControlName="credit" (input)="syncCompanyCurrencyAmounts(i)" /></td>
                   @if (isMultiCurrency) {
                     @if (isExchangeGainOrLossMultiCurrency && isForeignRow(i)) {
                       <td><input type="number" step="any" class="form-control form-control-sm text-end font-monospace" formControlName="baseDebit" /></td>

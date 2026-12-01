@@ -83,7 +83,7 @@ export class BankReconciliationService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/bank-reconciliation/incorrectly-cleared-entries',
-      params: { bankAccountId: input.bankAccountId, companyId: input.companyId, reportDate: input.reportDate },
+      params: { bankAccountId: input.bankAccountId, companyId: input.companyId, reportDate: input.reportDate, financeBook: input.financeBook },
     },
       { apiName: this.apiName,...config });
   
@@ -94,7 +94,7 @@ export class BankReconciliationService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/bank-reconciliation/reconciliation-statement',
-      params: { bankAccountId: input.bankAccountId, companyId: input.companyId, reportDate: input.reportDate },
+      params: { bankAccountId: input.bankAccountId, companyId: input.companyId, reportDate: input.reportDate, financeBook: input.financeBook },
     },
       { apiName: this.apiName,...config });
   

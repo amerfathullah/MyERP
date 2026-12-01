@@ -1,17 +1,18 @@
 import { Component, ChangeDetectionStrategy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { AccountService } from '../../../proxy/accounting/account.service';
 import { AccountSubType } from '../../../proxy/accounting/account-sub-type.enum';
 import { BankReconciliationService } from '../../../proxy/accounting/bank-reconciliation.service';
+import { FinanceBookService } from '../../../proxy/accounting/finance-book.service';
 import { CompanyService } from '../../../proxy/core/company.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
-import type { AccountDto, BankStatementEntryDto } from '../../../proxy/accounting/models';
+import type { AccountDto, BankStatementEntryDto, FinanceBookDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 
 export function formatIsoDate(value: string | Date | undefined | null): string {
@@ -41,7 +42,9 @@ export function isBankOrCashLeafAccount(account: AccountDto): boolean {
 export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
   private fb = inject(FormBuilder);
   private router = inject(Router);
+  private route = inject(ActivatedRoute, { optional: true });
   private bankReconciliationService = inject(BankReconciliationService);
+  private financeBookService = inject(FinanceBookService, { optional: true });
   private accountService = inject(AccountService);
   private companyService = inject(CompanyService);
   private companyContext = inject(CompanyContextService);
@@ -52,11 +55,13 @@ export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
   filters = this.fb.group({
     companyId: ['', Validators.required],
     bankAccountId: ['', Validators.required],
+    financeBook: [''],
     reportDate: [this.today, Validators.required],
   });
 
   companies = signal<CompanyDto[]>([]);
   bankAccounts = signal<AccountDto[]>([]);
+  financeBooks = signal<FinanceBookDto[]>([]);
   entries = signal<BankStatementEntryDto[]>([]);
   hasLoaded = signal(false);
   isLoading = signal(false);
@@ -74,6 +79,20 @@ export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    const query = this.route?.snapshot?.queryParamMap;
+    if (query) {
+      const qCompanyId = query.get('companyId');
+      const qBankAccountId = query.get('bankAccountId');
+      const qReportDate = query.get('reportDate');
+      const qFinanceBook = query.get('financeBook');
+      this.filters.patchValue({
+        ...(qCompanyId ? { companyId: qCompanyId } : {}),
+        ...(qBankAccountId ? { bankAccountId: qBankAccountId } : {}),
+        ...(qReportDate ? { reportDate: qReportDate } : {}),
+        ...(qFinanceBook ? { financeBook: qFinanceBook } : {}),
+      });
+    }
+
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => {
         const list = res.items ?? [];
@@ -84,6 +103,7 @@ export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
         }
         const companyId = this.filters.get('companyId')?.value;
         if (companyId) {
+          this.loadFinanceBooks(companyId);
           this.loadBankAccounts(companyId);
         }
       },
@@ -93,13 +113,23 @@ export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
 
   onCompanyChange(): void {
     const companyId = this.filters.get('companyId')?.value;
-    this.filters.patchValue({ bankAccountId: '' });
+    this.filters.patchValue({ bankAccountId: '', financeBook: '' });
     this.bankAccounts.set([]);
+    this.financeBooks.set([]);
     this.entries.set([]);
     this.hasLoaded.set(false);
     if (companyId) {
+      this.loadFinanceBooks(companyId);
       this.loadBankAccounts(companyId);
     }
+  }
+
+  private loadFinanceBooks(companyId: string): void {
+    if (!this.financeBookService) return;
+    this.financeBookService.getList({ companyId, skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
+      next: res => this.financeBooks.set(res.items ?? []),
+      error: () => {},
+    });
   }
 
   private loadBankAccounts(companyId: string): void {
@@ -135,6 +165,7 @@ export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
       companyId: val.companyId!,
       bankAccountId: val.bankAccountId!,
       reportDate: val.reportDate!,
+      financeBook: val.financeBook || undefined,
     }).subscribe({
       next: res => {
         this.entries.set(res ?? []);

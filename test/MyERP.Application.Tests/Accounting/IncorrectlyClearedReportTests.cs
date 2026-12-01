@@ -124,6 +124,106 @@ public abstract class IncorrectlyClearedReportTests<TStartupModule> : MyERPAppli
         });
     }
 
+    [Fact]
+    public async Task GetReconciliationStatementAndIncorrectlyCleared_FiltersByFinanceBook_IncludingBlankBookEntries()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
+            var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
+            var jeRepo = GetRequiredService<IRepository<JournalEntry, Guid>>();
+            var appService = GetRequiredService<IBankReconciliationAppService>();
+
+            var company = await companyRepo.InsertAsync(
+                new Company(Guid.NewGuid(), "Finance Book Bank Recon Co"), autoSave: true);
+            var fy = await fyRepo.InsertAsync(
+                new FiscalYear(Guid.NewGuid(), company.Id, "FY-2026-FB",
+                    new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)), autoSave: true);
+
+            var bankGl = await accountRepo.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "1110-FB", "CIMB Operating", AccountType.Asset)
+                {
+                    AccountSubType = AccountSubType.BankAccount,
+                    Currency = "MYR"
+                }, autoSave: true);
+            var income = await accountRepo.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "4100-FB", "Interest Income", AccountType.Revenue), autoSave: true);
+
+            var reportDate = new DateTime(2026, 11, 18);
+
+            // 1. Blank finance book JE: posted before report date, uncleared -> +1000
+            var jeBlank = new JournalEntry(Guid.NewGuid(), company.Id, fy.Id, new DateTime(2026, 11, 10))
+            {
+                EntryNumber = "JE-FB-BLANK"
+            };
+            jeBlank.AddLineWithDimensions(bankGl.Id, 1000m, true, description: "Blank book deposit");
+            jeBlank.AddLineWithDimensions(income.Id, 1000m, false, description: "Offset");
+            jeBlank.Post();
+            await jeRepo.InsertAsync(jeBlank, autoSave: true);
+
+            // 2. IFRS finance book JE: posted before report date, uncleared -> +400
+            var jeIfrs = new JournalEntry(Guid.NewGuid(), company.Id, fy.Id, new DateTime(2026, 11, 12))
+            {
+                EntryNumber = "JE-FB-IFRS"
+            };
+            jeIfrs.AddLineWithDimensions(bankGl.Id, 400m, true, description: "IFRS deposit", financeBook: "IFRS");
+            jeIfrs.AddLineWithDimensions(income.Id, 400m, false, description: "Offset", financeBook: "IFRS");
+            jeIfrs.Post();
+            await jeRepo.InsertAsync(jeIfrs, autoSave: true);
+
+            // 3. Tax Book finance book JE: posted before report date, uncleared -> +250
+            var jeTax = new JournalEntry(Guid.NewGuid(), company.Id, fy.Id, new DateTime(2026, 11, 13))
+            {
+                EntryNumber = "JE-FB-TAX"
+            };
+            jeTax.AddLineWithDimensions(bankGl.Id, 250m, true, description: "Tax book deposit", financeBook: "Tax Book");
+            jeTax.AddLineWithDimensions(income.Id, 250m, false, description: "Offset", financeBook: "Tax Book");
+            jeTax.Post();
+            await jeRepo.InsertAsync(jeTax, autoSave: true);
+
+            // 4. IFRS incorrectly cleared JE: posted AFTER report date (Nov 22), cleared BEFORE report date (Nov 15) -> +75
+            var jeIfrsBad = new JournalEntry(Guid.NewGuid(), company.Id, fy.Id, new DateTime(2026, 11, 22))
+            {
+                EntryNumber = "JE-FB-IFRS-IC"
+            };
+            jeIfrsBad.AddLineWithDimensions(bankGl.Id, 75m, true, description: "IFRS post-dated", financeBook: "IFRS");
+            jeIfrsBad.AddLineWithDimensions(income.Id, 75m, false, description: "Offset", financeBook: "IFRS");
+            jeIfrsBad.Post();
+            SetClearanceDateDirect(jeIfrsBad, new DateTime(2026, 11, 15));
+            await jeRepo.InsertAsync(jeIfrsBad, autoSave: true);
+
+            // Without FinanceBook: only blank book entries (1000 GL, 1 uncleared, 0 incorrectly cleared)
+            var noBookInput = new GetBankReconciliationStatementInput
+            {
+                CompanyId = company.Id,
+                BankAccountId = bankGl.Id,
+                ReportDate = reportDate
+            };
+            var noBookStmt = await appService.GetReconciliationStatementAsync(noBookInput);
+            noBookStmt.GlBalance.ShouldBe(1000m);
+            noBookStmt.UnclearedEntries.Count.ShouldBe(1);
+            noBookStmt.IncorrectlyClearedEntries.ShouldBeEmpty();
+
+            // With FinanceBook = "IFRS": blank + IFRS (1400 GL, 2 uncleared, 1 incorrectly cleared = +75)
+            var ifrsInput = new GetBankReconciliationStatementInput
+            {
+                CompanyId = company.Id,
+                BankAccountId = bankGl.Id,
+                ReportDate = reportDate,
+                FinanceBook = "IFRS"
+            };
+            var ifrsStmt = await appService.GetReconciliationStatementAsync(ifrsInput);
+            ifrsStmt.GlBalance.ShouldBe(1400m);
+            ifrsStmt.UnclearedEntries.Count.ShouldBe(2);
+            ifrsStmt.AmountsNotReflectedInSystem.ShouldBe(75m);
+
+            var ifrsBadEntries = await appService.GetIncorrectlyClearedEntriesAsync(ifrsInput);
+            ifrsBadEntries.Count.ShouldBe(1);
+            ifrsBadEntries[0].DocumentNumber.ShouldBe("JE-FB-IFRS-IC");
+        });
+    }
+
     private static void SetClearanceDateDirect<TEntity>(TEntity entity, DateTime clearanceDate)
     {
         var prop = typeof(TEntity).GetProperty("ClearanceDate", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);

@@ -40,6 +40,12 @@ public class GetBankReconciliationStatementInput
 
     [Required]
     public DateTime ReportDate { get; set; }
+
+    /// <summary>
+    /// Optional Finance Book filter per ERPNext PR #70058.
+    /// Includes entries without a finance book plus entries matching this book, matching General Ledger behavior.
+    /// </summary>
+    public string? FinanceBook { get; set; }
 }
 
 public class BankReconciliationStatementDto

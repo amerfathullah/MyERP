@@ -1674,7 +1674,113 @@ public class SerialBatchBundleValidationService : DomainService
             ? existingVoucherDetailId
             : null;
     }
+
+    /// <summary>
+    /// Aggregates serial numbers and batch quantities already received by earlier submitted End Transit
+    /// Stock Entries per ERPNext PR #69814 (<c>stock_entry.py: get_serial_batch_received_from_transit</c>).
+    /// When an entry carries a serial number it is tracked in <see cref="TransitReceivedSummary.SerialNos"/>;
+    /// otherwise its absolute quantity is accumulated under <see cref="TransitReceivedSummary.BatchQty"/>.
+    /// </summary>
+    public static TransitReceivedSummary AggregateReceivedFromTransit(
+        IEnumerable<(string? SerialNo, string? BatchNo, decimal Qty)>? receivedEntries)
+    {
+        var serialNos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var batchQty = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+
+        if (receivedEntries != null)
+        {
+            foreach (var entry in receivedEntries)
+            {
+                if (!string.IsNullOrWhiteSpace(entry.SerialNo))
+                {
+                    serialNos.Add(entry.SerialNo.Trim());
+                }
+                else if (!string.IsNullOrWhiteSpace(entry.BatchNo))
+                {
+                    var key = entry.BatchNo.Trim();
+                    batchQty[key] = batchQty.GetValueOrDefault(key, 0m) + Math.Abs(entry.Qty);
+                }
+            }
+        }
+
+        return new TransitReceivedSummary(serialNos, batchQty);
+    }
+
+    /// <summary>
+    /// Filters an outward transit bundle down to only the serial numbers and batch quantities still in transit
+    /// per ERPNext PR #69814 (<c>stock_controller.py: make_bundle_for_material_transfer</c> and
+    /// <c>remove_batch_qty</c>): removes already-received serial numbers, deducts already-received batch
+    /// quantities sequentially (dropping depleted rows), and re-indexes remaining entries starting from 1.
+    /// </summary>
+    public static IReadOnlyList<TransitBundleEntry> FilterRemainingTransitBundleEntries(
+        IEnumerable<TransitBundleEntry>? sourceEntries,
+        IEnumerable<string>? excludeSerialNos = null,
+        IDictionary<string, decimal>? excludeBatchQty = null,
+        int precision = 6)
+    {
+        if (sourceEntries == null)
+            return Array.Empty<TransitBundleEntry>();
+
+        var excludedSerialSet = excludeSerialNos != null
+            ? new HashSet<string>(
+                excludeSerialNos.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()),
+                StringComparer.OrdinalIgnoreCase)
+            : null;
+
+        var remainingBatchExclusions = excludeBatchQty != null
+            ? new Dictionary<string, decimal>(
+                excludeBatchQty
+                    .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Value > 0m)
+                    .Select(kv => new KeyValuePair<string, decimal>(kv.Key.Trim(), kv.Value)),
+                StringComparer.OrdinalIgnoreCase)
+            : null;
+
+        var surviving = new List<TransitBundleEntry>();
+
+        foreach (var row in sourceEntries)
+        {
+            if (excludedSerialSet != null
+                && !string.IsNullOrWhiteSpace(row.SerialNo)
+                && excludedSerialSet.Contains(row.SerialNo.Trim()))
+            {
+                continue;
+            }
+
+            var qty = Math.Abs(row.Qty);
+            if (remainingBatchExclusions != null
+                && string.IsNullOrWhiteSpace(row.SerialNo)
+                && !string.IsNullOrWhiteSpace(row.BatchNo))
+            {
+                var batchKey = row.BatchNo.Trim();
+                if (remainingBatchExclusions.TryGetValue(batchKey, out var toExclude) && toExclude > 0m)
+                {
+                    var used = Math.Min(qty, toExclude);
+                    remainingBatchExclusions[batchKey] = toExclude - used;
+                    qty = Math.Round(qty - used, precision, MidpointRounding.AwayFromZero);
+                }
+            }
+
+            if (qty <= 0m)
+                continue;
+
+            surviving.Add(row with { Idx = surviving.Count + 1, Qty = qty });
+        }
+
+        return surviving;
+    }
 }
+
+/// <summary>Serial numbers and batch quantities already received by earlier submitted End Transit entries (ERPNext PR #69814).</summary>
+public sealed record TransitReceivedSummary(
+    HashSet<string> SerialNos,
+    Dictionary<string, decimal> BatchQty);
+
+/// <summary>Entry in a transit transfer Serial and Batch Bundle (ERPNext PR #69814).</summary>
+public sealed record TransitBundleEntry(
+    int Idx,
+    string? SerialNo,
+    string? BatchNo,
+    decimal Qty);
 
 public readonly record struct DocumentBatchRowUsage(
     bool IsPackedRow,

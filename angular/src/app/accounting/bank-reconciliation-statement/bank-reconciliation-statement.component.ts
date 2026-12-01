@@ -1,8 +1,11 @@
-import { Component, OnInit, signal, computed, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, signal, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { AccountService } from '../../proxy/accounting/account.service';
 import { BankReconciliationService } from '../../proxy/accounting/bank-reconciliation.service';
+import { FinanceBookService } from '../../proxy/accounting/finance-book.service';
+import type { FinanceBookDto } from '../../proxy/accounting/models';
 import { LocalizationPipe } from '@abp/ng.core';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -26,6 +29,7 @@ interface ReconciliationStatement {
   outstandingDeposits: number;
   outstandingPayments: number;
   netOutstanding: number;
+  amountsNotReflectedInSystem?: number;
   calculatedBankBalance: number;
   unclearedEntries: BankStatementEntry[];
   currencyCode: string;
@@ -48,11 +52,18 @@ interface AccountOption {
     <div class="card">
       <div class="card-header d-flex justify-content-between align-items-center">
         <h5 class="mb-0">{{ '::BankReconciliationStatement' | abpLocalization }}</h5>
-        @if (statement()) {
-          <button class="btn btn-sm btn-outline-secondary" (click)="exportCsv()">
-            <i class="fa fa-download me-1"></i>{{ '::ExportCSV' | abpLocalization }}
-          </button>
-        }
+        <div class="d-flex gap-2">
+          @if (selectedAccountId && reportDate) {
+            <button class="btn btn-sm btn-outline-primary" (click)="openIncorrectlyClearedReport()">
+              <i class="fa fa-exclamation-triangle me-1"></i>{{ '::Menu:ChequesAndDepositsIncorrectlyCleared' | abpLocalization }}
+            </button>
+          }
+          @if (statement()) {
+            <button class="btn btn-sm btn-outline-secondary" (click)="exportCsv()">
+              <i class="fa fa-download me-1"></i>{{ '::ExportCSV' | abpLocalization }}
+            </button>
+          }
+        </div>
       </div>
       <div class="card-body">
         <!-- Filters -->
@@ -67,11 +78,20 @@ interface AccountOption {
             </select>
           </div>
           <div class="col-md-3">
+            <label class="form-label">{{ '::FinanceBook' | abpLocalization }}</label>
+            <select class="form-select" [(ngModel)]="selectedFinanceBook" (change)="onFilterChange()">
+              <option value="">—</option>
+              @for (fb of financeBooks(); track fb.id) {
+                <option [value]="fb.name">{{ fb.name }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-3">
             <label class="form-label">{{ '::ReportDate' | abpLocalization }}</label>
             <input type="date" class="form-control" [(ngModel)]="reportDate" (change)="onFilterChange()">
           </div>
-          <div class="col-md-3 d-flex align-items-end">
-            <button class="btn btn-primary" (click)="generateStatement()" [disabled]="!selectedAccountId || !reportDate || isLoading()">
+          <div class="col-md-2 d-flex align-items-end">
+            <button class="btn btn-primary w-100" (click)="generateStatement()" [disabled]="!selectedAccountId || !reportDate || isLoading()">
               @if (isLoading()) {
                 <span class="spinner-border spinner-border-sm me-1"></span>
               }
@@ -198,18 +218,23 @@ interface AccountOption {
 })
 export class BankReconciliationStatementComponent implements OnInit {
   bankAccounts = signal<AccountOption[]>([]);
+  financeBooks = signal<FinanceBookDto[]>([]);
   statement = signal<ReconciliationStatement | null>(null);
   isLoading = signal(false);
 
   selectedAccountId = '';
+  selectedFinanceBook = '';
   reportDate = new Date().toISOString().split('T')[0];
 
+  private router = inject(Router);
   private accountService = inject(AccountService);
   private bankReconciliationService = inject(BankReconciliationService);
+  private financeBookService = inject(FinanceBookService, { optional: true });
   private companyContext = inject(CompanyContextService);
 
   ngOnInit(): void {
     this.loadBankAccounts();
+    this.loadFinanceBooks();
   }
 
   private loadBankAccounts(): void {
@@ -226,9 +251,30 @@ export class BankReconciliationStatementComponent implements OnInit {
     });
   }
 
+  private loadFinanceBooks(): void {
+    const companyId = this.companyContext.currentCompanyId();
+    if (!this.financeBookService || !companyId) return;
+    this.financeBookService.getList({ companyId, skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
+      next: (res) => this.financeBooks.set(res.items ?? []),
+      error: () => {},
+    });
+  }
+
   onFilterChange(): void {
     // Clear statement when filters change
     this.statement.set(null);
+  }
+
+  openIncorrectlyClearedReport(): void {
+    const companyId = this.companyContext.currentCompanyId();
+    this.router.navigate(['/accounting/reports/cheques-and-deposits-incorrectly-cleared'], {
+      queryParams: {
+        companyId: companyId || undefined,
+        bankAccountId: this.selectedAccountId || undefined,
+        reportDate: this.reportDate || undefined,
+        financeBook: this.selectedFinanceBook || undefined,
+      },
+    });
   }
 
   generateStatement(): void {
@@ -238,7 +284,12 @@ export class BankReconciliationStatementComponent implements OnInit {
     if (!companyId) return;
 
     this.isLoading.set(true);
-    this.bankReconciliationService.getReconciliationStatement({ bankAccountId: this.selectedAccountId, companyId: companyId, reportDate: this.reportDate } as any).subscribe({
+    this.bankReconciliationService.getReconciliationStatement({
+      bankAccountId: this.selectedAccountId,
+      companyId,
+      reportDate: this.reportDate,
+      financeBook: this.selectedFinanceBook || undefined,
+    }).subscribe({
       next: (data) => {
         this.statement.set(data as ReconciliationStatement);
         this.isLoading.set(false);

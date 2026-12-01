@@ -49,7 +49,7 @@
             }
           </select>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
           <label class="form-label small">{{ '::Account' | abpLocalization }}</label>
           <select class="form-select form-select-sm" formControlName="bankAccountId" (change)="generate()">
             <option value="">-- {{ '::SelectAccount' | abpLocalization }} --</option>
@@ -59,10 +59,19 @@
           </select>
         </div>
         <div class="col-md-2">
+          <label class="form-label small">{{ '::FinanceBook' | abpLocalization }}</label>
+          <select class="form-select form-select-sm" formControlName="financeBook" (change)="generate()">
+            <option value="">—</option>
+            @for (fb of financeBooks(); track fb.id) {
+              <option [value]="fb.name">{{ fb.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-md-2">
           <label class="form-label small">{{ '::ReportDate' | abpLocalization }}</label>
           <input type="date" class="form-control form-control-sm" formControlName="reportDate" />
         </div>
-        <div class="col-md-3 d-flex gap-2">
+        <div class="col-md-2 d-flex gap-2">
           <button type="button" class="btn btn-primary btn-sm flex-fill" (click)="generate()" [disabled]="isLoading()">
             @if (isLoading()) {
               <span class="spinner-border spinner-border-sm me-1"></span>

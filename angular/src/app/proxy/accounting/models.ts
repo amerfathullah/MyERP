@@ -1738,6 +1738,7 @@ export interface GetBankReconciliationStatementInput {
   bankAccountId: string;
   companyId: string;
   reportDate: string;
+  financeBook?: string | null;
 }
 
 export interface GetBankTransactionsDto extends PagedAndSortedResultRequestDto {

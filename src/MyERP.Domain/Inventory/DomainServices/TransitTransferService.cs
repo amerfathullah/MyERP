@@ -134,15 +134,65 @@ public class TransitTransferService : DomainService
 
         entry.Notes = notes ?? $"Received from transit (ref: {outgoing.EntryNumber})";
 
-        // Copy items from outgoing entry, swapping warehouses
+        // Per ERPNext PR #69814: deduct quantities/batches already received in earlier posted End Transit entries
+        var query = await _stockEntryRepository.GetQueryableAsync();
+        var earlierReceived = query
+            .Where(e => e.ReferenceType == "StockEntry"
+                && e.ReferenceId == outgoingStockEntryId
+                && e.EntryType == StockEntryType.ReceiveAtWarehouse
+                && e.Status == DocumentStatus.Posted)
+            .ToList();
+
+        var receivedByDetailId = new Dictionary<Guid, decimal>();
+        var receivedByItemAndBatch = new Dictionary<(Guid ItemId, Guid? BatchId), decimal>();
+        foreach (var prev in earlierReceived)
+        {
+            foreach (var prevItem in prev.Items)
+            {
+                if (prevItem.SourceStockEntryDetailId.HasValue)
+                {
+                    var detailId = prevItem.SourceStockEntryDetailId.Value;
+                    receivedByDetailId[detailId] = receivedByDetailId.GetValueOrDefault(detailId, 0m) + prevItem.Quantity;
+                }
+                else
+                {
+                    var key = (prevItem.ItemId, prevItem.BatchId);
+                    receivedByItemAndBatch[key] = receivedByItemAndBatch.GetValueOrDefault(key, 0m) + prevItem.Quantity;
+                }
+            }
+        }
+
+        // Copy only remaining items still in transit, preserving BatchId and SourceStockEntryDetailId
         foreach (var item in outgoing.Items)
         {
-            entry.AddItem(
+            var alreadyReceived = receivedByDetailId.GetValueOrDefault(item.Id, 0m);
+            var key = (item.ItemId, item.BatchId);
+            if (alreadyReceived < item.Quantity && receivedByItemAndBatch.TryGetValue(key, out var unlinkedReceived) && unlinkedReceived > 0m)
+            {
+                var deduct = Math.Min(item.Quantity - alreadyReceived, unlinkedReceived);
+                alreadyReceived += deduct;
+                receivedByItemAndBatch[key] = unlinkedReceived - deduct;
+            }
+
+            var remainingQty = item.Quantity - alreadyReceived;
+            if (remainingQty <= 0m)
+                continue;
+
+            var added = entry.AddItem(
                 itemId: item.ItemId,
-                quantity: item.Quantity,
+                quantity: remainingQty,
                 sourceWarehouseId: transitWarehouseId,
                 targetWarehouseId: destinationWarehouseId,
-                valuationRate: item.ValuationRate);
+                valuationRate: item.ValuationRate,
+                batchId: item.BatchId);
+            added.SourceStockEntryDetailId = item.Id;
+        }
+
+        if (entry.Items.Count == 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("outgoingStockEntryId", outgoingStockEntryId)
+                .WithData("detail", $"All items from transit transfer {outgoing.EntryNumber ?? outgoing.Id.ToString()} have already been received.");
         }
 
         // Link back to the outgoing entry for audit trail

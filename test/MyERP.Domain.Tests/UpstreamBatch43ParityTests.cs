@@ -2077,4 +2077,118 @@ public class UpstreamBatch43ParityTests
         contract.ContractTerms = null;
         contract.ContractTerms.ShouldBeNull();
     }
+
+    [Fact]
+    public void PR70058_BankReconciliation_MatchesFinanceBookIncludesBlankAndSelectedBookOnly()
+    {
+        // Without a finance book filter: blank/null entries match, booked entries do not
+        BankReconciliationAppService.MatchesFinanceBook(null, null).ShouldBeTrue();
+        BankReconciliationAppService.MatchesFinanceBook("", null).ShouldBeTrue();
+        BankReconciliationAppService.MatchesFinanceBook("   ", "").ShouldBeTrue();
+        BankReconciliationAppService.MatchesFinanceBook("IFRS", null).ShouldBeFalse();
+        BankReconciliationAppService.MatchesFinanceBook("IFRS", "").ShouldBeFalse();
+
+        // With a selected finance book: blank/null entries AND matching book match; other books excluded
+        BankReconciliationAppService.MatchesFinanceBook(null, "IFRS").ShouldBeTrue();
+        BankReconciliationAppService.MatchesFinanceBook("", "IFRS").ShouldBeTrue();
+        BankReconciliationAppService.MatchesFinanceBook("IFRS", "IFRS").ShouldBeTrue();
+        BankReconciliationAppService.MatchesFinanceBook("ifrs", " IFRS ").ShouldBeTrue();
+        BankReconciliationAppService.MatchesFinanceBook("Tax Book", "IFRS").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void PR69814_EndTransit_AggregatesReceivedAndFiltersRemainingSerialAndBatchEntries()
+    {
+        var received = SerialBatchBundleValidationService.AggregateReceivedFromTransit(new (string?, string?, decimal)[]
+        {
+            ("SN-001", "B-SERIAL", -1m),
+            (null, "BATCH-A", -4m),
+            (null, "BATCH-A", -2m),
+            (null, "BATCH-B", -5m),
+        });
+
+        received.SerialNos.ShouldContain("SN-001");
+        received.BatchQty.ContainsKey("B-SERIAL").ShouldBeFalse();
+        received.BatchQty["BATCH-A"].ShouldBe(6m);
+        received.BatchQty["BATCH-B"].ShouldBe(5m);
+
+        var sourceEntries = new[]
+        {
+            new TransitBundleEntry(1, "SN-001", "B-SERIAL", 1m),
+            new TransitBundleEntry(2, "SN-002", "B-SERIAL", 1m),
+            new TransitBundleEntry(3, null, "BATCH-A", 4m),
+            new TransitBundleEntry(4, null, "BATCH-A", 5m),
+            new TransitBundleEntry(5, null, "BATCH-B", 5m),
+            new TransitBundleEntry(6, null, "BATCH-C", 3m),
+        };
+
+        var remaining = SerialBatchBundleValidationService.FilterRemainingTransitBundleEntries(
+            sourceEntries,
+            received.SerialNos,
+            received.BatchQty);
+
+        remaining.Count.ShouldBe(3);
+        remaining[0].ShouldBe(new TransitBundleEntry(1, "SN-002", "B-SERIAL", 1m));
+        remaining[1].ShouldBe(new TransitBundleEntry(2, null, "BATCH-A", 3m));
+        remaining[2].ShouldBe(new TransitBundleEntry(3, null, "BATCH-C", 3m));
+    }
+
+    [Fact]
+    public async Task PR69814_TransitTransferService_CreateReceiveAtWarehouseDeductsEarlierPartialReceiptsAndBlocksFullyReceived()
+    {
+        var companyId = Guid.NewGuid();
+        var srcWh = Guid.NewGuid();
+        var transitWh = Guid.NewGuid();
+        var dstWh = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+        var batchA = Guid.NewGuid();
+        var batchB = Guid.NewGuid();
+
+        var outgoing = new StockEntry(Guid.NewGuid(), companyId, StockEntryType.SendToWarehouse, new DateTime(2026, 11, 1))
+        {
+            EntryNumber = "SE-TRANSIT-001"
+        };
+        var rowA = outgoing.AddItem(itemId, 10m, srcWh, transitWh, 25m, batchId: batchA);
+        var rowB = outgoing.AddItem(itemId, 5m, srcWh, transitWh, 25m, batchId: batchB);
+        outgoing.Submit();
+        outgoing.Post();
+
+        // First partial End Transit receipt: took 6 of batchA and all 5 of batchB
+        var firstReceipt = new StockEntry(Guid.NewGuid(), companyId, StockEntryType.ReceiveAtWarehouse, new DateTime(2026, 11, 2))
+        {
+            EntryNumber = "SE-RCV-001",
+            ReferenceType = "StockEntry",
+            ReferenceId = outgoing.Id
+        };
+        var rcvA = firstReceipt.AddItem(itemId, 6m, transitWh, dstWh, 25m, batchId: batchA);
+        rcvA.SourceStockEntryDetailId = rowA.Id;
+        var rcvB = firstReceipt.AddItem(itemId, 5m, transitWh, dstWh, 25m, batchId: batchB);
+        rcvB.SourceStockEntryDetailId = rowB.Id;
+        firstReceipt.Submit();
+        firstReceipt.Post();
+
+        var entries = new List<StockEntry> { outgoing, firstReceipt };
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        var warehouseRepo = Substitute.For<IRepository<Warehouse, Guid>>();
+        var stockEntryRepo = Substitute.For<IRepository<StockEntry, Guid>>();
+        stockEntryRepo.GetAsync(outgoing.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(outgoing);
+        stockEntryRepo.GetQueryableAsync().Returns(_ => Task.FromResult(entries.AsQueryable()));
+
+        var svc = new TransitTransferService(companyRepo, warehouseRepo, stockEntryRepo);
+
+        var secondReceipt = await svc.CreateReceiveAtWarehouseAsync(outgoing.Id, dstWh, new DateTime(2026, 11, 3));
+        secondReceipt.Items.Count.ShouldBe(1);
+        secondReceipt.Items[0].BatchId.ShouldBe(batchA);
+        secondReceipt.Items[0].Quantity.ShouldBe(4m);
+        secondReceipt.Items[0].SourceStockEntryDetailId.ShouldBe(rowA.Id);
+
+        // Once the second receipt is posted, all transit stock is received -> third receipt must fail
+        secondReceipt.Submit();
+        secondReceipt.Post();
+        entries.Add(secondReceipt);
+
+        var ex = await Should.ThrowAsync<BusinessException>(() =>
+            svc.CreateReceiveAtWarehouseAsync(outgoing.Id, dstWh, new DateTime(2026, 11, 4)));
+        ex.Data["detail"]!.ToString()!.ShouldContain("already been received");
+    }
 }

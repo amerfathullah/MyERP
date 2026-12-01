@@ -129,9 +129,14 @@ export class GeneralLedgerComponent implements OnInit {
   exportCsv(): void {
     const r = this.report();
     if (!r?.entries?.length) return;
-    exportToCsv('general-ledger.csv', r.entries as any[], [
+    // Per ERPNext PR #69548: use the report's presentation currency when printing/exporting General Ledger
+    const currency = r.presentationCurrency
+      || this.companies().find(c => c.id === this.filters.get('companyId')?.value)?.currencyCode
+      || '';
+    const rows = r.entries.map(e => ({ ...e, currency }));
+    exportToCsv('general-ledger.csv', rows as any[], [
       'postingDate', 'accountCode', 'accountName', 'voucherType', 'voucherNumber',
-      'partyType', 'partyName', 'debitAmount', 'creditAmount', 'balance', 'costCenterName', 'description'
+      'partyType', 'partyName', 'currency', 'debitAmount', 'creditAmount', 'balance', 'costCenterName', 'description'
     ]);
   }
 

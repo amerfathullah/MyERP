@@ -263,10 +263,45 @@ export class JournalEntryFormComponent implements OnInit {
   }
 
   /**
+   * Per ERPNext PR #70283: changing posting date refreshes exchange rates on multi-currency rows,
+   * except on Exchange Gain Or Loss journals where rates are adjusted independently.
+   */
+  onPostingDateChange(): void {
+    if (!this.isMultiCurrency || !this.form.get('entryDate')?.value) return;
+    if (Number(this.form.get('voucherType')?.value) === 13) return;
+    for (let i = 0; i < this.lines.length; i++) {
+      const accountId = this.lines.at(i).get('accountId')?.value;
+      if (accountId) {
+        this.loadAccountDetails(i, accountId, true);
+      }
+    }
+  }
+
+  /**
+   * Per ERPNext PR #70283: always fill company currency debit/credit from account-currency amounts
+   * and exchange rate (including on Exchange Gain Or Loss journals), while baseDebit/baseCredit
+   * remain directly editable for zero-foreign-balance adjustments.
+   */
+  syncCompanyCurrencyAmounts(index: number): void {
+    const row = this.lines.at(index);
+    if (!row) return;
+    const rate = this.isForeignRow(index) ? Number(row.get('exchangeRate')?.value) || 0 : 1;
+    const debit = Number(row.get('debit')?.value) || 0;
+    const credit = Number(row.get('credit')?.value) || 0;
+    row.patchValue(
+      {
+        baseDebit: Math.round(debit * rate * 100) / 100,
+        baseCredit: Math.round(credit * rate * 100) / 100,
+      },
+      { emitEvent: false },
+    );
+  }
+
+  /**
    * Per ERPNext get_account_details_and_party_type: picking an account brings its currency and
    * the exchange rate for the posting date. A foreign currency account switches Multi Currency on.
    */
-  private loadAccountDetails(index: number, accountId: string): void {
+  private loadAccountDetails(index: number, accountId: string, forceRefreshRate = false): void {
     const { companyId, entryDate } = this.form.getRawValue();
     if (!companyId || !entryDate) return;
     const currentRow = this.lines.at(index);
@@ -279,6 +314,7 @@ export class JournalEntryFormComponent implements OnInit {
         const nextCurrency = details.accountCurrency ?? '';
         // Per ERPNext PR #67962: keep custom exchange rate only while account currency stays the same
         const keepCustomRate =
+          !forceRefreshRate &&
           !!prevCurrency &&
           nextCurrency === prevCurrency &&
           prevRate !== 0 &&
@@ -289,6 +325,11 @@ export class JournalEntryFormComponent implements OnInit {
         });
         if (details.accountCurrency && details.accountCurrency !== details.companyCurrency) {
           this.form.patchValue({ isMultiCurrency: true });
+        }
+        const debit = Number(row.get('debit')?.value) || 0;
+        const credit = Number(row.get('credit')?.value) || 0;
+        if (debit > 0 || credit > 0) {
+          this.syncCompanyCurrencyAmounts(index);
         }
         // The form was patched from an HTTP callback; the grid columns and totals read it through getters.
         this.cdr.markForCheck();
