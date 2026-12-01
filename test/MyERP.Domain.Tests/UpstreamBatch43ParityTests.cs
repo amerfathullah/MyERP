@@ -2830,4 +2830,39 @@ public class UpstreamBatch43ParityTests
         lh.FooterContent!.ShouldNotContain("onclick=");
         lh.FooterContent.ShouldContain("Footer");
     }
+
+    [Fact]
+    public void Batch12_Payment_And_Bank_Reconciliation_Mutators_Enforce_PaymentEntriesEdit_Permission()
+    {
+        foreach (var methodName in new[]
+        {
+            nameof(MyERP.Accounting.PaymentReconciliationAppService.ReconcileAsync),
+            nameof(MyERP.Accounting.PaymentReconciliationAppService.UnreconcileAsync),
+            nameof(MyERP.Accounting.PaymentReconciliationAppService.UnreconcileAllocationsAsync),
+        })
+        {
+            typeof(MyERP.Accounting.PaymentReconciliationAppService)
+                .GetMethod(methodName)!
+                .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+                .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+                .Select(a => a.Policy)
+                .ShouldContain(MyERP.Permissions.MyERPPermissions.PaymentEntries.Edit);
+        }
+
+        foreach (var methodName in new[]
+        {
+            nameof(MyERP.Accounting.BankReconciliationAppService.ReconcileAsync),
+            nameof(MyERP.Accounting.BankReconciliationAppService.UnreconcileAsync),
+            nameof(MyERP.Accounting.BankReconciliationAppService.ImportTransactionAsync),
+            nameof(MyERP.Accounting.BankReconciliationAppService.AutoMatchAsync),
+        })
+        {
+            typeof(MyERP.Accounting.BankReconciliationAppService)
+                .GetMethod(methodName)!
+                .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+                .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+                .Select(a => a.Policy)
+                .ShouldContain(MyERP.Permissions.MyERPPermissions.PaymentEntries.Edit);
+        }
+    }
 }

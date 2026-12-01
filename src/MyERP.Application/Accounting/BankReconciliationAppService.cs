@@ -71,6 +71,7 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             items.Select(ObjectMapper.Map<BankTransaction, BankTransactionDto>).ToList());
     }
 
+    [Authorize(MyERPPermissions.PaymentEntries.Edit)]
     public async Task<BankTransactionDto> ReconcileAsync(ReconcileBankTransactionDto input)
     {
         var tx = await _repository.GetAsync(input.TransactionId);
@@ -121,6 +122,7 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         return ObjectMapper.Map<BankTransaction, BankTransactionDto>(tx);
     }
 
+    [Authorize(MyERPPermissions.PaymentEntries.Edit)]
     public async Task<BankTransactionDto> UnreconcileAsync(Guid id)
     {
         var tx = await _repository.GetAsync(id);
@@ -153,6 +155,7 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         return ObjectMapper.Map<BankTransaction, BankTransactionDto>(tx);
     }
 
+    [Authorize(MyERPPermissions.PaymentEntries.Edit)]
     public async Task<BankTransactionDto> ImportTransactionAsync(ImportBankTransactionDto input)
     {
         var tx = new BankTransaction(
@@ -171,6 +174,7 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         return ObjectMapper.Map<BankTransaction, BankTransactionDto>(tx);
     }
 
+    [Authorize(MyERPPermissions.PaymentEntries.Edit)]
     public async Task<AutoMatchResultDto> AutoMatchAsync(Guid bankAccountId, Guid companyId)
     {
         var result = await _autoMatchService.AutoMatchAsync(bankAccountId, companyId);

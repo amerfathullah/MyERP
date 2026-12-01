@@ -153,6 +153,7 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
     /// Per ERPNext commit 7623dae273: resolves the Receivable/Payable account (explicit AccountId
     /// or PLE account) so Employee and cross-type reconciliations determine GL direction accurately.
     /// </summary>
+    [Authorize(MyERPPermissions.PaymentEntries.Edit)]
     public async Task ReconcileAsync(ReconcilePaymentDto input)
     {
         var pleQuery = await _pleRepository.GetQueryableAsync();
@@ -215,6 +216,7 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
     /// Delegates to PaymentReconciliationEngine which handles delink + amount tracking.
     /// Per DO-NOT: "Unreconcile without cancelling related exchange gain/loss Journal Entries"
     /// </summary>
+    [Authorize(MyERPPermissions.PaymentEntries.Edit)]
     public async Task UnreconcileAsync(UnreconcileDto input)
     {
         var pleQueryBefore = await _pleRepository.GetQueryableAsync();
@@ -362,6 +364,7 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
         }
     }
 
+    [Authorize(MyERPPermissions.PaymentEntries.Edit)]
     public async Task UnreconcileAllocationsAsync(List<UnreconcileDto> inputs)
     {
         if (inputs == null || inputs.Count == 0)

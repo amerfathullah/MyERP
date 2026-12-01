@@ -4,7 +4,8 @@ import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { PickListService } from '../../proxy/inventory/pick-list.service';
-import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import type { PickListDto } from '../../proxy/inventory/models';
+import { getDocumentStatusLabel, StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -67,7 +68,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
                   <tr>
                     <td><a [routerLink]="['/inventory/pick-lists', item.id]">{{ item.pickListNumber || '—' }}</a></td>
                     <td>{{ item.purpose || 'Delivery' }}</td>
-                    <td><app-status-badge [status]="item.status || 'Draft'" /></td>
+                    <td><app-status-badge [status]="getStatusLabel(item.status)" /></td>
                     <td class="text-end">{{ item.items?.length || 0 }}</td>
                     <td>
                       @if (item.purpose === 'Delivery') {
@@ -89,12 +90,12 @@ import { ToasterService } from '@abp/ng.theme.shared';
                       }
                     </td>
                     <td class="text-end">
-                      @if (item.status === 'Draft') {
+                      @if (item.status === 0 && item.id) {
                         <button class="btn btn-outline-success btn-sm me-1" (click)="submitItem(item.id)" [title]="'::Submit' | abpLocalization">
                           <i class="fa fa-paper-plane"></i>
                         </button>
                       }
-                      @if (item.status === 'Submitted' && !item.isFullyTransferred) {
+                      @if (item.status === 1 && !item.isFullyTransferred && item.id) {
                         <button class="btn btn-outline-primary btn-sm" (click)="createDn(item.id)" [title]="'::CreateDeliveryNote' | abpLocalization">
                           <i class="fa fa-truck"></i>
                         </button>
@@ -121,11 +122,15 @@ export class PickListListComponent implements OnInit {
   private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
 
-  items = signal<any[]>([]);
+  items = signal<PickListDto[]>([]);
   totalCount = signal(0);
   currentPage = 0;
   searchTerm = '';
   statusFilter = '';
+
+  getStatusLabel(status?: number): string {
+    return getDocumentStatusLabel(status);
+  }
 
   ngOnInit() { this.loadData(); }
 
