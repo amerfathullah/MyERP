@@ -1484,7 +1484,10 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
             }
         }
 
-        invoices = invoices.OrderBy(r => r.DueDate ?? r.IssueDate).ToList();
+        invoices = invoices
+            .OrderBy(r => r.DueDate ?? r.IssueDate)
+            .ThenBy(r => r.InvoiceNumber, StringComparer.OrdinalIgnoreCase)
+            .ToList();
         orders = orders.OrderByDescending(r => r.PendingAdvance).ToList();
 
         return new PartyOutstandingDto

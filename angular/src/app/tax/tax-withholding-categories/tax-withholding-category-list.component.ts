@@ -3,6 +3,9 @@ import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormArray, Validators } from '@angular/forms';
 import { TaxWithholdingCategoryService } from '../../proxy/tax/tax-withholding-category.service';
 import { AccountService } from '../../proxy/accounting/account.service';
+import { CompanyService } from '../../proxy/core/company.service';
+import type { CompanyDto } from '../../proxy/core/models';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
@@ -196,12 +199,19 @@ interface TaxWithholdingCategoryRow {
                   @for (row of accountsArray.controls; track $index; let i = $index) {
                     <tr [formGroupName]="i">
                       <td class="text-center text-muted">{{ i + 1 }}</td>
-                      <td><input class="form-control form-control-sm" formControlName="companyId" [placeholder]="'::Placeholder:CompanyId' | abpLocalization" /></td>
+                      <td>
+                        <select class="form-select form-select-sm" formControlName="companyId">
+                          <option value="">{{ '::SelectCompany' | abpLocalization }}</option>
+                          @for (c of companies(); track c.id) {
+                            <option [value]="c.id">{{ c.name }}</option>
+                          }
+                        </select>
+                      </td>
                       <td>
                         <select class="form-select form-select-sm" formControlName="accountId">
                           <option value="">—</option>
                           @for (acc of accounts(); track acc.id) {
-                            <option [value]="acc.id">{{ acc.accountCode }} - {{ acc.name }}</option>
+                            <option [value]="acc.id">{{ acc.accountCode }} - {{ acc.accountName }}</option>
                           }
                         </select>
                       </td>
@@ -233,11 +243,14 @@ interface TaxWithholdingCategoryRow {
 export class TaxWithholdingCategoryListComponent implements OnInit {
   private categoryService = inject(TaxWithholdingCategoryService);
   private accountService = inject(AccountService);
+  private companyService = inject(CompanyService);
+  private companyContext = inject(CompanyContextService);
   private fb = inject(FormBuilder);
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
 
   categories = signal<TaxWithholdingCategoryRow[]>([]);
+  companies = signal<CompanyDto[]>([]);
   accounts = signal<any[]>([]);
   loading = signal(true);
   showForm = signal(false);
@@ -260,7 +273,15 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadCategories();
+    this.loadCompanies();
     this.loadAccounts();
+  }
+
+  loadCompanies(): void {
+    this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
+      next: res => this.companies.set(res.items ?? []),
+      error: () => {},
+    });
   }
 
   loadCategories(): void {
@@ -336,7 +357,7 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
 
   addAccount(): void {
     this.accountsArray.push(this.fb.group({
-      companyId: ['', Validators.required],
+      companyId: [this.companyContext.currentCompanyId() ?? '', Validators.required],
       accountId: ['', Validators.required],
     }));
   }
@@ -347,7 +368,7 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
 
   accountLabel(id: string): string {
     const acc = this.accounts().find(a => a.id === id);
-    return acc ? `${acc.accountCode} - ${acc.name}` : id;
+    return acc ? `${acc.accountCode} - ${acc.accountName}` : id;
   }
 
   save(): void {

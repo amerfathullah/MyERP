@@ -2300,4 +2300,105 @@ public class UpstreamBatch43ParityTests
         state.ShouldBe("17");
         country.ShouldBe("USA");
     }
+
+    [Fact]
+    public void PR69376_AssetCapitalization_RepricesSameItemFifoRowsTogetherAndRecalculatesOnRemoval()
+    {
+        var companyId = Guid.NewGuid();
+        var targetAssetId = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+        var whId = Guid.NewGuid();
+
+        var cap = new MyERP.Assets.Entities.AssetCapitalization(
+            Guid.NewGuid(), companyId, "AS-CAP-001", new DateTime(2026, 12, 1), targetAssetId);
+
+        // Two rows of the same item in the same warehouse: FIFO layers are 2 units @ 100, then 2 units @ 200
+        cap.AddStockItem(itemId, "Steel Plate", 2m, 100m, whId);
+        cap.AddStockItem(itemId, "Steel Plate", 2m, 100m, whId);
+        cap.AddServiceItem(Guid.NewGuid(), "Welding", 50m);
+        cap.AddConsumedAsset(Guid.NewGuid(), "Old Frame", 300m);
+
+        decimal FifoRate(Guid _, Guid? __, decimal qty, decimal earlierQty)
+        {
+            // First 2 units cost 100 each; units beyond 2 cost 200 each
+            var firstLayerTake = Math.Max(0m, Math.Min(qty, 2m - earlierQty));
+            var secondLayerTake = qty - firstLayerTake;
+            return ((firstLayerTake * 100m) + (secondLayerTake * 200m)) / qty;
+        }
+
+        cap.RepriceStockItems(FifoRate);
+        cap.StockItems[0].Rate.ShouldBe(100m);
+        cap.StockItems[0].Amount.ShouldBe(200m);
+        cap.StockItems[1].Rate.ShouldBe(200m);
+        cap.StockItems[1].Amount.ShouldBe(400m);
+        cap.TotalCapitalizedAmount.ShouldBe(950m); // 200 + 400 + 50 + 300
+
+        // Removing the first stock row shifts the second row onto the cheaper first FIFO layer (100)
+        cap.RemoveStockItem(cap.StockItems[0].Id, FifoRate).ShouldBeTrue();
+        cap.StockItems.Count.ShouldBe(1);
+        cap.StockItems[0].Rate.ShouldBe(100m);
+        cap.StockItems[0].Amount.ShouldBe(200m);
+        cap.TotalCapitalizedAmount.ShouldBe(550m); // 200 + 50 + 300
+
+        // Removing service and consumed asset rows recalculates totals immediately
+        cap.RemoveServiceItem(cap.ServiceItems[0].Id).ShouldBeTrue();
+        cap.TotalCapitalizedAmount.ShouldBe(500m);
+
+        cap.RemoveConsumedAsset(cap.ConsumedAssets[0].Id).ShouldBeTrue();
+        cap.TotalCapitalizedAmount.ShouldBe(200m);
+    }
+
+    [Fact]
+    public async Task AssetCapitalizationAppService_UpdateAsync_BlocksCrossCompanyTargetAndDraftConsumedAsset()
+    {
+        var companyA = Guid.NewGuid();
+        var companyB = Guid.NewGuid();
+        var validTargetId = Guid.NewGuid();
+        var foreignTargetId = Guid.NewGuid();
+        var draftConsumedId = Guid.NewGuid();
+
+        var cap = new MyERP.Assets.Entities.AssetCapitalization(
+            Guid.NewGuid(), companyA, "AS-CAP-002", new DateTime(2026, 12, 1), validTargetId);
+
+        var capRepo = Substitute.For<IRepository<MyERP.Assets.Entities.AssetCapitalization, Guid>>();
+        capRepo.WithDetailsAsync(Arg.Any<System.Linq.Expressions.Expression<Func<MyERP.Assets.Entities.AssetCapitalization, object>>[]>())
+            .Returns(Task.FromResult(new[] { cap }.AsQueryable()));
+
+        var validTarget = new MyERP.Assets.Entities.Asset(validTargetId, companyA, "AST-001", "Lathe", DateTime.UtcNow, 1000m);
+        var foreignTarget = new MyERP.Assets.Entities.Asset(foreignTargetId, companyB, "AST-002", "Other Co Lathe", DateTime.UtcNow, 1000m);
+        var draftConsumed = new MyERP.Assets.Entities.Asset(draftConsumedId, companyA, "AST-003", "Draft Part", DateTime.UtcNow, 200m);
+
+        var assetRepo = Substitute.For<IRepository<MyERP.Assets.Entities.Asset, Guid>>();
+        assetRepo.GetAsync(validTargetId, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(validTarget);
+        assetRepo.GetAsync(foreignTargetId, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(foreignTarget);
+        assetRepo.GetAsync(draftConsumedId, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(draftConsumed);
+
+        var svc = new MyERP.Assets.AssetCapitalizationAppService(
+            capRepo,
+            assetRepo,
+            Substitute.For<IRepository<MyERP.Assets.Entities.AssetActivity, Guid>>(),
+            new MyERP.AssetCapitalizationMapper(),
+            null!,
+            null!);
+
+        var mismatchEx = await Should.ThrowAsync<BusinessException>(() => svc.UpdateAsync(cap.Id, new MyERP.Assets.CreateUpdateAssetCapitalizationDto
+        {
+            CompanyId = companyA,
+            PostingDate = new DateTime(2026, 12, 1),
+            TargetAssetId = foreignTargetId,
+        }));
+        mismatchEx.Code.ShouldBe(MyERPDomainErrorCodes.AssetCompanyMismatch);
+
+        var draftEx = await Should.ThrowAsync<BusinessException>(() => svc.UpdateAsync(cap.Id, new MyERP.Assets.CreateUpdateAssetCapitalizationDto
+        {
+            CompanyId = companyA,
+            PostingDate = new DateTime(2026, 12, 1),
+            TargetAssetId = validTargetId,
+            ConsumedAssets = new List<MyERP.Assets.CreateUpdateAssetCapitalizationAssetItemDto>
+            {
+                new() { AssetId = draftConsumedId, AssetName = "Draft Part", CurrentValue = 200m }
+            }
+        }));
+        draftEx.Code.ShouldBe(MyERPDomainErrorCodes.AssetCannotBeMoved);
+    }
 }

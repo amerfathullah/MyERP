@@ -280,9 +280,11 @@ describe('ERPNext PR #60751: recalculate stock entry row amounts when qty change
     const roundedTransferQty = Math.round((5.00004 + Number.EPSILON) * factor) / factor;
     expect(roundedTransferQty <= 5.0).toBe(true);
 
-    const preserved = (!('wh-dup' as string | null) && !(null as string | null))
+    const dupSource: string | null = 'wh-dup';
+    const dupTarget: string | null = null;
+    const preserved = (!dupSource && !dupTarget)
       ? { s: 'wh-def-s', t: 'wh-def-t' }
-      : { s: 'wh-dup', t: null };
+      : { s: dupSource, t: dupTarget };
     expect(preserved.s).toBe('wh-dup');
     expect(preserved.t).toBeNull();
 

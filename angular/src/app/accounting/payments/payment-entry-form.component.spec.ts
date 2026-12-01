@@ -211,9 +211,9 @@ describe('PaymentEntry form validation', () => {
 
   describe('Bank side amount re-derivation on account currency change (ERPNext PR #59582)', () => {
     it('should detect when bank account currency changes for Pay type', () => {
-      const paymentType = 'Pay';
-      const prevBankCurrency = 'MYR';
-      const newBankCurrency = 'USD';
+      const paymentType: string = 'Pay';
+      const prevBankCurrency: string = 'MYR';
+      const newBankCurrency: string = 'USD';
 
       const shouldRederive = paymentType === 'Pay' && prevBankCurrency !== newBankCurrency;
       expect(shouldRederive).toBe(true);
@@ -226,9 +226,9 @@ describe('PaymentEntry form validation', () => {
     });
 
     it('should detect when bank account currency changes for Receive type', () => {
-      const paymentType = 'Receive';
-      const prevBankCurrency = 'MYR';
-      const newBankCurrency = 'USD';
+      const paymentType: string = 'Receive';
+      const prevBankCurrency: string = 'MYR';
+      const newBankCurrency: string = 'USD';
 
       const shouldRederive = paymentType === 'Receive' && prevBankCurrency !== newBankCurrency;
       expect(shouldRederive).toBe(true);

@@ -106,6 +106,87 @@ public class AssetCapitalization : FullAuditedAggregateRoot<Guid>, IMultiTenant
         RecalculateTotal();
     }
 
+    /// <summary>
+    /// Reprices all consumed stock item rows together so same-item FIFO rows in the same warehouse
+    /// split layer costs accurately per ERPNext PR #69376 (<c>get_all_item_warehouse_details</c>).
+    /// The resolver receives <c>(itemId, warehouseId, rowQty, earlierCumulativeQtyInSameBucket)</c>.
+    /// </summary>
+    public void RepriceStockItems(Func<Guid, Guid?, decimal, decimal, decimal> resolveOutgoingValuationRate)
+    {
+        if (Status != AssetCapitalizationStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+        if (resolveOutgoingValuationRate == null)
+            return;
+
+        var cumulativeByBucket = new Dictionary<(Guid ItemId, Guid? WarehouseId), decimal>();
+        foreach (var item in _stockItems)
+        {
+            if (item.WarehouseId.HasValue && item.Qty > 0m)
+            {
+                var bucket = (item.ItemId, item.WarehouseId);
+                var earlierQty = cumulativeByBucket.GetValueOrDefault(bucket, 0m);
+                item.Rate = resolveOutgoingValuationRate(item.ItemId, item.WarehouseId, item.Qty, earlierQty);
+                cumulativeByBucket[bucket] = earlierQty + item.Qty;
+            }
+            item.Amount = item.Qty * item.Rate;
+        }
+
+        RecalculateTotal();
+    }
+
+    /// <summary>
+    /// Removes a consumed stock item row, reprices all remaining stock rows together when a FIFO/valuation
+    /// resolver is supplied, and recalculates totals per ERPNext PR #69376 (<c>stock_items_remove</c>).
+    /// </summary>
+    public bool RemoveStockItem(
+        Guid stockItemId,
+        Func<Guid, Guid?, decimal, decimal, decimal>? resolveOutgoingValuationRate = null)
+    {
+        if (Status != AssetCapitalizationStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        var removed = _stockItems.RemoveAll(i => i.Id == stockItemId || i.ItemId == stockItemId) > 0;
+        if (!removed)
+            return false;
+
+        if (resolveOutgoingValuationRate != null)
+        {
+            RepriceStockItems(resolveOutgoingValuationRate);
+        }
+        else
+        {
+            RecalculateTotal();
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Removes a consumed service item row and recalculates totals per ERPNext PR #69376 (<c>service_items_remove</c>).
+    /// </summary>
+    public bool RemoveServiceItem(Guid serviceItemId)
+    {
+        if (Status != AssetCapitalizationStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        var removed = _serviceItems.RemoveAll(i => i.Id == serviceItemId || i.ItemId == serviceItemId) > 0;
+        if (removed) RecalculateTotal();
+        return removed;
+    }
+
+    /// <summary>
+    /// Removes a consumed asset row and recalculates totals per ERPNext PR #69376 (<c>asset_items_remove</c>).
+    /// </summary>
+    public bool RemoveConsumedAsset(Guid consumedAssetId)
+    {
+        if (Status != AssetCapitalizationStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        var removed = _consumedAssets.RemoveAll(a => a.Id == consumedAssetId || a.AssetId == consumedAssetId) > 0;
+        if (removed) RecalculateTotal();
+        return removed;
+    }
+
     public void AddServiceItem(Guid itemId, string itemName, decimal amount, Guid? expenseAccountId = null)
     {
         if (Status != AssetCapitalizationStatus.Draft)

@@ -6,7 +6,9 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { TimesheetService } from '../../proxy/projects/timesheet.service';
 import { CompanyService } from '../../proxy/core/company.service';
+import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import type { CompanyDto } from '../../proxy/core/models';
+import type { EmployeeDto } from '../../proxy/human-resources/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 
@@ -39,7 +41,12 @@ import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.dir
               </div>
               <div class="col-md-4">
                 <label class="form-label">{{ '::Employee' | abpLocalization }} *</label>
-                <input type="text" class="form-control" formControlName="employeeId">
+                <select class="form-select" formControlName="employeeId" (change)="onEmployeeSelected()">
+                  <option value="">—</option>
+                  @for (emp of employees(); track emp.id) {
+                    <option [value]="emp.id">{{ emp.fullName || emp.firstName || emp.employeeId }}</option>
+                  }
+                </select>
               </div>
             </div>
             <div class="row g-3 mt-2">
@@ -140,10 +147,12 @@ export class TimesheetFormComponent implements OnInit {
   private router = inject(Router);
   private service = inject(TimesheetService);
   private companyService = inject(CompanyService, { optional: true });
+  private employeeService = inject(EmployeeService, { optional: true });
   private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
 
   companies = signal<CompanyDto[]>([]);
+  employees = signal<EmployeeDto[]>([]);
 
   form = this.fb.group({
     title: [''],
@@ -190,6 +199,18 @@ export class TimesheetFormComponent implements OnInit {
       next: res => this.companies.set(res.items ?? []),
       error: () => {},
     });
+    this.employeeService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: res => this.employees.set(res.items ?? []),
+      error: () => {},
+    });
+  }
+
+  onEmployeeSelected(): void {
+    const empId = this.form.get('employeeId')?.value;
+    const emp = this.employees().find(e => e.id === empId);
+    if (emp) {
+      this.form.patchValue({ employeeName: emp.fullName || emp.firstName || '' });
+    }
   }
 
   addRow(): void {

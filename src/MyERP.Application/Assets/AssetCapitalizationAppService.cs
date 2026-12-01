@@ -156,6 +156,43 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
         if (cap.Status != AssetCapitalizationStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
+        var targetAsset = await _assetRepository.GetAsync(input.TargetAssetId);
+        if (targetAsset.CompanyId != cap.CompanyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AssetCompanyMismatch)
+                .WithData("assetName", targetAsset.AssetName);
+        }
+        if (targetAsset.Status is AssetStatus.Sold or AssetStatus.Scrapped)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AssetCannotBeMoved)
+                .WithData("assetName", targetAsset.AssetName)
+                .WithData("status", targetAsset.Status.ToString());
+        }
+
+        if (input.ConsumedAssets != null)
+        {
+            foreach (var ca in input.ConsumedAssets)
+            {
+                if (ca.AssetId == input.TargetAssetId)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ConsumedAssetCannotBeTargetAsset);
+                }
+                var consumedAsset = await _assetRepository.GetAsync(ca.AssetId);
+                if (consumedAsset.CompanyId != cap.CompanyId)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.AssetCompanyMismatch)
+                        .WithData("assetName", consumedAsset.AssetName);
+                }
+                if (consumedAsset.Status is AssetStatus.Sold or AssetStatus.Scrapped
+                    or AssetStatus.Draft or AssetStatus.Capitalized or AssetStatus.Cancelled)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.AssetCannotBeMoved)
+                        .WithData("assetName", consumedAsset.AssetName)
+                        .WithData("status", consumedAsset.Status.ToString());
+                }
+            }
+        }
+
         cap.PostingDate = input.PostingDate;
         cap.TargetAssetId = input.TargetAssetId;
         cap.TargetAssetName = input.TargetAssetName;

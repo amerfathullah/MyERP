@@ -7,10 +7,11 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { TimesheetFormComponent } from './timesheet-form.component';
 import { TimesheetService } from '../../proxy/projects/timesheet.service';
 import { CompanyService } from '../../proxy/core/company.service';
+import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('TimesheetFormComponent', () => {
-  it('resolves base currency labels from the selected Company currency (ERPNext PR #69400)', () => {
+  it('resolves base currency labels from the selected Company currency (ERPNext PR #69400) and auto-fills employeeName on selection', () => {
     const injector = Injector.create({
       providers: [
         { provide: FormBuilder, useValue: new FormBuilder() },
@@ -27,6 +28,16 @@ describe('TimesheetFormComponent', () => {
             })),
           },
         },
+        {
+          provide: EmployeeService,
+          useValue: {
+            getList: vi.fn().mockReturnValue(of({
+              items: [
+                { id: 'emp-1', employeeId: 'EMP-001', fullName: 'Aina Rahman' },
+              ],
+            })),
+          },
+        },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-sg' } },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
       ],
@@ -39,5 +50,9 @@ describe('TimesheetFormComponent', () => {
 
     comp.form.patchValue({ companyId: 'comp-my' });
     expect(comp.companyCurrency).toBe('MYR');
+
+    comp.form.patchValue({ employeeId: 'emp-1' });
+    comp.onEmployeeSelected();
+    expect(comp.form.get('employeeName')?.value).toBe('Aina Rahman');
   });
 });
