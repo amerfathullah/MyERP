@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { PaymentRequestService } from '../../proxy/accounting/payment-request.service';
-import { ToasterService } from '@abp/ng.theme.shared';
+import type { PaymentRequestDto } from '../../proxy/accounting/models';
 import { RouterModule } from '@angular/router';
 
 @Component({
@@ -40,20 +40,24 @@ import { RouterModule } from '@angular/router';
           } @else {
             <table class="table table-hover table-sm">
               <thead><tr>
-                <th>{{ '::ReferenceNumber' | abpLocalization }}</th>
+                <th>{{ '::Reference' | abpLocalization }}</th>
                 <th>{{ '::Party' | abpLocalization }}</th>
-                <th>{{ '::Amount' | abpLocalization }}</th>
+                <th class="text-end">{{ '::Amount' | abpLocalization }}</th>
+                <th class="text-end">{{ '::Outstanding' | abpLocalization }}</th>
                 <th>{{ '::Status' | abpLocalization }}</th>
-                <th>{{ '::Date' | abpLocalization }}</th>
               </tr></thead>
               <tbody>
                 @for (item of items(); track item.id) {
                   <tr>
-                    <td><a [routerLink]="['/accounting/payment-requests', item.id]" class="text-primary text-decoration-none">{{ item.referenceNumber || '—' }}</a></td>
+                    <td>
+                      <a [routerLink]="['/accounting/payment-requests', item.id]" class="text-primary text-decoration-none">
+                        {{ item.referenceDoctype || '—' }}{{ item.paymentRequestType ? (' (' + item.paymentRequestType + ')') : '' }}
+                      </a>
+                    </td>
                     <td>{{ item.partyName || '—' }}</td>
-                    <td>{{ item.grandTotal | number:'1.2-2' }}</td>
-                    <td><span class="badge" [class]="getStatusClass(item.status)">{{ getStatusLabel(item.status) }}</span></td>
-                    <td>{{ item.transactionDate | date:'dd/MM/yyyy' }}</td>
+                    <td class="text-end">{{ item.currency ? (item.currency + ' ') : '' }}{{ item.grandTotal | number:'1.2-2' }}</td>
+                    <td class="text-end">{{ item.outstandingAmount | number:'1.2-2' }}</td>
+                    <td><span class="badge" [class]="getStatusClass(item.status ?? 0)">{{ getStatusLabel(item.status ?? 0) }}</span></td>
                   </tr>
                 }
               </tbody>
@@ -66,7 +70,7 @@ import { RouterModule } from '@angular/router';
 })
 export class PaymentRequestListComponent implements OnInit {
   private paymentRequestService = inject(PaymentRequestService);
-  items = signal<any[]>([]);
+  items = signal<PaymentRequestDto[]>([]);
   searchTerm = '';
   statusFilter = '';
 

@@ -4,8 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { AccountingPeriodService } from '../../proxy/accounting/accounting-period.service';
+import type { AccountingPeriodDto } from '../../proxy/accounting/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
-import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   standalone: true,
@@ -32,7 +32,6 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
                   <th>{{ '::StartDate' | abpLocalization }}</th>
                   <th>{{ '::EndDate' | abpLocalization }}</th>
                   <th>{{ '::Status' | abpLocalization }}</th>
-                  <th>{{ '::ClosedDocumentTypes' | abpLocalization }}</th>
                   <th class="text-end">{{ '::Actions' | abpLocalization }}</th>
                 </tr>
               </thead>
@@ -43,19 +42,12 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
                     <td>{{ p.startDate | date:'dd/MM/yyyy' }}</td>
                     <td>{{ p.endDate | date:'dd/MM/yyyy' }}</td>
                     <td><app-status-badge [status]="p.isClosed ? 'Closed' : 'Open'" /></td>
-                    <td>
-                      @if (p.closedDocumentTypes) {
-                        <span class="badge bg-secondary">{{ p.closedDocumentTypes }}</span>
-                      } @else {
-                        <span class="text-muted">—</span>
-                      }
-                    </td>
                     <td class="text-end">
-                      @if (!p.isClosed) {
+                      @if (!p.isClosed && p.id) {
                         <button class="btn btn-outline-danger btn-sm" (click)="closeperiod(p.id)">
                           <i class="fas fa-lock me-1"></i>{{ '::Close' | abpLocalization }}
                         </button>
-                      } @else {
+                      } @else if (p.isClosed) {
                         <span class="badge bg-dark"><i class="fas fa-lock me-1"></i>{{ '::Closed' | abpLocalization }}</span>
                       }
                     </td>
@@ -72,17 +64,15 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 export class AccountingPeriodListComponent implements OnInit {
   private periodService = inject(AccountingPeriodService);
   private toaster = inject(ToasterService);
-  private companyContext = inject(CompanyContextService);
 
-  periods = signal<any[]>([]);
+  periods = signal<AccountingPeriodDto[]>([]);
 
   ngOnInit() {
     this.loadData();
   }
 
   loadData() {
-    const companyId = this.companyContext.currentCompanyId();
-    this.periodService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' } as any).subscribe({
+    this.periodService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: (res) => this.periods.set(res.items ?? []),
       error: () => {},
     });

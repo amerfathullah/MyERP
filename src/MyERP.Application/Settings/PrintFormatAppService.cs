@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
+using MyERP.Permissions;
 using MyERP.Settings.Entities;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Domain.Repositories;
@@ -40,6 +41,7 @@ public class PrintFormatAppService : MyERPAppService, IPrintFormatAppService
         );
     }
 
+    [Authorize(MyERPPermissions.Settings.Edit)]
     public async Task<PrintFormatDto> CreateAsync(CreateUpdatePrintFormatDto input)
     {
         var entity = new PrintFormat(GuidGenerator.Create(), Guid.Empty, input.Name, input.DocumentType, input.IsDefault, input.HtmlTemplate, input.FormatType, input.FormatData, CurrentTenant.Id);
@@ -55,6 +57,7 @@ public class PrintFormatAppService : MyERPAppService, IPrintFormatAppService
         return new PrintFormatMapper().Map(entity);
     }
 
+    [Authorize(MyERPPermissions.Settings.Edit)]
     public async Task<PrintFormatDto> UpdateAsync(Guid id, CreateUpdatePrintFormatDto input)
     {
         var entity = await _repository.GetAsync(id);
@@ -77,6 +80,7 @@ public class PrintFormatAppService : MyERPAppService, IPrintFormatAppService
         return new PrintFormatMapper().Map(entity);
     }
 
+    [Authorize(MyERPPermissions.Settings.Edit)]
     public async Task DeleteAsync(Guid id)
     {
         await _repository.DeleteAsync(id);

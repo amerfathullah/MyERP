@@ -2764,4 +2764,39 @@ public class UpstreamBatch43ParityTests
         matched[0].ReservationId.ShouldBe(altResId);
         matched[0].ReservedItemId.ShouldBe(altItemId);
     }
+
+    [Fact]
+    public void Batch10_LetterHead_And_PrintFormat_Mutators_Enforce_SettingsEdit_Permission()
+    {
+        foreach (var methodName in new[]
+        {
+            nameof(MyERP.Core.LetterHeadAppService.CreateAsync),
+            nameof(MyERP.Core.LetterHeadAppService.UpdateAsync),
+            nameof(MyERP.Core.LetterHeadAppService.SetDefaultAsync),
+            nameof(MyERP.Core.LetterHeadAppService.DeleteAsync),
+        })
+        {
+            typeof(MyERP.Core.LetterHeadAppService)
+                .GetMethod(methodName)!
+                .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+                .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+                .Select(a => a.Policy)
+                .ShouldContain(MyERP.Permissions.MyERPPermissions.Settings.Edit);
+        }
+
+        foreach (var methodName in new[]
+        {
+            nameof(MyERP.Settings.PrintFormatAppService.CreateAsync),
+            nameof(MyERP.Settings.PrintFormatAppService.UpdateAsync),
+            nameof(MyERP.Settings.PrintFormatAppService.DeleteAsync),
+        })
+        {
+            typeof(MyERP.Settings.PrintFormatAppService)
+                .GetMethod(methodName)!
+                .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+                .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+                .Select(a => a.Policy)
+                .ShouldContain(MyERP.Permissions.MyERPPermissions.Settings.Edit);
+        }
+    }
 }

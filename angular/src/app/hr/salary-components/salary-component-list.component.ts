@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { SalaryComponentService } from '../../proxy/human-resources/salary-component.service';
+import type { CreateUpdateSalaryComponentDto, SalaryComponentDto } from '../../proxy/human-resources/models';
 
 @Component({
   standalone: true,
@@ -29,7 +30,7 @@ import { SalaryComponentService } from '../../proxy/human-resources/salary-compo
                 </div>
                 <div class="col-md-2">
                   <label class="form-label">{{ '::Type' | abpLocalization }}</label>
-                  <select class="form-select form-select-sm" [(ngModel)]="newItem.type">
+                  <select class="form-select form-select-sm" [(ngModel)]="newItem.componentType">
                     <option [ngValue]="0">{{ '::Earning' | abpLocalization }}</option>
                     <option [ngValue]="1">{{ '::Deduction' | abpLocalization }}</option>
                   </select>
@@ -66,10 +67,14 @@ import { SalaryComponentService } from '../../proxy/human-resources/salary-compo
                 @for (item of items(); track item.id) {
                   <tr>
                     <td>{{ item.name }}</td>
-                    <td><span [class]="'badge ' + (item.type === 0 ? 'bg-success' : 'bg-warning')">{{ item.type === 0 ? 'Earning' : 'Deduction' }}</span></td>
+                    <td><span [class]="'badge ' + (item.componentType === 0 ? 'bg-success' : 'bg-warning')">{{ item.componentType === 0 ? 'Earning' : 'Deduction' }}</span></td>
                     <td><i [class]="item.isStatutory ? 'fas fa-check text-primary' : 'fas fa-times text-muted'"></i></td>
                     <td><i [class]="item.isTaxApplicable ? 'fas fa-check text-success' : 'fas fa-times text-muted'"></i></td>
-                    <td><button class="btn btn-outline-danger btn-sm" (click)="remove(item.id)"><i class="fas fa-trash"></i></button></td>
+                    <td>
+                      @if (item.id) {
+                        <button class="btn btn-outline-danger btn-sm" (click)="remove(item.id)"><i class="fas fa-trash"></i></button>
+                      }
+                    </td>
                   </tr>
                 }
               </tbody>
@@ -85,9 +90,9 @@ export class SalaryComponentListComponent implements OnInit {
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
 
-  items = signal<any[]>([]);
+  items = signal<SalaryComponentDto[]>([]);
   showForm = false;
-  newItem: any = { name: '', type: 0, isStatutory: false, isTaxApplicable: true };
+  newItem: CreateUpdateSalaryComponentDto = { name: '', componentType: 0, isStatutory: false, isTaxApplicable: true };
 
   ngOnInit() { this.load(); }
 
@@ -100,7 +105,7 @@ export class SalaryComponentListComponent implements OnInit {
   save() {
     if (!this.newItem.name) return;
     this.service.create(this.newItem).subscribe({
-      next: () => { this.toaster.success('MyERP::SuccessfullySaved'); this.showForm = false; this.newItem = { name: '', type: 0, isStatutory: false, isTaxApplicable: true }; this.load(); },
+      next: () => { this.toaster.success('MyERP::SuccessfullySaved'); this.showForm = false; this.newItem = { name: '', componentType: 0, isStatutory: false, isTaxApplicable: true }; this.load(); },
       error: () => {}
     });
   }

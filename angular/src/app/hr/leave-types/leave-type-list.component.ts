@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe , LocalizationService } from '@abp/ng.core';
 import { LeaveTypeService } from '../../proxy/human-resources/leave-type.service';
+import type { CreateUpdateLeaveTypeDto, LeaveTypeDetailDto } from '../../proxy/human-resources/models';
 import { Confirmation, ToasterService , ConfirmationService } from '@abp/ng.theme.shared';
 
 @Component({
@@ -29,7 +30,7 @@ import { Confirmation, ToasterService , ConfirmationService } from '@abp/ng.them
                 </div>
                 <div class="col-md-3">
                   <label class="form-label">{{ '::MaxDays' | abpLocalization }}</label>
-                  <input class="form-control form-control-sm" type="number" [(ngModel)]="newItem.maxLeavesAllowed" />
+                  <input class="form-control form-control-sm" type="number" [(ngModel)]="newItem.maxDaysAllowed" />
                 </div>
                 <div class="col-md-2">
                   <label class="form-label">{{ '::IsPaid' | abpLocalization }}</label>
@@ -63,10 +64,14 @@ import { Confirmation, ToasterService , ConfirmationService } from '@abp/ng.them
                 @for (item of items(); track item.id) {
                   <tr>
                     <td>{{ item.name }}</td>
-                    <td>{{ item.maxLeavesAllowed }}</td>
+                    <td>{{ item.maxDaysAllowed }}</td>
                     <td><i [class]="item.isPaidLeave ? 'fas fa-check text-success' : 'fas fa-times text-muted'"></i></td>
                     <td><i [class]="item.allowCarryForward ? 'fas fa-check text-success' : 'fas fa-times text-muted'"></i></td>
-                    <td><button class="btn btn-outline-danger btn-sm" (click)="remove(item.id)"><i class="fas fa-trash"></i></button></td>
+                    <td>
+                      @if (item.id) {
+                        <button class="btn btn-outline-danger btn-sm" (click)="remove(item.id)"><i class="fas fa-trash"></i></button>
+                      }
+                    </td>
                   </tr>
                 }
               </tbody>
@@ -83,22 +88,22 @@ export class LeaveTypeListComponent implements OnInit {
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
 
-  items = signal<any[]>([]);
+  items = signal<LeaveTypeDetailDto[]>([]);
   showForm = false;
-  newItem: any = { name: '', maxLeavesAllowed: 12, isPaidLeave: true, allowCarryForward: false };
+  newItem: CreateUpdateLeaveTypeDto = { name: '', maxDaysAllowed: 12, isPaidLeave: true, allowCarryForward: false };
 
   l(key: string) { return this.localization.instant(key); }
 
   ngOnInit() { this.load(); }
 
   load() {
-    this.leaveTypeService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' } as any).subscribe({ next: res => this.items.set(res.items ?? []), error: () => {} });
+    this.leaveTypeService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({ next: res => this.items.set(res.items ?? []), error: () => {} });
   }
 
   save() {
     if (!this.newItem.name) return;
-    this.leaveTypeService.create(this.newItem as any).subscribe({
-      next: () => { this.toaster.success('::SuccessfullyCreated'); this.showForm = false; this.newItem = { name: '', maxLeavesAllowed: 12, isPaidLeave: true, allowCarryForward: false }; this.load(); },
+    this.leaveTypeService.create(this.newItem).subscribe({
+      next: () => { this.toaster.success('::SuccessfullyCreated'); this.showForm = false; this.newItem = { name: '', maxDaysAllowed: 12, isPaidLeave: true, allowCarryForward: false }; this.load(); },
       error: () => {}
     });
   }

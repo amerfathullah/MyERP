@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { StockClosingService } from '../../proxy/inventory/stock-closing.service';
+import type { StockClosingEntryDto } from '../../proxy/inventory/models';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -52,18 +53,18 @@ const STATUS = ['Draft', 'Submitted', 'Cancelled'] as const;
             <tbody>
               @for (item of items; track item.id) {
                 <tr>
-                  <td>{{ item.postingDate | date:'dd/MM/yyyy' }}</td>
+                  <td>{{ item.toDate | date:'dd/MM/yyyy' }}</td>
                   <td class="text-end">{{ item.totalEntries }}</td>
                   <td class="text-end fw-bold">{{ item.totalStockValue | number:'1.2-2' }}</td>
                   <td><app-status-badge [status]="STATUS[item.status ?? 0]" /></td>
                   <td>
                     <div class="btn-group btn-group-sm">
-                      @if (item.status === 0) {
+                      @if (item.status === 0 && item.id) {
                         <button class="btn btn-outline-success" (click)="submit(item.id)" [title]="'::Submit' | abpLocalization">
                           <i class="fa fa-check"></i>
                         </button>
                       }
-                      @if (item.status === 1) {
+                      @if (item.status === 1 && item.id) {
                         <button class="btn btn-outline-danger" (click)="cancelEntry(item.id)" [title]="'::Cancel' | abpLocalization">
                           <i class="fa fa-times"></i>
                         </button>
@@ -87,7 +88,7 @@ export class StockClosingListComponent implements OnInit {
   private confirmation = inject(ConfirmationService);
   private companyContext = inject(CompanyContextService);
 
-  items: any[] = [];
+  items: StockClosingEntryDto[] = [];
   isLoading = false;
   totalCount = 0;
   pageSize = 20;
@@ -100,7 +101,7 @@ export class StockClosingListComponent implements OnInit {
   loadData() {
     this.isLoading = true;
     const cid = this.companyContext.currentCompanyId();
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId: cid ?? undefined, status: this.statusFilter || undefined } as any).subscribe({
+    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId: cid ?? undefined, status: this.statusFilter || undefined, sorting: '' }).subscribe({
       next: res => { this.items = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
       error: () => { this.isLoading = false; }
     });
@@ -109,7 +110,7 @@ export class StockClosingListComponent implements OnInit {
   createNew() {
     const cid = this.companyContext.currentCompanyId();
     if (!cid) { this.toaster.warn('::PleaseSelectCompanyFirst'); return; }
-    this.service.generate({ companyId: cid, postingDate: new Date().toISOString().slice(0, 10) } as any).subscribe({
+    this.service.generate({ companyId: cid, toDate: new Date().toISOString().slice(0, 10) }).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.loadData(); },
       error: () => {}
     });

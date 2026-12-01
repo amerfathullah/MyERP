@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Core.Entities;
+using MyERP.Permissions;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Domain.Repositories;
 
@@ -43,6 +44,7 @@ public class LetterHeadAppService : MyERPAppService, ILetterHeadAppService
             entities.Select(e => new LetterHeadMapper().Map(e)).ToList());
     }
 
+    [Authorize(MyERPPermissions.Settings.Edit)]
     public async Task<LetterHeadDto> CreateAsync(CreateUpdateLetterHeadDto input)
     {
         var entity = new LetterHead(GuidGenerator.Create(), input.CompanyId, input.LetterHeadName, input.LetterHeadFor, CurrentTenant.Id)
@@ -62,6 +64,7 @@ public class LetterHeadAppService : MyERPAppService, ILetterHeadAppService
         return new LetterHeadMapper().Map(entity);
     }
 
+    [Authorize(MyERPPermissions.Settings.Edit)]
     public async Task<LetterHeadDto> UpdateAsync(Guid id, CreateUpdateLetterHeadDto input)
     {
         var entity = await _repository.GetAsync(id);
@@ -82,6 +85,7 @@ public class LetterHeadAppService : MyERPAppService, ILetterHeadAppService
     }
 
     /// <summary>Marks this letter head as the default for its category (DocType vs Report), unsetting any other current default.</summary>
+    [Authorize(MyERPPermissions.Settings.Edit)]
     public async Task<LetterHeadDto> SetDefaultAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
@@ -91,6 +95,7 @@ public class LetterHeadAppService : MyERPAppService, ILetterHeadAppService
         return new LetterHeadMapper().Map(entity);
     }
 
+    [Authorize(MyERPPermissions.Settings.Edit)]
     public async Task DeleteAsync(Guid id)
     {
         await _repository.DeleteAsync(id);

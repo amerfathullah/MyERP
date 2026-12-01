@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { DocumentSeriesService } from '../../proxy/core/document-series.service';
+import type { CreateDocumentSeriesDto, DocumentSeriesDto } from '../../proxy/core/models';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 
@@ -58,16 +59,14 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
                 <th>{{ '::Prefix' | abpLocalization }}</th>
                 <th>{{ '::CurrentValue' | abpLocalization }}</th>
                 <th>{{ '::PadDigits' | abpLocalization }}</th>
-                <th>{{ '::ResetOnFY' | abpLocalization }}</th>
               </tr></thead>
               <tbody>
                 @for (item of items(); track item.id) {
                   <tr>
                     <td><code>{{ item.documentType }}</code></td>
                     <td><code>{{ item.prefix }}</code></td>
-                    <td>{{ item.currentValue }}</td>
-                    <td>{{ item.paddedDigits }}</td>
-                    <td><i [class]="item.resetOnFiscalYear ? 'fas fa-check text-success' : 'fas fa-times text-muted'"></i></td>
+                    <td>{{ item.currentNumber ?? 0 }}</td>
+                    <td>{{ item.numberPadding ?? 0 }}</td>
                   </tr>
                 }
               </tbody>
@@ -83,25 +82,25 @@ export class DocumentSeriesListComponent implements OnInit {
   private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
 
-  items = signal<any[]>([]);
+  items = signal<DocumentSeriesDto[]>([]);
   showForm = false;
-  newItem: any = this.blankItem();
+  newItem: CreateDocumentSeriesDto = this.blankItem();
 
-  private blankItem() {
+  private blankItem(): CreateDocumentSeriesDto {
     return { name: '', documentType: '', prefix: '', numberPadding: 5 };
   }
 
   ngOnInit() { this.load(); }
 
   load() {
-    this.seriesService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({ next: res => this.items.set(res.items ?? []), error: () => {} });
+    this.seriesService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({ next: res => this.items.set(res.items ?? []), error: () => {} });
   }
 
   save() {
     if (!this.newItem.name || !this.newItem.documentType || !this.newItem.prefix) return;
     const companyId = this.companyContext.currentCompanyId();
     if (!companyId) { this.toaster.warn('::PleaseSelectCompanyFirst'); return; }
-    this.seriesService.create({ ...this.newItem, companyId } as any).subscribe({
+    this.seriesService.create({ ...this.newItem, companyId }).subscribe({
       next: () => { this.toaster.success('::SuccessfullySaved'); this.showForm = false; this.newItem = this.blankItem(); this.load(); },
       error: () => {}
     });
