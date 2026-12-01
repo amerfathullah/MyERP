@@ -386,7 +386,7 @@ export class SubcontractingDetailComponent implements OnInit {
   openUnreserveModal(): void {
     // Per ERPNext commit 5e661bcf76: say there is nothing to unreserve instead of opening an empty dialog
     if (!this.hasHeldStockReservation) {
-      this.toaster.info('No reserved stock to unreserve.');
+      this.toaster.info('::NoReservedStockToUnreserve');
       this.showUnreserveModal.set(false);
       return;
     }

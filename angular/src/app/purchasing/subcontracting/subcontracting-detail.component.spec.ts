@@ -57,7 +57,7 @@ describe('SubcontractingDetailComponent Order Summary', () => {
     ]);
     expect(comp.hasHeldStockReservation).toBe(false);
     comp.openUnreserveModal();
-    expect(toasterInfo).toHaveBeenCalledWith('No reserved stock to unreserve.');
+    expect(toasterInfo).toHaveBeenCalledWith('::NoReservedStockToUnreserve');
     expect(comp.showUnreserveModal()).toBe(false);
 
     // Partial reservation has held qty = 10 - 3 - 2 = 5 -> opens dialog with held row only

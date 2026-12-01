@@ -137,7 +137,7 @@ export class NonConformanceFormComponent implements OnInit {
       preventiveAction: this.form.get('preventiveAction')?.value,
     }).subscribe(() => {
       this.status = NonConformanceStatus.Resolved;
-      this.toaster.success('Non-conformance resolved.');
+      this.toaster.success('::NonConformanceResolved');
     });
   }
 
@@ -145,7 +145,7 @@ export class NonConformanceFormComponent implements OnInit {
     if (!this.id) return;
     this.service.cancelNonConformance(this.id).subscribe(() => {
       this.status = NonConformanceStatus.Cancelled;
-      this.toaster.success('Non-conformance cancelled.');
+      this.toaster.success('::NonConformanceCancelled');
     });
   }
 }

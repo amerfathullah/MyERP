@@ -1889,6 +1889,53 @@ public class JobCardManager : DomainService
 
         return totalSeconds;
     }
+
+    /// <summary>
+    /// Computes the operating cost and effective quantity for a manufacture Stock Entry against an
+    /// operation per ERPNext PR #70037 (<c>bom/services/operations_cost.py: _get_operation_cost_and_qty</c>):
+    /// when the Stock Entry is tied to a Job Card, subtracts <paramref name="processLossQty"/> from
+    /// <paramref name="entryQty"/> before clamping to <paramref name="remainingQty"/>.
+    /// </summary>
+    public static (decimal OperatingCost, decimal EffectiveQty) CalculateOperationCostForManufactureEntry(
+        decimal remainingCost,
+        decimal remainingQty,
+        decimal entryQty,
+        bool hasJobCard,
+        decimal processLossQty,
+        int qtyPrecision = 4)
+    {
+        if (remainingQty <= 0m)
+            return (0m, 0m);
+
+        var qty = hasJobCard
+            ? Math.Round(entryQty - processLossQty, qtyPrecision, MidpointRounding.AwayFromZero)
+            : entryQty;
+
+        if (qty <= 0m)
+            return (0m, 0m);
+
+        qty = Math.Min(remainingQty, qty);
+        return (remainingCost / remainingQty * qty, qty);
+    }
+
+    /// <summary>
+    /// Sums semi-finished-good completed quantity across submitted non-corrective Job Cards for an
+    /// operation per ERPNext PR #70050 (<c>job_card.py: get_semi_fg_completed_qty</c>), using
+    /// <c>max(manufacturedQty, totalCompletedQty)</c> per Job Card so subcontracted received qty is counted.
+    /// </summary>
+    public static decimal CalculateSemiFgCompletedQty(
+        IEnumerable<(bool IsSubmitted, bool IsCorrectiveJobCard, decimal ManufacturedQty, decimal TotalCompletedQty)> jobCards,
+        int precision = 4)
+    {
+        if (jobCards == null)
+            return 0m;
+
+        var total = jobCards
+            .Where(jc => jc.IsSubmitted && !jc.IsCorrectiveJobCard)
+            .Sum(jc => Math.Max(jc.ManufacturedQty, jc.TotalCompletedQty));
+
+        return Math.Round(total, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public readonly record struct JobCardExistingItemRow(

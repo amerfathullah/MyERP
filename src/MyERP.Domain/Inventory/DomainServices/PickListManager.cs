@@ -1403,6 +1403,19 @@ public class PickListManager : DomainService
             return true;
         }).ToList();
     }
+
+    /// <summary>
+    /// Returns true when a Pick List has at least one location row without a Sales Order that still
+    /// has undelivered picked quantity, so Delivery Note "Get Items From → Pick List" includes it
+    /// per ERPNext PR #70035 (<c>pick_list/mapper.py</c>).
+    /// </summary>
+    public static bool HasDeliverableRowsWithoutSalesOrder(
+        IEnumerable<(Guid? SalesOrderId, decimal PickedQty, decimal DeliveredQty)>? locations)
+    {
+        return locations != null
+            && locations.Any(row => (!row.SalesOrderId.HasValue || row.SalesOrderId.Value == Guid.Empty)
+                                    && row.PickedQty > row.DeliveredQty);
+    }
 }
 
 public sealed record RepackedPackedItemRow(

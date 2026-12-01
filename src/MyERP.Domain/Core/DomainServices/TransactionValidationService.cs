@@ -899,4 +899,27 @@ public class TransactionValidationService : DomainService
                 .WithData("detail", "Not permitted to create Production Plan.");
         }
     }
+
+    /// <summary>
+    /// Determines which post-repricing validations must run during submitted order <c>Update Items</c>
+    /// per ERPNext PR #70103 (<c>child_item_update.py: ChildItemUpdater</c>):
+    /// - <c>ValidateMaxDiscount</c>: runs on <c>Sales Order</c> and <c>Quotation</c>.
+    /// - <c>ValidateMaintainSameRate</c>: runs on <c>Sales Order</c> and <c>Purchase Order</c>.
+    /// </summary>
+    public static (bool ValidateMaxDiscount, bool ValidateMaintainSameRate) GetUpdateItemsValidationFlags(string? parentDoctype)
+    {
+        var normalized = parentDoctype?.Trim() ?? string.Empty;
+        var validateMaxDiscount =
+            string.Equals(normalized, "Sales Order", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "SalesOrder", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "Quotation", StringComparison.OrdinalIgnoreCase);
+
+        var validateSameRate =
+            string.Equals(normalized, "Sales Order", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "SalesOrder", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "Purchase Order", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "PurchaseOrder", StringComparison.OrdinalIgnoreCase);
+
+        return (validateMaxDiscount, validateSameRate);
+    }
 }

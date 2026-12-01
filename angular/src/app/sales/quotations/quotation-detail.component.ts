@@ -212,7 +212,7 @@ export class QuotationDetailComponent implements OnInit {
     }
     const ids = (this.quotation!.items ?? []).filter(r => this.isSelectedForOrder(r)).map(r => r.id!);
     if (ids.length === 0) {
-      this.toaster.error('Select at least one item to order.');
+      this.toaster.error('::SelectAtLeastOneItemToOrder');
       return null;
     }
     return ids;

@@ -325,7 +325,7 @@ export class SalesInvoiceListComponent implements OnInit {
         .filter(inv => inv.id && this.selectedIds.has(inv.id));
         
       if (selectedInvoices.length < 2) {
-        this.toaster.warn('Please select at least two invoices to consolidate.', 'Consolidate Invoices');
+        this.toaster.warn('::SelectAtLeastTwoInvoicesToConsolidate', '::ConsolidateInvoices');
         return;
       }
       
@@ -339,12 +339,12 @@ export class SalesInvoiceListComponent implements OnInit {
         next: (createdIds) => {
           this.isBulkProcessing = false;
           this.selectedIds.clear();
-          this.toaster.success(`Successfully consolidated into ${createdIds.length} invoice(s).`, 'Consolidate Invoices');
+          this.toaster.success(`Successfully consolidated into ${createdIds.length} invoice(s).`, '::ConsolidateInvoices');
           this.loadData();
         },
         error: () => {
           this.isBulkProcessing = false;
-          this.toaster.error('Failed to consolidate invoices.', 'Consolidate Invoices');
+          this.toaster.error('::FailedToConsolidateInvoices', '::ConsolidateInvoices');
         }
       });
     }

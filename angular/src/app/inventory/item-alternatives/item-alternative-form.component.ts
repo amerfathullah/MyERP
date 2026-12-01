@@ -125,7 +125,7 @@ export class ItemAlternativeFormComponent implements OnInit {
     if (this.form.invalid) return;
 
     if (this.form.value.itemId === this.form.value.alternativeItemId) {
-      this.toaster.error('Alternative item cannot be the same as the base item.');
+      this.toaster.error('::AlternativeItemCannotBeSameAsBase');
       return;
     }
 

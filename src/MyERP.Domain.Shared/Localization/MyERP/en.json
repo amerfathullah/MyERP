@@ -7849,7 +7849,19 @@
     "Parameter": "Parameter",
     "TimeLog": "Time Log",
     "PrimaryContact": "Primary Contact",
-    "BillingContact": "Billing Contact"
+    "BillingContact": "Billing Contact",
+    "ConsolidateInvoices": "Consolidate Invoices",
+    "FailedToConsolidateInvoices": "Failed to consolidate invoices.",
+    "EnterSsmOrCompanyNameFirst": "Please enter SSM Registration Number or Company Name first.",
+    "AccessTokenFetchedSuccessfully": "Access token fetched successfully!",
+    "EnterIdTypeAndValueFirst": "Please enter ID Type and ID Value first.",
+    "AlternativeItemCannotBeSameAsBase": "Alternative item cannot be the same as the base item.",
+    "NonConformanceResolved": "Non-conformance resolved.",
+    "NonConformanceCancelled": "Non-conformance cancelled.",
+    "EnterResolutionTextFirst": "Please enter resolution text before marking resolved.",
+    "ActionMarkedAsResolved": "Action marked as resolved.",
+    "ActionClosed": "Action closed.",
+    "SelectAtLeastOneItemToOrder": "Select at least one item to order."
   }
 }
 

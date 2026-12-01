@@ -135,12 +135,12 @@ export class QualityActionFormComponent implements OnInit {
     if (!this.id) return;
     const res = this.form.get('resolution')?.value;
     if (!res) {
-      this.toaster.warn('Please enter resolution text before marking resolved.');
+      this.toaster.warn('::EnterResolutionTextFirst');
       return;
     }
     this.service.resolveAction(this.id, { resolution: res }).subscribe(() => {
       this.status = QualityActionStatus.Resolved;
-      this.toaster.success('Action marked as resolved.');
+      this.toaster.success('::ActionMarkedAsResolved');
     });
   }
 
@@ -148,7 +148,7 @@ export class QualityActionFormComponent implements OnInit {
     if (!this.id) return;
     this.service.closeAction(this.id).subscribe(() => {
       this.status = QualityActionStatus.Closed;
-      this.toaster.success('Action closed.');
+      this.toaster.success('::ActionClosed');
     });
   }
 

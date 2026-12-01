@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -254,5 +255,67 @@ public class QualityInspectionEnforcementService : DomainService
         }
 
         return (true, referenceName, null);
+    }
+
+    private static readonly HashSet<string> SecondaryItemStockEntryPurposes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Manufacture",
+        "Repack",
+        "Disassemble"
+    };
+
+    /// <summary>
+    /// Returns true only when a row is a genuine secondary-item row exempt from Quality Inspection
+    /// per ERPNext PR #70097 (<c>quality_inspection_service.py: is_inspection_exempt_secondary_row</c>):
+    /// Stock Entry only for secondary-item purposes (Manufacture, Repack, Disassemble), and otherwise
+    /// ONLY Subcontracting Receipt (never Purchase Receipt).
+    /// </summary>
+    public static bool IsInspectionExemptSecondaryRow(string? doctype, string? stockEntryPurpose = null)
+    {
+        var normalized = doctype?.Trim() ?? string.Empty;
+        if (string.Equals(normalized, "Stock Entry", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "StockEntry", StringComparison.OrdinalIgnoreCase))
+        {
+            return !string.IsNullOrWhiteSpace(stockEntryPurpose)
+                && SecondaryItemStockEntryPurposes.Contains(stockEntryPurpose.Trim());
+        }
+
+        return string.Equals(normalized, "Subcontracting Receipt", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "SubcontractingReceipt", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Validates Quality Inspection references across EVERY row even when inspection is allowed after
+    /// purchase/delivery per ERPNext PR #70097 (<c>QualityInspectionService</c>):
+    /// rows without a QI are skipped via <c>continue</c> (not <c>return</c>), so later rows with
+    /// mismatched or foreign QI links are still rejected.
+    /// </summary>
+    public static void ValidateQualityInspectionLinksAcrossAllRows(
+        bool allowQiAfterPurchaseOrDelivery,
+        IEnumerable<(int RowIdx, string? QualityInspectionId, bool IsForeignOrInvalidLink)> rows)
+    {
+        if (rows == null)
+            return;
+
+        foreach (var row in rows)
+        {
+            if (string.IsNullOrWhiteSpace(row.QualityInspectionId))
+            {
+                if (allowQiAfterPurchaseOrDelivery)
+                    continue;
+
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", row.RowIdx)
+                    .WithData("detail", $"Row #{row.RowIdx}: Quality Inspection is required.");
+            }
+
+            if (row.IsForeignOrInvalidLink)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", row.RowIdx)
+                    .WithData("qualityInspection", row.QualityInspectionId)
+                    .WithData("detail", $"Row #{row.RowIdx}: Quality Inspection '{row.QualityInspectionId}' does not belong to this document.");
+            }
+        }
     }
 }

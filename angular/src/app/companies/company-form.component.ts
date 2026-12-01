@@ -134,7 +134,7 @@ export class CompanyFormComponent implements OnInit {
     const companyId = this.isEditMode && this.entityId ? this.entityId : undefined;
 
     if (!registrationNumber && !companyName && !companyId) {
-      this.toaster.warn('Please enter SSM Registration Number or Company Name first.');
+      this.toaster.warn('::EnterSsmOrCompanyNameFirst');
       return;
     }
 
@@ -173,7 +173,7 @@ export class CompanyFormComponent implements OnInit {
       next: (res) => {
         this.testingLhdnLogin.set(false);
         if (res.isSuccess) {
-          this.toaster.success('Access token fetched successfully!');
+          this.toaster.success('::AccessTokenFetchedSuccessfully');
         } else {
           this.toaster.error(res.errorMessage || 'Failed to fetch access token.');
         }

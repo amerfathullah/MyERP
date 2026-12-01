@@ -33,9 +33,9 @@ namespace MyERP;
 /// Parity tests for upstream ERPNext PRs #62752, #65443, #65793, #66229, #67736, #67764, #68461,
 /// #69155, #69178, #69226, #69228, #69265, #69266, #69352, #69353, #69396, #69397, #69398, #69399,
 /// #69413, #69481, #69497, #69546, #69567, #69568, #69579, #69582, #69590, #69632, #69641, #69643,
-/// #69646, #69661, #69662, #69663, #69682, #69694, #69815, #69867, #69905, #69993, #69994, #69995,
-/// #69996, #69998, #70001, #70003, #70004, #70096, #70098, #70116, #70117, #70207, #70208, #70209,
-/// #70210, #70230.
+/// #69646, #69661, #69662, #69663, #69682, #69694, #69815, #69867, #69905, #69988, #69993, #69994, #69995,
+/// #69996, #69998, #70001, #70003, #70004, #70035, #70037, #70050, #70096, #70097, #70098, #70103, #70116,
+/// #70117, #70207, #70208, #70209, #70210, #70230.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -1086,5 +1086,113 @@ public class UpstreamBatch43ParityTests
             TransactionValidationService.ValidateMakeProductionPlanAccess(true, false, "SO-001"));
         Should.NotThrow(() =>
             TransactionValidationService.ValidateMakeProductionPlanAccess(true, true, "SO-001"));
+    }
+
+    [Fact]
+    public void Pr69988_70035_70037_70050_70097_70103_ManufacturingQiItemMergePickListAndOrderUpdateParity()
+    {
+        // PR #70037: Job-card manufacture entry subtracts processLossQty before clamping to remainingQty
+        var withJobCard = JobCardManager.CalculateOperationCostForManufactureEntry(
+            remainingCost: 500m,
+            remainingQty: 10m,
+            entryQty: 8m,
+            hasJobCard: true,
+            processLossQty: 2m);
+        withJobCard.EffectiveQty.ShouldBe(6m);
+        withJobCard.OperatingCost.ShouldBe(300m);
+
+        var withoutJobCard = JobCardManager.CalculateOperationCostForManufactureEntry(
+            remainingCost: 500m,
+            remainingQty: 10m,
+            entryQty: 8m,
+            hasJobCard: false,
+            processLossQty: 2m);
+        withoutJobCard.EffectiveQty.ShouldBe(8m);
+        withoutJobCard.OperatingCost.ShouldBe(400m);
+
+        // PR #70050: Semi-FG completed qty takes max(manufacturedQty, totalCompletedQty) on submitted non-corrective Job Cards
+        var semiFgCompleted = JobCardManager.CalculateSemiFgCompletedQty(new[]
+        {
+            (IsSubmitted: true, IsCorrectiveJobCard: false, ManufacturedQty: 12m, TotalCompletedQty: 8m),
+            (IsSubmitted: true, IsCorrectiveJobCard: false, ManufacturedQty: 4m, TotalCompletedQty: 9m),
+            (IsSubmitted: true, IsCorrectiveJobCard: true, ManufacturedQty: 50m, TotalCompletedQty: 50m),
+            (IsSubmitted: false, IsCorrectiveJobCard: false, ManufacturedQty: 30m, TotalCompletedQty: 30m),
+        });
+        semiFgCompleted.ShouldBe(21m);
+
+        // PR #70097: Only Stock Entry (Manufacture/Repack/Disassemble) and Subcontracting Receipt are secondary-row exempt
+        QualityInspectionEnforcementService.IsInspectionExemptSecondaryRow("Stock Entry", "Manufacture").ShouldBeTrue();
+        QualityInspectionEnforcementService.IsInspectionExemptSecondaryRow("Stock Entry", "Repack").ShouldBeTrue();
+        QualityInspectionEnforcementService.IsInspectionExemptSecondaryRow("Stock Entry", "Disassemble").ShouldBeTrue();
+        QualityInspectionEnforcementService.IsInspectionExemptSecondaryRow("Stock Entry", "Material Receipt").ShouldBeFalse();
+        QualityInspectionEnforcementService.IsInspectionExemptSecondaryRow("Subcontracting Receipt").ShouldBeTrue();
+        QualityInspectionEnforcementService.IsInspectionExemptSecondaryRow("Purchase Receipt").ShouldBeFalse();
+
+        // PR #70097: Optional QI skips row via continue (not return), so later row's foreign QI link still throws
+        Should.Throw<BusinessException>(() =>
+            QualityInspectionEnforcementService.ValidateQualityInspectionLinksAcrossAllRows(
+                allowQiAfterPurchaseOrDelivery: true,
+                new (int, string?, bool)[]
+                {
+                    (1, null, false),
+                    (2, "QI-FOREIGN-001", true),
+                }));
+
+        Should.NotThrow(() =>
+            QualityInspectionEnforcementService.ValidateQualityInspectionLinksAcrossAllRows(
+                allowQiAfterPurchaseOrDelivery: true,
+                new (int, string?, bool)[]
+                {
+                    (1, null, false),
+                    (2, "QI-OWN-001", false),
+                }));
+
+        // PR #70103: Update Items enforces max discount on SO/Quotation and maintain-same-rate on SO/PO
+        var soFlags = TransactionValidationService.GetUpdateItemsValidationFlags("Sales Order");
+        soFlags.ValidateMaxDiscount.ShouldBeTrue();
+        soFlags.ValidateMaintainSameRate.ShouldBeTrue();
+
+        var qtFlags = TransactionValidationService.GetUpdateItemsValidationFlags("Quotation");
+        qtFlags.ValidateMaxDiscount.ShouldBeTrue();
+        qtFlags.ValidateMaintainSameRate.ShouldBeFalse();
+
+        var poFlags = TransactionValidationService.GetUpdateItemsValidationFlags("Purchase Order");
+        poFlags.ValidateMaxDiscount.ShouldBeFalse();
+        poFlags.ValidateMaintainSameRate.ShouldBeTrue();
+
+        // PR #69988: Item merge allows standalone <-> variant when stock/serial/batch flags match; rejects flag mismatch
+        var companyId = Guid.NewGuid();
+        var standalone = new Item(Guid.NewGuid(), companyId, "ITEM-STD", "Standalone Item", ItemType.Goods)
+        {
+            HasSerialNo = false,
+            HasBatchNo = true,
+        };
+        var variant = new Item(Guid.NewGuid(), companyId, "ITEM-VAR-RED", "Variant Red", ItemType.Goods)
+        {
+            VariantOfId = Guid.NewGuid(),
+            HasSerialNo = false,
+            HasBatchNo = true,
+        };
+        Should.NotThrow(() => standalone.ValidateCanMergeInto(variant));
+
+        var serialized = new Item(Guid.NewGuid(), companyId, "ITEM-SER", "Serialized Item", ItemType.Goods)
+        {
+            HasSerialNo = true,
+            HasBatchNo = true,
+        };
+        Should.Throw<BusinessException>(() => standalone.ValidateCanMergeInto(serialized));
+
+        // PR #70035: Pick List without Sales Order is deliverable when picked > delivered
+        PickListManager.HasDeliverableRowsWithoutSalesOrder(new (Guid?, decimal, decimal)[]
+        {
+            (Guid.NewGuid(), 10m, 0m),
+            (null, 5m, 2m),
+        }).ShouldBeTrue();
+
+        PickListManager.HasDeliverableRowsWithoutSalesOrder(new (Guid?, decimal, decimal)[]
+        {
+            (Guid.NewGuid(), 10m, 0m),
+            (null, 5m, 5m),
+        }).ShouldBeFalse();
     }
 }

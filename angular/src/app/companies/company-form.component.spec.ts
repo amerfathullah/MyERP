@@ -90,7 +90,7 @@ describe('CompanyFormComponent LHDN TIN Lookup', () => {
     comp.testTaxpayerLogin();
 
     expect(einvoiceSettingsMock.connect).toHaveBeenCalledTimes(1);
-    expect(toasterMock.success).toHaveBeenCalledWith('Access token fetched successfully!');
+    expect(toasterMock.success).toHaveBeenCalledWith('::AccessTokenFetchedSuccessfully');
     expect(comp.testingLhdnLogin()).toBe(false);
   });
 });

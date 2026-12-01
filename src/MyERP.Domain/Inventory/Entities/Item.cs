@@ -593,6 +593,30 @@ public class Item : FullAuditedAggregateRoot<Guid>, IMultiTenant
             .ThenBy(c => DocTypePriority(c.DocType))
             .FirstOrDefault();
     }
+
+    /// <summary>
+    /// Validates whether this Item can be merged into <paramref name="target"/> per ERPNext PR #69988
+    /// (<c>item.py: validate_properties_before_merge</c>):
+    /// requires <see cref="MaintainStock"/>, <see cref="HasSerialNo"/>, and <see cref="HasBatchNo"/> to match,
+    /// while allowing merging a standalone item with a variant (does not block on <see cref="HasVariants"/>
+    /// or <see cref="VariantOfId"/>).
+    /// </summary>
+    public void ValidateCanMergeInto(Item target)
+    {
+        if (target == null)
+            throw new ArgumentNullException(nameof(target));
+
+        if (MaintainStock != target.MaintainStock
+            || HasSerialNo != target.HasSerialNo
+            || HasBatchNo != target.HasBatchNo)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("sourceItem", ItemCode)
+                .WithData("targetItem", target.ItemCode)
+                .WithData("detail",
+                    $"Cannot merge Item '{ItemCode}' into '{target.ItemCode}' because Maintain Stock, Has Serial No, and Has Batch No must match.");
+        }
+    }
 }
 
 public sealed record LastPurchaseVoucherCandidate(

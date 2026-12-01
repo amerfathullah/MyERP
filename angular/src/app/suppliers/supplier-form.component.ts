@@ -192,7 +192,7 @@ export class SupplierFormComponent implements OnInit {
     const idType = this.form.get('idType')?.value;
     const idValue = this.form.get('idValue')?.value;
     if (!idType || !idValue) {
-      this.toaster.warn('Please enter ID Type and ID Value first.');
+      this.toaster.warn('::EnterIdTypeAndValueFirst');
       return;
     }
     this.searchingTaxpayer.set(true);
