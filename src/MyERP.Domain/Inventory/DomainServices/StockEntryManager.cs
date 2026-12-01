@@ -3581,6 +3581,18 @@ public class StockEntryManager : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// HTML-escapes serial and batch number labels before rendering them in server-generated PDF/HTML
+    /// Stock Ledger reports per ERPNext PR #69867 (<c>stock_ledger.py: formatter</c>).
+    /// </summary>
+    public static string EscapeSerialBatchReportLabel(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+
+        return System.Net.WebUtility.HtmlEncode(value);
+    }
 }
 
 public sealed record OverflowReservedBatchRowResult(

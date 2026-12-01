@@ -148,6 +148,61 @@ public class Timesheet : FullAuditedAggregateRoot<Guid>, IMultiTenant
         return fetched > 0m ? fetched : 1m;
     }
 
+    /// <summary>
+    /// Resolves a Timesheet's exchange rate on its <paramref name="startDate"/> per ERPNext PRs #69398 and #69399
+    /// (<c>Timesheet.set_exchange_rate</c>):
+    /// - Company-currency timesheets always return 1.
+    /// - When <paramref name="currentExchangeRate"/> is 0 or 1 (draft fallback), looks up the rate on
+    ///   <paramref name="startDate"/>; returns 0 when no exchange rate exists so submission is blocked rather
+    ///   than silently keeping 1.
+    /// </summary>
+    public static decimal ResolveExchangeRateForStartDate(
+        string? timesheetCurrency,
+        string? companyCurrency,
+        decimal currentExchangeRate,
+        DateTime startDate,
+        Func<string, string, DateTime, decimal>? getExchangeRate = null)
+    {
+        if (string.IsNullOrWhiteSpace(timesheetCurrency)
+            || string.Equals(timesheetCurrency, companyCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            return 1m;
+        }
+
+        if (currentExchangeRate == 0m || currentExchangeRate == 1m)
+        {
+            var fetched = (!string.IsNullOrWhiteSpace(companyCurrency) && getExchangeRate != null)
+                ? getExchangeRate(timesheetCurrency, companyCurrency, startDate.Date)
+                : 0m;
+            if (fetched == 0m || currentExchangeRate == 0m)
+            {
+                return fetched;
+            }
+        }
+
+        return currentExchangeRate;
+    }
+
+    /// <summary>
+    /// Prevents submitting a foreign-currency Timesheet with a missing (0) exchange rate
+    /// per ERPNext PR #69399 (<c>Timesheet.validate_exchange_rate</c>).
+    /// </summary>
+    public static void ValidateExchangeRateForSubmit(
+        string? timesheetCurrency,
+        string? companyCurrency,
+        decimal exchangeRate,
+        DateTime startDate)
+    {
+        if (exchangeRate <= 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("currency", timesheetCurrency ?? string.Empty)
+                .WithData("companyCurrency", companyCurrency ?? string.Empty)
+                .WithData("detail",
+                    $"No exchange rate was found for {timesheetCurrency} to {companyCurrency} on {startDate:yyyy-MM-dd}. Please set the Exchange Rate, or create a Currency Exchange record for a rate of 1.");
+        }
+    }
+
     private void RecalculateTotals()
     {
         TotalHours = _details.Sum(d => d.Hours);

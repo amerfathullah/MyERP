@@ -1603,6 +1603,29 @@ public class WorkOrderManager : DomainService
 
         return workOrders.Where(wo => allowedCompanies.Contains(wo.CompanyId)).ToList();
     }
+
+    /// <summary>
+    /// Computes the finished-good quantity to reserve on manufacture for a Subcontracting Inward Order
+    /// per ERPNext PR #70004 (<c>WorkOrderStockReservation._reserve_finished_good</c>):
+    /// <paramref name="producedQty"/> already includes delivered quantity, so delivered quantity is NOT
+    /// subtracted a second time; compares availability at <paramref name="precision"/> to avoid float drift.
+    /// </summary>
+    public static decimal CalculateInwardFinishedGoodQtyToReserve(
+        decimal stockQty,
+        decimal producedQty,
+        decimal availableQtyToReserve,
+        int precision = 4)
+    {
+        var qtyToReserve = Math.Round(stockQty - producedQty, precision, MidpointRounding.AwayFromZero);
+        if (qtyToReserve <= 0m)
+            return 0m;
+
+        var roundedAvailable = Math.Round(availableQtyToReserve, precision, MidpointRounding.AwayFromZero);
+        if (roundedAvailable <= 0m)
+            return 0m;
+
+        return roundedAvailable >= qtyToReserve ? qtyToReserve : availableQtyToReserve;
+    }
 }
 
 public sealed record WorkOrderOperationCostInput(

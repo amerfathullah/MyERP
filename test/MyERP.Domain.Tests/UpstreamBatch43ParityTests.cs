@@ -12,6 +12,7 @@ using MyERP.Core.Entities;
 using MyERP.Inventory;
 using MyERP.Inventory.DomainServices;
 using MyERP.Inventory.Entities;
+using MyERP.Manufacturing.DomainServices;
 using MyERP.Projects;
 using MyERP.Projects.Entities;
 using MyERP.Purchasing.DomainServices;
@@ -29,8 +30,9 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #66229, #67736, #69265, #69266, #69579, #69590, #69632,
-/// #69815, #69993, #69994, #69995, #69996, #69998, #70116, #70117, #70207, #70208, #70209, #70210, #70230.
+/// Parity tests for upstream ERPNext PRs #66229, #67736, #69226, #69265, #69266, #69398, #69399,
+/// #69579, #69590, #69632, #69815, #69867, #69905, #69993, #69994, #69995, #69996, #69998,
+/// #70001, #70003, #70004, #70116, #70117, #70207, #70208, #70209, #70210, #70230.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -620,5 +622,98 @@ public class UpstreamBatch43ParityTests
         var task2 = new ProjectTask(Guid.NewGuid(), Guid.NewGuid(), "TASK-002", "Future Log Task");
         task2.CompleteFromTimesheet(new DateTime(2026, 5, 20), today);
         task2.ActualEndDate.ShouldBe(today);
+    }
+
+    [Fact]
+    public void Pr69398AndPr69399_Timesheet_ResolvesStartDateRateAndBlocksSubmitWhenMissing()
+    {
+        var startDate = new DateTime(2026, 4, 1);
+        DateTime? queriedDate = null;
+
+        // Fetches rate on timesheet start_date (not today)
+        var resolved = Timesheet.ResolveExchangeRateForStartDate(
+            "USD", "MYR", currentExchangeRate: 0m, startDate: startDate,
+            getExchangeRate: (_, _, d) => { queriedDate = d; return 4.45m; });
+        resolved.ShouldBe(4.45m);
+        queriedDate.ShouldBe(startDate);
+
+        // Foreign draft with fallback rate 1 and no Currency Exchange record resolves to 0 -> blocked on submit
+        var missing = Timesheet.ResolveExchangeRateForStartDate(
+            "USD", "MYR", currentExchangeRate: 1m, startDate: startDate,
+            getExchangeRate: (_, _, _) => 0m);
+        missing.ShouldBe(0m);
+
+        var ex = Should.Throw<BusinessException>(() =>
+            Timesheet.ValidateExchangeRateForSubmit("USD", "MYR", missing, startDate));
+        (ex.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("2026-04-01");
+
+        // Company currency always returns 1 and passes validation
+        Timesheet.ResolveExchangeRateForStartDate("MYR", "MYR", 0m, startDate).ShouldBe(1m);
+        Should.NotThrow(() => Timesheet.ValidateExchangeRateForSubmit("MYR", "MYR", 1m, startDate));
+    }
+
+    [Fact]
+    public void Pr70001AndPr70004_SubcontractingInward_CancelGuardAndPostDeliveryReservation()
+    {
+        // PR #70001: Manufacturing Stock Entry with delivered FG reservation cannot cancel
+        var ex = Should.Throw<BusinessException>(() =>
+            SubcontractingInwardOrder.ValidateManufactureCancelNotDelivered(
+                hasSubcontractingInwardOrder: true,
+                stockEntryPurpose: "Manufacture",
+                hasDeliveredFinishedGoodReservation: true,
+                inwardOrderNumber: "SCIO-001"));
+        (ex.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("SCIO-001");
+
+        // Allowed once delivery is cancelled (no delivered qty)
+        Should.NotThrow(() =>
+            SubcontractingInwardOrder.ValidateManufactureCancelNotDelivered(
+                hasSubcontractingInwardOrder: true,
+                stockEntryPurpose: "Manufacture",
+                hasDeliveredFinishedGoodReservation: false,
+                inwardOrderNumber: "SCIO-001"));
+
+        // PR #70004: producedQty already counts delivered qty -> remaining 4 of 10 reserved (not 10 - 6 - 4 = 0)
+        WorkOrderManager.CalculateInwardFinishedGoodQtyToReserve(
+            stockQty: 10m, producedQty: 6m, availableQtyToReserve: 4m)
+            .ShouldBe(4m);
+
+        // Precision comparison avoids float drift rejecting exact availability
+        WorkOrderManager.CalculateInwardFinishedGoodQtyToReserve(
+            stockQty: 10m, producedQty: 7m, availableQtyToReserve: 2.99999m, precision: 4)
+            .ShouldBe(3m);
+    }
+
+    [Fact]
+    public void Pr70003Pr69226Pr69905AndPr69867_SubcontractingCostingRowOrderAndHtmlEscaping()
+    {
+        // PR #70003: Service cost includes Purchase Invoice amount difference
+        SubcontractingManager.CalculateServiceCostWithInvoiceDifference(
+            serviceCostPerQty: 10m, serviceQty: 5m, amountDifferenceWithPurchaseInvoice: 12.50m)
+            .ShouldBe(62.50m);
+
+        SubcontractingManager.ShouldRevalueSubcontractingReceiptOnPrCancel(Guid.NewGuid(), new[] { 0m, 12.50m })
+            .ShouldBeTrue();
+        SubcontractingManager.ShouldRevalueSubcontractingReceiptOnPrCancel(Guid.NewGuid(), new[] { 0m, 0m })
+            .ShouldBeFalse();
+
+        // PR #69226: Secondary item valuation qty nets out process loss before cost distribution
+        SubcontractingManager.ComputeSecondaryValuationNetQty(receivedQty: 10m, processLossQty: 2m)
+            .ShouldBe(8m);
+
+        // PR #69905: Deterministic transfer row ordering includes child row idx
+        var ts = new DateTime(2026, 4, 1, 10, 0, 0);
+        var rows = new[]
+        {
+            (Name: "Row3", Post: ts, Created: ts, Idx: 3),
+            (Name: "Row1", Post: ts, Created: ts, Idx: 1),
+            (Name: "Row2", Post: ts, Created: ts, Idx: 2),
+        };
+        var ordered = SubcontractingManager.OrderTransferRowsForComponentConsumption(
+            rows, r => r.Post, r => r.Created, r => r.Idx);
+        ordered.Select(r => r.Name).ShouldBe(new[] { "Row1", "Row2", "Row3" });
+
+        // PR #69867: Serial and batch labels HTML-escaped for server report PDFs
+        StockEntryManager.EscapeSerialBatchReportLabel("<script>SN&1</script>")
+            .ShouldBe("&lt;script&gt;SN&amp;1&lt;/script&gt;");
     }
 }

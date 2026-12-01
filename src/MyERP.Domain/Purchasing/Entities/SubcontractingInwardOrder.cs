@@ -410,6 +410,28 @@ public class SubcontractingInwardOrder : FullAuditedAggregateRoot<Guid>, IMultiT
 
         return parent;
     }
+
+    /// <summary>
+    /// Blocks cancelling a Manufacturing Stock Entry linked to a Subcontracting Inward Order
+    /// when its Finished Good Stock Reservation Entry already has delivered quantity (&gt; 0)
+    /// per ERPNext PR #70001 (<c>SubcontractingInwardController.validate_finished_good_reservation_not_delivered</c>).
+    /// </summary>
+    public static void ValidateManufactureCancelNotDelivered(
+        bool hasSubcontractingInwardOrder,
+        string? stockEntryPurpose,
+        bool hasDeliveredFinishedGoodReservation,
+        string? inwardOrderNumber = null)
+    {
+        if (hasSubcontractingInwardOrder
+            && string.Equals(stockEntryPurpose, "Manufacture", StringComparison.OrdinalIgnoreCase)
+            && hasDeliveredFinishedGoodReservation)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("inwardOrder", inwardOrderNumber ?? string.Empty)
+                .WithData("detail",
+                    $"Cannot cancel this Manufacturing Stock Entry as its Finished Good is already delivered against {inwardOrderNumber}. Cancel that Subcontracting Delivery first.");
+        }
+    }
 }
 
 /// <summary>FG item expected from subcontracting.</summary>

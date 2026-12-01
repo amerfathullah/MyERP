@@ -3669,6 +3669,61 @@ public class SubcontractingManager : DomainService
                 && string.Equals(matOp, jobCardOperation, StringComparison.OrdinalIgnoreCase);
         }).ToList();
     }
+
+    /// <summary>
+    /// Computes Subcontracting Receipt service cost including the linked Purchase Invoice's rate
+    /// difference per ERPNext PR #70003 (<c>SubcontractingReceiptGLComposer</c>).
+    /// </summary>
+    public static decimal CalculateServiceCostWithInvoiceDifference(
+        decimal serviceCostPerQty,
+        decimal serviceQty,
+        decimal amountDifferenceWithPurchaseInvoice,
+        int precision = 2)
+    {
+        return Math.Round((serviceCostPerQty * serviceQty) + amountDifferenceWithPurchaseInvoice, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Returns true when cancelling a service Purchase Receipt must trigger revaluing its linked
+    /// Subcontracting Receipt because it held a non-zero invoice rate difference (ERPNext PR #70003).
+    /// </summary>
+    public static bool ShouldRevalueSubcontractingReceiptOnPrCancel(
+        Guid? subcontractingReceiptId,
+        IEnumerable<decimal>? amountDifferencesWithPurchaseInvoice)
+    {
+        return subcontractingReceiptId.HasValue
+            && amountDifferencesWithPurchaseInvoice != null
+            && amountDifferencesWithPurchaseInvoice.Any(diff => diff != 0m);
+    }
+
+    /// <summary>
+    /// Computes secondary item net quantity (received minus process loss) before allocating additional
+    /// costs by Amount so weights reflect current quantities per ERPNext PR #69226.
+    /// </summary>
+    public static decimal ComputeSecondaryValuationNetQty(decimal receivedQty, decimal processLossQty)
+    {
+        return receivedQty - processLossQty;
+    }
+
+    /// <summary>
+    /// Orders subcontracting component transfer rows deterministically by posting timestamp, creation time,
+    /// and child row index per ERPNext PR #69905 (<c>subcontracting_controller.py</c>).
+    /// </summary>
+    public static IReadOnlyList<TRow> OrderTransferRowsForComponentConsumption<TRow>(
+        IEnumerable<TRow> rows,
+        Func<TRow, DateTime> getPostingDateTime,
+        Func<TRow, DateTime> getCreationTime,
+        Func<TRow, int> getRowIdx)
+    {
+        if (rows == null)
+            return Array.Empty<TRow>();
+
+        return rows
+            .OrderBy(getPostingDateTime)
+            .ThenBy(getCreationTime)
+            .ThenBy(getRowIdx)
+            .ToList();
+    }
 }
 
 public sealed record InwardSecondaryItemReconciliationResult(

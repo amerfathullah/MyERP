@@ -32,7 +32,7 @@
 
   @if (isLoading()) {
     <div class="text-center py-5">
-      <div class="spinner-border text-primary"><span class="visually-hidden">Loading...</span></div>
+      <div class="spinner-border text-primary"><span class="visually-hidden">{{ '::Loading' | abpLocalization }}</span></div>
     </div>
   } @else if (orders().length === 0) {
     <div class="text-center py-5">
