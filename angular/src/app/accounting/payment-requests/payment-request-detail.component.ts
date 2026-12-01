@@ -206,7 +206,7 @@ export class PaymentRequestDetailComponent implements OnInit {
         this.reload();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? 'OperationFailed');
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
         this.paying.set(false);
       },
     });
@@ -220,12 +220,12 @@ export class PaymentRequestDetailComponent implements OnInit {
         if (result.success) {
           this.toaster.success(result.message ?? this.l.instant('::SuccessfullySent'));
         } else {
-          this.toaster.error(result.message ?? 'OperationFailed');
+          this.toaster.error(result.message ?? '::OperationFailed');
         }
       },
       error: (err: any) => {
         this.resendingEmail.set(false);
-        this.toaster.error(err?.error?.error?.message ?? 'OperationFailed');
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
       },
     });
   }

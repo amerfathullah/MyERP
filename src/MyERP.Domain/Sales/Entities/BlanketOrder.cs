@@ -298,6 +298,24 @@ public class BlanketOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return PlcConversionRate;
     }
+
+    /// <summary>
+    /// Resolves a Blanket Order item row's effective rate during pricing refresh per ERPNext PR #67491
+    /// (<c>blanket_order_pricing.py</c> &amp; <c>blanket_order.js</c>):
+    /// keeps the user-typed rate when quantity or exchange rate changes (<paramref name="resetRate"/> == false),
+    /// and resets to the fetched price list rate (or 0 if none) only when item code or currency changed
+    /// (<paramref name="resetRate"/> == true) or the current rate is 0.
+    /// </summary>
+    public static decimal ResolveEffectiveItemRateOnPricingRefresh(
+        decimal currentRate,
+        decimal? fetchedPriceListRate,
+        bool resetRate)
+    {
+        if (!resetRate && currentRate > 0m)
+            return currentRate;
+
+        return fetchedPriceListRate ?? 0m;
+    }
 }
 
 public class BlanketOrderItem : FullAuditedEntity<Guid>

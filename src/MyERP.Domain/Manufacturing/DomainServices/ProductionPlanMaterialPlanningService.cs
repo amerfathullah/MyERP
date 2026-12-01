@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Volo.Abp;
 using Volo.Abp.Domain.Services;
 
 namespace MyERP.Manufacturing.DomainServices;
@@ -1353,6 +1354,80 @@ public class ProductionPlanMaterialPlanningService : DomainService
         }
 
         return (repairs, submittedPlans);
+    }
+
+    /// <summary>
+    /// Validates consolidated and direct Production Plan rows against Sales Order unplanned quantity
+    /// on submit per ERPNext PR #67901 (<c>production_plan.py: validate_sales_order_planned_qty</c>):
+    /// consolidated rows (without direct <c>SalesOrderId</c>) allocate quantity across their
+    /// <c>prod_plan_references</c> and total planned qty per Sales Order row must not exceed
+    /// <c>stockQty * (1 + overProductionAllowancePct / 100) - reservedQty - alreadyPlannedQty</c>.
+    /// </summary>
+    public static void ValidateSalesOrderPlannedQtyOnSubmit(
+        IEnumerable<(Guid SalesOrderId, Guid SalesOrderItemId, string SalesOrderNumber, string ItemCode, string StockUom, decimal StockQty, decimal ReservedQty, decimal AlreadyPlannedQty, decimal PlannedInThisPlan)> rows,
+        decimal overProductionAllowancePct = 0m,
+        int precision = 4)
+    {
+        if (rows == null)
+            return;
+
+        foreach (var row in rows)
+        {
+            var qty = Math.Round(row.PlannedInThisPlan, precision, MidpointRounding.AwayFromZero);
+            var unplannedQty = Math.Round(
+                row.StockQty * (1m + overProductionAllowancePct / 100m) - row.ReservedQty - row.AlreadyPlannedQty,
+                precision,
+                MidpointRounding.AwayFromZero);
+
+            if (qty > unplannedQty)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("salesOrder", row.SalesOrderNumber)
+                    .WithData("itemCode", row.ItemCode)
+                    .WithData("detail",
+                        $"Cannot plan {qty} {row.StockUom} of Item {row.ItemCode} against Sales Order {row.SalesOrderNumber}. Only {Math.Max(unplannedQty, 0m)} {row.StockUom} is left to plan.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Validates planned quantities of Product Bundle components linked to Sales Orders on Production Plan
+    /// submit per ERPNext PR #67478 (<c>production_plan.py: validate_bundle_component_planned_qty</c>):
+    /// aggregates rows by <c>(SalesOrderId, SalesOrderItemId, ComponentItemId)</c> and enforces
+    /// <c>plannedQty &lt;= componentRequiredQty * (1 + overProductionAllowancePct / 100) - reservedQty - alreadyPlannedQty</c>.
+    /// </summary>
+    public static void ValidateBundleComponentPlannedQtyOnSubmit(
+        IEnumerable<(Guid SalesOrderId, Guid SalesOrderItemId, Guid ComponentItemId, Guid ProductBundleItemId, decimal PlannedQty)> planRows,
+        IReadOnlyDictionary<(Guid SalesOrderId, Guid SalesOrderItemId, Guid ComponentItemId), (string SalesOrderNumber, string ItemCode, string StockUom, decimal RequiredQty, decimal ReservedQty, decimal AlreadyPlannedQty)> componentLimits,
+        decimal overProductionAllowancePct = 0m,
+        int precision = 4)
+    {
+        if (planRows == null || componentLimits == null)
+            return;
+
+        var grouped = planRows
+            .GroupBy(r => (r.SalesOrderId, r.SalesOrderItemId, r.ComponentItemId));
+
+        foreach (var group in grouped)
+        {
+            if (!componentLimits.TryGetValue(group.Key, out var limit))
+                continue;
+
+            var qty = Math.Round(group.Sum(r => r.PlannedQty), precision, MidpointRounding.AwayFromZero);
+            var unplannedQty = Math.Round(
+                limit.RequiredQty * (1m + overProductionAllowancePct / 100m) - limit.ReservedQty - limit.AlreadyPlannedQty,
+                precision,
+                MidpointRounding.AwayFromZero);
+
+            if (qty > unplannedQty)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("salesOrder", limit.SalesOrderNumber)
+                    .WithData("itemCode", limit.ItemCode)
+                    .WithData("detail",
+                        $"Cannot plan {qty} {limit.StockUom} of Item {limit.ItemCode} against Sales Order {limit.SalesOrderNumber}. Only {Math.Max(unplannedQty, 0m)} {limit.StockUom} is left to plan.");
+            }
+        }
     }
 }
 

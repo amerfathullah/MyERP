@@ -177,7 +177,7 @@ export class ProcessPaymentReconciliationComponent implements OnInit {
         this.loadData();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || 'OperationFailed');
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         this.creating = false;
       },
     });
@@ -186,7 +186,7 @@ export class ProcessPaymentReconciliationComponent implements OnInit {
   submitItem(item: ProcessPaymentReconciliationDto) {
     this.service.submit(item.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || 'OperationFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -195,7 +195,7 @@ export class ProcessPaymentReconciliationComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(item.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || 'OperationFailed'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     });
   }
@@ -211,21 +211,21 @@ export class ProcessPaymentReconciliationComponent implements OnInit {
           errorLog: progress.errorLog ?? i.errorLog,
         } : i);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || 'OperationFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   pauseItem(item: ProcessPaymentReconciliationDto) {
     this.service.pause(item.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullyPaused'); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || 'OperationFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   resumeItem(item: ProcessPaymentReconciliationDto) {
     this.service.resume(item.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullyResumed'); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || 'OperationFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

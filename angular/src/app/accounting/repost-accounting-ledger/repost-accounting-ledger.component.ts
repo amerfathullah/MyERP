@@ -221,7 +221,7 @@ export class RepostAccountingLedgerComponent implements OnInit {
       },
       error: (err: any) => {
         this.resolving = false;
-        this.toaster.error(err?.error?.error?.message || 'OperationFailed');
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
       },
     });
   }
@@ -248,7 +248,7 @@ export class RepostAccountingLedgerComponent implements OnInit {
         this.loadData();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || 'OperationFailed');
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         this.creating = false;
       },
     });
@@ -261,7 +261,7 @@ export class RepostAccountingLedgerComponent implements OnInit {
   submitDoc(item: RepostAccountingLedgerDto) {
     this.service.submit(item.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || 'OperationFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -270,7 +270,7 @@ export class RepostAccountingLedgerComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(item.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || 'OperationFailed'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     });
   }

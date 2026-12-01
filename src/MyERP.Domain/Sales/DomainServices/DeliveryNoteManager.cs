@@ -817,6 +817,64 @@ public class DeliveryNoteManager : DomainService
 
         return merged;
     }
+
+    /// <summary>
+    /// Computes the UOM conversion factor used to validate return quantities per ERPNext PR #67697
+    /// (<c>sales_and_purchase_return.py: get_return_check_uom_factor</c>):
+    /// invoices without <c>Update Stock</c> validate in the row's UOM (<paramref name="conversionFactor"/>),
+    /// unlinked Delivery Note item totals validate in stock UOM (<c>1</c>), and all other stock returns
+    /// validate in the finer of the row and stock UOMs (<c>min(conversionFactor, 1)</c>).
+    /// </summary>
+    public static decimal GetReturnCheckUomFactor(
+        string? doctype,
+        bool isUnlinkedDeliveryNoteTotal,
+        bool billsInRowUom,
+        decimal conversionFactor)
+    {
+        var cf = conversionFactor > 0m ? conversionFactor : 1m;
+        if (billsInRowUom)
+            return cf;
+
+        var normalized = doctype?.Trim() ?? string.Empty;
+        if (isUnlinkedDeliveryNoteTotal
+            && (string.Equals(normalized, "Delivery Note", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalized, "DeliveryNote", StringComparison.OrdinalIgnoreCase)))
+        {
+            return 1m;
+        }
+
+        return Math.Min(cf, 1m);
+    }
+
+    /// <summary>
+    /// Determines whether a return row's UOM can hold <paramref name="stockQty"/> exactly per ERPNext PR #67695
+    /// (<c>sales_and_purchase_return.py: fits_in_uom</c>): returns true only when <paramref name="uom"/> is
+    /// empty or equals <paramref name="stockUom"/>; does NOT short-circuit on <c>conversionFactor == 1</c> so
+    /// whole-number UOMs of factor 1 still reject fractional quantities and map the remainder in stock UOM.
+    /// </summary>
+    public static bool FitsInReturnUom(
+        string? uom,
+        string? stockUom,
+        decimal conversionFactor,
+        decimal stockQty,
+        bool mustBeWholeNumber,
+        int qtyPrecision = 4)
+    {
+        if (string.IsNullOrWhiteSpace(uom)
+            || string.Equals(uom.Trim(), stockUom?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var cf = conversionFactor > 0m ? conversionFactor : 1m;
+        var qty = Math.Round(stockQty / cf, qtyPrecision, MidpointRounding.AwayFromZero);
+
+        if (mustBeWholeNumber && qty != Math.Truncate(qty))
+            return false;
+
+        return Math.Round(qty * cf, qtyPrecision, MidpointRounding.AwayFromZero)
+            == Math.Round(stockQty, qtyPrecision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public sealed record ReturnDocumentRowSnapshot(

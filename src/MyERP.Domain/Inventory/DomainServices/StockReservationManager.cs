@@ -3094,6 +3094,54 @@ public class StockReservationManager : DomainService
 
         return rows;
     }
+
+    /// <summary>
+    /// Orders candidate Stock Reservation Entries for delivery matching per ERPNext PR #67700
+    /// (<c>selling_controller.py</c>): matches <c>Serial and Batch</c> reservations BEFORE <c>Qty</c>
+    /// reservations (then FIFO by creation time) so Qty reservations only absorb what serial/batch
+    /// reservations did not match.
+    /// </summary>
+    public static IReadOnlyList<T> OrderReservationsForDelivery<T>(
+        IEnumerable<T> reservations,
+        Func<T, string?> getReservationBasedOn,
+        Func<T, DateTime> getCreationTime)
+    {
+        if (reservations == null)
+            return Array.Empty<T>();
+
+        return reservations
+            .OrderByDescending(r => string.Equals(
+                getReservationBasedOn(r)?.Trim(),
+                "Serial and Batch",
+                StringComparison.OrdinalIgnoreCase))
+            .ThenBy(getCreationTime)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Counts how many delivered serial numbers match undelivered entries on a <c>Serial and Batch</c>
+    /// reservation per ERPNext PR #67700 (<c>selling_controller.py</c>): skips entries already marked
+    /// delivered (<c>DeliveredQty &gt; 0</c>) so a serial number re-delivered after a return falls
+    /// through to a Qty reservation.
+    /// </summary>
+    public static IReadOnlyList<string> MatchUndeliveredSerialsForReservation(
+        IEnumerable<(string SerialNo, decimal DeliveredQty)> reservationSerialEntries,
+        IReadOnlySet<string> deliveredSerialNos)
+    {
+        if (reservationSerialEntries == null || deliveredSerialNos == null || deliveredSerialNos.Count == 0)
+            return Array.Empty<string>();
+
+        var matched = new List<string>();
+        foreach (var entry in reservationSerialEntries)
+        {
+            if (entry.DeliveredQty == 0m && deliveredSerialNos.Contains(entry.SerialNo))
+            {
+                matched.Add(entry.SerialNo);
+            }
+        }
+
+        return matched;
+    }
 }
 
 public readonly record struct SubcontractingUnreserveDialogRow(

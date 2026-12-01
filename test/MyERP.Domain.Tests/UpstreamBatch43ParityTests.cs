@@ -30,13 +30,13 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #60438, #62752, #65443, #65793, #66229, #67736, #67764, #68461,
-/// #69155, #69178, #69226, #69228, #69265, #69266, #69352, #69353, #69396, #69397, #69398, #69399,
-/// #69413, #69481, #69497, #69546, #69567, #69568, #69579, #69582, #69588, #69589, #69590, #69632,
-/// #69641, #69643, #69646, #69661, #69662, #69663, #69682, #69694, #69815, #69867, #69905, #69930,
-/// #69988, #69993, #69994, #69995, #69996, #69997, #69998, #70001, #70003, #70004, #70035, #70037,
-/// #70050, #70096, #70097, #70098, #70099, #70103, #70104, #70116, #70117, #70207, #70208, #70209,
-/// #70210, #70230, #70232.
+/// Parity tests for upstream ERPNext PRs #60438, #62752, #65443, #65793, #66229, #67478, #67491, #67695,
+/// #67697, #67700, #67736, #67764, #67901, #68461, #69155, #69178, #69226, #69228, #69265, #69266, #69352,
+/// #69353, #69396, #69397, #69398, #69399, #69413, #69481, #69497, #69546, #69567, #69568, #69579, #69582,
+/// #69588, #69589, #69590, #69632, #69641, #69643, #69646, #69661, #69662, #69663, #69682, #69694, #69815,
+/// #69867, #69905, #69930, #69988, #69993, #69994, #69995, #69996, #69997, #69998, #70001, #70003, #70004,
+/// #70035, #70037, #70050, #70096, #70097, #70098, #70099, #70103, #70104, #70116, #70117, #70207, #70208,
+/// #70209, #70210, #70230, #70232.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -1299,5 +1299,95 @@ public class UpstreamBatch43ParityTests
         };
         AgingBucketService.CalculateDashboardOverdueNetAmount(entries, today).ShouldBe(1300m);
         AgingBucketService.CalculateDashboardUpcomingDue30Days(entries, today).ShouldBe(1050m);
+    }
+
+    [Fact]
+    public void Pr67478_67491_67695_67697_67700_67901_ReservationsReturnUomProductionPlanAndBlanketOrderParity()
+    {
+        // PR #67700: Serial and Batch reservations match before Qty reservations; already-delivered serials skipped
+        var t1 = new DateTime(2026, 11, 1);
+        var t2 = new DateTime(2026, 11, 2);
+        var ordered = StockReservationManager.OrderReservationsForDelivery(
+            new[]
+            {
+                (Id: "QTY-1", BasedOn: "Qty", Created: t1),
+                (Id: "SB-1", BasedOn: "Serial and Batch", Created: t2),
+            },
+            r => r.BasedOn,
+            r => r.Created);
+        ordered[0].Id.ShouldBe("SB-1");
+        ordered[1].Id.ShouldBe("QTY-1");
+
+        var matchedSerials = StockReservationManager.MatchUndeliveredSerialsForReservation(
+            new[]
+            {
+                ("SN-001", 1m), // already delivered -> must fall through to Qty reservation
+                ("SN-002", 0m), // undelivered -> matches
+            },
+            new HashSet<string> { "SN-001", "SN-002" });
+        matchedSerials.Count.ShouldBe(1);
+        matchedSerials[0].ShouldBe("SN-002");
+
+        // PR #67697: Return UOM check factor uses finer of row/stock UOM (min(cf, 1)), except bills-in-row-uom or unlinked DN total
+        DeliveryNoteManager.GetReturnCheckUomFactor("Sales Invoice", false, billsInRowUom: true, conversionFactor: 10m)
+            .ShouldBe(10m);
+        DeliveryNoteManager.GetReturnCheckUomFactor("Delivery Note", isUnlinkedDeliveryNoteTotal: true, billsInRowUom: false, conversionFactor: 0.5m)
+            .ShouldBe(1m);
+        DeliveryNoteManager.GetReturnCheckUomFactor("Purchase Receipt", false, billsInRowUom: false, conversionFactor: 0.5m)
+            .ShouldBe(0.5m);
+        DeliveryNoteManager.GetReturnCheckUomFactor("Purchase Receipt", false, billsInRowUom: false, conversionFactor: 12m)
+            .ShouldBe(1m);
+
+        // PR #67695: Whole-number UOM of factor 1 (different from stock UOM) rejects fractional qty
+        DeliveryNoteManager.FitsInReturnUom("Nos", "Kg", conversionFactor: 1m, stockQty: 1.5m, mustBeWholeNumber: true)
+            .ShouldBeFalse();
+        DeliveryNoteManager.FitsInReturnUom("Kg", "Kg", conversionFactor: 1m, stockQty: 1.5m, mustBeWholeNumber: true)
+            .ShouldBeTrue();
+        DeliveryNoteManager.FitsInReturnUom("Nos", "Kg", conversionFactor: 1m, stockQty: 2m, mustBeWholeNumber: true)
+            .ShouldBeTrue();
+
+        // PR #67901: Consolidated Production Plan rows checked against Sales Order unplanned qty on submit
+        var soId = Guid.NewGuid();
+        var soItemId = Guid.NewGuid();
+        Should.Throw<BusinessException>(() =>
+            ProductionPlanMaterialPlanningService.ValidateSalesOrderPlannedQtyOnSubmit(
+                new[] { (soId, soItemId, "SO-001", "FG-1", "Nos", 10m, 2m, 5m, 4m) }, // only 3 left
+                overProductionAllowancePct: 0m));
+        Should.NotThrow(() =>
+            ProductionPlanMaterialPlanningService.ValidateSalesOrderPlannedQtyOnSubmit(
+                new[] { (soId, soItemId, "SO-001", "FG-1", "Nos", 10m, 2m, 5m, 3m) },
+                overProductionAllowancePct: 0m));
+
+        // PR #67478: Product Bundle component planned qty aggregated and checked against Sales Order limits
+        var compId = Guid.NewGuid();
+        var bundleId = Guid.NewGuid();
+        var limits = new Dictionary<(Guid, Guid, Guid), (string, string, string, decimal, decimal, decimal)>
+        {
+            [(soId, soItemId, compId)] = ("SO-001", "COMP-1", "Nos", 20m, 0m, 15m), // 5 left
+        };
+        Should.Throw<BusinessException>(() =>
+            ProductionPlanMaterialPlanningService.ValidateBundleComponentPlannedQtyOnSubmit(
+                new[]
+                {
+                    (soId, soItemId, compId, bundleId, 3m),
+                    (soId, soItemId, compId, bundleId, 3m), // total 6 > 5
+                },
+                limits));
+        Should.NotThrow(() =>
+            ProductionPlanMaterialPlanningService.ValidateBundleComponentPlannedQtyOnSubmit(
+                new[]
+                {
+                    (soId, soItemId, compId, bundleId, 2m),
+                    (soId, soItemId, compId, bundleId, 3m), // total 5 <= 5
+                },
+                limits));
+
+        // PR #67491: Blanket Order preserves typed rate on qty/FX change; resets only on item/currency change
+        BlanketOrder.ResolveEffectiveItemRateOnPricingRefresh(currentRate: 125m, fetchedPriceListRate: 100m, resetRate: false)
+            .ShouldBe(125m);
+        BlanketOrder.ResolveEffectiveItemRateOnPricingRefresh(currentRate: 125m, fetchedPriceListRate: 100m, resetRate: true)
+            .ShouldBe(100m);
+        BlanketOrder.ResolveEffectiveItemRateOnPricingRefresh(currentRate: 125m, fetchedPriceListRate: null, resetRate: true)
+            .ShouldBe(0m);
     }
 }

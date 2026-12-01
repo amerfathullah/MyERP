@@ -332,7 +332,7 @@ export class InvoiceDiscountingComponent implements OnInit {
         this.loadData();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || 'OperationFailed');
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         this.creating = false;
       },
     });
@@ -353,7 +353,7 @@ export class InvoiceDiscountingComponent implements OnInit {
   submit(item: InvoiceDiscountingDto) {
     this.invoiceDiscountingService.submit(item.id!, this.submitForm).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.submitTargetId = null; this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || 'OperationFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -366,14 +366,14 @@ export class InvoiceDiscountingComponent implements OnInit {
   disburse(item: InvoiceDiscountingDto) {
     this.invoiceDiscountingService.disburse(item.id!, this.disburseForm).subscribe({
       next: () => { this.toaster.success('::SuccessfullyDisbursed'); this.disburseTargetId = null; this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || 'OperationFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   settle(item: InvoiceDiscountingDto) {
     this.invoiceDiscountingService.settle(item.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullyClosed'); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || 'OperationFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -382,7 +382,7 @@ export class InvoiceDiscountingComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.invoiceDiscountingService.cancel(item.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || 'OperationFailed'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     });
   }
