@@ -1626,6 +1626,44 @@ public class WorkOrderManager : DomainService
 
         return roundedAvailable >= qtyToReserve ? qtyToReserve : availableQtyToReserve;
     }
+
+    private static readonly HashSet<string> BomVarianceConsumptionPurposes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Manufacture",
+        "Material Consumption for Manufacture",
+        "MaterialConsumptionForManufacture"
+    };
+
+    /// <summary>
+    /// Computes BOM Variance Report consumed quantities per raw material item directly from submitted
+    /// consumption Stock Entries (excluding returns) per ERPNext PR #69662
+    /// (<c>required_items.py: get_consumed_qty_by_work_order</c>).
+    /// </summary>
+    public static Dictionary<Guid, decimal> CalculateBomVarianceConsumedQtyByItem(
+        IEnumerable<(Guid WorkOrderId, string Purpose, bool IsSubmitted, Guid? SourceWarehouseId, Guid ItemId, Guid? OriginalItemId, decimal TransferQty)> stockEntryLines,
+        Guid workOrderId)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        if (stockEntryLines == null)
+            return result;
+
+        foreach (var line in stockEntryLines)
+        {
+            if (line.WorkOrderId != workOrderId
+                || !line.IsSubmitted
+                || !line.SourceWarehouseId.HasValue
+                || line.SourceWarehouseId.Value == Guid.Empty
+                || !BomVarianceConsumptionPurposes.Contains(line.Purpose))
+            {
+                continue;
+            }
+
+            var itemKey = line.OriginalItemId ?? line.ItemId;
+            result[itemKey] = result.GetValueOrDefault(itemKey, 0m) + line.TransferQty;
+        }
+
+        return result;
+    }
 }
 
 public sealed record WorkOrderOperationCostInput(

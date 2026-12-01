@@ -7838,7 +7838,12 @@
     "CreateApprovalRequest": "Create Approval Request",
     "UpdateField": "Update Field",
     "CreateFollowUpTask": "Create Follow-up Task",
-    "PostToAccounting": "Post to Accounting"
+    "PostToAccounting": "Post to Accounting",
+    "CreateVariantFromTemplate": "Create Variant from Template",
+    "SelectAttributeValuesHint": "Select attribute values to create a new variant of {0}. Each unique combination creates a distinct product variant.",
+    "NoItemAttributesDefinedHint": "No item attributes defined. Please create Item Attributes first.",
+    "VariantCreated": "Variant created: {0}",
+    "EditCallType": "Edit Call Type"
   }
 }
 

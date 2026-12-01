@@ -1,7 +1,7 @@
 import { Component, inject, Input, Output, EventEmitter, signal, OnInit, OnChanges, SimpleChanges, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { LocalizationPipe } from '@abp/ng.core';
+import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { ItemAttributeService } from '../../proxy/inventory/item-attribute.service';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -26,14 +26,13 @@ interface AttributeInput {
           <div class="modal-content">
             <div class="modal-header">
               <h5 class="modal-title">
-                <i class="bi bi-layers me-2"></i>Create Variant from Template
+                <i class="bi bi-layers me-2"></i>{{ '::CreateVariantFromTemplate' | abpLocalization }}
               </h5>
               <button type="button" class="btn-close" (click)="close()"></button>
             </div>
             <div class="modal-body">
               <p class="text-muted small mb-3">
-                Select attribute values to create a new variant of <strong>{{ templateName }}</strong>.
-                Each unique combination creates a distinct product variant.
+                {{ '::SelectAttributeValuesHint' | abpLocalization: templateName }}
               </p>
 
               @if (loading()) {
@@ -41,7 +40,7 @@ interface AttributeInput {
               } @else if (attributes.length === 0) {
                 <div class="alert alert-warning">
                   <i class="bi bi-exclamation-triangle me-2"></i>
-                  No item attributes defined. Please create Item Attributes first.
+                  {{ '::NoItemAttributesDefinedHint' | abpLocalization }}
                 </div>
               } @else {
                 @for (attr of attributes; track attr.attributeId) {
@@ -52,7 +51,7 @@ interface AttributeInput {
                         [placeholder]="'::Placeholder:NumericValue' | abpLocalization" />
                     } @else if (attr.options.length > 0) {
                       <select class="form-select" [(ngModel)]="attr.value">
-                        <option value="">-- Select --</option>
+                        <option value="">-- {{ '::Select' | abpLocalization }} --</option>
                         @for (opt of attr.options; track opt) {
                           <option [value]="opt">{{ opt }}</option>
                         }
@@ -66,10 +65,10 @@ interface AttributeInput {
               }
             </div>
             <div class="modal-footer">
-              <button class="btn btn-secondary" (click)="close()">Cancel</button>
+              <button class="btn btn-secondary" (click)="close()">{{ '::Cancel' | abpLocalization }}</button>
               <button class="btn btn-primary" (click)="createVariant()"
                 [disabled]="saving() || !isValid()">
-                <i class="bi bi-plus-lg me-1"></i>Create Variant
+                <i class="bi bi-plus-lg me-1"></i>{{ '::CreateVariant' | abpLocalization }}
               </button>
             </div>
           </div>
@@ -88,6 +87,7 @@ export class CreateVariantDialogComponent implements OnInit, OnChanges {
   private itemService = inject(ItemService);
   private attributeService = inject(ItemAttributeService);
   private toaster = inject(ToasterService);
+  private localization = inject(LocalizationService);
 
   attributes: AttributeInput[] = [];
   loading = signal(true);
@@ -143,7 +143,7 @@ export class CreateVariantDialogComponent implements OnInit, OnChanges {
     this.itemService.createVariant(this.templateItemId, input).subscribe({
       next: (variant) => {
         this.saving.set(false);
-        this.toaster.success(`Variant created: ${variant.itemCode}`);
+        this.toaster.success(this.localization.instant('::VariantCreated', variant.itemCode ?? ''));
         this.created.emit(variant);
         this.close();
       },

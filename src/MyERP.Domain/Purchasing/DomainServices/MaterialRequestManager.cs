@@ -378,4 +378,17 @@ public class MaterialRequestManager : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Resolves the quantity contributed to a Sales Order Packed Item's <c>RequestedQty</c>
+    /// per ERPNext PR #69661 (<c>material_request.py</c>): packed item quantities are in the
+    /// component's stock UOM, so <paramref name="stockQty"/> (not transaction <paramref name="qty"/>) is recorded.
+    /// </summary>
+    public static decimal ResolvePackedItemRequestedQtyContribution(
+        decimal qty,
+        decimal stockQty,
+        bool isPackedItem)
+    {
+        return isPackedItem ? stockQty : qty;
+    }
 }

@@ -3724,6 +3724,21 @@ public class SubcontractingManager : DomainService
             .ThenBy(getRowIdx)
             .ToList();
     }
+
+    /// <summary>
+    /// Returns the debit/credit direction for Subcontracting Receipt divisional loss GL entries
+    /// per ERPNext PR #69682 (<c>SubcontractingReceiptGLComposer</c>):
+    /// receipt value not taken into stock is booked as a loss (DR loss account, CR expense account).
+    /// </summary>
+    public static (Guid DebitAccountId, Guid CreditAccountId, decimal Amount) ResolveDivisionalLossGlDirection(
+        decimal divisionalLoss,
+        Guid lossAccountId,
+        Guid expenseAccountId)
+    {
+        return divisionalLoss >= 0m
+            ? (lossAccountId, expenseAccountId, divisionalLoss)
+            : (expenseAccountId, lossAccountId, Math.Abs(divisionalLoss));
+    }
 }
 
 public sealed record InwardSecondaryItemReconciliationResult(

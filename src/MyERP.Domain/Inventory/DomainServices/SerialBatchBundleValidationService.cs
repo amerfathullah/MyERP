@@ -1640,6 +1640,24 @@ public class SerialBatchBundleValidationService : DomainService
         if (packedRows != null) result.AddRange(packedRows);
         return result;
     }
+
+    /// <summary>
+    /// Resolves primary and included Serial and Batch Bundle IDs when returning stock to an internal
+    /// source warehouse per ERPNext PR #69497 (<c>buying_controller.py: get_returned_source_package</c>):
+    /// when returning ONLY rejected qty (<paramref name="acceptedBundleId"/> is null), promotes
+    /// <paramref name="rejectedBundleId"/> to the primary package with no secondary include bundle.
+    /// </summary>
+    public static (Guid? PrimaryBundleId, Guid? IncludeBundleId) ResolveReturnedSourceBundles(
+        Guid? acceptedBundleId,
+        Guid? rejectedBundleId)
+    {
+        if (!acceptedBundleId.HasValue || acceptedBundleId.Value == Guid.Empty)
+        {
+            return (rejectedBundleId, null);
+        }
+
+        return (acceptedBundleId, rejectedBundleId);
+    }
 }
 
 public readonly record struct DocumentBatchRowUsage(

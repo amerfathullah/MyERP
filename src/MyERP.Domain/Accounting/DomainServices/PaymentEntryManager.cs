@@ -499,6 +499,40 @@ public class PaymentEntryManager : DomainService
 
         return partyBalance;
     }
+
+    /// <summary>
+    /// Computes the pending early-payment discount loss (or tax-loss rounding adjustment) deduction row
+    /// per ERPNext PR #67764 (<c>payment_entry.py: set_pending_discount_loss</c>):
+    /// handles both positive and negative rounding differences (<c>pending != 0</c>), and throws
+    /// when <paramref name="bookTaxDiscountLoss"/> is enabled without a configured Round Off Account.
+    /// </summary>
+    public static EarlyPaymentDiscountLossRow? ResolvePendingEarlyPaymentDiscountLoss(
+        decimal discountAmount,
+        decimal baseTotalDiscountLoss,
+        bool isPay,
+        bool bookTaxDiscountLoss,
+        Guid? roundOffAccountId,
+        Guid? defaultDiscountAccountId,
+        Guid? costCenterId,
+        int precision = 2)
+    {
+        var pending = Math.Round(discountAmount - baseTotalDiscountLoss, precision, MidpointRounding.AwayFromZero);
+        if (pending == 0m)
+            return null;
+
+        var accountId = bookTaxDiscountLoss ? roundOffAccountId : defaultDiscountAccountId;
+        if (bookTaxDiscountLoss && (!accountId.HasValue || accountId.Value == Guid.Empty))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Please set Round Off Account in Company before booking early payment discount tax loss.");
+        }
+
+        if (!accountId.HasValue || accountId.Value == Guid.Empty)
+            return null;
+
+        var sign = isPay ? -1m : 1m;
+        return new EarlyPaymentDiscountLossRow(accountId.Value, costCenterId, pending * sign);
+    }
 }
 
 public sealed record EarlyPaymentDiscountLossRow(

@@ -3593,6 +3593,26 @@ public class StockEntryManager : DomainService
 
         return System.Net.WebUtility.HtmlEncode(value);
     }
+
+    /// <summary>
+    /// Validates that a follow-up Stock Entry (Disassemble, End-Transit Material Transfer, or Internal
+    /// Transfer Receipt) is not posted earlier than its source Manufacture or Outgoing Stock Entry
+    /// per ERPNext PRs #69643, #69568, and #69567.
+    /// </summary>
+    public static void ValidateLinkedStockEntryPostingDateTime(
+        DateTime postingDateTime,
+        DateTime sourcePostingDateTime,
+        string sourceReferenceNumber,
+        string relationVerb = "sent this material")
+    {
+        if (postingDateTime >= sourcePostingDateTime)
+            return;
+
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("sourceReference", sourceReferenceNumber)
+            .WithData("detail",
+                $"Posting Date and Time {postingDateTime:yyyy-MM-dd HH:mm:ss} cannot be before {sourcePostingDateTime:yyyy-MM-dd HH:mm:ss}, when Stock Entry {sourceReferenceNumber} {relationVerb}.");
+    }
 }
 
 public sealed record OverflowReservedBatchRowResult(

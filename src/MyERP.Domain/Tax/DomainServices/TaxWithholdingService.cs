@@ -399,6 +399,55 @@ public class TaxWithholdingService : DomainService
                 "detail",
                 $"Cannot cancel {withholdingDoctype} {withholdingName} because it withheld tax for {taxableDoctype} {taxableName}, and the return {string.Join(", ", reversedIn)} reversed that tax. Cancel the return first.");
     }
+
+    /// <summary>
+    /// Computes the Journal Entry TDS taxable base per ERPNext PR #69352
+    /// (<c>JournalTaxWithholding</c>): excludes <c>"Tax"</c> accounts, the party account, and
+    /// withholding rows, while keeping <c>"Chargeable"</c> expense accounts (e.g. Freight, Marketing).
+    /// </summary>
+    public static decimal CalculateJournalTdsBase(
+        IEnumerable<(Guid AccountId, string? AccountType, decimal ReverseAmount, decimal PartyAmount, bool IsTaxWithholdingAccount)> rows,
+        Guid partyAccountId,
+        int precision = 2)
+    {
+        if (rows == null)
+            return 0m;
+
+        var total = rows
+            .Where(d => !string.Equals(d.AccountType, "Tax", StringComparison.OrdinalIgnoreCase)
+                        && d.AccountId != partyAccountId
+                        && !d.IsTaxWithholdingAccount)
+            .Sum(d => d.ReverseAmount - d.PartyAmount);
+
+        return Math.Round(total, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Sums item tax additions for the TDS Gross Total base per ERPNext PR #69353
+    /// (<c>TaxWithholdingController</c>): excludes withholding rows AND <c>"Valuation"</c>-category
+    /// charges because valuation charges are not billed by the party.
+    /// </summary>
+    public static decimal CalculateGrossTotalTaxAddition(
+        IEnumerable<(decimal TaxAmount, string? TaxCategory, bool IsTaxWithholdingAccount)> taxRows,
+        int precision = 2)
+    {
+        if (taxRows == null)
+            return 0m;
+
+        var total = 0m;
+        foreach (var row in taxRows)
+        {
+            if (row.IsTaxWithholdingAccount)
+                continue;
+
+            if (string.Equals(row.TaxCategory, "Valuation", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            total = Math.Round(total + row.TaxAmount, precision, MidpointRounding.AwayFromZero);
+        }
+
+        return total;
+    }
 }
 
 /// <summary>Lightweight Journal Entry line snapshot for TDS reconciliation (PR #69351).</summary>

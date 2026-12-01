@@ -30,10 +30,10 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #66229, #67736, #69155, #69178, #69226, #69265, #69266,
-/// #69398, #69399, #69481, #69546, #69579, #69590, #69632, #69641, #69694, #69815, #69867, #69905,
-/// #69993, #69994, #69995, #69996, #69998, #70001, #70003, #70004, #70116, #70117,
-/// #70207, #70208, #70209, #70210, #70230.
+/// Parity tests for upstream ERPNext PRs #66229, #67736, #67764, #69155, #69178, #69226, #69265,
+/// #69266, #69352, #69353, #69398, #69399, #69481, #69497, #69546, #69567, #69568, #69579, #69590,
+/// #69632, #69641, #69643, #69661, #69662, #69682, #69694, #69815, #69867, #69905, #69993, #69994,
+/// #69995, #69996, #69998, #70001, #70003, #70004, #70116, #70117, #70207, #70208, #70209, #70210, #70230.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -817,5 +817,117 @@ public class UpstreamBatch43ParityTests
         // PR #69641: Sales Person name properly URL-encoded in linked Customers list URL
         TransactionValidationService.BuildLinkedCustomersUrlForSalesPerson("/app/customer", "Ali & Co / #1")
             .ShouldBe("/app/customer?sales_person=Ali%20%26%20Co%20%2F%20%231");
+    }
+
+    [Fact]
+    public void Pr69352AndPr69353_TaxWithholding_KeepsChargeableInJournalBaseAndExcludesValuationFromGrossTotal()
+    {
+        var partyAcc = Guid.NewGuid();
+        var freightAcc = Guid.NewGuid();
+        var gstAcc = Guid.NewGuid();
+        var tdsAcc = Guid.NewGuid();
+
+        // PR #69352: Chargeable expense (Freight 1000) stays in base; Tax (GST 60), Party, and TDS rows excluded
+        var rows = new[]
+        {
+            (freightAcc, (string?)"Chargeable", 1000m, 0m, false),
+            (gstAcc, (string?)"Tax", 60m, 0m, false),
+            (partyAcc, (string?)"Payable", 0m, 960m, false),
+            (tdsAcc, (string?)"Tax", 0m, 100m, true),
+        };
+        TaxWithholdingService.CalculateJournalTdsBase(rows, partyAcc).ShouldBe(1000m);
+
+        // PR #69353: Valuation charges excluded from Gross Total base; Total & Valuation and Total kept
+        var taxRows = new[]
+        {
+            (60m, (string?)"Total", false),
+            (150m, (string?)"Valuation", false),
+            (40m, (string?)"Valuation and Total", false),
+            (25m, (string?)"Total", true),
+        };
+        TaxWithholdingService.CalculateGrossTotalTaxAddition(taxRows).ShouldBe(100m);
+    }
+
+    [Fact]
+    public void Pr67764_EarlyPaymentDiscountLoss_BooksNegativeRoundingAndRequiresRoundOffAccount()
+    {
+        var roundOffAcc = Guid.NewGuid();
+        var costCenter = Guid.NewGuid();
+
+        // Negative rounding difference (-0.02) must still produce a deduction row
+        var row = PaymentEntryManager.ResolvePendingEarlyPaymentDiscountLoss(
+            discountAmount: 100.00m,
+            baseTotalDiscountLoss: 100.02m,
+            isPay: false,
+            bookTaxDiscountLoss: true,
+            roundOffAccountId: roundOffAcc,
+            defaultDiscountAccountId: null,
+            costCenterId: costCenter);
+
+        row.ShouldNotBeNull();
+        row.AccountId.ShouldBe(roundOffAcc);
+        row.Amount.ShouldBe(-0.02m);
+
+        // Missing Round Off Account when bookTaxDiscountLoss=true throws
+        Should.Throw<BusinessException>(() =>
+            PaymentEntryManager.ResolvePendingEarlyPaymentDiscountLoss(
+                discountAmount: 100.00m,
+                baseTotalDiscountLoss: 99.98m,
+                isPay: true,
+                bookTaxDiscountLoss: true,
+                roundOffAccountId: null,
+                defaultDiscountAccountId: Guid.NewGuid(),
+                costCenterId: costCenter));
+    }
+
+    [Fact]
+    public void Pr69643Pr69568Pr69682Pr69662Pr69661AndPr69497_StockPostingDivisionalLossBomVarianceAndBundles()
+    {
+        var sourceTime = new DateTime(2026, 4, 10, 12, 0, 0);
+
+        // PR #69643 / #69568 / #69567: Disassemble / End-Transit before source posting datetime throws
+        Should.Throw<BusinessException>(() =>
+            StockEntryManager.ValidateLinkedStockEntryPostingDateTime(
+                new DateTime(2026, 4, 10, 11, 59, 0), sourceTime, "STE-OUT-001"));
+        Should.NotThrow(() =>
+            StockEntryManager.ValidateLinkedStockEntryPostingDateTime(
+                sourceTime, sourceTime, "STE-OUT-001"));
+
+        // PR #69682: Divisional loss booked DR lossAccount, CR expenseAccount
+        var lossAcc = Guid.NewGuid();
+        var expAcc = Guid.NewGuid();
+        var glDir = SubcontractingManager.ResolveDivisionalLossGlDirection(25m, lossAcc, expAcc);
+        glDir.DebitAccountId.ShouldBe(lossAcc);
+        glDir.CreditAccountId.ShouldBe(expAcc);
+        glDir.Amount.ShouldBe(25m);
+
+        // PR #69662: BOM Variance consumed qty counts only consumption Stock Entries (excludes returns)
+        var woId = Guid.NewGuid();
+        var rmId = Guid.NewGuid();
+        var whId = Guid.NewGuid();
+        var consumed = WorkOrderManager.CalculateBomVarianceConsumedQtyByItem(new[]
+        {
+            (woId, "Manufacture", true, (Guid?)whId, rmId, (Guid?)null, 10m),
+            (woId, "Material Transfer for Manufacture", true, (Guid?)whId, rmId, (Guid?)null, 4m),
+            (woId, "Manufacture", true, (Guid?)null, rmId, (Guid?)null, 10m), // target FG row ignored
+        }, woId);
+        consumed[rmId].ShouldBe(10m);
+
+        // PR #69661: Packed item requested qty uses stock_qty
+        MaterialRequestManager.ResolvePackedItemRequestedQtyContribution(qty: 2m, stockQty: 24m, isPackedItem: true)
+            .ShouldBe(24m);
+        MaterialRequestManager.ResolvePackedItemRequestedQtyContribution(qty: 2m, stockQty: 24m, isPackedItem: false)
+            .ShouldBe(2m);
+
+        // PR #69497: Rejected-only internal return promotes rejected bundle to primary package
+        var rejBundle = Guid.NewGuid();
+        var accBundle = Guid.NewGuid();
+        var rejOnly = SerialBatchBundleValidationService.ResolveReturnedSourceBundles(null, rejBundle);
+        rejOnly.PrimaryBundleId.ShouldBe(rejBundle);
+        rejOnly.IncludeBundleId.ShouldBeNull();
+
+        var both = SerialBatchBundleValidationService.ResolveReturnedSourceBundles(accBundle, rejBundle);
+        both.PrimaryBundleId.ShouldBe(accBundle);
+        both.IncludeBundleId.ShouldBe(rejBundle);
     }
 }
