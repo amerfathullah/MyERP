@@ -38,7 +38,7 @@ export const StockEntryStore = signalStore(
           toaster.success('::SuccessfullySubmitted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Submit failed');
+          toaster.error(err?.error?.error?.message ?? '::SubmitFailed');
           return EMPTY;
         }),
       )
@@ -64,7 +64,7 @@ export const StockEntryStore = signalStore(
           toaster.success('::SuccessfullyCancelled');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? 'Cancel failed');
+          toaster.error(err?.error?.error?.message ?? '::CancelFailed');
           return EMPTY;
         }),
       )

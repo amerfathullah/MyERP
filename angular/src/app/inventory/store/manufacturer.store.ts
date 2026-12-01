@@ -50,7 +50,7 @@ export const ManufacturerStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? 'Create failed');
+          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
           return EMPTY;
         }),
       )
@@ -67,7 +67,7 @@ export const ManufacturerStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? 'Update failed');
+          toaster.error(err?.error?.error?.message ?? '::UpdateFailed');
           return EMPTY;
         }),
       )
@@ -84,7 +84,7 @@ export const ManufacturerStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? 'Delete failed');
+          toaster.error(err?.error?.error?.message ?? '::DeleteFailed');
           return EMPTY;
         }),
       )

@@ -157,6 +157,16 @@ public class PaymentLedgerRepostService : DomainService
             .Select(a => a.Id)
             .ToHashSet();
     }
+
+    /// <summary>
+    /// Determines whether the <c>Repost Payment Ledger</c> voucher child table is writable
+    /// per ERPNext PR #69602 (<c>repost_payment_ledger.js: toggle_vouchers_read_only</c>):
+    /// writable only on Draft documents when <paramref name="addManually"/> is checked.
+    /// </summary>
+    public static bool ShouldAllowManualRepostVouchersEdit(bool isDraft, bool addManually)
+    {
+        return isDraft && addManually;
+    }
 }
 
 /// <summary>Result of a company-wide PLE repost batch.</summary>

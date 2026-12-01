@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Accounting.Entities;
+using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
 
@@ -384,6 +385,38 @@ public class FinancialReportFormulaEngine : DomainService
 
     private static bool IsBuiltInFunc(string t) =>
         t is "abs" or "round" or "min" or "max" or "sum" or "sqrt" or "pow" or "ceil" or "floor";
+
+    /// <summary>
+    /// Validates every <c>Custom API</c> row in a Financial Report Template against the explicitly
+    /// registered method allowlist BEFORE executing any row per ERPNext PR #67287
+    /// (<c>financial_report_engine.py: _validate_api_rows</c>), so a single unregistered method stops
+    /// the entire report before any side effect occurs.
+    /// </summary>
+    public static void ValidateCustomApiMethodsBeforeExecution(
+        IEnumerable<(int RowIdx, string? DataSource, string? MethodPath)> rows,
+        IReadOnlySet<string> registeredMethodPaths)
+    {
+        if (rows == null)
+            return;
+
+        foreach (var row in rows)
+        {
+            if (!string.Equals(row.DataSource?.Trim(), "Custom API", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var path = row.MethodPath?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(path)
+                || registeredMethodPaths == null
+                || !registeredMethodPaths.Contains(path))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", row.RowIdx)
+                    .WithData("methodPath", path)
+                    .WithData("detail",
+                        $"Row #{row.RowIdx}: Custom API method '{path}' is not registered in the Financial Report Template method allowlist.");
+            }
+        }
+    }
 }
 
 /// <summary>Result of executing a financial report template.</summary>

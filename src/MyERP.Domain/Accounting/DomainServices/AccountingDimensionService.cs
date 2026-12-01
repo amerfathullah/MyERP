@@ -267,4 +267,17 @@ public class AccountingDimensionService : DomainService
 
         return filtered;
     }
+
+    /// <summary>
+    /// Returns true when the role has read access to <c>Accounting Dimension</c> metadata and filter
+    /// options per ERPNext PR #69681 (<c>accounting_dimension.json</c> granted read/report/export to
+    /// <c>Accounts User</c> alongside <c>Accounts Manager</c>).
+    /// </summary>
+    public static bool HasAccountingDimensionReadAccess(string? roleName)
+    {
+        var normalized = roleName?.Trim() ?? string.Empty;
+        return string.Equals(normalized, "Accounts Manager", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "Accounts User", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "System Manager", StringComparison.OrdinalIgnoreCase);
+    }
 }

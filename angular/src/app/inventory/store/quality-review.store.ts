@@ -52,7 +52,7 @@ export const QualityReviewStore = signalStore(
             }),
             catchError((err) => {
               patchState(store, { isLoading: false });
-              toaster.error(err?.error?.error?.message ?? 'Create failed');
+              toaster.error(err?.error?.error?.message ?? '::CreateFailed');
               return EMPTY;
             })
           )

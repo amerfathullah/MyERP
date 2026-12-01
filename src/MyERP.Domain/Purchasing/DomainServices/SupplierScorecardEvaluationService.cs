@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Purchasing.Entities;
@@ -160,6 +161,36 @@ public class SupplierScorecardEvaluationService : DomainService
         supplier.PreventPurchaseOrders = standing.PreventPos;
         supplier.PreventRfqs = standing.PreventRfqs;
         await _supplierRepository.UpdateAsync(supplier);
+    }
+
+    /// <summary>
+    /// Counts PO lines scheduled in the evaluation period that were fully received (including rejected qty)
+    /// on or before their schedule date per ERPNext PR #69154 (<c>supplier_scorecard_variable.py: get_on_time_shipments</c>):
+    /// compares <c>received_qty * conversion_factor</c> against <c>ordered_qty * conversion_factor</c> using
+    /// the PO completion threshold, and counts zero-qty unit-price lines once received.
+    /// </summary>
+    public static int CountOnTimeShipments(
+        IEnumerable<(decimal OrderedStockQty, decimal ReceivedOnTimeStockQty)> poLines,
+        decimal completePercentage = 99.9999m)
+    {
+        if (poLines == null)
+            return 0;
+
+        var count = 0;
+        foreach (var line in poLines)
+        {
+            if (line.OrderedStockQty <= 0m)
+            {
+                count++;
+                continue;
+            }
+
+            var pct = Math.Round(line.ReceivedOnTimeStockQty / line.OrderedStockQty * 100m, 6, MidpointRounding.AwayFromZero);
+            if (pct >= completePercentage)
+                count++;
+        }
+
+        return count;
     }
 }
 

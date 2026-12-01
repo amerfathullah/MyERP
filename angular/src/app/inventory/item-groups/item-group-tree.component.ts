@@ -338,7 +338,7 @@ export class ItemGroupTreeComponent implements OnInit {
         this.loadData();
       },
       error: (err) => {
-        this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? 'Save failed');
+        this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::SaveFailed');
       },
     });
   }

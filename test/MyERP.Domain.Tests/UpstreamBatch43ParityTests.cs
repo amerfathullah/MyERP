@@ -31,15 +31,15 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #60438, #62747, #62752, #65443, #65793, #66229, #66569, #67441,
-/// #67446, #67478, #67491, #67508, #67695, #67697, #67700, #67736, #67764, #67901, #68461, #68871, #69096,
-/// #69155, #69178, #69197, #69226, #69228, #69242, #69265, #69266, #69352, #69353, #69359, #69373, #69374,
-/// #69375, #69396, #69397, #69398, #69399, #69413, #69442, #69481, #69497, #69502, #69503, #69531, #69546,
-/// #69567, #69568, #69579, #69582, #69588, #69589, #69590, #69607, #69608, #69609, #69610, #69623, #69624,
-/// #69625, #69632, #69641, #69643, #69646, #69661, #69662, #69663, #69682, #69690, #69694, #69815, #69867,
-/// #69905, #69930, #69988, #69993, #69994, #69995, #69996, #69997, #69998, #70001, #70003, #70004, #70035,
-/// #70037, #70050, #70096, #70097, #70098, #70099, #70103, #70104, #70116, #70117, #70125, #70207, #70208,
-/// #70209, #70210, #70230, #70232.
+/// Parity tests for upstream ERPNext PRs #60438, #62747, #62752, #65443, #65793, #66229, #66569, #67287,
+/// #67441, #67446, #67478, #67491, #67508, #67695, #67697, #67700, #67736, #67764, #67901, #68461, #68871,
+/// #69096, #69154, #69155, #69178, #69197, #69226, #69228, #69242, #69265, #69266, #69352, #69353, #69359,
+/// #69373, #69374, #69375, #69396, #69397, #69398, #69399, #69413, #69442, #69481, #69497, #69502, #69503,
+/// #69515, #69531, #69546, #69567, #69568, #69579, #69582, #69588, #69589, #69590, #69602, #69607, #69608,
+/// #69609, #69610, #69623, #69624, #69625, #69632, #69641, #69643, #69646, #69661, #69662, #69663, #69681,
+/// #69682, #69690, #69694, #69815, #69867, #69905, #69930, #69988, #69993, #69994, #69995, #69996, #69997,
+/// #69998, #70001, #70003, #70004, #70007, #70035, #70037, #70050, #70096, #70097, #70098, #70099, #70103,
+/// #70104, #70116, #70117, #70125, #70207, #70208, #70209, #70210, #70230, #70232.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -1633,5 +1633,60 @@ public class UpstreamBatch43ParityTests
         TaxesAndTotalsService.ShouldTriggerSellingPricingRuleRecalc("sales_partner").ShouldBeTrue();
         TaxesAndTotalsService.ShouldTriggerSellingPricingRuleRecalc("utm_campaign").ShouldBeTrue();
         TaxesAndTotalsService.ShouldTriggerSellingPricingRuleRecalc("campaign").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Pr67287_69154_69515_69602_69681_70007_ReportApiAllowlistScorecardTermsEmployeePermsDimensionAndRepostParity()
+    {
+        // PR #67287: Validate all Custom API methods in Financial Report Template against allowlist before running any
+        var allowlist = new HashSet<string>(StringComparer.Ordinal) { "myerp.reports.get_cashflow" };
+        Should.NotThrow(() =>
+            FinancialReportFormulaEngine.ValidateCustomApiMethodsBeforeExecution(
+                new (int, string?, string?)[]
+                {
+                    (1, "Account", "1100"),
+                    (2, "Custom API", "myerp.reports.get_cashflow"),
+                },
+                allowlist));
+        Should.Throw<BusinessException>(() =>
+            FinancialReportFormulaEngine.ValidateCustomApiMethodsBeforeExecution(
+                new (int, string?, string?)[]
+                {
+                    (1, "Custom API", "myerp.reports.get_cashflow"),
+                    (2, "Custom API", "frappe.client.get_list"),
+                },
+                allowlist));
+
+        // PR #69154: On-time shipments count rejected qty as received and count unit-price (0 qty) lines
+        SupplierScorecardEvaluationService.CountOnTimeShipments(new[]
+        {
+            (OrderedStockQty: 10m, ReceivedOnTimeStockQty: 10m), // 8 accepted + 2 rejected = 10 received
+            (OrderedStockQty: 10m, ReceivedOnTimeStockQty: 8m),  // partial -> not on time
+            (OrderedStockQty: 0m, ReceivedOnTimeStockQty: 1m),   // unit-price line -> counted
+        }).ShouldBe(2);
+
+        // PR #69515: Portal order terms are always sanitized unconditionally
+        var terms = TransactionValidationService.SanitizePortalOrderTerms("<b>Net 30</b><script>xss()</script>");
+        terms.ShouldContain("Net 30");
+        terms.ShouldNotContain("<script");
+
+        // PR #70007: Employee query always enforces user permissions without ignore_user_permissions bypass
+        var emp1 = Guid.NewGuid();
+        var emp2 = Guid.NewGuid();
+        var filtered = TransactionValidationService.EnforceEmployeeQueryUserPermissions(
+            new[] { emp1, emp2 },
+            new HashSet<Guid> { emp1 });
+        filtered.Count.ShouldBe(1);
+        filtered[0].ShouldBe(emp1);
+
+        // PR #69681: Accounts User has read access to Accounting Dimension metadata/filter options
+        AccountingDimensionService.HasAccountingDimensionReadAccess("Accounts User").ShouldBeTrue();
+        AccountingDimensionService.HasAccountingDimensionReadAccess("Accounts Manager").ShouldBeTrue();
+        AccountingDimensionService.HasAccountingDimensionReadAccess("Customer").ShouldBeFalse();
+
+        // PR #69602: Repost Payment Ledger manual vouchers grid writable only on Draft with addManually checked
+        PaymentLedgerRepostService.ShouldAllowManualRepostVouchersEdit(isDraft: true, addManually: true).ShouldBeTrue();
+        PaymentLedgerRepostService.ShouldAllowManualRepostVouchersEdit(isDraft: true, addManually: false).ShouldBeFalse();
+        PaymentLedgerRepostService.ShouldAllowManualRepostVouchersEdit(isDraft: false, addManually: true).ShouldBeFalse();
     }
 }

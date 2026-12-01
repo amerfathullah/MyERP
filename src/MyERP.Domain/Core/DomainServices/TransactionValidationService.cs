@@ -1042,4 +1042,30 @@ public class TransactionValidationService : DomainService
 
         return earliest;
     }
+
+    /// <summary>
+    /// Always sanitizes portal order Terms &amp; Conditions HTML unconditionally (<c>always_sanitize=True</c>)
+    /// per ERPNext PR #69515 (<c>templates/pages/order.html</c>).
+    /// </summary>
+    public static string SanitizePortalOrderTerms(string? termsHtml)
+    {
+        return SanitizeRichTextInput(termsHtml);
+    }
+
+    /// <summary>
+    /// Always enforces user permissions on direct employee search queries without honoring any
+    /// caller-supplied <c>ignore_user_permissions</c> bypass per ERPNext PR #70007 (<c>queries.py: employee_query</c>).
+    /// </summary>
+    public static IReadOnlyList<Guid> EnforceEmployeeQueryUserPermissions(
+        IEnumerable<Guid> employeeIds,
+        IReadOnlySet<Guid>? permittedEmployeeIds)
+    {
+        if (employeeIds == null)
+            return Array.Empty<Guid>();
+
+        if (permittedEmployeeIds == null)
+            return employeeIds.ToList();
+
+        return employeeIds.Where(id => permittedEmployeeIds.Contains(id)).ToList();
+    }
 }
