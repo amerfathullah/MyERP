@@ -174,7 +174,14 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
     [Authorize(MyERPPermissions.PaymentOrders.Delete)]
     public async Task DeleteAsync(Guid id)
     {
-        await _repository.DeleteAsync(id);
+        var entity = await _repository.GetAsync(id);
+        if (entity.Status != Core.DocumentStatus.Draft)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Submitted or cancelled Payment Orders cannot be deleted; cancel with reversal instead.");
+        }
+
+        await _repository.DeleteAsync(entity);
     }
 
     /// <summary>

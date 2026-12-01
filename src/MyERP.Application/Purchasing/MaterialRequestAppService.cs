@@ -215,7 +215,14 @@ public class MaterialRequestAppService : ApplicationService, IMaterialRequestApp
     [Authorize(MyERPPermissions.MaterialRequests.Delete)]
     public async Task DeleteAsync(Guid id)
     {
-        await _repository.DeleteAsync(id);
+        var entity = await _repository.GetAsync(id);
+        if (entity.Status != Core.DocumentStatus.Draft)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only Draft Material Requests can be deleted; cancel instead.");
+        }
+
+        await _repository.DeleteAsync(entity);
     }
 
     [Authorize(MyERPPermissions.MaterialRequests.Submit)]

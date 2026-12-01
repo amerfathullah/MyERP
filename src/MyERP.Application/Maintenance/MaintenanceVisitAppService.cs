@@ -118,6 +118,11 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
     public async Task<MaintenanceVisitDto> UpdateAsync(Guid id, CreateMaintenanceVisitDto input)
     {
         var entity = await _visitRepository.GetAsync(id);
+        if (entity.CompletionStatus is MaintenanceVisitStatus.Completed or MaintenanceVisitStatus.Cancelled)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Completed or cancelled Maintenance Visits cannot be updated.");
+        }
         await ValidateVisitReferencesAsync(entity.CompanyId, input.CustomerId, input.MaintenanceScheduleId, input.WarrantyClaimId);
         entity.VisitDate = input.VisitDate;
         entity.ContactId = input.ContactId;
@@ -183,7 +188,14 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
     [Authorize(MyERPPermissions.MaintenanceVisits.Delete)]
     public async Task DeleteAsync(Guid id)
     {
-        await _visitRepository.DeleteAsync(id);
+        var entity = await _visitRepository.GetAsync(id);
+        if (entity.CompletionStatus == MaintenanceVisitStatus.Completed)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Completed Maintenance Visits cannot be deleted; cancel instead.");
+        }
+
+        await _visitRepository.DeleteAsync(entity);
     }
 
     [Authorize(MyERPPermissions.MaintenanceVisits.Submit)]

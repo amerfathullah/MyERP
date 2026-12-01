@@ -107,6 +107,11 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
         }
 
         var entity = await _repository.GetAsync(id);
+        if (entity.Status != Core.DocumentStatus.Draft)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only Draft Bank Guarantees can be updated.");
+        }
         entity.BgType = input.BgType;
         entity.ReferenceDocType = input.ReferenceDocType;
         entity.ReferenceDocId = input.ReferenceDocId;
@@ -153,7 +158,14 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
     [Authorize(MyERPPermissions.BankGuarantees.Delete)]
     public async Task DeleteAsync(Guid id)
     {
-        await _repository.DeleteAsync(id);
+        var entity = await _repository.GetAsync(id);
+        if (entity.Status != Core.DocumentStatus.Draft)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Submitted or cancelled Bank Guarantees cannot be deleted; cancel instead.");
+        }
+
+        await _repository.DeleteAsync(entity);
     }
 
     [Authorize(MyERPPermissions.BankGuarantees.Submit)]

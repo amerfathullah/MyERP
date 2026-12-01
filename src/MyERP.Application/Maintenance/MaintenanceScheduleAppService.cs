@@ -123,6 +123,11 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
     public async Task<MaintenanceScheduleDto> UpdateAsync(Guid id, CreateMaintenanceScheduleDto input)
     {
         var entity = await _repository.GetAsync(id);
+        if (entity.Status != MaintenanceScheduleStatus.Draft)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only Draft Maintenance Schedules can be updated.");
+        }
 
         if (input.CustomerId != Guid.Empty)
         {
@@ -165,7 +170,14 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
     [Authorize(MyERPPermissions.MaintenanceSchedules.Delete)]
     public async Task DeleteAsync(Guid id)
     {
-        await _repository.DeleteAsync(id);
+        var entity = await _repository.GetAsync(id);
+        if (entity.Status != MaintenanceScheduleStatus.Draft)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only Draft Maintenance Schedules can be deleted.");
+        }
+
+        await _repository.DeleteAsync(entity);
     }
 
     [Authorize(MyERPPermissions.MaintenanceSchedules.Edit)]

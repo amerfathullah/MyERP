@@ -2401,4 +2401,90 @@ public class UpstreamBatch43ParityTests
         }));
         draftEx.Code.ShouldBe(MyERPDomainErrorCodes.AssetCannotBeMoved);
     }
+
+    [Fact]
+    public async Task SubmittableAppServices_BlockDeletingOrUpdatingNonDraftDocuments()
+    {
+        var cid = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+
+        // 1. BankGuarantee: submitted blocks Update and Delete; draft allows Delete
+        var bgSub = new BankGuarantee(Guid.NewGuid(), cid, BankGuaranteeType.Receiving, 5000m, now, 180, customerId: Guid.NewGuid())
+        {
+            BankGuaranteeNumber = "BG-001",
+            NameOfBeneficiary = "Acme Sdn Bhd",
+            Bank = "Maybank"
+        };
+        bgSub.Submit();
+        var bgDraft = new BankGuarantee(Guid.NewGuid(), cid, BankGuaranteeType.Receiving, 1000m, now, 180, customerId: Guid.NewGuid());
+        var bgRepo = Substitute.For<IRepository<BankGuarantee, Guid>>();
+        bgRepo.GetAsync(bgSub.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(bgSub);
+        bgRepo.GetAsync(bgDraft.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(bgDraft);
+        var bgSvc = new BankGuaranteeAppService(bgRepo);
+
+        (await Should.ThrowAsync<BusinessException>(() => bgSvc.UpdateAsync(bgSub.Id, new CreateUpdateBankGuaranteeDto
+        {
+            CompanyId = cid,
+            Amount = 6000m,
+            StartDate = now,
+            ValidityDays = 180
+        }))).Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+        (await Should.ThrowAsync<BusinessException>(() => bgSvc.DeleteAsync(bgSub.Id)))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+        await bgSvc.DeleteAsync(bgDraft.Id);
+        await bgRepo.Received(1).DeleteAsync(bgDraft, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>());
+
+        // 2. PaymentOrder (GL-posting financial doc): submitted blocks Delete
+        var poSub = new PaymentOrder(Guid.NewGuid(), cid, PaymentOrderType.PaymentRequest, now, Guid.NewGuid());
+        poSub.AddReference("PaymentRequest", Guid.NewGuid(), 250m, Guid.NewGuid(), "Bank Transfer", Guid.NewGuid(), "PR-001");
+        poSub.Submit();
+        var poRepo = Substitute.For<IRepository<PaymentOrder, Guid>>();
+        poRepo.GetAsync(poSub.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(poSub);
+        var poSvc = new PaymentOrderAppService(poRepo, null!, null!, null!, null!, null!, null!, null!);
+        (await Should.ThrowAsync<BusinessException>(() => poSvc.DeleteAsync(poSub.Id)))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        // 3. MaintenanceSchedule: submitted blocks Update and Delete
+        var msSub = new MyERP.Maintenance.Entities.MaintenanceSchedule(Guid.NewGuid(), cid, now, now.AddMonths(12), "Monthly");
+        msSub.AddDetail(new MyERP.Maintenance.Entities.MaintenanceScheduleDetail(Guid.NewGuid(), msSub.Id, now.AddMonths(1)));
+        msSub.Submit();
+        var msRepo = Substitute.For<IRepository<MyERP.Maintenance.Entities.MaintenanceSchedule, Guid>>();
+        msRepo.GetAsync(msSub.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(msSub);
+        var msSvc = new MyERP.Maintenance.MaintenanceScheduleAppService(msRepo);
+        (await Should.ThrowAsync<BusinessException>(() => msSvc.UpdateAsync(msSub.Id, new MyERP.Maintenance.CreateMaintenanceScheduleDto())))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+        (await Should.ThrowAsync<BusinessException>(() => msSvc.DeleteAsync(msSub.Id)))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        // 4. MaintenanceVisit: completed blocks Update and Delete
+        var mvDone = new MyERP.Maintenance.Entities.MaintenanceVisit(Guid.NewGuid(), cid, now, "Scheduled");
+        mvDone.Complete();
+        var mvRepo = Substitute.For<IRepository<MyERP.Maintenance.Entities.MaintenanceVisit, Guid>>();
+        mvRepo.GetAsync(mvDone.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(mvDone);
+        var mvSvc = new MyERP.Maintenance.MaintenanceVisitAppService(mvRepo, null!);
+        (await Should.ThrowAsync<BusinessException>(() => mvSvc.UpdateAsync(mvDone.Id, new MyERP.Maintenance.CreateMaintenanceVisitDto())))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+        (await Should.ThrowAsync<BusinessException>(() => mvSvc.DeleteAsync(mvDone.Id)))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        // 5. ProductionPlan: submitted blocks Delete
+        var ppSub = new MyERP.Manufacturing.Entities.ProductionPlan(Guid.NewGuid(), cid, "PP-001", now);
+        ppSub.AddPlannedItem(new MyERP.Manufacturing.Entities.ProductionPlanItem(Guid.NewGuid(), ppSub.Id, Guid.NewGuid(), "Widget", Guid.NewGuid(), 10m));
+        ppSub.Submit();
+        var ppRepo = Substitute.For<IRepository<MyERP.Manufacturing.Entities.ProductionPlan, Guid>>();
+        ppRepo.GetAsync(ppSub.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(ppSub);
+        var ppSvc = new MyERP.Manufacturing.ProductionPlanAppService(ppRepo, null!, null!, null!, null!, null!);
+        (await Should.ThrowAsync<BusinessException>(() => ppSvc.DeleteAsync(ppSub.Id)))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        // 6. MaterialRequest: submitted blocks Delete
+        var mrSub = new MaterialRequest(Guid.NewGuid(), cid, "MR-001", MyERP.Purchasing.MaterialRequestType.Purchase, now);
+        mrSub.AddItem(Guid.NewGuid(), "Bolt", 5m, "Unit");
+        mrSub.Submit();
+        var mrRepo = Substitute.For<IRepository<MaterialRequest, Guid>>();
+        mrRepo.GetAsync(mrSub.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(mrSub);
+        var mrSvc = new MyERP.Purchasing.MaterialRequestAppService(mrRepo, null!, null!, null!, null!, null!);
+        (await Should.ThrowAsync<BusinessException>(() => mrSvc.DeleteAsync(mrSub.Id)))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+    }
 }

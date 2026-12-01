@@ -337,7 +337,14 @@ public class ProductionPlanAppService : ApplicationService, IProductionPlanAppSe
     [Authorize(MyERPPermissions.ProductionPlans.Delete)]
     public async Task DeleteAsync(Guid id)
     {
-        await _planRepository.DeleteAsync(id);
+        var plan = await _planRepository.GetAsync(id);
+        if (plan.Status != ProductionPlanStatus.Draft)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only Draft Production Plans can be deleted; cancel instead.");
+        }
+
+        await _planRepository.DeleteAsync(plan);
     }
 
     [Authorize(MyERPPermissions.ProductionPlans.Submit)]
