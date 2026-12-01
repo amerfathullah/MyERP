@@ -952,4 +952,94 @@ public class TransactionValidationService : DomainService
             }
         }
     }
+
+    private static readonly HashSet<string> AllowedPortalOrderDoctypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Quotation",
+        "Sales Order",
+        "SalesOrder",
+        "Delivery Note",
+        "DeliveryNote",
+        "Sales Invoice",
+        "SalesInvoice",
+        "Supplier Quotation",
+        "SupplierQuotation",
+        "Purchase Order",
+        "PurchaseOrder",
+        "Purchase Invoice",
+        "PurchaseInvoice"
+    };
+
+    /// <summary>
+    /// Restricts portal order page lookups to permitted transaction doctypes per ERPNext PR #70125
+    /// (<c>templates/pages/order.py: PORTAL_ORDER_DOCTYPES</c>).
+    /// </summary>
+    public static void ValidatePortalOrderDoctype(string? doctype)
+    {
+        var normalized = doctype?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(normalized) || !AllowedPortalOrderDoctypes.Contains(normalized))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("doctype", normalized)
+                .WithData("detail", $"Doctype '{normalized}' is not permitted on the portal order page.");
+        }
+    }
+
+    /// <summary>
+    /// Sanitizes HTML/rich text entered via Update Items descriptions or Purchase Invoice hold comments
+    /// per ERPNext PR #62747 (<c>child_item_update.py</c> &amp; <c>purchase_invoice.py</c>):
+    /// strips <c>&lt;script&gt;</c>/<c>&lt;iframe&gt;</c> blocks, inline <c>on*</c> event handlers,
+    /// and <c>javascript:</c> URIs.
+    /// </summary>
+    public static string SanitizeRichTextInput(string? rawHtml)
+    {
+        if (string.IsNullOrEmpty(rawHtml))
+            return string.Empty;
+
+        var sanitized = System.Text.RegularExpressions.Regex.Replace(
+            rawHtml,
+            @"<(script|iframe|object|embed)\b[^>]*>[\s\S]*?</\1>",
+            string.Empty,
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        sanitized = System.Text.RegularExpressions.Regex.Replace(
+            sanitized,
+            @"<(script|iframe|object|embed)\b[^>]*/?>",
+            string.Empty,
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        sanitized = System.Text.RegularExpressions.Regex.Replace(
+            sanitized,
+            @"\s+on[a-z]+\s*=\s*(""[^""]*""|'[^']*'|[^\s>]+)",
+            string.Empty,
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        sanitized = System.Text.RegularExpressions.Regex.Replace(
+            sanitized,
+            @"javascript\s*:",
+            string.Empty,
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        return sanitized;
+    }
+
+    /// <summary>
+    /// Selects the earliest schedule date across buying document rows normalizing to date-only values
+    /// per ERPNext PR #69359 (<c>buying_controller.py</c>).
+    /// </summary>
+    public static DateTime? ResolveEarliestItemScheduleDate(IEnumerable<DateTime?>? itemScheduleDates)
+    {
+        if (itemScheduleDates == null)
+            return null;
+
+        DateTime? earliest = null;
+        foreach (var dt in itemScheduleDates)
+        {
+            if (!dt.HasValue)
+                continue;
+
+            var d = dt.Value.Date;
+            if (!earliest.HasValue || d < earliest.Value)
+                earliest = d;
+        }
+
+        return earliest;
+    }
 }

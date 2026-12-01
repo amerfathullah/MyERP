@@ -192,7 +192,7 @@ export class CustomerFormComponent implements OnInit {
         this.toaster.success(this.isEditMode ? 'Customer updated' : 'Customer created');
         this.router.navigate(['/customers']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Save failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
     });
   }
 

@@ -1020,6 +1020,68 @@ public class TaxesAndTotalsService : DomainService
 
         return qty + rejectedQty;
     }
+
+    /// <summary>
+    /// Converts a transaction-currency amount (margin, actual charge, or discount) ONLY when the
+    /// transaction currency itself changed per ERPNext PR #69609 (<c>transaction.js: convert_amounts_to_new_currency</c>):
+    /// preserves entered amounts on a mere exchange-rate refresh (e.g. posting date change).
+    /// </summary>
+    public static decimal ConvertAmountOnCurrencyChange(
+        decimal amount,
+        string? previousCurrency,
+        string? newCurrency,
+        decimal previousConversionRate,
+        decimal newConversionRate,
+        int precision = 2)
+    {
+        if (string.Equals(previousCurrency?.Trim(), newCurrency?.Trim(), StringComparison.OrdinalIgnoreCase))
+            return amount;
+
+        if (previousConversionRate <= 0m || newConversionRate <= 0m)
+            return amount;
+
+        var factor = previousConversionRate / newConversionRate;
+        return Math.Round(amount * factor, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Computes per-row net rate using billed quantity (<c>qty + rejectedQty</c>) and adjusts
+    /// <c>distributed_discount_amount</c> for rounding differences per ERPNext PR #69610
+    /// (<c>taxes_and_totals.js</c>).
+    /// </summary>
+    public static (decimal NetAmount, decimal NetRate, decimal DistributedDiscountAmount) CalculateBilledQtyNetRateAndDistributedDiscount(
+        decimal originalNetAmount,
+        decimal adjustedUnroundedNetAmount,
+        decimal roundingDifference,
+        decimal billedQty,
+        int precision = 2)
+    {
+        var roundedAdjusted = Math.Round(adjustedUnroundedNetAmount, precision, MidpointRounding.AwayFromZero);
+        var baseDistributed = originalNetAmount - roundedAdjusted;
+        var finalNetAmount = Math.Round(roundedAdjusted + roundingDifference, precision, MidpointRounding.AwayFromZero);
+        var finalDistributed = Math.Round(baseDistributed - roundingDifference, precision, MidpointRounding.AwayFromZero);
+        var netRate = billedQty != 0m
+            ? Math.Round(finalNetAmount / billedQty, precision, MidpointRounding.AwayFromZero)
+            : 0m;
+
+        return (finalNetAmount, netRate, finalDistributed);
+    }
+
+    /// <summary>
+    /// Returns true when changing a selling header field requires re-evaluating Pricing Rules
+    /// per ERPNext PR #69197 (<c>transaction.js</c> &amp; <c>sales_common.js</c>):
+    /// includes <c>coupon_code</c>, <c>sales_partner</c>, and <c>utm_campaign</c> (replacing legacy <c>campaign</c>).
+    /// </summary>
+    public static bool ShouldTriggerSellingPricingRuleRecalc(string? changedField)
+    {
+        var normalized = changedField?.Trim() ?? string.Empty;
+        return string.Equals(normalized, "coupon_code", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "couponCode", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "sales_partner", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "salesPartner", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "utm_campaign", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "utmCampaign", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 /// <summary>Return row input for Actual valuation charge scaling (ERPNext PR #66553).</summary>

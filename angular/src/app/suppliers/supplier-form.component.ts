@@ -184,7 +184,7 @@ export class SupplierFormComponent implements OnInit {
         this.toaster.success(this.isEditMode ? 'Supplier updated' : 'Supplier created');
         this.router.navigate(['/suppliers']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? 'Save failed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
     });
   }
 

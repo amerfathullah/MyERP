@@ -31,14 +31,15 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #60438, #62752, #65443, #65793, #66229, #66569, #67441, #67446,
-/// #67478, #67491, #67508, #67695, #67697, #67700, #67736, #67764, #67901, #68461, #68871, #69096, #69155,
-/// #69178, #69226, #69228, #69242, #69265, #69266, #69352, #69353, #69373, #69374, #69375, #69396, #69397,
-/// #69398, #69399, #69413, #69442, #69481, #69497, #69502, #69503, #69531, #69546, #69567, #69568, #69579,
-/// #69582, #69588, #69589, #69590, #69607, #69608, #69623, #69624, #69625, #69632, #69641, #69643, #69646,
-/// #69661, #69662, #69663, #69682, #69690, #69694, #69815, #69867, #69905, #69930, #69988, #69993, #69994,
-/// #69995, #69996, #69997, #69998, #70001, #70003, #70004, #70035, #70037, #70050, #70096, #70097, #70098,
-/// #70099, #70103, #70104, #70116, #70117, #70207, #70208, #70209, #70210, #70230, #70232.
+/// Parity tests for upstream ERPNext PRs #60438, #62747, #62752, #65443, #65793, #66229, #66569, #67441,
+/// #67446, #67478, #67491, #67508, #67695, #67697, #67700, #67736, #67764, #67901, #68461, #68871, #69096,
+/// #69155, #69178, #69197, #69226, #69228, #69242, #69265, #69266, #69352, #69353, #69359, #69373, #69374,
+/// #69375, #69396, #69397, #69398, #69399, #69413, #69442, #69481, #69497, #69502, #69503, #69531, #69546,
+/// #69567, #69568, #69579, #69582, #69588, #69589, #69590, #69607, #69608, #69609, #69610, #69623, #69624,
+/// #69625, #69632, #69641, #69643, #69646, #69661, #69662, #69663, #69682, #69690, #69694, #69815, #69867,
+/// #69905, #69930, #69988, #69993, #69994, #69995, #69996, #69997, #69998, #70001, #70003, #70004, #70035,
+/// #70037, #70050, #70096, #70097, #70098, #70099, #70103, #70104, #70116, #70117, #70125, #70207, #70208,
+/// #70209, #70210, #70230, #70232.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -1585,5 +1586,52 @@ public class UpstreamBatch43ParityTests
         // PR #66569: Reset conversion rate to 0 when POS Profile changes invoice currency
         SalesInvoiceManager.ResolveConversionRateAfterPosProfileCopy("MYR", "USD", 1m).ShouldBe(0m);
         SalesInvoiceManager.ResolveConversionRateAfterPosProfileCopy("USD", "USD", 4.5m).ShouldBe(4.5m);
+    }
+
+    [Fact]
+    public void Pr62747_69197_69359_69609_69610_70125_PortalDoctypeSanitizeFxBilledQtyDiscountAndPricingRuleParity()
+    {
+        // PR #70125: Portal order page restricts lookups to permitted transaction doctypes
+        Should.NotThrow(() => TransactionValidationService.ValidatePortalOrderDoctype("Sales Order"));
+        Should.NotThrow(() => TransactionValidationService.ValidatePortalOrderDoctype("Purchase Invoice"));
+        Should.Throw<BusinessException>(() => TransactionValidationService.ValidatePortalOrderDoctype("User"));
+        Should.Throw<BusinessException>(() => TransactionValidationService.ValidatePortalOrderDoctype("Company"));
+
+        // PR #62747: Sanitize HTML/script/event handlers from Update Items descriptions and hold comments
+        var cleaned = TransactionValidationService.SanitizeRichTextInput(
+            "<p onclick=\"alert(1)\">Hold</p><script>evil()</script><a href=\"javascript:void(0)\">x</a>");
+        cleaned.ShouldNotContain("<script");
+        cleaned.ShouldNotContain("onclick=");
+        cleaned.ShouldNotContain("javascript:");
+        cleaned.ShouldContain("Hold");
+
+        // PR #69359: Earliest item schedule date normalizes DateTime values to date-only without type mismatch
+        var earliest = TransactionValidationService.ResolveEarliestItemScheduleDate(new DateTime?[]
+        {
+            null,
+            new DateTime(2026, 12, 15, 18, 30, 0),
+            new DateTime(2026, 12, 10, 9, 0, 0),
+        });
+        earliest.ShouldBe(new DateTime(2026, 12, 10));
+
+        // PR #69609: Convert margins/charges/discounts ONLY when currency itself changed (not on rate refresh)
+        TaxesAndTotalsService.ConvertAmountOnCurrencyChange(100m, "USD", "USD", 4.4m, 4.5m).ShouldBe(100m);
+        TaxesAndTotalsService.ConvertAmountOnCurrencyChange(100m, "USD", "MYR", 4.5m, 1m).ShouldBe(450m);
+
+        // PR #69610: Net rate divides by billed qty (qty + rejectedQty); distributed discount adjusts by rounding diff
+        var row = TaxesAndTotalsService.CalculateBilledQtyNetRateAndDistributedDiscount(
+            originalNetAmount: 100m,
+            adjustedUnroundedNetAmount: 89.994m,
+            roundingDifference: 0.01m,
+            billedQty: 5m);
+        row.NetAmount.ShouldBe(90m);
+        row.DistributedDiscountAmount.ShouldBe(10m);
+        row.NetRate.ShouldBe(18m);
+
+        // PR #69197: Pricing rule recalc triggers on coupon_code, sales_partner, and utm_campaign (not legacy campaign)
+        TaxesAndTotalsService.ShouldTriggerSellingPricingRuleRecalc("coupon_code").ShouldBeTrue();
+        TaxesAndTotalsService.ShouldTriggerSellingPricingRuleRecalc("sales_partner").ShouldBeTrue();
+        TaxesAndTotalsService.ShouldTriggerSellingPricingRuleRecalc("utm_campaign").ShouldBeTrue();
+        TaxesAndTotalsService.ShouldTriggerSellingPricingRuleRecalc("campaign").ShouldBeFalse();
     }
 }

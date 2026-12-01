@@ -33,7 +33,7 @@ export const MaterialRequestStore = signalStore(
           patchState(store, addEntity(created as MREntity, { selectId: (e) => e.id! }));
           toaster.success('::SuccessfullyCreated');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? 'Create failed'); return EMPTY; }),
+        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::CreateFailed'); return EMPTY; }),
       )
     ),
     submitRequest: rxMethod<string>(
@@ -43,7 +43,7 @@ export const MaterialRequestStore = signalStore(
           patchState(store, updateEntity({ id: updated.id!, changes: updated as MREntity }));
           toaster.success('::SuccessfullySubmitted');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? 'Submit failed'); return EMPTY; }),
+        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::SubmitFailed'); return EMPTY; }),
       )
     ),
     cancelRequest: rxMethod<string>(
@@ -53,7 +53,7 @@ export const MaterialRequestStore = signalStore(
           patchState(store, updateEntity({ id: updated.id!, changes: updated as MREntity }));
           toaster.success('::SuccessfullyCancelled');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? 'Cancel failed'); return EMPTY; }),
+        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::CancelFailed'); return EMPTY; }),
       )
     ),
     remove: rxMethod<string>(
