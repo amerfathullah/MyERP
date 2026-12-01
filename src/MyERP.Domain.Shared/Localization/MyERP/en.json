@@ -7947,7 +7947,16 @@
     "RejectFailed": "Reject failed",
     "NoDepartmentsDefinedYet": "No departments defined yet.",
     "NoInstallationNotesYet": "No installation notes yet.",
-    "NoContactsAddedYet": "No contacts added yet."
+    "NoContactsAddedYet": "No contacts added yet.",
+    "TaxpayerNotFoundWithCompanyDetails": "Taxpayer not found with given company details",
+    "LhdnTinLookupFailed": "LHDN TIN lookup failed",
+    "TaxpayerNotFoundWithId": "Taxpayer not found with given ID",
+    "TinLookupNotFound": "TIN lookup completed, but TIN was not found.",
+    "ErrorWhileFetchingTin": "Something went wrong while fetching TIN.",
+    "TopShortageItemsByDeficit": "Top Shortage Items by Deficit",
+    "Receiving": "Receiving",
+    "Providing": "Providing",
+    "Ignore": "Ignore"
   }
 }
 

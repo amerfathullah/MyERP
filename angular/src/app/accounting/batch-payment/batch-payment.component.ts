@@ -40,8 +40,8 @@ interface OutstandingInvoice {
             <div class="col-md-3">
               <label class="form-label">{{ '::PartyType' | abpLocalization }}</label>
               <select class="form-select" [(ngModel)]="partyType" (ngModelChange)="onPartyTypeChange()">
-                <option value="Supplier">Supplier</option>
-                <option value="Customer">Customer</option>
+                <option value="Supplier">{{ '::Supplier' | abpLocalization }}</option>
+                <option value="Customer">{{ '::Customer' | abpLocalization }}</option>
               </select>
             </div>
             <div class="col-md-3">

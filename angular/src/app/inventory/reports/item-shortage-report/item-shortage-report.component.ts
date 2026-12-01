@@ -121,7 +121,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
           @if (d.chartData && d.chartData.length > 0) {
             <div class="card mb-4 border">
               <div class="card-header bg-light py-2">
-                <h6 class="mb-0 small fw-bold">Top Shortage Items by Deficit</h6>
+                <h6 class="mb-0 small fw-bold">{{ '::TopShortageItemsByDeficit' | abpLocalization }}</h6>
               </div>
               <div class="card-body py-3">
                 <div class="row g-2">

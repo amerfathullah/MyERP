@@ -91,8 +91,8 @@ import { ToasterService } from '@abp/ng.theme.shared';
                 <label class="form-label">{{ 'MyERP::PartyType' | abpLocalization }}</label>
                 <select class="form-select" formControlName="partyType">
                   <option value="">—</option>
-                  <option value="Customer">Customer</option>
-                  <option value="Supplier">Supplier</option>
+                  <option value="Customer">{{ '::Customer' | abpLocalization }}</option>
+                  <option value="Supplier">{{ '::Supplier' | abpLocalization }}</option>
                 </select>
               </div>
               <div class="col-md-4">

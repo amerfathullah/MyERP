@@ -41,11 +41,26 @@ public class WarrantyClaim : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Date when the complaint was received.</summary>
     public DateTime ComplaintDate { get; set; }
 
-    /// <summary>Description of the complaint/defect.</summary>
-    public string? Complaint { get; set; }
+    private string? _complaint;
+    private string? _resolution;
 
-    /// <summary>Description of the resolution applied.</summary>
-    public string? Resolution { get; set; }
+    /// <summary>Description of the complaint/defect, sanitized on write per ERPNext PR #62747/#69154.</summary>
+    public string? Complaint
+    {
+        get => _complaint;
+        set => _complaint = value == null
+            ? null
+            : MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
+
+    /// <summary>Description of the resolution applied, sanitized on write per ERPNext PR #62747/#69154.</summary>
+    public string? Resolution
+    {
+        get => _resolution;
+        set => _resolution = value == null
+            ? null
+            : MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
 
     /// <summary>Date when the issue was resolved.</summary>
     public DateTime? ResolutionDate { get; set; }

@@ -82,7 +82,16 @@ public class SalesOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmendab
     public string AdvancePaymentStatus { get; set; } = "Not Requested";
 
     public Guid? TermsAndConditionsId { get; set; }
-    public string? Terms { get; set; }
+    private string? _terms;
+
+    /// <summary>Terms HTML, sanitized on write per ERPNext PR #69154/#69515.</summary>
+    public string? Terms
+    {
+        get => _terms;
+        set => _terms = value == null
+            ? null
+            : MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
     public string? Notes { get; set; }
     /// <summary>Coupon code applied at creation — persisted so cancellation can reverse the usage count.</summary>
     public string? CouponCode { get; set; }

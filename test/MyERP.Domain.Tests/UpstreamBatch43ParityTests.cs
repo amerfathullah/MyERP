@@ -2041,4 +2041,40 @@ public class UpstreamBatch43ParityTests
             ReferenceId = postedSiId
         }));
     }
+
+    [Fact]
+    public void LiveHooks_AllTransactionTermsContractAndWarrantyClaimSanitizeXssOnWrite()
+    {
+        var cid = Guid.NewGuid();
+        var pid = Guid.NewGuid();
+        var iid = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        const string payload = "<p>Net 30</p><script>steal()</script><iframe src=evil></iframe><img src=x onerror=alert(1)>";
+
+        var qtn = new Quotation(Guid.NewGuid(), cid, pid, "QTN-01", now) { Terms = payload };
+        var so = new SalesOrder(Guid.NewGuid(), cid, pid, "SO-01", now) { Terms = payload };
+        var si = new SalesInvoice(Guid.NewGuid(), cid, pid, "SI-01", now) { Terms = payload };
+        var po = new PurchaseOrder(Guid.NewGuid(), cid, pid, "PO-01", now) { Terms = payload };
+        var pi = new PurchaseInvoice(Guid.NewGuid(), cid, pid, "PI-01", now) { Terms = payload };
+        var contract = new MyERP.CRM.Entities.Contract(Guid.NewGuid(), cid, "CON-01", "Customer", pid, now) { ContractTerms = payload };
+        var claim = new MyERP.Maintenance.Entities.WarrantyClaim(Guid.NewGuid(), cid, pid, iid, now)
+        {
+            Complaint = payload,
+            Resolution = payload
+        };
+
+        foreach (var sanitized in new[] { qtn.Terms, so.Terms, si.Terms, po.Terms, pi.Terms, contract.ContractTerms, claim.Complaint, claim.Resolution })
+        {
+            sanitized.ShouldNotBeNull();
+            sanitized!.ShouldContain("Net 30");
+            sanitized!.ShouldNotContain("<script>");
+            sanitized!.ShouldNotContain("<iframe");
+            sanitized!.ShouldNotContain("onerror");
+        }
+
+        qtn.Terms = null;
+        qtn.Terms.ShouldBeNull();
+        contract.ContractTerms = null;
+        contract.ContractTerms.ShouldBeNull();
+    }
 }

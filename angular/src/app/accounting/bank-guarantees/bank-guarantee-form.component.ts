@@ -28,8 +28,8 @@ import { ToasterService } from '@abp/ng.theme.shared';
             <div class="col-md-4">
               <label class="form-label">{{ 'MyERP::BankGuaranteeType' | abpLocalization }} *</label>
               <select class="form-select" formControlName="bgType">
-                <option [ngValue]="BankGuaranteeType.Receiving">Receiving</option>
-                <option [ngValue]="BankGuaranteeType.Providing">Providing</option>
+                <option [ngValue]="BankGuaranteeType.Receiving">{{ '::Receiving' | abpLocalization }}</option>
+                <option [ngValue]="BankGuaranteeType.Providing">{{ '::Providing' | abpLocalization }}</option>
               </select>
             </div>
             <div class="col-md-4">

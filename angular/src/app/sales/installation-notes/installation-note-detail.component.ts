@@ -47,7 +47,7 @@ const STATUS = ['Draft', 'Submitted', 'Cancelled'] as const;
 
         @if (note.items && note.items.length > 0) {
           <div class="card"><div class="card-body">
-            <h6 class="card-title">Installed Items</h6>
+            <h6 class="card-title">{{ '::InstalledItems' | abpLocalization }}</h6>
             <table class="table table-sm mb-0">
               <thead><tr>
                 <th>{{ '::Item' | abpLocalization }}</th>

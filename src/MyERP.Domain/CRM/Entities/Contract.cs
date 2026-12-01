@@ -38,8 +38,19 @@ public class Contract : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Linked contract template.</summary>
     public Guid? ContractTemplateId { get; set; }
 
-    /// <summary>Contract terms and conditions (Jinja-rendered from template).</summary>
-    public string? ContractTerms { get; set; }
+    private string? _contractTerms;
+
+    /// <summary>
+    /// Contract terms and conditions (rendered from template), sanitized on write
+    /// per ERPNext PR #62747/#69154 to strip script/iframe/event-handler XSS payloads.
+    /// </summary>
+    public string? ContractTerms
+    {
+        get => _contractTerms;
+        set => _contractTerms = value == null
+            ? null
+            : MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
 
     /// <summary>Fulfilment tracking. Per ERPNext Contract: fulfilment_status is derived from checklist completion.</summary>
     public bool RequiresFulfilment { get; set; }

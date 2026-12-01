@@ -30,23 +30,23 @@ import { FiscalYearService } from '../../proxy/accounting/fiscal-year.service';
             <label class="form-label">{{ '::BudgetAgainst' | abpLocalization }}</label>
             <select class="form-select" (ngModelChange)="isDirty=true" [(ngModel)]="form.budgetAgainst">
               <option value="CostCenter">{{ '::CostCenter' | abpLocalization }}</option>
-              <option value="Project">Project</option>
+              <option value="Project">{{ '::Project' | abpLocalization }}</option>
             </select>
           </div>
           <div class="col-md-3">
             <label class="form-label">{{ '::AnnualAction' | abpLocalization }}</label>
             <select class="form-select" (ngModelChange)="isDirty=true" [(ngModel)]="form.actionIfAnnualBudgetExceeded">
-              <option [ngValue]="0">Ignore</option>
-              <option [ngValue]="1">Warn</option>
-              <option [ngValue]="2">Stop</option>
+              <option [ngValue]="0">{{ '::Ignore' | abpLocalization }}</option>
+              <option [ngValue]="1">{{ '::Warn' | abpLocalization }}</option>
+              <option [ngValue]="2">{{ '::Stop' | abpLocalization }}</option>
             </select>
           </div>
           <div class="col-md-3">
             <label class="form-label">{{ '::MonthlyAction' | abpLocalization }}</label>
             <select class="form-select" (ngModelChange)="isDirty=true" [(ngModel)]="form.actionIfAccumulatedMonthlyBudgetExceeded">
-              <option [ngValue]="0">Ignore</option>
-              <option [ngValue]="1">Warn</option>
-              <option [ngValue]="2">Stop</option>
+              <option [ngValue]="0">{{ '::Ignore' | abpLocalization }}</option>
+              <option [ngValue]="1">{{ '::Warn' | abpLocalization }}</option>
+              <option [ngValue]="2">{{ '::Stop' | abpLocalization }}</option>
             </select>
           </div>
         </div>

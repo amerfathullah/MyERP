@@ -31,11 +31,11 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
               <div class="col-md-3">
                 <label class="form-label">{{ '::RootType' | abpLocalization }}</label>
                 <select class="form-select form-select-sm" [(ngModel)]="newCategory.rootType">
-                  <option value="Asset">Asset</option>
-                  <option value="Liability">Liability</option>
-                  <option value="Equity">Equity</option>
-                  <option value="Income">Income</option>
-                  <option value="Expense">Expense</option>
+                  <option value="Asset">{{ '::Asset' | abpLocalization }}</option>
+                  <option value="Liability">{{ '::Liability' | abpLocalization }}</option>
+                  <option value="Equity">{{ '::Equity' | abpLocalization }}</option>
+                  <option value="Income">{{ '::Income' | abpLocalization }}</option>
+                  <option value="Expense">{{ '::Expense' | abpLocalization }}</option>
                 </select>
               </div>
               <div class="col-md-4">

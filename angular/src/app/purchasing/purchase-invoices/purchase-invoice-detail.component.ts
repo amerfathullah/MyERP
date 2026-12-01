@@ -406,10 +406,10 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
           this.toaster.success('::TinFetchedSuccessfullyValue', undefined, { messageLocalizationParams: [res.tin ?? ''] });
           this.reloadAfterAction();
         } else {
-          this.toaster.warn(res.errorMessage || 'TIN lookup completed, but TIN was not found.');
+          this.toaster.warn(res.errorMessage || '::TinLookupNotFound');
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || 'Something went wrong while fetching TIN.'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::ErrorWhileFetchingTin'),
     });
   }
 

@@ -184,7 +184,16 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
     public bool IsSubmitToLhdn { get; set; } = true;
 
     public Guid? TermsAndConditionsId { get; set; }
-    public string? Terms { get; set; }
+    private string? _terms;
+
+    /// <summary>Terms HTML, sanitized on write per ERPNext PR #69154/#69515.</summary>
+    public string? Terms
+    {
+        get => _terms;
+        set => _terms = value == null
+            ? null
+            : MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
     public string? Notes { get; set; }
 
     // Advance payment tracking

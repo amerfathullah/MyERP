@@ -159,12 +159,12 @@ export class CompanyFormComponent implements OnInit {
             { messageLocalizationParams: [tinDisplay] }
           );
         } else {
-          this.toaster.error(res.errorMessage || 'Taxpayer not found with given company details');
+          this.toaster.error(res.errorMessage || '::TaxpayerNotFoundWithCompanyDetails');
         }
       },
       error: (err: any) => {
         this.searchingTaxpayer.set(false);
-        this.toaster.error(err?.error?.error?.message || 'LHDN TIN lookup failed');
+        this.toaster.error(err?.error?.error?.message || '::LhdnTinLookupFailed');
       },
     });
   }

@@ -112,7 +112,16 @@ public class PurchaseOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmen
     public decimal ExchangeRate { get; set; } = 1m;
 
     public Guid? TermsAndConditionsId { get; set; }
-    public string? Terms { get; set; }
+    private string? _terms;
+
+    /// <summary>Terms HTML, sanitized on write per ERPNext PR #69154/#69515.</summary>
+    public string? Terms
+    {
+        get => _terms;
+        set => _terms = value == null
+            ? null
+            : MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
     public string? Notes { get; set; }
     /// <summary>Remarks for additional instructions/notes (PR #59420 / commit e10129ef5e).</summary>
     public string? Remarks { get; set; }

@@ -33,8 +33,21 @@ public class Quotation : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmendabl
     public Guid? PriceListId { get; set; }
     public bool HasUnitPriceItems { get; set; }
 
+    private string? _terms;
+
     public Guid? TermsAndConditionsId { get; set; }
-    public string? Terms { get; set; }
+
+    /// <summary>
+    /// Quotation terms and conditions HTML, sanitized on write per ERPNext PR #69154/#69515
+    /// before print-layout [innerHTML] rendering.
+    /// </summary>
+    public string? Terms
+    {
+        get => _terms;
+        set => _terms = value == null
+            ? null
+            : MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
     public string? Notes { get; set; }
     public string? OrderLostReason { get; set; }
 

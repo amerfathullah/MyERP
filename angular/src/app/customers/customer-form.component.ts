@@ -220,7 +220,7 @@ export class CustomerFormComponent implements OnInit {
             { messageLocalizationParams: [tinDisplay] }
           );
         } else {
-          this.toaster.error(res.errorMessage || 'Taxpayer not found with given ID');
+          this.toaster.error(res.errorMessage || '::TaxpayerNotFoundWithId');
         }
       },
       error: (err: any) => {
