@@ -290,6 +290,12 @@ public class DunningAppService : ApplicationService, IDunningAppService
         if (si.Status != DocumentStatus.Submitted && si.Status != DocumentStatus.Posted)
             throw new BusinessException(MyERPDomainErrorCodes.DocumentMustBeSubmittedForConversion);
 
+        if (si.IsReturn)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Cannot create Dunning for a Credit Note / Return Sales Invoice.");
+        }
+
         var today = DateTime.UtcNow.Date;
 
         // Per ERPNext PR #61267 (commit 2e7faa8857): check for payment schedule installments first

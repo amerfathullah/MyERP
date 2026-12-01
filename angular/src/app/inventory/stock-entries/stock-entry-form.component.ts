@@ -239,7 +239,7 @@ export class StockEntryFormComponent implements OnInit {
             materialRequestItemId: [null],
           }));
         }
-        this.toaster.info(`Loaded ${rows.length} item(s) from BOM`);
+        this.toaster.info('::LoadedItemsFromBom', undefined, { messageLocalizationParams: [String(rows.length)] });
       },
       error: () => {
         this.isLoadingBOM = false;
@@ -275,7 +275,7 @@ export class StockEntryFormComponent implements OnInit {
         }
         const rmCount = (result.items ?? []).filter((i: any) => i.isRawMaterial).length;
         const fgCount = (result.items ?? []).filter((i: any) => !i.isRawMaterial).length;
-        this.toaster.info(`Loaded ${rmCount} raw materials + ${fgCount} finished good(s) from BOM`);
+        this.toaster.info('::LoadedBomRmAndFg', undefined, { messageLocalizationParams: [String(rmCount), String(fgCount)] });
       },
       error: () => {
         this.isLoadingBOM = false;
@@ -326,7 +326,7 @@ export class StockEntryFormComponent implements OnInit {
             materialRequestItemId: [item.materialRequestItemId ?? null],
           }));
         }
-        this.toaster.success(`${result.items?.length ?? 0} items loaded from Material Request`);
+        this.toaster.success('::ItemsLoadedFromMaterialRequest', undefined, { messageLocalizationParams: [String(result.items?.length ?? 0)] });
       },
       error: () => {
         this.toaster.warn('::CouldNotLoadMaterialRequestItems');
@@ -596,7 +596,7 @@ export class StockEntryFormComponent implements OnInit {
       if (this.form.get('sourceWarehouse')) {
         this.form.patchValue({ sourceWarehouse: result.warehouseId });
       }
-      this.toaster.info(`Location set: ${result.warehouseName}`);
+      this.toaster.info('::LocationSetTo', undefined, { messageLocalizationParams: [result.warehouseName ?? ''] });
       return;
     }
 

@@ -24,8 +24,17 @@ public class EmailTemplate : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Email subject line (supports variable substitution).</summary>
     public string Subject { get; set; } = null!;
 
-    /// <summary>Email body (HTML, supports variable substitution).</summary>
-    public string Body { get; set; } = null!;
+    private string _body = null!;
+
+    /// <summary>
+    /// Email body (HTML, supports variable substitution).
+    /// Sanitized on write per ERPNext PR #62747/#69154 to strip script/iframe/event-handler XSS payloads.
+    /// </summary>
+    public string Body
+    {
+        get => _body;
+        set => _body = DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
 
     /// <summary>Document type this template is associated with (e.g., "SalesInvoice").</summary>
     public string? DocumentType { get; set; }

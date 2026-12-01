@@ -152,7 +152,7 @@ export class MaterialRequestDetailComponent implements OnInit {
       next: (res) => {
         this.actionLoading.set(false);
         if ((res?.createdCount ?? 0) > 0) {
-          this.toaster.success(`Successfully created ${res.createdCount} Work Order(s).`);
+          this.toaster.success('::WorkOrdersCreatedCount', undefined, { messageLocalizationParams: [String(res.createdCount)] });
           this.reload();
         } else {
           this.toaster.warn('::NoWorkOrdersCreatedHint');

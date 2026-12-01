@@ -601,7 +601,9 @@ export class SubcontractingDetailComponent implements OnInit {
     this.service.createRmTransferStockEntry(scoId).subscribe({
       next: (result: any) => {
         this.isTransferring.set(false);
-        this.toaster.success(`Stock Entry ${result.entryNumber} created with ${result.itemCount} items`);
+        this.toaster.success('::StockEntryCreatedWithItems', undefined, {
+          messageLocalizationParams: [String(result.entryNumber ?? ''), String(result.itemCount ?? 0)],
+        });
         this.router.navigate(['/inventory/stock-entries', result.stockEntryId]);
       },
       error: (err: any) => {

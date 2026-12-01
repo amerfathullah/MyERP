@@ -403,7 +403,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
     }).subscribe({
       next: (res) => {
         if (res.isSuccess && res.tin) {
-          this.toaster.success(`TIN Fetched Successfully: ${res.tin}`);
+          this.toaster.success('::TinFetchedSuccessfullyValue', undefined, { messageLocalizationParams: [res.tin ?? ''] });
           this.reloadAfterAction();
         } else {
           this.toaster.warn(res.errorMessage || 'TIN lookup completed, but TIN was not found.');

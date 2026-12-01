@@ -216,9 +216,9 @@ export class SalesInvoiceListComponent implements OnInit {
         this.isBulkProcessing = false;
         this.selectedIds.clear();
         if (result?.failed > 0) {
-          this.toaster.warn(`${result.succeeded} submitted, ${result.failed} failed`, 'Bulk Submit');
+          this.toaster.warn('::BulkSubmitPartialResult', '::BulkSubmit', { messageLocalizationParams: [String(result.succeeded), String(result.failed)] });
         } else {
-          this.toaster.success(`${result?.succeeded ?? draftIds.length} invoices submitted`, 'Bulk Submit');
+          this.toaster.success('::BulkInvoicesSubmitted', '::BulkSubmit', { messageLocalizationParams: [String(result?.succeeded ?? draftIds.length)] });
         }
         this.loadData();
       },
@@ -242,9 +242,9 @@ export class SalesInvoiceListComponent implements OnInit {
         this.isBulkProcessing = false;
         this.selectedIds.clear();
         if (result?.failed > 0) {
-          this.toaster.warn(`${result.succeeded} posted, ${result.failed} failed`, 'Bulk Post');
+          this.toaster.warn('::BulkPostPartialResult', '::BulkPost', { messageLocalizationParams: [String(result.succeeded), String(result.failed)] });
         } else {
-          this.toaster.success(`${result?.succeeded ?? submittedIds.length} invoices posted`, 'Bulk Post');
+          this.toaster.success('::BulkInvoicesPosted', '::BulkPost', { messageLocalizationParams: [String(result?.succeeded ?? submittedIds.length)] });
         }
         this.loadData();
       },
@@ -339,7 +339,7 @@ export class SalesInvoiceListComponent implements OnInit {
         next: (createdIds) => {
           this.isBulkProcessing = false;
           this.selectedIds.clear();
-          this.toaster.success(`Successfully consolidated into ${createdIds.length} invoice(s).`, '::ConsolidateInvoices');
+          this.toaster.success('::ConsolidatedIntoInvoicesCount', '::ConsolidateInvoices', { messageLocalizationParams: [String(createdIds.length)] });
           this.loadData();
         },
         error: () => {

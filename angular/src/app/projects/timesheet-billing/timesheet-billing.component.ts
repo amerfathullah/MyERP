@@ -87,7 +87,9 @@ export class TimesheetBillingComponent implements OnInit {
     } as any).subscribe({
       next: (result) => {
         this.isBilling.set(false);
-        this.toaster.success(`Invoice ${result.invoiceNumber} created (${result.totalHours}h, MYR ${result.totalAmount})`);
+        this.toaster.success('::TimesheetInvoiceCreated', undefined, {
+          messageLocalizationParams: [String(result.invoiceNumber ?? ''), String(result.totalHours ?? 0), String(result.totalAmount ?? 0)],
+        });
         this.router.navigate(['/sales/invoices', result.invoiceId]);
       },
       error: (err) => {

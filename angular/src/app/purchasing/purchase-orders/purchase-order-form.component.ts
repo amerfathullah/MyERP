@@ -416,7 +416,7 @@ export class PurchaseOrderFormComponent implements OnInit {
             materialRequestItemId: mrItem.materialRequestItemId ?? null,
           });
         });
-        this.toaster.success(`${mrItems.length} items loaded from Material Requests`);
+        this.toaster.success('::ItemsLoadedFromMaterialRequests', undefined, { messageLocalizationParams: [String(mrItems.length)] });
       },
       error: () => {
         this.isLoadingMrItems.set(false);

@@ -79,6 +79,9 @@ public class DunningLetterText : FullAuditedEntity<Guid>
     public DunningLetterText(Guid id, Guid dunningTypeId, string? language, bool isDefaultLanguage,
         string? bodyText, string? closingText) : base(id)
     {
+        DomainServices.DunningManager.ValidateDunningLetterTemplateSafe(bodyText);
+        DomainServices.DunningManager.ValidateDunningLetterTemplateSafe(closingText);
+
         DunningTypeId = dunningTypeId;
         Language = language;
         IsDefaultLanguage = isDefaultLanguage;

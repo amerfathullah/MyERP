@@ -7907,7 +7907,20 @@
     "ImportFailedWithDetails": "Import failed: {0}",
     "UpdatedPricesByPercentage": "Updated {0} prices by {1}%",
     "QueuedRepostsSkippedSummary": "Queued {0} repost(s), skipped {1}.",
-    "ImportFailed": "Import failed"
+    "ImportFailed": "Import failed",
+    "LoadedItemsFromBom": "Loaded {0} item(s) from BOM",
+    "LoadedBomRmAndFg": "Loaded {0} raw materials + {1} finished good(s) from BOM",
+    "ItemsLoadedFromMaterialRequest": "{0} items loaded from Material Request",
+    "LocationSetTo": "Location set: {0}",
+    "TimesheetInvoiceCreated": "Invoice {0} created ({1}h, MYR {2})",
+    "WorkOrdersCreatedCount": "Successfully created {0} Work Order(s).",
+    "TinFetchedSuccessfullyValue": "TIN Fetched Successfully: {0}",
+    "ItemsLoadedFromMaterialRequests": "{0} items loaded from Material Requests",
+    "StockEntryCreatedWithItems": "Stock Entry {0} created with {1} items",
+    "BulkInvoicesSubmitted": "{0} invoices submitted",
+    "BulkInvoicesPosted": "{0} invoices posted",
+    "ConsolidatedIntoInvoicesCount": "Successfully consolidated into {0} invoice(s).",
+    "DisassemblyCreatedWithItems": "Disassembly created — {0} items"
   }
 }
 

@@ -457,6 +457,35 @@ import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/v
         }
       }
 
+      <!-- Disassemble Qty Dialog -->
+      @if (showDisassembleDialog()) {
+        <div class="modal d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+          <div class="modal-dialog modal-sm modal-dialog-centered">
+            <div class="modal-content">
+              <div class="modal-header py-2">
+                <h6 class="modal-title"><i class="fa fa-undo me-2"></i>{{ '::Disassemble' | abpLocalization }}</h6>
+                <button type="button" class="btn-close" (click)="showDisassembleDialog.set(false)"></button>
+              </div>
+              <div class="modal-body">
+                <div class="mb-2">
+                  <label class="form-label">{{ '::EnterDisassemblyQty' | abpLocalization }}</label>
+                  <input type="number" class="form-control" [min]="0.001" [max]="availableDisassemblyQty"
+                         [ngModel]="disassembleQty()" (ngModelChange)="disassembleQty.set($event)" step="0.01">
+                  <small class="text-muted">{{ '::Remaining' | abpLocalization }}: {{ availableDisassemblyQty | number:'1.2-2' }}</small>
+                </div>
+              </div>
+              <div class="modal-footer py-2">
+                <button class="btn btn-sm btn-secondary" (click)="showDisassembleDialog.set(false)">{{ '::Cancel' | abpLocalization }}</button>
+                <button class="btn btn-sm btn-warning" (click)="confirmDisassemble()"
+                        [disabled]="!disassembleQty() || disassembleQty() <= 0 || disassembleQty() > availableDisassemblyQty">
+                  <i class="fa fa-check me-1"></i>{{ '::Disassemble' | abpLocalization }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      }
+
       <!-- Manufacture Qty Dialog -->
       @if (showManufactureDialog()) {
         <div class="modal d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
@@ -611,6 +640,14 @@ export class WorkOrderDetailComponent implements OnInit {
   materialAvailability = signal<any[]>([]);
   isCheckingMaterials = signal(false);
   isDisassembling = signal(false);
+  showDisassembleDialog = signal(false);
+  disassembleQty = signal(0);
+
+  get availableDisassemblyQty(): number {
+    const wo = this.wo();
+    if (!wo) return 0;
+    return Math.max(0, (wo.producedQuantity ?? 0) - (wo.disassembledQuantity ?? 0));
+  }
   isCreatingJobCards = signal(false);
   isCreatingBom = signal(false);
   isReturningMaterials = signal(false);
@@ -934,22 +971,31 @@ export class WorkOrderDetailComponent implements OnInit {
   }
 
   disassemble() {
-    const wo = this.wo()!;
-    const available = (wo.producedQuantity ?? 0) - (wo.disassembledQuantity ?? 0);
-    const qty = prompt(this.l.instant('::EnterDisassemblyQty') + ` (max: ${available})`, String(available));
-    if (!qty) return;
-    const parsedQty = parseFloat(qty);
-    if (isNaN(parsedQty) || parsedQty <= 0 || parsedQty > available) {
-      this.toaster.warn(this.l.instant('::InvalidQuantity'));
+    const available = this.availableDisassemblyQty;
+    if (available <= 0) {
+      this.toaster.warn('::InvalidQuantity');
       return;
     }
+    this.disassembleQty.set(available);
+    this.showDisassembleDialog.set(true);
+  }
+
+  confirmDisassemble() {
+    const wo = this.wo()!;
+    const available = this.availableDisassemblyQty;
+    const parsedQty = Number(this.disassembleQty());
+    if (isNaN(parsedQty) || parsedQty <= 0 || parsedQty > available) {
+      this.toaster.warn('::InvalidQuantity');
+      return;
+    }
+    this.showDisassembleDialog.set(false);
     this.isDisassembling.set(true);
     this.manufacturingService.createDisassemblyStockEntry({
       workOrderId: wo.id, quantity: parsedQty
     } as any).subscribe({
       next: (result) => {
         this.isDisassembling.set(false);
-        this.toaster.success(this.l.instant('::DisassemblyCreated') + ` — ${result.itemCount} items`);
+        this.toaster.success('::DisassemblyCreatedWithItems', undefined, { messageLocalizationParams: [String(result.itemCount ?? 0)] });
         // Reload WO data to show updated disassembled qty
         this.service.getWorkOrder(wo.id!).subscribe(w => this.wo.set(w));
       },

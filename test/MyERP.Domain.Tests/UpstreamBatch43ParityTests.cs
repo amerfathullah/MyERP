@@ -1887,4 +1887,58 @@ public class UpstreamBatch43ParityTests
         var ex = await Should.ThrowAsync<UserFriendlyException>(() => taxpayerSvc.ValidateTaxpayerAsync("BRN", "202001012345"));
         ex.Message.ShouldContain("Status code: 400 As per LHDN,either type or value or taxpayer data is wrong");
     }
+
+    [Fact]
+    public async Task LiveHooks_DunningLetterSsti_EmailBodyXss_AndDunningCreditNoteRejection()
+    {
+        // PR #69917 (live entity hook): DunningType.SetLetterText / DunningLetterText blocks unsafe SSTI expressions
+        var dunningType = new DunningType(Guid.NewGuid(), Guid.NewGuid(), "First Notice");
+        Should.Throw<BusinessException>(() => dunningType.SetLetterText(new[]
+        {
+            ((string?)"en", true, (string?)"{{ ''.__class__.__mro__ }}", (string?)"Regards")
+        }));
+        Should.Throw<BusinessException>(() => dunningType.SetLetterText(new[]
+        {
+            ((string?)"en", true, (string?)"Safe body", (string?)"{{ frappe.db.sql('DROP TABLE x') }}")
+        }));
+        Should.NotThrow(() => dunningType.SetLetterText(new[]
+        {
+            ((string?)"en", true, (string?)"Please remit payment for invoice {{ invoice_no }}.", (string?)"Thank you.")
+        }));
+        dunningType.LetterText.Count.ShouldBe(1);
+
+        // PR #62747/#69154 (live entity hook): EmailTemplate.Body sanitizes XSS payloads directly on write
+        var emailTpl = new EmailTemplate(Guid.NewGuid(), "Welcome", "Hello", "<p>Hi</p><script>xss()</script><iframe src=evil></iframe>");
+        emailTpl.Body.ShouldContain("Hi");
+        emailTpl.Body.ShouldNotContain("<script>");
+        emailTpl.Body.ShouldNotContain("<iframe");
+
+        // Live AppService hook: DunningAppService.CreateFromSalesInvoiceAsync rejects Credit Notes (IsReturn=true)
+        var siId = Guid.NewGuid();
+        var companyId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var creditNote = new SalesInvoice(siId, companyId, customerId, "CN-0001", DateTime.UtcNow.AddDays(-20))
+        {
+            IsReturn = true,
+            DueDate = DateTime.UtcNow.AddDays(-10)
+        };
+        creditNote.AddItem(Guid.NewGuid(), "Return Item", -1m, 100m, 0m);
+        creditNote.Submit();
+
+        var dunningRepo = Substitute.For<IRepository<Dunning, Guid>>();
+        var dunningMgr = new DunningManager(dunningRepo);
+        var siRepo = Substitute.For<IRepository<SalesInvoice, Guid>>();
+        siRepo.GetAsync(siId, includeDetails: true).Returns(Task.FromResult(creditNote));
+
+        var lazyProvider = Substitute.For<Volo.Abp.DependencyInjection.IAbpLazyServiceProvider>();
+        lazyProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>().Returns(siRepo);
+
+        var dunningAppService = new MyERP.Sales.DunningAppService(dunningRepo, dunningMgr)
+        {
+            LazyServiceProvider = lazyProvider
+        };
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => dunningAppService.CreateFromSalesInvoiceAsync(siId));
+        ex.Data["detail"]!.ToString()!.ShouldContain("Credit Note");
+    }
 }
