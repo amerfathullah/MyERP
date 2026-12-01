@@ -1,9 +1,18 @@
-import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { PosProfileService } from '../../proxy/sales/pos-profile.service';
+import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { ProjectService } from '../../proxy/projects/project.service';
+import { EmailTemplateService } from '../../proxy/core/email-template.service';
+import { ModeOfPaymentService } from '../../proxy/accounting/mode-of-payment.service';
+import { AccountService } from '../../proxy/accounting/account.service';
+import type { WarehouseDto } from '../../proxy/inventory/models';
+import type { ProjectDto } from '../../proxy/projects/models';
+import type { EmailTemplateDto } from '../../proxy/core/models';
+import type { AccountDto, ModeOfPaymentDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 
@@ -29,7 +38,12 @@ import { ToasterService } from '@abp/ng.theme.shared';
             </div>
             <div class="col-md-4">
               <label class="form-label">{{ 'MyERP::Warehouse' | abpLocalization }} *</label>
-              <input type="text" class="form-control" formControlName="warehouseId" [placeholder]="'::Placeholder:WarehouseId' | abpLocalization" />
+              <select class="form-select" formControlName="warehouseId">
+                <option value="">—</option>
+                @for (wh of warehouses(); track wh.id) {
+                  <option [value]="wh.id">{{ wh.name }}</option>
+                }
+              </select>
             </div>
             <div class="col-md-4">
               <label class="form-label">{{ 'MyERP::Currency' | abpLocalization }}</label>
@@ -51,11 +65,21 @@ import { ToasterService } from '@abp/ng.theme.shared';
             </div>
             <div class="col-md-4">
               <label class="form-label">{{ 'MyERP::Project' | abpLocalization }}</label>
-              <input type="text" class="form-control" formControlName="projectId" [placeholder]="'::Placeholder:ProjectId' | abpLocalization" />
+              <select class="form-select" formControlName="projectId">
+                <option value="">—</option>
+                @for (p of projects(); track p.id) {
+                  <option [value]="p.id">{{ p.projectName }}</option>
+                }
+              </select>
             </div>
             <div class="col-md-4">
               <label class="form-label">{{ 'MyERP::ReceiptEmailTemplate' | abpLocalization }}</label>
-              <input type="text" class="form-control" formControlName="receiptEmailTemplateId" [placeholder]="'::Placeholder:ReceiptEmailTemplate' | abpLocalization" />
+              <select class="form-select" formControlName="receiptEmailTemplateId">
+                <option value="">—</option>
+                @for (tpl of emailTemplates(); track tpl.id) {
+                  <option [value]="tpl.id">{{ tpl.name }}</option>
+                }
+              </select>
               <small class="text-muted d-block mt-1">{{ 'MyERP::ReceiptEmailTemplateHelp' | abpLocalization }}</small>
             </div>
           </div>
@@ -87,8 +111,22 @@ import { ToasterService } from '@abp/ng.theme.shared';
             <tbody formArrayName="paymentMethods">
               @for (pm of paymentMethods.controls; track $index) {
                 <tr [formGroupName]="$index">
-                  <td><input type="text" class="form-control form-control-sm" formControlName="modeOfPaymentId" [placeholder]="'::Placeholder:ModeOfPaymentId' | abpLocalization" /></td>
-                  <td><input type="text" class="form-control form-control-sm" formControlName="accountId" [placeholder]="'::Placeholder:AccountId' | abpLocalization" /></td>
+                  <td>
+                    <select class="form-select form-select-sm" formControlName="modeOfPaymentId" (change)="onModeOfPaymentChange($index)">
+                      <option value="">—</option>
+                      @for (mop of modesOfPayment(); track mop.id) {
+                        <option [value]="mop.id">{{ mop.name }}</option>
+                      }
+                    </select>
+                  </td>
+                  <td>
+                    <select class="form-select form-select-sm" formControlName="accountId">
+                      <option value="">—</option>
+                      @for (acc of accounts(); track acc.id) {
+                        <option [value]="acc.id">{{ acc.accountCode }} — {{ acc.accountName }}</option>
+                      }
+                    </select>
+                  </td>
                   <td class="text-center">
                     <input type="checkbox" class="form-check-input" formControlName="isDefault" />
                   </td>
@@ -149,11 +187,21 @@ import { ToasterService } from '@abp/ng.theme.shared';
 export class PosProfileFormComponent implements OnInit {
   private fb = inject(FormBuilder);
   private service = inject(PosProfileService);
+  private warehouseService = inject(WarehouseService, { optional: true });
+  private projectService = inject(ProjectService, { optional: true });
+  private emailTemplateService = inject(EmailTemplateService, { optional: true });
+  private modeOfPaymentService = inject(ModeOfPaymentService, { optional: true });
+  private accountService = inject(AccountService, { optional: true });
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
+  warehouses = signal<WarehouseDto[]>([]);
+  projects = signal<ProjectDto[]>([]);
+  emailTemplates = signal<EmailTemplateDto[]>([]);
+  modesOfPayment = signal<ModeOfPaymentDto[]>([]);
+  accounts = signal<AccountDto[]>([]);
   form!: FormGroup;
   saving = false;
   isEditMode = false;
@@ -182,6 +230,27 @@ export class PosProfileFormComponent implements OnInit {
       users: this.fb.array([]),
     });
 
+    this.warehouseService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: res => this.warehouses.set(res.items ?? []),
+      error: () => {},
+    });
+    this.projectService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: res => this.projects.set(res.items ?? []),
+      error: () => {},
+    });
+    this.emailTemplateService?.getList().subscribe({
+      next: res => this.emailTemplates.set(res ?? []),
+      error: () => {},
+    });
+    this.modeOfPaymentService?.getList({ skipCount: 0, maxResultCount: 100, sorting: '' } as any).subscribe({
+      next: res => this.modesOfPayment.set((res.items ?? []).filter(m => m.isActive !== false)),
+      error: () => {},
+    });
+    this.accountService?.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
+      next: res => this.accounts.set((res.items ?? []).filter(a => !a.isGroup)),
+      error: () => {},
+    });
+
     this.editId = this.route.snapshot.paramMap.get('id');
     if (this.editId) {
       this.isEditMode = true;
@@ -204,6 +273,15 @@ export class PosProfileFormComponent implements OnInit {
       });
     } else {
       this.addPaymentMethod(); // Start with one empty row
+    }
+  }
+
+  onModeOfPaymentChange(idx: number) {
+    const row = this.paymentMethods.at(idx);
+    const mopId = row?.get('modeOfPaymentId')?.value;
+    const mop = this.modesOfPayment().find(m => m.id === mopId);
+    if (mop?.defaultAccountId && !row.get('accountId')?.value) {
+      row.patchValue({ accountId: mop.defaultAccountId });
     }
   }
 

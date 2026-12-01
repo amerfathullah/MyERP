@@ -132,7 +132,7 @@ interface ItemTaxTemplateDetailRow {
                         <select class="form-select form-select-sm" formControlName="taxAccountId">
                           <option value="">—</option>
                           @for (acc of accounts(); track acc.id) {
-                            <option [value]="acc.id">{{ acc.accountCode }} - {{ acc.name }}</option>
+                            <option [value]="acc.id">{{ acc.accountCode }} - {{ acc.accountName }}</option>
                           }
                         </select>
                       </td>
@@ -210,7 +210,7 @@ export class ItemTaxTemplateListComponent implements OnInit {
 
   accountLabel(id: string): string {
     const acc = this.accounts().find(a => a.id === id);
-    return acc ? `${acc.accountCode} - ${acc.name}` : id;
+    return acc ? `${acc.accountCode} - ${acc.accountName}` : id;
   }
 
   openForm(): void {

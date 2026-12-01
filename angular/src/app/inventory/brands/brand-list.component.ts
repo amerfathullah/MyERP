@@ -114,7 +114,7 @@ interface BrandRow {
                   <select class="form-select" formControlName="defaultIncomeAccountId">
                     <option [ngValue]="null">—</option>
                     @for (acc of accounts(); track acc.id) {
-                      <option [ngValue]="acc.id">{{ acc.accountCode }} - {{ acc.name }}</option>
+                      <option [ngValue]="acc.id">{{ acc.accountCode }} - {{ acc.accountName }}</option>
                     }
                   </select>
                 </div>
@@ -123,7 +123,7 @@ interface BrandRow {
                   <select class="form-select" formControlName="defaultExpenseAccountId">
                     <option [ngValue]="null">—</option>
                     @for (acc of accounts(); track acc.id) {
-                      <option [ngValue]="acc.id">{{ acc.accountCode }} - {{ acc.name }}</option>
+                      <option [ngValue]="acc.id">{{ acc.accountCode }} - {{ acc.accountName }}</option>
                     }
                   </select>
                 </div>

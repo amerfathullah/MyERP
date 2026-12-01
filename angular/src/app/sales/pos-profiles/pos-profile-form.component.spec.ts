@@ -1,5 +1,17 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { of } from 'rxjs';
 import { FormBuilder, FormArray, Validators } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { PosProfileFormComponent } from './pos-profile-form.component';
+import { PosProfileService } from '../../proxy/sales/pos-profile.service';
+import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { ProjectService } from '../../proxy/projects/project.service';
+import { EmailTemplateService } from '../../proxy/core/email-template.service';
+import { ModeOfPaymentService } from '../../proxy/accounting/mode-of-payment.service';
+import { AccountService } from '../../proxy/accounting/account.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 /**
  * Unit tests for PosProfile form logic, validation, and email template support (ERPNext PR #59332).
@@ -93,5 +105,56 @@ describe('PosProfile form logic and mapping', () => {
     expect(users.length).toBe(1);
     expect(users.at(0).get('userId')?.value).toBe('user-cashier-1');
     expect(users.at(0).get('isDefault')?.value).toBe(true);
+  });
+
+  it('loads lookup pickers and auto-fills payment method account from mode of payment defaultAccountId', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: PosProfileService, useValue: { create: vi.fn(), update: vi.fn(), get: vi.fn() } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'wh-1', name: 'Main Store' }] })) } },
+        { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'proj-1', projectName: 'Retail' }] })) } },
+        { provide: EmailTemplateService, useValue: { getList: vi.fn().mockReturnValue(of([{ id: 'tpl-1', name: 'POS Receipt' }])) } },
+        {
+          provide: ModeOfPaymentService,
+          useValue: {
+            getList: vi.fn().mockReturnValue(of({
+              items: [
+                { id: 'mop-cash', name: 'Cash', isActive: true, defaultAccountId: 'acc-cash' },
+                { id: 'mop-old', name: 'Disabled', isActive: false, defaultAccountId: 'acc-old' },
+              ],
+            })),
+          },
+        },
+        {
+          provide: AccountService,
+          useValue: {
+            getList: vi.fn().mockReturnValue(of({
+              items: [
+                { id: 'acc-grp', accountCode: '1100', accountName: 'Cash Group', isGroup: true },
+                { id: 'acc-cash', accountCode: '1110', accountName: 'Cash Drawer', isGroup: false },
+              ],
+            })),
+          },
+        },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PosProfileFormComponent());
+    comp.ngOnInit();
+
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-1']);
+    expect(comp.projects().map(p => p.id)).toEqual(['proj-1']);
+    expect(comp.emailTemplates().map(t => t.id)).toEqual(['tpl-1']);
+    expect(comp.modesOfPayment().map(m => m.id)).toEqual(['mop-cash']);
+    expect(comp.accounts().map(a => a.id)).toEqual(['acc-cash']);
+
+    comp.paymentMethods.at(0).patchValue({ modeOfPaymentId: 'mop-cash', accountId: '' });
+    comp.onModeOfPaymentChange(0);
+    expect(comp.paymentMethods.at(0).get('accountId')?.value).toBe('acc-cash');
   });
 });

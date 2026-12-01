@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, ActivatedRoute, RouterModule } from '@angular/router';
@@ -6,7 +6,11 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { CallLogService } from '../../proxy/telephony/call-log.service';
 import { TelephonyCallTypeService } from '../../proxy/telephony/telephony-call-type.service';
+import { CustomerService } from '../../proxy/sales/customer.service';
+import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { TelephonyCallTypeDto } from '../../proxy/telephony/models';
+import type { CustomerDto } from '../../proxy/sales/models';
+import type { EmployeeDto } from '../../proxy/human-resources/models';
 
 @Component({
   selector: 'app-call-log-form',
@@ -85,13 +89,23 @@ import { TelephonyCallTypeDto } from '../../proxy/telephony/models';
 
           <div class="row">
             <div class="col-md-4 mb-3">
-              <label class="form-label">{{ '::CustomerId' | abpLocalization }}</label>
-              <input type="text" class="form-control" formControlName="customerId" [placeholder]="'::Placeholder:OptionalCustomerGuid' | abpLocalization">
+              <label class="form-label">{{ '::Customer' | abpLocalization }}</label>
+              <select class="form-select" formControlName="customerId">
+                <option [ngValue]="null">-- {{ '::None' | abpLocalization }} --</option>
+                @for (c of customers(); track c.id) {
+                  <option [ngValue]="c.id">{{ c.name }}</option>
+                }
+              </select>
             </div>
 
             <div class="col-md-4 mb-3">
-              <label class="form-label">{{ '::ReceivedByEmployeeId' | abpLocalization }}</label>
-              <input type="text" class="form-control" formControlName="callReceivedByEmployeeId" [placeholder]="'::Placeholder:OptionalEmployeeGuid' | abpLocalization">
+              <label class="form-label">{{ '::Employee' | abpLocalization }}</label>
+              <select class="form-select" formControlName="callReceivedByEmployeeId">
+                <option [ngValue]="null">-- {{ '::None' | abpLocalization }} --</option>
+                @for (emp of employees(); track emp.id) {
+                  <option [ngValue]="emp.id">{{ emp.fullName || emp.firstName || emp.employeeId }}</option>
+                }
+              </select>
             </div>
 
             <div class="col-md-4 mb-3">
@@ -118,6 +132,8 @@ export class CallLogFormComponent implements OnInit {
   private fb = inject(FormBuilder);
   private service = inject(CallLogService);
   private callTypeService = inject(TelephonyCallTypeService);
+  private customerService = inject(CustomerService, { optional: true });
+  private employeeService = inject(EmployeeService, { optional: true });
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
@@ -126,6 +142,8 @@ export class CallLogFormComponent implements OnInit {
   isEdit = false;
   id: string | null = null;
   callTypes: TelephonyCallTypeDto[] = [];
+  customers = signal<CustomerDto[]>([]);
+  employees = signal<EmployeeDto[]>([]);
 
   constructor() {
     this.form = this.fb.group({
@@ -145,6 +163,14 @@ export class CallLogFormComponent implements OnInit {
   }
 
   ngOnInit() {
+    this.customerService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: res => this.customers.set(res.items ?? []),
+      error: () => {},
+    });
+    this.employeeService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: res => this.employees.set(res.items ?? []),
+      error: () => {},
+    });
     this.callTypeService.getList({ isActive: true, maxResultCount: 100 } as any).subscribe(res => {
       this.callTypes = res.items ?? [];
 

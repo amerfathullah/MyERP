@@ -119,7 +119,7 @@ interface DunningTypeRow {
                   <select class="form-select" formControlName="incomeAccountId">
                     <option value="">—</option>
                     @for (acc of accounts(); track acc.id) {
-                      <option [value]="acc.id">{{ acc.accountCode }} - {{ acc.name }}</option>
+                      <option [value]="acc.id">{{ acc.accountCode }} - {{ acc.accountName }}</option>
                     }
                   </select>
                 </div>

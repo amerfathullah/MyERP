@@ -207,7 +207,7 @@ interface TaxRow {
                         <select class="form-select form-select-sm" formControlName="accountId">
                           <option value="">—</option>
                           @for (acc of accounts(); track acc.id) {
-                            <option [value]="acc.id">{{ acc.accountCode }} - {{ acc.name }}</option>
+                            <option [value]="acc.id">{{ acc.accountCode }} - {{ acc.accountName }}</option>
                           }
                         </select>
                       </td>

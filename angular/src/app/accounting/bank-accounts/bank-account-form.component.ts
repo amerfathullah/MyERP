@@ -1,9 +1,15 @@
-import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { BankAccountService } from '../../proxy/accounting/bank-account.service';
+import { AccountService } from '../../proxy/accounting/account.service';
+import { CustomerService } from '../../proxy/sales/customer.service';
+import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import type { AccountDto } from '../../proxy/accounting/models';
+import type { CustomerDto } from '../../proxy/sales/models';
+import type { SupplierDto } from '../../proxy/purchasing/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 
@@ -61,8 +67,12 @@ import { ToasterService } from '@abp/ng.theme.shared';
             </div>
             <div class="col-md-4">
               <label class="form-label">{{ 'MyERP::GLAccount' | abpLocalization }} *</label>
-              <input type="text" class="form-control" formControlName="accountId"
-                [placeholder]="'::Placeholder:GLAccountId' | abpLocalization" />
+              <select class="form-select" formControlName="accountId">
+                <option value="">{{ '::SelectAccount' | abpLocalization }}</option>
+                @for (acc of accounts(); track acc.id) {
+                  <option [value]="acc.id">{{ acc.accountCode }} — {{ acc.accountName }}</option>
+                }
+              </select>
             </div>
           </div>
 
@@ -97,7 +107,18 @@ import { ToasterService } from '@abp/ng.theme.shared';
               </div>
               <div class="col-md-4">
                 <label class="form-label">{{ 'MyERP::Party' | abpLocalization }}</label>
-                <input type="text" class="form-control" formControlName="partyId" [placeholder]="'::Placeholder:PartyId' | abpLocalization" />
+                <select class="form-select" formControlName="partyId">
+                  <option [ngValue]="null">—</option>
+                  @if (form.value.partyType === 'Customer') {
+                    @for (c of customers(); track c.id) {
+                      <option [ngValue]="c.id">{{ c.name }}</option>
+                    }
+                  } @else if (form.value.partyType === 'Supplier') {
+                    @for (s of suppliers(); track s.id) {
+                      <option [ngValue]="s.id">{{ s.name }}</option>
+                    }
+                  }
+                </select>
               </div>
             </div>
           }
@@ -116,11 +137,17 @@ import { ToasterService } from '@abp/ng.theme.shared';
 export class BankAccountFormComponent implements OnInit {
   private fb = inject(FormBuilder);
   private service = inject(BankAccountService);
+  private accountService = inject(AccountService, { optional: true });
+  private customerService = inject(CustomerService, { optional: true });
+  private supplierService = inject(SupplierService, { optional: true });
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
+  accounts = signal<AccountDto[]>([]);
+  customers = signal<CustomerDto[]>([]);
+  suppliers = signal<SupplierDto[]>([]);
   form!: FormGroup;
   saving = false;
   isEditMode = false;
@@ -140,6 +167,19 @@ export class BankAccountFormComponent implements OnInit {
       isCreditCard: [false],
       partyType: [''],
       partyId: [null],
+    });
+
+    this.accountService?.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
+      next: res => this.accounts.set((res.items ?? []).filter(a => !a.isGroup)),
+      error: () => {},
+    });
+    this.customerService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: res => this.customers.set(res.items ?? []),
+      error: () => {},
+    });
+    this.supplierService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: res => this.suppliers.set(res.items ?? []),
+      error: () => {},
     });
 
     this.editId = this.route.snapshot.paramMap.get('id');
