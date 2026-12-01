@@ -8,6 +8,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { SupplierScorecardService } from '../../proxy/purchasing/supplier-scorecard.service';
+import type { ScorecardDto, ScorecardStandingDto } from '../../proxy/purchasing/models';
 
 @Component({
   selector: 'app-supplier-scorecard-detail',
@@ -16,7 +17,7 @@ import { SupplierScorecardService } from '../../proxy/purchasing/supplier-scorec
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
-    <abp-page [title]="scorecard?.supplierName ?? ('::SupplierScorecard' | abpLocalization)">
+    <abp-page [title]="scorecard?.currentStanding ?? ('::SupplierScorecard' | abpLocalization)">
       @if (isLoading) {
         <div class="text-center py-5"><i class="fa fa-spinner fa-spin fa-2x"></i></div>
       } @else if (scorecard) {
@@ -24,7 +25,7 @@ import { SupplierScorecardService } from '../../proxy/purchasing/supplier-scorec
           <div class="col-md-4">
             <div class="card text-center h-100"><div class="card-body">
               <div class="text-muted small">{{ '::CurrentScore' | abpLocalization }}</div>
-              <div class="fs-2 fw-bold" [class]="scorecard.score >= 70 ? 'text-success' : scorecard.score >= 40 ? 'text-warning' : 'text-danger'">
+              <div class="fs-2 fw-bold" [class]="(scorecard.score ?? 0) >= 70 ? 'text-success' : (scorecard.score ?? 0) >= 40 ? 'text-warning' : 'text-danger'">
                 {{ scorecard.score | number:'1.1-1' }}
               </div>
               <div class="text-muted small">{{ '::OutOf100' | abpLocalization }}</div>
@@ -54,13 +55,13 @@ import { SupplierScorecardService } from '../../proxy/purchasing/supplier-scorec
           <div class="col-md-4">
             <div class="card text-center h-100"><div class="card-body">
               <div class="text-muted small">{{ '::Enforcement' | abpLocalization }}</div>
-              @if (scorecard.preventPurchaseOrders) {
+              @if (preventPurchaseOrders) {
                 <span class="badge bg-danger me-1">{{ '::BlocksPO' | abpLocalization }}</span>
               }
-              @if (scorecard.preventRfqs) {
+              @if (preventRfqs) {
                 <span class="badge bg-danger me-1">{{ '::BlocksRFQ' | abpLocalization }}</span>
               }
-              @if (!scorecard.preventPurchaseOrders && !scorecard.preventRfqs) {
+              @if (!preventPurchaseOrders && !preventRfqs) {
                 <span class="badge bg-success">{{ '::NoRestrictions' | abpLocalization }}</span>
               }
             </div></div>
@@ -140,7 +141,9 @@ import { SupplierScorecardService } from '../../proxy/purchasing/supplier-scorec
           }
         </div>
 
-        <app-document-connections [documentType]="'SupplierScorecard'" [documentId]="scorecard.id" />
+        @if (scorecard.id) {
+          <app-document-connections [documentType]="'SupplierScorecard'" [documentId]="scorecard.id" />
+        }
       }
     </abp-page>
   `
@@ -150,7 +153,7 @@ export class SupplierScorecardDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
   private l = inject(LocalizationService);
-  scorecard: any = null;
+  scorecard: ScorecardDto | null = null;
   isLoading = false;
 
   showSubmitPanel = false;
@@ -226,7 +229,21 @@ export class SupplierScorecardDetailComponent implements OnInit {
     });
   }
 
-  isCurrentStanding(standing: any): boolean {
-    return this.scorecard?.score >= standing.minScore && this.scorecard?.score <= standing.maxScore;
+  get activeStanding(): ScorecardStandingDto | undefined {
+    return (this.scorecard?.standings ?? []).find(s => this.isCurrentStanding(s));
+  }
+
+  get preventPurchaseOrders(): boolean {
+    return !!this.activeStanding?.preventPos;
+  }
+
+  get preventRfqs(): boolean {
+    return !!this.activeStanding?.preventRfqs;
+  }
+
+  isCurrentStanding(standing: ScorecardStandingDto): boolean {
+    const score = this.scorecard?.score;
+    if (score === undefined || standing.minScore === undefined || standing.maxScore === undefined) return false;
+    return score >= standing.minScore && score <= standing.maxScore;
   }
 }

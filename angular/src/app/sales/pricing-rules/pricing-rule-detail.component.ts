@@ -6,6 +6,20 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
+import type { PricingRuleDto } from '../../proxy/sales/models';
+
+const APPLY_ON_LABELS: Record<number, string> = {
+  0: 'Item Code',
+  1: 'Item Group',
+  2: 'Brand',
+  3: 'Transaction Total',
+};
+
+const RULE_TYPE_LABELS: Record<number, string> = {
+  0: 'Discount',
+  1: 'Rate',
+  2: 'Free Item',
+};
 
 @Component({
   selector: 'app-pricing-rule-detail',
@@ -22,22 +36,22 @@ import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
           <div class="col-md-3">
             <div class="card text-center h-100"><div class="card-body">
               <div class="text-muted small">{{ '::ApplyOn' | abpLocalization }}</div>
-              <div class="fs-5 fw-bold">{{ rule.applyOn }}</div>
+              <div class="fs-5 fw-bold">{{ applyOnLabel(rule.applyOn) }}</div>
             </div></div>
           </div>
           <div class="col-md-3">
             <div class="card text-center h-100"><div class="card-body">
               <div class="text-muted small">{{ '::RuleType' | abpLocalization }}</div>
-              <div class="fs-5 fw-bold">{{ rule.ruleType }}</div>
+              <div class="fs-5 fw-bold">{{ ruleTypeLabel(rule.ruleType) }}</div>
             </div></div>
           </div>
           <div class="col-md-3">
             <div class="card text-center h-100"><div class="card-body">
               <div class="text-muted small">{{ '::DiscountOrRate' | abpLocalization }}</div>
               <div class="fs-4 fw-bold text-primary">
-                @if (rule.ruleType === 'Discount' || rule.ruleType === 0) {
-                  {{ rule.discountPercentage > 0 ? rule.discountPercentage + '%' : (rule.discountAmount | number:'1.2-2') }}
-                } @else if (rule.ruleType === 'Rate' || rule.ruleType === 1) {
+                @if (rule.ruleType === 0) {
+                  {{ (rule.discountPercentage ?? 0) > 0 ? (rule.discountPercentage + '%') : (rule.discountAmount | number:'1.2-2') }}
+                } @else if (rule.ruleType === 1) {
                   {{ rule.rate | number:'1.2-2' }}
                 } @else {
                   {{ '::FreeItem' | abpLocalization }}
@@ -49,8 +63,8 @@ import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
             <div class="card text-center h-100"><div class="card-body">
               <div class="text-muted small">{{ '::Priority' | abpLocalization }}</div>
               <div class="fs-4 fw-bold">{{ rule.priority }}</div>
-              <span class="badge" [class]="rule.isEnabled ? 'bg-success' : 'bg-secondary'">
-                {{ (rule.isEnabled ? '::Active' : '::Disabled') | abpLocalization }}
+              <span class="badge" [class]="!rule.isDisabled ? 'bg-success' : 'bg-secondary'">
+                {{ (!rule.isDisabled ? '::Active' : '::Disabled') | abpLocalization }}
               </span>
             </div></div>
           </div>
@@ -63,18 +77,18 @@ import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
                 <dl class="mb-0">
                   <dt>{{ '::ApplicableFor' | abpLocalization }}</dt>
                   <dd>{{ rule.applicableFor ?? ('::Both' | abpLocalization) }}</dd>
-                  @if (rule.minQty > 0) { <dt>{{ '::MinQty' | abpLocalization }}</dt><dd>{{ rule.minQty }}</dd> }
-                  @if (rule.maxQty > 0) { <dt>{{ '::MaxQty' | abpLocalization }}</dt><dd>{{ rule.maxQty }}</dd> }
-                  @if (rule.minAmount > 0) { <dt>{{ '::MinAmount' | abpLocalization }}</dt><dd>{{ rule.minAmount | number:'1.2-2' }}</dd> }
-                  @if (rule.maxAmount > 0) { <dt>{{ '::MaxAmount' | abpLocalization }}</dt><dd>{{ rule.maxAmount | number:'1.2-2' }}</dd> }
+                  @if ((rule.minQty ?? 0) > 0) { <dt>{{ '::MinQty' | abpLocalization }}</dt><dd>{{ rule.minQty }}</dd> }
+                  @if ((rule.maxQty ?? 0) > 0) { <dt>{{ '::MaxQty' | abpLocalization }}</dt><dd>{{ rule.maxQty }}</dd> }
+                  @if ((rule.minAmount ?? 0) > 0) { <dt>{{ '::MinAmount' | abpLocalization }}</dt><dd>{{ rule.minAmount | number:'1.2-2' }}</dd> }
+                  @if ((rule.maxAmount ?? 0) > 0) { <dt>{{ '::MaxAmount' | abpLocalization }}</dt><dd>{{ rule.maxAmount | number:'1.2-2' }}</dd> }
                 </dl>
               </div>
               <div class="col-md-6">
                 <dl class="mb-0">
                   @if (rule.validFrom) { <dt>{{ '::ValidFrom' | abpLocalization }}</dt><dd>{{ rule.validFrom | date:'dd/MM/yyyy' }}</dd> }
                   @if (rule.validUpto) { <dt>{{ '::ValidUntil' | abpLocalization }}</dt><dd>{{ rule.validUpto | date:'dd/MM/yyyy' }}</dd> }
-                  @if (rule.itemCode) { <dt>{{ '::ItemCode' | abpLocalization }}</dt><dd>{{ rule.itemCode }}</dd> }
-                  @if (rule.itemGroup) { <dt>{{ '::ItemGroup' | abpLocalization }}</dt><dd>{{ rule.itemGroup }}</dd> }
+                  @if (rule.applyOnName) { <dt>{{ applyOnLabel(rule.applyOn) }}</dt><dd>{{ rule.applyOnName }}</dd> }
+                  @if (rule.campaign) { <dt>{{ '::Campaign' | abpLocalization }}</dt><dd>{{ rule.campaign }}</dd> }
                 </dl>
               </div>
             </div>
@@ -88,8 +102,16 @@ export class PricingRuleDetailComponent implements OnInit {
   private service = inject(PricingRuleService);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
-  rule: any = null;
+  rule: PricingRuleDto | null = null;
   isLoading = false;
+
+  applyOnLabel(val?: number): string {
+    return val !== undefined ? (APPLY_ON_LABELS[val] ?? String(val)) : '—';
+  }
+
+  ruleTypeLabel(val?: number): string {
+    return val !== undefined ? (RULE_TYPE_LABELS[val] ?? String(val)) : '—';
+  }
 
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get('id');

@@ -8,8 +8,7 @@ import { LoadingOverlayComponent } from '../../shared/components/loading-overlay
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { InstallationNoteService } from '../../proxy/sales/installation-note.service';
-
-const STATUS = ['Draft', 'Submitted', 'Cancelled'] as const;
+import type { InstallationNoteDto } from '../../proxy/sales/models';
 
 @Component({
   selector: 'app-installation-note-detail',
@@ -22,13 +21,13 @@ const STATUS = ['Draft', 'Submitted', 'Cancelled'] as const;
     @if (!isLoading && note) {
       <abp-page [title]="note.installationNumber ?? 'Installation Note'">
         <div class="d-flex justify-content-between align-items-center mb-4">
-          <app-status-badge [status]="STATUS[note.status ?? 0]" />
+          <app-status-badge [status]="note.status ?? 'Draft'" />
           <div class="btn-group btn-group-sm">
-            @if (note.status === 0) {
+            @if (note.status === 'Draft') {
               <button class="btn btn-outline-success" (click)="submit()"><i class="fa fa-check me-1"></i>{{ '::Submit' | abpLocalization }}</button>
               <button class="btn btn-outline-danger" (click)="cancel()"><i class="fa fa-times me-1"></i>{{ '::Cancel' | abpLocalization }}</button>
             }
-            @if (note.status === 1) {
+            @if (note.status === 'Submitted') {
               <button class="btn btn-outline-danger" (click)="cancel()"><i class="fa fa-times me-1"></i>{{ '::Cancel' | abpLocalization }}</button>
             }
           </div>
@@ -40,9 +39,6 @@ const STATUS = ['Draft', 'Submitted', 'Cancelled'] as const;
             <div class="col-md-4"><strong>Installation Date:</strong> {{ note.installationDate | date:'dd/MM/yyyy' }}</div>
             <div class="col-md-4"><strong>Delivery Note:</strong> {{ note.deliveryNoteId ?? '—' }}</div>
           </div>
-          @if (note.remarks) {
-            <div class="mt-2"><strong>{{ '::Remarks' | abpLocalization }}:</strong> {{ note.remarks }}</div>
-          }
         </div></div>
 
         @if (note.items && note.items.length > 0) {
@@ -58,7 +54,7 @@ const STATUS = ['Draft', 'Submitted', 'Cancelled'] as const;
                 @for (item of note.items; let i = $index; track i) {
                   <tr>
                     <td>{{ item.itemId ?? '—' }}</td>
-                    <td class="text-end">{{ item.quantity }}</td>
+                    <td class="text-end">{{ item.qty }}</td>
                     <td>{{ item.serialNo ?? '—' }}</td>
                   </tr>
                 }
@@ -77,9 +73,8 @@ export class InstallationNoteDetailComponent implements OnInit {
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
 
-  note: any = null;
+  note: InstallationNoteDto | null = null;
   isLoading = false;
-  STATUS = STATUS;
 
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get('id');
@@ -98,17 +93,21 @@ export class InstallationNoteDetailComponent implements OnInit {
   }
 
   submit() {
-    this.service.submit(this.note.id).subscribe({
-      next: () => { this.toaster.success('::SuccessfullySubmitted'); this.load(this.note.id); },
+    if (!this.note?.id) return;
+    const id = this.note.id;
+    this.service.submit(id).subscribe({
+      next: () => { this.toaster.success('::SuccessfullySubmitted'); this.load(id); },
       error: (err: any) => this.handleError(err),
     });
   }
 
   cancel() {
+    if (!this.note?.id) return;
+    const id = this.note.id;
     this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.cancel(this.note.id).subscribe({
-        next: () => { this.toaster.success('::SuccessfullyCancelled'); this.load(this.note.id); },
+      this.service.cancel(id).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyCancelled'); this.load(id); },
         error: (err: any) => this.handleError(err),
       });
     });

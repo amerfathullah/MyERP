@@ -23,11 +23,26 @@ public class LetterHead : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Whether this is the default letter head for its category (DocType vs Report).</summary>
     public bool IsDefault { get; set; }
 
-    /// <summary>HTML or image URL content for the header.</summary>
-    public string? HeaderContent { get; set; }
+    private string? _headerContent;
+    private string? _footerContent;
 
-    /// <summary>HTML content for the footer.</summary>
-    public string? FooterContent { get; set; }
+    /// <summary>HTML or image URL content for the header (sanitized on write against XSS).</summary>
+    public string? HeaderContent
+    {
+        get => _headerContent;
+        set => _headerContent = value == null
+            ? null
+            : DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
+
+    /// <summary>HTML content for the footer (sanitized on write against XSS).</summary>
+    public string? FooterContent
+    {
+        get => _footerContent;
+        set => _footerContent = value == null
+            ? null
+            : DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
 
     public bool IsDisabled { get; set; }
 

@@ -17,8 +17,19 @@ public class ContractTemplate : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public string Title { get; set; } = null!;
 
-    /// <summary>Terms text with {{placeholder}} tokens substituted at render time.</summary>
-    public string? ContractTerms { get; set; }
+    private string? _contractTerms;
+
+    /// <summary>
+    /// Terms text with {{placeholder}} tokens substituted at render time.
+    /// Sanitized on write per ERPNext PR #62747/#69154 to strip script/iframe/event-handler XSS payloads.
+    /// </summary>
+    public string? ContractTerms
+    {
+        get => _contractTerms;
+        set => _contractTerms = value == null
+            ? null
+            : MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(value);
+    }
 
     public bool RequiresFulfilment { get; set; }
 
@@ -49,7 +60,7 @@ public class ContractTemplate : FullAuditedAggregateRoot<Guid>, IMultiTenant
         {
             text = text.Replace("{{" + kvp.Key + "}}", kvp.Value);
         }
-        return text;
+        return MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(text);
     }
 }
 

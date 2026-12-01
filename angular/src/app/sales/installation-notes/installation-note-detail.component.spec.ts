@@ -30,7 +30,7 @@ describe('InstallationNoteDetailComponent error handling', () => {
     expect(comp.isLoading).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Note load failed');
 
-    comp.note = { id: 'in-1', status: 0 };
+    comp.note = { id: 'in-1', status: 'Draft' };
     comp.submit();
     expect(toasterMock.error).toHaveBeenCalledWith('Submit blocked');
 

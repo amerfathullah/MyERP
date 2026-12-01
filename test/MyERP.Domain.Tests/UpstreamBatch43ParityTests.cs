@@ -2799,4 +2799,35 @@ public class UpstreamBatch43ParityTests
                 .ShouldContain(MyERP.Permissions.MyERPPermissions.Settings.Edit);
         }
     }
+
+    [Fact]
+    public void Batch11_ContractTemplate_And_LetterHead_Sanitize_RichText_Against_Xss()
+    {
+        var tpl = new MyERP.CRM.Entities.ContractTemplate(Guid.NewGuid(), "MSA Template")
+        {
+            ContractTerms = "<p>Agreement for {{party}}</p><script>alert(1)</script><iframe src=\"javascript:evil()\"></iframe>",
+        };
+        tpl.ContractTerms.ShouldNotBeNull();
+        tpl.ContractTerms!.ShouldNotContain("<script");
+        tpl.ContractTerms.ShouldNotContain("<iframe");
+        tpl.ContractTerms.ShouldContain("Agreement for {{party}}");
+
+        // Render also sanitizes substituted placeholder values (ERPNext 36028315f5)
+        var rendered = tpl.Render(new Dictionary<string, string>
+        {
+            ["party"] = "Acme <img src=x onerror=alert(2)>",
+        });
+        rendered.ShouldNotContain("onerror=");
+        rendered.ShouldContain("Acme");
+
+        var lh = new MyERP.Core.Entities.LetterHead(Guid.NewGuid(), Guid.NewGuid(), "Corp LH")
+        {
+            HeaderContent = "<div><b>Corp</b><script>steal()</script></div>",
+            FooterContent = "<p onclick=\"evil()\">Footer</p>",
+        };
+        lh.HeaderContent!.ShouldNotContain("<script");
+        lh.HeaderContent.ShouldContain("<b>Corp</b>");
+        lh.FooterContent!.ShouldNotContain("onclick=");
+        lh.FooterContent.ShouldContain("Footer");
+    }
 }

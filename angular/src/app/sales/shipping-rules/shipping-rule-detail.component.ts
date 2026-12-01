@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ShippingRuleService } from '../../proxy/sales/shipping-rule.service';
+import type { ShippingRuleDto } from '../../proxy/sales/models';
 
 @Component({
   selector: 'app-shipping-rule-detail',
@@ -14,7 +15,7 @@ import { ShippingRuleService } from '../../proxy/sales/shipping-rule.service';
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
-    <abp-page [title]="rule?.name ?? ('::ShippingRule' | abpLocalization)">
+    <abp-page [title]="rule?.label ?? ('::ShippingRule' | abpLocalization)">
       @if (isLoading) {
         <div class="text-center py-5"><i class="fa fa-spinner fa-spin fa-2x"></i></div>
       } @else if (rule) {
@@ -22,7 +23,7 @@ import { ShippingRuleService } from '../../proxy/sales/shipping-rule.service';
           <div class="col-md-3">
             <div class="card text-center h-100"><div class="card-body">
               <div class="text-muted small">{{ '::Type' | abpLocalization }}</div>
-              <div class="fs-5 fw-bold">{{ rule.shippingRuleType }}</div>
+              <div class="fs-5 fw-bold">{{ rule.ruleType }}</div>
             </div></div>
           </div>
           <div class="col-md-3">
@@ -34,7 +35,7 @@ import { ShippingRuleService } from '../../proxy/sales/shipping-rule.service';
           <div class="col-md-3">
             <div class="card text-center h-100"><div class="card-body">
               <div class="text-muted small">{{ '::FixedAmount' | abpLocalization }}</div>
-              <div class="fs-4 fw-bold">{{ rule.fixedAmount | number:'1.2-2' }}</div>
+              <div class="fs-4 fw-bold">{{ rule.shippingAmount | number:'1.2-2' }}</div>
             </div></div>
           </div>
           <div class="col-md-3">
@@ -52,10 +53,10 @@ import { ShippingRuleService } from '../../proxy/sales/shipping-rule.service';
             <table class="table table-hover mb-0">
               <thead><tr><th>{{ '::From' | abpLocalization }}</th><th>{{ '::To' | abpLocalization }}</th><th class="text-end">{{ '::Amount' | abpLocalization }}</th></tr></thead>
               <tbody>
-                @for (c of rule.conditions; track $index) {
+                @for (c of rule.conditions ?? []; track $index) {
                   <tr>
                     <td>{{ c.fromValue | number:'1.2-2' }}</td>
-                    <td>{{ c.toValue > 0 ? (c.toValue | number:'1.2-2') : ('::AnyCatchAll' | abpLocalization) }}</td>
+                    <td>{{ (c.toValue ?? 0) > 0 ? (c.toValue | number:'1.2-2') : ('::AnyCatchAll' | abpLocalization) }}</td>
                     <td class="text-end fw-bold">{{ c.shippingAmount | number:'1.2-2' }}</td>
                   </tr>
                 }
@@ -70,8 +71,8 @@ import { ShippingRuleService } from '../../proxy/sales/shipping-rule.service';
         @if (rule.countries?.length) {
           <div class="card"><div class="card-header"><h6 class="mb-0">{{ '::CountryRestrictions' | abpLocalization }}</h6></div>
             <div class="card-body">
-              @for (c of rule.countries; track c.countryCode) {
-                <span class="badge bg-light text-dark me-1 mb-1">{{ c.countryCode }}</span>
+              @for (c of rule.countries; track c) {
+                <span class="badge bg-light text-dark me-1 mb-1">{{ c }}</span>
               }
             </div>
           </div>
@@ -84,7 +85,7 @@ export class ShippingRuleDetailComponent implements OnInit {
   private service = inject(ShippingRuleService);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
-  rule: any = null;
+  rule: ShippingRuleDto | null = null;
   isLoading = false;
 
   ngOnInit() {
