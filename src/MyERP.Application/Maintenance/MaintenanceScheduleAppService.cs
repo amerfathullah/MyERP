@@ -293,6 +293,7 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
     /// <summary>
     /// Creates a draft Maintenance Schedule DTO pre-populated from a submitted Sales Order (Gotcha #6009).
     /// </summary>
+    [Authorize(MyERPPermissions.MaintenanceSchedules.Create)]
     public async Task<CreateMaintenanceScheduleDto> CreateFromSalesOrderAsync(Guid salesOrderId)
     {
         var salesOrderRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.SalesOrder, Guid>>();

@@ -684,6 +684,7 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
     /// Recalculates the stock quantities in the Bin for the specified item and warehouse from source ledger entries.
     /// Per ERPNext PR #47125 / commit 36081413d8: provision to recalculate the qty in the Bin.
     /// </summary>
+    [Authorize(MyERPPermissions.StockEntries.Edit)]
     public async Task RecalculateBinQtyAsync(Guid itemId, Guid warehouseId)
     {
         await _binService.RecalculateFullBinAsync(itemId, warehouseId, _sleRepository);

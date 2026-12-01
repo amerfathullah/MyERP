@@ -140,6 +140,7 @@ public class CouponCodeAppService : ApplicationService, ICouponCodeAppService
     }
 
     /// <summary>Validate and record coupon usage (called during SO/SI creation).</summary>
+    [Authorize(MyERPPermissions.SalesInvoices.Edit)]
     public async Task<Guid> ValidateAndApplyAsync(string couponCode, Guid? customerId, DateTime transactionDate)
     {
         var query = await _repository.GetQueryableAsync();
@@ -158,6 +159,7 @@ public class CouponCodeAppService : ApplicationService, ICouponCodeAppService
     }
 
     /// <summary>Reverse coupon usage (called on document cancel).</summary>
+    [Authorize(MyERPPermissions.SalesInvoices.Edit)]
     public async Task ReverseUsageAsync(string couponCode)
     {
         var query = await _repository.GetQueryableAsync();

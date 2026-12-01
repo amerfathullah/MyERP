@@ -34,6 +34,7 @@ public class AssetActivityAppService : ApplicationService, IAssetActivityAppServ
         return list.Select(_mapper.Map).ToList();
     }
 
+    [Authorize(MyERPPermissions.Assets.Edit)]
     public async Task<AssetActivityDto> CreateAsync(CreateAssetActivityDto input)
     {
         var activity = new AssetActivity(

@@ -2865,4 +2865,29 @@ public class UpstreamBatch43ParityTests
                 .ShouldContain(MyERP.Permissions.MyERPPermissions.PaymentEntries.Edit);
         }
     }
+
+    [Fact]
+    public void Batch13_Remaining_AppService_Mutators_Enforce_Granular_Permissions()
+    {
+        static void AssertPolicy(Type type, string method, string expectedPolicy)
+        {
+            type.GetMethod(method)!
+                .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+                .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+                .Select(a => a.Policy)
+                .ShouldContain(expectedPolicy);
+        }
+
+        AssertPolicy(typeof(MyERP.Purchasing.PurchaseOrderAppService), nameof(MyERP.Purchasing.PurchaseOrderAppService.CreateAsync), MyERP.Permissions.MyERPPermissions.PurchaseOrders.Create);
+        AssertPolicy(typeof(MyERP.Accounting.BankStatementImportAppService), nameof(MyERP.Accounting.BankStatementImportAppService.ImportFromCsvAsync), MyERP.Permissions.MyERPPermissions.PaymentEntries.Create);
+        AssertPolicy(typeof(MyERP.Accounting.BankStatementImportAppService), nameof(MyERP.Accounting.BankStatementImportAppService.ImportFromMt940Async), MyERP.Permissions.MyERPPermissions.PaymentEntries.Create);
+        AssertPolicy(typeof(MyERP.Inventory.PriceListAppService), nameof(MyERP.Inventory.PriceListAppService.CreateAsync), MyERP.Permissions.MyERPPermissions.Items.Create);
+        AssertPolicy(typeof(MyERP.Inventory.PriceListAppService), nameof(MyERP.Inventory.PriceListAppService.UpdateAsync), MyERP.Permissions.MyERPPermissions.Items.Edit);
+        AssertPolicy(typeof(MyERP.Inventory.StockBalanceAppService), nameof(MyERP.Inventory.StockBalanceAppService.RecalculateBinQtyAsync), MyERP.Permissions.MyERPPermissions.StockEntries.Edit);
+        AssertPolicy(typeof(MyERP.Maintenance.MaintenanceScheduleAppService), nameof(MyERP.Maintenance.MaintenanceScheduleAppService.CreateFromSalesOrderAsync), MyERP.Permissions.MyERPPermissions.MaintenanceSchedules.Create);
+        AssertPolicy(typeof(MyERP.Manufacturing.ManufacturingAppService), nameof(MyERP.Manufacturing.ManufacturingAppService.UpdateBomCostAsync), MyERP.Permissions.MyERPPermissions.Manufacturing.Edit);
+        AssertPolicy(typeof(MyERP.Sales.CouponCodeAppService), nameof(MyERP.Sales.CouponCodeAppService.ValidateAndApplyAsync), MyERP.Permissions.MyERPPermissions.SalesInvoices.Edit);
+        AssertPolicy(typeof(MyERP.Sales.CouponCodeAppService), nameof(MyERP.Sales.CouponCodeAppService.ReverseUsageAsync), MyERP.Permissions.MyERPPermissions.SalesInvoices.Edit);
+        AssertPolicy(typeof(MyERP.Assets.AssetActivityAppService), nameof(MyERP.Assets.AssetActivityAppService.CreateAsync), MyERP.Permissions.MyERPPermissions.Assets.Edit);
+    }
 }

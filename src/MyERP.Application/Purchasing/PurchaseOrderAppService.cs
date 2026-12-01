@@ -228,6 +228,7 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
         return new PagedResultDto<PurchaseOrderDto>(count, dtos);
     }
 
+    [Authorize(MyERPPermissions.PurchaseOrders.Create)]
     public async Task<PurchaseOrderDto> CreateAsync(CreatePurchaseOrderDto input)
     {
         // Input validation

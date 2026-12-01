@@ -44,6 +44,7 @@ public class BankStatementImportAppService : ApplicationService, IBankStatementI
     /// Expected format: Date,Description,Debit,Credit,Balance
     /// First row is treated as header and skipped.
     /// </summary>
+    [Authorize(MyERPPermissions.PaymentEntries.Create)]
     public async Task<BankStatementImportResult> ImportFromCsvAsync(BankStatementImportInput input)
     {
         var bankAccount = await _bankAccountRepository.GetAsync(input.BankAccountId);
@@ -256,6 +257,7 @@ public class BankStatementImportAppService : ApplicationService, IBankStatementI
     /// Most Malaysian banks (Maybank, CIMB, Public Bank, etc.) export MT940.
     /// Uses Mt940Parser domain service for parsing.
     /// </summary>
+    [Authorize(MyERPPermissions.PaymentEntries.Create)]
     public async Task<BankStatementImportResult> ImportFromMt940Async(Mt940ImportInput input)
     {
         var bankAccount = await _bankAccountRepository.GetAsync(input.BankAccountId);

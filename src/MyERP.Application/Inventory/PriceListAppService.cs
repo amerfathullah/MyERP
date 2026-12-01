@@ -17,8 +17,14 @@ public class PriceListAppService :
     public PriceListAppService(IRepository<PriceList, Guid> repository)
         : base(repository)
     {
+        GetPolicyName = MyERPPermissions.Items.Default;
+        GetListPolicyName = MyERPPermissions.Items.Default;
+        CreatePolicyName = MyERPPermissions.Items.Create;
+        UpdatePolicyName = MyERPPermissions.Items.Edit;
+        DeletePolicyName = MyERPPermissions.Items.Delete;
     }
 
+    [Authorize(MyERPPermissions.Items.Create)]
     public override async Task<PriceListDto> CreateAsync(CreateUpdatePriceListDto input)
     {
         if (!input.IsSelling && !input.IsBuying)
@@ -39,6 +45,7 @@ public class PriceListAppService :
         return result;
     }
 
+    [Authorize(MyERPPermissions.Items.Edit)]
     public override async Task<PriceListDto> UpdateAsync(Guid id, CreateUpdatePriceListDto input)
     {
         if (!input.IsSelling && !input.IsBuying)

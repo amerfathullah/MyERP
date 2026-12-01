@@ -657,6 +657,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         return await CreateBomAsync(createBomDto);
     }
 
+    [Authorize(MyERPPermissions.Manufacturing.Edit)]
     public async Task<BomDto> UpdateBomCostAsync(Guid bomId)
     {
         var bom = await _bomRepository.GetAsync(bomId, includeDetails: true);
