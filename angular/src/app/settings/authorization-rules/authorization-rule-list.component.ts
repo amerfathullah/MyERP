@@ -3,7 +3,9 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { AuthorizationRuleService } from '../../proxy/core/authorization-rule.service';
+import type { AuthorizationRuleDto } from '../../proxy/core/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -36,18 +38,33 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
               <th>{{ '::Threshold' | abpLocalization }}</th>
               <th>{{ '::ApprovingRole' | abpLocalization }}</th>
               <th>{{ '::Scope' | abpLocalization }}</th>
+              <th class="text-end">{{ '::Actions' | abpLocalization }}</th>
             </tr></thead>
             <tbody>
               @for (r of rules; track r.id) {
                 <tr>
                   <td><span class="badge bg-primary">{{ r.transactionType }}</span></td>
                   <td>{{ r.basedOn }}</td>
-                  <td class="fw-bold">{{ r.basedOn?.includes('Discount') ? r.thresholdValue + '%' : ('RM ' + r.thresholdValue) }}</td>
+                  <td class="fw-bold">
+                    @if (r.basedOn?.includes('Discount')) {
+                      {{ r.thresholdValue | number:'1.0-2' }}%
+                    } @else {
+                      {{ r.thresholdValue | number:'1.2-2' }}
+                    }
+                  </td>
                   <td>{{ r.approvingRole ?? '—' }}</td>
                   <td>
                     @if (r.systemUserId) { <span class="badge bg-info">{{ '::UserSpecific' | abpLocalization }}</span> }
                     @else if (r.systemRole) { <span class="badge bg-warning text-dark">{{ '::Role' | abpLocalization }}: {{ r.systemRole }}</span> }
                     @else { <span class="badge bg-light text-dark">{{ '::Global' | abpLocalization }}</span> }
+                  </td>
+                  <td class="text-end text-nowrap">
+                    <a class="btn btn-outline-secondary btn-sm me-1" [routerLink]="['/settings/authorization-rules', r.id, 'edit']">
+                      <i class="fa fa-pen"></i>
+                    </a>
+                    <button type="button" class="btn btn-outline-danger btn-sm" (click)="deleteRule(r)">
+                      <i class="fa fa-trash"></i>
+                    </button>
                   </td>
                 </tr>
               }
@@ -63,7 +80,10 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 export class AuthorizationRuleListComponent implements OnInit {
   private authRuleService = inject(AuthorizationRuleService);
   private companyContext = inject(CompanyContextService);
-  rules: any[] = [];
+  private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
+
+  rules: AuthorizationRuleDto[] = [];
   isLoading = false;
   totalCount = 0;
   pageSize = 50;
@@ -74,11 +94,28 @@ export class AuthorizationRuleListComponent implements OnInit {
   loadData() {
     this.isLoading = true;
     const companyId = this.companyContext.currentCompanyId();
-    const params: any = { skipCount: String(this.currentPage * this.pageSize), maxResultCount: String(this.pageSize) };
-    if (companyId) params.companyId = companyId;
-    this.authRuleService.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId: companyId || undefined, sorting: '' } as any).subscribe({
+    this.authRuleService.getList({
+      skipCount: this.currentPage * this.pageSize,
+      maxResultCount: this.pageSize,
+      companyId: companyId || undefined,
+      sorting: '',
+    }).subscribe({
       next: res => { this.rules = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
       error: () => { this.isLoading = false; }
+    });
+  }
+
+  deleteRule(rule: AuthorizationRuleDto) {
+    if (!rule.id) return;
+    this.confirmation.warn('::ConfirmDelete', '::Delete').subscribe(status => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.authRuleService.delete(rule.id!).subscribe({
+        next: () => {
+          this.toaster.success('::SuccessfullyDeleted');
+          this.loadData();
+        },
+        error: () => this.toaster.error('::Error'),
+      });
     });
   }
 

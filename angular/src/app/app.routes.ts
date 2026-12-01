@@ -1083,6 +1083,18 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.ApprovalWorkflows' },
   },
   {
+    path: 'settings/authorization-rules/new',
+    loadComponent: () => import('./settings/authorization-rules/authorization-rule-form.component').then(c => c.AuthorizationRuleFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    data: { requiredPolicy: 'MyERP.ApprovalWorkflows.Create' },
+  },
+  {
+    path: 'settings/authorization-rules/:id/edit',
+    loadComponent: () => import('./settings/authorization-rules/authorization-rule-form.component').then(c => c.AuthorizationRuleFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    data: { requiredPolicy: 'MyERP.ApprovalWorkflows.Edit' },
+  },
+  {
     path: 'manufacturing/settings',
     loadComponent: () => import('./manufacturing/settings/manufacturing-settings.component').then(c => c.ManufacturingSettingsComponent),
     canActivate: [authGuard, permissionGuard],

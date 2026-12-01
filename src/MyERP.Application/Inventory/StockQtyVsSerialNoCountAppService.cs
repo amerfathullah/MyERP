@@ -11,6 +11,7 @@ using Volo.Abp.Domain.Repositories;
 
 namespace MyERP.Inventory;
 
+[Authorize(MyERPPermissions.Items.Default)]
 public class StockQtyVsSerialNoCountAppService : ApplicationService, IStockQtyVsSerialNoCountAppService
 {
     private readonly IRepository<Item, Guid> _itemRepo;
@@ -151,6 +152,7 @@ public class StockQtyVsSerialNoCountAppService : ApplicationService, IStockQtyVs
         };
     }
 
+    [Authorize(MyERPPermissions.Items.Edit)]
     public async Task<SyncSerialNoStatusResultDto> SyncSerialNoStatusAsync(SyncSerialNoStatusInputDto input)
     {
         var warehouse = await _warehouseRepo.FindAsync(input.WarehouseId);

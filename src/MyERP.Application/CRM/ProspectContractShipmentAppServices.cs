@@ -66,6 +66,7 @@ public class ProspectAppService : ApplicationService, IProspectAppService
         return MapToDto(entity);
     }
 
+    [Authorize(MyERPPermissions.Leads.Convert)]
     public async Task<ProspectDto> ConvertToCustomerAsync(Guid id, Guid customerId)
     {
         var entity = await _repository.GetAsync(id);
@@ -145,6 +146,7 @@ public class ProspectAppService : ApplicationService, IProspectAppService
         return MapToDto(entity);
     }
 
+    [Authorize(MyERPPermissions.Leads.Delete)]
     public async Task DeleteAsync(Guid id)
     {
         await _repository.DeleteAsync(id);
@@ -301,6 +303,7 @@ public class ContractAppService : ApplicationService, IContractAppService
         return MapToDto(entity);
     }
 
+    [Authorize(MyERPPermissions.Leads.Edit)]
     public async Task<ContractDto> SignAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
@@ -309,6 +312,7 @@ public class ContractAppService : ApplicationService, IContractAppService
         return MapToDto(entity);
     }
 
+    [Authorize(MyERPPermissions.Leads.Edit)]
     public async Task<ContractDto> RenewAsync(Guid id, DateTime newEndDate)
     {
         var entity = await _repository.GetAsync(id);
@@ -317,6 +321,7 @@ public class ContractAppService : ApplicationService, IContractAppService
         return MapToDto(entity);
     }
 
+    [Authorize(MyERPPermissions.Leads.Edit)]
     public async Task<ContractDto> CancelAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
@@ -329,6 +334,10 @@ public class ContractAppService : ApplicationService, IContractAppService
     public async Task<ContractDto> UpdateAsync(Guid id, CreateContractDto input)
     {
         var entity = await _repository.GetAsync(id);
+        if (entity.Status != ContractStatus.Unsigned)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "Contract")
+                .WithData("status", entity.Status.ToString());
         entity.ContractName = input.ContractName;
         entity.EndDate = input.EndDate;
         entity.ValidateDates();
@@ -442,6 +451,7 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
         return MapToDto(entity);
     }
 
+    [Authorize(MyERPPermissions.SalesOrders.Submit)]
     public async Task<ShipmentDto> SubmitAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
@@ -450,6 +460,7 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
         return MapToDto(entity);
     }
 
+    [Authorize(MyERPPermissions.SalesOrders.Edit)]
     public async Task<ShipmentDto> MarkInTransitAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
@@ -458,6 +469,7 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
         return MapToDto(entity);
     }
 
+    [Authorize(MyERPPermissions.SalesOrders.Edit)]
     public async Task<ShipmentDto> MarkDeliveredAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
@@ -466,6 +478,7 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
         return MapToDto(entity);
     }
 
+    [Authorize(MyERPPermissions.SalesOrders.Cancel)]
     public async Task<ShipmentDto> CancelAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
@@ -477,7 +490,12 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
     [Authorize(MyERPPermissions.SalesOrders.Delete)]
     public async Task DeleteAsync(Guid id)
     {
-        await _repository.DeleteAsync(id);
+        var entity = await _repository.GetAsync(id);
+        if (entity.Status != ShipmentStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "Shipment")
+                .WithData("status", entity.Status.ToString());
+        await _repository.DeleteAsync(entity);
     }
 
     private static ShipmentDto MapToDto(Shipment e) => new()

@@ -2487,4 +2487,108 @@ public class UpstreamBatch43ParityTests
         (await Should.ThrowAsync<BusinessException>(() => mrSvc.DeleteAsync(mrSub.Id)))
             .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
     }
+
+    [Fact]
+    public async Task Security_And_Workflow_Guards_Protect_StockSerialSync_Contract_And_Shipment()
+    {
+        // 1. StockQtyVsSerialNoCountAppService must enforce authorization on class & mutating sync method
+        var syncType = typeof(MyERP.Inventory.StockQtyVsSerialNoCountAppService);
+        var classAuth = syncType.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+            .FirstOrDefault();
+        classAuth.ShouldNotBeNull();
+        classAuth.Policy.ShouldBe(MyERP.Permissions.MyERPPermissions.Items.Default);
+
+        var syncMethodAuth = syncType.GetMethod(nameof(MyERP.Inventory.StockQtyVsSerialNoCountAppService.SyncSerialNoStatusAsync))!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+            .FirstOrDefault();
+        syncMethodAuth.ShouldNotBeNull();
+        syncMethodAuth.Policy.ShouldBe(MyERP.Permissions.MyERPPermissions.Items.Edit);
+
+        // 2. Prospect/Contract/Shipment state transitions enforce granular authorization
+        typeof(MyERP.CRM.ProspectAppService)
+            .GetMethod(nameof(MyERP.CRM.ProspectAppService.ConvertToCustomerAsync))!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+            .Select(a => a.Policy)
+            .ShouldContain(MyERP.Permissions.MyERPPermissions.Leads.Convert);
+
+        typeof(MyERP.CRM.ProspectAppService)
+            .GetMethod(nameof(MyERP.CRM.ProspectAppService.DeleteAsync))!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+            .Select(a => a.Policy)
+            .ShouldContain(MyERP.Permissions.MyERPPermissions.Leads.Delete);
+
+        foreach (var methodName in new[]
+        {
+            nameof(MyERP.CRM.ContractAppService.SignAsync),
+            nameof(MyERP.CRM.ContractAppService.RenewAsync),
+            nameof(MyERP.CRM.ContractAppService.CancelAsync),
+        })
+        {
+            typeof(MyERP.CRM.ContractAppService)
+                .GetMethod(methodName)!
+                .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+                .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+                .Select(a => a.Policy)
+                .ShouldContain(MyERP.Permissions.MyERPPermissions.Leads.Edit);
+        }
+
+        typeof(MyERP.CRM.ShipmentAppService)
+            .GetMethod(nameof(MyERP.CRM.ShipmentAppService.SubmitAsync))!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+            .Select(a => a.Policy)
+            .ShouldContain(MyERP.Permissions.MyERPPermissions.SalesOrders.Submit);
+
+        typeof(MyERP.CRM.ShipmentAppService)
+            .GetMethod(nameof(MyERP.CRM.ShipmentAppService.CancelAsync))!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+            .Select(a => a.Policy)
+            .ShouldContain(MyERP.Permissions.MyERPPermissions.SalesOrders.Cancel);
+
+        var cid = Guid.NewGuid();
+        var now = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        // 3. ContractAppService.UpdateAsync: blocks Signed/Active & Cancelled contracts, allows Unsigned
+        var signedContract = new MyERP.CRM.Entities.Contract(Guid.NewGuid(), cid, "CON-001", "Customer", Guid.NewGuid(), now);
+        signedContract.Sign(now);
+        var unsignedContract = new MyERP.CRM.Entities.Contract(Guid.NewGuid(), cid, "CON-002", "Customer", Guid.NewGuid(), now);
+
+        var contractRepo = Substitute.For<IRepository<MyERP.CRM.Entities.Contract, Guid>>();
+        contractRepo.GetAsync(signedContract.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(signedContract);
+        contractRepo.GetAsync(unsignedContract.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(unsignedContract);
+        var contractSvc = new MyERP.CRM.ContractAppService(contractRepo, null!, null!);
+
+        (await Should.ThrowAsync<BusinessException>(() =>
+            contractSvc.UpdateAsync(signedContract.Id, new MyERP.CRM.CreateContractDto { ContractName = "Tampered" })))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        var updated = await contractSvc.UpdateAsync(unsignedContract.Id, new MyERP.CRM.CreateContractDto
+        {
+            ContractName = "Updated Draft",
+            ContractValue = 1500m,
+        });
+        updated.ContractName.ShouldBe("Updated Draft");
+        updated.ContractValue.ShouldBe(1500m);
+
+        // 4. ShipmentAppService.DeleteAsync: blocks Booked/Submitted shipments, allows Draft delete
+        var bookedShipment = new MyERP.Sales.Entities.Shipment(Guid.NewGuid(), cid, "SHIP-001");
+        bookedShipment.Submit();
+        var draftShipment = new MyERP.Sales.Entities.Shipment(Guid.NewGuid(), cid, "SHIP-002");
+
+        var shipmentRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Shipment, Guid>>();
+        shipmentRepo.GetAsync(bookedShipment.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(bookedShipment);
+        shipmentRepo.GetAsync(draftShipment.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(draftShipment);
+        var shipmentSvc = new MyERP.CRM.ShipmentAppService(shipmentRepo, null!);
+
+        (await Should.ThrowAsync<BusinessException>(() => shipmentSvc.DeleteAsync(bookedShipment.Id)))
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        await shipmentSvc.DeleteAsync(draftShipment.Id);
+        await shipmentRepo.Received(1).DeleteAsync(draftShipment, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>());
+    }
 }

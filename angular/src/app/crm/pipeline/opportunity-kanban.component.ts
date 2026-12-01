@@ -51,7 +51,7 @@ interface KanbanColumn {
       <div class="d-flex justify-content-between align-items-center mb-3">
         <h5 class="mb-0"><i class="fas fa-columns me-2 text-primary"></i>{{ 'CRM::OpportunityBoard' | abpLocalization }}</h5>
         <div class="d-flex gap-2">
-          <a routerLink="/crm/pipeline" class="btn btn-outline-secondary btn-sm">
+          <a routerLink="/crm/sales-pipeline" class="btn btn-outline-secondary btn-sm">
             <i class="fas fa-chart-bar me-1"></i>Pipeline View
           </a>
           <a routerLink="/crm/opportunities/new" class="btn btn-primary btn-sm">
