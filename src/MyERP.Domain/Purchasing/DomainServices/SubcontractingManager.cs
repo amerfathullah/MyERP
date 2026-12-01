@@ -3739,6 +3739,24 @@ public class SubcontractingManager : DomainService
             ? (lossAccountId, expenseAccountId, divisionalLoss)
             : (expenseAccountId, lossAccountId, Math.Abs(divisionalLoss));
     }
+
+    /// <summary>
+    /// Computes the Subcontracting Inward Order service item quantity in the Sales Order's UOM
+    /// per ERPNext PR #67508 (<c>subcontracting_inward_order.js</c> / <c>.py</c>):
+    /// <c>fgQty * salesOrderQty / salesOrderFgItemQty</c> instead of multiplying by
+    /// <c>subcontracting_conversion_factor</c>.
+    /// </summary>
+    public static decimal CalculateInwardServiceQtyInSalesOrderUom(
+        decimal fgQty,
+        decimal salesOrderQty,
+        decimal salesOrderFgItemQty,
+        int precision = 4)
+    {
+        if (salesOrderFgItemQty <= 0m)
+            return 0m;
+
+        return Math.Round(fgQty * salesOrderQty / salesOrderFgItemQty, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public sealed record InwardSecondaryItemReconciliationResult(

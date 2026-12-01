@@ -98,7 +98,7 @@ export class ShareBalanceComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: err => {
-          this.toaster.error(err?.error?.error?.message || 'Error generating report');
+          this.toaster.error(err?.error?.error?.message || '::FailedToGenerateReport');
           this.isLoading.set(false);
         },
       });

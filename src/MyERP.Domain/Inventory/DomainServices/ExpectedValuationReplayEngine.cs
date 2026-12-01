@@ -115,11 +115,18 @@ public static class ExpectedValuationReplayEngine
             return !entry.SerialAndBatchBundleId.HasValue && !entry.SerialNoId.HasValue;
         }
 
-        public bool IsValuedAsAWole(LedgerEntryInput entry)
-        {
-            if (ValuationMethod != ValuationMethod.WeightedAverage)
-                return false;
+        public bool IsValuedAsAWole(LedgerEntryInput entry) =>
+            ValuationMethod == ValuationMethod.WeightedAverage && IsValuedInPool(entry);
 
+        /// <summary>
+        /// Whether the ledger takes the entry's valuation rate from its FIFO/LIFO queue rather than
+        /// dividing rounded carried balance (ERPNext PR #69442).
+        /// </summary>
+        public bool IsRatedByQueue(LedgerEntryInput entry) =>
+            ValuationMethod is ValuationMethod.FIFO or ValuationMethod.LIFO && IsValuedInPool(entry);
+
+        public bool IsValuedInPool(LedgerEntryInput entry)
+        {
             if (ValuesEverythingInPool)
                 return true;
 
@@ -515,7 +522,7 @@ public static class ExpectedValuationReplayEngine
                 MidpointRounding.AwayFromZero);
         }
 
-        return MakeExpectedValues(stock, carriedValueBefore, basis);
+        return MakeExpectedValues(stock, carriedValueBefore, basis, context.IsRatedByQueue(entry));
     }
 
     private static ExpectedValuationResult ValueAdjustmentEntry(
@@ -581,7 +588,7 @@ public static class ExpectedValuationReplayEngine
 
         CarryMovingAverageRateFromRoundedValue(stock);
 
-        return MakeExpectedValues(stock, carriedValueBefore, BasisAdjusted);
+        return MakeExpectedValues(stock, carriedValueBefore, BasisAdjusted, context.IsRatedByQueue(entry));
     }
 
     private static void CarryMovingAverageRateFromRoundedValue(ItemWarehouseStock stock)
@@ -668,10 +675,16 @@ public static class ExpectedValuationReplayEngine
     private static ExpectedValuationResult MakeExpectedValues(
         ItemWarehouseStock stock,
         decimal carriedValueBefore,
-        string basis)
+        string basis,
+        bool ratedByQueue = false)
     {
         var qty = stock.Qty;
-        if (qty != 0m)
+        // Per ERPNext PR #69442: a FIFO/LIFO queue is rated at its own value, not the rounded balance.
+        if (ratedByQueue && stock.Pool.Qty != 0m && qty == stock.Pool.Qty)
+        {
+            stock.LastValuationRate = stock.Pool.Value / stock.Pool.Qty;
+        }
+        else if (qty != 0m)
         {
             stock.LastValuationRate = stock.CarriedValue / qty;
         }

@@ -1936,6 +1936,50 @@ public class JobCardManager : DomainService
 
         return Math.Round(total, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Resolves the effective hourly rate for a Job Card when computing Work Order operating cost
+    /// per ERPNext PR #69531 (<c>work_order/services/operations.py</c>):
+    /// uses <paramref name="jobCardHourRate"/> when stored (&gt; 0); for legacy Job Cards with no stored
+    /// rate, falls back to <paramref name="operationHourRate"/> when executed on the operation's
+    /// workstation, else <paramref name="workstationHourRate"/>.
+    /// </summary>
+    public static decimal ResolveEffectiveJobCardHourRate(
+        decimal jobCardHourRate,
+        Guid? jobCardWorkstationId,
+        Guid? operationWorkstationId,
+        decimal operationHourRate,
+        decimal workstationHourRate)
+    {
+        if (jobCardHourRate > 0m)
+            return jobCardHourRate;
+
+        return jobCardWorkstationId.HasValue
+            && operationWorkstationId.HasValue
+            && jobCardWorkstationId.Value == operationWorkstationId.Value
+            ? operationHourRate
+            : workstationHourRate;
+    }
+
+    /// <summary>
+    /// Sums utilised corrective operation cost for a Work Order across BOTH Manufacture Stock Entries
+    /// and submitted Subcontracting Receipts (net of returns) per ERPNext PR #68871
+    /// (<c>bom/services/operations_cost.py: _utilised_corrective_cost</c>).
+    /// </summary>
+    public static decimal CalculateUtilisedCorrectiveCost(
+        IEnumerable<(bool HasCorrectiveCost, bool IsSubmitted, bool IsManufactureStockEntryForWorkOrder, bool IsSubcontractingReceiptForWorkOrder, decimal Amount)> chargeRows,
+        int precision = 2)
+    {
+        if (chargeRows == null)
+            return 0m;
+
+        var total = chargeRows
+            .Where(r => r.HasCorrectiveCost && r.IsSubmitted
+                && (r.IsManufactureStockEntryForWorkOrder || r.IsSubcontractingReceiptForWorkOrder))
+            .Sum(r => r.Amount);
+
+        return Math.Round(total, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public readonly record struct JobCardExistingItemRow(

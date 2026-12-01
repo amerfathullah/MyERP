@@ -3142,6 +3142,38 @@ public class StockReservationManager : DomainService
 
         return matched;
     }
+
+    /// <summary>
+    /// Allocates delivered batch quantities across multiple Stock Reservation Entries of the same
+    /// order row using a single shared mutable batch pool per ERPNext PR #67446
+    /// (<c>selling_controller.py</c>), preventing a batch delivery from being counted twice across
+    /// reservations.
+    /// </summary>
+    public static Dictionary<Guid, decimal> AllocateDeliveredBatchQtyAcrossReservations(
+        IReadOnlyDictionary<Guid, decimal> deliveredQtyByBatchId,
+        IEnumerable<(Guid ReservationId, Guid BatchId, decimal RemainingReservedQty)> reservationEntries)
+    {
+        var allocatedByReservation = new Dictionary<Guid, decimal>();
+        if (deliveredQtyByBatchId == null || reservationEntries == null)
+            return allocatedByReservation;
+
+        var remainingDelivered = new Dictionary<Guid, decimal>(deliveredQtyByBatchId);
+        foreach (var entry in reservationEntries)
+        {
+            if (entry.RemainingReservedQty <= 0m)
+                continue;
+
+            if (!remainingDelivered.TryGetValue(entry.BatchId, out var available) || available <= 0m)
+                continue;
+
+            var take = Math.Min(entry.RemainingReservedQty, available);
+            remainingDelivered[entry.BatchId] = available - take;
+            allocatedByReservation[entry.ReservationId] =
+                allocatedByReservation.GetValueOrDefault(entry.ReservationId, 0m) + take;
+        }
+
+        return allocatedByReservation;
+    }
 }
 
 public readonly record struct SubcontractingUnreserveDialogRow(

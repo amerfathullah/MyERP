@@ -30,13 +30,13 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #60438, #62752, #65443, #65793, #66229, #67478, #67491, #67695,
-/// #67697, #67700, #67736, #67764, #67901, #68461, #69155, #69178, #69226, #69228, #69265, #69266, #69352,
-/// #69353, #69396, #69397, #69398, #69399, #69413, #69481, #69497, #69546, #69567, #69568, #69579, #69582,
-/// #69588, #69589, #69590, #69632, #69641, #69643, #69646, #69661, #69662, #69663, #69682, #69694, #69815,
-/// #69867, #69905, #69930, #69988, #69993, #69994, #69995, #69996, #69997, #69998, #70001, #70003, #70004,
-/// #70035, #70037, #70050, #70096, #70097, #70098, #70099, #70103, #70104, #70116, #70117, #70207, #70208,
-/// #70209, #70210, #70230, #70232.
+/// Parity tests for upstream ERPNext PRs #60438, #62752, #65443, #65793, #66229, #67441, #67446, #67478,
+/// #67491, #67508, #67695, #67697, #67700, #67736, #67764, #67901, #68461, #68871, #69155, #69178, #69226,
+/// #69228, #69265, #69266, #69352, #69353, #69396, #69397, #69398, #69399, #69413, #69442, #69481, #69497,
+/// #69531, #69546, #69567, #69568, #69579, #69582, #69588, #69589, #69590, #69632, #69641, #69643, #69646,
+/// #69661, #69662, #69663, #69682, #69694, #69815, #69867, #69905, #69930, #69988, #69993, #69994, #69995,
+/// #69996, #69997, #69998, #70001, #70003, #70004, #70035, #70037, #70050, #70096, #70097, #70098, #70099,
+/// #70103, #70104, #70116, #70117, #70207, #70208, #70209, #70210, #70230, #70232.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -1389,5 +1389,91 @@ public class UpstreamBatch43ParityTests
             .ShouldBe(100m);
         BlanketOrder.ResolveEffectiveItemRateOnPricingRefresh(currentRate: 125m, fetchedPriceListRate: null, resetRate: true)
             .ShouldBe(0m);
+    }
+
+    [Fact]
+    public void Pr67441_67446_67508_68871_69442_69531_ValuationQueueBatchReservationInwardQtyReturnRateAndJobCardCostParity()
+    {
+        // PR #69442: FIFO/LIFO queue valuation rate comes from unrounded queue value, not rounded carried balance
+        var dt = new DateTime(2026, 11, 27, 10, 0, 0);
+        var context = new ExpectedValuationReplayEngine.ItemReplayContext(
+            ValuationMethod: ValuationMethod.FIFO,
+            HasSerialNo: false,
+            HasBatchNo: false,
+            UseSerialNoWiseValuation: false,
+            DoNotUseBatchwiseValuation: false,
+            CurrencyPrecision: 2,
+            QtyTolerance: 0.0001m,
+            ValueTolerance: 0.01m,
+            BatchwiseValuedBatchIds: new HashSet<Guid>());
+        var entry = new ExpectedValuationReplayEngine.LedgerEntryInput(
+            SleId: Guid.NewGuid(),
+            PostingDate: dt.Date,
+            PostingDateTime: dt,
+            CreationTime: dt,
+            VoucherType: "Purchase Receipt",
+            VoucherId: Guid.NewGuid(),
+            VoucherDetailNo: Guid.NewGuid(),
+            QuantityChange: 3m,
+            IncomingRate: 10.004m,
+            OutgoingRate: 0m,
+            BalanceQuantity: 3m,
+            ValuationRate: 10.004m,
+            BalanceValue: 30.01m,
+            StockValueDifference: 30.01m,
+            BatchId: null,
+            SerialNoId: null,
+            SerialNoNumber: null,
+            SerialAndBatchBundleId: null,
+            IsAdjustmentEntry: false);
+        var replayed = ExpectedValuationReplayEngine.ReplayLedger(new[] { entry }, context);
+        replayed[0].Expected.StockValue.ShouldBe(30.01m);
+        replayed[0].Expected.ValuationRate.ShouldBe(10.004m);
+
+        // PR #67446: Shared batch delivery pool prevents double-counting across reservations of the same row
+        var batchId = Guid.NewGuid();
+        var sre1 = Guid.NewGuid();
+        var sre2 = Guid.NewGuid();
+        var allocated = StockReservationManager.AllocateDeliveredBatchQtyAcrossReservations(
+            new Dictionary<Guid, decimal> { [batchId] = 5m },
+            new[]
+            {
+                (sre1, batchId, 4m),
+                (sre2, batchId, 4m),
+            });
+        allocated[sre1].ShouldBe(4m);
+        allocated[sre2].ShouldBe(1m); // total 5, not 4+4
+
+        // PR #67508: Subcontracting Inward Order service qty scales in Sales Order UOM
+        SubcontractingManager.CalculateInwardServiceQtyInSalesOrderUom(
+            fgQty: 6m, salesOrderQty: 2m, salesOrderFgItemQty: 12m).ShouldBe(1m);
+
+        // PR #67441: Return rate compared per stock UOM scaled by return conversion factor (non-Moving Average)
+        Should.NotThrow(() =>
+            DeliveryNoteManager.ValidateReturnRatePerStockUom(
+                returnRowRate: 100m, originalStockUomRate: 10m, returnConversionFactor: 10m, valuationMethod: "FIFO"));
+        Should.Throw<BusinessException>(() =>
+            DeliveryNoteManager.ValidateReturnRatePerStockUom(
+                returnRowRate: 105m, originalStockUomRate: 10m, returnConversionFactor: 10m, valuationMethod: "FIFO"));
+        Should.NotThrow(() =>
+            DeliveryNoteManager.ValidateReturnRatePerStockUom(
+                returnRowRate: 150m, originalStockUomRate: 10m, returnConversionFactor: 10m, valuationMethod: "Moving Average"));
+
+        // PR #69531: Legacy Job Card without stored hour rate uses operation rate on same workstation, else workstation rate
+        var wsOp = Guid.NewGuid();
+        var wsOther = Guid.NewGuid();
+        JobCardManager.ResolveEffectiveJobCardHourRate(75m, wsOp, wsOp, 50m, 40m).ShouldBe(75m);
+        JobCardManager.ResolveEffectiveJobCardHourRate(0m, wsOp, wsOp, 50m, 40m).ShouldBe(50m);
+        JobCardManager.ResolveEffectiveJobCardHourRate(0m, wsOther, wsOp, 50m, 40m).ShouldBe(40m);
+
+        // PR #68871: Utilised corrective cost sums both Manufacture Stock Entries and submitted Subcontracting Receipts
+        var corrective = JobCardManager.CalculateUtilisedCorrectiveCost(new[]
+        {
+            (HasCorrectiveCost: true, IsSubmitted: true, IsManufactureStockEntryForWorkOrder: true, IsSubcontractingReceiptForWorkOrder: false, Amount: 120m),
+            (HasCorrectiveCost: true, IsSubmitted: true, IsManufactureStockEntryForWorkOrder: false, IsSubcontractingReceiptForWorkOrder: true, Amount: 80m),
+            (HasCorrectiveCost: true, IsSubmitted: false, IsManufactureStockEntryForWorkOrder: false, IsSubcontractingReceiptForWorkOrder: true, Amount: 50m),
+            (HasCorrectiveCost: false, IsSubmitted: true, IsManufactureStockEntryForWorkOrder: true, IsSubcontractingReceiptForWorkOrder: false, Amount: 30m),
+        });
+        corrective.ShouldBe(200m);
     }
 }

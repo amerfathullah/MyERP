@@ -875,6 +875,43 @@ public class DeliveryNoteManager : DomainService
         return Math.Round(qty * cf, qtyPrecision, MidpointRounding.AwayFromZero)
             == Math.Round(stockQty, qtyPrecision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Validates a return row's rate against the original document's stock UOM rate scaled by the
+    /// return row's conversion factor per ERPNext PR #67441 (<c>sales_and_purchase_return.py</c>):
+    /// allows returns in a different UOM than the original while blocking over-inflated rates on
+    /// non-Moving Average items.
+    /// </summary>
+    public static void ValidateReturnRatePerStockUom(
+        decimal returnRowRate,
+        decimal originalStockUomRate,
+        decimal returnConversionFactor,
+        string? valuationMethod,
+        int ratePrecision = 2)
+    {
+        if (originalStockUomRate <= 0m)
+            return;
+
+        var normalizedMethod = valuationMethod?.Trim() ?? string.Empty;
+        if (string.Equals(normalizedMethod, "Moving Average", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalizedMethod, "WeightedAverage", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var cf = returnConversionFactor > 0m ? returnConversionFactor : 1m;
+        var allowedRate = Math.Round(originalStockUomRate * cf, ratePrecision, MidpointRounding.AwayFromZero);
+        var actualRate = Math.Round(returnRowRate, ratePrecision, MidpointRounding.AwayFromZero);
+
+        if (actualRate > allowedRate)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("returnRate", actualRate)
+                .WithData("allowedRate", allowedRate)
+                .WithData("detail",
+                    $"Return rate {actualRate} cannot exceed original rate {allowedRate} in the return UOM.");
+        }
+    }
 }
 
 public sealed record ReturnDocumentRowSnapshot(
