@@ -2704,4 +2704,64 @@ public class UpstreamBatch43ParityTests
         await amlSvc.DeleteAsync(plannedLog.Id);
         await amlRepo.Received(1).DeleteAsync(plannedLog, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>());
     }
+
+    [Fact]
+    public void Batch9_WorkOrder_StockReservation_Matches_SoRow_ProductionPlanFallback_And_AlternativeItems()
+    {
+        var soId = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+        var soRow1 = Guid.NewGuid();
+        var soRow2 = Guid.NewGuid();
+
+        var soRows = new[]
+        {
+            (soId, soRow1, itemId, true, 5m),
+            (soId, soRow2, itemId, true, 8m),
+            (soId, Guid.NewGuid(), itemId, false, 3m),
+        };
+
+        // 1. ac74ad73f4: when Work Order targets specific SalesOrderItemId, reserve only for that row
+        var targeted = MyERP.Manufacturing.DomainServices.WorkOrderManager.FilterSalesOrderItemsForFinishedGoodReservation(
+            soId, itemId, soRow2, soRows);
+        targeted.Count.ShouldBe(1);
+        targeted[0].SalesOrderItemId.ShouldBe(soRow2);
+        targeted[0].StockQty.ShouldBe(8m);
+
+        // Without specific SalesOrderItemId, falls back to all submitted rows of that item
+        var allSubmitted = MyERP.Manufacturing.DomainServices.WorkOrderManager.FilterSalesOrderItemsForFinishedGoodReservation(
+            soId, itemId, null, soRows);
+        allSubmitted.Count.ShouldBe(2);
+
+        // 2. b7ea9e1ef9: only hand off Production Plan reservations when Production Plan actually holds reserved stock
+        var planId = Guid.NewGuid();
+        MyERP.Manufacturing.DomainServices.WorkOrderManager.ShouldHandOffProductionPlanReservations(planId, true, true).ShouldBeTrue();
+        MyERP.Manufacturing.DomainServices.WorkOrderManager.ShouldHandOffProductionPlanReservations(planId, true, false).ShouldBeFalse();
+        MyERP.Manufacturing.DomainServices.WorkOrderManager.ShouldHandOffProductionPlanReservations(null, true, true).ShouldBeFalse();
+        MyERP.Manufacturing.DomainServices.WorkOrderManager.ShouldHandOffProductionPlanReservations(planId, false, true).ShouldBeFalse();
+
+        // 3. 466128df15: alternative item resolves voucher_detail_no via OriginalItemId and matches consumption without item filter
+        var origItemId = Guid.NewGuid();
+        var altItemId = Guid.NewGuid();
+        var woRowId = Guid.NewGuid();
+        var map = new Dictionary<Guid, Guid> { [origItemId] = woRowId };
+
+        MyERP.Manufacturing.DomainServices.WorkOrderManager.ResolveReservationVoucherDetailIdForTransfer(altItemId, origItemId, map)
+            .ShouldBe(woRowId);
+        MyERP.Manufacturing.DomainServices.WorkOrderManager.ResolveReservationVoucherDetailIdForTransfer(origItemId, null, map)
+            .ShouldBe(woRowId);
+
+        var woId = Guid.NewGuid();
+        var wipWhId = Guid.NewGuid();
+        var altResId = Guid.NewGuid();
+        var reservations = new[]
+        {
+            (altResId, woId, woRowId, wipWhId, altItemId, 4m, 0m),
+            (Guid.NewGuid(), woId, Guid.NewGuid(), wipWhId, origItemId, 2m, 0m),
+        };
+        var matched = MyERP.Manufacturing.DomainServices.WorkOrderManager.MatchConsumedReservationEntries(
+            woId, woRowId, wipWhId, reservations);
+        matched.Count.ShouldBe(1);
+        matched[0].ReservationId.ShouldBe(altResId);
+        matched[0].ReservedItemId.ShouldBe(altItemId);
+    }
 }

@@ -1706,6 +1706,98 @@ public class WorkOrderManager : DomainService
         var runningTotalRequired = Math.Ceiling(cumulativeFgQtyAfterThisEntry * bomRmQtyPerUnitFg);
         return Math.Max(0m, runningTotalRequired - alreadyConsumedRmQty);
     }
+
+    /// <summary>
+    /// Filters Sales Order Item rows eligible for finished-good stock reservation on Work Order manufacture
+    /// per ERPNext commit <c>ac74ad73f4</c> (<c>WorkOrderStockReservation.get_so_details</c>):
+    /// when the Work Order was created for a specific <paramref name="workOrderSalesOrderItemId"/>, only
+    /// that Sales Order row is returned (preventing reservation against sibling SO rows of the same item).
+    /// </summary>
+    public static List<(Guid SalesOrderId, Guid SalesOrderItemId, Guid ItemId, decimal StockQty)> FilterSalesOrderItemsForFinishedGoodReservation(
+        Guid salesOrderId,
+        Guid productionItemId,
+        Guid? workOrderSalesOrderItemId,
+        IEnumerable<(Guid SalesOrderId, Guid SalesOrderItemId, Guid ItemId, bool IsSubmitted, decimal StockQty)> salesOrderItems)
+    {
+        if (salesOrderItems == null)
+            return new List<(Guid, Guid, Guid, decimal)>();
+
+        var query = salesOrderItems.Where(row =>
+            row.IsSubmitted
+            && row.SalesOrderId == salesOrderId
+            && row.ItemId == productionItemId);
+
+        if (workOrderSalesOrderItemId.HasValue && workOrderSalesOrderItemId.Value != Guid.Empty)
+        {
+            query = query.Where(row => row.SalesOrderItemId == workOrderSalesOrderItemId.Value);
+        }
+
+        return query
+            .Select(row => (row.SalesOrderId, row.SalesOrderItemId, row.ItemId, row.StockQty))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Determines whether a Work Order stock transfer should hand off Production Plan reservations
+    /// or fall back to reserving available stock directly per ERPNext commit <c>b7ea9e1ef9</c>
+    /// (<c>work_order/services/reservation.py: _reserve_or_transfer</c>):
+    /// only hand off when the Production Plan actually holds reserved stock.
+    /// </summary>
+    public static bool ShouldHandOffProductionPlanReservations(
+        Guid? productionPlanId,
+        bool isTransfer,
+        bool productionPlanHasReservedStock)
+    {
+        return productionPlanId.HasValue
+            && productionPlanId.Value != Guid.Empty
+            && isTransfer
+            && productionPlanHasReservedStock;
+    }
+
+    /// <summary>
+    /// Resolves the Work Order required-item row ID (<c>voucher_detail_no</c>) for a transferred stock entry row
+    /// per ERPNext commit <c>466128df15</c>: uses <paramref name="originalItemId"/> when an alternative item
+    /// is transferred so the reservation stays linked to the parent Work Order required-item row.
+    /// </summary>
+    public static Guid? ResolveReservationVoucherDetailIdForTransfer(
+        Guid transferredItemId,
+        Guid? originalItemId,
+        IReadOnlyDictionary<Guid, Guid> voucherDetailIdByRequiredItemId)
+    {
+        if (voucherDetailIdByRequiredItemId == null)
+            return null;
+
+        var lookupItemId = (originalItemId.HasValue && originalItemId.Value != Guid.Empty)
+            ? originalItemId.Value
+            : transferredItemId;
+
+        return voucherDetailIdByRequiredItemId.TryGetValue(lookupItemId, out var detailId)
+            ? detailId
+            : null;
+    }
+
+    /// <summary>
+    /// Matches Work Order WIP stock reservation entries when recording raw material consumption
+    /// per ERPNext commit <c>466128df15</c> (<c>update_consumed_qty_in_stock_reservation</c>):
+    /// matches by <c>(WorkOrderId, VoucherDetailId, WipWarehouseId)</c> without filtering by required item code,
+    /// so alternative items transferred and reserved against that Work Order row are properly consumed.
+    /// </summary>
+    public static List<(Guid ReservationId, Guid ReservedItemId, decimal ReservedQty, decimal ConsumedQty)> MatchConsumedReservationEntries(
+        Guid workOrderId,
+        Guid workOrderRequiredItemRowId,
+        Guid wipWarehouseId,
+        IEnumerable<(Guid ReservationId, Guid WorkOrderId, Guid VoucherDetailId, Guid WarehouseId, Guid ReservedItemId, decimal ReservedQty, decimal ConsumedQty)> reservations)
+    {
+        if (reservations == null)
+            return new List<(Guid, Guid, decimal, decimal)>();
+
+        return reservations
+            .Where(r => r.WorkOrderId == workOrderId
+                        && r.VoucherDetailId == workOrderRequiredItemRowId
+                        && r.WarehouseId == wipWarehouseId)
+            .Select(r => (r.ReservationId, r.ReservedItemId, r.ReservedQty, r.ConsumedQty))
+            .ToList();
+    }
 }
 
 public sealed record WorkOrderOperationCostInput(

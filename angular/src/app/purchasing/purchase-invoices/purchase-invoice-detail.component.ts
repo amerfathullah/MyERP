@@ -321,7 +321,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
         });
         break;
       case 'createLCV':
-        this.router.navigate(['/purchasing/landed-cost-vouchers/new'], {
+        this.router.navigate(['/inventory/landed-costs/new'], {
           queryParams: { purchaseInvoiceId: id }
         });
         break;

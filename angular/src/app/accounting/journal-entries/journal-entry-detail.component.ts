@@ -270,7 +270,7 @@ export class JournalEntryDetailComponent implements OnInit {
         this.journalEntryService.createReverseJournalEntry(id).subscribe({
           next: (reversal: any) => {
             this.toaster.success('::SuccessfullyCreated');
-            this.router.navigate(['/accounting/journal-entries', reversal.id, 'edit']);
+            this.router.navigate(['/accounting/journal-entries', reversal.id]);
           },
           error: (err: any) => this.handleError(err),
         });

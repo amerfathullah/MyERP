@@ -28,9 +28,6 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
           </h4>
           <div class="btn-group">
             @if (pickList()!.status === 0) {
-              <a [routerLink]="['/inventory/pick-lists', pickListId, 'edit']" class="btn btn-outline-primary btn-sm">
-                <i class="fa fa-edit me-1"></i>{{ '::Edit' | abpLocalization }}
-              </a>
               <button class="btn btn-outline-info btn-sm" [disabled]="checkingAvailability()" (click)="checkAvailability()">
                 <i class="fa fa-boxes-stacked me-1"></i>{{ '::CheckAvailability' | abpLocalization }}
               </button>

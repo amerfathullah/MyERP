@@ -4,9 +4,9 @@ import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ProductBundleService } from '../../proxy/sales/product-bundle.service';
+import type { ProductBundleDto } from '../../proxy/sales/models';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
 import { Confirmation, ToasterService , ConfirmationService } from '@abp/ng.theme.shared';
-import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-product-bundle-list',
@@ -46,9 +46,13 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
                 @for (bundle of items(); track bundle.id) {
                   <tr>
                     <td>
-                      <a [routerLink]="['/sales/product-bundles', bundle.id]">
-                        {{ bundle.parentItemName || '—' }}
-                      </a>
+                      @if (bundle.itemId) {
+                        <a [routerLink]="['/inventory/items', bundle.itemId]">
+                          {{ bundle.itemName || '—' }}
+                        </a>
+                      } @else {
+                        {{ bundle.itemName || '—' }}
+                      }
                     </td>
                     <td class="text-end">{{ bundle.items?.length || 0 }}</td>
                     <td>
@@ -59,7 +63,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
                       }
                     </td>
                     <td class="text-end">
-                      @if (bundle.isActive) {
+                      @if (bundle.isActive && bundle.id) {
                         <button class="btn btn-outline-warning btn-sm" (click)="deactivate(bundle.id)">
                           <i class="fa fa-toggle-off me-1"></i>{{ '::Deactivate' | abpLocalization }}
                         </button>
@@ -86,7 +90,7 @@ export class ProductBundleListComponent implements OnInit {
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
 
-  items = signal<any[]>([]);
+  items = signal<ProductBundleDto[]>([]);
   totalCount = signal(0);
   currentPage = 0;
 

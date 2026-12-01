@@ -95,6 +95,13 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.Quotations.Create' },
   },
   {
+    path: 'sales/quotations/:id/edit',
+    loadComponent: () => import('./sales/quotations/quotation-form.component').then(c => c.QuotationFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.Quotations.Edit' },
+  },
+  {
     path: 'sales/quotations/:id',
     loadComponent: () => import('./sales/quotations/quotation-detail.component').then(c => c.QuotationDetailComponent),
     canActivate: [authGuard, permissionGuard],

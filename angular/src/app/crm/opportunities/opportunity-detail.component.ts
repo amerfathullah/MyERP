@@ -312,7 +312,7 @@ export class OpportunityDetailComponent implements OnInit {
     this.service.convertToCustomer({ opportunityId }).subscribe({
       next: (customerId) => {
         this.toaster.success('::LeadConvertedToCustomer');
-        this.router.navigate(['/sales/customers', customerId]);
+        this.router.navigate(['/customers', String(customerId).replace(/^"|"$/g, '')]);
       },
       error: (err) => {
         this.isConverting.set(false);

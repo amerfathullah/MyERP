@@ -41,7 +41,7 @@ import { DocumentConnectionsComponent } from '../../shared/components/document-c
               <a [routerLink]="['/manufacturing/bom/explorer']" [queryParams]="{bomId: b.id}" class="btn btn-outline-secondary">
                 <i class="fas fa-sitemap me-1"></i>{{ '::Manufacturing:BOMExplorer' | abpLocalization }}
               </a>
-              <a [routerLink]="['/manufacturing/bom', b.id, 'edit']" class="btn btn-outline-primary">
+              <a [routerLink]="['/manufacturing/bom', b.id]" class="btn btn-outline-primary">
                 <i class="fas fa-edit me-1"></i>{{ '::Edit' | abpLocalization }}
               </a>
               <button class="btn btn-outline-danger" (click)="deleteBom()" [disabled]="isDeleting()">
