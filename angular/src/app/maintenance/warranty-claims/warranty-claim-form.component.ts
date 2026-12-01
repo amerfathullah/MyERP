@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { WarrantyClaimService } from '../../proxy/maintenance/warranty-claim.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
+import { SalesInvoiceService } from '../../proxy/sales/sales-invoice.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { SerialNoService } from '../../proxy/inventory/serial-no.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -70,7 +71,12 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
             </div>
             <div class="col-md-4">
               <label class="form-label">{{ 'MyERP::SalesInvoice' | abpLocalization }}</label>
-              <input type="text" class="form-control" formControlName="salesInvoiceId" [placeholder]="'::Placeholder:InvoiceIdOrReference' | abpLocalization" />
+              <select class="form-select" formControlName="salesInvoiceId">
+                <option value="">—</option>
+                @for (inv of salesInvoices(); track inv.id) {
+                  <option [value]="inv.id">{{ inv.invoiceNumber }}</option>
+                }
+              </select>
             </div>
           </div>
 
@@ -111,6 +117,7 @@ export class WarrantyClaimFormComponent implements OnInit {
   private router = inject(Router);
   private claimService = inject(WarrantyClaimService);
   private customerService = inject(CustomerService);
+  private salesInvoiceService = inject(SalesInvoiceService, { optional: true });
   private itemService = inject(ItemService);
   private serialNoService = inject(SerialNoService);
   private companyContext = inject(CompanyContextService);
@@ -119,6 +126,7 @@ export class WarrantyClaimFormComponent implements OnInit {
   customers = signal<any[]>([]);
   items = signal<any[]>([]);
   serialNumbers = signal<any[]>([]);
+  salesInvoices = signal<any[]>([]);
   isSaving = signal(false);
 
   form: FormGroup = this.fb.group({
@@ -143,6 +151,11 @@ export class WarrantyClaimFormComponent implements OnInit {
 
     this.itemService.getList({ maxResultCount: 1000, skipCount: 0 } as any).subscribe({
       next: (res: any) => this.items.set(res.items || [])
+    });
+
+    this.salesInvoiceService?.getList({ maxResultCount: 200, skipCount: 0, companyId } as any).subscribe({
+      next: (res: any) => this.salesInvoices.set(res.items || []),
+      error: () => {}
     });
   }
 

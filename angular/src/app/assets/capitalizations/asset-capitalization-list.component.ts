@@ -25,24 +25,24 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
       @if (!isLoading && items.length === 0) {
         <div class="text-center py-5">
           <i class="fa fa-building-circle-arrow-right fa-3x text-muted mb-3 d-block"></i>
-          <p class="text-muted">No asset capitalizations yet. Use this to convert CWIP to fixed assets.</p>
+          <p class="text-muted">{{ '::NoRecordsFound' | abpLocalization }}</p>
         </div>
       } @else if (!isLoading) {
         <div class="card"><div class="card-body">
           <table class="table table-hover mb-0">
             <thead><tr>
-              <th>{{ '::Target' | abpLocalization }} Asset</th>
+              <th>{{ '::TargetAsset' | abpLocalization }}</th>
               <th>{{ '::PostingDate' | abpLocalization }}</th>
-              <th>{{ '::TotalValue' | abpLocalization }}</th>
+              <th class="text-end">{{ '::TotalValue' | abpLocalization }}</th>
               <th>{{ '::Status' | abpLocalization }}</th>
             </tr></thead>
             <tbody>
               @for (c of items; track c.id) {
-                <tr>
-                  <td>{{ c.targetAssetName ?? 'Unnamed Asset' }}</td>
+                <tr [routerLink]="['/assets/capitalizations', c.id]" style="cursor: pointer">
+                  <td class="fw-semibold text-primary">{{ c.targetAssetName || c.capitalizationNumber }}</td>
                   <td>{{ c.postingDate | date:'dd/MM/yyyy' }}</td>
-                  <td class="fw-bold">RM {{ c.totalAssetValue | number:'1.2-2' }}</td>
-                  <td><span class="badge" [class]="getStatusClass(c.status)">{{ c.status }}</span></td>
+                  <td class="fw-bold text-end">{{ (c.totalCapitalizedAmount ?? 0) | number:'1.2-2' }}</td>
+                  <td><span class="badge" [class]="getStatusClass(c.status)">{{ getStatusLabel(c.status) }}</span></td>
                 </tr>
               }
             </tbody>
@@ -74,8 +74,14 @@ export class AssetCapitalizationListComponent implements OnInit {
     });
   }
 
-  getStatusClass(status: string): string {
-    switch (status) { case 'Submitted': return 'bg-success'; case 'Cancelled': return 'bg-danger'; default: return 'bg-secondary'; }
+  getStatusLabel(status: number | string | undefined): string {
+    if (typeof status === 'string') return status;
+    return ['Draft', 'Submitted', 'Cancelled'][status ?? 0] ?? 'Draft';
+  }
+
+  getStatusClass(status: number | string | undefined): string {
+    const label = this.getStatusLabel(status);
+    switch (label) { case 'Submitted': return 'bg-success'; case 'Cancelled': return 'bg-danger'; default: return 'bg-secondary'; }
   }
 
   onPageChange(e: PageEvent) { this.currentPage = e.pageIndex; this.loadData(); }

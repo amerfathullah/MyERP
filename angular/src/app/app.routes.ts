@@ -5044,9 +5044,15 @@ export const APP_ROUTES: Routes = [
   },
   {
     path: 'assets/capitalizations/new',
-    loadComponent: () => import('./assets/capitalizations/asset-capitalization-detail.component').then(c => c.AssetCapitalizationDetailComponent),
+    loadComponent: () => import('./assets/capitalizations/asset-capitalization-form.component').then(c => c.AssetCapitalizationFormComponent),
     canActivate: [authGuard, permissionGuard],
     data: { requiredPolicy: 'MyERP.AssetCapitalizations.Create' },
+  },
+  {
+    path: 'assets/capitalizations/:id/edit',
+    loadComponent: () => import('./assets/capitalizations/asset-capitalization-form.component').then(c => c.AssetCapitalizationFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    data: { requiredPolicy: 'MyERP.AssetCapitalizations.Edit' },
   },
   {
     path: 'assets/capitalizations/:id',

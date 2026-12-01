@@ -35,6 +35,9 @@ import type { AssetCapitalizationDto } from '../../proxy/assets/models';
             <div class="d-flex gap-2 align-items-center">
               <app-status-badge [status]="getStatusLabel(cap()!.status)" />
               @if (cap()!.status === 0) {
+                <a class="btn btn-sm btn-outline-secondary" [routerLink]="['/assets/capitalizations', cap()!.id, 'edit']">
+                  <i class="fa fa-edit me-1"></i>{{ '::Edit' | abpLocalization }}
+                </a>
                 <button class="btn btn-sm btn-primary" (click)="submit()">
                   <i class="fa fa-paper-plane me-1"></i>{{ '::Submit' | abpLocalization }}
                 </button>

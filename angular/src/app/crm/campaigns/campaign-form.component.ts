@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormBuilder, FormArray, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -6,6 +6,8 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CampaignService } from '../../proxy/crm/campaign.service';
+import { EmailTemplateService } from '../../proxy/core/email-template.service';
+import type { EmailTemplateDto } from '../../proxy/core/models';
 
 @Component({
   selector: 'app-campaign-form',
@@ -38,7 +40,14 @@ import { CampaignService } from '../../proxy/crm/campaign.service';
             <tbody formArrayName="emailSchedules">
               @for (row of emailSchedules.controls; track $index; let i = $index) {
                 <tr [formGroupName]="i">
-                  <td><input type="text" class="form-control form-control-sm" formControlName="emailTemplateId" [placeholder]="'::EmailTemplateIdHint' | abpLocalization"></td>
+                  <td>
+                    <select class="form-select form-select-sm" formControlName="emailTemplateId">
+                      <option value="">—</option>
+                      @for (tpl of emailTemplates(); track tpl.id) {
+                        <option [value]="tpl.id">{{ tpl.name }}</option>
+                      }
+                    </select>
+                  </td>
                   <td><input type="number" class="form-control form-control-sm" formControlName="sendAfterDays" min="0"></td>
                   <td><button type="button" class="btn btn-sm btn-outline-danger" (click)="removeSchedule(i)"><i class="fa fa-trash"></i></button></td>
                 </tr>
@@ -62,8 +71,10 @@ export class CampaignFormComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private service = inject(CampaignService);
+  private emailTemplateService = inject(EmailTemplateService, { optional: true });
   private toaster = inject(ToasterService);
 
+  emailTemplates = signal<EmailTemplateDto[]>([]);
   id: string | null = null;
 
   form = this.fb.group({
@@ -75,6 +86,10 @@ export class CampaignFormComponent implements OnInit {
   get emailSchedules(): FormArray { return this.form.get('emailSchedules') as FormArray; }
 
   ngOnInit(): void {
+    this.emailTemplateService?.getList().subscribe({
+      next: res => this.emailTemplates.set(res ?? []),
+      error: () => {},
+    });
     this.id = this.route.snapshot.paramMap.get('id');
     if (this.id && this.id !== 'new') {
       this.service.get(this.id).subscribe({
