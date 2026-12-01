@@ -30,10 +30,11 @@ using Xunit;
 namespace MyERP;
 
 /// <summary>
-/// Parity tests for upstream ERPNext PRs #66229, #67736, #67764, #69155, #69178, #69226, #69265,
-/// #69266, #69352, #69353, #69398, #69399, #69481, #69497, #69546, #69567, #69568, #69579, #69590,
-/// #69632, #69641, #69643, #69661, #69662, #69682, #69694, #69815, #69867, #69905, #69993, #69994,
-/// #69995, #69996, #69998, #70001, #70003, #70004, #70116, #70117, #70207, #70208, #70209, #70210, #70230.
+/// Parity tests for upstream ERPNext PRs #62752, #65793, #66229, #67736, #67764, #68461, #69155,
+/// #69178, #69226, #69228, #69265, #69266, #69352, #69353, #69396, #69397, #69398, #69399, #69413,
+/// #69481, #69497, #69546, #69567, #69568, #69579, #69590, #69632, #69641, #69643, #69661, #69662,
+/// #69682, #69694, #69815, #69867, #69905, #69993, #69994, #69995, #69996, #69998, #70001, #70003,
+/// #70004, #70116, #70117, #70207, #70208, #70209, #70210, #70230.
 /// </summary>
 public class UpstreamBatch43ParityTests
 {
@@ -929,5 +930,89 @@ public class UpstreamBatch43ParityTests
         var both = SerialBatchBundleValidationService.ResolveReturnedSourceBundles(accBundle, rejBundle);
         both.PrimaryBundleId.ShouldBe(accBundle);
         both.IncludeBundleId.ShouldBe(rejBundle);
+    }
+
+    [Fact]
+    public void Pr69397Pr69396AndPr69413_MaterialRequestPendingPickBatchSplitSerialsAndPickListOverTransfer()
+    {
+        // PR #69397: Pending pick qty subtracts ordered_qty plus only untransferred qty from open Pick Lists
+        MaterialRequestManager.CalculatePendingPickQty(
+            stockQty: 100m,
+            orderedQty: 40m,
+            openSubmittedPickListRows: new[] { (PickedQty: 50m, TransferredQty: 40m), (PickedQty: 20m, TransferredQty: 0m) })
+            .ShouldBe(30m); // 100 - 40 - (10 + 20)
+
+        // PR #69396: Serialized batch split preserves exact picked serial nos in the new batch
+        var newBatchId = Guid.NewGuid();
+        var serialEntries = BatchSplitManager.BuildSplitInwardEntries(
+            hasSerialNo: true, newBatchId: newBatchId, splitQty: 2m, outwardSerialNos: new[] { "SN-01", "SN-02" });
+        serialEntries.Count.ShouldBe(2);
+        serialEntries.Select(e => e.SerialNo).ShouldBe(new[] { "SN-01", "SN-02" });
+        serialEntries.ShouldAllBe(e => e.BatchId == newBatchId && e.Qty == 1m);
+
+        var nonSerialEntries = BatchSplitManager.BuildSplitInwardEntries(
+            hasSerialNo: false, newBatchId: newBatchId, splitQty: 5m, outwardSerialNos: null);
+        nonSerialEntries.Count.ShouldBe(1);
+        nonSerialEntries[0].SerialNo.ShouldBeNull();
+        nonSerialEntries[0].Qty.ShouldBe(5m);
+
+        // PR #69413: Over-transfer on row 1 must NOT mark Pick List Completed while row 2 is untransferred
+        PickListManager.ResolvePickListTransferStatus(new[]
+        {
+            (PickedQty: 10m, TransferredQty: 12m),
+            (PickedQty: 5m, TransferredQty: 3m),
+        }).ShouldBe("Partially Transferred");
+
+        PickListManager.ResolvePickListTransferStatus(new[]
+        {
+            (PickedQty: 10m, TransferredQty: 12m),
+            (PickedQty: 5m, TransferredQty: 5m),
+        }).ShouldBe("Completed");
+
+        // Holding qty floors at 0 when over-transferred
+        PickListManager.ComputePickListRowHoldingQty(
+            isSubmitted: true, stockQty: 10m, pickedQty: 10m, deliveredQty: 0m, transferredQty: 12m)
+            .ShouldBe(0m);
+        PickListManager.ComputePickListRowHoldingQty(
+            isSubmitted: true, stockQty: 10m, pickedQty: 10m, deliveredQty: 2m, transferredQty: 3m)
+            .ShouldBe(5m);
+    }
+
+    [Fact]
+    public void Pr68461Pr69228Pr62752AndPr65793_SubAssemblyWoQtyClonedBundleAndBankClearancePerms()
+    {
+        var soId = Guid.NewGuid();
+        var currentWoId = Guid.NewGuid();
+
+        // PR #68461: Sub-assembly Work Orders excluded from ordered qty against Sales Order
+        WorkOrderManager.CalculateOrderedQtyAgainstSalesOrder(soId, currentWoId, new[]
+        {
+            (Guid.NewGuid(), (Guid?)soId, true, (Guid?)null, 5m),
+            (Guid.NewGuid(), (Guid?)soId, true, (Guid?)Guid.NewGuid(), 10m), // sub-assembly excluded
+            (currentWoId, (Guid?)soId, true, (Guid?)null, 3m), // self excluded
+        }).ShouldBe(5m);
+
+        // PR #69228: Cloned transfer bundle clears VoucherDetailId when voucher type changes
+        var detailId = Guid.NewGuid();
+        SerialBatchBundleValidationService.ResolveClonedTransferVoucherDetailId("Delivery Note", "Purchase Receipt", detailId)
+            .ShouldBeNull();
+        SerialBatchBundleValidationService.ResolveClonedTransferVoucherDetailId("Stock Entry", "Stock Entry", detailId)
+            .ShouldBe(detailId);
+
+        // PR #62752: Bank Clearance requires Account + Bank Account read permissions
+        var accId = Guid.NewGuid();
+        var bankAccId = Guid.NewGuid();
+        Should.Throw<BusinessException>(() =>
+            TransactionValidationService.ValidateBankClearanceAccess(accId, hasAccountReadPermission: false));
+        Should.Throw<BusinessException>(() =>
+            TransactionValidationService.ValidateBankClearanceAccess(accId, hasAccountReadPermission: true, bankAccountId: bankAccId, hasBankAccountReadPermission: false));
+        Should.NotThrow(() =>
+            TransactionValidationService.ValidateBankClearanceAccess(accId, hasAccountReadPermission: true, bankAccountId: bankAccId, hasBankAccountReadPermission: true));
+
+        // PR #65793: Process Payment Reconciliation count lookup requires document read permission
+        Should.Throw<BusinessException>(() =>
+            TransactionValidationService.ValidateProcessPaymentReconciliationReadAccess("PPR-001", hasDocumentReadPermission: false));
+        Should.NotThrow(() =>
+            TransactionValidationService.ValidateProcessPaymentReconciliationReadAccess("PPR-001", hasDocumentReadPermission: true));
     }
 }

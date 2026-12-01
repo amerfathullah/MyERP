@@ -38,7 +38,7 @@ import type { WorkstationTypeDto } from '../../proxy/manufacturing/models';
 
         <h6 class="mb-2">{{ '::CostComponents' | abpLocalization }}</h6>
         <table class="table table-sm">
-          <thead><tr><th>{{ '::Component' | abpLocalization }}</th><th>Cost/Hour</th><th></th></tr></thead>
+          <thead><tr><th>{{ '::Component' | abpLocalization }}</th><th>{{ '::CostPerHour' | abpLocalization }}</th><th></th></tr></thead>
           <tbody>
             @for (c of form.costs; track $index) {
               <tr>

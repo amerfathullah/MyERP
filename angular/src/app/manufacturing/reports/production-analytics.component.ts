@@ -129,7 +129,7 @@ import { exportToCsv } from '../../shared/utils/csv-export';
                     <tr>
                       <th>{{ '::Item' | abpLocalization }}</th>
                       <th class="text-end">{{ '::ProducedQty' | abpLocalization }}</th>
-                      <th class="text-end">Work Orders</th>
+                      <th class="text-end">{{ '::WorkOrders' | abpLocalization }}</th>
                     </tr>
                   </thead>
                   <tbody>

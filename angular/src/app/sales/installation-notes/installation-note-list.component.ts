@@ -30,7 +30,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
               <th>{{ '::Number' | abpLocalization }}</th>
               <th>{{ '::Date' | abpLocalization }}</th>
               <th>{{ '::Customer' | abpLocalization }}</th>
-              <th>Items</th>
+              <th>{{ '::Items' | abpLocalization }}</th>
               <th>{{ '::Status' | abpLocalization }}</th>
             </tr></thead>
             <tbody>

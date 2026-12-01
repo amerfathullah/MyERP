@@ -33,7 +33,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
             <thead><tr>
               <th>{{ '::Target' | abpLocalization }} Asset</th>
               <th>{{ '::PostingDate' | abpLocalization }}</th>
-              <th>Total Value</th>
+              <th>{{ '::TotalValue' | abpLocalization }}</th>
               <th>{{ '::Status' | abpLocalization }}</th>
             </tr></thead>
             <tbody>

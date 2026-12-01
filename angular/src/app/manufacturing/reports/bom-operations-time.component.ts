@@ -71,7 +71,7 @@ import { exportToCsv } from '../../shared/utils/csv-export';
             <table class="table table-sm table-hover align-middle">
               <thead class="table-light">
                 <tr>
-                  <th>BOM Number</th>
+                  <th>{{ '::BOMNumber' | abpLocalization }}</th>
                   <th>{{ '::ItemCode' | abpLocalization }}</th>
                   <th>{{ '::ItemName' | abpLocalization }}</th>
                   <th>{{ '::UOM' | abpLocalization }}</th>

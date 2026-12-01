@@ -391,4 +391,21 @@ public class MaterialRequestManager : DomainService
     {
         return isPackedItem ? stockQty : qty;
     }
+
+    /// <summary>
+    /// Computes the remaining stock quantity available to pick for a Material Request row
+    /// per ERPNext PR #69397 (<c>material_request/mapper.py: get_pending_pick_qty</c>):
+    /// <paramref name="orderedQty"/> already includes quantities transferred from open Pick Lists,
+    /// so only the untransferred open Pick List quantity (<c>picked_qty - transferred_qty</c>) is subtracted.
+    /// </summary>
+    public static decimal CalculatePendingPickQty(
+        decimal stockQty,
+        decimal orderedQty,
+        IEnumerable<(decimal PickedQty, decimal TransferredQty)>? openSubmittedPickListRows)
+    {
+        var openPickQty = openSubmittedPickListRows == null
+            ? 0m
+            : openSubmittedPickListRows.Sum(r => r.PickedQty - r.TransferredQty);
+        return stockQty - orderedQty - openPickQty;
+    }
 }

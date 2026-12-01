@@ -140,7 +140,7 @@ import { exportToCsv } from '../../shared/utils/csv-export';
               <thead class="table-light">
                 <tr>
                   <th>{{ '::Workstation' | abpLocalization }}</th>
-                  <th>Operator</th>
+                  <th>{{ '::Operator' | abpLocalization }}</th>
                   <th>{{ '::From' | abpLocalization }}</th>
                   <th>{{ '::To' | abpLocalization }}</th>
                   <th class="text-end">{{ '::DowntimeInHours' | abpLocalization }}</th>

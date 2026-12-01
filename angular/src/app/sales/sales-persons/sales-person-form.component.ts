@@ -27,7 +27,7 @@ import { SalesPersonService } from '../../proxy/sales/sales-person.service';
               <input type="number" class="form-control" formControlName="commissionRate" min="0" max="100" step="0.5">
             </div>
             <div class="col-md-3">
-              <label class="form-label">Parent Sales Person</label>
+              <label class="form-label">{{ '::ParentSalesPerson' | abpLocalization }}</label>
               <select class="form-select" formControlName="parentSalesPersonId">
                 <option value="">None (root)</option>
                 @for (sp of existingPersons; track sp.id) {
@@ -39,7 +39,7 @@ import { SalesPersonService } from '../../proxy/sales/sales-person.service';
               <label class="form-label">{{ '::Type' | abpLocalization }}</label>
               <div class="form-check mt-2">
                 <input type="checkbox" class="form-check-input" formControlName="isGroup" id="isGroup">
-                <label class="form-check-label" for="isGroup">Is Group</label>
+                <label class="form-check-label" for="isGroup">{{ '::IsGroup' | abpLocalization }}</label>
               </div>
             </div>
           </div>

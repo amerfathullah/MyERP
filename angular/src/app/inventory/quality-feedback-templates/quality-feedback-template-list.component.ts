@@ -34,7 +34,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
                 <thead class="table-light">
                   <tr>
                     <th>{{ '::Name' | abpLocalization }}</th>
-                    <th>Parameters</th>
+                    <th>{{ '::Parameters' | abpLocalization }}</th>
                   </tr>
                 </thead>
                 <tbody>

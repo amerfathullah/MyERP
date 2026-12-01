@@ -1322,6 +1322,44 @@ public class PickListManager : DomainService
                 .WithData("detail", $"Row #{rowIdx}: {itemCode} has reserved stock. Unreserve it before closing the row.");
         }
     }
+
+    /// <summary>
+    /// Resolves Pick List transfer status per ERPNext PR #69413 (<c>PickList</c>):
+    /// returns <c>"Completed"</c> only when EVERY location row satisfies <c>transferred_qty &gt;= picked_qty</c>
+    /// (preventing over-transfer on one row from prematurely completing an untransferred sibling row).
+    /// </summary>
+    public static string? ResolvePickListTransferStatus(
+        IEnumerable<(decimal PickedQty, decimal TransferredQty)> locations)
+    {
+        var list = locations?.ToList() ?? new List<(decimal PickedQty, decimal TransferredQty)>();
+        if (list.Count == 0 || list.Sum(r => r.TransferredQty) <= 0m)
+            return null;
+
+        return list.All(r => r.TransferredQty >= r.PickedQty)
+            ? "Completed"
+            : "Partially Transferred";
+    }
+
+    /// <summary>
+    /// Computes the stock quantity still held by a Pick List row per ERPNext PR #69413
+    /// (<c>pick_list.py: get_holding_qty_case</c>): floors pending picked qty at 0 when over-transferred
+    /// so negative holdings never inflate available stock.
+    /// </summary>
+    public static decimal ComputePickListRowHoldingQty(
+        bool isSubmitted,
+        decimal stockQty,
+        decimal pickedQty,
+        decimal deliveredQty,
+        decimal transferredQty)
+    {
+        if (isSubmitted && pickedQty > 0m)
+        {
+            var pending = pickedQty - deliveredQty - transferredQty;
+            return pending > 0m ? pending : 0m;
+        }
+
+        return stockQty;
+    }
 }
 
 public sealed record RepackedPackedItemRow(

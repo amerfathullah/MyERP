@@ -1658,6 +1658,22 @@ public class SerialBatchBundleValidationService : DomainService
 
         return (acceptedBundleId, rejectedBundleId);
     }
+
+    /// <summary>
+    /// Resolves <c>VoucherDetailId</c> when cloning an outward Serial and Batch Bundle for a material
+    /// or internal transfer per ERPNext PR #69228 (<c>stock_controller.py: make_bundle_for_material_transfer</c>):
+    /// clears <paramref name="existingVoucherDetailId"/> when the target <paramref name="targetVoucherType"/>
+    /// differs from the source <paramref name="sourceVoucherType"/>.
+    /// </summary>
+    public static Guid? ResolveClonedTransferVoucherDetailId(
+        string? sourceVoucherType,
+        string? targetVoucherType,
+        Guid? existingVoucherDetailId)
+    {
+        return string.Equals(sourceVoucherType, targetVoucherType, StringComparison.OrdinalIgnoreCase)
+            ? existingVoucherDetailId
+            : null;
+    }
 }
 
 public readonly record struct DocumentBatchRowUsage(

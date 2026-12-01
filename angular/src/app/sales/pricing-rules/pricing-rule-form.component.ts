@@ -35,7 +35,7 @@ import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
         </div>
         <div class="row mb-3">
           <div class="col-md-3">
-            <label class="form-label">Rule Type</label>
+            <label class="form-label">{{ '::RuleType' | abpLocalization }}</label>
             <select class="form-select" (ngModelChange)="isDirty=true" [(ngModel)]="form.ruleType">
               <option [ngValue]="0">Discount</option>
               <option [ngValue]="1">Rate</option>
@@ -65,7 +65,7 @@ import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
             <input type="date" class="form-control" (ngModelChange)="isDirty=true" [(ngModel)]="form.validUpto" />
           </div>
           <div class="col-md-3">
-            <label class="form-label">For</label>
+            <label class="form-label">{{ '::For' | abpLocalization }}</label>
             <select class="form-select" (ngModelChange)="isDirty=true" [(ngModel)]="form.applicableFor">
               <option>{{ '::Selling' | abpLocalization }}</option>
               <option>{{ '::Buying' | abpLocalization }}</option>

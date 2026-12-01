@@ -80,7 +80,7 @@ import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme
             </div>
             @if (account()!.isCreditCard) {
               <div class="col-md-4">
-                <label class="form-label text-muted small">Type</label>
+                <label class="form-label text-muted small">{{ '::Type' | abpLocalization }}</label>
                 <div><span class="badge bg-info">Credit Card</span></div>
               </div>
             }

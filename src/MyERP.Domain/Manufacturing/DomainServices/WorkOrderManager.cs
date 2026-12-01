@@ -1664,6 +1664,30 @@ public class WorkOrderManager : DomainService
 
         return result;
     }
+
+    /// <summary>
+    /// Sums submitted Work Order quantities already ordered against a Sales Order per ERPNext PR #68461
+    /// (<c>work_order/services/status.py: _ordered_qty_against_so</c>):
+    /// excludes sub-assembly Work Orders (<paramref name="workOrders"/> rows with a non-empty
+    /// <c>ProductionPlanSubAssemblyItemId</c>) because they produce components for the parent assembly,
+    /// not finished goods sold on the Sales Order.
+    /// </summary>
+    public static decimal CalculateOrderedQtyAgainstSalesOrder(
+        Guid salesOrderId,
+        Guid currentWorkOrderId,
+        IEnumerable<(Guid WorkOrderId, Guid? SalesOrderId, bool IsSubmitted, Guid? ProductionPlanSubAssemblyItemId, decimal Qty)> workOrders)
+    {
+        if (workOrders == null)
+            return 0m;
+
+        return workOrders
+            .Where(wo => wo.SalesOrderId == salesOrderId
+                         && wo.IsSubmitted
+                         && wo.WorkOrderId != currentWorkOrderId
+                         && (!wo.ProductionPlanSubAssemblyItemId.HasValue
+                             || wo.ProductionPlanSubAssemblyItemId.Value == Guid.Empty))
+            .Sum(wo => wo.Qty);
+    }
 }
 
 public sealed record WorkOrderOperationCostInput(

@@ -372,4 +372,28 @@ public class BatchSplitManager : DomainService
             .Select(b => (b.BatchId, batchDict[b.BatchId], b.Balance))
             .ToList();
     }
+
+    /// <summary>
+    /// Builds the inward bundle entries when splitting a batch for an item per ERPNext PR #69396
+    /// (<c>batch.py: split_batch</c>): when the item is serialized (<paramref name="hasSerialNo"/> is true),
+    /// moves the exact picked serial numbers into the new batch instead of creating fresh serial numbers.
+    /// </summary>
+    public static IReadOnlyList<(string? SerialNo, Guid BatchId, decimal Qty)> BuildSplitInwardEntries(
+        bool hasSerialNo,
+        Guid newBatchId,
+        decimal splitQty,
+        IEnumerable<string>? outwardSerialNos)
+    {
+        if (!hasSerialNo)
+        {
+            return new[] { ((string?)null, newBatchId, splitQty) };
+        }
+
+        var serials = (outwardSerialNos ?? Array.Empty<string>())
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s.Trim())
+            .ToList();
+
+        return serials.Select(sn => ((string?)sn, newBatchId, 1m)).ToList();
+    }
 }

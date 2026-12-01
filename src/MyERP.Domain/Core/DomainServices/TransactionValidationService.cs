@@ -807,4 +807,51 @@ public class TransactionValidationService : DomainService
     {
         return $"{customersListUrl}?sales_person={Uri.EscapeDataString(salesPersonName ?? string.Empty)}";
     }
+
+    /// <summary>
+    /// Enforces read permission on both <c>Account</c> and (when provided) <c>Bank Account</c>
+    /// in Bank Clearance and its summary report per ERPNext PR #62752 (<c>bank_clearance.py</c>).
+    /// </summary>
+    public static void ValidateBankClearanceAccess(
+        Guid? accountId,
+        bool hasAccountReadPermission,
+        Guid? bankAccountId = null,
+        bool hasBankAccountReadPermission = true)
+    {
+        if (!accountId.HasValue || accountId.Value == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Account is mandatory to get payment entries.");
+        }
+
+        if (!hasAccountReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("accountId", accountId.Value)
+                .WithData("detail", $"Not permitted to read Account {accountId.Value}.");
+        }
+
+        if (bankAccountId.HasValue && bankAccountId.Value != Guid.Empty && !hasBankAccountReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("bankAccountId", bankAccountId.Value)
+                .WithData("detail", $"Not permitted to read Bank Account {bankAccountId.Value}.");
+        }
+    }
+
+    /// <summary>
+    /// Enforces read permission on a <c>Process Payment Reconciliation</c> document before returning
+    /// its reconciled count per ERPNext PR #65793 (<c>process_payment_reconciliation.py</c>).
+    /// </summary>
+    public static void ValidateProcessPaymentReconciliationReadAccess(
+        string? documentName,
+        bool hasDocumentReadPermission)
+    {
+        if (!string.IsNullOrWhiteSpace(documentName) && !hasDocumentReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("documentName", documentName)
+                .WithData("detail", $"Not permitted to read Process Payment Reconciliation {documentName}.");
+        }
+    }
 }

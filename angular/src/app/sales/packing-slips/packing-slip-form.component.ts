@@ -40,7 +40,7 @@ import type { CreatePackingSlipDto, CreatePackingSlipItemDto } from '../../proxy
               <input type="number" class="form-control" [(ngModel)]="grossWeightKg" min="0" step="0.01" />
             </div>
             <div class="col-md-2">
-              <label class="form-label">UOM</label>
+              <label class="form-label">{{ '::Uom' | abpLocalization }}</label>
               <input class="form-control" [(ngModel)]="weightUom" />
             </div>
           </div>

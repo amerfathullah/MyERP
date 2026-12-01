@@ -153,7 +153,7 @@ import { LocalizationPipe } from '@abp/ng.core';
               <th class="sno">#</th>
               <th>{{ '::Description' | abpLocalization }}</th>
               <th class="text-end" style="width:60px">{{ '::Qty' | abpLocalization }}</th>
-              <th class="text-end" style="width:50px">UOM</th>
+              <th class="text-end" style="width:50px">{{ '::Uom' | abpLocalization }}</th>
               <th class="text-end" style="width:100px">{{ '::Rate' | abpLocalization }} ({{ invoice.currencyCode || 'MYR' }})</th>
               <th class="text-end" style="width:120px">{{ '::Amount' | abpLocalization }} ({{ invoice.currencyCode || 'MYR' }})</th>
             </tr>

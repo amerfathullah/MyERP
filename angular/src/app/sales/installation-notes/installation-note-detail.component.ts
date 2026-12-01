@@ -52,7 +52,7 @@ const STATUS = ['Draft', 'Submitted', 'Cancelled'] as const;
               <thead><tr>
                 <th>{{ '::Item' | abpLocalization }}</th>
                 <th class="text-end">{{ '::Quantity' | abpLocalization }}</th>
-                <th>Serial No</th>
+                <th>{{ '::SerialNo' | abpLocalization }}</th>
               </tr></thead>
               <tbody>
                 @for (item of note.items; let i = $index; track i) {

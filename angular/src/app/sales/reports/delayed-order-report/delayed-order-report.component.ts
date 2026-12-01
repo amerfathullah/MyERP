@@ -58,7 +58,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
                 [(ngModel)]="delayedOnly"
                 (change)="loadData()"
               />
-              <label class="form-check-label small" for="delayedOnlySwitch">Delayed Only</label>
+              <label class="form-check-label small" for="delayedOnlySwitch">{{ '::DelayedOnly' | abpLocalization }}</label>
             </div>
             <div class="form-check form-switch mb-0">
               <input
@@ -67,7 +67,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
                 id="itemDetailsSwitch"
                 [(ngModel)]="showItemDetails"
               />
-              <label class="form-check-label small" for="itemDetailsSwitch">Item Details</label>
+              <label class="form-check-label small" for="itemDetailsSwitch">{{ '::ItemDetails' | abpLocalization }}</label>
             </div>
           </div>
           <div class="col-md-2">

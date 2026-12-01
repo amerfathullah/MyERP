@@ -64,7 +64,7 @@ export interface ItemGroupNode {
                 <label class="form-label">{{ 'MyERP::IsGroup' | abpLocalization }}</label>
                 <div class="form-check mt-1">
                   <input type="checkbox" class="form-check-input" [(ngModel)]="newGroup.isGroup" id="isGroupCheck" />
-                  <label class="form-check-label" for="isGroupCheck">Group</label>
+                  <label class="form-check-label" for="isGroupCheck">{{ '::Group' | abpLocalization }}</label>
                 </div>
               </div>
               <div class="col-md-2 d-flex align-items-end gap-2">
