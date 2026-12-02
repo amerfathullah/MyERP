@@ -91,11 +91,29 @@ public class PayrollPostingService : DomainService
         decimal totalPcb = payroll.Lines.Sum(l => l.Pcb);
         decimal totalExpense = payroll.TotalGrossSalary + payroll.TotalEmployerContributions;
 
+        var loanLines = payroll.Lines.Where(l => l.LoanId.HasValue && l.LoanDeduction > 0).ToList();
+        var needsExpenseAccount = totalExpense > 0;
+        var needsPayableAccount = payroll.TotalNetSalary > 0 || totalEpf > 0 || totalSocso > 0 || totalEis > 0 || totalPcb > 0;
+
+        if (needsExpenseAccount && !company.DefaultExpenseAccountId.HasValue)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
+                .WithData("accountType", "DefaultExpenseAccount")
+                .WithData("company", company.Name);
+        }
+
+        if (needsPayableAccount && !company.DefaultPayableAccountId.HasValue)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
+                .WithData("accountType", "DefaultPayableAccount")
+                .WithData("company", company.Name);
+        }
+
         // DR: Salary Expense (total cost to company)
         if (totalExpense > 0)
         {
             je.AddLine(
-                accountId: company.DefaultExpenseAccountId ?? company.Id,
+                accountId: company.DefaultExpenseAccountId!.Value,
                 amount: totalExpense,
                 isDebit: true,
                 description: $"Salary expense - {payroll.PeriodLabel}");
@@ -105,7 +123,7 @@ public class PayrollPostingService : DomainService
         if (payroll.TotalNetSalary > 0)
         {
             je.AddLine(
-                accountId: company.DefaultPayableAccountId ?? company.Id,
+                accountId: company.DefaultPayableAccountId!.Value,
                 amount: payroll.TotalNetSalary,
                 isDebit: false,
                 description: $"Net salary payable - {payroll.PeriodLabel}");
@@ -115,7 +133,7 @@ public class PayrollPostingService : DomainService
         if (totalEpf > 0)
         {
             je.AddLine(
-                accountId: company.DefaultPayableAccountId ?? company.Id,
+                accountId: company.DefaultPayableAccountId!.Value,
                 amount: totalEpf,
                 isDebit: false,
                 description: $"EPF payable (employee + employer) - {payroll.PeriodLabel}");
@@ -125,7 +143,7 @@ public class PayrollPostingService : DomainService
         if (totalSocso > 0)
         {
             je.AddLine(
-                accountId: company.DefaultPayableAccountId ?? company.Id,
+                accountId: company.DefaultPayableAccountId!.Value,
                 amount: totalSocso,
                 isDebit: false,
                 description: $"SOCSO payable (employee + employer) - {payroll.PeriodLabel}");
@@ -135,7 +153,7 @@ public class PayrollPostingService : DomainService
         if (totalEis > 0)
         {
             je.AddLine(
-                accountId: company.DefaultPayableAccountId ?? company.Id,
+                accountId: company.DefaultPayableAccountId!.Value,
                 amount: totalEis,
                 isDebit: false,
                 description: $"EIS payable (employee + employer) - {payroll.PeriodLabel}");
@@ -145,7 +163,7 @@ public class PayrollPostingService : DomainService
         if (totalPcb > 0)
         {
             je.AddLine(
-                accountId: company.DefaultPayableAccountId ?? company.Id,
+                accountId: company.DefaultPayableAccountId!.Value,
                 amount: totalPcb,
                 isDebit: false,
                 description: $"PCB payable (income tax) - {payroll.PeriodLabel}");
@@ -157,15 +175,18 @@ public class PayrollPostingService : DomainService
         // and Post() below throws UnbalancedJournalEntry for any payroll run with an active
         // loan deduction. Grouped by loan since different loans can carry different receivable
         // accounts.
-        var loanLines = payroll.Lines.Where(l => l.LoanId.HasValue && l.LoanDeduction > 0).ToList();
         if (loanLines.Any())
         {
             foreach (var group in loanLines.GroupBy(l => l.LoanId!.Value))
             {
                 var loan = await _loanRepository.FindAsync(group.Key);
                 var loanAmount = group.Sum(l => l.LoanDeduction);
+                var loanAccountId = loan?.LoanAccountId ?? company.DefaultPayableAccountId
+                    ?? throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
+                        .WithData("accountType", "LoanAccount")
+                        .WithData("company", company.Name);
                 je.AddLine(
-                    accountId: loan?.LoanAccountId ?? company.DefaultPayableAccountId ?? company.Id,
+                    accountId: loanAccountId,
                     amount: loanAmount,
                     isDebit: false,
                     description: $"Loan repayment via payroll - {payroll.PeriodLabel}");

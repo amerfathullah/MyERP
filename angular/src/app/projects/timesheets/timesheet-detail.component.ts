@@ -152,16 +152,20 @@ export class TimesheetDetailComponent implements OnInit {
     });
   }
 
+  private showError(err: any): void {
+    this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+  }
+
   onAction(action: string): void {
     const id = this.ts()!.id;
     switch (action) {
       case 'submit':
-        this.timesheetService.submit(id).subscribe({ next: () => this.reload(), error: () => {} });
+        this.timesheetService.submit(id).subscribe({ next: () => this.reload(), error: (err: any) => this.showError(err) });
         break;
       case 'cancel':
         this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(s => {
           if (s === Confirmation.Status.confirm) {
-            this.timesheetService.cancel(id).subscribe({ next: () => this.reload(), error: () => {} });
+            this.timesheetService.cancel(id).subscribe({ next: () => this.reload(), error: (err: any) => this.showError(err) });
           }
         });
         break;

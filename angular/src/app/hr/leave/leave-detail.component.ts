@@ -126,10 +126,14 @@ export class LeaveDetailComponent implements OnInit {
   getStatusName(s: number) { return this.statusNames[s] ?? 'Unknown'; }
   getStatusClass(s: number) { return this.statusClasses[s] ?? 'bg-secondary'; }
 
+  private showError(err: any): void {
+    this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+  }
+
   approve() {
     this.leaveService.approve(this.leaveId).subscribe({
       next: () => { this.toaster.success('::SuccessfullyApproved'); this.loadLeave(); },
-      error: () => {}
+      error: (err: any) => this.showError(err),
     });
   }
 
@@ -138,7 +142,7 @@ export class LeaveDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.leaveService.reject(this.leaveId).subscribe({
         next: () => { this.toaster.success('::SuccessfullyRejected'); this.loadLeave(); },
-        error: () => {}
+        error: (err: any) => this.showError(err),
       });
     });
   }
@@ -148,7 +152,7 @@ export class LeaveDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.leaveService.cancel(this.leaveId).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadLeave(); },
-        error: () => {}
+        error: (err: any) => this.showError(err),
       });
     });
   }

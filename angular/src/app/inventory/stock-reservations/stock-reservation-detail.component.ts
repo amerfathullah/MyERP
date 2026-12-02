@@ -192,7 +192,7 @@ export class StockReservationDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.sreService.cancel(this.entryId).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadEntry(); },
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
       });
     });
   }

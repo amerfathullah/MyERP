@@ -193,7 +193,7 @@ export class PaymentRequestDetailComponent implements OnInit {
         this.toaster.success(this.l.instant('::SuccessfullySubmitted'));
         this.reload();
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
@@ -238,7 +238,7 @@ export class PaymentRequestDetailComponent implements OnInit {
           this.toaster.success(this.l.instant('::SuccessfullyCancelled'));
           this.reload();
         },
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
       });
     });
   }

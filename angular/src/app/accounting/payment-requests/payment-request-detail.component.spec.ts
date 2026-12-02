@@ -1,8 +1,8 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
-import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { PaymentRequestDetailComponent } from './payment-request-detail.component';
 import { PaymentRequestService } from '../../proxy/accounting/payment-request.service';
@@ -49,5 +49,31 @@ describe('PaymentRequestDetailComponent Subscription Details', () => {
     const { comp, prServiceMock } = createComponent(false);
     expect(prServiceMock.getSubscriptionDetails).not.toHaveBeenCalled();
     expect(comp.subscriptionPlans()).toEqual([]);
+  });
+
+  it('surfaces backend error via ToasterService on submit and cancel failures', () => {
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const prServiceMock = {
+      get: vi.fn().mockReturnValue(of({ id: 'pr-1', status: 0, isASubscription: false })),
+      submit: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Gateway inactive' } } }))),
+      cancel: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Already paid' } } } }))),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pr-1' } } } },
+        { provide: PaymentRequestService, useValue: prServiceMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new PaymentRequestDetailComponent());
+    comp.ngOnInit();
+
+    comp.submit();
+    expect(toasterMock.error).toHaveBeenCalledWith('Gateway inactive');
+
+    comp.cancel();
+    expect(toasterMock.error).toHaveBeenCalledWith('Already paid');
   });
 });

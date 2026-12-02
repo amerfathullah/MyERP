@@ -248,12 +248,15 @@ public class BudgetValidationService : DomainService
             var poQuery = await poRepo.GetQueryableAsync();
             var activePos = poQuery
                 .Where(po => po.CompanyId == companyId
-                          && po.Status == Core.DocumentStatus.Submitted
+                          && po.Status != Core.DocumentStatus.Draft
+                          && po.Status != Core.DocumentStatus.Cancelled
+                          && po.Status != Core.DocumentStatus.Closed
                           && po.OrderDate >= fiscalYear.StartDate
                           && po.OrderDate <= fiscalYear.EndDate)
                 .ToList();
 
             Dictionary<Guid, Guid?>? itemAccountMap = null;
+            Dictionary<Guid, Guid?>? itemDefaultAccountMap = null;
             if (activePos.Any() && itemRepo != null)
             {
                 var itemIds = activePos.SelectMany(p => p.Items).Select(i => i.ItemId).Distinct().ToList();
@@ -261,6 +264,16 @@ public class BudgetValidationService : DomainService
                 itemAccountMap = itemsQuery
                     .Where(i => itemIds.Contains(i.Id))
                     .ToDictionary(i => i.Id, i => i.DefaultExpenseAccountId);
+
+                var itemDefaultRepo = LazyServiceProvider.LazyGetService<IRepository<Inventory.Entities.ItemDefault, Guid>>();
+                if (itemDefaultRepo != null)
+                {
+                    var defQuery = await itemDefaultRepo.GetQueryableAsync();
+                    itemDefaultAccountMap = defQuery
+                        .Where(d => d.CompanyId == companyId && itemIds.Contains(d.ItemId) && d.ExpenseAccountId.HasValue)
+                        .GroupBy(d => d.ItemId)
+                        .ToDictionary(g => g.Key, g => g.First().ExpenseAccountId);
+                }
             }
 
             foreach (var po in activePos)
@@ -275,6 +288,7 @@ public class BudgetValidationService : DomainService
                     if (unbilledQty <= 0) continue;
 
                     var accId = item.ExpenseAccountId
+                                ?? (itemDefaultAccountMap != null && itemDefaultAccountMap.TryGetValue(item.ItemId, out var companyItemAcc) ? companyItemAcc : null)
                                 ?? (itemAccountMap != null && itemAccountMap.TryGetValue(item.ItemId, out var defaultAcc) ? defaultAcc : null)
                                 ?? company?.DefaultExpenseAccountId;
 
@@ -314,6 +328,17 @@ public class BudgetValidationService : DomainService
                     .Where(i => mrItemIds.Contains(i.Id))
                     .ToDictionary(i => i.Id, i => (Account: i.DefaultExpenseAccountId, Rate: i.StandardBuyingPrice ?? 0m));
 
+                Dictionary<Guid, Guid?>? mrItemDefaultMap = null;
+                var mrItemDefaultRepo = LazyServiceProvider.LazyGetService<IRepository<Inventory.Entities.ItemDefault, Guid>>();
+                if (mrItemDefaultRepo != null)
+                {
+                    var defQuery = await mrItemDefaultRepo.GetQueryableAsync();
+                    mrItemDefaultMap = defQuery
+                        .Where(d => d.CompanyId == companyId && mrItemIds.Contains(d.ItemId) && d.ExpenseAccountId.HasValue)
+                        .GroupBy(d => d.ItemId)
+                        .ToDictionary(g => g.Key, g => g.First().ExpenseAccountId);
+                }
+
                 foreach (var mr in activeMrs)
                 {
                     foreach (var item in mr.Items)
@@ -323,7 +348,9 @@ public class BudgetValidationService : DomainService
                         if (unorderedStockQty <= 0) continue;
 
                         itemDetails.TryGetValue(item.ItemId, out var detail);
-                        var accId = detail.Account ?? company?.DefaultExpenseAccountId;
+                        var accId = (mrItemDefaultMap != null && mrItemDefaultMap.TryGetValue(item.ItemId, out var companyItemAcc) ? companyItemAcc : null)
+                                    ?? detail.Account
+                                    ?? company?.DefaultExpenseAccountId;
 
                         if (accId.HasValue && accId.Value != Guid.Empty && detail.Rate > 0)
                         {

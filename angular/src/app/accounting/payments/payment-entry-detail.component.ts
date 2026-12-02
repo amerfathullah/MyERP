@@ -382,26 +382,30 @@ export class PaymentEntryDetailComponent implements OnInit {
     });
   }
 
+  private showError(err: any): void {
+    this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+  }
+
   onAction(action: string): void {
     const id = this.entry()!.id;
     switch (action) {
       case 'submit':
-        this.paymentEntryService.submit(id).subscribe({ next: () => this.reload(), error: () => {} });
+        this.paymentEntryService.submit(id).subscribe({ next: () => this.reload(), error: (err: any) => this.showError(err) });
         break;
       case 'post':
-        this.paymentEntryService.post(id).subscribe({ next: () => { this.toaster.success('::SuccessfullyPosted'); this.reload(); }, error: () => {} });
+        this.paymentEntryService.post(id).subscribe({ next: () => { this.toaster.success('::SuccessfullyPosted'); this.reload(); }, error: (err: any) => this.showError(err) });
         break;
       case 'cancel':
         this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(s => {
           if (s === Confirmation.Status.confirm) {
-            this.paymentEntryService.cancel(id).subscribe({ next: () => this.reload(), error: () => {} });
+            this.paymentEntryService.cancel(id).subscribe({ next: () => this.reload(), error: (err: any) => this.showError(err) });
           }
         });
         break;
       case 'amend':
         this.paymentEntryService.amend(id).subscribe({
           next: (amended: any) => this.router.navigate(['/accounting/payments', amended.id]),
-          error: () => {},
+          error: (err: any) => this.showError(err),
         });
         break;
     }

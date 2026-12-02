@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
 import { StockEntryDetailComponent } from './stock-entry-detail.component';
 import { StockEntryService } from '../../proxy/inventory/stock-entry.service';
 import { CompanyService } from '../../proxy/core/company.service';
@@ -229,5 +229,36 @@ describe('StockEntryDetailComponent autoPickBatches', () => {
       mappings: [{ entryId: 'rm-e1', fgSerialNo: 'SN-100', fgBatchNo: null }],
     });
     expect(toasterMock.success).toHaveBeenCalledWith('::SuccessfullyUpdated');
+  });
+
+  it('surfaces backend error via ToasterService on submit, post, and cancel failures', () => {
+    const seMock = {
+      get: vi.fn().mockReturnValue(of({ id: 'se-3', status: 'Draft', items: [] })),
+      submit: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Negative stock not allowed' } } }))),
+      post: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Period closed' } } }))),
+      cancel: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Linked to WO' } } } }))),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'se-3' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: StockEntryService, useValue: seMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new StockEntryDetailComponent());
+    comp.ngOnInit();
+
+    comp.onAction('submit');
+    expect(toasterMock.error).toHaveBeenCalledWith('Negative stock not allowed');
+
+    comp.onAction('post');
+    expect(toasterMock.error).toHaveBeenCalledWith('Period closed');
+
+    comp.onAction('cancel');
+    expect(toasterMock.error).toHaveBeenCalledWith('Linked to WO');
   });
 });

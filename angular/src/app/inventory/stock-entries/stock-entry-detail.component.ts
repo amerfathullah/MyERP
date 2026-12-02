@@ -231,25 +231,29 @@ export class StockEntryDetailComponent implements OnInit {
     window.print();
   }
 
+  private showError(err: any): void {
+    this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+  }
+
   onAction(action: string): void {
     const id = this.entry()!.id;
     switch (action) {
       case 'submit':
-        this.service.submit(id).subscribe({ next: () => this.reload(), error: () => {} });
+        this.service.submit(id).subscribe({ next: () => this.reload(), error: (err: any) => this.showError(err) });
         break;
       case 'autoPickBatches':
         this.service.autoPickBatches(id).subscribe({
           next: () => { this.toaster.success('::BatchesPicked'); this.reload(); },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.showError(err),
         });
         break;
       case 'post':
-        this.service.post(id).subscribe({ next: () => { this.toaster.success('::SuccessfullyPosted'); this.reload(); }, error: () => {} });
+        this.service.post(id).subscribe({ next: () => { this.toaster.success('::SuccessfullyPosted'); this.reload(); }, error: (err: any) => this.showError(err) });
         break;
       case 'cancel':
         this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(s => {
           if (s === Confirmation.Status.confirm) {
-            this.service.cancel(id).subscribe({ next: () => this.reload(), error: () => {} });
+            this.service.cancel(id).subscribe({ next: () => this.reload(), error: (err: any) => this.showError(err) });
           }
         });
         break;
