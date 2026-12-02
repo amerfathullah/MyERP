@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ProspectService } from '../../proxy/crm/prospect.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 
 @Component({
@@ -59,6 +60,7 @@ export class ProspectFormComponent implements OnInit {
   private service = inject(ProspectService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
+  private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
   form!: FormGroup;
@@ -94,9 +96,14 @@ export class ProspectFormComponent implements OnInit {
     if (!this.form.valid) return;
     this.saving = true;
 
+    const payload = {
+      ...this.form.value,
+      companyId: this.companyContext.currentCompanyId() ?? undefined,
+    };
+
     const action$ = this.isEditMode
-      ? this.service.update(this.editId!, this.form.value)
-      : this.service.create(this.form.value);
+      ? this.service.update(this.editId!, payload)
+      : this.service.create(payload);
 
     action$.subscribe({
       next: () => {

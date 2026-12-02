@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using MyERP.HumanResources.Entities;
 using MyERP.Permissions;
 using MyERP.Support.Entities;
 using Microsoft.AspNetCore.Authorization;
@@ -71,10 +73,11 @@ public class IssueAppService : ApplicationService, IIssueAppService
         var sla = await FindApplicableSlaAsync(input.CompanyId, input.CustomerId);
         if (sla != null)
         {
+            var holidays = await LoadSlaHolidayDatesAsync(sla);
             var (responseHours, resolutionHours) = sla.GetTargets(issue.Priority);
             issue.ApplySla(sla.Id, responseHours, resolutionHours,
-                sla.ComputeDeadline(issue.OpeningDate, responseHours),
-                sla.ComputeDeadline(issue.OpeningDate, resolutionHours));
+                sla.ComputeDeadline(issue.OpeningDate, responseHours, holidays),
+                sla.ComputeDeadline(issue.OpeningDate, resolutionHours, holidays));
         }
 
         await _issueRepository.InsertAsync(issue);
@@ -107,6 +110,22 @@ public class IssueAppService : ApplicationService, IIssueAppService
         return query.FirstOrDefault(s => s.IsDefault);
     }
 
+    private async Task<IReadOnlyList<DateTime>?> LoadSlaHolidayDatesAsync(ServiceLevelAgreement? sla)
+    {
+        if (sla?.HolidayListId is not { } holidayListId)
+            return null;
+
+        var holidayRepo = LazyServiceProvider?.LazyGetService<IRepository<HolidayList, Guid>>();
+        if (holidayRepo == null)
+            return null;
+
+        var query = await holidayRepo.WithDetailsAsync(h => h.Holidays);
+        var list = query?.FirstOrDefault(h => h.Id == holidayListId)
+            ?? await holidayRepo.FindAsync(holidayListId);
+
+        return list?.Holidays.Select(h => h.HolidayDate.Date).ToList();
+    }
+
     [Authorize(MyERPPermissions.Issues.Edit)]
     public async Task<IssueDto> ReplyAsync(Guid id)
     {
@@ -131,7 +150,8 @@ public class IssueAppService : ApplicationService, IIssueAppService
         var sla = issue.ServiceLevelAgreementId.HasValue
             ? await _slaRepository.FindAsync(issue.ServiceLevelAgreementId.Value)
             : null;
-        issue.Resolve(input.Resolution, sla);
+        var holidays = await LoadSlaHolidayDatesAsync(sla);
+        issue.Resolve(input.Resolution, sla, holidays);
         await _issueRepository.UpdateAsync(issue);
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
@@ -151,7 +171,8 @@ public class IssueAppService : ApplicationService, IIssueAppService
         var sla = issue.ServiceLevelAgreementId.HasValue
             ? await _slaRepository.FindAsync(issue.ServiceLevelAgreementId.Value)
             : null;
-        issue.Reopen(sla);
+        var holidays = await LoadSlaHolidayDatesAsync(sla);
+        issue.Reopen(sla, holidays);
         await _issueRepository.UpdateAsync(issue);
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
@@ -201,10 +222,11 @@ public class IssueAppService : ApplicationService, IIssueAppService
         var sla = await FindApplicableSlaAsync(splitIssue.CompanyId, splitIssue.CustomerId);
         if (sla != null)
         {
+            var holidays = await LoadSlaHolidayDatesAsync(sla);
             var (responseHours, resolutionHours) = sla.GetTargets(splitIssue.Priority);
             splitIssue.ApplySla(sla.Id, responseHours, resolutionHours,
-                sla.ComputeDeadline(splitIssue.OpeningDate, responseHours),
-                sla.ComputeDeadline(splitIssue.OpeningDate, resolutionHours));
+                sla.ComputeDeadline(splitIssue.OpeningDate, responseHours, holidays),
+                sla.ComputeDeadline(splitIssue.OpeningDate, resolutionHours, holidays));
         }
 
         await _issueRepository.InsertAsync(splitIssue);
@@ -255,11 +277,12 @@ public class IssueAppService : ApplicationService, IIssueAppService
 
         if (sla != null)
         {
+            var holidays = await LoadSlaHolidayDatesAsync(sla);
             var (respHours, resolHours) = sla.GetTargets(effectivePriority);
             responseHours = respHours;
             resolutionHours = resolHours;
-            responseByDate = sla.ComputeDeadline(DateTime.UtcNow, respHours);
-            resolutionByDate = sla.ComputeDeadline(DateTime.UtcNow, resolHours);
+            responseByDate = sla.ComputeDeadline(DateTime.UtcNow, respHours, holidays);
+            resolutionByDate = sla.ComputeDeadline(DateTime.UtcNow, resolHours, holidays);
         }
 
         issue.ResetSla(

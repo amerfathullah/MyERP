@@ -172,7 +172,7 @@ export class MaintenanceVisitFormComponent implements OnInit {
 
     const payload = {
       ...this.form.value,
-      companyId: this.companyContext.currentCompanyId,
+      companyId: this.companyContext.currentCompanyId(),
       purposes: this.purposes.value.map((p: any) => ({
         itemName: p.itemName,
         workDone: p.workDone,

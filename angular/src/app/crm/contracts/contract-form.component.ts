@@ -176,7 +176,7 @@ export class ContractFormComponent implements OnInit {
             startDate: c.startDate?.substring(0, 10),
             endDate: c.endDate?.substring(0, 10),
             contractValue: c.contractValue,
-            notes: c.notes,
+            notes: c.contractTerms ?? c.notes ?? '',
             isAutoRenewal: c.isAutoRenewal,
             requiresFulfilment: c.requiresFulfilment,
             fulfilmentDeadline: c.fulfilmentDeadline?.substring(0, 10),
@@ -250,7 +250,9 @@ export class ContractFormComponent implements OnInit {
 
     const payload = {
       ...this.form.value,
-      companyId: this.companyContext.currentCompanyId,
+      companyId: this.companyContext.currentCompanyId(),
+      contractTerms: this.form.value.notes || null,
+      contractTemplateId: this.selectedTemplateId() || null,
     };
 
     const action$ = this.isEditMode
@@ -262,7 +264,10 @@ export class ContractFormComponent implements OnInit {
         this.toaster.success('MyERP::SuccessfullySaved');
         this.router.navigate(['../'], { relativeTo: this.route });
       },
-      error: () => { this.saving = false; },
+      error: (err: any) => {
+        this.saving = false;
+        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+      },
     });
   }
 }

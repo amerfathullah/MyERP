@@ -105,12 +105,23 @@ public class ServiceLevelAgreement : FullAuditedAggregateRoot<Guid>, IMultiTenan
 
     /// <summary>
     /// Computes a working-hours-aware deadline. Walks forward from <paramref name="from"/>,
-    /// counting only time inside configured ServiceDays windows; falls back to 24/7 if none configured.
-    /// Mirrors ERPNext's get_expected_time_for (simplified: no holiday calendar lookup).
+    /// counting only time inside configured ServiceDays windows and skipping configured holidays;
+    /// falls back to 24/7 if no service days are configured.
+    /// Mirrors ERPNext's get_expected_time_for with Holiday List calendar exclusion.
     /// </summary>
     public DateTime ComputeDeadline(DateTime from, decimal durationHours)
+        => ComputeDeadline(from, durationHours, null);
+
+    public DateTime ComputeDeadline(DateTime from, decimal durationHours, IEnumerable<DateTime>? holidays)
     {
-        if (_serviceDays.Count == 0 || durationHours <= 0)
+        if (durationHours <= 0)
+            return from.AddHours((double)durationHours);
+
+        var holidayDates = holidays != null
+            ? holidays.Select(d => d.Date).ToHashSet()
+            : null;
+
+        if (_serviceDays.Count == 0 && (holidayDates == null || holidayDates.Count == 0))
             return from.AddHours((double)durationHours);
 
         var remaining = TimeSpan.FromHours((double)durationHours);
@@ -118,15 +129,33 @@ public class ServiceLevelAgreement : FullAuditedAggregateRoot<Guid>, IMultiTenan
 
         for (var guard = 0; guard < 366 && remaining > TimeSpan.Zero; guard++)
         {
-            var window = _serviceDays.FirstOrDefault(d => d.DayOfWeek == cursor.DayOfWeek);
-            if (window == null)
+            if (holidayDates != null && holidayDates.Contains(cursor.Date))
             {
                 cursor = cursor.Date.AddDays(1);
                 continue;
             }
 
-            var dayStart = cursor.Date.Add(window.StartTime);
-            var dayEnd = cursor.Date.Add(window.EndTime);
+            TimeSpan startOfDay;
+            TimeSpan endOfDay;
+            if (_serviceDays.Count > 0)
+            {
+                var window = _serviceDays.FirstOrDefault(d => d.DayOfWeek == cursor.DayOfWeek);
+                if (window == null)
+                {
+                    cursor = cursor.Date.AddDays(1);
+                    continue;
+                }
+                startOfDay = window.StartTime;
+                endOfDay = window.EndTime;
+            }
+            else
+            {
+                startOfDay = TimeSpan.Zero;
+                endOfDay = TimeSpan.FromHours(24);
+            }
+
+            var dayStart = cursor.Date.Add(startOfDay);
+            var dayEnd = cursor.Date.Add(endOfDay);
             var windowStart = cursor > dayStart ? cursor : dayStart;
 
             if (windowStart >= dayEnd)
@@ -153,15 +182,22 @@ public class ServiceLevelAgreement : FullAuditedAggregateRoot<Guid>, IMultiTenan
 
     /// <summary>
     /// Computes total working hours between <paramref name="from"/> and <paramref name="to"/>
-    /// according to the SLA's configured service day windows (or elapsed hours if 24x7).
+    /// according to the SLA's configured service day windows and Holiday List (or elapsed hours if 24x7 with no holidays).
     /// Per ERPNext PR #61495: SLA hold duration only counts working hours within service windows.
     /// </summary>
     public decimal GetWorkingHoursBetween(DateTime from, DateTime to)
+        => GetWorkingHoursBetween(from, to, null);
+
+    public decimal GetWorkingHoursBetween(DateTime from, DateTime to, IEnumerable<DateTime>? holidays)
     {
         if (to <= from)
             return 0m;
 
-        if (_serviceDays.Count == 0)
+        var holidayDates = holidays != null
+            ? holidays.Select(d => d.Date).ToHashSet()
+            : null;
+
+        if (_serviceDays.Count == 0 && (holidayDates == null || holidayDates.Count == 0))
             return (decimal)(to - from).TotalHours;
 
         var totalHours = 0m;
@@ -170,17 +206,37 @@ public class ServiceLevelAgreement : FullAuditedAggregateRoot<Guid>, IMultiTenan
 
         while (cursor <= endDate)
         {
-            var window = _serviceDays.FirstOrDefault(d => d.DayOfWeek == cursor.DayOfWeek);
-            if (window != null)
+            if (holidayDates != null && holidayDates.Contains(cursor))
             {
-                var windowStart = cursor.Add(window.StartTime);
-                var windowEnd = cursor.Add(window.EndTime);
+                cursor = cursor.AddDays(1);
+                continue;
+            }
+
+            if (_serviceDays.Count == 0)
+            {
+                var windowStart = cursor;
+                var windowEnd = cursor.AddDays(1);
                 var overlapStart = from > windowStart ? from : windowStart;
                 var overlapEnd = to < windowEnd ? to : windowEnd;
-
                 if (overlapEnd > overlapStart)
                 {
                     totalHours += (decimal)(overlapEnd - overlapStart).TotalHours;
+                }
+            }
+            else
+            {
+                var window = _serviceDays.FirstOrDefault(d => d.DayOfWeek == cursor.DayOfWeek);
+                if (window != null)
+                {
+                    var windowStart = cursor.Add(window.StartTime);
+                    var windowEnd = cursor.Add(window.EndTime);
+                    var overlapStart = from > windowStart ? from : windowStart;
+                    var overlapEnd = to < windowEnd ? to : windowEnd;
+
+                    if (overlapEnd > overlapStart)
+                    {
+                        totalHours += (decimal)(overlapEnd - overlapStart).TotalHours;
+                    }
                 }
             }
             cursor = cursor.AddDays(1);

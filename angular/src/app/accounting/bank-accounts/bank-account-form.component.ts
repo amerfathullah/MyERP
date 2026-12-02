@@ -212,7 +212,7 @@ export class BankAccountFormComponent implements OnInit {
 
     const payload = {
       ...this.form.value,
-      companyId: this.companyContext.currentCompanyId,
+      companyId: this.companyContext.currentCompanyId(),
     };
 
     const action$ = this.isEditMode

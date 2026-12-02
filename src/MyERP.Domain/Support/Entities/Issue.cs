@@ -206,7 +206,7 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
         AgreementStatus = AgreementStatus.Paused;
     }
 
-    public void Reopen(ServiceLevelAgreement? sla = null)
+    public void Reopen(ServiceLevelAgreement? sla = null, System.Collections.Generic.IEnumerable<DateTime>? holidays = null)
     {
         if (Status is not (IssueStatus.Closed or IssueStatus.Replied or IssueStatus.OnHold))
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
@@ -217,7 +217,7 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status == IssueStatus.OnHold && HoldStartedOn.HasValue)
         {
             var holdHours = sla != null
-                ? sla.GetWorkingHoursBetween(HoldStartedOn.Value, now)
+                ? sla.GetWorkingHoursBetween(HoldStartedOn.Value, now, holidays)
                 : Math.Max(0m, (decimal)(now - HoldStartedOn.Value).TotalHours);
             TotalHoldTime += holdHours;
             HoldStartedOn = null;
@@ -225,9 +225,9 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
             if (sla != null && holdHours > 0)
             {
                 if (!FirstRespondedOn.HasValue && ResponseByDate.HasValue)
-                    ResponseByDate = sla.ComputeDeadline(ResponseByDate.Value, holdHours);
+                    ResponseByDate = sla.ComputeDeadline(ResponseByDate.Value, holdHours, holidays);
                 if (ResolutionByDate.HasValue)
-                    ResolutionByDate = sla.ComputeDeadline(ResolutionByDate.Value, holdHours);
+                    ResolutionByDate = sla.ComputeDeadline(ResolutionByDate.Value, holdHours, holidays);
             }
         }
         else if (Status == IssueStatus.Closed && ResolutionDate.HasValue)
@@ -235,7 +235,7 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
             // Per ERPNext PR #61466: accumulate closed duration into TotalHoldTime on reopen
             // so future resolution time excludes the time the issue was closed, regardless of SLA.
             var closedHours = sla != null
-                ? sla.GetWorkingHoursBetween(ResolutionDate.Value, now)
+                ? sla.GetWorkingHoursBetween(ResolutionDate.Value, now, holidays)
                 : Math.Max(0m, (decimal)(now - ResolutionDate.Value).TotalHours);
             TotalHoldTime += closedHours;
         }
@@ -247,7 +247,7 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
         UpdateAgreementStatus();
     }
 
-    public void Resolve(string? resolution = null, ServiceLevelAgreement? sla = null)
+    public void Resolve(string? resolution = null, ServiceLevelAgreement? sla = null, System.Collections.Generic.IEnumerable<DateTime>? holidays = null)
     {
         if (Status is IssueStatus.Closed or IssueStatus.Cancelled)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
@@ -258,7 +258,7 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status == IssueStatus.OnHold && HoldStartedOn.HasValue)
         {
             var holdHours = sla != null
-                ? sla.GetWorkingHoursBetween(HoldStartedOn.Value, now)
+                ? sla.GetWorkingHoursBetween(HoldStartedOn.Value, now, holidays)
                 : Math.Max(0m, (decimal)(now - HoldStartedOn.Value).TotalHours);
             TotalHoldTime += holdHours;
             HoldStartedOn = null;
@@ -266,9 +266,9 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
             if (sla != null && holdHours > 0)
             {
                 if (!FirstRespondedOn.HasValue && ResponseByDate.HasValue)
-                    ResponseByDate = sla.ComputeDeadline(ResponseByDate.Value, holdHours);
+                    ResponseByDate = sla.ComputeDeadline(ResponseByDate.Value, holdHours, holidays);
                 if (ResolutionByDate.HasValue)
-                    ResolutionByDate = sla.ComputeDeadline(ResolutionByDate.Value, holdHours);
+                    ResolutionByDate = sla.ComputeDeadline(ResolutionByDate.Value, holdHours, holidays);
             }
         }
 

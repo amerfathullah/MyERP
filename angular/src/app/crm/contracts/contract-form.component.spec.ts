@@ -36,15 +36,21 @@ describe('ContractFormComponent', () => {
     };
     const toasterMock = { success: vi.fn(), error: vi.fn() };
 
+    const contractServiceMock = {
+      get: vi.fn(),
+      create: vi.fn().mockReturnValue(of({ id: 'con-1' })),
+      update: vi.fn().mockReturnValue(of({ id: 'con-1' })),
+    };
+
     const injector = Injector.create({
       providers: [
         { provide: FormBuilder, useValue: new FormBuilder() },
-        { provide: ContractService, useValue: { get: vi.fn(), create: vi.fn(), update: vi.fn() } },
+        { provide: ContractService, useValue: contractServiceMock },
         { provide: ContractTemplateService, useValue: templateServiceMock },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
-        { provide: CompanyContextService, useValue: { currentCompanyId: 'comp-1' } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         { provide: ToasterService, useValue: toasterMock },
         { provide: SupplierService, useValue: supplierServiceMock },
         { provide: CustomerService, useValue: customerServiceMock },
@@ -53,7 +59,7 @@ describe('ContractFormComponent', () => {
 
     const comp = runInInjectionContext(injector, () => new ContractFormComponent());
     comp.ngOnInit();
-    return { comp, templateServiceMock, toasterMock };
+    return { comp, contractServiceMock, templateServiceMock, toasterMock };
   }
 
   it('loads contract templates on init', () => {
@@ -98,5 +104,23 @@ describe('ContractFormComponent', () => {
 
     expect(comp.isRenderingTemplate()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Render failed');
+  });
+
+  it('invokes currentCompanyId signal and maps contractTerms on save', () => {
+    const { comp, contractServiceMock } = createComponent();
+    comp.form.patchValue({
+      contractNumber: 'CON-2026-002',
+      partyType: 'Customer',
+      partyId: 'cust-1',
+      startDate: '2026-02-01',
+      notes: 'Standard SLA Terms',
+    });
+
+    comp.save();
+
+    expect(contractServiceMock.create).toHaveBeenCalledWith(expect.objectContaining({
+      companyId: 'comp-1',
+      contractTerms: 'Standard SLA Terms',
+    }));
   });
 });
