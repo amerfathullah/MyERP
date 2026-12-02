@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { SalaryStructureService } from '../../proxy/human-resources';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-salary-structure-form', standalone: true,
@@ -64,6 +65,7 @@ import { SalaryStructureService } from '../../proxy/human-resources';
 export class SalaryStructureFormComponent {
   private salaryStructureService = inject(SalaryStructureService);
   private router = inject(Router);
+  private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
   saving = false;
   isDirty = false;
@@ -71,7 +73,11 @@ export class SalaryStructureFormComponent {
 
   save() {
     this.saving = true;
-    this.salaryStructureService.create(this.form)
+    const payload = {
+      ...this.form,
+      companyId: this.companyContext.currentCompanyId() ?? undefined,
+    };
+    this.salaryStructureService.create(payload)
       .subscribe({
         next: () => { this.isDirty = false; this.router.navigate(['/hr/salary-structures']); },
         error: (err) => {

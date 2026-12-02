@@ -4,7 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { FormBuilder, FormArray, Validators } from '@angular/forms';
 import { LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { DeliveryNoteFormComponent } from './delivery-note-form.component';
 import { DeliveryNoteService } from '../../proxy/sales/delivery-note.service';
 import { SalesOrderService } from '../../proxy/sales/sales-order.service';
@@ -234,5 +234,42 @@ describe('DeliveryNoteFormComponent autoPickBatches', () => {
     // 1 box of 10 units = 10 stockQty > 5 actualQty -> orange
     expect(comp.getRowAvailabilityIndicatorColor(1, 10, 5, false, 0)).toBe('orange');
     expect(comp.getRowAvailabilityIndicatorColor(1, 10, 10, false, 0)).toBe('green');
+  });
+
+  it('surfaces backend error via toaster when create or update fails', () => {
+    const toasterMock = { warn: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() };
+    const dnServiceMock = {
+      create: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Insufficient stock' } } }))),
+      update: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Credit limit exceeded' } } } }))),
+    };
+    const injector = Injector.create({
+      providers: [
+        FormBuilder,
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParamMap: { get: () => null } } } },
+        { provide: DeliveryNoteService, useValue: dnServiceMock },
+        { provide: SalesOrderService, useValue: {} },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PickListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: BatchService, useValue: { autoPickBatchesForDocument: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new DeliveryNoteFormComponent());
+    comp.form.patchValue({ companyId: 'comp-1', customerId: 'cust-1', warehouseId: 'wh-1' });
+    comp.addItemRow({ itemId: 'item-1', description: 'Widget', quantity: 2, unitPrice: 10 });
+
+    comp.save();
+    expect(toasterMock.error).toHaveBeenCalledWith('Insufficient stock');
+
+    comp.isEditMode = true;
+    comp.entityId = 'dn-1';
+    comp.save();
+    expect(toasterMock.error).toHaveBeenCalledWith('Credit limit exceeded');
   });
 });

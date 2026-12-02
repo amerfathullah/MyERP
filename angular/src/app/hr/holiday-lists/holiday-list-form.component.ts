@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { HolidayListService } from '../../proxy/human-resources';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-holiday-list-form', standalone: true,
@@ -57,6 +58,7 @@ import { HolidayListService } from '../../proxy/human-resources';
 export class HolidayListFormComponent {
   private holidayListService = inject(HolidayListService);
   private router = inject(Router);
+  private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
   saving = false;
   isDirty = false;
@@ -64,7 +66,11 @@ export class HolidayListFormComponent {
 
   save() {
     this.saving = true;
-    this.holidayListService.create(this.form)
+    const payload = {
+      ...this.form,
+      companyId: this.companyContext.currentCompanyId() ?? undefined,
+    };
+    this.holidayListService.create(payload)
       .subscribe({
         next: () => { this.isDirty = false; this.router.navigate(['/hr/holiday-lists']); },
         error: (err) => {

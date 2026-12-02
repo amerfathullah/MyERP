@@ -349,12 +349,12 @@ export class DeliveryNoteFormComponent implements OnInit {
     if (this.isEditMode) {
       this.service.update(this.entityId!, value).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/sales/delivery-notes', this.entityId]); },
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
       });
     } else {
       this.service.create(value).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/sales/delivery-notes']); },
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
       });
     }
   }

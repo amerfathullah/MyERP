@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { RequestForQuotationService } from '../../proxy/purchasing/request-for-quotation.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 @Component({
   selector: 'app-rfq-form',
   standalone: true,
@@ -77,6 +78,7 @@ import { RequestForQuotationService } from '../../proxy/purchasing/request-for-q
 export class RfqFormComponent {
   private service = inject(RequestForQuotationService);
   private router = inject(Router);
+  private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
   saving = false;
   isDirty = false;
@@ -90,7 +92,11 @@ export class RfqFormComponent {
 
   save() {
     this.saving = true;
-    this.service.create(this.form).subscribe({
+    const payload = {
+      ...this.form,
+      companyId: this.companyContext.currentCompanyId() ?? undefined,
+    };
+    this.service.create(payload).subscribe({
       next: () => { this.isDirty = false; this.router.navigate(['/purchasing/rfq']); },
       error: (err) => {
         this.saving = false;

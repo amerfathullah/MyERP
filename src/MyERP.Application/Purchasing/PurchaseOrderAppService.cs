@@ -1650,48 +1650,143 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
     /// <summary>
     /// After updating drop-ship received qty on PO, cascades the delivery status
     /// to linked Sales Orders (per ERPNext DropShipService.update_delivered_qty_in_sales_order).
+    /// Matches via explicit PurchaseOrderItem.SalesOrderItemId / SalesOrderId FKs first so only
+    /// the linked Sales Order rows are updated; falls back to legacy note matching only for
+    /// older POs without FK links.
     /// </summary>
     private async Task UpdateLinkedSalesOrderDeliveryStatusAsync(PurchaseOrder po)
     {
         var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.SalesOrder, Guid>>();
-
-        // Find PO items that link back to SO items (via the SO→PO drop-ship creation flow)
-        // The SO item has DeliveredBySupplier=true and the PO was created from it
-        var soQuery = await soRepo.GetQueryableAsync();
-        // Look for SOs that have drop-ship items linking to this PO's supplier
-        // In ERPNext: PO Item has sales_order_item field linking to SO Item
-        // In MyERP: the link is established during SO→PO conversion (SO.Notes references the SO)
-        // For now, we find SOs referenced in PO notes or via item linkage
-        if (po.Notes != null && po.Notes.Contains("Drop-ship order for SO"))
+        var soQuery = await soRepo.WithDetailsAsync(so => so.Items);
+        if (soQuery == null || !soQuery.Any())
         {
-            // Extract SO reference from notes — production would use a proper FK
-            var allSOs = soQuery.Where(so =>
-                so.CompanyId == po.CompanyId &&
-                so.Status != DocumentStatus.Draft &&
-                so.Status != DocumentStatus.Cancelled).ToList();
-
-            foreach (var so in allSOs)
-            {
-                var hasDropShipItems = so.Items.Any(i => i.DeliveredBySupplier && i.SupplierId == po.SupplierId);
-                if (!hasDropShipItems) continue;
-
-                // Update SO item delivered qty from PO received qty converted to SO UOM (per ERPNext PR #59832)
-                foreach (var soItem in so.Items.Where(i => i.DeliveredBySupplier && i.SupplierId == po.SupplierId))
-                {
-                    // Find matching PO item by ItemId
-                    var matchingPoItem = po.Items.FirstOrDefault(pi => pi.ItemId == soItem.ItemId);
-                    if (matchingPoItem != null)
-                    {
-                        soItem.DeliveredQty = Purchasing.DomainServices.PurchaseOrderManager.CalculateDropShipDeliveredQty(
-                            matchingPoItem.ReceivedQty,
-                            matchingPoItem.ConversionFactor,
-                            soItem.ConversionFactor);
-                    }
-                }
-                so.UpdateFulfillmentStatus();
-                await soRepo.UpdateAsync(so);
-            }
+            soQuery = await soRepo.GetQueryableAsync();
         }
+
+        var linkedSoIds = po.Items
+            .Where(pi => pi.SalesOrderId.HasValue)
+            .Select(pi => pi.SalesOrderId!.Value)
+            .Distinct()
+            .ToList();
+        var linkedSoItemIds = po.Items
+            .Where(pi => pi.SalesOrderItemId.HasValue)
+            .Select(pi => pi.SalesOrderItemId!.Value)
+            .Distinct()
+            .ToList();
+
+        List<Sales.Entities.SalesOrder> candidateSOs;
+        if (linkedSoIds.Count > 0 || linkedSoItemIds.Count > 0)
+        {
+            candidateSOs = soQuery
+                .Where(so => so.CompanyId == po.CompanyId
+                    && so.Status != DocumentStatus.Draft
+                    && so.Status != DocumentStatus.Cancelled
+                    && (linkedSoIds.Contains(so.Id)
+                        || so.Items.Any(i => linkedSoItemIds.Contains(i.Id))))
+                .ToList();
+        }
+        else if (po.Notes != null && po.Notes.Contains("Drop-ship order for SO"))
+        {
+            candidateSOs = soQuery
+                .Where(so => so.CompanyId == po.CompanyId
+                    && so.Status != DocumentStatus.Draft
+                    && so.Status != DocumentStatus.Cancelled)
+                .ToList();
+        }
+        else
+        {
+            return;
+        }
+
+        var modifiedSOs = ApplyDropShipDeliveryToSalesOrders(po, candidateSOs);
+        foreach (var so in modifiedSOs)
+        {
+            await soRepo.UpdateAsync(so);
+        }
+    }
+
+    /// <summary>
+    /// Applies drop-ship received quantities from <paramref name="po"/> onto the linked
+    /// <paramref name="candidateSalesOrders"/> using explicit SalesOrderItemId/SalesOrderId FKs
+    /// when present (preventing cross-order clobbering), with legacy supplier+item fallback only
+    /// when no FK links exist on the PO.
+    /// </summary>
+    public static List<Sales.Entities.SalesOrder> ApplyDropShipDeliveryToSalesOrders(
+        PurchaseOrder po,
+        IEnumerable<Sales.Entities.SalesOrder> candidateSalesOrders)
+    {
+        var updated = new List<Sales.Entities.SalesOrder>();
+        var fkLinkedPoItems = po.Items
+            .Where(pi => pi.SalesOrderItemId.HasValue || pi.SalesOrderId.HasValue)
+            .ToList();
+
+        if (fkLinkedPoItems.Count > 0)
+        {
+            foreach (var so in candidateSalesOrders)
+            {
+                if (so.Status == DocumentStatus.Draft || so.Status == DocumentStatus.Cancelled)
+                    continue;
+
+                var soChanged = false;
+                foreach (var soItem in so.Items)
+                {
+                    var matchingPoItems = fkLinkedPoItems
+                        .Where(pi =>
+                            (pi.SalesOrderItemId.HasValue && pi.SalesOrderItemId.Value == soItem.Id)
+                            || (!pi.SalesOrderItemId.HasValue && pi.SalesOrderId == so.Id && soItem.DeliveredBySupplier && pi.ItemId == soItem.ItemId))
+                        .ToList();
+
+                    if (matchingPoItems.Count == 0)
+                        continue;
+
+                    var totalDelivered = matchingPoItems.Sum(pi =>
+                        Purchasing.DomainServices.PurchaseOrderManager.CalculateDropShipDeliveredQty(
+                            pi.ReceivedQty,
+                            pi.ConversionFactor,
+                            soItem.ConversionFactor));
+
+                    soItem.DeliveredQty = totalDelivered;
+                    soChanged = true;
+                }
+
+                if (soChanged)
+                {
+                    so.UpdateFulfillmentStatus();
+                    updated.Add(so);
+                }
+            }
+
+            return updated;
+        }
+
+        // Legacy fallback for older POs created before SalesOrderId/SalesOrderItemId FKs were populated
+        if (po.Notes == null || !po.Notes.Contains("Drop-ship order for SO"))
+            return updated;
+
+        foreach (var so in candidateSalesOrders)
+        {
+            if (so.Status == DocumentStatus.Draft || so.Status == DocumentStatus.Cancelled)
+                continue;
+
+            var hasDropShipItems = so.Items.Any(i => i.DeliveredBySupplier && i.SupplierId == po.SupplierId);
+            if (!hasDropShipItems) continue;
+
+            foreach (var soItem in so.Items.Where(i => i.DeliveredBySupplier && i.SupplierId == po.SupplierId))
+            {
+                var matchingPoItem = po.Items.FirstOrDefault(pi => pi.ItemId == soItem.ItemId);
+                if (matchingPoItem != null)
+                {
+                    soItem.DeliveredQty = Purchasing.DomainServices.PurchaseOrderManager.CalculateDropShipDeliveredQty(
+                        matchingPoItem.ReceivedQty,
+                        matchingPoItem.ConversionFactor,
+                        soItem.ConversionFactor);
+                }
+            }
+            so.UpdateFulfillmentStatus();
+            updated.Add(so);
+        }
+
+        return updated;
     }
 
     /// <summary>

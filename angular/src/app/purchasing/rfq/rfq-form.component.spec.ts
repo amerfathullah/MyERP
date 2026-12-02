@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { throwError } from 'rxjs';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { RequestForQuotationService } from '../../proxy/purchasing/request-for-quotation.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { RfqFormComponent } from './rfq-form.component';
 
 // RFQ Form — item/supplier management + validation tests
@@ -116,12 +117,14 @@ describe('RfqFormComponent', () => {
   });
 
   describe('error handling', () => {
-    it('shows error toast and resets saving flag when create fails', () => {
+    it('passes active companyId on create and surfaces error toast when create fails', () => {
+      const createMock = vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Supplier required' } } })));
       const toasterMock = { error: vi.fn() };
       const injector = Injector.create({
         providers: [
-          { provide: RequestForQuotationService, useValue: { create: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Supplier required' } } }))) } },
+          { provide: RequestForQuotationService, useValue: { create: createMock } },
           { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
           { provide: ToasterService, useValue: toasterMock },
         ],
       });
@@ -129,6 +132,7 @@ describe('RfqFormComponent', () => {
       const comp = runInInjectionContext(injector, () => new RfqFormComponent());
       comp.save();
 
+      expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
       expect(comp.saving).toBe(false);
       expect(toasterMock.error).toHaveBeenCalledWith('Supplier required');
     });
