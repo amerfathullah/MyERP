@@ -108,7 +108,7 @@ public class EmailDigestAppService : ApplicationService, IEmailDigestAppService
                 .ToList();
             var overdue = candidates.Where(si => si.IsOverdue).ToList();
             overdueCount = overdue.Count;
-            overdueAmount = overdue.Sum(si => si.OutstandingAmount);
+            overdueAmount = overdue.Sum(si => si.OutstandingAmount * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
         }
 
         var lowStockCount = 0;

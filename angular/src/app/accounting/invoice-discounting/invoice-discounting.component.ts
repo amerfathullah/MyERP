@@ -282,7 +282,10 @@ export class InvoiceDiscountingComponent implements OnInit {
     const cid = this.companyContext.currentCompanyId();
     this.invoiceDiscountingService.getList({ maxResultCount: 50 } as any, cid || undefined).subscribe({
       next: res => { this.items = res.items ?? []; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: (err: any) => {
+        this.isLoading = false;
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 
@@ -300,7 +303,10 @@ export class InvoiceDiscountingComponent implements OnInit {
         this.eligibleInvoices = (res ?? []).map(r => ({ ...r, selected: false, pledgeAmount: r.outstandingAmount }));
         this.loadingEligible = false;
       },
-      error: () => { this.loadingEligible = false; },
+      error: (err: any) => {
+        this.loadingEligible = false;
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

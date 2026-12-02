@@ -1,0 +1,51 @@
+import { Injector, runInInjectionContext } from '@angular/core';
+import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
+import { AccountService } from '../../proxy/accounting/account.service';
+import { InvoiceDiscountingService } from '../../proxy/accounting/invoice-discounting.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
+import { InvoiceDiscountingComponent } from './invoice-discounting.component';
+
+describe('InvoiceDiscountingComponent', () => {
+  function createComponent() {
+    const discountingService = {
+      getList: vi.fn().mockReturnValue(of({ items: [] })),
+      getEligibleInvoices: vi.fn().mockReturnValue(of([])),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: InvoiceDiscountingService, useValue: discountingService },
+        { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: toaster },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new InvoiceDiscountingComponent());
+    return { comp, discountingService, toaster };
+  }
+
+  it('surfaces error toast and clears isLoading when loadData fails', () => {
+    const { comp, discountingService, toaster } = createComponent();
+    discountingService.getList.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Failed to query discounting list' } } }))
+    );
+
+    comp.loadData();
+
+    expect(comp.isLoading).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Failed to query discounting list');
+  });
+
+  it('surfaces error toast and clears loadingEligible when getEligibleInvoices fails', () => {
+    const { comp, discountingService, toaster } = createComponent();
+    discountingService.getEligibleInvoices.mockReturnValueOnce(throwError(() => ({})));
+
+    comp.openCreateForm();
+
+    expect(comp.loadingEligible).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('::OperationFailed');
+  });
+});

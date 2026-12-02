@@ -68,9 +68,19 @@ public class UpcomingPaymentDueAlertJob : AsyncBackgroundJob<UpcomingPaymentDueA
                 pi.InvoiceNumber,
                 pi.DueDate,
                 Outstanding = pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance,
+                pi.ExchangeRate,
                 DaysUntilDue = (pi.DueDate!.Value - today).Days
             })
             .OrderBy(pi => pi.DueDate)
+            .ToList()
+            .Select(pi => new
+            {
+                pi.Id,
+                pi.InvoiceNumber,
+                pi.DueDate,
+                Outstanding = pi.Outstanding * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m),
+                pi.DaysUntilDue
+            })
             .ToList();
 
         // --- Receivables (customer invoices due soon — for collection follow-up) ---
@@ -89,9 +99,19 @@ public class UpcomingPaymentDueAlertJob : AsyncBackgroundJob<UpcomingPaymentDueA
                 si.InvoiceNumber,
                 si.DueDate,
                 Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance,
+                si.ExchangeRate,
                 DaysUntilDue = (si.DueDate!.Value - today).Days
             })
             .OrderBy(si => si.DueDate)
+            .ToList()
+            .Select(si => new
+            {
+                si.Id,
+                si.InvoiceNumber,
+                si.DueDate,
+                Outstanding = si.Outstanding * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m),
+                si.DaysUntilDue
+            })
             .ToList();
 
         if (upcomingPayables.Count == 0 && upcomingReceivables.Count == 0)

@@ -133,7 +133,10 @@ export class CostCenterTreeComponent implements OnInit {
         this.groups.set(items.filter(i => i.isGroup).map(i => ({ id: i.id!, name: i.name! })));
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

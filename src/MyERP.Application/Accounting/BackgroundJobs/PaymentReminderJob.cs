@@ -72,7 +72,7 @@ public class PaymentReminderJob : AsyncBackgroundJob<PaymentReminderJobArgs>, IT
         {
             try
             {
-                var totalOverdue = group.Sum(si => si.OutstandingAmount);
+                var totalOverdue = group.Sum(si => si.OutstandingAmount * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
                 var oldestDueDate = group.Min(si => si.DueDate ?? si.IssueDate);
                 var daysOverdue = (today - oldestDueDate).Days;
                 var invoiceCount = group.Count();
@@ -110,7 +110,7 @@ public class PaymentReminderJob : AsyncBackgroundJob<PaymentReminderJobArgs>, IT
         {
             try
             {
-                var totalOverdue = group.Sum(pi => pi.OutstandingAmount);
+                var totalOverdue = group.Sum(pi => pi.OutstandingAmount * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
                 var invoiceCount = group.Count();
 
                 var recentReminder = await HasRecentReminderAsync(

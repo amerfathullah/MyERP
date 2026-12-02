@@ -59,6 +59,16 @@ public class PurchaseOrderOverdueAlertJob : AsyncBackgroundJob<PurchaseOrderOver
                 po.OrderNumber,
                 po.ExpectedDeliveryDate,
                 po.GrandTotal,
+                po.ExchangeRate,
+                po.Status
+            })
+            .ToList()
+            .Select(po => new
+            {
+                po.Id,
+                po.OrderNumber,
+                po.ExpectedDeliveryDate,
+                GrandTotal = po.GrandTotal * (po.ExchangeRate > 0 ? po.ExchangeRate : 1m),
                 po.Status
             })
             .ToList();
