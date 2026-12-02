@@ -137,6 +137,7 @@ public class AgingReportAppService : ApplicationService, IAgingReportAppService
     /// Sends an on-demand payment reminder notification for a specific party.
     /// Per ERPNext: creates notification visible to accounts/collections team.
     /// </summary>
+    [Authorize(MyERPPermissions.Dunnings.Create)]
     public async Task<bool> SendPaymentReminderAsync(SendPaymentReminderInput input)
     {
         var userId = CurrentUser.Id ?? Guid.Empty;

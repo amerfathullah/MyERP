@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { IdentityUserLookupService } from '@abp/ng.identity/proxy';
+import type { UserData } from '@abp/ng.identity/proxy';
 import { PosProfileService } from '../../proxy/sales/pos-profile.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ProjectService } from '../../proxy/projects/project.service';
@@ -156,7 +158,14 @@ import { ToasterService } from '@abp/ng.theme.shared';
             <tbody formArrayName="users">
               @for (u of users.controls; track $index) {
                 <tr [formGroupName]="$index">
-                  <td><input type="text" class="form-control form-control-sm" formControlName="userId" [placeholder]="'::Placeholder:SearchUserAccount' | abpLocalization" /></td>
+                  <td>
+                    <select class="form-select form-select-sm" formControlName="userId">
+                      <option value="">-- {{ 'MyERP::Select' | abpLocalization }} --</option>
+                      @for (usr of availableUsers(); track usr.id) {
+                        <option [value]="usr.id">{{ usr.userName }}@if (usr.email) { ({{ usr.email }}) }</option>
+                      }
+                    </select>
+                  </td>
                   <td class="text-center">
                     <input type="checkbox" class="form-check-input" formControlName="isDefault" />
                   </td>
@@ -196,12 +205,14 @@ export class PosProfileFormComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
+  private userLookupService = inject(IdentityUserLookupService, { optional: true });
 
   warehouses = signal<WarehouseDto[]>([]);
   projects = signal<ProjectDto[]>([]);
   emailTemplates = signal<EmailTemplateDto[]>([]);
   modesOfPayment = signal<ModeOfPaymentDto[]>([]);
   accounts = signal<AccountDto[]>([]);
+  availableUsers = signal<UserData[]>([]);
   form!: FormGroup;
   saving = false;
   isEditMode = false;
@@ -248,6 +259,10 @@ export class PosProfileFormComponent implements OnInit {
     });
     this.accountService?.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set((res.items ?? []).filter(a => !a.isGroup)),
+      error: () => {},
+    });
+    this.userLookupService?.search({ filter: '', skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: res => this.availableUsers.set(res.items ?? []),
       error: () => {},
     });
 

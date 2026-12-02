@@ -4,6 +4,7 @@ import { FormBuilder, FormArray, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { IdentityUserLookupService } from '@abp/ng.identity/proxy';
 import { PosProfileFormComponent } from './pos-profile-form.component';
 import { PosProfileService } from '../../proxy/sales/pos-profile.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
@@ -141,6 +142,14 @@ describe('PosProfile form logic and mapping', () => {
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        {
+          provide: IdentityUserLookupService,
+          useValue: {
+            search: vi.fn().mockReturnValue(of({
+              items: [{ id: 'user-1', userName: 'cashier1', email: 'cashier1@acme.my' }],
+            })),
+          },
+        },
       ],
     });
 
@@ -152,6 +161,7 @@ describe('PosProfile form logic and mapping', () => {
     expect(comp.emailTemplates().map(t => t.id)).toEqual(['tpl-1']);
     expect(comp.modesOfPayment().map(m => m.id)).toEqual(['mop-cash']);
     expect(comp.accounts().map(a => a.id)).toEqual(['acc-cash']);
+    expect(comp.availableUsers().map(u => u.id)).toEqual(['user-1']);
 
     comp.paymentMethods.at(0).patchValue({ modeOfPaymentId: 'mop-cash', accountId: '' });
     comp.onModeOfPaymentChange(0);

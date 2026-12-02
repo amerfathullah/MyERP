@@ -1053,6 +1053,70 @@ public class TransactionValidationService : DomainService
     }
 
     /// <summary>
+    /// Filters portal order document fields when a Desk user accesses the portal order page via
+    /// document read permission rather than customer website permission per ERPNext PR #70100
+    /// (<c>templates/pages/order.py: apply_fieldlevel_read_permissions</c>):
+    /// - Rejects when neither website permission nor document read permission is held.
+    /// - When website permission is held, returns all fields unchanged.
+    /// - When only Desk document read permission is held, hides fields not in <paramref name="readableFields"/>.
+    /// </summary>
+    public static Dictionary<string, object?> ApplyPortalOrderFieldReadPermissions(
+        IReadOnlyDictionary<string, object?> documentFields,
+        bool hasWebsitePermission,
+        bool hasDocumentReadPermission,
+        IReadOnlySet<string>? readableFields)
+    {
+        if (!hasWebsitePermission && !hasDocumentReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Not Permitted to access this portal order.");
+        }
+
+        if (documentFields == null)
+        {
+            return new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        if (hasWebsitePermission || readableFields == null)
+        {
+            return new Dictionary<string, object?>(documentFields, StringComparer.OrdinalIgnoreCase);
+        }
+
+        var filtered = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in documentFields)
+        {
+            if (readableFields.Contains(key))
+            {
+                filtered[key] = value;
+            }
+        }
+
+        return filtered;
+    }
+
+    /// <summary>
+    /// Determines whether coupon savings may be displayed on the portal order page per ERPNext PR #70100
+    /// (<c>order_taxes.html</c>): requires a coupon code AND that <c>price_list_rate</c>, <c>qty</c>,
+    /// and <c>discount_percentage</c> are all readable (non-null numeric values) on every item row.
+    /// </summary>
+    public static bool CanDisplayPortalCouponSavings(
+        string? couponCode,
+        IEnumerable<(decimal? PriceListRate, decimal? Qty, decimal? DiscountPercentage)>? items)
+    {
+        if (string.IsNullOrWhiteSpace(couponCode))
+        {
+            return false;
+        }
+
+        if (items == null)
+        {
+            return true;
+        }
+
+        return items.All(i => i.PriceListRate.HasValue && i.Qty.HasValue && i.DiscountPercentage.HasValue);
+    }
+
+    /// <summary>
     /// Always enforces user permissions on direct employee search queries without honoring any
     /// caller-supplied <c>ignore_user_permissions</c> bypass per ERPNext PR #70007 (<c>queries.py: employee_query</c>).
     /// </summary>

@@ -4,12 +4,13 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Core.Entities;
+using MyERP.Permissions;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 
 namespace MyERP.Core;
 
-[Authorize]
+[Authorize(MyERPPermissions.Customers.Default)]
 public class AddressAppService : ApplicationService, IAddressAppService
 {
     private readonly IRepository<Address, Guid> _addressRepository;
@@ -29,6 +30,7 @@ public class AddressAppService : ApplicationService, IAddressAppService
             .ToList();
     }
 
+    [Authorize(MyERPPermissions.Customers.Create)]
     public async Task<AddressDto> CreateAsync(CreateUpdateAddressDto input)
     {
         var address = new Address(
@@ -49,6 +51,7 @@ public class AddressAppService : ApplicationService, IAddressAppService
         return ObjectMapper.Map<Address, AddressDto>(address);
     }
 
+    [Authorize(MyERPPermissions.Customers.Edit)]
     public async Task<AddressDto> UpdateAsync(Guid id, CreateUpdateAddressDto input)
     {
         var address = await _addressRepository.GetAsync(id);
@@ -68,7 +71,7 @@ public class AddressAppService : ApplicationService, IAddressAppService
         return ObjectMapper.Map<Address, AddressDto>(address);
     }
 
-    [Authorize]
+    [Authorize(MyERPPermissions.Customers.Delete)]
     public async Task DeleteAsync(Guid id)
     {
         await _addressRepository.DeleteAsync(id);
