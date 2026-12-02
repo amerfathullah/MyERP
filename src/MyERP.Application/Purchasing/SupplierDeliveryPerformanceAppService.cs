@@ -97,7 +97,7 @@ public class SupplierDeliveryPerformanceAppService : ApplicationService, ISuppli
                     LateDeliveries = late,
                     PendingDeliveries = pending,
                     AvgDelayDays = deliveredCount > 0 ? Math.Round(totalDelayDays / deliveredCount, 1) : 0,
-                    TotalOrderValue = items.Sum(po => po.GrandTotal)
+                    TotalOrderValue = items.Sum(po => po.GrandTotal * (po.ExchangeRate > 0 ? po.ExchangeRate : 1m))
                 };
             })
             .OrderByDescending(s => s.TotalOrders)

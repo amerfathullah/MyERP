@@ -10,6 +10,7 @@ describe('ExchangeRateRevaluationComponent', () => {
   function createComponent(confirmStatus = Confirmation.Status.confirm) {
     const revServiceMock = {
       getList: vi.fn().mockReturnValue(of([])),
+      getEligibleAccounts: vi.fn().mockReturnValue(of([])),
       createReversal: vi.fn().mockReturnValue(of({})),
     };
     const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
@@ -44,5 +45,17 @@ describe('ExchangeRateRevaluationComponent', () => {
     expect(revServiceMock.createReversal).toHaveBeenCalledWith('je-1');
     expect(comp.reversingId).toBeNull();
     expect(toasterMock.error).toHaveBeenCalledWith('Period frozen');
+  });
+
+  it('surfaces error toast and clears isLoading when getEligibleAccounts fails', () => {
+    const { comp, revServiceMock, toasterMock } = createComponent(Confirmation.Status.confirm);
+    revServiceMock.getEligibleAccounts.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Missing exchange rate' } } }))
+    );
+
+    comp.getEligibleAccounts();
+
+    expect(comp.isLoading).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Missing exchange rate');
   });
 });

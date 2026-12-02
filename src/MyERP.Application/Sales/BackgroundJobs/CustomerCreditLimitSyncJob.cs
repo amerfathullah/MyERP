@@ -79,7 +79,7 @@ public class CustomerCreditLimitSyncJob : AsyncBackgroundJob<CustomerCreditLimit
 
             var totalOutstanding = postedInvoices
                 .Where(i => i.CustomerId == customer.Id)
-                .Sum(i => i.OutstandingAmount);
+                .Sum(i => (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
 
             var utilization = Math.Round((totalOutstanding / effectiveLimit) * 100m, 1);
 

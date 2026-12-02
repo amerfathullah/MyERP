@@ -107,9 +107,14 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
                          so.Status != DocumentStatus.Draft &&
                          so.Status != DocumentStatus.Cancelled);
         if (companyId.HasValue) orders = orders.Where(so => so.CompanyId == companyId.Value);
-        var orderCount = orders.Count();
-        var ordersThisMonth = orders.Where(so => so.OrderDate >= thisMonthStart).Count();
-        var avgOrderValue = orderCount > 0 ? orders.Sum(so => so.GrandTotal) / orderCount : 0;
+        var orderData = orders
+            .Select(so => new { so.OrderDate, so.GrandTotal, so.ExchangeRate })
+            .ToList();
+        var orderCount = orderData.Count;
+        var ordersThisMonth = orderData.Count(so => so.OrderDate >= thisMonthStart);
+        var avgOrderValue = orderCount > 0
+            ? orderData.Sum(so => so.GrandTotal * (so.ExchangeRate > 0 ? so.ExchangeRate : 1m)) / orderCount
+            : 0;
 
         // Payment timeliness (days from invoice date to full settlement including write-offs and advances)
         var paidInvoices = invoices.Where(i => i.OutstandingAmount <= 0.01m && i.DueDate.HasValue).ToList();
@@ -227,14 +232,18 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
                          po.Status != DocumentStatus.Cancelled);
         if (companyId.HasValue) poBaseQuery = poBaseQuery.Where(po => po.CompanyId == companyId.Value);
 
-        var orderCount = poBaseQuery.Count();
-        var ordersThisMonth = poBaseQuery.Where(po => po.OrderDate >= thisMonthStart).Count();
-        var avgOrderValue = orderCount > 0 ? poBaseQuery.Sum(po => po.GrandTotal) / orderCount : 0;
+        var poOrderData = poBaseQuery
+            .Select(po => new { po.OrderDate, po.GrandTotal, po.ExchangeRate, po.Status })
+            .ToList();
+        var orderCount = poOrderData.Count;
+        var ordersThisMonth = poOrderData.Count(po => po.OrderDate >= thisMonthStart);
+        var avgOrderValue = orderCount > 0
+            ? poOrderData.Sum(po => po.GrandTotal * (po.ExchangeRate > 0 ? po.ExchangeRate : 1m)) / orderCount
+            : 0;
 
         // Delivery metrics - pending receipts
-        var pendingPOs = poBaseQuery
-            .Where(po => po.Status == DocumentStatus.ToDeliverAndBill || po.Status == DocumentStatus.ToDeliver)
-            .Count();
+        var pendingPOs = poOrderData
+            .Count(po => po.Status == DocumentStatus.ToDeliverAndBill || po.Status == DocumentStatus.ToDeliver);
 
         // Average lead time and on-time delivery from actual PO OrderDate / ExpectedDeliveryDate -> PR PostingDate
         var prQuery = await _prRepo.GetQueryableAsync();

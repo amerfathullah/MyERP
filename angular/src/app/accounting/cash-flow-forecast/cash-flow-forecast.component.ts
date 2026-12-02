@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { CashFlowForecastService } from '../../proxy/accounting/cash-flow-forecast.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
@@ -312,6 +313,7 @@ interface CashFlowForecast {
 export class CashFlowForecastComponent implements OnInit {
   private forecastService = inject(CashFlowForecastService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   forecast = signal<CashFlowForecast | null>(null);
   loading = signal(false);
@@ -332,7 +334,10 @@ export class CashFlowForecastComponent implements OnInit {
         this.forecast.set(data as any);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 

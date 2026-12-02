@@ -148,7 +148,10 @@ export class ExchangeRateRevaluationComponent implements OnInit {
         this.totalGainLoss = this.eligibleAccounts.reduce((sum: number, a: any) => sum + (a.gainLoss ?? 0), 0);
         this.isLoading = false;
       },
-      error: () => { this.isLoading = false; }
+      error: (err: any) => {
+        this.isLoading = false;
+        this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 

@@ -50,8 +50,11 @@ public class PartyDashboardAppService : MyERPAppService, IPartyDashboardAppServi
             .ToList();
 
         var thisYear = DateTime.Today.Year;
-        var ytdBilling = invoices.Where(x => x.IssueDate.Year == thisYear).Sum(x => x.BaseGrandTotal);
-        var totalUnpaid = invoices.Sum(x => x.OutstandingAmount);
+        var ytdBilling = invoices
+            .Where(x => x.IssueDate.Year == thisYear)
+            .Sum(x => x.BaseGrandTotal > 0 ? x.BaseGrandTotal : x.GrandTotal * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m));
+        var totalUnpaid = invoices
+            .Sum(x => x.OutstandingAmount * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m));
 
         // Resolve permitted companies this customer has transactions with
         // Per ERPNext commit 932ec6305c: include companies from Sales Orders, Payments, and Journal Entries
@@ -115,8 +118,11 @@ public class PartyDashboardAppService : MyERPAppService, IPartyDashboardAppServi
             .ToList();
 
         var thisYear = DateTime.Today.Year;
-        var ytdBilling = invoices.Where(x => x.IssueDate.Year == thisYear).Sum(x => x.BaseGrandTotal);
-        var totalUnpaid = invoices.Sum(x => x.OutstandingAmount);
+        var ytdBilling = invoices
+            .Where(x => x.IssueDate.Year == thisYear)
+            .Sum(x => x.BaseGrandTotal > 0 ? x.BaseGrandTotal : x.GrandTotal * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m));
+        var totalUnpaid = invoices
+            .Sum(x => x.OutstandingAmount * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m));
 
         // Resolve permitted companies this supplier has transactions with
         // Per ERPNext commit 932ec6305c: include companies from Purchase Orders, Payments, and Journal Entries
