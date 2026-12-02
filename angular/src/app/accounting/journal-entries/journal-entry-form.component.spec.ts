@@ -3,7 +3,7 @@ import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/cor
 import { FormBuilder, FormArray, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { JournalEntryFormComponent } from './journal-entry-form.component';
 import { AccountService } from '../../proxy/accounting/account.service';
 import { JournalEntryService } from '../../proxy/accounting/journal-entry.service';
@@ -356,6 +356,38 @@ describe('JournalEntry form logic', () => {
       expect(getAccountDetailsSpy).toHaveBeenCalledWith('comp-1', 'acc-usd', '2026-12-01');
       expect(comp.lines.at(0).get('exchangeRate')?.value).toBe(4.8);
       expect(comp.lines.at(0).get('baseDebit')?.value).toBe(480);
+    });
+
+    it('surfaces toaster error and clears saving flag if fiscal year lookup fails during save', () => {
+      const toasterMock = { success: vi.fn(), error: vi.fn() };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: AccountService, useValue: { get: vi.fn() } },
+          { provide: JournalEntryService, useValue: { getAccountDetails: vi.fn(), create: vi.fn() } },
+          { provide: JournalEntryTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'comp-1', currencyCode: 'MYR' }] })) } },
+          { provide: FiscalYearService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'FY API down' } } }))) } },
+          { provide: ToasterService, useValue: toasterMock },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ChangeDetectorRef, useValue: { detectChanges: vi.fn(), markForCheck: vi.fn() } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new JournalEntryFormComponent());
+      comp.ngOnInit();
+      comp.form.patchValue({ companyId: 'comp-1', entryDate: '2026-11-22' });
+      comp.addLine();
+      comp.addLine();
+      comp.lines.at(0).patchValue({ accountId: 'acc-1', debit: 100, credit: 0 });
+      comp.lines.at(1).patchValue({ accountId: 'acc-2', debit: 0, credit: 100 });
+
+      comp.save();
+
+      expect(comp.saving()).toBe(false);
+      expect(toasterMock.error).toHaveBeenCalledWith('FY API down');
     });
   });
 });

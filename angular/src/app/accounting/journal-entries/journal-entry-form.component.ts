@@ -432,7 +432,10 @@ export class JournalEntryFormComponent implements OnInit {
           },
         });
       },
-      error: () => this.saving.set(false),
+      error: (err: any) => {
+        this.saving.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

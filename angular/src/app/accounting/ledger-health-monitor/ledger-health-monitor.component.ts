@@ -139,7 +139,7 @@ export class LedgerHealthMonitorComponent implements OnInit {
       lookbackPeriodDays: this.settings.lookbackPeriodDays,
     }).subscribe({
       next: () => { this.isSaving.set(false); this.toaster.success('::SuccessfullySaved'); },
-      error: () => this.isSaving.set(false),
+      error: (err: any) => { this.isSaving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
     });
   }
 
@@ -153,7 +153,7 @@ export class LedgerHealthMonitorComponent implements OnInit {
         this.lastRunHealthy.set(result.isHealthy ?? true);
         this.loadRecords();
       },
-      error: () => this.isRunning.set(false),
+      error: (err: any) => { this.isRunning.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
     });
   }
 }

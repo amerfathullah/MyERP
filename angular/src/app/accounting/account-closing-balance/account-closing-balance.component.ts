@@ -198,7 +198,10 @@ export class AccountClosingBalanceComponent implements OnInit {
         this.loadBalances();
         this.loadStatus();
       },
-      error: () => this.isRebuilding.set(false)
+      error: (err: any) => {
+        this.isRebuilding.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 

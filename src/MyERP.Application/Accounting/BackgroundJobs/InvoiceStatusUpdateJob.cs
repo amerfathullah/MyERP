@@ -72,13 +72,14 @@ public class InvoiceStatusUpdateJob : AsyncBackgroundJob<InvoiceStatusUpdateJobA
                     siOverdue++;
                 }
 
-                // Overpayment fix: cap AmountPaid to GrandTotal
-                if (si.AmountPaid > si.GrandTotal)
+                // Overpayment fix: cap AmountPaid so net outstanding (after write-off & advance) cannot go negative
+                var maxPaid = Math.Max(0m, si.GrandTotal - si.WriteOffAmount - si.TotalAdvance);
+                if (si.AmountPaid > maxPaid)
                 {
                     _logger.LogWarning(
-                        "Overpaid SI {InvoiceNumber}: AmountPaid={Paid:N2} > GrandTotal={Total:N2}. Capping.",
-                        si.InvoiceNumber, si.AmountPaid, si.GrandTotal);
-                    si.AmountPaid = si.GrandTotal;
+                        "Overpaid SI {InvoiceNumber}: AmountPaid={Paid:N2} > MaxPayable={MaxPaid:N2} (GrandTotal={Total:N2}, WriteOff={WriteOff:N2}, Advance={Advance:N2}). Capping.",
+                        si.InvoiceNumber, si.AmountPaid, maxPaid, si.GrandTotal, si.WriteOffAmount, si.TotalAdvance);
+                    si.AmountPaid = maxPaid;
                     await _siRepository.UpdateAsync(si);
                     siOverpaid++;
                 }
@@ -110,12 +111,13 @@ public class InvoiceStatusUpdateJob : AsyncBackgroundJob<InvoiceStatusUpdateJobA
                     piOverdue++;
                 }
 
-                if (pi.AmountPaid > pi.GrandTotal)
+                var maxPiPaid = Math.Max(0m, pi.GrandTotal - pi.WriteOffAmount - pi.TotalAdvance);
+                if (pi.AmountPaid > maxPiPaid)
                 {
                     _logger.LogWarning(
-                        "Overpaid PI {InvoiceNumber}: AmountPaid={Paid:N2} > GrandTotal={Total:N2}. Capping.",
-                        pi.InvoiceNumber, pi.AmountPaid, pi.GrandTotal);
-                    pi.AmountPaid = pi.GrandTotal;
+                        "Overpaid PI {InvoiceNumber}: AmountPaid={Paid:N2} > MaxPayable={MaxPaid:N2} (GrandTotal={Total:N2}, WriteOff={WriteOff:N2}, Advance={Advance:N2}). Capping.",
+                        pi.InvoiceNumber, pi.AmountPaid, maxPiPaid, pi.GrandTotal, pi.WriteOffAmount, pi.TotalAdvance);
+                    pi.AmountPaid = maxPiPaid;
                     await _piRepository.UpdateAsync(pi);
                     piOverpaid++;
                 }

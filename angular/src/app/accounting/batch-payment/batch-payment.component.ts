@@ -19,6 +19,7 @@ interface OutstandingInvoice {
   grandTotal?: number;
   outstanding?: number;
   currencyCode?: string;
+  exchangeRate?: number;
   selected?: boolean;
   payAmount?: number;
 }
@@ -235,7 +236,10 @@ export class BatchPaymentComponent implements OnInit {
         this.invoices.set(invoices);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 
@@ -306,7 +310,7 @@ export class BatchPaymentComponent implements OnInit {
         totalAmount: inv.grandTotal,
         outstanding: inv.outstanding,
         amount: inv.payAmount ?? inv.outstanding,
-        exchangeRate: 1
+        exchangeRate: inv.exchangeRate && inv.exchangeRate > 0 ? inv.exchangeRate : 1
       }))
     } as any).subscribe({
       next: (res) => {
@@ -316,7 +320,10 @@ export class BatchPaymentComponent implements OnInit {
         this.previewResult.set(null);
         this.loadOutstanding();
       },
-      error: () => this.processing.set(false)
+      error: (err: any) => {
+        this.processing.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 }

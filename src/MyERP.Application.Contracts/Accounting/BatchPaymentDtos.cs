@@ -22,6 +22,7 @@ public class BatchPaymentInvoiceDto
     public decimal GrandTotal { get; set; }
     public decimal Outstanding { get; set; }
     public string CurrencyCode { get; set; } = "MYR";
+    public decimal ExchangeRate { get; set; } = 1m;
 }
 
 public class CreateBatchPaymentDto

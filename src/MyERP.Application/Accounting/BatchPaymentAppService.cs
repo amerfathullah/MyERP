@@ -138,7 +138,8 @@ public class BatchPaymentAppService : ApplicationService, IBatchPaymentAppServic
                     DueDate = pi.DueDate,
                     GrandTotal = pi.GrandTotal,
                     Outstanding = pi.OutstandingAmount,
-                    CurrencyCode = pi.CurrencyCode
+                    CurrencyCode = pi.CurrencyCode,
+                    ExchangeRate = pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m
                 });
             }
         }
@@ -162,7 +163,8 @@ public class BatchPaymentAppService : ApplicationService, IBatchPaymentAppServic
                     DueDate = si.DueDate,
                     GrandTotal = si.GrandTotal,
                     Outstanding = si.OutstandingAmount,
-                    CurrencyCode = si.CurrencyCode
+                    CurrencyCode = si.CurrencyCode,
+                    ExchangeRate = si.ExchangeRate > 0 ? si.ExchangeRate : 1m
                 });
             }
         }

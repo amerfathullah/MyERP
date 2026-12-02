@@ -69,7 +69,7 @@ public class SupplierPaymentSummaryAppService : ApplicationService, ISupplierPay
                     .Sum(pi => pi.OutstandingAmount);
                 var totalInvoices = items.Count;
                 var paidOnTime = items.Count(pi =>
-                    pi.AmountPaid >= pi.GrandTotal * 0.99m && pi.DueDate.HasValue);
+                    pi.OutstandingAmount <= pi.GrandTotal * 0.01m && pi.DueDate.HasValue);
                 var withDueDate = items.Count(pi => pi.DueDate.HasValue);
 
                 return new SupplierPaymentLineDto

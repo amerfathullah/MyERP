@@ -478,6 +478,7 @@ export interface BatchPaymentInvoiceDto {
   grandTotal?: number;
   outstanding?: number;
   currencyCode?: string;
+  exchangeRate?: number;
 }
 
 export interface BatchPaymentItemDto {

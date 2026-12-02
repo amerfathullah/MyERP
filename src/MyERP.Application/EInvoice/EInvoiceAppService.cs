@@ -456,6 +456,10 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             invoice.LhdnSubmissionId = submission.Id;
             invoice.LhdnSubmittedAt = DateTime.UtcNow;
             await _salesInvoiceRepository.UpdateAsync(invoice);
+            if (invoice.IsConsolidated)
+            {
+                await PropagateConsolidatedStatusToChildrenAsync(invoice, submission, mappedStatus, updateSubmissionMeta: true);
+            }
         }
         else if (docType == "PurchaseInvoice")
         {
@@ -658,6 +662,10 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
                 invoice.QrCodeUrl = submission.QrCodeUrl;
             await _salesInvoiceRepository.UpdateAsync(invoice);
+            if (invoice.IsConsolidated)
+            {
+                await PropagateConsolidatedStatusToChildrenAsync(invoice, submission, invoice.EInvoiceStatus, updateSubmissionMeta: false);
+            }
         }
         else if (submission.SourceDocumentType == "PurchaseInvoice")
         {
@@ -679,6 +687,35 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
                 invoice.QrCodeUrl = submission.QrCodeUrl;
             await _purchaseInvoiceRepository.UpdateAsync(invoice);
+        }
+    }
+
+    private async Task PropagateConsolidatedStatusToChildrenAsync(
+        SalesInvoice parentInvoice,
+        EInvoiceSubmission submission,
+        Sales.EInvoiceStatus status,
+        bool updateSubmissionMeta)
+    {
+        var siQuery = await _salesInvoiceRepository.GetQueryableAsync();
+        var children = siQuery
+            .Where(i => i.ConsolidatedSalesInvoiceId == parentInvoice.Id)
+            .ToList();
+
+        foreach (var child in children)
+        {
+            child.EInvoiceStatus = status;
+            if (!string.IsNullOrWhiteSpace(submission.DocumentUuid))
+                child.LhdnUuid = submission.DocumentUuid;
+            if (!string.IsNullOrWhiteSpace(submission.LongId))
+                child.LhdnLongId = submission.LongId;
+            if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
+                child.QrCodeUrl = submission.QrCodeUrl;
+            if (updateSubmissionMeta)
+            {
+                child.LhdnSubmissionId = submission.Id;
+                child.LhdnSubmittedAt = parentInvoice.LhdnSubmittedAt;
+            }
+            await _salesInvoiceRepository.UpdateAsync(child);
         }
     }
 
@@ -738,11 +775,6 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     {
         var invoice = await _salesInvoiceRepository.GetAsync(input.SourceDocumentId, includeDetails: true);
 
-        // Validate this is actually a consolidated invoice (has ConsolidatedSalesInvoiceId set on children)
-        if (invoice.GrandTotal <= 0)
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
-                .WithData("reason", "Consolidated invoice has no value to submit.");
-
         // Build document with generic buyer for walk-in POS customers
         var company = await _companyRepository.GetAsync(input.CompanyId);
         if (!company.EnableLhdnInvoice)
@@ -750,6 +782,43 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             // Per MyInvois PR d9adf36: Gracefully bypass LHDN submission if disabled.
             return new EInvoiceSubmissionDto { Status = "NotSubmitted" };
         }
+
+        // Pre-submission guards for consolidated invoices (matching LHDN / MyInvois rules)
+        if (invoice.Status != Core.DocumentStatus.Posted && invoice.Status != Core.DocumentStatus.Submitted)
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Consolidated invoice must be in Submitted or Posted status before e-Invoice submission.");
+
+        if (invoice.EInvoiceStatus == Sales.EInvoiceStatus.Valid)
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Consolidated invoice already has a Valid LHDN e-Invoice submission and cannot be resubmitted.");
+
+        if (invoice.Items.Count == 0)
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Consolidated invoice must have at least one line item.");
+
+        if (invoice.GrandTotal <= 0)
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Consolidated invoice has no value to submit.");
+
+        if (string.IsNullOrWhiteSpace(invoice.CurrencyCode))
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Currency code is required.");
+
+        if (!string.Equals(invoice.CurrencyCode, "MYR", StringComparison.OrdinalIgnoreCase) && invoice.ExchangeRate <= 0)
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Currency conversion rate must be greater than zero for foreign currency e-Invoice.");
+
+        if (string.IsNullOrWhiteSpace(company.TaxId))
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Company TIN (Tax Identification Number) is required for e-Invoice submission.");
+
+        if (string.IsNullOrWhiteSpace(company.MsicCode))
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Company MSIC code is required for e-Invoice submission.");
+
+        if (string.IsNullOrWhiteSpace(company.RegistrationNumber))
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Company registration number (BRN) is required for e-Invoice submission.");
 
         var supplier = new EInvoicePartyData
         {

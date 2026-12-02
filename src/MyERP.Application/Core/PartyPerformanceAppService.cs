@@ -60,23 +60,37 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
 
         // Get all posted invoices for this customer
         var invoiceQuery = await _siRepo.GetQueryableAsync();
-        var invoices = invoiceQuery
+        var siBaseQuery = invoiceQuery
             .Where(si => si.CustomerId == customerId &&
                          si.Status == DocumentStatus.Posted &&
-                         !si.IsReturn)
-            .Select(si => new { si.GrandTotal, si.IssueDate, si.DueDate, si.AmountPaid, OutstandingAmount = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance })
-            .ToList();
-
+                         !si.IsReturn);
         if (companyId.HasValue)
         {
-            invoices = invoiceQuery
-                .Where(si => si.CustomerId == customerId &&
-                             si.CompanyId == companyId.Value &&
-                             si.Status == DocumentStatus.Posted &&
-                             !si.IsReturn)
-                .Select(si => new { si.GrandTotal, si.IssueDate, si.DueDate, si.AmountPaid, OutstandingAmount = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance })
-                .ToList();
+            siBaseQuery = siBaseQuery.Where(si => si.CompanyId == companyId.Value);
         }
+
+        var invoices = siBaseQuery
+            .Select(si => new
+            {
+                si.GrandTotal,
+                si.IssueDate,
+                si.DueDate,
+                si.ExchangeRate,
+                OutstandingAmount = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance,
+            })
+            .ToList()
+            .Select(si =>
+            {
+                var rate = si.ExchangeRate > 0 ? si.ExchangeRate : 1m;
+                return new
+                {
+                    GrandTotal = si.GrandTotal * rate,
+                    si.IssueDate,
+                    si.DueDate,
+                    OutstandingAmount = si.OutstandingAmount * rate,
+                };
+            })
+            .ToList();
 
         // Revenue calculations
         var totalRevenue = invoices.Sum(i => i.GrandTotal);
@@ -97,8 +111,8 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
         var ordersThisMonth = orders.Where(so => so.OrderDate >= thisMonthStart).Count();
         var avgOrderValue = orderCount > 0 ? orders.Sum(so => so.GrandTotal) / orderCount : 0;
 
-        // Payment timeliness (days from invoice date to full payment)
-        var paidInvoices = invoices.Where(i => i.AmountPaid >= i.GrandTotal && i.DueDate.HasValue).ToList();
+        // Payment timeliness (days from invoice date to full settlement including write-offs and advances)
+        var paidInvoices = invoices.Where(i => i.OutstandingAmount <= 0.01m && i.DueDate.HasValue).ToList();
         var avgDaysToPayment = 0m;
         var onTimeCount = 0;
         if (paidInvoices.Count > 0)
@@ -179,7 +193,26 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
         if (companyId.HasValue) baseQuery = baseQuery.Where(pi => pi.CompanyId == companyId.Value);
 
         var invoices = baseQuery
-            .Select(pi => new { pi.GrandTotal, pi.IssueDate, pi.DueDate, OutstandingAmount = pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance })
+            .Select(pi => new
+            {
+                pi.GrandTotal,
+                pi.IssueDate,
+                pi.DueDate,
+                pi.ExchangeRate,
+                OutstandingAmount = pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance,
+            })
+            .ToList()
+            .Select(pi =>
+            {
+                var rate = pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m;
+                return new
+                {
+                    GrandTotal = pi.GrandTotal * rate,
+                    pi.IssueDate,
+                    pi.DueDate,
+                    OutstandingAmount = pi.OutstandingAmount * rate,
+                };
+            })
             .ToList();
 
         var totalSpend = invoices.Sum(i => i.GrandTotal);
