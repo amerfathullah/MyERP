@@ -61,13 +61,13 @@ public class UpcomingPaymentDueAlertJob : AsyncBackgroundJob<UpcomingPaymentDueA
                 && pi.DueDate != null
                 && pi.DueDate >= today
                 && pi.DueDate <= sevenDaysFromNow
-                && (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount) > 0.01m)
+                && (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance) > 0.01m)
             .Select(pi => new
             {
                 pi.Id,
                 pi.InvoiceNumber,
                 pi.DueDate,
-                Outstanding = pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount,
+                Outstanding = pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance,
                 DaysUntilDue = (pi.DueDate!.Value - today).Days
             })
             .OrderBy(pi => pi.DueDate)

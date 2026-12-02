@@ -70,11 +70,17 @@ export class PayrollDetailComponent implements OnInit {
     const id = this.entry!.id!;
     const reload = () => this.service.get(id).subscribe({ next: (r) => { this.entry = r; }, error: () => {} });
     if (action === 'submit') {
-      this.service.submit(id).subscribe({ next: () => reload(), error: () => {} });
+      this.service.submit(id).subscribe({
+        next: () => reload(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      });
     } else if (action === 'cancel') {
       this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
         if (status !== Confirmation.Status.confirm) return;
-        this.service.cancel(id).subscribe({ next: () => reload(), error: () => {} });
+        this.service.cancel(id).subscribe({
+          next: () => reload(),
+          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+        });
       });
     }
   }

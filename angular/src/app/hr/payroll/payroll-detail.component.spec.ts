@@ -1,37 +1,56 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { PayrollDetailComponent } from './payroll-detail.component';
 import { PayrollService } from '../../proxy/human-resources/payroll.service';
 import { AccountService } from '../../proxy/accounting/account.service';
 
 describe('PayrollDetailComponent', () => {
-  it('requires confirmation before cancelling a payroll entry', () => {
+  function createComponent(confirmStatus = Confirmation.Status.reject) {
     const payrollServiceMock = {
       get: vi.fn().mockReturnValue(of({ id: 'pay-1', status: 'Submitted' })),
+      submit: vi.fn().mockReturnValue(of({ id: 'pay-1', status: 'Submitted' })),
       cancel: vi.fn().mockReturnValue(of({ id: 'pay-1', status: 'Cancelled' })),
     };
-    const confirmationMock = { warn: vi.fn().mockReturnValue(of(Confirmation.Status.reject)) };
+    const confirmationMock = { warn: vi.fn().mockReturnValue(of(confirmStatus)) };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
 
     const injector = Injector.create({
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pay-1' } } } },
         { provide: PayrollService, useValue: payrollServiceMock },
         { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: ToasterService, useValue: toasterMock },
         { provide: ConfirmationService, useValue: confirmationMock },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new PayrollDetailComponent());
     comp.entry = { id: 'pay-1', status: 'Submitted' } as any;
+    return { comp, payrollServiceMock, confirmationMock, toasterMock };
+  }
+
+  it('requires confirmation before cancelling a payroll entry', () => {
+    const { comp, payrollServiceMock, confirmationMock } = createComponent(Confirmation.Status.reject);
     comp.onWorkflowAction('cancel');
     expect(payrollServiceMock.cancel).not.toHaveBeenCalled();
 
     confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
     comp.onWorkflowAction('cancel');
     expect(payrollServiceMock.cancel).toHaveBeenCalledWith('pay-1');
+  });
+
+  it('surfaces error toasts when submit or cancel fails', () => {
+    const { comp, payrollServiceMock, toasterMock } = createComponent(Confirmation.Status.confirm);
+    payrollServiceMock.submit.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Default account missing' } } })));
+    payrollServiceMock.cancel.mockReturnValueOnce(throwError(() => ({})));
+
+    comp.onWorkflowAction('submit');
+    comp.onWorkflowAction('cancel');
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Default account missing');
+    expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
 });

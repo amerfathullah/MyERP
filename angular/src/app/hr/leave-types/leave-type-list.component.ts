@@ -104,7 +104,7 @@ export class LeaveTypeListComponent implements OnInit {
     if (!this.newItem.name) return;
     this.leaveTypeService.create(this.newItem).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.showForm = false; this.newItem = { name: '', maxDaysAllowed: 12, isPaidLeave: true, allowCarryForward: false }; this.load(); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 

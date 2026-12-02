@@ -106,7 +106,7 @@ export class SalaryComponentListComponent implements OnInit {
     if (!this.newItem.name) return;
     this.service.create(this.newItem).subscribe({
       next: () => { this.toaster.success('MyERP::SuccessfullySaved'); this.showForm = false; this.newItem = { name: '', componentType: 0, isStatutory: false, isTaxApplicable: true }; this.load(); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 

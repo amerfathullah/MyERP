@@ -120,7 +120,7 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
             .Where(si => si.CompanyId == companyId
                          && si.Status == DocumentStatus.Posted
                          && !si.IsReturn
-                         && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount) > 0)
+                         && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0)
             .OrderBy(si => si.DueDate ?? si.IssueDate)
             .Take(100)
             .ToList();
@@ -136,7 +136,7 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
         return outstandingInvoices.Select(si =>
         {
             var dueDate = si.DueDate ?? si.IssueDate.AddDays(30);
-            var outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount;
+            var outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance;
             return new CashFlowForecastEntryDto
             {
                 DocumentId = si.Id,
@@ -160,7 +160,7 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
             .Where(pi => pi.CompanyId == companyId
                          && pi.Status == DocumentStatus.Posted
                          && !pi.IsReturn
-                         && (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount) > 0)
+                         && (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance) > 0)
             .OrderBy(pi => pi.DueDate ?? pi.IssueDate)
             .Take(100)
             .ToList();
@@ -176,7 +176,7 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
         return outstandingInvoices.Select(pi =>
         {
             var dueDate = pi.DueDate ?? pi.IssueDate.AddDays(30);
-            var outstanding = pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount;
+            var outstanding = pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance;
             return new CashFlowForecastEntryDto
             {
                 DocumentId = pi.Id,

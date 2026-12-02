@@ -1,0 +1,32 @@
+import { Injector, runInInjectionContext } from '@angular/core';
+import { LocalizationService } from '@abp/ng.core';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
+import { LeaveTypeListComponent } from './leave-type-list.component';
+import { LeaveTypeService } from '../../proxy/human-resources/leave-type.service';
+
+describe('LeaveTypeListComponent', () => {
+  it('surfaces error toast when creating leave type fails', () => {
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [] })),
+      create: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Duplicate leave type' } } }))),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: LeaveTypeService, useValue: serviceMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new LeaveTypeListComponent());
+    comp.newItem = { name: 'Annual Leave', maxDaysAllowed: 14, isPaidLeave: true, allowCarryForward: true };
+    comp.save();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Duplicate leave type');
+  });
+});

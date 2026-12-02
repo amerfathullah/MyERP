@@ -2111,7 +2111,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 await AuthorizationService.CheckAsync(MyERPPermissions.SalesInvoices.Default);
                 var si = await _salesInvoiceRepository.GetAsync(documentId);
 
-                if (si.Status != Core.DocumentStatus.Submitted)
+                if (si.Status != Core.DocumentStatus.Submitted && si.Status != Core.DocumentStatus.Posted)
                     throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
                 var company = await companyRepo.GetAsync(si.CompanyId);
@@ -2124,7 +2124,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 var bankAccountId = company.DefaultBankAccountId
                     ?? Guid.Empty;
 
-                var outstanding = Math.Max(0, si.GrandTotal - si.AmountPaid);
+                var outstanding = Math.Max(0, si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance);
 
                 template = new CreatePaymentEntryDto
                 {
@@ -2159,7 +2159,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 await AuthorizationService.CheckAsync(MyERPPermissions.PurchaseInvoices.Default);
                 var pi = await _purchaseInvoiceRepository.GetAsync(documentId);
 
-                if (pi.Status != Core.DocumentStatus.Submitted)
+                if (pi.Status != Core.DocumentStatus.Submitted && pi.Status != Core.DocumentStatus.Posted)
                     throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
                 var company = await companyRepo.GetAsync(pi.CompanyId);
@@ -2172,7 +2172,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 var bankAccountId = company.DefaultBankAccountId
                     ?? Guid.Empty;
 
-                var outstanding = Math.Max(0, pi.GrandTotal - pi.AmountPaid);
+                var outstanding = Math.Max(0, pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance);
 
                 template = new CreatePaymentEntryDto
                 {

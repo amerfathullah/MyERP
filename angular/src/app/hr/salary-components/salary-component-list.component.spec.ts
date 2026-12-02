@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { SalaryComponentListComponent } from './salary-component-list.component';
@@ -28,5 +28,29 @@ describe('SalaryComponentListComponent', () => {
       isStatutory: true,
       isTaxApplicable: false,
     });
+  });
+
+  it('surfaces error toast when creating salary component fails', () => {
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        {
+          provide: SalaryComponentService,
+          useValue: {
+            create: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Component exists' } } }))),
+            getList: vi.fn().mockReturnValue(of({ items: [] })),
+            delete: vi.fn(),
+          },
+        },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SalaryComponentListComponent());
+    comp.newItem = { name: 'EPF', componentType: 1, isStatutory: true, isTaxApplicable: false };
+    comp.save();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Component exists');
   });
 });

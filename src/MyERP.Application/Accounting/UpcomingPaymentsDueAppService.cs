@@ -35,7 +35,7 @@ public class UpcomingPaymentsDueAppService : ApplicationService, IUpcomingPaymen
             .Where(pi => pi.CompanyId == input.CompanyId
                          && pi.Status == Core.DocumentStatus.Posted
                          && !pi.IsReturn
-                         && (pi.GrandTotal - pi.AmountPaid) > 0.01m
+                         && (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance) > 0.01m
                          && pi.DueDate != null
                          && pi.DueDate < endDateExclusive)
             .Select(pi => new
@@ -46,6 +46,8 @@ public class UpcomingPaymentsDueAppService : ApplicationService, IUpcomingPaymen
                 pi.DueDate,
                 pi.GrandTotal,
                 pi.AmountPaid,
+                pi.WriteOffAmount,
+                pi.TotalAdvance,
                 pi.CurrencyCode,
             })
             .ToList();
@@ -73,7 +75,7 @@ public class UpcomingPaymentsDueAppService : ApplicationService, IUpcomingPaymen
 
         foreach (var inv in invoices.OrderBy(i => i.DueDate))
         {
-            var outstanding = inv.GrandTotal - inv.AmountPaid;
+            var outstanding = inv.GrandTotal - inv.AmountPaid - inv.WriteOffAmount - inv.TotalAdvance;
             var dueDate = inv.DueDate!.Value;
             var daysUntilDue = (dueDate - today).Days;
             var isOverdue = dueDate < today;

@@ -270,14 +270,14 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
 
         var netProfit = monthlyRevenue - monthlyExpenses;
 
-        // AR/AP outstanding — server-side sum
+        // AR/AP outstanding — server-side sum (net of write-offs & allocated advances)
         var arOutstanding = siQuery.Where(si =>
             si.CompanyId == companyId && si.Status == DocumentStatus.Posted && !si.IsReturn)
-            .Select(si => si.GrandTotal - si.AmountPaid).Sum();
+            .Select(si => si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance).Sum();
 
         var apOutstanding = piQuery.Where(pi =>
             pi.CompanyId == companyId && pi.Status == DocumentStatus.Posted && !pi.IsReturn)
-            .Select(pi => pi.GrandTotal - pi.AmountPaid).Sum();
+            .Select(pi => pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance).Sum();
 
         var netCashPosition = arOutstanding - apOutstanding;
 
@@ -326,21 +326,21 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             siQuery.Count(x => x.CompanyId == companyId && x.Status == DocumentStatus.Draft) +
             piQuery.Count(x => x.CompanyId == companyId && x.Status == DocumentStatus.Draft);
 
-        // Overdue invoices (posted, outstanding > 0, past due)
+        // Overdue invoices (posted, net outstanding > 0, past due)
         metrics.OverdueInvoices = siQuery.Count(x =>
             x.CompanyId == companyId
             && x.Status == DocumentStatus.Posted
-            && (x.GrandTotal - x.AmountPaid) > 0
+            && (x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance) > 0
             && x.DueDate < now);
 
-        // AR/AP outstanding totals
+        // AR/AP outstanding totals (net of write-offs & allocated advances)
         metrics.TotalArOutstanding = siQuery
             .Where(x => x.CompanyId == companyId && x.Status == DocumentStatus.Posted && !x.IsReturn)
-            .Sum(x => x.GrandTotal - x.AmountPaid);
+            .Sum(x => x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance);
 
         metrics.TotalApOutstanding = piQuery
             .Where(x => x.CompanyId == companyId && x.Status == DocumentStatus.Posted && !x.IsReturn)
-            .Sum(x => x.GrandTotal - x.AmountPaid);
+            .Sum(x => x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance);
 
         // Oldest unpaid invoice
         var oldestUnpaid = siQuery

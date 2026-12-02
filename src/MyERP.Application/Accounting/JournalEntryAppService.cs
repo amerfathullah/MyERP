@@ -780,7 +780,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 var siRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.SalesInvoice, Guid>>();
                 var si = await siRepo.GetAsync(documentId);
 
-                if (si.Status != Core.DocumentStatus.Submitted)
+                if (si.Status != Core.DocumentStatus.Submitted && si.Status != Core.DocumentStatus.Posted)
                     throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
                 var company = await _companyRepository.GetAsync(si.CompanyId);
@@ -793,7 +793,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 var bankAccountId = company.DefaultBankAccountId
                     ?? Guid.Empty;
 
-                var outstanding = Math.Max(0, si.GrandTotal - si.AmountPaid);
+                var outstanding = Math.Max(0, si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance);
                 var fy = (await _fiscalYearRepository.GetQueryableAsync())
                     .FirstOrDefault(f => f.CompanyId == si.CompanyId && f.StartDate <= DateTime.UtcNow.Date && f.EndDate >= DateTime.UtcNow.Date)
                     ?? (await _fiscalYearRepository.GetQueryableAsync()).FirstOrDefault(f => f.CompanyId == si.CompanyId);
@@ -833,7 +833,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 var piRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Purchasing.Entities.PurchaseInvoice, Guid>>();
                 var pi = await piRepo.GetAsync(documentId);
 
-                if (pi.Status != Core.DocumentStatus.Submitted)
+                if (pi.Status != Core.DocumentStatus.Submitted && pi.Status != Core.DocumentStatus.Posted)
                     throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
                 var company = await _companyRepository.GetAsync(pi.CompanyId);
@@ -846,7 +846,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 var bankAccountId = company.DefaultBankAccountId
                     ?? Guid.Empty;
 
-                var outstanding = Math.Max(0, pi.GrandTotal - pi.AmountPaid);
+                var outstanding = Math.Max(0, pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance);
                 var fy = (await _fiscalYearRepository.GetQueryableAsync())
                     .FirstOrDefault(f => f.CompanyId == pi.CompanyId && f.StartDate <= DateTime.UtcNow.Date && f.EndDate >= DateTime.UtcNow.Date)
                     ?? (await _fiscalYearRepository.GetQueryableAsync()).FirstOrDefault(f => f.CompanyId == pi.CompanyId);

@@ -203,21 +203,21 @@ export class LoanDetailComponent implements OnInit {
   sanction() {
     this.loanService.sanction(this.loan!.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullyUpdated'); this.load(this.loan!.id!); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
   disburse() {
     this.loanService.disburse(this.loan!.id!, { disbursementDate: this.disburseDate } as any).subscribe({
       next: () => { this.showDisburseModal = false; this.toaster.success('::SuccessfullyDisbursed'); this.load(this.loan!.id!); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
   recordRepayment() {
     this.loanService.recordRepayment(this.loan!.id!, { paymentDate: this.repaymentDate, amount: this.repaymentAmount } as any).subscribe({
       next: () => { this.showRepaymentModal = false; this.toaster.success('::SuccessfullyCreated'); this.load(this.loan!.id!); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
