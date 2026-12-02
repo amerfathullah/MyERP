@@ -137,7 +137,7 @@ public class SupplierLedgerSummaryAppService : ApplicationService, ISupplierLedg
             decimal openingBalance = 0m;
             foreach (var inv in priorInvoices)
             {
-                var amt = Math.Abs(inv.BaseGrandTotal != 0 ? inv.BaseGrandTotal : inv.GrandTotal);
+                var amt = Math.Abs(inv.BaseGrandTotal != 0 ? inv.BaseGrandTotal : inv.GrandTotal * (inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m));
                 // For supplier (payable): normal bill increases credit (+), debit note decreases credit (-)
                 openingBalance += (inv.IsReturn || inv.IsDebitNote) ? -amt : amt;
             }
@@ -146,7 +146,7 @@ public class SupplierLedgerSummaryAppService : ApplicationService, ISupplierLedg
             decimal returnAmount = 0m;
             foreach (var inv in periodInvoices)
             {
-                var amt = Math.Abs(inv.BaseGrandTotal != 0 ? inv.BaseGrandTotal : inv.GrandTotal);
+                var amt = Math.Abs(inv.BaseGrandTotal != 0 ? inv.BaseGrandTotal : inv.GrandTotal * (inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m));
                 if (inv.IsReturn || inv.IsDebitNote)
                 {
                     returnAmount += amt;

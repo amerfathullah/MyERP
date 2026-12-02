@@ -154,7 +154,7 @@ public class CustomerLedgerSummaryAppService : ApplicationService, ICustomerLedg
             decimal openingBalance = 0m;
             foreach (var inv in priorInvoices)
             {
-                var amt = Math.Abs(inv.BaseGrandTotal != 0 ? inv.BaseGrandTotal : inv.GrandTotal);
+                var amt = Math.Abs(inv.BaseGrandTotal != 0 ? inv.BaseGrandTotal : inv.GrandTotal * (inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m));
                 openingBalance += inv.IsReturn ? -amt : amt;
             }
 
@@ -162,7 +162,7 @@ public class CustomerLedgerSummaryAppService : ApplicationService, ICustomerLedg
             decimal returnAmount = 0m;
             foreach (var inv in periodInvoices)
             {
-                var amt = Math.Abs(inv.BaseGrandTotal != 0 ? inv.BaseGrandTotal : inv.GrandTotal);
+                var amt = Math.Abs(inv.BaseGrandTotal != 0 ? inv.BaseGrandTotal : inv.GrandTotal * (inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m));
                 if (inv.IsReturn)
                 {
                     returnAmount += amt;

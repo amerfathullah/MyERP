@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { AssetReportingService } from '../../../proxy/assets/asset-reporting.service';
 import type {
   AssetDepreciationsAndBalancesReportDto,
@@ -271,6 +272,7 @@ export class AssetDepreciationsAndBalancesComponent implements OnInit {
   private assetReportingService = inject(AssetReportingService);
   private companyService = inject(CompanyService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   companies = signal<CompanyDto[]>([]);
   report = signal<AssetDepreciationsAndBalancesReportDto | null>(null);
@@ -323,8 +325,9 @@ export class AssetDepreciationsAndBalancesComponent implements OnInit {
           this.report.set(res);
           this.loading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.loading.set(false);
+          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
         },
       });
   }

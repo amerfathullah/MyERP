@@ -226,7 +226,7 @@ public class SalesPersonTargetVarianceAppService : ApplicationService, ISalesPer
                         if (input.ItemGroupId.HasValue && itemGroupId != input.ItemGroupId.Value)
                             continue;
 
-                        var netAmount = item.Quantity * item.UnitPrice;
+                        var netAmount = item.Quantity * item.UnitPrice * (order.ExchangeRate > 0 ? order.ExchangeRate : 1m);
                         var valToAttribute = targetOn == "Quantity" ? item.Quantity : netAmount;
 
                         foreach (var entry in orderEntries)
@@ -273,7 +273,7 @@ public class SalesPersonTargetVarianceAppService : ApplicationService, ISalesPer
                         if (input.ItemGroupId.HasValue && itemGroupId != input.ItemGroupId.Value)
                             continue;
 
-                        var netAmount = item.Quantity * item.UnitPrice;
+                        var netAmount = item.Quantity * item.UnitPrice * (invoice.ExchangeRate > 0 ? invoice.ExchangeRate : 1m);
                         var valToAttribute = targetOn == "Quantity" ? item.Quantity : netAmount;
 
                         foreach (var entry in invEntries)

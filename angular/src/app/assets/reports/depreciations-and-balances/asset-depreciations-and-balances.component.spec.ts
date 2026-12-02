@@ -1,5 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
+import { AssetReportingService } from '../../../proxy/assets/asset-reporting.service';
+import { CompanyService } from '../../../proxy/core/company.service';
+import { CompanyContextService } from '../../../shared/services/company-context.service';
 import {
+  AssetDepreciationsAndBalancesComponent,
   calculateDepreciationBalanceTotals,
   filterDepreciationBalanceRows,
 } from './asset-depreciations-and-balances.component';
@@ -62,5 +69,31 @@ describe('AssetDepreciationsAndBalancesComponent', () => {
     expect(totals.depreciationAmountDuringThePeriod).toBe(7000);
     expect(totals.accumulatedDepreciationAsOnToDate).toBe(25000);
     expect(totals.netAssetValueAsOnToDate).toBe(149500);
+  });
+
+  it('surfaces error toast and clears loading when loadReport fails', () => {
+    const reporting = {
+      getAssetDepreciationsAndBalances: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { message: 'Depreciation report failed' } } }))
+      ),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: AssetReportingService, useValue: reporting },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new AssetDepreciationsAndBalancesComponent());
+    comp.companyId = 'comp-1';
+    comp.fromDate = '2026-01-01';
+    comp.toDate = '2026-12-31';
+    comp.loadReport();
+
+    expect(comp.loading()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Depreciation report failed');
   });
 });

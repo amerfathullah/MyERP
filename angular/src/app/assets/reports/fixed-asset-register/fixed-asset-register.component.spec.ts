@@ -1,5 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
+import { AssetReportingService } from '../../../proxy/assets/asset-reporting.service';
+import { CompanyService } from '../../../proxy/core/company.service';
+import { CompanyContextService } from '../../../shared/services/company-context.service';
 import {
+  FixedAssetRegisterComponent,
   calculateFixedAssetTotals,
   filterFixedAssetRows,
 } from './fixed-asset-register.component';
@@ -49,5 +56,29 @@ describe('FixedAssetRegisterComponent', () => {
     expect(totals.depreciatedAmount).toBe(3000);
     expect(totals.revaluationAmount).toBe(1000);
     expect(totals.assetValue).toBe(48000);
+  });
+
+  it('surfaces error toast and clears loading when loadReport fails', () => {
+    const reporting = {
+      getFixedAssetRegister: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { message: 'Asset register query failed' } } }))
+      ),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: AssetReportingService, useValue: reporting },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new FixedAssetRegisterComponent());
+    comp.companyId = 'comp-1';
+    comp.loadReport();
+
+    expect(comp.loading()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Asset register query failed');
   });
 });

@@ -239,7 +239,7 @@ export class AssetCapitalizationDetailComponent implements OnInit {
     this.loading.set(true);
     this.service.get(id).subscribe({
       next: (data) => { this.cap.set(data); this.loading.set(false); },
-      error: () => this.loading.set(false)
+      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); }
     });
   }
 
@@ -250,7 +250,8 @@ export class AssetCapitalizationDetailComponent implements OnInit {
           next: () => {
             this.toaster.success('::CapitalizationSubmitted');
             this.load(this.cap()!.id);
-          }
+          },
+          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
         });
       }
     });
@@ -263,7 +264,8 @@ export class AssetCapitalizationDetailComponent implements OnInit {
           next: () => {
             this.toaster.success('::CapitalizationCancelled');
             this.load(this.cap()!.id);
-          }
+          },
+          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
         });
       }
     });
