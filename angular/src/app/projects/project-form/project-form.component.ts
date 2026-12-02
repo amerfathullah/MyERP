@@ -49,10 +49,8 @@ export class ProjectFormComponent implements OnInit {
       companyId: ['', Validators.required],
       projectName: ['', [Validators.required, Validators.maxLength(200)]],
       description: [''],
-      status: [0],
-      percentComplete: [0],
-      startDate: [new Date().toISOString().split('T')[0]],
-      endDate: [''],
+      expectedStartDate: [new Date().toISOString().split('T')[0]],
+      expectedEndDate: [''],
       estimatedCost: [0],
       notes: [''],
       projectTemplateId: [''],
@@ -61,8 +59,22 @@ export class ProjectFormComponent implements OnInit {
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe((res) => this.companies.set(res.items ?? []));
 
-    // Auto-fill companyId from context for new documents
-    if (!this.isEditMode) {
+    if (this.isEditMode && this.entityId) {
+      this.service.get(this.entityId).subscribe({
+        next: (p) => {
+          this.form.patchValue({
+            companyId: p.companyId ?? '',
+            projectName: p.projectName ?? '',
+            expectedStartDate: p.expectedStartDate ? p.expectedStartDate.substring(0, 10) : '',
+            expectedEndDate: p.expectedEndDate ? p.expectedEndDate.substring(0, 10) : '',
+            estimatedCost: p.estimatedCost ?? 0,
+            notes: p.notes ?? '',
+          });
+          this.form.markAsPristine();
+        },
+        error: (err) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
+    } else {
       const cid = this.companyContext.currentCompanyId();
       if (cid) this.form.patchValue({ companyId: cid });
 
@@ -76,15 +88,31 @@ export class ProjectFormComponent implements OnInit {
       this.form.markAllAsTouched();
       return;
     }
-    const dto = this.form.getRawValue() as any;
-    dto.projectTemplateId = dto.projectTemplateId || null;
+    const raw = this.form.getRawValue();
+    const notes = raw.notes || raw.description || null;
     if (this.isEditMode) {
-      this.service.update(this.entityId!, dto).subscribe({
+      const updateDto = {
+        projectName: raw.projectName,
+        expectedStartDate: raw.expectedStartDate || null,
+        expectedEndDate: raw.expectedEndDate || null,
+        estimatedCost: Number(raw.estimatedCost) || 0,
+        notes,
+      };
+      this.service.update(this.entityId!, updateDto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/projects', this.entityId]); },
         error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSaveProject'),
       });
     } else {
-      this.service.create(dto).subscribe({
+      const createDto = {
+        companyId: raw.companyId,
+        projectName: raw.projectName,
+        expectedStartDate: raw.expectedStartDate || null,
+        expectedEndDate: raw.expectedEndDate || null,
+        estimatedCost: Number(raw.estimatedCost) || 0,
+        notes,
+        projectTemplateId: raw.projectTemplateId || null,
+      };
+      this.service.create(createDto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/projects']); },
         error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSaveProject'),
       });

@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { CurrencyExchangeService } from '../../proxy/accounting/currency-exchange.service';
 import type { CurrencyExchangeDto } from '../../proxy/accounting/models';
 
@@ -89,6 +89,7 @@ export class CurrencyExchangeComponent implements OnInit {
   private fb = inject(FormBuilder);
   private currencyExchangeService = inject(CurrencyExchangeService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
 
   rates = signal<CurrencyExchangeDto[]>([]);
   isLoading = signal(true);
@@ -120,9 +121,12 @@ export class CurrencyExchangeComponent implements OnInit {
   }
 
   deleteRate(id: string): void {
-    this.currencyExchangeService.delete(id).subscribe({
-      next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadRates(); },
-      error: () => this.toaster.error('::FailedToDelete'),
+    this.confirmation.warn('::AreYouSureToDelete', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.currencyExchangeService.delete(id).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadRates(); },
+        error: () => this.toaster.error('::FailedToDelete'),
+      });
     });
   }
 }

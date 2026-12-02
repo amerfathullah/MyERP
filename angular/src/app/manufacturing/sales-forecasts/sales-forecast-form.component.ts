@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { SalesForecastService } from '../../proxy/manufacturing/sales-forecast.service';
 import type { SalesForecastDto } from '../../proxy/manufacturing/models';
 import { SalesForecastFrequency } from '../../proxy/manufacturing/sales-forecast-frequency.enum';
@@ -130,6 +130,7 @@ export class SalesForecastFormComponent implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
   private companyContext = inject(CompanyContextService);
 
   saving = signal(false);
@@ -248,10 +249,14 @@ export class SalesForecastFormComponent implements OnInit {
 
   cancelForecast(): void {
     if (!this.forecastId) return;
-    this.saving.set(true);
-    this.service.cancel(this.forecastId).subscribe({
-      next: () => { this.toaster.success('::SuccessfullyCancelled'); this.saving.set(false); this.load(this.forecastId!); },
-      error: () => this.saving.set(false),
+    const id = this.forecastId;
+    this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.saving.set(true);
+      this.service.cancel(id).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyCancelled'); this.saving.set(false); this.load(id); },
+        error: () => this.saving.set(false),
+      });
     });
   }
 

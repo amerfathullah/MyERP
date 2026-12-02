@@ -1,7 +1,7 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { describe, expect, it, vi } from 'vitest';
 import { of } from 'rxjs';
 import { WarehouseFormComponent } from './warehouse-form.component';
@@ -34,6 +34,7 @@ describe('WarehouseFormComponent', () => {
     };
     const routerMock = { navigate: vi.fn() };
     const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const confirmationMock = { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) };
 
     const injector = Injector.create({
       providers: [
@@ -45,11 +46,12 @@ describe('WarehouseFormComponent', () => {
         { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: confirmationMock },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new WarehouseFormComponent());
-    return { comp, warehouseMock, whAccountMock, routerMock, toasterMock };
+    return { comp, warehouseMock, whAccountMock, routerMock, toasterMock, confirmationMock };
   }
 
   it('loads and saves perpetual inventory WarehouseAccount mapping on edit', () => {
@@ -75,10 +77,15 @@ describe('WarehouseFormComponent', () => {
     expect(routerMock.navigate).toHaveBeenCalledWith(['/inventory/warehouses']);
   });
 
-  it('deletes saved WarehouseAccount mapping via clearPerpetualAccounts', () => {
-    const { comp, whAccountMock, toasterMock } = createComponent('wh-1');
+  it('deletes saved WarehouseAccount mapping via clearPerpetualAccounts only after confirmation', () => {
+    const { comp, whAccountMock, toasterMock, confirmationMock } = createComponent('wh-1');
     comp.ngOnInit();
 
+    confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.reject));
+    comp.clearPerpetualAccounts();
+    expect(whAccountMock.delete).not.toHaveBeenCalled();
+
+    confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
     comp.clearPerpetualAccounts();
 
     expect(whAccountMock.delete).toHaveBeenCalledWith('wa-1');

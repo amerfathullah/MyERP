@@ -1,4 +1,4 @@
-<abp-page [title]="'::Projects:NewProject' | abpLocalization">
+<abp-page [title]="(isEditMode ? '::Projects' : '::Projects:NewProject') | abpLocalization">
   <form [formGroup]="form" (ngSubmit)="save()" (appSaveShortcut)="save()">
     <div class="card">
       <div class="card-body">
@@ -24,11 +24,11 @@
           </div>
           <div class="col-12 col-md-4 mb-3">
             <label class="form-label">{{ '::StartDate' | abpLocalization }}</label>
-            <input type="date" class="form-control" formControlName="startDate" />
+            <input type="date" class="form-control" formControlName="expectedStartDate" />
           </div>
           <div class="col-12 col-md-4 mb-3">
             <label class="form-label">{{ '::EndDate' | abpLocalization }}</label>
-            <input type="date" class="form-control" formControlName="endDate" />
+            <input type="date" class="form-control" formControlName="expectedEndDate" />
           </div>
           <div class="col-12 col-md-4 mb-3">
             <label class="form-label">{{ '::EstimatedCost' | abpLocalization }}</label>

@@ -5,7 +5,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { DepartmentService } from '../../proxy/human-resources/department.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import type { DepartmentDto } from '../../proxy/human-resources/models';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 
 export interface DepartmentNode {
@@ -133,6 +133,7 @@ export class DepartmentTreeComponent implements OnInit {
   private service = inject(DepartmentService);
   private companyService = inject(CompanyService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
 
   tree = signal<DepartmentNode[]>([]);
   companies = signal<{ id: string; name: string }[]>([]);
@@ -283,9 +284,12 @@ export class DepartmentTreeComponent implements OnInit {
   }
 
   deleteNode(id: string): void {
-    this.service.delete(id).subscribe({
-      next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
-      error: () => this.toaster.error('::OperationFailed'),
+    this.confirmation.warn('::AreYouSureToDelete', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.service.delete(id).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
+        error: () => this.toaster.error('::OperationFailed'),
+      });
     });
   }
 }

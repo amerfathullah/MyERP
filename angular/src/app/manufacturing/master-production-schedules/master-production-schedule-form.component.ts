@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { MasterProductionScheduleService } from '../../proxy/manufacturing/master-production-schedule.service';
 import type { MasterProductionScheduleDto } from '../../proxy/manufacturing/models';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
@@ -173,6 +173,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
   private companyContext = inject(CompanyContextService);
 
   saving = signal(false);
@@ -294,10 +295,14 @@ export class MasterProductionScheduleFormComponent implements OnInit {
 
   cancelSchedule(): void {
     if (!this.scheduleId) return;
-    this.saving.set(true);
-    this.service.cancel(this.scheduleId).subscribe({
-      next: () => { this.toaster.success('::SuccessfullyCancelled'); this.saving.set(false); this.load(this.scheduleId!); },
-      error: () => this.saving.set(false),
+    const id = this.scheduleId;
+    this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.saving.set(true);
+      this.service.cancel(id).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyCancelled'); this.saving.set(false); this.load(id); },
+        error: () => this.saving.set(false),
+      });
     });
   }
 

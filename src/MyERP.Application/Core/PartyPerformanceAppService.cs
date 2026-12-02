@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
+using MyERP.Permissions;
 using MyERP.Purchasing.Entities;
 using MyERP.Sales.Entities;
 using MyERP.Shared;
@@ -47,6 +48,7 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
     /// <summary>
     /// Returns performance metrics for a customer (revenue, orders, payment timeliness).
     /// </summary>
+    [Authorize(MyERPPermissions.Customers.Default)]
     public async Task<CustomerPerformanceDto> GetCustomerPerformanceAsync(Guid customerId, Guid? companyId = null)
     {
         var now = DateTime.UtcNow;
@@ -161,6 +163,7 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
     /// <summary>
     /// Returns performance metrics for a supplier (spend, delivery, orders).
     /// </summary>
+    [Authorize(MyERPPermissions.Suppliers.Default)]
     public async Task<SupplierPerformanceDto> GetSupplierPerformanceAsync(Guid supplierId, Guid? companyId = null)
     {
         var now = DateTime.UtcNow;
@@ -200,26 +203,38 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
             .Where(po => po.Status == DocumentStatus.ToDeliverAndBill || po.Status == DocumentStatus.ToDeliver)
             .Count();
 
-        // Average lead time (from PO order date to PR posting date)
+        // Average lead time and on-time delivery from actual PO OrderDate / ExpectedDeliveryDate -> PR PostingDate
         var prQuery = await _prRepo.GetQueryableAsync();
-        var recentReceipts = prQuery
+        var prBaseQuery = prQuery
             .Where(pr => pr.SupplierId == supplierId &&
+                         pr.Status != DocumentStatus.Draft &&
                          pr.Status != DocumentStatus.Cancelled &&
-                         !pr.IsReturn)
+                         !pr.IsReturn);
+        if (companyId.HasValue) prBaseQuery = prBaseQuery.Where(pr => pr.CompanyId == companyId.Value);
+
+        var recentReceipts = prBaseQuery
             .OrderByDescending(pr => pr.PostingDate)
             .Take(20)
             .Select(pr => new { pr.PostingDate, pr.PurchaseOrderId })
             .ToList();
 
-        var avgLeadTime = 0m;
-        if (recentReceipts.Count > 0)
-        {
-            // Simplified: assume ~7 days average if we can't calculate exact
-            avgLeadTime = 7m;
-        }
+        var linkedPoIds = recentReceipts
+            .Where(r => r.PurchaseOrderId.HasValue)
+            .Select(r => r.PurchaseOrderId!.Value)
+            .Distinct()
+            .ToList();
 
-        // On-time delivery (simplified: receipts within 7 days of expected)
-        var onTimeDeliveryPercent = recentReceipts.Count > 0 ? 80 : 100;
+        var poDatesById = linkedPoIds.Count > 0
+            ? poQuery
+                .Where(po => linkedPoIds.Contains(po.Id))
+                .Select(po => new { po.Id, po.OrderDate, po.ExpectedDeliveryDate, po.SupplierPromisedDate })
+                .ToList()
+                .ToDictionary(po => po.Id, po => (po.OrderDate, po.ExpectedDeliveryDate ?? po.SupplierPromisedDate))
+            : new Dictionary<Guid, (DateTime OrderDate, DateTime? ExpectedDate)>();
+
+        var (avgLeadTime, onTimeDeliveryPercent) = CalculateSupplierDeliveryMetrics(
+            recentReceipts.Select(r => (r.PostingDate, r.PurchaseOrderId)),
+            poDatesById);
 
         // Outstanding payables
         var overduePayables = invoices
@@ -260,9 +275,48 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
     }
 
     /// <summary>
+    /// Computes average lead time (days from PO OrderDate to PR PostingDate) and on-time delivery
+    /// percentage (receipts arriving on or before ExpectedDeliveryDate / SupplierPromisedDate).
+    /// </summary>
+    public static (decimal AverageLeadTimeDays, int OnTimeDeliveryPercent) CalculateSupplierDeliveryMetrics(
+        IEnumerable<(DateTime ReceiptPostingDate, Guid? PurchaseOrderId)> receipts,
+        IReadOnlyDictionary<Guid, (DateTime OrderDate, DateTime? ExpectedDate)> poDatesById)
+    {
+        var leadDays = new List<decimal>();
+        int evaluatedExpected = 0;
+        int onTimeCount = 0;
+
+        foreach (var (postingDate, poId) in receipts)
+        {
+            if (!poId.HasValue || !poDatesById.TryGetValue(poId.Value, out var poDates))
+                continue;
+
+            var days = Math.Max(0m, (decimal)(postingDate.Date - poDates.OrderDate.Date).TotalDays);
+            leadDays.Add(days);
+
+            if (poDates.ExpectedDate.HasValue)
+            {
+                evaluatedExpected++;
+                if (postingDate.Date <= poDates.ExpectedDate.Value.Date)
+                    onTimeCount++;
+            }
+        }
+
+        var avgLeadTime = leadDays.Count > 0
+            ? Math.Round(leadDays.Average(), 2)
+            : 0m;
+        var onTimePercent = evaluatedExpected > 0
+            ? (int)Math.Round(onTimeCount * 100m / evaluatedExpected, MidpointRounding.AwayFromZero)
+            : 100;
+
+        return (avgLeadTime, onTimePercent);
+    }
+
+    /// <summary>
     /// Returns PO fulfillment tracking report (ordered → received → invoiced per line item).
     /// Per ERPNext: "Pending to Receive" + "Pending to Bill" reports combined.
     /// </summary>
+    [Authorize(MyERPPermissions.PurchaseOrders.Default)]
     public async Task<PoFulfillmentReportDto> GetPoFulfillmentReportAsync(Guid companyId, Guid? supplierId = null)
     {
         var now = DateTime.UtcNow;

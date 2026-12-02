@@ -4,7 +4,7 @@ import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { of, switchMap } from 'rxjs';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { WarehouseAccountService } from '../../proxy/inventory/warehouse-account.service';
@@ -35,6 +35,7 @@ export class WarehouseFormComponent implements OnInit {
   private companyService = inject(CompanyService);
   private accountService = inject(AccountService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
 
   companies = signal<CompanyDto[]>([]);
   accounts = signal<AccountDto[]>([]);
@@ -153,12 +154,15 @@ export class WarehouseFormComponent implements OnInit {
       return;
     }
 
-    this.warehouseAccountService.delete(waId).subscribe({
-      next: () => {
-        clearFormFields();
-        this.toaster.success('::SuccessfullyDeleted');
-      },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+    this.confirmation.warn('::AreYouSureToDelete', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.warehouseAccountService.delete(waId).subscribe({
+        next: () => {
+          clearFormFields();
+          this.toaster.success('::SuccessfullyDeleted');
+        },
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+      });
     });
   }
 
