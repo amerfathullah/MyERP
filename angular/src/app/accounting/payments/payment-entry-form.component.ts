@@ -70,6 +70,12 @@ export class PaymentEntryFormComponent implements OnInit {
   totalTaxAmount = computed(() =>
     this.taxRows().reduce((sum, t) => sum + (t.taxAmount ?? 0), 0)
   );
+  // Per ERPNext PR #70338 (get_included_taxes): signed included taxes deducted from party unallocated share
+  signedIncludedTaxAmount = computed(() =>
+    this.taxRows()
+      .filter(t => !!t.includedInPaidAmount)
+      .reduce((sum, t) => sum + (t.addDeductTax === TaxAddDeduct.Deduct ? -(t.taxAmount ?? 0) : (t.taxAmount ?? 0)), 0)
+  );
 
   // Filtered account lists by sub-type (per ERPNext PE account resolution)
   bankCashAccounts = computed(() =>
@@ -122,8 +128,12 @@ export class PaymentEntryFormComponent implements OnInit {
     return Math.round(sum * 100) / 100;
   });
 
+  // Reactive mirror of form 'amount' so unallocatedAmount recomputes on amount/tax changes (PR #70338)
+  paidAmountValue = signal(0);
+
   unallocatedAmount = computed(() => {
-    return Math.round(((this.form?.get('amount')?.value ?? 0) - this.totalAllocated()) * 100) / 100;
+    const paid = this.paidAmountValue() || Number(this.form?.get('amount')?.value ?? 0);
+    return Math.round(Math.max(0, paid - this.totalAllocated() - this.signedIncludedTaxAmount()) * 100) / 100;
   });
 
   form = this.fb.group({
@@ -212,6 +222,13 @@ export class PaymentEntryFormComponent implements OnInit {
     // Auto-resolve bank account when mode of payment changes
     this.form.get('modeOfPayment')?.valueChanges.subscribe({ next: () => {
       this.resolveBankAccount();
+    }, error: () => {} });
+
+    // Per ERPNext PR #70338: keep paidAmountValue and OnPaidAmount tax rows synced whenever amount changes
+    this.form.get('amount')?.valueChanges.subscribe({ next: (val) => {
+      const numericAmount = Number(val ?? 0);
+      this.paidAmountValue.set(numericAmount);
+      this.recalculateOnPaidAmountTaxes(numericAmount);
     }, error: () => {} });
 
     // Auto-fetch exchange rate when currency changes
@@ -724,10 +741,48 @@ export class PaymentEntryFormComponent implements OnInit {
     const rows = [...this.taxRows()];
     const row = { ...rows[index], ...patch };
     if (row.chargeType === PaymentTaxChargeType.OnPaidAmount) {
-      row.taxAmount = (this.form.get('amount')?.value ?? 0) * (row.rate ?? 0) / 100;
+      row.taxAmount = Math.round(((this.form.get('amount')?.value ?? 0) * (row.rate ?? 0) / 100) * 100) / 100;
     }
     rows[index] = row;
     this.taxRows.set(rows);
+  }
+
+  /**
+   * Recalculates all OnPaidAmount tax rows when paid amount changes so included-in-paid-amount
+   * taxes and unallocatedAmount stay consistent in a single edit/submit pass (ERPNext PR #70338).
+   */
+  recalculateOnPaidAmountTaxes(paidAmount: number): void {
+    const current = this.taxRows();
+    if (!current.some(r => r.chargeType === PaymentTaxChargeType.OnPaidAmount)) {
+      return;
+    }
+    this.taxRows.set(current.map(row =>
+      row.chargeType === PaymentTaxChargeType.OnPaidAmount
+        ? { ...row, taxAmount: Math.round((paidAmount * (row.rate ?? 0) / 100) * 100) / 100 }
+        : row
+    ));
+  }
+
+  /**
+   * Validates payment type against net allocated reference total per ERPNext PR #70340:
+   * blocks Receive against Customer and Pay against Payable parties (Supplier, Employee)
+   * when total allocated amount across references is negative.
+   */
+  static hasInvalidNegativeReferenceAllocation(
+    paymentType: string | null | undefined,
+    partyType: string | null | undefined,
+    totalAllocated: number
+  ): boolean {
+    if (totalAllocated >= 0) {
+      return false;
+    }
+    if (paymentType === 'Receive' && partyType === 'Customer') {
+      return true;
+    }
+    if (paymentType === 'Pay' && (partyType === 'Supplier' || partyType === 'Employee')) {
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -794,6 +849,14 @@ export class PaymentEntryFormComponent implements OnInit {
     const raw = this.form.getRawValue();
     if (raw.paymentType === 'InternalTransfer' && raw.paidFromAccount && raw.paidFromAccount === raw.paidToAccount) {
       this.toaster.error(this.localization.instant('::MyERP:02091'));
+      return;
+    }
+
+    if (PaymentEntryFormComponent.hasInvalidNegativeReferenceAllocation(raw.paymentType, raw.partyType, this.totalAllocated())) {
+      const detail = raw.paymentType === 'Pay'
+        ? `Cannot pay ${raw.partyType} against a net negative outstanding. Receive the balance against the negative documents on their own.`
+        : 'Cannot receive payment from Customer with negative total allocated amount.';
+      this.toaster.error(detail);
       return;
     }
 

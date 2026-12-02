@@ -803,11 +803,9 @@ public class DeferredAccountingService : DomainService
         var actualMonths = Math.Round(totalMonths * prorateFactor, 1);
         if (actualMonths == 0) return (0m, 0m);
 
-        var baseAmount = Math.Round(baseNetAmount / actualMonths, 2);
-        if (baseAmount + alreadyBookedBase > baseNetAmount) baseAmount = baseNetAmount - alreadyBookedBase;
-
-        var amount = Math.Round(netAmount / actualMonths, 2);
-        if (amount + alreadyBooked > netAmount) amount = netAmount - alreadyBooked;
+        // A service shorter than a month has a monthly amount above the row amount (ERPNext PR #70392)
+        var baseAmount = Math.Min(Math.Round(baseNetAmount / actualMonths, 2), baseNetAmount);
+        var amount = Math.Min(Math.Round(netAmount / actualMonths, 2), netAmount);
 
         if (FirstDayOfMonth(periodStart) != periodStart.Date || LastDayOfMonth(periodEnd) != periodEnd.Date)
         {
@@ -816,6 +814,16 @@ public class DeferredAccountingService : DomainService
             baseAmount = Math.Round(partialMonth * baseAmount, 2);
             amount = Math.Round(partialMonth * amount, 2);
         }
+
+        // Cap after the part of month, so a run that ends inside the last month
+        // books its days of a full month, not the same part of the remainder (ERPNext PR #70392)
+        if (baseAmount + alreadyBookedBase > baseNetAmount)
+            baseAmount = baseNetAmount - alreadyBookedBase;
+
+        if (netAmount == baseNetAmount && alreadyBooked == alreadyBookedBase)
+            amount = baseAmount;
+        else if (amount + alreadyBooked > netAmount)
+            amount = netAmount - alreadyBooked;
 
         return (amount, baseAmount);
     }

@@ -889,6 +889,14 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             .Where(p => p.SalesOrderId == salesOrder.Id && p.Status == Core.DocumentStatus.Submitted)
             .SelectMany(p => p.Items)
             .ToList();
+        var qtyDeliveredByPickLists = ProductBundleDecompositionService.GetQtyDeliveredByPickLists(
+            existingPickRows.Select(pi =>
+            {
+                var pFactor = pi.ConversionFactor > 0m ? pi.ConversionFactor : 1m;
+                var pickedStock = pi.StockQty > 0m ? pi.StockQty : pi.Qty * pFactor;
+                var deliveredStock = pi.DeliveredQty * pFactor;
+                return (pi.SourceDocumentItemId, pi.ProductBundleItemId, pickedStock, deliveredStock);
+            }));
 
         foreach (var soItem in salesOrder.Items)
         {
@@ -921,10 +929,10 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
                 var compIds = bundle.Items.Select(c => c.ComponentItemId).Distinct().ToList();
                 var compItems = itemQueryable.Where(i => compIds.Contains(i.Id)).ToDictionary(i => i.Id);
 
-                // Per ERPNext PR #65115 (commit 51954d883a) & PR #65116 (commit 3dedfaee04):
-                // Evaluate remaining quantity to pick for each component individually:
-                // Allows components of one bundle to be picked unevenly across separate pick lists,
-                // and repeated bundle components each receive their own pick list row with productBundleItemId.
+                // Per ERPNext PR #65115, PR #65116 & PR #70294:
+                // Evaluate remaining quantity to pick per component row, subtracting only deliveries made
+                // without a Pick List and allowing repeated component surpluses to cover sibling rows in order.
+                var compDataList = new List<(ProductBundleItem Comp, Item? CompItem, decimal CompFactor, decimal TotalCompQty, decimal CompPickedQty, decimal CompDeliveredByPickList)>();
                 foreach (var comp in bundle.Items)
                 {
                     if (comp.Qty <= 0) continue;
@@ -946,27 +954,41 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
                     var compPickedQty = alreadyPickedForComp > 0
                         ? alreadyPickedForComp
                         : (soItem.PickedQty / rowFactor) * (comp.Qty * compFactor);
+                    var compDeliveredByPickList = qtyDeliveredByPickLists.GetValueOrDefault(comp.Id, 0m);
 
-                    var compStockQty = ProductBundleDecompositionService.GetPackedQtyToPick(
-                        totalComponentQty,
-                        compPickedQty,
+                    compDataList.Add((comp, compItem, compFactor, totalComponentQty, compPickedQty, compDeliveredByPickList));
+                }
+
+                var remainingByCompId = new Dictionary<Guid, decimal>();
+                foreach (var group in compDataList.GroupBy(c => c.Comp.ComponentItemId))
+                {
+                    var groupQuantities = ProductBundleDecompositionService.GetPackedComponentQuantitiesToPick(
+                        group.Select(g => (g.Comp.Id, g.TotalCompQty, g.CompPickedQty, g.CompDeliveredByPickList)).ToList(),
                         soItem.Quantity,
                         soItem.DeliveredQty,
                         precision: 6);
+                    foreach (var kv in groupQuantities)
+                    {
+                        remainingByCompId[kv.Key] = kv.Value;
+                    }
+                }
 
+                foreach (var data in compDataList)
+                {
+                    var compStockQty = remainingByCompId.GetValueOrDefault(data.Comp.Id, 0m);
                     if (compStockQty <= 0) continue;
 
                     pickList.AddItem(
-                        comp.ComponentItemId,
+                        data.Comp.ComponentItemId,
                         rowWarehouseId.Value,
                         compStockQty,
                         stockQty: compStockQty,
-                        itemName: comp.ItemName ?? compItem?.ItemName,
-                        productBundleItemId: comp.Id,
+                        itemName: data.Comp.ItemName ?? data.CompItem?.ItemName,
+                        productBundleItemId: data.Comp.Id,
                         sourceDocumentItemId: soItem.Id,
-                        uom: comp.Uom ?? compItem?.Uom ?? "Unit",
-                        conversionFactor: compFactor,
-                        stockUom: compItem?.Uom ?? "Unit");
+                        uom: data.Comp.Uom ?? data.CompItem?.Uom ?? "Unit",
+                        conversionFactor: data.CompFactor,
+                        stockUom: data.CompItem?.Uom ?? "Unit");
                 }
             }
             else
@@ -975,16 +997,24 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
                 if (itemEntity != null && !itemEntity.MaintainStock)
                     continue;
 
-                var pickedInOrderUom = soItem.PickedQty / rowFactor;
-                var qtyToPick = soItem.Quantity - Math.Max(pickedInOrderUom, soItem.DeliveredQty);
-                if (qtyToPick <= 0)
+                // Per ERPNext PR #70294: compute remaining quantity in stock UOM so a rounded order-UOM
+                // remainder still converts cleanly, and subtract only deliveries made without a Pick List.
+                var orderStockQty = soItem.Quantity * rowFactor;
+                var deliveredStockQty = soItem.DeliveredQty * rowFactor;
+                var deliveredByPickLists = qtyDeliveredByPickLists.GetValueOrDefault(soItem.Id, 0m);
+                var stockQtyToPick = ProductBundleDecompositionService.GetStockQtyToPick(
+                    orderStockQty,
+                    soItem.PickedQty,
+                    deliveredStockQty - deliveredByPickLists,
+                    precision: 6);
+                if (stockQtyToPick <= 0m)
                     continue;
 
                 if (!rowWarehouseId.HasValue)
                     throw new BusinessException("MyERP:01007")
                         .WithData("documentType", "Pick List — Warehouse is required");
 
-                var stockQtyToPick = Math.Round(qtyToPick * rowFactor, 6);
+                var qtyToPick = stockQtyToPick / rowFactor;
                 pickList.AddItem(
                     soItem.ItemId,
                     rowWarehouseId.Value,

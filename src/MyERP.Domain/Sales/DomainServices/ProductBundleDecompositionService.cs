@@ -259,22 +259,131 @@ public class ProductBundleDecompositionService : DomainService
 
     /// <summary>
     /// Computes remaining quantity to pick on a Product Bundle component.
-    /// Per ERPNext PR #65115 (commit 51954d883a):
-    /// Evaluates remaining pick quantity for each component individually rather than assuming uniform bundle ratio:
-    /// delivered_qty = packed_qty * (parent.delivered_qty / parent.qty)
-    /// qty_to_pick = packed_qty - max(component_picked_qty, delivered_qty)
+    /// Per ERPNext PR #65115 (commit 51954d883a) and PR #70294:
+    /// - When <paramref name="deliveredByPickListsQty"/> is provided, only deliveries made WITHOUT a Pick List
+    ///   (<c>max(deliveredQty - deliveredByPickListsQty, 0)</c>) are added to <paramref name="componentPickedQty"/>
+    ///   so partly delivered orders are never over-picked (PR #70294).
+    /// - When <paramref name="deliveredByPickListsQty"/> is omitted, falls back to
+    ///   <c>packed_qty - max(component_picked_qty, delivered_qty)</c> for backward compatibility.
     /// </summary>
     public static decimal GetPackedQtyToPick(
         decimal packedComponentQty,
         decimal componentPickedQty,
         decimal parentOrderQty,
         decimal parentDeliveredQty,
-        int precision = 4)
+        int precision = 4,
+        decimal? deliveredByPickListsQty = null)
     {
         if (parentOrderQty <= 0) return 0m;
-        var deliveredQty = Math.Round(packedComponentQty * (parentDeliveredQty / parentOrderQty), precision);
-        var remaining = packedComponentQty - Math.Max(componentPickedQty, deliveredQty);
+        var deliveredQty = packedComponentQty * (parentDeliveredQty / parentOrderQty);
+        if (deliveredByPickListsQty.HasValue)
+        {
+            var deliveredWithoutPickList = deliveredQty - deliveredByPickListsQty.Value;
+            return Math.Max(0m, GetStockQtyToPick(packedComponentQty, componentPickedQty, deliveredWithoutPickList, precision));
+        }
+
+        var roundedDelivered = Math.Round(deliveredQty, precision);
+        var remaining = packedComponentQty - Math.Max(componentPickedQty, roundedDelivered);
         return Math.Max(0m, Math.Round(remaining, precision));
+    }
+
+    /// <summary>
+    /// Computes stock qty remaining to pick on an order item or bundle component per ERPNext PR #70294
+    /// (<c>sales_order/mapper.py: get_qty_to_pick</c>):
+    /// a pick list's own delivery is already counted inside <paramref name="pickedStockQty"/>, so only
+    /// deliveries made WITHOUT a pick list (<c>max(deliveredWithoutPickList, 0)</c>) are subtracted as well.
+    /// </summary>
+    public static decimal GetStockQtyToPick(
+        decimal orderStockQty,
+        decimal pickedStockQty,
+        decimal deliveredWithoutPickListStockQty,
+        int precision = 6)
+    {
+        return Math.Round(
+            orderStockQty - pickedStockQty - Math.Max(deliveredWithoutPickListStockQty, 0m),
+            precision,
+            MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Aggregates stock quantity delivered out of submitted Pick Lists, keyed by bundle component row ID
+    /// (when present) or Sales Order item ID, per ERPNext PR #70294 (<c>get_qty_delivered_by_pick_lists</c>).
+    /// Caps each row's contribution at <c>min(deliveredStockQty, pickedStockQty)</c> so an over-delivery
+    /// beyond what was picked is treated as delivered without a Pick List.
+    /// </summary>
+    public static Dictionary<Guid, decimal> GetQtyDeliveredByPickLists(
+        IEnumerable<(Guid? SalesOrderItemId, Guid? ProductBundleItemId, decimal PickedStockQty, decimal DeliveredStockQty)>? submittedPickListRows)
+    {
+        var deliveredByRow = new Dictionary<Guid, decimal>();
+        if (submittedPickListRows == null)
+        {
+            return deliveredByRow;
+        }
+
+        foreach (var row in submittedPickListRows)
+        {
+            if (row.DeliveredStockQty <= 0m)
+            {
+                continue;
+            }
+
+            var key = row.ProductBundleItemId ?? row.SalesOrderItemId;
+            if (!key.HasValue || key.Value == Guid.Empty)
+            {
+                continue;
+            }
+
+            var deliveredFromPick = Math.Min(row.DeliveredStockQty, Math.Max(row.PickedStockQty, 0m));
+            if (deliveredFromPick > 0m)
+            {
+                deliveredByRow[key.Value] = deliveredByRow.GetValueOrDefault(key.Value, 0m) + deliveredFromPick;
+            }
+        }
+
+        return deliveredByRow;
+    }
+
+    /// <summary>
+    /// Computes remaining pickable stock quantities for all component rows of the same repeated component
+    /// on a parent bundle order row per ERPNext PR #70294 (<c>get_packed_qty_to_pick</c> /
+    /// <c>get_packed_row_balance</c>): rows picked or delivered beyond their own qty produce a surplus
+    /// that covers sibling rows of the same component in order.
+    /// </summary>
+    public static Dictionary<Guid, decimal> GetPackedComponentQuantitiesToPick(
+        IReadOnlyList<(Guid PackedRowId, decimal PackedQty, decimal PickedQty, decimal DeliveredByPickListsQty)> componentRows,
+        decimal parentOrderQty,
+        decimal parentDeliveredQty,
+        int precision = 6)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        if (componentRows == null || componentRows.Count == 0 || parentOrderQty <= 0m)
+        {
+            return result;
+        }
+
+        var balances = new decimal[componentRows.Count];
+        decimal surplus = 0m;
+        for (int i = 0; i < componentRows.Count; i++)
+        {
+            var row = componentRows[i];
+            var deliveredQty = row.PackedQty * parentDeliveredQty / parentOrderQty;
+            var deliveredWithoutPickList = deliveredQty - row.DeliveredByPickListsQty;
+            var balance = row.PackedQty - row.PickedQty - deliveredWithoutPickList;
+            balances[i] = balance;
+            if (balance < 0m)
+            {
+                surplus += -balance;
+            }
+        }
+
+        for (int i = 0; i < componentRows.Count; i++)
+        {
+            var qtyToPick = Math.Max(balances[i], 0m) - surplus;
+            result[componentRows[i].PackedRowId] = Math.Round(qtyToPick, precision, MidpointRounding.AwayFromZero);
+            surplus = Math.Max(-qtyToPick, 0m);
+        }
+
+        return result;
     }
 
     /// <summary>

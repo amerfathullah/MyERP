@@ -231,8 +231,10 @@ public class PaymentEntryManager : DomainService
 
     /// <summary>
     /// Applies early payment discount to <paramref name="paidAmount"/> and <paramref name="receivedAmount"/>,
-    /// converting the bank-side discount only when the bank account currency differs from the party account currency
-    /// per ERPNext commit bb60f4696b (<c>apply_early_payment_discount</c> in <c>payment_entry.py</c>).
+    /// converting the bank-side discount only when the bank account currency differs from the party account currency,
+    /// valuing it at the payment's <paramref name="partyExchangeRate"/> when provided (falling back to
+    /// <paramref name="documentConversionRate"/>) per ERPNext commit bb60f4696b and PR #70339
+    /// (<c>apply_early_payment_discount</c> in <c>payment_entry.py</c>).
     /// </summary>
     public static (decimal PaidAmount, decimal ReceivedAmount, decimal TotalDiscountAmount) ApplyEarlyPaymentDiscount(
         decimal paidAmount,
@@ -242,7 +244,8 @@ public class PaymentEntryManager : DomainService
         string? bankAccountCurrency,
         bool isMultiCurrency,
         decimal documentConversionRate,
-        IEnumerable<(string DiscountType, decimal Discount, decimal PaymentAmount)> eligibleTermDiscounts)
+        IEnumerable<(string DiscountType, decimal Discount, decimal PaymentAmount)> eligibleTermDiscounts,
+        decimal? partyExchangeRate = null)
     {
         decimal totalDiscount = 0m;
         if (eligibleTermDiscounts == null)
@@ -256,11 +259,14 @@ public class PaymentEntryManager : DomainService
                 ? term.PaymentAmount * (term.Discount / 100m)
                 : term.Discount;
 
-            var conversionRate = isMultiCurrency ? (documentConversionRate > 0m ? documentConversionRate : 1m) : 1m;
-            if (!string.IsNullOrWhiteSpace(bankAccountCurrency) &&
-                string.Equals(bankAccountCurrency, partyAccountCurrency, StringComparison.OrdinalIgnoreCase))
+            var conversionRate = 1m;
+            if (isMultiCurrency &&
+                (string.IsNullOrWhiteSpace(bankAccountCurrency) ||
+                 !string.Equals(bankAccountCurrency, partyAccountCurrency, StringComparison.OrdinalIgnoreCase)))
             {
-                conversionRate = 1m;
+                conversionRate = partyExchangeRate.HasValue && partyExchangeRate.Value > 0m
+                    ? partyExchangeRate.Value
+                    : (documentConversionRate > 0m ? documentConversionRate : 1m);
             }
 
             var bankSideDiscount = discountAmount * conversionRate;
@@ -319,9 +325,11 @@ public class PaymentEntryManager : DomainService
 
     /// <summary>
     /// Splits an early payment discount into base-currency Income Loss and per-account Tax Loss rows
-    /// without requiring a Payment Entry instance per ERPNext PR #66981 (<c>get_early_payment_discount_loss</c>
+    /// without requiring a Payment Entry instance per ERPNext PR #66981 and PR #70339 (<c>get_early_payment_discount_loss</c>
     /// in <c>payment_entry.py</c>):
     /// - Returns empty rows and <c>0</c> when the combined discount percent is zero.
+    /// - Values the loss at <paramref name="partyExchangeRate"/> relative to <paramref name="documentConversionRate"/>
+    ///   when provided so the discount matches the payment's exchange rate (PR #70339).
     /// - Applies <c>-1</c> sign for <see cref="PaymentType.Pay"/> and <c>+1</c> for <see cref="PaymentType.Receive"/>.
     /// - Aggregates repeated tax account heads and skips tax accounts whose total loss is zero.
     /// - Rounds <c>BaseTotalDiscountLoss</c> from unrounded income + tax sum to minimize rounding drift.
@@ -337,7 +345,9 @@ public class PaymentEntryManager : DomainService
         Guid? companyDefaultCostCenterId = null,
         int totalPrecision = 2,
         int taxPrecision = 2,
-        int grandTotalPrecision = 2)
+        int grandTotalPrecision = 2,
+        decimal? partyExchangeRate = null,
+        decimal documentConversionRate = 1m)
     {
         var totalDiscountPercent = CalculateTotalEarlyPaymentDiscountPercent(documentGrandTotal, validDiscounts);
         if (totalDiscountPercent == 0m)
@@ -347,8 +357,11 @@ public class PaymentEntryManager : DomainService
 
         var effectiveCostCenterId = costCenterId ?? companyDefaultCostCenterId;
         var sign = paymentType == PaymentType.Pay ? -1m : 1m;
+        var rateFactor = partyExchangeRate.HasValue && partyExchangeRate.Value > 0m && documentConversionRate > 0m
+            ? partyExchangeRate.Value / documentConversionRate
+            : 1m;
 
-        var baseLossOnIncome = documentBaseTotal * (totalDiscountPercent / 100m);
+        var baseLossOnIncome = documentBaseTotal * (totalDiscountPercent / 100m) * rateFactor;
         var rows = new List<EarlyPaymentDiscountLossRow>
         {
             new(
@@ -363,7 +376,7 @@ public class PaymentEntryManager : DomainService
         {
             foreach (var tax in documentTaxes)
             {
-                var baseTaxLoss = tax.BaseTaxAmountAfterDiscount * (totalDiscountPercent / 100m);
+                var baseTaxLoss = tax.BaseTaxAmountAfterDiscount * (totalDiscountPercent / 100m) * rateFactor;
                 if (!baseLossByTaxAccount.ContainsKey(tax.AccountId))
                 {
                     baseLossByTaxAccount[tax.AccountId] = baseTaxLoss;
@@ -502,9 +515,11 @@ public class PaymentEntryManager : DomainService
 
     /// <summary>
     /// Computes the pending early-payment discount loss (or tax-loss rounding adjustment) deduction row
-    /// per ERPNext PR #67764 (<c>payment_entry.py: set_pending_discount_loss</c>):
-    /// handles both positive and negative rounding differences (<c>pending != 0</c>), and throws
-    /// when <paramref name="bookTaxDiscountLoss"/> is enabled without a configured Round Off Account.
+    /// per ERPNext PR #67764 and PR #70339 (<c>payment_entry.py: set_pending_discount_loss</c>):
+    /// handles both positive and negative rounding differences (<c>pending != 0</c>), converts
+    /// multi-currency discounts at <paramref name="partyExchangeRate"/> (falling back to
+    /// <paramref name="documentConversionRate"/>), and throws when <paramref name="bookTaxDiscountLoss"/>
+    /// is enabled without a configured Round Off Account.
     /// </summary>
     public static EarlyPaymentDiscountLossRow? ResolvePendingEarlyPaymentDiscountLoss(
         decimal discountAmount,
@@ -514,8 +529,19 @@ public class PaymentEntryManager : DomainService
         Guid? roundOffAccountId,
         Guid? defaultDiscountAccountId,
         Guid? costCenterId,
-        int precision = 2)
+        int precision = 2,
+        bool isMultiCurrency = false,
+        decimal? partyExchangeRate = null,
+        decimal documentConversionRate = 1m)
     {
+        if (isMultiCurrency)
+        {
+            var effectiveRate = partyExchangeRate.HasValue && partyExchangeRate.Value > 0m
+                ? partyExchangeRate.Value
+                : (documentConversionRate > 0m ? documentConversionRate : 1m);
+            discountAmount *= effectiveRate;
+        }
+
         var pending = Math.Round(discountAmount - baseTotalDiscountLoss, precision, MidpointRounding.AwayFromZero);
         if (pending == 0m)
             return null;
@@ -532,6 +558,27 @@ public class PaymentEntryManager : DomainService
 
         var sign = isPay ? -1m : 1m;
         return new EarlyPaymentDiscountLossRow(accountId.Value, costCenterId, pending * sign);
+    }
+
+    /// <summary>
+    /// Filters payment schedule rows for split-by-payment-term outstanding reference retrieval
+    /// per ERPNext PR #70341 (<c>payment_entry.py: get_split_invoice_rows</c>):
+    /// keeps every term whose outstanding balance is positive at currency precision (including
+    /// small balances of 0.10 and less, e.g. 0.05 or 0.01) and skips only zero/negative balances.
+    /// </summary>
+    public static List<PaymentScheduleEntry> FilterOutstandingPaymentTerms(
+        IEnumerable<PaymentScheduleEntry>? scheduleEntries,
+        int precision = 2)
+    {
+        if (scheduleEntries == null)
+        {
+            return new List<PaymentScheduleEntry>();
+        }
+
+        return scheduleEntries
+            .Where(term => Math.Round(term.Outstanding, precision, MidpointRounding.AwayFromZero) > 0m)
+            .OrderBy(term => term.DueDate)
+            .ToList();
     }
 
     private static readonly HashSet<string> QuickRecordPaymentDoctypes = new(StringComparer.OrdinalIgnoreCase)

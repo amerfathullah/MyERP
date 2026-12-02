@@ -7,6 +7,7 @@ using MyERP.Core.DomainServices;
 using MyERP.Inventory.DomainServices;
 using MyERP.Inventory.Entities;
 using MyERP.Permissions;
+using MyERP.Sales.DomainServices;
 using MyERP.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
@@ -529,11 +530,19 @@ public class PickListAppService : ApplicationService, IPickListAppService
         var itemRepo = _itemRepository ?? LazyServiceProvider.LazyGetRequiredService<IRepository<Item, Guid>>();
         var uomService = _uomConversionService ?? LazyServiceProvider?.LazyGetService<UomConversionService>();
 
-        // Query existing submitted pick lists to find previously picked quantities per component or item
+        // Query existing submitted pick lists to find previously picked and delivered-by-pick-list quantities (PR #70294)
         var existingPickLists = (await _repository.GetQueryableAsync())
             .Where(p => p.SalesOrderId == salesOrderId && p.Status == DocumentStatus.Submitted)
             .ToList();
         var existingPickRows = existingPickLists.SelectMany(p => p.Items).ToList();
+        var qtyDeliveredByPickLists = ProductBundleDecompositionService.GetQtyDeliveredByPickLists(
+            existingPickRows.Select(p =>
+            {
+                var pFactor = p.ConversionFactor > 0m ? p.ConversionFactor : 1m;
+                var pickedStock = p.StockQty > 0m ? p.StockQty : p.Qty * pFactor;
+                var deliveredStock = p.DeliveredQty * pFactor;
+                return (p.SourceDocumentItemId, p.ProductBundleItemId, pickedStock, deliveredStock);
+            }));
 
         var defaultWarehouseId = so.Items.FirstOrDefault(i => i.WarehouseId.HasValue)?.WarehouseId;
         if (!defaultWarehouseId.HasValue)
@@ -581,9 +590,11 @@ public class PickListAppService : ApplicationService, IPickListAppService
                 var soFactor = soItem.ConversionFactor > 0 ? soItem.ConversionFactor : 1m;
                 var soStockQty = soOrderQty * soFactor;
 
+                // Resolve component rows & group repeated components so surplus covers sibling rows in order (PR #70294)
+                var compDataList = new List<(MyERP.Sales.Entities.ProductBundleItem Comp, Item CompItem, decimal TotalCompStockQty, decimal PickedStockQty, decimal DeliveredByPickLists)>();
                 foreach (var comp in bundle.Items)
                 {
-                    if (!compItems.TryGetValue(comp.ComponentItemId, out var compItem) || !compItem.MaintainStock)
+                    if (comp.Qty <= 0 || !compItems.TryGetValue(comp.ComponentItemId, out var compItem) || !compItem.MaintainStock)
                         continue;
 
                     var compFactor = 1m;
@@ -597,37 +608,48 @@ public class PickListAppService : ApplicationService, IPickListAppService
                         catch { }
                     }
 
-                    // Total required stock qty for this component across the whole SO order row
                     var totalCompStockQty = comp.Qty * compFactor * soStockQty;
-
-                    // Component delivered qty proportional to parent bundle delivery
-                    var compDeliveredStockQty = soOrderQty != 0
-                        ? (totalCompStockQty * Math.Abs(soItem.DeliveredQty) / soOrderQty)
-                        : 0m;
-
-                    // Component picked stock qty across existing submitted pick lists
                     var compPickedStockQty = existingPickRows
-                        .Where(p => p.SourceDocumentItemId == soItem.Id && (p.ProductBundleItemId == comp.Id || p.ItemId == comp.ComponentItemId))
+                        .Where(p => p.SourceDocumentItemId == soItem.Id && (p.ProductBundleItemId == comp.Id || (!p.ProductBundleItemId.HasValue && p.ItemId == comp.ComponentItemId)))
                         .Sum(p => p.StockQty > 0 ? p.StockQty : p.Qty);
+                    var compDeliveredByPickList = qtyDeliveredByPickLists.GetValueOrDefault(comp.Id, 0m);
 
-                    // Per ERPNext commit 51954d883a (get_packed_qty_to_pick):
-                    var remainingCompStockQty = Math.Round(Math.Max(0m, totalCompStockQty - Math.Max(compPickedStockQty, compDeliveredStockQty)), 4);
-                    if (remainingCompStockQty <= 0)
+                    compDataList.Add((comp, compItem, totalCompStockQty, compPickedStockQty, compDeliveredByPickList));
+                }
+
+                var remainingByCompId = new Dictionary<Guid, decimal>();
+                foreach (var group in compDataList.GroupBy(c => c.Comp.ComponentItemId))
+                {
+                    var groupQuantities = ProductBundleDecompositionService.GetPackedComponentQuantitiesToPick(
+                        group.Select(g => (g.Comp.Id, g.TotalCompStockQty, g.PickedStockQty, g.DeliveredByPickLists)).ToList(),
+                        soOrderQty,
+                        Math.Abs(soItem.DeliveredQty),
+                        precision: 4);
+                    foreach (var kv in groupQuantities)
+                    {
+                        remainingByCompId[kv.Key] = kv.Value;
+                    }
+                }
+
+                foreach (var data in compDataList)
+                {
+                    var remainingCompStockQty = remainingByCompId.GetValueOrDefault(data.Comp.Id, 0m);
+                    if (remainingCompStockQty <= 0m)
                         continue;
 
                     // Packed qty is in component's stock UOM, conversion factor = 1 (PR #65241 / #65181)
-                    var compStockUom = compItem.Uom ?? "Unit";
+                    var compStockUom = data.CompItem.Uom ?? "Unit";
                     result.Items.Add(new CreatePickListItemDto
                     {
-                        ItemId = comp.ComponentItemId,
-                        ItemName = compItem.ItemName,
+                        ItemId = data.Comp.ComponentItemId,
+                        ItemName = data.CompItem.ItemName,
                         WarehouseId = soItem.WarehouseId ?? defaultWarehouseId ?? Guid.Empty,
                         Qty = remainingCompStockQty,
                         StockQty = remainingCompStockQty,
                         Uom = compStockUom,
                         StockUom = compStockUom,
                         ConversionFactor = 1m,
-                        ProductBundleItemId = comp.Id,
+                        ProductBundleItemId = data.Comp.Id,
                         SourceDocumentItemId = soItem.Id,
                     });
                 }
@@ -638,12 +660,21 @@ public class PickListAppService : ApplicationService, IPickListAppService
                 if (itemEntity != null && !itemEntity.MaintainStock)
                     continue;
 
+                // Per ERPNext PR #70294: compute remaining pickable quantity in stock UOM,
+                // subtracting only deliveries made WITHOUT a Pick List alongside PickedQty.
                 var factor = soItem.ConversionFactor > 0 ? soItem.ConversionFactor : 1m;
-                var pickedInOrderUom = soItem.PickedQty / factor;
-                var remainingOrderQty = Math.Max(0m, soItem.Quantity - Math.Max(pickedInOrderUom, soItem.DeliveredQty));
-                var stockQty = Math.Round(remainingOrderQty * factor, 4);
-                if (stockQty <= 0)
+                var orderStockQty = soItem.Quantity * factor;
+                var deliveredStockQty = soItem.DeliveredQty * factor;
+                var deliveredByPickLists = qtyDeliveredByPickLists.GetValueOrDefault(soItem.Id, 0m);
+                var stockQty = ProductBundleDecompositionService.GetStockQtyToPick(
+                    orderStockQty,
+                    soItem.PickedQty,
+                    deliveredStockQty - deliveredByPickLists,
+                    precision: 4);
+                if (stockQty <= 0m)
                     continue;
+
+                var remainingOrderQty = stockQty / factor;
 
                 var stockUom = itemEntity?.Uom ?? soItem.StockUom ?? "Unit";
                 result.Items.Add(new CreatePickListItemDto

@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { FormBuilder, FormArray, Validators } from '@angular/forms';
+import { PaymentEntryFormComponent } from './payment-entry-form.component';
+import { PaymentTaxChargeType } from '../../proxy/accounting/payment-tax-charge-type.enum';
+import { TaxAddDeduct } from '../../proxy/accounting/tax-add-deduct.enum';
 
 /**
  * Tests for Payment Entry form multi-invoice allocation logic.
@@ -353,6 +356,59 @@ describe('PaymentEntry form validation', () => {
       // Remaining = 500 - 250 = 250 (capped below inv1.outstanding 400), manual amount untouched
       expect(allocations.get('si-1')).toBe(250);
       expect(amount).toBe(500);
+    });
+  });
+
+  describe('included taxes and net negative reference guards (ERPNext PR #70338 & #70340)', () => {
+    it('blocks Pay against net negative references for Supplier/Employee and Receive for Customer (PR #70340)', () => {
+      expect(PaymentEntryFormComponent.hasInvalidNegativeReferenceAllocation('Pay', 'Supplier', -50)).toBe(true);
+      expect(PaymentEntryFormComponent.hasInvalidNegativeReferenceAllocation('Pay', 'Employee', -10)).toBe(true);
+      expect(PaymentEntryFormComponent.hasInvalidNegativeReferenceAllocation('Receive', 'Customer', -25)).toBe(true);
+      // Allowed combinations:
+      expect(PaymentEntryFormComponent.hasInvalidNegativeReferenceAllocation('Pay', 'Supplier', 0)).toBe(false);
+      expect(PaymentEntryFormComponent.hasInvalidNegativeReferenceAllocation('Pay', 'Supplier', 100)).toBe(false);
+      expect(PaymentEntryFormComponent.hasInvalidNegativeReferenceAllocation('Receive', 'Supplier', -50)).toBe(false);
+      expect(PaymentEntryFormComponent.hasInvalidNegativeReferenceAllocation('Pay', 'Customer', -50)).toBe(false);
+    });
+
+    it('recomputes OnPaidAmount included tax and unallocated share in one pass (PR #70338)', () => {
+      const computeUnallocated = (
+        paidAmount: number,
+        allocated: number,
+        taxes: Array<{ chargeType: PaymentTaxChargeType; rate: number; taxAmount: number; includedInPaidAmount: boolean; addDeductTax: TaxAddDeduct }>
+      ) => {
+        const recalculated = taxes.map(t =>
+          t.chargeType === PaymentTaxChargeType.OnPaidAmount
+            ? { ...t, taxAmount: Math.round((paidAmount * t.rate / 100) * 100) / 100 }
+            : t
+        );
+        const signedIncluded = recalculated
+          .filter(t => t.includedInPaidAmount)
+          .reduce((sum, t) => sum + (t.addDeductTax === TaxAddDeduct.Deduct ? -t.taxAmount : t.taxAmount), 0);
+        return {
+          recalculated,
+          unallocated: Math.round(Math.max(0, paidAmount - allocated - signedIncluded) * 100) / 100,
+        };
+      };
+
+      const rows = [
+        {
+          chargeType: PaymentTaxChargeType.OnPaidAmount,
+          rate: 10,
+          taxAmount: 0,
+          includedInPaidAmount: true,
+          addDeductTax: TaxAddDeduct.Add,
+        },
+      ];
+
+      const initial = computeUnallocated(1000, 0, rows);
+      expect(initial.recalculated[0].taxAmount).toBe(100);
+      expect(initial.unallocated).toBe(900);
+
+      // Edit paidAmount from 1000 -> 3000: tax and unallocated refresh immediately in one pass
+      const edited = computeUnallocated(3000, 0, initial.recalculated);
+      expect(edited.recalculated[0].taxAmount).toBe(300);
+      expect(edited.unallocated).toBe(2700);
     });
   });
 });

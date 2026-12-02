@@ -315,14 +315,26 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
             input.PaidToAccountId,
             input.CompanyId);
 
-        // Per gotcha #197: Receive type cannot have net negative allocation for Customer
-        if (input.PaymentType == PaymentType.Receive && string.Equals(input.PartyType, "Customer", StringComparison.OrdinalIgnoreCase))
+        // Per gotcha #197 & ERPNext PR #70340: refuse Customer Receive and Payable-party (Supplier/Employee) Pay
+        // against net negative reference allocations
+        if (input.References != null && input.References.Count > 0)
         {
-            var totalAllocated = input.References?.Sum(r => r.AllocatedAmount) ?? 0;
-            if (input.References != null && input.References.Count > 0 && totalAllocated < 0)
+            var totalAllocated = input.References.Sum(r => r.AllocatedAmount);
+            if (totalAllocated < 0m)
             {
-                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", "Cannot create Receive Payment Entry with net negative allocated amount for Customer. Use Pay payment type for customer refunds.");
+                if (input.PaymentType == PaymentType.Receive && string.Equals(input.PartyType, "Customer", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("title", "Incorrect Payment Type")
+                        .WithData("detail", "Cannot create Receive Payment Entry with net negative allocated amount for Customer. Use Pay payment type for customer refunds.");
+                }
+
+                if (input.PaymentType == PaymentType.Pay && PaymentEntry.IsPayablePartyType(input.PartyType))
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("title", "Incorrect Payment Type")
+                        .WithData("detail", $"Cannot pay {input.PartyType} against a net negative outstanding. Receive the balance against the negative documents on their own.");
+                }
             }
         }
 
@@ -1368,8 +1380,10 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                         && si.CompanyId == companyId
                         && si.Status == Core.DocumentStatus.Posted
                         && !si.IsReturn
-                        && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0.01m)
+                        && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0m)
                     .Select(si => new { si.Id, si.InvoiceNumber, si.IssueDate, si.DueDate, si.GrandTotal, si.AmountPaid, si.WriteOffAmount, si.TotalAdvance, si.CurrencyCode })
+                    .ToList()
+                    .Where(si => Math.Round(si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance, 2, MidpointRounding.AwayFromZero) > 0m)
                     .ToList();
 
                 invoices.AddRange(outstanding.Select(si =>
@@ -1387,7 +1401,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                         CurrencyCode = si.CurrencyCode,
                         InvoiceType = "SalesInvoice",
                         DaysOverdue = daysOverdue,
-                        IsOverdue = si.DueDate.HasValue && si.DueDate.Value < today && ost > 0.01m
+                        IsOverdue = si.DueDate.HasValue && si.DueDate.Value < today && Math.Round(ost, 2, MidpointRounding.AwayFromZero) > 0m
                     };
                 }));
             }
@@ -1430,10 +1444,11 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                         && pi.CompanyId == companyId
                         && pi.Status == Core.DocumentStatus.Posted
                         && !pi.IsReturn
-                        && (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance) > 0.01m)
+                        && (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance) > 0m)
                     .Select(pi => new { pi.Id, pi.InvoiceNumber, pi.IssueDate, pi.DueDate, pi.GrandTotal, pi.AmountPaid, pi.WriteOffAmount, pi.TotalAdvance, pi.CurrencyCode, pi.OnHold, pi.ReleaseDate })
                     .ToList()
-                    .Where(pi => !pi.OnHold || (pi.ReleaseDate.HasValue && pi.ReleaseDate.Value.Date <= today))
+                    .Where(pi => Math.Round(pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance, 2, MidpointRounding.AwayFromZero) > 0m
+                        && (!pi.OnHold || (pi.ReleaseDate.HasValue && pi.ReleaseDate.Value.Date <= today)))
                     .ToList();
 
                 invoices.AddRange(outstanding.Select(pi =>
@@ -1451,7 +1466,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                         CurrencyCode = pi.CurrencyCode,
                         InvoiceType = "PurchaseInvoice",
                         DaysOverdue = daysOverdue,
-                        IsOverdue = pi.DueDate.HasValue && pi.DueDate.Value < today && ost > 0.01m
+                        IsOverdue = pi.DueDate.HasValue && pi.DueDate.Value < today && Math.Round(ost, 2, MidpointRounding.AwayFromZero) > 0m
                     };
                 }));
             }
@@ -1758,7 +1773,13 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
             ApplyTaxRows(entry, input.Taxes);
             await ValidateDunningDeductionsAsync(entry);
         }
+        else if (entry.Taxes.Any())
+        {
+            // Per ERPNext PR #70338: recompute existing OnPaidAmount/included taxes when PaidAmount changes
+            entry.RecalculateTaxes();
+        }
 
+        entry.ValidatePaymentTypeWithOutstanding();
         await ValidateBlockedPurchaseInvoicesAsync(entry);
 
         await _repository.UpdateAsync(entry, autoSave: true);

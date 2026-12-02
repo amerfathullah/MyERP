@@ -188,6 +188,24 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     public decimal TotalIncludedTaxes => Taxes.Where(t => t.IncludedInPaidAmount && !t.IsExchangeGainLoss).Sum(t => t.TaxAmount);
 
     /// <summary>
+    /// Signed total of taxes included in the paid amount (Add = +, Deduct = -) per ERPNext get_included_taxes (PR #70338).
+    /// </summary>
+    public decimal SignedIncludedTaxes => Taxes
+        .Where(t => t.IncludedInPaidAmount && !t.IsExchangeGainLoss)
+        .Sum(t => t.AddDeductTax == TaxAddDeduct.Deduct ? -t.TaxAmount : t.TaxAmount);
+
+    /// <summary>
+    /// Signed total of included taxes in company base currency per ERPNext get_included_taxes (PR #70338).
+    /// </summary>
+    public decimal BaseSignedIncludedTaxes => Taxes
+        .Where(t => t.IncludedInPaidAmount && !t.IsExchangeGainLoss)
+        .Sum(t =>
+        {
+            var baseTax = t.BaseTaxAmount != 0m ? t.BaseTaxAmount : t.TaxAmount * EffectiveSourceExchangeRate;
+            return t.AddDeductTax == TaxAddDeduct.Deduct ? -baseTax : baseTax;
+        });
+
+    /// <summary>
     /// Total non-exchange deductions (e.g. bank charges, withholding, discounts).
     /// Per ERPNext PR #58437 / commit dbe153a15e.
     /// </summary>
@@ -290,10 +308,11 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
 
     /// <summary>
     /// Amount not allocated to any invoice/order. 
-    /// UnallocatedAmount = PaidAmount - sum(References.AllocatedAmount) - (legacy AgainstInvoice allocation).
+    /// UnallocatedAmount = PaidAmount - sum(References.AllocatedAmount) - SignedIncludedTaxes.
     /// Positive value means excess payment (advance/on-account).
     /// Per gotcha #437: exchange gain/loss deductions excluded.
     /// Per PR #52188: rounded to 2 decimal places.
+    /// Per PR #70338: deducts included-in-paid-amount taxes from the party share.
     /// </summary>
     public decimal UnallocatedAmount
     {
@@ -302,7 +321,7 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
             var allocated = References.Sum(r => r.AllocatedAmount);
             if (allocated == 0 && AgainstInvoiceId.HasValue)
                 allocated = PaidAmount; // Legacy single-invoice: fully allocated
-            return Math.Round(Math.Max(0, PaidAmount - allocated), 2);
+            return Math.Round(Math.Max(0, PaidAmount - allocated - SignedIncludedTaxes), 2);
         }
     }
 
@@ -341,6 +360,12 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         if (ReceivedAmount == 0)
         {
             SetAmounts();
+        }
+        else
+        {
+            // Per ERPNext PR #70338: recompute taxes (including included_in_paid_amount) on submit
+            // even when ReceivedAmount is already populated so unallocated/GL amounts update in one pass.
+            RecalculateTaxes();
         }
 
         RemoveUnallocatedReferences();
@@ -390,19 +415,46 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     }
 
     /// <summary>
-    /// Validates that Customer Receive payments do not have negative total allocated amount (gotcha #197).
+    /// Validates that Receive payments against Customer and Pay payments against Payable party types
+    /// (Supplier, Employee) do not have a net negative total allocated amount
+    /// (gotcha #197, ERPNext PR #70340).
     /// </summary>
     public void ValidatePaymentTypeWithOutstanding()
     {
+        if (References.Count == 0)
+        {
+            return;
+        }
+
+        var totalAllocated = References.Sum(r => r.AllocatedAmount);
+        if (totalAllocated >= 0m)
+        {
+            return;
+        }
+
         if (PaymentType == PaymentType.Receive && string.Equals(PartyType, "Customer", StringComparison.OrdinalIgnoreCase))
         {
-            if (References.Count > 0 && References.Sum(r => r.AllocatedAmount) < 0)
-            {
-                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", "Cannot receive payment from Customer with negative total allocated amount.");
-            }
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("title", "Incorrect Payment Type")
+                .WithData("detail", "Cannot receive payment from Customer with negative total allocated amount.");
+        }
+
+        // Per ERPNext PR #70340: for Payable party types (Supplier, Employee), net negative references
+        // mean the party owes the company, so money must be received rather than paid.
+        if (PaymentType == PaymentType.Pay && IsPayablePartyType(PartyType))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("title", "Incorrect Payment Type")
+                .WithData("detail", $"Cannot pay {PartyType} against a net negative outstanding. Receive the balance against the negative documents on their own.");
         }
     }
+
+    /// <summary>
+    /// Returns true for party types whose ledger account type is Payable (Supplier, Employee).
+    /// </summary>
+    public static bool IsPayablePartyType(string? partyType) =>
+        string.Equals(partyType, "Supplier", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(partyType, "Employee", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Adds a tax row to this payment entry. Only allowed in Draft status.

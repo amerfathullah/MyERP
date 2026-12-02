@@ -349,4 +349,295 @@ public class DeliveryNoteBillingStatusService : DomainService
 
         return result;
     }
+
+    /// <summary>
+    /// Converts a Delivery Note row's returned quantity stored in stock UOM into the row's transaction UOM
+    /// per ERPNext PR #70292 (<c>billing_status.py: get_returned_qty_in_row_uom</c>).
+    /// </summary>
+    public static decimal GetReturnedQtyInRowUom(
+        decimal returnedQtyInStockUom,
+        decimal conversionFactor,
+        int precision = 4)
+    {
+        var factor = conversionFactor > 0m ? conversionFactor : 1m;
+        return Math.Round(returnedQtyInStockUom / factor, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Computes the Delivery Note billing completion percentage (0-100) matching ERPNext
+    /// <c>StockController.get_delivery_note_billing_percentage</c> per PR #70291 and PR #70292:
+    /// - Excludes closed rows unless every row is closed (fallback to all rows).
+    /// - Converts stock-UOM returned quantities to each row's UOM via <see cref="GetReturnedQtyInRowUom"/>
+    ///   when <see cref="DeliveryNoteBillingRow.ReturnedQtyIsStockUom"/> is true.
+    /// - For a zero-amount Delivery Note (all rows have zero amount), bills purely by qty
+    ///   (rate = 1, amount = qty, billed_amt = 0), counting rows delivered against a Sales Invoice
+    ///   (<see cref="DeliveryNoteBillingRow.SalesInvoiceItemId"/> set) as invoiced in full.
+    /// - Preserves original amount basis once 100% returned.
+    /// - Takes <c>max(amountBilled, qtyBilled)</c> per row, capped at net row amount.
+    /// </summary>
+    public static decimal CalculateDeliveryNoteBillingPercentage(
+        IEnumerable<DeliveryNoteBillingRow>? rows,
+        IReadOnlyDictionary<Guid, decimal>? invoicedQtyMap = null,
+        bool isReturn = false,
+        IReadOnlyDictionary<Guid, decimal>? settledReturnQtyMap = null,
+        int qtyPrecision = 4)
+    {
+        var allRows = rows?.ToList();
+        if (allRows == null || allRows.Count == 0)
+        {
+            return 0m;
+        }
+
+        var openRows = allRows.Where(r => !r.IsClosed).ToList();
+        var activeRows = openRows.Count > 0 ? openRows : allRows;
+
+        var normalized = activeRows.Select(r =>
+        {
+            var returnedInRowUom = r.ReturnedQtyIsStockUom
+                ? GetReturnedQtyInRowUom(r.ReturnedQty, r.ConversionFactor, qtyPrecision)
+                : r.ReturnedQty;
+            return (
+                Row: r,
+                ReturnedQty: Math.Abs(returnedInRowUom),
+                Qty: Math.Abs(r.Quantity),
+                Rate: r.Rate,
+                Amount: Math.Abs(r.Amount),
+                BilledAmt: Math.Abs(r.BilledAmount)
+            );
+        }).ToList();
+
+        // PR #70291: A zero-amount Delivery Note has no amount to bill against, so bill it by qty.
+        var isZeroAmount = !normalized.Any(x => x.Amount != 0m);
+        if (isZeroAmount)
+        {
+            normalized = normalized
+                .Select(x => (x.Row, x.ReturnedQty, x.Qty, Rate: 1m, Amount: x.Qty, BilledAmt: 0m))
+                .ToList();
+        }
+
+        var effectiveInvoicedQty = new Dictionary<Guid, decimal>();
+        if (invoicedQtyMap != null)
+        {
+            foreach (var kv in invoicedQtyMap)
+            {
+                effectiveInvoicedQty[kv.Key] = kv.Value;
+            }
+        }
+
+        // PR #70291: A row delivered against a Sales Invoice (si_detail) is invoiced in full.
+        foreach (var item in normalized)
+        {
+            if (item.Row.SalesInvoiceItemId.HasValue && !effectiveInvoicedQty.ContainsKey(item.Row.RowId))
+            {
+                effectiveInvoicedQty[item.Row.RowId] = item.Qty;
+            }
+        }
+
+        // Settled returns deducted on the original's invoice count as credited on the return DN.
+        if (isReturn && settledReturnQtyMap != null)
+        {
+            foreach (var kv in settledReturnQtyMap)
+            {
+                effectiveInvoicedQty[kv.Key] = effectiveInvoicedQty.GetValueOrDefault(kv.Key, 0m) + Math.Abs(kv.Value);
+            }
+        }
+
+        var totalAmount = normalized.Sum(x => x.Amount);
+        var totalReturned = normalized.Sum(x => x.ReturnedQty * x.Rate);
+        // Preserve original amount basis once the entire Delivery Note is returned.
+        var totalBasis = Math.Round(totalAmount - totalReturned, 4, MidpointRounding.AwayFromZero) > 0m
+            ? totalAmount - totalReturned
+            : totalAmount;
+
+        if (totalBasis <= 0m)
+        {
+            return 0m;
+        }
+
+        var useNetBasis = Math.Round(totalAmount - totalReturned, 4, MidpointRounding.AwayFromZero) > 0m;
+        decimal totalBilled = 0m;
+        foreach (var item in normalized)
+        {
+            var netQty = useNetBasis ? Math.Max(0m, item.Qty - item.ReturnedQty) : item.Qty;
+            var netAmount = useNetBasis ? Math.Max(0m, item.Amount - (item.ReturnedQty * item.Rate)) : item.Amount;
+
+            var amountBilled = Math.Min(item.BilledAmt, netAmount);
+            var invoicedQty = effectiveInvoicedQty.GetValueOrDefault(item.Row.RowId, 0m);
+            var qtyBilled = netQty > 0m ? netAmount * Math.Min(invoicedQty / netQty, 1m) : 0m;
+
+            totalBilled += Math.Max(amountBilled, qtyBilled);
+        }
+
+        return Math.Min(100m, Math.Round((totalBilled / totalBasis) * 100m, 2, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>
+    /// Distributes direct Sales Order billing amount across linked Delivery Note rows in FIFO order
+    /// per ERPNext PR #70293 (<c>billing_status.py: update_billed_amount_based_on_so</c>):
+    /// - Never carries a negative Sales Order billing balance (e.g. after a credit note) onto later Delivery Notes.
+    /// - Rounds each Delivery Note row's resulting <c>billed_amt</c> to <paramref name="precision"/>.
+    /// </summary>
+    public static Dictionary<Guid, decimal> DistributeSalesOrderBillingAmountAcrossDeliveryNotes(
+        decimal billedDirectlyAgainstSalesOrderAmount,
+        IEnumerable<SalesOrderLinkedDeliveryRow>? chronologicalDeliveryRows,
+        int precision = 2)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        if (chronologicalDeliveryRows == null)
+        {
+            return result;
+        }
+
+        var remainingSoBilled = billedDirectlyAgainstSalesOrderAmount;
+        foreach (var row in chronologicalDeliveryRows)
+        {
+            decimal billedAmtAgainstDn;
+            if (row.SalesInvoiceItemId.HasValue)
+            {
+                billedAmtAgainstDn = row.Amount;
+                remainingSoBilled -= billedAmtAgainstDn;
+            }
+            else
+            {
+                billedAmtAgainstDn = row.DirectBilledAmountAgainstDn;
+            }
+
+            // PR #70293: only a strictly positive SO balance distributes to later DNs;
+            // a negative balance after a credit note must not reduce later DNs.
+            if (remainingSoBilled > 0m && billedAmtAgainstDn < row.Amount)
+            {
+                var pendingToBill = row.Amount - billedAmtAgainstDn;
+                if (pendingToBill <= remainingSoBilled)
+                {
+                    billedAmtAgainstDn += pendingToBill;
+                    remainingSoBilled -= pendingToBill;
+                }
+                else
+                {
+                    billedAmtAgainstDn += remainingSoBilled;
+                    remainingSoBilled = 0m;
+                }
+            }
+
+            result[row.DeliveryNoteItemId] = Math.Round(billedAmtAgainstDn, precision, MidpointRounding.AwayFromZero);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Distributes Sales Order invoiced quantity across linked Delivery Note rows in FIFO order
+    /// per ERPNext PR #70292 and PR #70293 (<c>billing_status.py: get_invoiced_qty_based_on_so</c>):
+    /// - Converts stock-UOM returned qty to row UOM via <see cref="GetReturnedQtyInRowUom"/> when
+    ///   <see cref="SalesOrderLinkedDeliveryRow.ReturnedQtyIsStockUom"/> is true so net capacity is in row UOM.
+    /// - Never distributes a negative Sales Order invoiced qty balance onto later Delivery Notes.
+    /// </summary>
+    public static Dictionary<Guid, decimal> CalculateInvoicedQtyBasedOnSalesOrder(
+        decimal invoicedQtyDirectlyAgainstSalesOrder,
+        IEnumerable<SalesOrderLinkedDeliveryRow>? chronologicalDeliveryRows,
+        int qtyPrecision = 4)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        if (chronologicalDeliveryRows == null)
+        {
+            return result;
+        }
+
+        var remainingSoQty = invoicedQtyDirectlyAgainstSalesOrder;
+        foreach (var row in chronologicalDeliveryRows)
+        {
+            var returnedInRowUom = row.ReturnedQtyIsStockUom
+                ? GetReturnedQtyInRowUom(row.ReturnedQty, row.ConversionFactor, qtyPrecision)
+                : row.ReturnedQty;
+            var netQty = Math.Max(0m, row.Quantity - Math.Abs(returnedInRowUom));
+
+            decimal billedQtyAgainstDn;
+            if (row.SalesInvoiceItemId.HasValue)
+            {
+                billedQtyAgainstDn = netQty;
+                remainingSoQty -= billedQtyAgainstDn;
+            }
+            else
+            {
+                billedQtyAgainstDn = row.DirectInvoicedQtyAgainstDn;
+            }
+
+            // PR #70293: only a strictly positive SO qty balance distributes to later DNs.
+            if (remainingSoQty > 0m && billedQtyAgainstDn < netQty)
+            {
+                var pendingToBill = netQty - billedQtyAgainstDn;
+                if (pendingToBill <= remainingSoQty)
+                {
+                    billedQtyAgainstDn += pendingToBill;
+                    remainingSoQty -= pendingToBill;
+                }
+                else
+                {
+                    billedQtyAgainstDn += remainingSoQty;
+                    remainingSoQty = 0m;
+                }
+            }
+
+            result[row.DeliveryNoteItemId] = Math.Round(billedQtyAgainstDn, qtyPrecision, MidpointRounding.AwayFromZero);
+        }
+
+        return result;
+    }
 }
+
+/// <summary>
+/// Tracks remaining direct Sales Order billing amount distributed across delivered rows in report
+/// as-on calculations per ERPNext PR #70293 (<c>order_billing_as_on.py: OrderBillingPool</c>).
+/// Never allows a negative pool balance (after a credit note) to subtract from later delivery rows.
+/// </summary>
+public sealed class OrderBillingPool
+{
+    public decimal RemainingAmount { get; private set; }
+
+    public OrderBillingPool(decimal initialAmount)
+    {
+        RemainingAmount = initialAmount;
+    }
+
+    public decimal Consume(decimal rowAmount, decimal alreadyBilledAgainstRow, bool isInvoicedRow = false)
+    {
+        if (isInvoicedRow)
+        {
+            RemainingAmount -= rowAmount;
+            return rowAmount;
+        }
+
+        // PR #70293: guard <= 0 instead of == 0 so a negative pool never reduces later rows.
+        if (RemainingAmount <= 0m || alreadyBilledAgainstRow >= rowAmount)
+        {
+            return 0m;
+        }
+
+        var share = Math.Min(rowAmount - alreadyBilledAgainstRow, RemainingAmount);
+        RemainingAmount -= share;
+        return share;
+    }
+}
+
+public sealed record DeliveryNoteBillingRow(
+    Guid RowId,
+    decimal Quantity,
+    decimal ReturnedQty,
+    decimal ConversionFactor,
+    decimal Rate,
+    decimal Amount,
+    decimal BilledAmount,
+    bool IsClosed = false,
+    Guid? SalesInvoiceItemId = null,
+    bool ReturnedQtyIsStockUom = true);
+
+public sealed record SalesOrderLinkedDeliveryRow(
+    Guid DeliveryNoteItemId,
+    decimal Quantity,
+    decimal ReturnedQty,
+    decimal ConversionFactor,
+    decimal Amount,
+    decimal DirectBilledAmountAgainstDn = 0m,
+    decimal DirectInvoicedQtyAgainstDn = 0m,
+    Guid? SalesInvoiceItemId = null,
+    bool ReturnedQtyIsStockUom = true);
