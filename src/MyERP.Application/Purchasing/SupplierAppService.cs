@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using MyERP.Accounting;
 using MyERP.Accounting.Entities;
 using MyERP.Core;
@@ -245,6 +246,7 @@ public class SupplierAppService :
     /// Returns the KPIs, payables ageing, monthly purchases/payments trend, delivery performance, and purchasing pipeline for a supplier and company.
     /// Per ERPNext buying/doctype/supplier/supplier_overview.py (PR #60554 / commit 8d60c08296).
     /// </summary>
+    [Authorize(MyERPPermissions.Suppliers.Default)]
     public async Task<SupplierOverviewDto> GetSupplierOverviewAsync(GetSupplierOverviewInputDto input)
     {
         var supplier = await Repository.GetAsync(input.SupplierId);
@@ -609,6 +611,7 @@ public class SupplierAppService :
     /// Fetches recent transactions across Purchase Invoices, Purchase Orders, Purchase Receipts, and Payment Entries for supplier.
     /// Per ERPNext buying/doctype/supplier/supplier_overview.py get_supplier_transactions().
     /// </summary>
+    [Authorize(MyERPPermissions.Suppliers.Default)]
     public async Task<List<SupplierTransactionDto>> GetSupplierTransactionsAsync(GetSupplierTransactionsInputDto input)
     {
         var limit = Math.Clamp(input.MaxResultCount, 1, 100);
@@ -736,6 +739,7 @@ public class SupplierAppService :
     /// Fetches all distinct company IDs where the supplier has transactions.
     /// Per ERPNext get_supplier_companies().
     /// </summary>
+    [Authorize(MyERPPermissions.Suppliers.Default)]
     public async Task<List<Guid>> GetSupplierCompanyIdsAsync(Guid supplierId)
     {
         var companyIds = new HashSet<Guid>();

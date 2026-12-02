@@ -444,11 +444,121 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
         entity.CurrencyCode = input.CurrencyCode;
         entity.Notes = input.Notes;
 
-        foreach (var dnId in input.DeliveryNoteIds ?? [])
-            entity.AddDeliveryNote(GuidGenerator.Create(), dnId);
+        entity.PickupFromName = await ResolvePartyNameAsync(input.PickupFromType, input.PickupFromId, input.CompanyId);
+        entity.DeliveryToName = await ResolvePartyNameAsync(input.DeliveryToType, input.DeliveryToId, input.CompanyId);
+
+        // Per ERPNext PR #70265: populate Company pickup/delivery contact from CurrentUser / Company
+        // without requiring Identity.Users read permission.
+        if (string.Equals(input.PickupFromType, "Company", StringComparison.OrdinalIgnoreCase))
+        {
+            var contact = await ResolveCompanyContactAsync(input.PickupFromId ?? input.CompanyId);
+            entity.PickupContactName = contact.FullName;
+            entity.PickupContactPhone = contact.Phone;
+        }
+        if (string.Equals(input.DeliveryToType, "Company", StringComparison.OrdinalIgnoreCase))
+        {
+            var contact = await ResolveCompanyContactAsync(input.DeliveryToId ?? input.CompanyId);
+            entity.DeliveryContactName = contact.FullName;
+            entity.DeliveryContactPhone = contact.Phone;
+        }
+
+        var dnRepo = LazyServiceProvider?.LazyGetService<IRepository<DeliveryNote, Guid>>();
+        foreach (var dnId in (input.DeliveryNoteIds ?? []).Distinct())
+        {
+            var dn = dnRepo != null ? await dnRepo.FindAsync(dnId) : null;
+            entity.AddDeliveryNote(GuidGenerator.Create(), dnId, dn?.DeliveryNumber, dn?.GrandTotal);
+        }
 
         await _repository.InsertAsync(entity);
         return MapToDto(entity);
+    }
+
+    private async Task<string?> ResolvePartyNameAsync(string? partyType, Guid? partyId, Guid fallbackCompanyId)
+    {
+        if (string.IsNullOrWhiteSpace(partyType))
+        {
+            return null;
+        }
+
+        if (string.Equals(partyType, "Company", StringComparison.OrdinalIgnoreCase))
+        {
+            var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
+            if (companyRepo == null) return null;
+            var company = await companyRepo.FindAsync(partyId ?? fallbackCompanyId);
+            return company?.Name;
+        }
+
+        if (!partyId.HasValue || partyId.Value == Guid.Empty)
+        {
+            return null;
+        }
+
+        if (string.Equals(partyType, "Customer", StringComparison.OrdinalIgnoreCase))
+        {
+            var customerRepo = LazyServiceProvider?.LazyGetService<IRepository<Customer, Guid>>();
+            return customerRepo != null ? (await customerRepo.FindAsync(partyId.Value))?.Name : null;
+        }
+
+        if (string.Equals(partyType, "Supplier", StringComparison.OrdinalIgnoreCase))
+        {
+            var supplierRepo = LazyServiceProvider?.LazyGetService<IRepository<Purchasing.Entities.Supplier, Guid>>();
+            return supplierRepo != null ? (await supplierRepo.FindAsync(partyId.Value))?.Name : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Resolves company contact details for a Shipment without requiring User read permissions
+    /// per ERPNext PR #70265 (<c>shipment.py: get_company_contact</c>).
+    /// </summary>
+    public async Task<(string? FullName, string? Email, string? Phone)> ResolveCompanyContactAsync(Guid companyId)
+    {
+        var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
+        var company = companyRepo != null ? await companyRepo.FindAsync(companyId) : null;
+
+        return BuildCompanyContact(
+            currentUserName: CurrentUser?.Name,
+            currentUserSurName: CurrentUser?.SurName,
+            currentUserUserName: CurrentUser?.UserName,
+            currentUserEmail: CurrentUser?.Email,
+            currentUserPhone: CurrentUser?.PhoneNumber,
+            companyContactFallback: company?.DefaultSalesContact ?? company?.Name,
+            companyEmailFallback: company?.Email,
+            companyPhoneFallback: company?.Phone);
+    }
+
+    public static (string? FullName, string? Email, string? Phone) BuildCompanyContact(
+        string? currentUserName,
+        string? currentUserSurName,
+        string? currentUserUserName,
+        string? currentUserEmail,
+        string? currentUserPhone,
+        string? companyContactFallback = null,
+        string? companyEmailFallback = null,
+        string? companyPhoneFallback = null)
+    {
+        var fullName = string.Join(" ",
+            new[] { currentUserName?.Trim(), currentUserSurName?.Trim() }
+                .Where(s => !string.IsNullOrWhiteSpace(s)));
+        if (string.IsNullOrWhiteSpace(fullName))
+        {
+            fullName = !string.IsNullOrWhiteSpace(companyContactFallback)
+                ? companyContactFallback.Trim()
+                : currentUserUserName?.Trim();
+        }
+
+        var email = !string.IsNullOrWhiteSpace(currentUserEmail)
+            ? currentUserEmail.Trim()
+            : companyEmailFallback?.Trim();
+        var phone = !string.IsNullOrWhiteSpace(currentUserPhone)
+            ? currentUserPhone.Trim()
+            : companyPhoneFallback?.Trim();
+
+        return (
+            string.IsNullOrWhiteSpace(fullName) ? null : fullName,
+            string.IsNullOrWhiteSpace(email) ? null : email,
+            string.IsNullOrWhiteSpace(phone) ? null : phone);
     }
 
     [Authorize(MyERPPermissions.SalesOrders.Submit)]

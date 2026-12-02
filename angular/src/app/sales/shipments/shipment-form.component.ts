@@ -1,13 +1,22 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ReactiveFormsModule, FormBuilder, FormArray, Validators } from '@angular/forms';
-import { Router, ActivatedRoute, RouterModule } from '@angular/router';
+import { ReactiveFormsModule, FormBuilder } from '@angular/forms';
+import { Router, RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ShipmentService } from '../../proxy/crm/shipment.service';
+import { CompanyService } from '../../proxy/core/company.service';
+import { CustomerService } from '../../proxy/sales/customer.service';
+import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import { DeliveryNoteService } from '../../proxy/sales/delivery-note.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
+
+export interface ShipmentPartyOption {
+  id: string;
+  name: string;
+}
 
 @Component({
   selector: 'app-shipment-form',
@@ -23,22 +32,40 @@ import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.dir
         <div class="card-body">
           <form [formGroup]="form" (ngSubmit)="save()" (appSaveShortcut)="save()">
             <div class="row">
-              <div class="col-md-6 mb-3">
+              <div class="col-md-3 mb-3">
                 <label class="form-label">{{ '::PickupFrom' | abpLocalization }}</label>
-                <select class="form-select" formControlName="pickupFromType">
+                <select class="form-select" formControlName="pickupFromType" (change)="onPickupTypeChange()">
                   <option value="">{{ '::Select' | abpLocalization }}</option>
                   <option value="Company">{{ '::Company' | abpLocalization }}</option>
                   <option value="Supplier">{{ '::Supplier' | abpLocalization }}</option>
                   <option value="Customer">{{ '::Customer' | abpLocalization }}</option>
                 </select>
               </div>
-              <div class="col-md-6 mb-3">
+              <div class="col-md-3 mb-3">
+                <label class="form-label">{{ '::Party' | abpLocalization }}</label>
+                <select class="form-select" formControlName="pickupFromId">
+                  <option value="">{{ '::Select' | abpLocalization }}</option>
+                  @for (opt of pickupOptions(); track opt.id) {
+                    <option [value]="opt.id">{{ opt.name }}</option>
+                  }
+                </select>
+              </div>
+              <div class="col-md-3 mb-3">
                 <label class="form-label">{{ '::DeliveryTo' | abpLocalization }}</label>
-                <select class="form-select" formControlName="deliveryToType">
+                <select class="form-select" formControlName="deliveryToType" (change)="onDeliveryTypeChange()">
                   <option value="">{{ '::Select' | abpLocalization }}</option>
                   <option value="Customer">{{ '::Customer' | abpLocalization }}</option>
                   <option value="Company">{{ '::Company' | abpLocalization }}</option>
                   <option value="Supplier">{{ '::Supplier' | abpLocalization }}</option>
+                </select>
+              </div>
+              <div class="col-md-3 mb-3">
+                <label class="form-label">{{ '::Party' | abpLocalization }}</label>
+                <select class="form-select" formControlName="deliveryToId">
+                  <option value="">{{ '::Select' | abpLocalization }}</option>
+                  @for (opt of deliveryOptions(); track opt.id) {
+                    <option [value]="opt.id">{{ opt.name }}</option>
+                  }
                 </select>
               </div>
             </div>
@@ -85,6 +112,18 @@ import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.dir
               </div>
             </div>
 
+            @if (deliveryNotes().length > 0) {
+              <div class="mb-3">
+                <label class="form-label">{{ '::DeliveryNotes' | abpLocalization }}</label>
+                <select class="form-select" formControlName="deliveryNoteId">
+                  <option value="">{{ '::Select' | abpLocalization }}</option>
+                  @for (dn of deliveryNotes(); track dn.id) {
+                    <option [value]="dn.id">{{ dn.name }}</option>
+                  }
+                </select>
+              </div>
+            }
+
             <div class="mb-3">
               <label class="form-label">{{ '::Notes' | abpLocalization }}</label>
               <textarea class="form-control" formControlName="notes" rows="3"></textarea>
@@ -105,15 +144,31 @@ import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.dir
 export class ShipmentFormComponent implements OnInit {
   private fb = inject(FormBuilder);
   private shipmentService = inject(ShipmentService);
+  private companyService = inject(CompanyService);
+  private customerService = inject(CustomerService);
+  private supplierService = inject(SupplierService);
+  private deliveryNoteService = inject(DeliveryNoteService);
   private router = inject(Router);
   private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
 
   saving = signal(false);
+  companies = signal<ShipmentPartyOption[]>([]);
+  customers = signal<ShipmentPartyOption[]>([]);
+  suppliers = signal<ShipmentPartyOption[]>([]);
+  deliveryNotes = signal<ShipmentPartyOption[]>([]);
+  pickupType = signal('Company');
+  deliveryType = signal('Customer');
+
+  pickupOptions = computed(() => this.resolvePartyOptions(this.pickupType()));
+  deliveryOptions = computed(() => this.resolvePartyOptions(this.deliveryType()));
 
   form = this.fb.group({
-    pickupFromType: [''],
-    deliveryToType: [''],
+    pickupFromType: ['Company'],
+    pickupFromId: [''],
+    deliveryToType: ['Customer'],
+    deliveryToId: [''],
+    deliveryNoteId: [''],
     pickupDate: [''],
     carrier: [''],
     carrierService: [''],
@@ -127,7 +182,51 @@ export class ShipmentFormComponent implements OnInit {
 
   ngOnInit(): void {
     const cid = this.companyContext.currentCompanyId();
-    if (cid) this.form.patchValue({ currencyCode: 'MYR' });
+    if (cid) {
+      this.form.patchValue({ currencyCode: 'MYR', pickupFromId: cid });
+    }
+    this.loadLookups(cid ?? undefined);
+  }
+
+  private loadLookups(companyId?: string): void {
+    this.companyService.getList({ maxResultCount: 100 }).subscribe({
+      next: res => this.companies.set((res.items ?? []).map(c => ({ id: c.id ?? '', name: c.name ?? '' })).filter(x => x.id)),
+      error: () => {}
+    });
+    this.customerService.getList({ maxResultCount: 200 }).subscribe({
+      next: res => this.customers.set((res.items ?? []).map(c => ({ id: c.id ?? '', name: c.name ?? '' })).filter(x => x.id)),
+      error: () => {}
+    });
+    this.supplierService.getList({ maxResultCount: 200 }).subscribe({
+      next: res => this.suppliers.set((res.items ?? []).map(s => ({ id: s.id ?? '', name: s.name ?? '' })).filter(x => x.id)),
+      error: () => {}
+    });
+    this.deliveryNoteService.getList({ maxResultCount: 200, companyId }).subscribe({
+      next: res => this.deliveryNotes.set((res.items ?? []).map(d => ({ id: d.id ?? '', name: d.deliveryNumber ?? d.id ?? '' })).filter(x => x.id)),
+      error: () => {}
+    });
+  }
+
+  resolvePartyOptions(partyType: string): ShipmentPartyOption[] {
+    if (partyType === 'Company') return this.companies();
+    if (partyType === 'Customer') return this.customers();
+    if (partyType === 'Supplier') return this.suppliers();
+    return [];
+  }
+
+  onPickupTypeChange(): void {
+    const nextType = this.form.get('pickupFromType')?.value ?? '';
+    this.pickupType.set(nextType);
+    // Per ERPNext PR #70265: default to current company without requiring User read permission
+    const defaultId = nextType === 'Company' ? (this.companyContext.currentCompanyId() ?? '') : '';
+    this.form.patchValue({ pickupFromId: defaultId });
+  }
+
+  onDeliveryTypeChange(): void {
+    const nextType = this.form.get('deliveryToType')?.value ?? '';
+    this.deliveryType.set(nextType);
+    const defaultId = nextType === 'Company' ? (this.companyContext.currentCompanyId() ?? '') : '';
+    this.form.patchValue({ deliveryToId: defaultId });
   }
 
   save(): void {
@@ -137,7 +236,10 @@ export class ShipmentFormComponent implements OnInit {
     const dto = {
       companyId: this.companyContext.currentCompanyId(),
       pickupFromType: raw.pickupFromType || undefined,
+      pickupFromId: raw.pickupFromId || undefined,
       deliveryToType: raw.deliveryToType || undefined,
+      deliveryToId: raw.deliveryToId || undefined,
+      deliveryNoteIds: raw.deliveryNoteId ? [raw.deliveryNoteId] : undefined,
       pickupDate: raw.pickupDate || undefined,
       carrier: raw.carrier || undefined,
       carrierService: raw.carrierService || undefined,

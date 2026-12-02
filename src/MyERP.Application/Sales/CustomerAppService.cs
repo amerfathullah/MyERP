@@ -490,6 +490,7 @@ public class CustomerAppService :
     /// Returns the KPIs, receivables ageing, monthly sales trend, and sales pipeline for a customer and company.
     /// Per ERPNext selling/doctype/customer/customer_overview.py (PR #59376 / commit 64ec181ba9).
     /// </summary>
+    [Authorize(MyERPPermissions.Customers.Default)]
     public async Task<CustomerOverviewDto> GetCustomerOverviewAsync(GetCustomerOverviewInputDto input)
     {
         var customer = await Repository.GetAsync(input.CustomerId);
@@ -747,6 +748,7 @@ public class CustomerAppService :
     /// Fetches recent transactions across Sales Invoices, Sales Orders, and Payment Entries for customer.
     /// Per ERPNext selling/doctype/customer/customer_overview.py get_customer_transactions().
     /// </summary>
+    [Authorize(MyERPPermissions.Customers.Default)]
     public async Task<List<CustomerTransactionDto>> GetCustomerTransactionsAsync(GetCustomerTransactionsInputDto input)
     {
         var limit = Math.Clamp(input.MaxResultCount, 1, 100);
@@ -847,6 +849,7 @@ public class CustomerAppService :
     /// Fetches all distinct company names where the customer has submitted transactions.
     /// Per ERPNext get_customer_companies().
     /// </summary>
+    [Authorize(MyERPPermissions.Customers.Default)]
     public async Task<List<string>> GetCustomerCompaniesAsync(Guid customerId)
     {
         var companyIds = new HashSet<Guid>();

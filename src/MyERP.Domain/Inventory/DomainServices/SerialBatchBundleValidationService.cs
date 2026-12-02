@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using MyERP.Inventory.Entities;
 using Volo.Abp;
@@ -1767,6 +1769,99 @@ public class SerialBatchBundleValidationService : DomainService
         }
 
         return surviving;
+    }
+
+    /// <summary>Default UTF-8 byte budget per serial-number regex batch (under DB ~30 KB regex limit, ERPNext PR #70316).</summary>
+    public const int DefaultSerialNoRegexBatchBytes = 10_000;
+
+    /// <summary>Regex template for legacy newline-delimited SLE serial_no text lookup (ERPNext PR #70316).</summary>
+    public const string LegacySleSerialNoPatternTemplate = @"\n({0})\n";
+
+    /// <summary>Regex template for legacy inventory dimension SLE serial_no check (ERPNext PR #70355).</summary>
+    public const string LegacyInventoryDimensionSerialNoPatternTemplate = @"[\n,][[:space:]]*({0})[[:space:]]*[\n,]";
+
+    /// <summary>
+    /// Splits regex-escaped serial numbers into UTF-8 byte-bounded batches so legacy SLE regex
+    /// lookups never exceed database pattern limits per ERPNext PR #70316 (<c>get_regex_batches</c>)
+    /// and PR #70355.
+    /// </summary>
+    public static List<List<string>> GetSerialNoRegexBatches(
+        IEnumerable<string?>? serialNos,
+        int maxBatchBytes = DefaultSerialNoRegexBatchBytes)
+    {
+        var result = new List<List<string>>();
+        if (serialNos == null)
+        {
+            return result;
+        }
+
+        var limit = maxBatchBytes > 0 ? maxBatchBytes : DefaultSerialNoRegexBatchBytes;
+        var currentBatch = new List<string>();
+        var currentBytes = 0;
+
+        foreach (var raw in serialNos)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var escaped = Regex.Escape(raw.Trim());
+            var escapedBytes = Encoding.UTF8.GetByteCount(escaped);
+
+            if (currentBatch.Count > 0 && currentBytes + escapedBytes > limit)
+            {
+                result.Add(currentBatch);
+                currentBatch = new List<string>();
+                currentBytes = 0;
+            }
+
+            currentBatch.Add(escaped);
+            currentBytes += escapedBytes + 1; // +1 for '|' separator
+        }
+
+        if (currentBatch.Count > 0)
+        {
+            result.Add(currentBatch);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Builds chunked regex patterns for legacy SLE <c>serial_no</c> text matching per ERPNext
+    /// PR #70316 (<c>get_legacy_serial_no_condition</c>) and PR #70355 (inventory dimension check).
+    /// </summary>
+    public static List<string> BuildLegacySerialNoRegexPatterns(
+        IEnumerable<string?>? serialNos,
+        string patternTemplate = LegacySleSerialNoPatternTemplate,
+        int maxBatchBytes = DefaultSerialNoRegexBatchBytes)
+    {
+        var batches = GetSerialNoRegexBatches(serialNos, maxBatchBytes);
+        return batches
+            .Select(batch => string.Format(patternTemplate, string.Join("|", batch)))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Returns deduplicated batch numbers to query for non-batchwise valuation on inward Serial and Batch
+    /// Bundles per ERPNext PR #70346 (<c>BundleValuation</c>):
+    /// skips querying completely when valuation method is neither FIFO nor LIFO or when no batch numbers exist.
+    /// </summary>
+    public static List<string> GetNonBatchwiseValuationCandidateBatchNumbers(
+        IEnumerable<string?>? entryBatchNos,
+        ValuationMethod valuationMethod)
+    {
+        if (entryBatchNos == null || valuationMethod is not (ValuationMethod.FIFO or ValuationMethod.LIFO))
+        {
+            return new List<string>();
+        }
+
+        return entryBatchNos
+            .Where(b => !string.IsNullOrWhiteSpace(b))
+            .Select(b => b!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -78,9 +79,10 @@ public class EmailDigestAppService : ApplicationService, IEmailDigestAppService
     public async Task<EmailDigestSendResultDto> SendNowAsync(SendEmailDigestNowInput input)
     {
         var settings = await FindAsync(input.CompanyId);
-        var recipients = (settings?.Recipients ?? "")
+        var rawRecipients = (settings?.Recipients ?? "")
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList();
+        var recipients = ResolveRecipientEmails(rawRecipients);
 
         var includeSo = settings?.IncludeOpenSalesOrders ?? true;
         var includeOverdue = settings?.IncludeOverdueInvoices ?? true;
@@ -208,5 +210,54 @@ public class EmailDigestAppService : ApplicationService, IEmailDigestAppService
             IncludeLowStockItems = settings.IncludeLowStockItems,
             LastSentAt = settings.LastSentAt,
         };
+    }
+
+    /// <summary>
+    /// Resolves recipient tokens (user IDs or email addresses) into deduplicated email addresses
+    /// per ERPNext PR #68297 (<c>get_email_addresses</c>): maps user IDs through
+    /// <paramref name="userIdToEmailMap"/> when provided and never sends mail to a non-email user ID.
+    /// </summary>
+    public static List<string> ResolveRecipientEmails(
+        IEnumerable<string?>? rawRecipients,
+        IReadOnlyDictionary<string, string?>? userIdToEmailMap = null)
+    {
+        var resolved = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (rawRecipients == null)
+        {
+            return resolved;
+        }
+
+        foreach (var raw in rawRecipients)
+        {
+            var token = raw?.Trim();
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                continue;
+            }
+
+            string? email = null;
+            if (userIdToEmailMap != null && userIdToEmailMap.TryGetValue(token, out var mapped) && !string.IsNullOrWhiteSpace(mapped))
+            {
+                email = mapped.Trim();
+            }
+            else if (LooksLikeEmailAddress(token))
+            {
+                email = token;
+            }
+
+            if (!string.IsNullOrWhiteSpace(email) && LooksLikeEmailAddress(email) && seen.Add(email))
+            {
+                resolved.Add(email);
+            }
+        }
+
+        return resolved;
+    }
+
+    private static bool LooksLikeEmailAddress(string value)
+    {
+        var at = value.IndexOf('@');
+        return at > 0 && at < value.Length - 1 && !value.Contains(' ');
     }
 }

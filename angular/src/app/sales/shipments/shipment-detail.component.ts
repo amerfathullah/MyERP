@@ -21,7 +21,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
             <h5 class="mb-0">
               <i class="fas fa-truck me-2"></i>{{ s.shipmentNumber }}
               @switch (s.status) {
-                @case (0) { <span class="badge bg-secondary ms-2">Draft</span> }
+                @case (0) { <span class="badge bg-secondary ms-2">{{ '::Draft' | abpLocalization }}</span> }
                 @case (1) { <span class="badge bg-primary ms-2">{{ '::Booked' | abpLocalization }}</span> }
                 @case (2) { <span class="badge bg-info ms-2">{{ '::InTransit' | abpLocalization }}</span> }
                 @case (3) { <span class="badge bg-success ms-2">{{ '::Delivered' | abpLocalization }}</span> }

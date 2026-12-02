@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using MyERP.Accounting.DomainServices;
 using MyERP.Accounting.Entities;
 using MyERP.Assets.Entities;
@@ -267,6 +268,7 @@ public class AccountAppService :
     /// <summary>
     /// Returns the hierarchical Chart of Accounts tree for a company (ERPNext PR #58520).
     /// </summary>
+    [Authorize(MyERPPermissions.Accounts.Default)]
     public async Task<System.Collections.Generic.List<AccountTreeNodeDto>> GetTreeAsync(Guid companyId, bool includeDisabled = false)
     {
         var queryable = await Repository.GetQueryableAsync();
@@ -321,6 +323,7 @@ public class AccountAppService :
     /// circular hierarchy prevention with automatic reparenting, and BalanceMustBe constraints.
     /// Reassigns GL/PLE/rule references and removes the merged account.
     /// </summary>
+    [Authorize(MyERPPermissions.Accounts.Edit)]
     public virtual async Task<AccountDto> MergeAccountAsync(MergeAccountDto input)
     {
         await CheckPolicyAsync(UpdatePolicyName);
