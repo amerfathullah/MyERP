@@ -86,7 +86,8 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
                 si.LoyaltyRedemptionAmount,
                 si.IsPos,
                 si.IsReturn,
-                si.CurrencyCode
+                si.CurrencyCode,
+                si.ExchangeRate
             })
             .ToList();
 
@@ -116,9 +117,9 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
                 && pe.PostingDate < fromDate)
             .ToList();
 
-        decimal priorDebits = priorInvoices.Sum(si => si.IsReturn ? 0 : si.GrandTotal)
+        decimal priorDebits = priorInvoices.Sum(si => si.IsReturn ? 0 : si.GrandTotal * EffectiveRate(si.ExchangeRate))
             + priorPayments.Where(pe => pe.PaymentType == PaymentType.Pay).Sum(pe => pe.TotalSettledBaseAmount > 0 ? pe.TotalSettledBaseAmount : pe.PaidAmount);
-        decimal priorCredits = priorInvoices.Sum(si => (si.IsReturn ? si.GrandTotal : 0) + GetInInvoiceReceivableCredit(si.IsPos, si.AmountPaid, si.WriteOffAmount, si.LoyaltyRedemptionAmount))
+        decimal priorCredits = priorInvoices.Sum(si => ((si.IsReturn ? Math.Abs(si.GrandTotal) : 0) + GetInInvoiceReceivableCredit(si.IsPos, si.AmountPaid, si.WriteOffAmount, si.LoyaltyRedemptionAmount)) * EffectiveRate(si.ExchangeRate))
             + priorPayments.Where(pe => pe.PaymentType != PaymentType.Pay).Sum(pe => pe.TotalSettledBaseAmount > 0 ? pe.TotalSettledBaseAmount : pe.PaidAmount);
         decimal openingBalance = priorDebits - priorCredits;
 
@@ -129,9 +130,10 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
         // Add invoices (per ERPNext PR #57927 / commit 40c356d166: include in-invoice settlements)
         foreach (var inv in invoices)
         {
-            decimal inInvoiceCredit = GetInInvoiceReceivableCredit(inv.IsPos, inv.AmountPaid, inv.WriteOffAmount, inv.LoyaltyRedemptionAmount);
-            decimal debit = inv.IsReturn ? 0 : inv.GrandTotal;
-            decimal credit = (inv.IsReturn ? Math.Abs(inv.GrandTotal) : 0) + inInvoiceCredit;
+            var rate = EffectiveRate(inv.ExchangeRate);
+            decimal inInvoiceCredit = GetInInvoiceReceivableCredit(inv.IsPos, inv.AmountPaid, inv.WriteOffAmount, inv.LoyaltyRedemptionAmount) * rate;
+            decimal debit = inv.IsReturn ? 0 : inv.GrandTotal * rate;
+            decimal credit = (inv.IsReturn ? Math.Abs(inv.GrandTotal) * rate : 0) + inInvoiceCredit;
             runningBalance += (debit - credit);
             entries.Add(new StatementEntryDto
             {
@@ -210,7 +212,7 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
                 && pi.Status == Core.DocumentStatus.Posted
                 && pi.IssueDate >= fromDate && pi.IssueDate < toDateExclusive)
             .OrderBy(pi => pi.IssueDate)
-            .Select(pi => new { pi.Id, pi.InvoiceNumber, pi.IssueDate, pi.GrandTotal, pi.AmountPaid, pi.IsReturn, pi.CurrencyCode })
+            .Select(pi => new { pi.Id, pi.InvoiceNumber, pi.IssueDate, pi.GrandTotal, pi.AmountPaid, pi.IsReturn, pi.CurrencyCode, pi.ExchangeRate })
             .ToList();
 
         // Payments in period
@@ -239,9 +241,9 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
                 && pe.PostingDate < fromDate)
             .ToList();
 
-        decimal priorCredits = priorInvoices.Sum(pi => pi.IsReturn ? 0 : pi.GrandTotal)
+        decimal priorCredits = priorInvoices.Sum(pi => pi.IsReturn ? 0 : pi.GrandTotal * EffectiveRate(pi.ExchangeRate))
             + priorPayments.Where(pe => pe.PaymentType == PaymentType.Receive).Sum(pe => pe.TotalSettledBaseAmount > 0 ? pe.TotalSettledBaseAmount : pe.PaidAmount);
-        decimal priorDebits = priorInvoices.Sum(pi => pi.IsReturn ? pi.GrandTotal : 0)
+        decimal priorDebits = priorInvoices.Sum(pi => (pi.IsReturn ? Math.Abs(pi.GrandTotal) : 0) * EffectiveRate(pi.ExchangeRate))
             + priorPayments.Where(pe => pe.PaymentType != PaymentType.Receive).Sum(pe => pe.TotalSettledBaseAmount > 0 ? pe.TotalSettledBaseAmount : pe.PaidAmount);
         decimal openingBalance = priorCredits - priorDebits;
 
@@ -250,14 +252,15 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
 
         foreach (var inv in invoices)
         {
+            var rate = EffectiveRate(inv.ExchangeRate);
             entries.Add(new StatementEntryDto
             {
                 Date = inv.IssueDate,
                 DocumentType = inv.IsReturn ? "Debit Note" : "Purchase Invoice",
                 DocumentNumber = inv.InvoiceNumber,
                 DocumentId = inv.Id,
-                DebitAmount = inv.IsReturn ? Math.Abs(inv.GrandTotal) : 0,
-                CreditAmount = inv.IsReturn ? 0 : inv.GrandTotal,
+                DebitAmount = inv.IsReturn ? Math.Abs(inv.GrandTotal) * rate : 0,
+                CreditAmount = inv.IsReturn ? 0 : inv.GrandTotal * rate,
                 RunningBalance = 0
             });
         }
@@ -353,13 +356,13 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
             {
                 var priorInvoices = allInvoices.Where(i => i.SupplierId == sup.Id && i.IssueDate < fromDate).ToList();
                 var priorPayments = allPayments.Where(p => p.PartyId == sup.Id && p.PostingDate < fromDate).ToList();
-                var openingBalance = priorInvoices.Sum(i => i.IsReturn ? -i.GrandTotal : i.GrandTotal)
+                var openingBalance = priorInvoices.Sum(i => (i.IsReturn ? -Math.Abs(i.GrandTotal) : i.GrandTotal) * EffectiveRate(i.ExchangeRate))
                     - priorPayments.Sum(p => p.TotalSettledBaseAmount > 0 ? p.TotalSettledBaseAmount : p.PaidAmount);
 
                 var periodInvoices = allInvoices.Where(i => i.SupplierId == sup.Id && i.IssueDate >= fromDate && i.IssueDate < toDateExclusive).ToList();
                 var periodPayments = allPayments.Where(p => p.PartyId == sup.Id && p.PostingDate >= fromDate && p.PostingDate < toDateExclusive).ToList();
 
-                var invoicedAmount = periodInvoices.Sum(i => i.IsReturn ? -i.GrandTotal : i.GrandTotal);
+                var invoicedAmount = periodInvoices.Sum(i => (i.IsReturn ? -Math.Abs(i.GrandTotal) : i.GrandTotal) * EffectiveRate(i.ExchangeRate));
                 var paidAmount = periodPayments.Sum(p => p.TotalSettledBaseAmount > 0 ? p.TotalSettledBaseAmount : p.PaidAmount);
                 var closingBalance = openingBalance + invoicedAmount - paidAmount;
 
@@ -371,7 +374,7 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
                 AgingBucketDto? aging = null;
                 if (input.IncludeAging)
                 {
-                    aging = CalculateAging(allInvoices.Where(i => i.SupplierId == sup.Id && i.IssueDate < toDateExclusive).Select(i => (i.DueDate ?? i.IssueDate, Math.Max(0m, i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance))).ToList(), agingAsOfDate);
+                    aging = CalculateAging(allInvoices.Where(i => i.SupplierId == sup.Id && !i.IsReturn && i.IssueDate < toDateExclusive).Select(i => (i.DueDate ?? i.IssueDate, Math.Max(0m, (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) * EffectiveRate(i.ExchangeRate)))).ToList(), agingAsOfDate);
                 }
 
                 result.Statements.Add(new PartyStatementSummaryDto
@@ -412,13 +415,13 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
             {
                 var priorInvoices = allInvoices.Where(i => i.CustomerId == cust.Id && i.IssueDate < fromDate).ToList();
                 var priorPayments = allPayments.Where(p => p.PartyId == cust.Id && p.PostingDate < fromDate).ToList();
-                var openingBalance = priorInvoices.Sum(i => i.IsReturn ? -i.GrandTotal : i.GrandTotal)
+                var openingBalance = priorInvoices.Sum(i => (i.IsReturn ? -Math.Abs(i.GrandTotal) : i.GrandTotal) * EffectiveRate(i.ExchangeRate))
                     - priorPayments.Sum(p => p.TotalSettledBaseAmount > 0 ? p.TotalSettledBaseAmount : p.PaidAmount);
 
                 var periodInvoices = allInvoices.Where(i => i.CustomerId == cust.Id && i.IssueDate >= fromDate && i.IssueDate < toDateExclusive).ToList();
                 var periodPayments = allPayments.Where(p => p.PartyId == cust.Id && p.PostingDate >= fromDate && p.PostingDate < toDateExclusive).ToList();
 
-                var invoicedAmount = periodInvoices.Sum(i => i.IsReturn ? -i.GrandTotal : i.GrandTotal);
+                var invoicedAmount = periodInvoices.Sum(i => (i.IsReturn ? -Math.Abs(i.GrandTotal) : i.GrandTotal) * EffectiveRate(i.ExchangeRate));
                 var paidAmount = periodPayments.Sum(p => p.TotalSettledBaseAmount > 0 ? p.TotalSettledBaseAmount : p.PaidAmount);
                 var closingBalance = openingBalance + invoicedAmount - paidAmount;
 
@@ -430,7 +433,7 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
                 AgingBucketDto? aging = null;
                 if (input.IncludeAging)
                 {
-                    aging = CalculateAging(allInvoices.Where(i => i.CustomerId == cust.Id && i.IssueDate < toDateExclusive).Select(i => (i.DueDate ?? i.IssueDate, Math.Max(0m, i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance))).ToList(), agingAsOfDate);
+                    aging = CalculateAging(allInvoices.Where(i => i.CustomerId == cust.Id && !i.IsReturn && i.IssueDate < toDateExclusive).Select(i => (i.DueDate ?? i.IssueDate, Math.Max(0m, (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) * EffectiveRate(i.ExchangeRate)))).ToList(), agingAsOfDate);
                 }
 
                 result.Statements.Add(new PartyStatementSummaryDto
@@ -505,5 +508,7 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
         }
         return credit;
     }
+
+    private static decimal EffectiveRate(decimal exchangeRate) => exchangeRate > 0 ? exchangeRate : 1m;
 }
 

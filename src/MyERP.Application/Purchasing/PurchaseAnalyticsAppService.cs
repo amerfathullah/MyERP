@@ -222,7 +222,7 @@ public class PurchaseAnalyticsAppService : ApplicationService, IPurchaseAnalytic
             if (useQty)
                 periodValues.Add(periodInvoices.SelectMany(pi => pi.Items).Sum(i => i.Quantity));
             else
-                periodValues.Add(periodInvoices.Sum(pi => pi.GrandTotal));
+                periodValues.Add(periodInvoices.Sum(pi => pi.GrandTotal * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m)));
         }
 
         return new PurchaseAnalyticsRowDto

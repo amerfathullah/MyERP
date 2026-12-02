@@ -307,7 +307,10 @@ export class PosClosingFormComponent implements OnInit {
         this.toaster.success(this.l('::SuccessfullyCreated'));
         this.router.navigate(['/sales/pos-closing', created.id]);
       },
-      error: () => this.saving.set(false),
+      error: (err: any) => {
+        this.saving.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+      },
     });
   }
 

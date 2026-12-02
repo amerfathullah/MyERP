@@ -146,7 +146,7 @@ export class EmailDigestComponent implements OnInit {
     this.saving.set(true);
     this.service.updateSettings({ companyId: cid, ...this.settings }).subscribe({
       next: () => { this.saving.set(false); this.toaster.success('MyERP::SuccessfullySaved'); },
-      error: () => this.saving.set(false),
+      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
     });
   }
 
@@ -161,7 +161,7 @@ export class EmailDigestComponent implements OnInit {
         this.lastSentAt.set(new Date().toISOString());
         this.toaster.success('MyERP::DigestSent');
       },
-      error: () => this.sending.set(false),
+      error: (err: any) => { this.sending.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
     });
   }
 }

@@ -136,7 +136,10 @@ export class InstallationNoteFormComponent implements OnInit {
         this.toaster.success(this.l('::SuccessfullyCreated'));
         this.router.navigate(['/sales/installation-notes', note.id]);
       },
-      error: () => { this.isSaving = false; },
+      error: (err: any) => {
+        this.isSaving = false;
+        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+      },
     });
   }
 

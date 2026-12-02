@@ -259,7 +259,7 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
             if (useQty)
                 periodValues.Add(periodInvoices.SelectMany(si => si.Items).Sum(i => i.Quantity));
             else
-                periodValues.Add(periodInvoices.Sum(si => si.GrandTotal));
+                periodValues.Add(periodInvoices.Sum(si => si.GrandTotal * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m)));
         }
 
         return new SalesAnalyticsRowDto

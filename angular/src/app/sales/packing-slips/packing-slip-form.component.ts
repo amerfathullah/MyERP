@@ -145,7 +145,10 @@ export class PackingSlipFormComponent implements OnInit {
         this.toaster.success(this.l('::SuccessfullyCreated'));
         this.router.navigate(['/sales/packing-slips', slip.id]);
       },
-      error: () => { this.isSaving = false; },
+      error: (err: any) => {
+        this.isSaving = false;
+        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+      },
     });
   }
 
