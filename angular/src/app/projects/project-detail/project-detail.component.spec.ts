@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { ProjectDetailComponent } from './project-detail.component';
@@ -19,13 +19,18 @@ describe('ProjectDetailComponent Task Dependencies', () => {
         : vi.fn().mockReturnValue(of({ id: 't-2' })),
       removeTaskDependency: vi.fn().mockReturnValue(of({ id: 't-2' })),
       updateTask: vi.fn().mockReturnValue(of({ id: 't-1', subject: 'Updated Schema', progress: 50 })),
+      complete: vi.fn().mockReturnValue(of({})),
+      cancel: vi.fn().mockReturnValue(of({})),
+      createUser: vi.fn().mockReturnValue(of({})),
+      deleteUser: vi.fn().mockReturnValue(of(void 0)),
+      updateUser: vi.fn().mockReturnValue(of({})),
     };
     const toasterMock = { success: vi.fn(), error: vi.fn() };
 
     const injector = Injector.create({
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'proj-1' } } } },
-        { provide: ConfirmationService, useValue: {} },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: ProjectService, useValue: projectMock },
         { provide: ToasterService, useValue: toasterMock },
@@ -117,5 +122,27 @@ describe('ProjectDetailComponent Task Dependencies', () => {
 
     comp.toggleCostingSection();
     expect(comp.costingCollapsed()).toBe(false);
+  });
+
+  it('surfaces error toasts on complete, cancel, and member mutation failures', () => {
+    const { comp, projectMock, toasterMock } = createComponent();
+    projectMock.complete.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Open tasks remain' } } })));
+    projectMock.cancel.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Project billed' } } })));
+    projectMock.createUser.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Duplicate member' } } })));
+    projectMock.deleteUser.mockReturnValueOnce(throwError(() => ({})));
+    projectMock.updateUser.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Permission denied' } } })));
+
+    comp.onAction('complete');
+    comp.onAction('cancel');
+    comp.newMemberUserId = 'u-2';
+    comp.addMember();
+    comp.removeMember({ id: 'm-1' } as any);
+    comp.toggleMemberFlag({ id: 'm-1', viewAttachments: false, hideTimesheets: false } as any, 'viewAttachments');
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Open tasks remain');
+    expect(toasterMock.error).toHaveBeenCalledWith('Project billed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Duplicate member');
+    expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Permission denied');
   });
 });

@@ -121,7 +121,7 @@ public class LandedCostReportAppService : ApplicationService, ILandedCostReportA
                     receiptNo = pr.ReceiptNumber;
                     supplierId = pr.SupplierId;
                     suppliersById.TryGetValue(pr.SupplierId, out supplierName);
-                    receiptTotalAmount = pr.GrandTotal;
+                    receiptTotalAmount = pr.GrandTotal * (pr.ExchangeRate > 0 ? pr.ExchangeRate : 1m);
                 }
                 else if (string.Equals(receiptType, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase) &&
                          piById.TryGetValue(receiptId, out var pi))
@@ -129,7 +129,7 @@ public class LandedCostReportAppService : ApplicationService, ILandedCostReportA
                     receiptNo = pi.InvoiceNumber;
                     supplierId = pi.SupplierId;
                     suppliersById.TryGetValue(pi.SupplierId, out supplierName);
-                    receiptTotalAmount = pi.GrandTotal;
+                    receiptTotalAmount = pi.GrandTotal * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m);
                 }
                 else if (string.Equals(receiptType, "StockEntry", StringComparison.OrdinalIgnoreCase) &&
                          seById.TryGetValue(receiptId, out var se))

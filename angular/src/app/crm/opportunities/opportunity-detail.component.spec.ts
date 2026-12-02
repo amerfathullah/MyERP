@@ -99,4 +99,16 @@ describe('OpportunityDetailComponent Stages & Notes', () => {
     expect(comp.isConverting()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Missing customer');
   });
+
+  it('surfaces error toast and clears isLoading when ngOnInit get fails', () => {
+    const { comp, oppServiceMock, toasterMock } = createComponent();
+    oppServiceMock.get.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Opportunity not found' } } }))
+    );
+
+    comp.ngOnInit();
+
+    expect(comp.isLoading()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Opportunity not found');
+  });
 });

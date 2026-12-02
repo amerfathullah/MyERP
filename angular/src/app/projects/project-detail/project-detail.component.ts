@@ -572,8 +572,9 @@ export class ProjectDetailComponent implements OnInit {
         this.loading.set(false);
         this.loadTasks(id);
       },
-      error: () => {
+      error: (err: any) => {
         this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
       }
     });
   }
@@ -616,14 +617,14 @@ export class ProjectDetailComponent implements OnInit {
     if (action === 'complete') {
       this.service.complete(id).subscribe({
         next: () => this.ngOnInit(),
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
       });
     } else if (action === 'cancel') {
       this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(status => {
         if (status !== Confirmation.Status.confirm) return;
         this.service.cancel(id).subscribe({
           next: () => this.ngOnInit(),
-          error: () => {}
+          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
         });
       });
     }
@@ -815,7 +816,7 @@ export class ProjectDetailComponent implements OnInit {
         this.newMemberUserId = '';
         this.ngOnInit();
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
@@ -825,7 +826,7 @@ export class ProjectDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.deleteUser(member.id!).subscribe({
         next: () => this.ngOnInit(),
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
       });
     });
   }
@@ -836,7 +837,7 @@ export class ProjectDetailComponent implements OnInit {
     updated[flag] = !updated[flag];
     this.service.updateUser(member.id, updated).subscribe({
       next: () => this.ngOnInit(),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 

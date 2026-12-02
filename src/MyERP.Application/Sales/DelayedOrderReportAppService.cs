@@ -129,11 +129,12 @@ public class DelayedOrderReportAppService : ApplicationService, IDelayedOrderRep
             var delayedDays = Math.Max(0, (actualDate.Date - expectedDate.Date).Days);
             var isDelayed = actualDate.Date > expectedDate.Date;
 
+            var dnFx = dn.ExchangeRate > 0 ? dn.ExchangeRate : 1m;
             if (isDelayed)
             {
                 delayedDeliveriesCount++;
                 totalDelayDaysSum += delayedDays;
-                totalDelayedAmountSum += dn.GrandTotal;
+                totalDelayedAmountSum += dn.GrandTotal * dnFx;
             }
 
             if (input.DelayedOnly && !isDelayed)
@@ -157,8 +158,8 @@ public class DelayedOrderReportAppService : ApplicationService, IDelayedOrderRep
                     Description = item.Description,
                     Quantity = item.Quantity,
                     Uom = item.Uom,
-                    UnitPrice = item.UnitPrice,
-                    LineTotal = item.LineTotal
+                    UnitPrice = item.UnitPrice * dnFx,
+                    LineTotal = item.LineTotal * dnFx
                 };
             }).ToList();
 
@@ -190,7 +191,7 @@ public class DelayedOrderReportAppService : ApplicationService, IDelayedOrderRep
                 ExpectedDeliveryDate = expectedDate,
                 ActualDeliveryDate = actualDate,
                 DelayedDays = delayedDays,
-                GrandTotal = dn.GrandTotal,
+                GrandTotal = dn.GrandTotal * dnFx,
                 Items = items
             });
         }

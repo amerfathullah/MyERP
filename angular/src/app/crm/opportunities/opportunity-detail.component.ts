@@ -250,7 +250,7 @@ export class OpportunityDetailComponent implements OnInit {
       this.isLoading.set(true);
       this.service.get(id).subscribe({
         next: o => { this.opp.set(o); this.isLoading.set(false); },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
       });
       this.loadNotes(id);
     }
