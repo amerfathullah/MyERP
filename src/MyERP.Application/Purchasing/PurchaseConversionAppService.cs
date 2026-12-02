@@ -333,7 +333,10 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
         // Find debit notes against this purchase invoice to subtract returned quantities (PR #50971 / commit 66407d22fc)
         var piQuery = await _purchaseInvoiceRepository.GetQueryableAsync();
         var debitNotes = piQuery
-            .Where(d => d.IsReturn && d.ReturnAgainstId == pi.Id && d.Status == Core.DocumentStatus.Submitted)
+            .Where(d => d.IsReturn
+                     && d.ReturnAgainstId == pi.Id
+                     && d.Status != Core.DocumentStatus.Draft
+                     && d.Status != Core.DocumentStatus.Cancelled)
             .ToList();
 
         var returnedQtyByItem = debitNotes

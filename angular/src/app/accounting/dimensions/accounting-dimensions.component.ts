@@ -292,7 +292,10 @@ export class AccountingDimensionsComponent implements OnInit {
         this.saving.set(false);
         this.loadDimensions();
       },
-      error: () => this.saving.set(false)
+      error: (err: any) => {
+        this.saving.set(false);
+        this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 
@@ -300,7 +303,7 @@ export class AccountingDimensionsComponent implements OnInit {
     const action = enable ? this.dimensionService.enable(dim.id!) : this.dimensionService.disable(dim.id!);
     action.subscribe({
       next: () => this.loadDimensions(),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 

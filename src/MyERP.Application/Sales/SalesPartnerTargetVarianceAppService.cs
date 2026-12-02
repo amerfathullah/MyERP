@@ -152,7 +152,8 @@ public class SalesPartnerTargetVarianceAppService : ApplicationService, ISalesPa
             var soQuery = await _salesOrderRepo.WithDetailsAsync(so => so.Items);
             var orders = soQuery
                 .Where(so => so.CompanyId == input.CompanyId
-                          && so.Status == DocumentStatus.Submitted
+                          && so.Status != DocumentStatus.Draft
+                          && so.Status != DocumentStatus.Cancelled
                           && so.SalesPartnerId.HasValue
                           && so.OrderDate >= fromDate!.Value
                           && so.OrderDate < toDateExclusive)

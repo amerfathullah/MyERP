@@ -111,7 +111,10 @@ public class SalesPersonAppService : ApplicationService, ISalesPersonAppService
             var siRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>();
             var siQuery = await siRepo.GetQueryableAsync();
             var siDates = siQuery
-                .Where(si => siIds.Contains(si.Id) && si.Status == Core.DocumentStatus.Submitted && si.IssueDate >= oneYearAgo)
+                .Where(si => siIds.Contains(si.Id)
+                          && si.Status != Core.DocumentStatus.Draft
+                          && si.Status != Core.DocumentStatus.Cancelled
+                          && si.IssueDate >= oneYearAgo)
                 .Select(si => si.IssueDate.Date)
                 .ToList();
 
@@ -129,7 +132,10 @@ public class SalesPersonAppService : ApplicationService, ISalesPersonAppService
             var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesOrder, Guid>>();
             var soQuery = await soRepo.GetQueryableAsync();
             var soDates = soQuery
-                .Where(so => soIds.Contains(so.Id) && so.Status == Core.DocumentStatus.Submitted && so.OrderDate >= oneYearAgo)
+                .Where(so => soIds.Contains(so.Id)
+                          && so.Status != Core.DocumentStatus.Draft
+                          && so.Status != Core.DocumentStatus.Cancelled
+                          && so.OrderDate >= oneYearAgo)
                 .Select(so => so.OrderDate.Date)
                 .ToList();
 

@@ -2,7 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder } from '@angular/forms';
 import { LocalizationService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { AccountingDimensionsComponent } from './accounting-dimensions.component';
 import { AccountingDimensionService } from '../../proxy/accounting/accounting-dimension.service';
@@ -17,6 +17,9 @@ describe('AccountingDimensionsComponent Filters', () => {
       getFilters: vi.fn().mockReturnValue(of([{ id: 'flt-1', accountingDimensionId: 'dim-1', companyId: 'comp-1', accountId: 'acc-1', isAllowList: true, dimensionValueIds: 'b-1,b-2' }])),
       createFilter: vi.fn().mockReturnValue(of({ id: 'flt-2' })),
       deleteFilter: vi.fn().mockReturnValue(of(void 0)),
+      create: vi.fn().mockReturnValue(of({ id: 'dim-2' })),
+      enable: vi.fn().mockReturnValue(of(void 0)),
+      disable: vi.fn().mockReturnValue(of(void 0)),
     };
     const accountServiceMock = {
       getList: vi.fn().mockReturnValue(of({ items: [{ id: 'acc-1', accountCode: '4000', accountName: 'Sales Revenue' }] })),
@@ -77,5 +80,19 @@ describe('AccountingDimensionsComponent Filters', () => {
     expect(dimensionServiceMock.getEnabledDimensions).toHaveBeenCalledWith('comp-1');
     expect(comp.enabledDimensions()).toHaveLength(1);
     expect(comp.enabledDimensions()[0].label).toBe('Branch');
+  });
+
+  it('surfaces error toast when create or toggleEnable fails', () => {
+    const { comp, dimensionServiceMock, toasterMock } = createComponent();
+    dimensionServiceMock.create.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Dimension exists' } } })));
+    dimensionServiceMock.disable.mockReturnValueOnce(throwError(() => ({})));
+
+    comp.form.patchValue({ documentType: 'Region', label: 'Region' });
+    comp.create();
+    comp.toggleEnable(comp.dimensions()[0], false);
+
+    expect(comp.saving()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Dimension exists');
+    expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
 });

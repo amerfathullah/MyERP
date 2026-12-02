@@ -801,7 +801,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                 {
                     var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesOrder, Guid>>();
                     var so = (await soRepo.WithDetailsAsync(s => s.Items)).FirstOrDefault(s => s.Id == wo.SalesOrderId.Value);
-                    if (so != null && so.Status == DocumentStatus.Submitted)
+                    if (so != null && so.Status is not (DocumentStatus.Draft or DocumentStatus.Cancelled or DocumentStatus.Closed))
                     {
                         var soItem = wo.SalesOrderItemId.HasValue
                             ? so.Items.FirstOrDefault(i => i.Id == wo.SalesOrderItemId.Value)

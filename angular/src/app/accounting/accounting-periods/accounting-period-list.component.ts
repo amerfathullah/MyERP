@@ -2,7 +2,7 @@ import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { AccountingPeriodService } from '../../proxy/accounting/accounting-period.service';
 import type { AccountingPeriodDto } from '../../proxy/accounting/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
@@ -64,6 +64,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 export class AccountingPeriodListComponent implements OnInit {
   private periodService = inject(AccountingPeriodService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
 
   periods = signal<AccountingPeriodDto[]>([]);
 
@@ -79,12 +80,15 @@ export class AccountingPeriodListComponent implements OnInit {
   }
 
   closeperiod(id: string) {
-    this.periodService.close(id).subscribe({
-      next: () => {
-        this.toaster.success('::SuccessfullyClosed');
-        this.loadData();
-      },
-      error: () => {},
+    this.confirmation.warn('::CloseConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.periodService.close(id).subscribe({
+        next: () => {
+          this.toaster.success('::SuccessfullyClosed');
+          this.loadData();
+        },
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      });
     });
   }
 }

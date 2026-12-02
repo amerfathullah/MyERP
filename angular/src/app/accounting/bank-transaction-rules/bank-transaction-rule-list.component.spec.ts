@@ -1,7 +1,7 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { BankTransactionRuleListComponent } from './bank-transaction-rule-list.component';
 import { BankTransactionRuleService } from '../../proxy/accounting/bank-transaction-rule.service';
@@ -13,6 +13,10 @@ describe('BankTransactionRuleListComponent', () => {
       getList: vi.fn().mockReturnValue(of({ items: [{ id: 'r-1', name: 'Grab', priority: 2 }], totalCount: 1 })),
       getNextPriority: vi.fn().mockReturnValue(of(10)),
       reorderPriorities: vi.fn().mockReturnValue(of(void 0)),
+      create: vi.fn().mockReturnValue(of({ id: 'r-2' })),
+      enable: vi.fn().mockReturnValue(of(void 0)),
+      disable: vi.fn().mockReturnValue(of(void 0)),
+      evaluateRules: vi.fn().mockReturnValue(of({ matchedCount: 2 })),
     };
     const toasterMock = { success: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
@@ -57,5 +61,20 @@ describe('BankTransactionRuleListComponent', () => {
     comp.reorderRules();
     expect(ruleServiceMock.reorderPriorities).not.toHaveBeenCalled();
     expect(toasterMock.warn).toHaveBeenCalledWith('::PleaseSelectCompanyFirst');
+  });
+
+  it('surfaces error toast when rule mutations fail', () => {
+    const { comp, ruleServiceMock, toasterMock } = createComponent();
+    ruleServiceMock.create.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Rule invalid' } } })));
+    ruleServiceMock.disable.mockReturnValueOnce(throwError(() => ({})));
+    ruleServiceMock.evaluateRules.mockReturnValueOnce(throwError(() => ({ error: { error: { data: { detail: 'No bank tx' } } } })));
+
+    comp.createRule();
+    comp.toggleRule({ id: 'r-1', isEnabled: true });
+    comp.evaluateRules();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Rule invalid');
+    expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
+    expect(toasterMock.error).toHaveBeenCalledWith('No bank tx');
   });
 });

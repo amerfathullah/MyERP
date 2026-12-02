@@ -40,6 +40,8 @@ public class WarehouseAppService :
             return await base.GetListAsync(input);
         }
 
+        await CheckGetListPolicyAsync();
+
         var queryable = await Repository.GetQueryableAsync();
 
         queryable = queryable.Where(w =>

@@ -122,7 +122,7 @@ export class AccountCategoryListComponent implements OnInit {
         this.newCategory = { name: '', rootType: 'Asset', description: '' };
         this.loadData();
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 

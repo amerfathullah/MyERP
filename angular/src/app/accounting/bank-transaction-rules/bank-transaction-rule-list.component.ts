@@ -165,7 +165,7 @@ export class BankTransactionRuleListComponent implements OnInit {
         this.toaster.success(this.localization.instant('::PrioritiesReordered'));
         this.loadData();
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
@@ -186,7 +186,7 @@ export class BankTransactionRuleListComponent implements OnInit {
     const dto = { ...this.newRule, companyId: cid, transactionType: Number(this.newRule.transactionType), classifyAs: Number(this.newRule.classifyAs) };
     this.bankTransactionRuleService.create(dto as any).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.showCreateForm = false; this.loadData(); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
@@ -196,7 +196,7 @@ export class BankTransactionRuleListComponent implements OnInit {
       : this.bankTransactionRuleService.enable(rule.id);
     action$.subscribe({
       next: () => { this.toaster.success(rule.isEnabled ? '::Deactivated' : '::Activated'); this.loadData(); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
@@ -205,7 +205,7 @@ export class BankTransactionRuleListComponent implements OnInit {
     if (!cid) { this.toaster.warn('::PleaseSelectCompanyFirst'); return; }
     this.bankTransactionRuleService.evaluateRules({ companyId: cid } as any).subscribe({
       next: (res: any) => { this.toaster.success(this.localization.instant('::TransactionsMatched', (res?.matchedCount ?? 0).toString())); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
