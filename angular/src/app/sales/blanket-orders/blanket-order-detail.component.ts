@@ -163,9 +163,13 @@ export class BlanketOrderDetailComponent implements OnInit {
 
   close() {
     if (!this.order?.id) return;
-    this.service.close(this.order.id).subscribe({
-      next: o => this.order = o,
-      error: (err: any) => this.handleError(err),
+    const orderId = this.order.id;
+    this.confirmation.warn('::CloseConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.service.close(orderId).subscribe({
+        next: o => this.order = o,
+        error: (err: any) => this.handleError(err),
+      });
     });
   }
 

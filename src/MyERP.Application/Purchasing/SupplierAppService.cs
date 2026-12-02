@@ -89,6 +89,8 @@ public class SupplierAppService :
             return await base.GetListAsync(input);
         }
 
+        await CheckGetListPolicyAsync();
+
         var queryable = await Repository.GetQueryableAsync();
 
         queryable = queryable.Where(s =>

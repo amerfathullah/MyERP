@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ExchangeRateRevaluationService } from '../../proxy/accounting/exchange-rate-revaluation.service';
@@ -116,6 +116,7 @@ import { ExchangeRateRevaluationService } from '../../proxy/accounting/exchange-
 export class ExchangeRateRevaluationComponent implements OnInit {
   private revaluationService = inject(ExchangeRateRevaluationService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
   private companyContext = inject(CompanyContextService);
 
   postingDate = new Date().toISOString().slice(0, 10);
@@ -164,19 +165,28 @@ export class ExchangeRateRevaluationComponent implements OnInit {
         this.eligibleAccounts = [];
         this.loadHistory();
       },
-      error: () => { this.isCreating = false; }
+      error: (err: any) => {
+        this.isCreating = false;
+        this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 
   reverse(journalEntryId: string) {
-    this.reversingId = journalEntryId;
-    this.revaluationService.createReversal(journalEntryId).subscribe({
-      next: () => {
-        this.toaster.success('::SuccessfullyCreated');
-        this.reversingId = null;
-        this.loadHistory();
-      },
-      error: () => { this.reversingId = null; }
+    this.confirmation.warn('::CreateReversalConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.reversingId = journalEntryId;
+      this.revaluationService.createReversal(journalEntryId).subscribe({
+        next: () => {
+          this.toaster.success('::SuccessfullyCreated');
+          this.reversingId = null;
+          this.loadHistory();
+        },
+        error: (err: any) => {
+          this.reversingId = null;
+          this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+        }
+      });
     });
   }
 }

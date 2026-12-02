@@ -2221,7 +2221,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             throw new BusinessException(MyERPDomainErrorCodes.FinishedGoodMappingNotAllowed);
         }
 
-        var isSubmitted = entry.Status == Core.DocumentStatus.Submitted;
+        var isSubmitted = entry.Status == Core.DocumentStatus.Submitted || entry.Status == Core.DocumentStatus.Posted;
 
         var bundleRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SerialAndBatchBundle, Guid>>();
         var batchRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Batch, Guid>>();

@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { SubcontractingInwardOrderService } from '../../proxy/purchasing/subcontracting-inward-order.service';
 import { FormsModule } from '@angular/forms';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -130,6 +130,7 @@ export class SubcontractingInwardOrderListComponent implements OnInit {
   private scioService = inject(SubcontractingInwardOrderService);
   private companyContext = inject(CompanyContextService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
 
   entries = signal<SubcontractingInwardOrderDto[]>([]);
   loading = signal(false);
@@ -158,17 +159,29 @@ export class SubcontractingInwardOrderListComponent implements OnInit {
   }
 
   submit(id: string) {
-    this.scioService.submit(id).subscribe({ next: () => this.loadData() });
+    this.scioService.submit(id).subscribe({
+      next: () => this.loadData(),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+    });
   }
 
   close(id: string) {
-    this.scioService.close(id).subscribe({ next: () => this.loadData() });
+    this.confirmation.warn('::CloseConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.scioService.close(id).subscribe({
+        next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      });
+    });
   }
 
   cancelEntry(id: string) {
     this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
-      this.scioService.cancel(id).subscribe({ next: () => this.loadData() });
+      this.scioService.cancel(id).subscribe({
+        next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      });
     });
   }
 

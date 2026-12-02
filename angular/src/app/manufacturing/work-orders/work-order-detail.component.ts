@@ -956,9 +956,12 @@ export class WorkOrderDetailComponent implements OnInit {
 
   stop() {
     const id = this.wo()!.id!;
-    this.service.stopWorkOrder(id).subscribe({
-      next: w => { this.wo.set(w); this.toaster.success('::SuccessfullyStopped'); },
-      error: () => this.toaster.error('::OperationFailed'),
+    this.confirmation.warn('::AreYouSure', '::Stop').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.service.stopWorkOrder(id).subscribe({
+        next: w => { this.wo.set(w); this.toaster.success('::SuccessfullyStopped'); },
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      });
     });
   }
 

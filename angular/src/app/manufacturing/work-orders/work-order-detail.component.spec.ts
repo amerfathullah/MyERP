@@ -22,6 +22,7 @@ describe('WorkOrderDetailComponent BOM & Return Actions', () => {
         availableQty: 4,
       })),
       createFgConversionEntry: vi.fn().mockReturnValue(of({ stockEntryId: 'se-fg-1' })),
+      stopWorkOrder: vi.fn().mockReturnValue(of({ id: 'wo-1', status: 5 })),
     };
     const routerMock = { navigate: vi.fn() };
     const confirmationMock = { warn: vi.fn().mockReturnValue(of(confirmStatus)) };
@@ -201,5 +202,18 @@ describe('WorkOrderDetailComponent BOM & Return Actions', () => {
     } as any);
     expect(comp.getAllowancePercentage('Material Transfer for Manufacture')).toBe(8);
     expect(comp.allowedTransferQty).toBe(108);
+  });
+
+  it('requires confirmation before stopping a work order', () => {
+    const { comp, mfgMock, confirmationMock } = createComponent(Confirmation.Status.reject);
+    comp.wo.set({ id: 'wo-1', status: 3 } as any);
+
+    comp.stop();
+    expect(confirmationMock.warn).toHaveBeenCalledWith('::AreYouSure', '::Stop');
+    expect(mfgMock.stopWorkOrder).not.toHaveBeenCalled();
+
+    confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
+    comp.stop();
+    expect(mfgMock.stopWorkOrder).toHaveBeenCalledWith('wo-1');
   });
 });

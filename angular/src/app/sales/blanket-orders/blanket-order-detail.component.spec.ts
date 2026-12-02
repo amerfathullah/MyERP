@@ -80,4 +80,30 @@ describe('BlanketOrderDetailComponent error handling', () => {
     comp.cancel();
     expect(serviceMock.cancel).toHaveBeenCalledWith('bo-1');
   });
+
+  it('aborts close when confirmation is dismissed', () => {
+    const serviceMock = {
+      get: vi.fn(),
+      close: vi.fn().mockReturnValue(of({ id: 'bo-1', status: 2 })),
+    };
+    const confirmationMock = { warn: vi.fn().mockReturnValue(of(Confirmation.Status.reject)) };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'bo-1' } } } },
+        { provide: BlanketOrderService, useValue: serviceMock },
+        { provide: ToasterService, useValue: { error: vi.fn() } },
+        { provide: ConfirmationService, useValue: confirmationMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new BlanketOrderDetailComponent());
+    comp.order = { id: 'bo-1', status: 1 };
+    comp.close();
+    expect(serviceMock.close).not.toHaveBeenCalled();
+
+    confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
+    comp.close();
+    expect(serviceMock.close).toHaveBeenCalledWith('bo-1');
+  });
 });

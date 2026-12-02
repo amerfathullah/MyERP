@@ -58,6 +58,8 @@ public class PosProfileAppService : CrudAppService<
 
     public override async Task<PosProfileDto> GetAsync(Guid id)
     {
+        await CheckGetPolicyAsync();
+
         var query = await _posProfileRepository.WithDetailsAsync(x => x.PaymentMethods, x => x.Users, x => x.ItemGroups, x => x.CustomerGroups);
         var entity = await AsyncExecuter.FirstOrDefaultAsync(query.Where(x => x.Id == id));
         if (entity == null)
@@ -108,6 +110,7 @@ public class PosProfileAppService : CrudAppService<
 
     public override async Task<PosProfileDto> CreateAsync(CreateUpdatePosProfileDto input)
     {
+        await CheckCreatePolicyAsync();
         await ValidateCompanyRestrictionAsync(input);
 
         var entity = new PosProfile(
@@ -203,6 +206,8 @@ public class PosProfileAppService : CrudAppService<
 
     public override async Task<PosProfileDto> UpdateAsync(Guid id, CreateUpdatePosProfileDto input)
     {
+        await CheckUpdatePolicyAsync();
+
         var query = await _posProfileRepository.WithDetailsAsync(x => x.PaymentMethods, x => x.Users, x => x.ItemGroups, x => x.CustomerGroups);
         var entity = await AsyncExecuter.FirstOrDefaultAsync(query.Where(x => x.Id == id));
         if (entity == null)

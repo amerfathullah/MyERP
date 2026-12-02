@@ -640,6 +640,8 @@ public class ItemAppService :
 
     public override async Task<PagedResultDto<ItemDto>> GetListAsync(GetItemListDto input)
     {
+        await CheckGetListPolicyAsync();
+
         var filter = input.Filter;
         var companyId = input.CompanyId;
 
@@ -881,6 +883,8 @@ public class ItemAppService :
     /// </summary>
     public override async Task<ItemDto> GetAsync(Guid id)
     {
+        await CheckGetPolicyAsync();
+
         var item = await Repository.GetAsync(id);
         var dto = ObjectMapper.Map<Item, ItemDto>(item);
         dto.Barcodes = item.Barcodes

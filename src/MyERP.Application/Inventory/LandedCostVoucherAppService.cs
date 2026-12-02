@@ -785,7 +785,7 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
             var seQuery = await stockEntryRepo.GetQueryableAsync();
             return seQuery
                 .Where(se => se.CompanyId == input.CompanyId
-                    && se.Status == Core.DocumentStatus.Submitted
+                    && (se.Status == Core.DocumentStatus.Submitted || se.Status == Core.DocumentStatus.Posted)
                     && (se.EntryType == StockEntryType.Manufacture || se.EntryType == StockEntryType.Repack))
                 .OrderByDescending(se => se.PostingDate)
                 .Select(se => new LandedCostReceiptLookupDto

@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MonthEndCloseService } from '../../proxy/accounting/month-end-close.service';
 import { LocalizationPipe } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 
@@ -160,6 +160,7 @@ interface CloseStatus {
 export class MonthEndCloseComponent {
   private monthEndCloseService = inject(MonthEndCloseService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
   private companyContext = inject(CompanyContextService);
 
   periodEndDate = new Date().toISOString().split('T')[0];
@@ -200,12 +201,15 @@ export class MonthEndCloseComponent {
     const companyId = this.companyContext.currentCompanyId();
     if (!companyId) { this.toaster.warn('::PleaseSelectCompanyFirst'); return; }
 
-    this.monthEndCloseService.freeze({
-      companyId,
-      freezeUpTo: this.freezeDate
-    }).subscribe({
-      next: () => { this.toaster.success('::SuccessfullyUpdated'); },
-      error: (err) => this.handleError(err)
+    this.confirmation.warn('::AreYouSure', '::FreezeAccounts').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.monthEndCloseService.freeze({
+        companyId,
+        freezeUpTo: this.freezeDate
+      }).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyUpdated'); },
+        error: (err) => this.handleError(err)
+      });
     });
   }
 

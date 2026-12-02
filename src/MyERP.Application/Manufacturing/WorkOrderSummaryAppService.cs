@@ -139,7 +139,7 @@ public class WorkOrderSummaryAppService : ApplicationService, IWorkOrderSummaryA
                 var seQuery = await _stockEntryRepository.WithDetailsAsync(se => se.Items);
                 var conversionEntries = seQuery
                     .Where(se => se.CompanyId == input.CompanyId &&
-                                 se.Status == DocumentStatus.Submitted &&
+                                 (se.Status == DocumentStatus.Submitted || se.Status == DocumentStatus.Posted) &&
                                  se.IsFgConversion &&
                                  se.WorkOrderId.HasValue &&
                                  candidateWoIds.Contains(se.WorkOrderId.Value))
