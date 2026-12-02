@@ -2,7 +2,7 @@ import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { RepostItemValuationService } from '../../proxy/inventory/repost-item-valuation.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -121,6 +121,7 @@ export class RepostItemValuationListComponent implements OnInit {
   private service = inject(RepostItemValuationService);
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
 
   entries = signal<RepostItemValuationDto[]>([]);
   loading = signal(false);
@@ -189,10 +190,14 @@ export class RepostItemValuationListComponent implements OnInit {
 
   cancel(entry: RepostItemValuationDto): void {
     if (!entry.id) return;
-    this.busyId.set(entry.id);
-    this.service.cancel(entry.id).subscribe({
-      next: () => { this.busyId.set(null); this.loadData(); this.loadPendingCount(); },
-      error: (err: any) => { this.busyId.set(null); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+    const entryId = entry.id;
+    this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.busyId.set(entryId);
+      this.service.cancel(entryId).subscribe({
+        next: () => { this.busyId.set(null); this.loadData(); this.loadPendingCount(); },
+        error: (err: any) => { this.busyId.set(null); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      });
     });
   }
 }

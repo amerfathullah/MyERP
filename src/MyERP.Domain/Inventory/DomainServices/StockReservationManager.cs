@@ -1021,6 +1021,131 @@ public class StockReservationManager : DomainService
         }
     }
 
+    /// <summary>
+    /// Returns active reserved quantity for a specific voucher row (voucherType, voucherId, voucherDetailId).
+    /// Per ERPNext PR #70337 (commit ac74ad73f4): finished-goods reservation against a Sales Order
+    /// tracks reservation per Sales Order Item row rather than across the entire warehouse.
+    /// </summary>
+    public async Task<decimal> GetVoucherDetailReservedQtyAsync(string voucherType, Guid voucherId, Guid voucherDetailId)
+    {
+        var sreQueryable = await _sreRepository.GetQueryableAsync();
+        var normalized = voucherType.Replace(" ", "");
+        return sreQueryable
+            .Where(s => s.VoucherId == voucherId
+                && s.VoucherDetailId == voucherDetailId
+                && s.Status == DocumentStatus.Submitted)
+            .ToList()
+            .Where(s => s.VoucherType == voucherType || s.VoucherType.Replace(" ", "") == normalized)
+            .Sum(s => Math.Max(0m, s.ReservedQty - s.DeliveredQty - s.TransferredQty - s.ConsumedQty));
+    }
+
+    /// <summary>
+    /// Reserves raw materials for a submitted Work Order with ReserveStock enabled.
+    /// Per ERPNext PR #70337 (commit b7ea9e1ef9): hands off reserved stock from a linked Production Plan
+    /// only when that Production Plan actually holds reserved stock; otherwise (and for any remaining qty)
+    /// reserves directly from available stock.
+    /// </summary>
+    public async Task ReserveOrTransferForWorkOrderAsync(Manufacturing.Entities.WorkOrder wo)
+    {
+        if (!wo.ReserveStock)
+            return;
+
+        var planHasReservedStock = wo.ProductionPlanId.HasValue
+            && await HasReservedStockAsync(wo.ProductionPlanId.Value);
+
+        foreach (var reqItem in wo.RequiredItems)
+        {
+            var qtyToReserve = reqItem.GetPendingProductionReservationQty(wo.SkipTransfer);
+            if (!reqItem.SourceWarehouseId.HasValue || qtyToReserve <= 0m)
+                continue;
+
+            var remaining = qtyToReserve;
+            if (planHasReservedStock && wo.ProductionPlanId.HasValue)
+            {
+                var transferredQty = await TransferReservationEntriesWithTotalAsync(
+                    "ProductionPlan", wo.ProductionPlanId.Value,
+                    "WorkOrder", wo.Id,
+                    reqItem.ItemId, reqItem.SourceWarehouseId.Value,
+                    remaining, reqItem.Id,
+                    voucherDemandQty: reqItem.RequiredQuantity);
+
+                if (transferredQty > 0m)
+                {
+                    reqItem.SetStockReservedQty(Math.Round(reqItem.StockReservedQty + transferredQty, 4));
+                    remaining = Math.Max(0m, Math.Round(remaining - transferredQty, 4));
+                }
+            }
+
+            if (remaining > 0m)
+            {
+                try
+                {
+                    await ReserveStockAsync(
+                        reqItem.ItemId,
+                        reqItem.SourceWarehouseId.Value,
+                        wo.CompanyId,
+                        remaining,
+                        "WorkOrder",
+                        wo.Id,
+                        batchId: null,
+                        tenantId: wo.TenantId,
+                        voucherDemandQty: reqItem.RequiredQuantity,
+                        voucherDetailId: reqItem.Id);
+                    reqItem.SetStockReservedQty(Math.Round(reqItem.StockReservedQty + remaining, 4));
+                }
+                catch
+                {
+                    // Partial or no reservation if stock is insufficient
+                }
+            }
+        }
+
+        wo.UpdateReservationStatus();
+    }
+
+    /// <summary>
+    /// Creates a WIP warehouse stock reservation for an alternative item transferred to a Work Order
+    /// that reserves stock, linking VoucherDetailId to the original Work Order required item row.
+    /// Per ERPNext PR #70337 (commit 466128df15).
+    /// </summary>
+    public async Task<StockReservationEntry?> ReserveTransferredAlternativeItemInWipAsync(
+        Guid companyId,
+        Guid workOrderId,
+        Guid workOrderItemId,
+        Guid alternativeItemId,
+        Guid wipWarehouseId,
+        decimal qty,
+        Guid stockEntryId,
+        Guid? stockEntryItemId = null,
+        Guid? batchId = null,
+        Guid? tenantId = null)
+    {
+        qty = Math.Round(qty, 4);
+        if (qty <= 0m)
+            return null;
+
+        var targetSre = new StockReservationEntry(
+            CreateGuid(),
+            companyId,
+            alternativeItemId,
+            wipWarehouseId,
+            "WorkOrder",
+            workOrderId,
+            qty,
+            voucherQty: qty,
+            tenantId: tenantId)
+        {
+            VoucherDetailId = workOrderItemId,
+            BatchId = batchId,
+            FromVoucherType = "StockEntry",
+            FromVoucherId = stockEntryId,
+            FromVoucherDetailId = stockEntryItemId ?? workOrderItemId
+        };
+        targetSre.Submit();
+        await _sreRepository.InsertAsync(targetSre);
+        return targetSre;
+    }
+
     public Task<ReservationConsumption[]> ApplyWorkOrderTransferAsync(
         Guid workOrderId,
         Guid itemId,
@@ -1277,12 +1402,16 @@ public class StockReservationManager : DomainService
         if (consumedQty <= 0) return Array.Empty<ReservationConsumption>();
 
         var queryable = await _sreRepository.GetQueryableAsync();
+        // Per ERPNext PR #70337 (commit 466128df15): when voucherDetailId is supplied, match by
+        // voucherDetailId without over-filtering by item_code so alternative-item WIP reservations
+        // linked to the Work Order row are consumed accurately.
         var activeSres = queryable
             .Where(s => s.VoucherId == voucherId
-                && s.ItemId == itemId
+                && (voucherDetailId != null
+                    ? (s.VoucherDetailId == voucherDetailId || (s.VoucherDetailId == null && s.ItemId == itemId))
+                    : s.ItemId == itemId)
                 && (s.WarehouseId == warehouseId || allowAnyWarehouseFallback)
                 && (s.Status == DocumentStatus.Submitted || s.ConsumedQty > 0 || s.TransferredQty > 0)
-                && (voucherDetailId == null || s.VoucherDetailId == null || s.VoucherDetailId == voucherDetailId)
                 && ((s.TransferredQty > 0 ? s.TransferredQty : s.ReservedQty) - s.ConsumedQty) > 0
                 && (s.BatchId == null || (batchId != null && s.BatchId == batchId)))
             .OrderByDescending(s => s.WarehouseId == warehouseId)
@@ -1350,10 +1479,11 @@ public class StockReservationManager : DomainService
         var queryable = await _sreRepository.GetQueryableAsync();
         var activeSres = queryable
             .Where(s => s.VoucherId == voucherId
-                && s.ItemId == itemId
+                && (voucherDetailId != null
+                    ? (s.VoucherDetailId == voucherDetailId || (s.VoucherDetailId == null && s.ItemId == itemId))
+                    : s.ItemId == itemId)
                 && (s.WarehouseId == warehouseId || allowAnyWarehouseFallback)
                 && (s.Status == DocumentStatus.Submitted || s.ConsumedQty > 0)
-                && (voucherDetailId == null || s.VoucherDetailId == null || s.VoucherDetailId == voucherDetailId)
                 && s.ConsumedQty > 0
                 && (s.BatchId == null || (batchId != null && s.BatchId == batchId)))
             .OrderByDescending(s => s.WarehouseId == warehouseId)

@@ -2,7 +2,7 @@ import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { ItemPriceService } from '../../proxy/inventory/item-price.service';
 import { PriceListService } from '../../proxy/inventory/price-list.service';
 import { ItemService } from '../../proxy/inventory/item.service';
@@ -188,6 +188,7 @@ export class ItemPriceListComponent implements OnInit {
   private priceListService = inject(PriceListService);
   private itemService = inject(ItemService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
   private companyContext = inject(CompanyContextService);
 
   prices = signal<ItemPriceDto[]>([]);
@@ -263,9 +264,12 @@ export class ItemPriceListComponent implements OnInit {
   }
 
   deletePrice(id: string): void {
-    this.itemPriceService.delete(id).subscribe({
-      next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
-      error: () => {}
+    this.confirmation.warn('::AreYouSureToDelete', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.itemPriceService.delete(id).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
+        error: () => {}
+      });
     });
   }
 

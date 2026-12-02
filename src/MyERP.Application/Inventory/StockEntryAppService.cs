@@ -580,14 +580,32 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                             wo.RequiredItems.Add(addlItem);
                         }
 
-                        // Per ERPNext PR #59424 / commit dbada3f461: apply transfer on work order reservations with batch matching
+                        // Per ERPNext PR #59424 & PR #70337 (commit 466128df15): apply transfer on work order
+                        // reservations and reserve transferred alternative items in WIP against the original WO row.
                         if (seItem.SourceWarehouseId.HasValue)
                         {
+                            var matchedReqItem = wo.RequiredItems.FirstOrDefault(ri => ri.ItemId == (seItem.OriginalItemId ?? seItem.ItemId));
                             var sreManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
-                            await sreManager.ApplyWorkOrderTransferAsync(
+                            var transferred = await sreManager.ApplyWorkOrderTransferAsync(
                                 wo.Id, seItem.ItemId, seItem.SourceWarehouseId.Value, seItem.StockQty, seItem.BatchId,
+                                workOrderItemId: matchedReqItem?.Id,
                                 targetWarehouseId: seItem.TargetWarehouseId, stockEntryId: entry.Id, stockEntryItemId: seItem.Id,
                                 sharedBatchRemaining: woBatchPool);
+
+                            var transferredTotal = transferred.Sum(t => t.ConsumedQty);
+                            var remainingAltQty = Math.Max(0m, Math.Round(seItem.StockQty - transferredTotal, 4));
+                            if (wo.ReserveStock
+                                && remainingAltQty > 0m
+                                && seItem.OriginalItemId.HasValue
+                                && seItem.OriginalItemId.Value != seItem.ItemId
+                                && seItem.TargetWarehouseId.HasValue
+                                && matchedReqItem != null)
+                            {
+                                await sreManager.ReserveTransferredAlternativeItemInWipAsync(
+                                    entry.CompanyId, wo.Id, matchedReqItem.Id, seItem.ItemId,
+                                    seItem.TargetWarehouseId.Value, remainingAltQty, entry.Id, seItem.Id,
+                                    seItem.BatchId, entry.TenantId);
+                            }
                         }
                     }
 
@@ -699,10 +717,13 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                 Manufacturing.DomainServices.WorkOrderManager.DistributeConsumedQuantity(
                     wo, seItem.ItemId, seItem.SourceWarehouseId, seItem.Quantity, isDeduction: false);
 
-                // Per ERPNext PR #59424 & PR #60647: apply consumption on work order reservations with batch matching
+                // Per ERPNext PR #59424, #60647 & #70337 (commit 466128df15): apply consumption on work order
+                // reservations matching the original WorkOrder required-item row (supports alternative items).
+                var matchedReqItem = wo.RequiredItems.FirstOrDefault(ri => ri.ItemId == (seItem.OriginalItemId ?? seItem.ItemId));
                 var sreManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
                 await sreManager.ApplyWorkOrderConsumptionAsync(
-                    wo.Id, seItem.ItemId, seItem.SourceWarehouseId!.Value, seItem.Quantity, seItem.BatchId);
+                    wo.Id, seItem.ItemId, seItem.SourceWarehouseId!.Value, seItem.Quantity, seItem.BatchId,
+                    workOrderItemId: matchedReqItem?.Id);
             }
 
             if (fgQty > 0 || processLoss > 0)
@@ -794,12 +815,11 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
 
                             if (targetWarehouseId.HasValue)
                             {
+                                // Per ERPNext PR #47382, 01d061402d & PR #70337 (commit ac74ad73f4):
+                                // Track and reserve manufactured FG against the specific Sales Order Item row
                                 var sreManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
-                                var existingReserved = await sreManager.GetReservedQtyAsync(soItem.ItemId, targetWarehouseId.Value);
-
-                                // Per ERPNext PR #47382 & 01d061402d:
-                                // Exclude delivered AND returned qty when reserving manufactured FG
-                                var pendingReservableQty = Math.Max(0, soItem.PendingReservedDeliveryQty * soItem.ConversionFactor - existingReserved);
+                                var existingRowReserved = await sreManager.GetVoucherDetailReservedQtyAsync("SalesOrder", so.Id, soItem.Id);
+                                var pendingReservableQty = Math.Max(0m, soItem.PendingReservedDeliveryQty * soItem.ConversionFactor - existingRowReserved);
                                 var reserveQty = Math.Min(fgQty, pendingReservableQty);
 
                                 if (reserveQty > 0)
@@ -807,6 +827,8 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                                     await sreManager.ReserveStockAsync(
                                         soItem.ItemId, targetWarehouseId.Value, entry.CompanyId,
                                         reserveQty, "SalesOrder", so.Id, null, entry.TenantId,
+                                        voucherDemandQty: soItem.Quantity * soItem.ConversionFactor,
+                                        voucherDetailId: soItem.Id,
                                         fromVoucherType: "StockEntry", fromVoucherId: entry.Id);
                                 }
                             }

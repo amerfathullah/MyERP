@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
 import { SubcontractingInwardOrderService } from '../../proxy/purchasing/subcontracting-inward-order.service';
 import { FormsModule } from '@angular/forms';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -128,6 +129,7 @@ import type { SubcontractingInwardOrderDto } from '../../proxy/purchasing/models
 export class SubcontractingInwardOrderListComponent implements OnInit {
   private scioService = inject(SubcontractingInwardOrderService);
   private companyContext = inject(CompanyContextService);
+  private confirmation = inject(ConfirmationService);
 
   entries = signal<SubcontractingInwardOrderDto[]>([]);
   loading = signal(false);
@@ -164,7 +166,10 @@ export class SubcontractingInwardOrderListComponent implements OnInit {
   }
 
   cancelEntry(id: string) {
-    this.scioService.cancel(id).subscribe({ next: () => this.loadData() });
+    this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.scioService.cancel(id).subscribe({ next: () => this.loadData() });
+    });
   }
 
   getStatusLabel(status: number): string {

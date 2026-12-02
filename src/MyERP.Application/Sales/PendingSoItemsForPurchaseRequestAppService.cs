@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Core;
 using MyERP.Inventory.Entities;
+using MyERP.Permissions;
 using MyERP.Purchasing.Entities;
 using MyERP.Sales.DomainServices;
 using MyERP.Sales.Entities;
@@ -13,7 +14,7 @@ using Volo.Abp.Domain.Repositories;
 
 namespace MyERP.Sales;
 
-[Authorize]
+[Authorize(MyERPPermissions.SalesOrders.Default)]
 public class PendingSoItemsForPurchaseRequestAppService : ApplicationService, IPendingSoItemsForPurchaseRequestAppService
 {
     private readonly IRepository<SalesOrder, Guid> _salesOrderRepo;

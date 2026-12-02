@@ -1882,33 +1882,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             var sreManager = LazyServiceProvider.LazyGetService<Inventory.DomainServices.StockReservationManager>();
             if (sreManager != null)
             {
-                foreach (var reqItem in wo.RequiredItems)
-                {
-                    var qtyToReserve = reqItem.GetPendingProductionReservationQty(wo.SkipTransfer);
-                    if (reqItem.SourceWarehouseId.HasValue && qtyToReserve > 0)
-                    {
-                        try
-                        {
-                            await sreManager.ReserveStockAsync(
-                                reqItem.ItemId,
-                                reqItem.SourceWarehouseId.Value,
-                                wo.CompanyId,
-                                qtyToReserve,
-                                "WorkOrder",
-                                wo.Id,
-                                batchId: null,
-                                tenantId: wo.TenantId,
-                                voucherDemandQty: reqItem.RequiredQuantity,
-                                voucherDetailId: reqItem.Id);
-                            reqItem.SetStockReservedQty(reqItem.StockReservedQty + qtyToReserve);
-                        }
-                        catch
-                        {
-                            // Partial or no reservation if stock is insufficient
-                        }
-                    }
-                }
-                wo.UpdateReservationStatus();
+                await sreManager.ReserveOrTransferForWorkOrderAsync(wo);
             }
         }
 

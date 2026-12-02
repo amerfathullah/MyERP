@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
 import { ItemStandardCostService } from '../../proxy/inventory/item-standard-cost.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { FormsModule } from '@angular/forms';
@@ -124,6 +125,7 @@ export class ItemStandardCostListComponent implements OnInit {
   private service = inject(ItemStandardCostService);
   private itemService = inject(ItemService);
   private companyContext = inject(CompanyContextService);
+  private confirmation = inject(ConfirmationService);
 
   entries = signal<ItemStandardCostDto[]>([]);
   items = signal<{ id: string; itemCode: string }[]>([]);
@@ -173,8 +175,11 @@ export class ItemStandardCostListComponent implements OnInit {
   }
 
   cancel(id: string) {
-    this.service.cancel(id).subscribe({
-      next: () => this.loadData()
+    this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.service.cancel(id).subscribe({
+        next: () => this.loadData()
+      });
     });
   }
 

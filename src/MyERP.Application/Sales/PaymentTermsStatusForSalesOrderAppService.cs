@@ -5,13 +5,14 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Accounting.Entities;
 using MyERP.Core;
+using MyERP.Permissions;
 using MyERP.Sales.Entities;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 
 namespace MyERP.Sales;
 
-[Authorize]
+[Authorize(MyERPPermissions.SalesOrders.Default)]
 public class PaymentTermsStatusForSalesOrderAppService : ApplicationService, IPaymentTermsStatusForSalesOrderAppService
 {
     private readonly IRepository<SalesOrder, Guid> _salesOrderRepo;
