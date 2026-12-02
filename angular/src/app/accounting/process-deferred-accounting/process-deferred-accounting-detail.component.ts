@@ -2,7 +2,7 @@ import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/cor
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ProcessDeferredAccountingService } from '../../proxy/accounting/process-deferred-accounting.service';
 import { CompanyService } from '../../proxy/core/company.service';
@@ -163,6 +163,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
   private companyService = inject(CompanyService);
   private accountService = inject(AccountService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
   private localization = inject(LocalizationService);
 
   DeferredAccountingType = DeferredAccountingType;
@@ -279,12 +280,16 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
 
   cancel() {
     if (!this.processId) return;
-    this.service.cancel(this.processId).subscribe({
-      next: (res) => {
-        this.process = res;
-        this.toaster.success('::ProcessDeferredCancelled');
-      },
-      error: (err) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+    const id = this.processId;
+    this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.service.cancel(id).subscribe({
+        next: (res) => {
+          this.process = res;
+          this.toaster.success('::ProcessDeferredCancelled');
+        },
+        error: (err) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      });
     });
   }
 }

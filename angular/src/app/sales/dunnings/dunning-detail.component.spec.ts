@@ -2,7 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { DunningDetailComponent } from './dunning-detail.component';
@@ -14,9 +14,10 @@ import { PaymentReconciliationService } from '../../proxy/accounting/payment-rec
 import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('DunningDetailComponent Unpaid Overdue Payments', () => {
-  function createComponent() {
+  function createComponent(confirmationStatus: Confirmation.Status = Confirmation.Status.confirm) {
     const dunningServiceMock = {
       get: vi.fn().mockReturnValue(of({ id: 'dun-1', status: 1, customerName: 'Acme' })),
+      cancel: vi.fn().mockReturnValue(of({ id: 'dun-1', status: 4 })),
       getUnpaidOverduePayments: vi.fn().mockReturnValue(of([
         { salesInvoiceId: 'si-1', invoiceNumber: 'SI-001', overdueDays: 14, outstandingAmount: 500 },
       ])),
@@ -28,6 +29,7 @@ describe('DunningDetailComponent Unpaid Overdue Payments', () => {
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: DunningService, useValue: dunningServiceMock },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(confirmationStatus)) } },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
       ],
     });
@@ -59,6 +61,7 @@ describe('DunningDetailComponent Unpaid Overdue Payments', () => {
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: DunningService, useValue: dunningServiceMock },
         { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
       ],
     });
@@ -68,6 +71,16 @@ describe('DunningDetailComponent Unpaid Overdue Payments', () => {
 
     expect(comp.overduePayments()).toEqual([]);
     expect(toasterMock.error).toHaveBeenCalledWith('Overdue query failed');
+  });
+
+  it('requires confirmation before cancelling a dunning notice', () => {
+    const dismissed = createComponent(Confirmation.Status.reject);
+    dismissed.comp.action('cancel');
+    expect(dismissed.dunningServiceMock.cancel).not.toHaveBeenCalled();
+
+    const confirmed = createComponent(Confirmation.Status.confirm);
+    confirmed.comp.action('cancel');
+    expect(confirmed.dunningServiceMock.cancel).toHaveBeenCalledWith('dun-1');
   });
 });
 

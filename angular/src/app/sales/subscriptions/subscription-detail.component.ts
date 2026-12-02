@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { SubscriptionService } from '../../proxy/sales/subscription.service';
 import type { SubscriptionDto } from '../../proxy/sales/models';
 
@@ -62,6 +62,7 @@ export class SubscriptionDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private service = inject(SubscriptionService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
   private localization = inject(LocalizationService);
   d: SubscriptionDto | null = null;
   l = (key: string) => this.localization.instant(key);
@@ -80,18 +81,21 @@ export class SubscriptionDetailComponent implements OnInit {
 
   cancel() {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.service.cancel(id).subscribe({
-      next: (result: SubscriptionDto) => {
-        this.load();
-        const finalInvoice = result?.finalProratedInvoice;
-        if (finalInvoice) {
-          this.toaster.success(
-            this.l('::FinalProratedInvoiceCreated') + `: ${finalInvoice.invoiceNumber} (${finalInvoice.grandTotal})`);
-        } else {
-          this.toaster.success(this.l('::SuccessfullyCancelled'));
-        }
-      },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || this.l('::OperationFailed')),
+    this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.service.cancel(id).subscribe({
+        next: (result: SubscriptionDto) => {
+          this.load();
+          const finalInvoice = result?.finalProratedInvoice;
+          if (finalInvoice) {
+            this.toaster.success(
+              this.l('::FinalProratedInvoiceCreated') + `: ${finalInvoice.invoiceNumber} (${finalInvoice.grandTotal})`);
+          } else {
+            this.toaster.success(this.l('::SuccessfullyCancelled'));
+          }
+        },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || this.l('::OperationFailed')),
+      });
     });
   }
 

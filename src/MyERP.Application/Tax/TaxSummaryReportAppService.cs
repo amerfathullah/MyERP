@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
+using MyERP.Permissions;
 using MyERP.Sales.Entities;
 using MyERP.Purchasing.Entities;
 using MyERP.Tax.Entities;
@@ -21,7 +22,7 @@ namespace MyERP.Tax;
 /// - Service Tax: 6% on prescribed services
 /// - Net payable = Output Tax - Input Tax (if positive → pay, if negative → refund/carry forward)
 /// </summary>
-[Authorize]
+[Authorize(MyERPPermissions.Accounts.Default)]
 public class TaxSummaryReportAppService : ApplicationService, ITaxSummaryReportAppService
 {
     private readonly IRepository<SalesInvoice, Guid> _siRepository;

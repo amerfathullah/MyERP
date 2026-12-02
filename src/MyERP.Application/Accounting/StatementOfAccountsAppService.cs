@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Accounting.Entities;
+using MyERP.Permissions;
 using MyERP.Purchasing.Entities;
 using MyERP.Sales.Entities;
 using Volo.Abp.Application.Services;
@@ -17,7 +18,7 @@ namespace MyERP.Accounting;
 /// credit notes/debit notes, and running balance.
 /// Essential for collections (customer) and payables management (supplier).
 /// </summary>
-[Authorize]
+[Authorize(MyERPPermissions.Accounts.Default)]
 public class StatementOfAccountsAppService : ApplicationService, IStatementOfAccountsAppService
 {
     private readonly IRepository<SalesInvoice, Guid> _siRepository;

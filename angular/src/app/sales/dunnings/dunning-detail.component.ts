@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { DunningService } from '../../proxy/sales/dunning.service';
 import type { DunningDto, DunningOverduePaymentDto } from '../../proxy/sales/models';
 
@@ -140,6 +140,7 @@ export class DunningDetailComponent implements OnInit {
   private router = inject(Router);
   private service = inject(DunningService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
   private l = inject(LocalizationService);
   d: DunningDto | null = null;
   overduePayments = signal<DunningOverduePaymentDto[]>([]);
@@ -202,23 +203,35 @@ export class DunningDetailComponent implements OnInit {
 
   action(type: string) {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.actionLoading.set(true);
-    let call$;
-    if (type === 'submit') call$ = this.service.submit(id);
-    else if (type === 'resolve') call$ = this.service.resolve(id);
-    else call$ = this.service.cancel(id);
+    const execute = () => {
+      this.actionLoading.set(true);
+      let call$;
+      if (type === 'submit') call$ = this.service.submit(id);
+      else if (type === 'resolve') call$ = this.service.resolve(id);
+      else call$ = this.service.cancel(id);
 
-    call$.subscribe({
-      next: () => {
-        this.toaster.success('::SuccessfullySubmitted');
-        this.actionLoading.set(false);
-        this.load();
-      },
-      error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
-        this.actionLoading.set(false);
-      }
-    });
+      call$.subscribe({
+        next: () => {
+          this.toaster.success(type === 'cancel' ? '::SuccessfullyCancelled' : '::SuccessfullySubmitted');
+          this.actionLoading.set(false);
+          this.load();
+        },
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.actionLoading.set(false);
+        }
+      });
+    };
+
+    if (type === 'cancel') {
+      this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
+        if (status !== Confirmation.Status.confirm) return;
+        execute();
+      });
+      return;
+    }
+
+    execute();
   }
 
   sendEmail(): void {

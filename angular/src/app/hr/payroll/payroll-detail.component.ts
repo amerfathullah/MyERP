@@ -8,7 +8,7 @@ import { LoadingOverlayComponent } from '../../shared/components/loading-overlay
 import { PayrollService } from '../../proxy/human-resources/payroll.service';
 import { AccountService } from '../../proxy/accounting/account.service';
 import type { PayrollEntryDto } from '../../proxy/human-resources/models';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -28,6 +28,7 @@ export class PayrollDetailComponent implements OnInit {
   private service = inject(PayrollService);
   private accountService = inject(AccountService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
 
   entry: PayrollEntryDto | null = null;
 
@@ -71,7 +72,10 @@ export class PayrollDetailComponent implements OnInit {
     if (action === 'submit') {
       this.service.submit(id).subscribe({ next: () => reload(), error: () => {} });
     } else if (action === 'cancel') {
-      this.service.cancel(id).subscribe({ next: () => reload(), error: () => {} });
+      this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
+        if (status !== Confirmation.Status.confirm) return;
+        this.service.cancel(id).subscribe({ next: () => reload(), error: () => {} });
+      });
     }
   }
 

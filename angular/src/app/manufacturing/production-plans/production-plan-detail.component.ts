@@ -8,7 +8,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { ProductionPlanService } from '../../proxy/manufacturing/production-plan.service';
 import type { PooledBinDetailsDto, ProductionPlanSummaryDto, ProductionPlanVisualizerDto } from '../../proxy/manufacturing/models';
 
@@ -27,6 +27,7 @@ export class ProductionPlanDetailComponent implements OnInit {
   private planService = inject(ProductionPlanService);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
   actionLoading = signal(false);
   downloadingMaterials = signal(false);
   summaryReport = signal<ProductionPlanSummaryDto | null>(null);
@@ -164,10 +165,14 @@ export class ProductionPlanDetailComponent implements OnInit {
 
   cancel(): void {
     if (!this.plan?.id || this.actionLoading()) return;
-    this.actionLoading.set(true);
-    this.store.cancel(this.plan.id);
-    this.actionLoading.set(false);
-    this.loadSummary();
+    const planId = this.plan.id;
+    this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.actionLoading.set(true);
+      this.store.cancel(planId);
+      this.actionLoading.set(false);
+      this.loadSummary();
+    });
   }
 
   downloadRawMaterials(): void {

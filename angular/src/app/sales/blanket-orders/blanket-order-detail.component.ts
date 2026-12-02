@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { getDocumentStatusLabel, StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BlanketOrderService } from '../../proxy/sales/blanket-order.service';
@@ -138,6 +138,7 @@ export class BlanketOrderDetailComponent implements OnInit {
   private service = inject(BlanketOrderService);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
   order: any = null;
   isLoading = false;
 
@@ -178,9 +179,13 @@ export class BlanketOrderDetailComponent implements OnInit {
 
   cancel() {
     if (!this.order?.id) return;
-    this.service.cancel(this.order.id).subscribe({
-      next: o => this.order = o,
-      error: (err: any) => this.handleError(err),
+    const orderId = this.order.id;
+    this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.service.cancel(orderId).subscribe({
+        next: o => this.order = o,
+        error: (err: any) => this.handleError(err),
+      });
     });
   }
 

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Accounting.Entities;
+using MyERP.Permissions;
 using MyERP.Sales.Entities;
 using MyERP.Sales.DomainServices;
 using MyERP.Purchasing.Entities;
@@ -37,6 +38,7 @@ public class PartyDashboardAppService : MyERPAppService, IPartyDashboardAppServi
         _loyaltyPointService = loyaltyPointService;
     }
 
+    [Authorize(MyERPPermissions.Customers.Default)]
     public async Task<PartyDashboardDto> GetCustomerDashboardAsync(Guid customerId)
     {
         // 1. Get relevant sales invoices for the customer (Submitted or Posted)
@@ -104,6 +106,7 @@ public class PartyDashboardAppService : MyERPAppService, IPartyDashboardAppServi
         };
     }
 
+    [Authorize(MyERPPermissions.Suppliers.Default)]
     public async Task<PartyDashboardDto> GetSupplierDashboardAsync(Guid supplierId)
     {
         var query = await _purchaseInvoiceRepository.GetQueryableAsync();

@@ -2248,6 +2248,8 @@ public class MyERPDbContext :
             b.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).IsRequired();
             b.HasIndex(x => x.BomSecondaryItemId);
             b.HasIndex(x => new { x.TenantId, x.ProjectId });
+            // Per ERPNext PR #69444: index batch lookup on stock entry detail lines
+            b.HasIndex(x => new { x.TenantId, x.BatchId }).HasFilter("\"BatchId\" IS NOT NULL");
         });
 
         builder.Entity<StockLedgerEntry>(b =>

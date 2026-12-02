@@ -344,7 +344,7 @@ public class DocumentEmailAppService : ApplicationService, IDocumentEmailAppServ
         });
     }
 
-    [Authorize]
+    [Authorize(MyERPPermissions.Accounts.Default)]
     public async Task SendStatementEmailAsync(SendStatementEmailDto input)
     {
         var customerRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Customer, Guid>>();

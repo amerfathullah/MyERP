@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
 import { JobCardDetailComponent, computeJobCardElapsedSeconds, rescaleJobCardRawMaterialsInPlace } from './job-card-detail.component';
 import { JobCardService } from '../../proxy/manufacturing/job-card.service';
@@ -10,13 +10,14 @@ import { JobCardService } from '../../proxy/manufacturing/job-card.service';
 describe('JobCardDetailComponent', () => {
   let serviceMock: any;
 
-  function createComponent(): JobCardDetailComponent {
+  function createComponent(confirmationStatus: Confirmation.Status = Confirmation.Status.confirm): JobCardDetailComponent {
     const injector = Injector.create({
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'jc-1' } } } },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: JobCardService, useValue: serviceMock },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(confirmationStatus)) } },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
       ],
     });
@@ -54,6 +55,7 @@ describe('JobCardDetailComponent', () => {
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: JobCardService, useValue: serviceMock },
         { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
       ],
     });
@@ -142,5 +144,17 @@ describe('JobCardDetailComponent', () => {
     expect(lowered[0].requiredQty).toBe(4);
     expect(lowered[0].transferredQty).toBe(4);
     expect(lowered[0].pendingQty).toBe(0);
+  });
+
+  it('requires confirmation before cancelling a job card', () => {
+    serviceMock.cancel = vi.fn().mockReturnValue(of({}));
+
+    const dismissed = createComponent(Confirmation.Status.reject);
+    dismissed.action('cancel');
+    expect(serviceMock.cancel).not.toHaveBeenCalled();
+
+    const confirmed = createComponent(Confirmation.Status.confirm);
+    confirmed.action('cancel');
+    expect(serviceMock.cancel).toHaveBeenCalledWith('jc-1');
   });
 });

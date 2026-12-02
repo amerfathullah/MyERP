@@ -2,7 +2,7 @@ import { ProductionPlanDetailComponent } from './production-plan-detail.componen
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { ProductionPlanStore } from '../store/production-plan.store';
 import { ProductionPlanService } from '../../proxy/manufacturing/production-plan.service';
 import { of, throwError } from 'rxjs';
@@ -50,18 +50,21 @@ describe('ProductionPlanDetailComponent', () => {
     };
     const toasterMock = { success: vi.fn(), error: vi.fn() };
 
+    const confirmationMock = { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) };
+
     const injector = Injector.create({
       providers: [
         { provide: ProductionPlanStore, useValue: storeMock },
         { provide: ProductionPlanService, useValue: planServiceMock },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'plan-1' } } } },
         { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: confirmationMock },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new ProductionPlanDetailComponent());
-    return { comp, planServiceMock, toasterMock };
+    return { comp, planServiceMock, toasterMock, storeMock, confirmationMock };
   }
 
   it('calls downloadRawMaterials proxy and exports CSV', () => {
@@ -117,5 +120,16 @@ describe('ProductionPlanDetailComponent', () => {
     expect(comp.loadingSummary()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Summary load failed');
     expect(toasterMock.error).toHaveBeenCalledWith('Visualizer load failed');
+  });
+
+  it('requires confirmation before cancelling a production plan', () => {
+    const { comp, storeMock, confirmationMock } = createComponent();
+    confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.reject));
+    comp.cancel();
+    expect(storeMock.cancel).not.toHaveBeenCalled();
+
+    confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
+    comp.cancel();
+    expect(storeMock.cancel).toHaveBeenCalledWith('plan-1');
   });
 });

@@ -43,6 +43,7 @@ public class StockGlComparisonAppService : ApplicationService, IStockGlCompariso
         _stockLedgerEntryRepository = stockLedgerEntryRepository;
     }
 
+    [Authorize(MyERPPermissions.StockEntries.Default)]
     public async Task<StockGlComparisonDto> GetComparisonAsync(StockGlComparisonRequestDto input)
     {
         var asOfDate = input.AsOfDate ?? DateTime.UtcNow.Date;

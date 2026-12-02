@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ContractService } from '../../proxy/crm/contract.service';
 import type { ContractFulfilmentChecklistItemDto } from '../../proxy/crm/models';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
@@ -168,6 +168,7 @@ export class ContractDetailComponent implements OnInit {
   private router = inject(Router);
   private contractService = inject(ContractService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
   private localization = inject(LocalizationService);
 
   contract = signal<any>(null);
@@ -193,9 +194,12 @@ export class ContractDetailComponent implements OnInit {
   }
 
   cancel() {
-    this.contractService.cancel(this.contract().id).subscribe({
-      next: () => { this.toaster.success(this.l('::SuccessfullyCancelled')); this.reload(); },
-      error: () => {},
+    this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.contractService.cancel(this.contract().id).subscribe({
+        next: () => { this.toaster.success(this.l('::SuccessfullyCancelled')); this.reload(); },
+        error: () => {},
+      });
     });
   }
 

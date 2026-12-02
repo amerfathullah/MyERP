@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Inventory.Entities;
+using MyERP.Permissions;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 
@@ -14,7 +15,7 @@ namespace MyERP.Inventory;
 /// Used for balance sheet preparation (Inventory asset = total stock value).
 /// Per ERPNext: stock_balance report with valuation_rate × actual_qty per Bin.
 /// </summary>
-[Authorize]
+[Authorize(MyERPPermissions.StockEntries.Default)]
 public class StockValuationSummaryAppService : ApplicationService, IStockValuationSummaryAppService
 {
     private readonly IRepository<Bin, Guid> _binRepository;

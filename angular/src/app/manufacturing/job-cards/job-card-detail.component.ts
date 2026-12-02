@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { JobCardService } from '../../proxy/manufacturing/job-card.service';
 import type { JobCardDto, JobCardRawMaterialDto, JobCardTimeLogDto } from '../../proxy/manufacturing/models';
 
@@ -376,6 +376,7 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
   private router = inject(Router);
   private service = inject(JobCardService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService);
   private l = inject(LocalizationService);
   d: JobCardDto | null = null;
   rawMaterials = signal<JobCardRawMaterialDto[]>([]);
@@ -617,20 +618,30 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
 
   action(type: string) {
     const id = this.route.snapshot.paramMap.get('id')!;
-    const actions: Record<string, (id: string) => any> = {
-      start: (i) => this.service.start(i),
-      complete: (i) => this.service.complete(i),
-      cancel: (i) => this.service.cancel(i),
-      hold: (i) => this.service.hold(i),
-      resume: (i) => this.service.resume(i),
+    const execute = () => {
+      const actions: Record<string, (id: string) => any> = {
+        start: (i) => this.service.start(i),
+        complete: (i) => this.service.complete(i),
+        cancel: (i) => this.service.cancel(i),
+        hold: (i) => this.service.hold(i),
+        resume: (i) => this.service.resume(i),
+      };
+      (actions[type]?.(id) ?? this.service.get(id)).subscribe({
+        next: () => {
+          this.toaster.success(this.l.instant(type === 'cancel' ? '::SuccessfullyCancelled' : '::SuccessfullyUpdated'));
+          this.load();
+        },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
     };
-    (actions[type]?.(id) ?? this.service.get(id)).subscribe({
-      next: () => {
-        this.toaster.success(this.l.instant('::SuccessfullyUpdated'));
-        this.load();
-      },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
-    });
+    if (type === 'cancel') {
+      this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
+        if (status !== Confirmation.Status.confirm) return;
+        execute();
+      });
+      return;
+    }
+    execute();
   }
 
   // Efficiency calculations
