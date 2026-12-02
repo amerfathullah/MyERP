@@ -268,7 +268,7 @@ export class ItemPriceListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.itemPriceService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
       });
     });
   }

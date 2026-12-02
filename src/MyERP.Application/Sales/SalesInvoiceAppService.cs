@@ -1337,7 +1337,8 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         // Credit limit validation (enforced at SI submit per ERPNext rules, skip for returns)
         if (!invoice.IsReturn)
         {
-            await _creditLimitService.ValidateCreditLimitAsync(invoice.CustomerId, invoice.GrandTotal, invoice.CompanyId);
+            var invoiceBaseTotal = invoice.GrandTotal * (invoice.ExchangeRate > 0 ? invoice.ExchangeRate : 1m);
+            await _creditLimitService.ValidateCreditLimitAsync(invoice.CustomerId, invoiceBaseTotal, invoice.CompanyId, userRoles);
 
             // Overdue billing threshold check (Malaysia compliance)
             // Per ERPNext check_overdue_billing_threshold: blocks new SI when overdue exceeds threshold
@@ -1350,7 +1351,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 var customer = await customerRepo.GetAsync(invoice.CustomerId);
                 if (customer.CreditLimit > 0)
                 {
-                    var outstanding = customer.CreditLimit > 0 ? invoice.GrandTotal : 0;
+                    var outstanding = invoiceBaseTotal;
                     var utilization = outstanding / customer.CreditLimit * 100;
                     if (utilization >= 80 && CurrentUser.Id.HasValue)
                     {

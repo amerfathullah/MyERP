@@ -2,7 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { OpportunityDetailComponent } from './opportunity-detail.component';
 import { OpportunityService } from '../../proxy/crm/opportunity.service';
@@ -19,6 +19,9 @@ describe('OpportunityDetailComponent Stages & Notes', () => {
       deleteNote: vi.fn().mockReturnValue(of(void 0)),
       markReplied: vi.fn().mockReturnValue(of({ id: 'opp-1', status: 1 })),
       markQuotation: vi.fn().mockReturnValue(of({ id: 'opp-1', status: 2 })),
+      close: vi.fn().mockReturnValue(of({ id: 'opp-1', status: 5 })),
+      createCompetitor: vi.fn().mockReturnValue(of({})),
+      deleteCompetitor: vi.fn().mockReturnValue(of(void 0)),
     };
     const toasterMock = { success: vi.fn(), error: vi.fn() };
     const confirmationMock = { warn: vi.fn().mockReturnValue(of(confirmStatus)) };
@@ -69,5 +72,16 @@ describe('OpportunityDetailComponent Stages & Notes', () => {
 
     comp.deleteNote('n-1');
     expect(oppServiceMock.deleteNote).toHaveBeenCalledWith('opp-1', 'n-1');
+  });
+
+  it('requires confirmation before closing opportunity and surfaces competitor error toasts', () => {
+    const { comp, oppServiceMock, toasterMock } = createComponent(Confirmation.Status.reject);
+    comp.closeOpportunity();
+    expect(oppServiceMock.close).not.toHaveBeenCalled();
+
+    oppServiceMock.createCompetitor.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Duplicate competitor' } } })));
+    comp.selectedCompetitorId = 'comp-9';
+    comp.addCompetitor();
+    expect(toasterMock.error).toHaveBeenCalledWith('Duplicate competitor');
   });
 });

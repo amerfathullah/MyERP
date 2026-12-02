@@ -606,7 +606,8 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
         if (!dn.IsReturn)
         {
             var dnUserRoles = (CurrentUser.Roles ?? Array.Empty<string>()).ToArray();
-            await _creditLimitService.ValidateCreditLimitAsync(dn.CustomerId, dn.GrandTotal, dn.CompanyId, dnUserRoles);
+            var dnBaseTotal = dn.GrandTotal * (dn.ExchangeRate > 0 ? dn.ExchangeRate : 1m);
+            await _creditLimitService.ValidateCreditLimitAsync(dn.CustomerId, dnBaseTotal, dn.CompanyId, dnUserRoles);
         }
 
         // Selling price validation (ERPNext validate_selling_price: commits ed42be1c15 & 8cd5a12107)

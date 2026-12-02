@@ -189,7 +189,7 @@ export class ContractDetailComponent implements OnInit {
   sign() {
     this.contractService.sign(this.contract().id).subscribe({
       next: () => { this.toaster.success(this.l('::SuccessfullyUpdated')); this.reload(); },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
@@ -198,7 +198,7 @@ export class ContractDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.contractService.cancel(this.contract().id).subscribe({
         next: () => { this.toaster.success(this.l('::SuccessfullyCancelled')); this.reload(); },
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
       });
     });
   }
@@ -212,21 +212,21 @@ export class ContractDetailComponent implements OnInit {
         this.newEndDate = '';
         this.reload();
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
   toggleFulfilled(item: ContractFulfilmentChecklistItemDto, fulfilled: boolean) {
     this.contractService.setFulfilmentItemStatus(this.contract().id, item.id!, fulfilled, item.notes ?? undefined).subscribe({
       next: () => this.reload(),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
   updateNotes(item: ContractFulfilmentChecklistItemDto, notes: string) {
     this.contractService.setFulfilmentItemStatus(this.contract().id, item.id!, !!item.fulfilled, notes).subscribe({
       next: () => this.reload(),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
@@ -235,14 +235,14 @@ export class ContractDetailComponent implements OnInit {
     if (!requirement) return;
     this.contractService.addFulfilmentItem(this.contract().id, requirement).subscribe({
       next: () => { this.newRequirement = ''; this.reload(); },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
   removeItem(item: ContractFulfilmentChecklistItemDto) {
     this.contractService.removeFulfilmentItem(this.contract().id, item.id!).subscribe({
       next: () => this.reload(),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 

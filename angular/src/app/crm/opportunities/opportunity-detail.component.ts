@@ -281,7 +281,7 @@ export class OpportunityDetailComponent implements OnInit {
         this.selectedCompetitorId = '';
         this.ngOnInit();
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
@@ -289,7 +289,7 @@ export class OpportunityDetailComponent implements OnInit {
     if (!competitorDetailId) return;
     this.service.deleteCompetitor(competitorDetailId).subscribe({
       next: () => this.ngOnInit(),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
@@ -344,10 +344,13 @@ export class OpportunityDetailComponent implements OnInit {
   closeOpportunity(): void {
     const id = this.opp()?.id;
     if (!id) return;
-    this.isUpdatingStatus.set(true);
-    this.service.close(id).subscribe({
-      next: (o) => { this.opp.set(o); this.isUpdatingStatus.set(false); this.toaster.success('::SuccessfullyUpdated'); },
-      error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+    this.confirmation.warn('::CloseConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.isUpdatingStatus.set(true);
+      this.service.close(id).subscribe({
+        next: (o) => { this.opp.set(o); this.isUpdatingStatus.set(false); this.toaster.success('::SuccessfullyUpdated'); },
+        error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      });
     });
   }
 

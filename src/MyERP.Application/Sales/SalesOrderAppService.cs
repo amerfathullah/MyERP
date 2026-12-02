@@ -768,8 +768,9 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
         // bypass — DN/SI submit still enforce the limit for such a customer regardless.
         var creditLimitService = LazyServiceProvider
             .LazyGetRequiredService<CreditLimitService>();
+        var orderBaseTotal = order.GrandTotal * (order.ExchangeRate > 0 ? order.ExchangeRate : 1m);
         await creditLimitService.ValidateCreditLimitAsync(
-            order.CustomerId, order.GrandTotal, order.CompanyId, userRoles, isAtSalesOrder: true);
+            order.CustomerId, orderBaseTotal, order.CompanyId, userRoles, isAtSalesOrder: true);
 
         // Selling price validation (ERPNext validate_selling_price: commits ed42be1c15 & 8cd5a12107)
         if (await SettingProvider.IsTrueAsync(MyERP.Settings.MyERPSettings.Selling.ValidateSellingPrice))
@@ -1141,8 +1142,9 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
         // closed. Without this, reopening bypasses the same check SubmitAsync enforces.
         var reopenCreditLimitService = LazyServiceProvider.LazyGetRequiredService<CreditLimitService>();
         var reopenUserRoles = (CurrentUser.Roles ?? Array.Empty<string>()).ToArray();
+        var reopenOrderBaseTotal = order.GrandTotal * (order.ExchangeRate > 0 ? order.ExchangeRate : 1m);
         await reopenCreditLimitService.ValidateCreditLimitAsync(
-            order.CustomerId, order.GrandTotal, order.CompanyId, reopenUserRoles, isAtSalesOrder: true);
+            order.CustomerId, reopenOrderBaseTotal, order.CompanyId, reopenUserRoles, isAtSalesOrder: true);
 
         // Re-reserve stock for pending delivery items (bundle-aware)
         var reopenBundleService = LazyServiceProvider.LazyGetRequiredService<ProductBundleDecompositionService>();

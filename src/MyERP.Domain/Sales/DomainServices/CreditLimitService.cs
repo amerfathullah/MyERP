@@ -137,13 +137,15 @@ public class CreditLimitService : DomainService
         if (overdueAmount == 0)
         {
             var invoiceQuery = await _invoiceRepository.GetQueryableAsync();
-            overdueAmount = invoiceQuery
+            var overdueInvoices = invoiceQuery
                 .Where(i => i.CustomerId == customerId
                     && i.CompanyId == companyId
                     && i.Status == Core.DocumentStatus.Posted
-                    && i.GrandTotal > i.AmountPaid
                     && i.DueDate < today)
-                .Sum(i => i.GrandTotal - i.AmountPaid);
+                .ToList();
+            overdueAmount = overdueInvoices.Sum(i =>
+                Math.Max(0m, i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance)
+                * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
         }
 
         if (overdueAmount > threshold)
@@ -166,13 +168,16 @@ public class CreditLimitService : DomainService
         var invoiceQuery = await _invoiceRepository.GetQueryableAsync();
         var query = invoiceQuery
             .Where(i => i.CustomerId == customerId
-                && i.Status == Core.DocumentStatus.Posted
-                && i.GrandTotal > i.AmountPaid);
+                && i.Status == Core.DocumentStatus.Posted);
 
         if (companyId.HasValue)
             query = query.Where(i => i.CompanyId == companyId.Value);
 
-        var outstanding = query.Sum(i => i.GrandTotal - i.AmountPaid);
+        // Convert to company currency and deduct write-offs & advances (matching ERPNext get_customer_outstanding)
+        var outstanding = query
+            .ToList()
+            .Sum(i => Math.Max(0m, i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance)
+                * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
 
         // Include unbilled standalone submitted Delivery Note rows (ERPNext commit b462209445)
         var dnRepo = LazyServiceProvider?.LazyGetService<IRepository<DeliveryNote, Guid>>();
