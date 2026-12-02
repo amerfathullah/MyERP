@@ -21,6 +21,13 @@ class Program
                 .MinimumLevel.Override("MyERP", LogEventLevel.Information)
 #endif
                 .Enrich.FromLogContext()
+            // Fresh DB: EF probes __EFMigrationsHistory before creating it. The probe fails by design
+            // and EF logs it as ERR; suppress only that expected event so real DB errors still show.
+            .Filter.ByExcluding(e =>
+                e.Level == LogEventLevel.Error &&
+                e.Properties.TryGetValue("SourceContext", out var sc) &&
+                sc.ToString().Contains("Microsoft.EntityFrameworkCore.Database.Command") &&
+                e.RenderMessage().Contains("__EFMigrationsHistory"))
             .WriteTo.Async(c => c.File("Logs/logs.txt"))
             .WriteTo.Async(c => c.Console())
             .CreateLogger();
