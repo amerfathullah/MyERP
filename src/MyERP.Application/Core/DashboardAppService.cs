@@ -1021,16 +1021,26 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
         var siQuery = await _salesInvoiceRepo.GetQueryableAsync();
         var customerQuery = await _customerRepo.GetQueryableAsync();
 
-        var debtors = siQuery
+        var openDebtInvoices = siQuery
             .Where(si => si.CompanyId == companyId &&
                          si.Status == DocumentStatus.Posted &&
                          !si.IsReturn &&
                          (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0.01m)
+            .Select(si => new
+            {
+                si.CustomerId,
+                Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance,
+                si.ExchangeRate,
+                si.DueDate,
+            })
+            .ToList();
+
+        var debtors = openDebtInvoices
             .GroupBy(si => si.CustomerId)
             .Select(g => new
             {
                 CustomerId = g.Key,
-                TotalOutstanding = g.Sum(si => si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance),
+                TotalOutstanding = g.Sum(si => si.Outstanding * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m)),
                 InvoiceCount = g.Count(),
                 OldestDueDate = g.Min(si => si.DueDate),
             })
@@ -1072,14 +1082,18 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             .Where(si => si.CompanyId == companyId && si.Status == DocumentStatus.Posted &&
                          !si.IsReturn && si.DueDate.HasValue &&
                          (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0.01m)
-            .Select(si => new { si.DueDate, Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance })
+            .Select(si => new { si.DueDate, Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance, si.ExchangeRate })
+            .ToList()
+            .Select(si => new { si.DueDate, Outstanding = si.Outstanding * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m) })
             .ToList();
 
         var outstandingPi = piQuery
             .Where(pi => pi.CompanyId == companyId && pi.Status == DocumentStatus.Posted &&
                          !pi.IsReturn && pi.DueDate.HasValue &&
                          (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance) > 0.01m)
-            .Select(pi => new { pi.DueDate, Outstanding = pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance })
+            .Select(pi => new { pi.DueDate, Outstanding = pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance, pi.ExchangeRate })
+            .ToList()
+            .Select(pi => new { pi.DueDate, Outstanding = pi.Outstanding * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m) })
             .ToList();
 
         return new UpcomingPaymentDuesDto
@@ -1105,7 +1119,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
         var siQuery = await _salesInvoiceRepo.GetQueryableAsync();
         var invoices = siQuery
             .Where(si => si.CompanyId == companyId && si.Status == DocumentStatus.Posted && si.IssueDate >= sixMonthsAgo)
-            .Select(si => new { si.IssueDate, si.NetTotal, Items = si.Items.Select(i => new { i.UnitPrice, i.ValuationRate, i.Quantity }) })
+            .Select(si => new { si.IssueDate, si.NetTotal, si.ExchangeRate, Items = si.Items.Select(i => new { i.UnitPrice, i.ValuationRate, i.Quantity }) })
             .ToList();
 
         for (var i = 0; i < 6; i++)
@@ -1115,7 +1129,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             var monthLabel = monthStart.ToString("MMM yyyy");
 
             var monthInvoices = invoices.Where(inv => inv.IssueDate >= monthStart && inv.IssueDate < monthEnd).ToList();
-            var revenue = monthInvoices.Sum(inv => inv.NetTotal);
+            var revenue = monthInvoices.Sum(inv => inv.NetTotal * (inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m));
             var cost = monthInvoices.Sum(inv => inv.Items.Sum(item => item.ValuationRate * item.Quantity));
             var grossProfit = revenue - cost;
             var marginPct = revenue > 0 ? Math.Round(grossProfit / revenue * 100, 1) : 0;
@@ -1144,7 +1158,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
                          (po.Status == DocumentStatus.Submitted ||
                           po.Status == DocumentStatus.ToDeliverAndBill ||
                           po.Status == DocumentStatus.ToDeliver))
-            .Select(po => new { po.Id, po.OrderNumber, po.SupplierId, po.ExpectedDeliveryDate, po.GrandTotal, po.Status })
+            .Select(po => new { po.Id, po.OrderNumber, po.SupplierId, po.ExpectedDeliveryDate, po.GrandTotal, po.ExchangeRate, po.Status })
             .ToList();
 
         var overdue = activePOs.Where(po => po.ExpectedDeliveryDate!.Value < today).ToList();
@@ -1161,7 +1175,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             OverdueCount = overdue.Count,
             DueThisWeekCount = dueThisWeek.Count,
             DueNext7DaysCount = dueThisWeek.Count,
-            OverdueTotalValue = overdue.Sum(po => po.GrandTotal),
+            OverdueTotalValue = overdue.Sum(po => po.GrandTotal * (po.ExchangeRate > 0 ? po.ExchangeRate : 1m)),
             OverdueOrders = overdue.OrderBy(po => po.ExpectedDeliveryDate).Take(10).Select(po => new DeliveryDueOrderDto
             {
                 PurchaseOrderId = po.Id,
@@ -1271,6 +1285,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
                 po.SupplierId,
                 po.ExpectedDeliveryDate,
                 po.GrandTotal,
+                po.ExchangeRate,
                 IsFullyReceived = po.Status == DocumentStatus.ToBill || po.Status == DocumentStatus.Completed,
             })
             .ToList();
@@ -1301,7 +1316,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
                 OnTimeCount = onTime,
                 LateCount = late,
                 OnTimeRate = Math.Round(onTimeRate, 1),
-                TotalValue = g.Sum(po => po.GrandTotal),
+                TotalValue = g.Sum(po => po.GrandTotal * (po.ExchangeRate > 0 ? po.ExchangeRate : 1m)),
             };
         })
         .OrderBy(s => s.OnTimeRate)

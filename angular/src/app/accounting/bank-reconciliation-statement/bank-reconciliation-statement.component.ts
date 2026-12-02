@@ -7,6 +7,7 @@ import { BankReconciliationService } from '../../proxy/accounting/bank-reconcili
 import { FinanceBookService } from '../../proxy/accounting/finance-book.service';
 import type { FinanceBookDto } from '../../proxy/accounting/models';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
@@ -231,6 +232,7 @@ export class BankReconciliationStatementComponent implements OnInit {
   private bankReconciliationService = inject(BankReconciliationService);
   private financeBookService = inject(FinanceBookService, { optional: true });
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   ngOnInit(): void {
     this.loadBankAccounts();
@@ -294,8 +296,9 @@ export class BankReconciliationStatementComponent implements OnInit {
         this.statement.set(data as ReconciliationStatement);
         this.isLoading.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
       }
     });
   }

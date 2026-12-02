@@ -176,7 +176,10 @@ export class ChartOfAccountsComponent implements OnInit {
         }
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
@@ -284,7 +287,10 @@ export class ChartOfAccountsComponent implements OnInit {
         this.previewRows.set(rows ?? []);
         this.loadingTemplate.set(false);
       },
-      error: () => this.loadingTemplate.set(false),
+      error: (err: any) => {
+        this.loadingTemplate.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
@@ -312,7 +318,10 @@ export class ChartOfAccountsComponent implements OnInit {
         this.expandedIds.clear();
         this.loadAccounts();
       },
-      error: () => this.importing.set(false),
+      error: (err: any) => {
+        this.importing.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

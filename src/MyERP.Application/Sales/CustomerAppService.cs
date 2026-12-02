@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using MyERP.Accounting;
 using MyERP.Accounting.Entities;
 using MyERP.Core;
 using MyERP.Core.Entities;
@@ -519,25 +520,28 @@ public class CustomerAppService :
         var currentPeriodInvoices = customerInvoices
             .Where(si => !si.IsReturn && si.IssueDate >= fromDate && si.IssueDate < toDateExclusive)
             .ToList();
-        var currentNetSales = currentPeriodInvoices.Sum(si => si.BaseNetTotal > 0 ? si.BaseNetTotal : (si.NetTotal > 0 ? si.NetTotal : si.GrandTotal));
+        var currentNetSales = currentPeriodInvoices.Sum(si =>
+            si.BaseNetTotal > 0 ? si.BaseNetTotal : (si.NetTotal > 0 ? si.NetTotal : si.GrandTotal) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
 
         var prevFromDate = fromDate.AddYears(-1);
         var prevToDateExclusive = toDate.AddYears(-1).Date.AddDays(1);
         var prevPeriodInvoices = customerInvoices
             .Where(si => !si.IsReturn && si.IssueDate >= prevFromDate && si.IssueDate < prevToDateExclusive)
             .ToList();
-        var prevNetSales = prevPeriodInvoices.Sum(si => si.BaseNetTotal > 0 ? si.BaseNetTotal : (si.NetTotal > 0 ? si.NetTotal : si.GrandTotal));
+        var prevNetSales = prevPeriodInvoices.Sum(si =>
+            si.BaseNetTotal > 0 ? si.BaseNetTotal : (si.NetTotal > 0 ? si.NetTotal : si.GrandTotal) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
 
         var outstandingInvoices = customerInvoices
             .Where(si => !si.IsReturn && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0)
             .ToList();
-        var outstandingTotal = outstandingInvoices.Sum(si => si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance);
+        var outstandingTotal = outstandingInvoices.Sum(si =>
+            (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
 
         // Days to pay (DSO) = outstanding / (trailing annual sales / 365)
         var trailing365Start = asOfDate.AddDays(-365);
         var trailingSales = customerInvoices
             .Where(si => !si.IsReturn && si.IssueDate >= trailing365Start && si.IssueDate < asOfExclusive)
-            .Sum(si => si.BaseNetTotal > 0 ? si.BaseNetTotal : (si.NetTotal > 0 ? si.NetTotal : si.GrandTotal));
+            .Sum(si => si.BaseNetTotal > 0 ? si.BaseNetTotal : (si.NetTotal > 0 ? si.NetTotal : si.GrandTotal) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
         int? daysToPay = null;
         if (trailingSales > 0)
         {
@@ -552,14 +556,15 @@ public class CustomerAppService :
         var overdueInvoices = outstandingInvoices
             .Where(si => si.DueDate.HasValue && si.DueDate.Value.Date < asOfDate)
             .ToList();
-        var overdueTotal = overdueInvoices.Sum(si => si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance);
+        var overdueTotal = overdueInvoices.Sum(si =>
+            (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
 
         var asOf30DaysAgo = asOfDate.AddDays(-30);
         var overdue30Total = customerInvoices
             .Where(si => !si.IsReturn
                 && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0
                 && si.DueDate.HasValue && si.DueDate.Value.Date < asOf30DaysAgo)
-            .Sum(si => si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance);
+            .Sum(si => (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
 
         // Credit limit resolution
         var creditLimitRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<CustomerCreditLimit, Guid>>();
@@ -581,7 +586,7 @@ public class CustomerAppService :
             var isMtd = cursor == currentMonthStart;
             var monthSales = customerInvoices
                 .Where(si => !si.IsReturn && si.IssueDate.Year == cursor.Year && si.IssueDate.Month == cursor.Month)
-                .Sum(si => si.BaseNetTotal > 0 ? si.BaseNetTotal : (si.NetTotal > 0 ? si.NetTotal : si.GrandTotal));
+                .Sum(si => si.BaseNetTotal > 0 ? si.BaseNetTotal : (si.NetTotal > 0 ? si.NetTotal : si.GrandTotal) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
 
             points.Add(new CustomerTrendPointDto
             {
@@ -602,7 +607,7 @@ public class CustomerAppService :
         decimal notDueAmount = 0m, b1Amount = 0m, b2Amount = 0m, b3Amount = 0m, b4Amount = 0m;
         foreach (var inv in outstandingInvoices)
         {
-            var bal = inv.GrandTotal - inv.AmountPaid - inv.WriteOffAmount - inv.TotalAdvance;
+            var bal = (inv.GrandTotal - inv.AmountPaid - inv.WriteOffAmount - inv.TotalAdvance) * (inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m);
             if (!inv.DueDate.HasValue || inv.DueDate.Value.Date >= asOfDate)
             {
                 notDueAmount += bal;
@@ -649,11 +654,11 @@ public class CustomerAppService :
             .ToList();
 
         var deliverySos = openSos.Where(so => so.PerDelivered < 100 && !so.SkipDeliveryNote).ToList();
-        var deliveryValue = deliverySos.Sum(so => so.GrandTotal * (100m - so.PerDelivered) / 100m);
+        var deliveryValue = deliverySos.Sum(so => so.GrandTotal * (so.ExchangeRate > 0 ? so.ExchangeRate : 1m) * (100m - so.PerDelivered) / 100m);
         var pastDueDelivery = deliverySos.Count(so => so.DeliveryDate.HasValue && so.DeliveryDate.Value.Date < asOfDate);
 
         var billingSos = openSos.Where(so => so.PerBilled < 100).ToList();
-        var billingValue = billingSos.Sum(so => so.GrandTotal * (100m - so.PerBilled) / 100m);
+        var billingValue = billingSos.Sum(so => so.GrandTotal * (so.ExchangeRate > 0 ? so.ExchangeRate : 1m) * (100m - so.PerBilled) / 100m);
 
         // 5. Advances: unallocated customer payments
         var peRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PaymentEntry, Guid>>();
@@ -664,7 +669,12 @@ public class CustomerAppService :
                 && pe.PartyId == input.CustomerId
                 && (pe.Status == DocumentStatus.Submitted || pe.Status == DocumentStatus.Posted))
             .ToList();
-        var advances = advancesList.Sum(pe => pe.UnallocatedAmount);
+        var advances = advancesList.Sum(pe =>
+            pe.UnallocatedAmount * (pe.PaymentType == PaymentType.Pay
+                ? pe.EffectiveTargetExchangeRate
+                : (pe.SourceExchangeRate == 1m && pe.TargetExchangeRate == pe.ExchangeRate && pe.ExchangeRate > 0m
+                    ? pe.ExchangeRate
+                    : pe.EffectiveSourceExchangeRate)));
 
         return new CustomerOverviewDto
         {

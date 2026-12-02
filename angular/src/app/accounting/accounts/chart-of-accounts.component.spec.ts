@@ -1,7 +1,21 @@
-import { describe, it, expect } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { Router } from '@angular/router';
+import { LocalizationService } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
 import { FormBuilder, Validators } from '@angular/forms';
 import { AccountType } from '../../proxy/accounting/account-type.enum';
-import { flattenAccountNodes, parseCoaCsv, type AccountNode } from './chart-of-accounts.component';
+import { AccountService } from '../../proxy/accounting/account.service';
+import { ChartOfAccountsImportService } from '../../proxy/accounting/chart-of-accounts-import.service';
+import { CompanyService } from '../../proxy/core/company.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
+import {
+  ChartOfAccountsComponent,
+  flattenAccountNodes,
+  parseCoaCsv,
+  type AccountNode,
+} from './chart-of-accounts.component';
 
 describe('Chart of Accounts logic', () => {
   const fb = new FormBuilder();
@@ -86,6 +100,58 @@ describe('Chart of Accounts logic', () => {
 
       const flat = flattenAccountNodes(tree);
       expect(flat.map(a => a.accountCode)).toEqual(['1000', '1100', '1110']);
+    });
+  });
+
+  describe('ChartOfAccountsComponent error surfacing', () => {
+    function createComponent() {
+      const accountService = {
+        getList: vi.fn().mockReturnValue(of({ items: [] })),
+        mergeAccount: vi.fn().mockReturnValue(of({})),
+      };
+      const coaImportService = {
+        getTemplateByCountry: vi.fn(),
+        import: vi.fn(),
+      };
+      const toaster = { success: vi.fn(), error: vi.fn() };
+      const injector = Injector.create({
+        providers: [
+          { provide: AccountService, useValue: accountService },
+          { provide: ChartOfAccountsImportService, useValue: coaImportService },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ToasterService, useValue: toaster },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+        ],
+      });
+      const comp = runInInjectionContext(injector, () => new ChartOfAccountsComponent());
+      return { comp, accountService, coaImportService, toaster };
+    }
+
+    it('surfaces error toast and clears importing flag when COA import fails', () => {
+      const { comp, coaImportService, toaster } = createComponent();
+      comp.selectedCompanyId.set('comp-1');
+      comp.previewRows.set([{ accountCode: '1000', accountName: 'Assets', accountType: AccountType.Asset, isGroup: true }]);
+      coaImportService.import.mockReturnValueOnce(
+        throwError(() => ({ error: { error: { message: 'Cycle detected in COA hierarchy' } } }))
+      );
+
+      comp.importPreviewRows();
+
+      expect(comp.importing()).toBe(false);
+      expect(toaster.error).toHaveBeenCalledWith('Cycle detected in COA hierarchy');
+    });
+
+    it('surfaces error toast and clears loadingTemplate when template preview fails', () => {
+      const { comp, coaImportService, toaster } = createComponent();
+      comp.importTemplate.set('MY');
+      coaImportService.getTemplateByCountry.mockReturnValueOnce(throwError(() => ({})));
+
+      comp.loadTemplatePreview();
+
+      expect(comp.loadingTemplate()).toBe(false);
+      expect(toaster.error).toHaveBeenCalledWith('::OperationFailed');
     });
   });
 });
