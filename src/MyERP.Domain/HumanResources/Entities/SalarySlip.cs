@@ -36,11 +36,11 @@ public class SalarySlip : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public DocumentStatus Status { get; private set; } = DocumentStatus.Draft;
 
-    private readonly List<SalarySlipComponent> _earnings = new();
-    public IReadOnlyList<SalarySlipComponent> Earnings => _earnings.AsReadOnly();
-
-    private readonly List<SalarySlipComponent> _deductions = new();
-    public IReadOnlyList<SalarySlipComponent> Deductions => _deductions.AsReadOnly();
+    // Single persisted collection discriminated by IsEarning. EF cannot map two collections of
+    // the same child type onto one FK without a shadow FK, so Earnings/Deductions are filtered views.
+    private readonly List<SalarySlipComponent> _components = new();
+    public IReadOnlyList<SalarySlipComponent> Earnings => _components.Where(c => c.IsEarning).ToList().AsReadOnly();
+    public IReadOnlyList<SalarySlipComponent> Deductions => _components.Where(c => !c.IsEarning).ToList().AsReadOnly();
 
     protected SalarySlip() { }
 
@@ -59,7 +59,7 @@ public class SalarySlip : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         if (Status != DocumentStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
-        _earnings.Add(new SalarySlipComponent(Guid.NewGuid(), Id, componentId, componentName, amount, true, isStatutory));
+        _components.Add(new SalarySlipComponent(Guid.NewGuid(), Id, componentId, componentName, amount, true, isStatutory));
         RecalculateTotals();
     }
 
@@ -67,7 +67,7 @@ public class SalarySlip : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         if (Status != DocumentStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
-        _deductions.Add(new SalarySlipComponent(Guid.NewGuid(), Id, componentId, componentName, amount, false, isStatutory));
+        _components.Add(new SalarySlipComponent(Guid.NewGuid(), Id, componentId, componentName, amount, false, isStatutory));
         RecalculateTotals();
     }
 
@@ -76,8 +76,7 @@ public class SalarySlip : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         if (Status != DocumentStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
-        _earnings.Clear();
-        _deductions.Clear();
+        _components.Clear();
         RecalculateTotals();
     }
 
@@ -97,8 +96,8 @@ public class SalarySlip : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     private void RecalculateTotals()
     {
-        GrossAmount = _earnings.Sum(e => e.Amount);
-        TotalDeductions = _deductions.Sum(d => d.Amount);
+        GrossAmount = _components.Where(c => c.IsEarning).Sum(c => c.Amount);
+        TotalDeductions = _components.Where(c => !c.IsEarning).Sum(c => c.Amount);
         NetAmount = GrossAmount - TotalDeductions;
     }
 }

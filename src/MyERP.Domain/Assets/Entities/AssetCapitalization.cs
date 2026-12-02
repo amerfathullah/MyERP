@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
@@ -34,14 +35,16 @@ public class AssetCapitalization : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>
     /// Consumed stock items (reduces inventory, adds to asset value).
     /// </summary>
-    private readonly List<AssetCapitalizationItem> _stockItems = new();
-    public IReadOnlyList<AssetCapitalizationItem> StockItems => _stockItems.AsReadOnly();
+    /// Persisted in a single table/collection (<see cref="_items"/>), discriminated by
+    /// <see cref="AssetCapitalizationItem.IsService"/>. EF cannot map two collections of the same
+    /// child type onto one FK without creating a shadow FK, so Stock/Service are filtered views.
+    private readonly List<AssetCapitalizationItem> _items = new();
+    public IReadOnlyList<AssetCapitalizationItem> StockItems => _items.Where(i => !i.IsService).ToList().AsReadOnly();
 
     /// <summary>
     /// Consumed service/expense items (reduces expense, adds to asset value).
     /// </summary>
-    private readonly List<AssetCapitalizationItem> _serviceItems = new();
-    public IReadOnlyList<AssetCapitalizationItem> ServiceItems => _serviceItems.AsReadOnly();
+    public IReadOnlyList<AssetCapitalizationItem> ServiceItems => _items.Where(i => i.IsService).ToList().AsReadOnly();
 
     /// <summary>
     /// Consumed existing assets (derecognition, adds remaining value to target).
@@ -68,7 +71,7 @@ public class AssetCapitalization : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status != AssetCapitalizationStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
-        _stockItems.Add(new AssetCapitalizationItem(Guid.NewGuid())
+        _items.Add(new AssetCapitalizationItem(Guid.NewGuid())
         {
             ItemId = itemId, ItemName = itemName,
             Qty = qty, Rate = rate, Amount = qty * rate,
@@ -90,7 +93,7 @@ public class AssetCapitalization : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status != AssetCapitalizationStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
-        foreach (var item in _stockItems)
+        foreach (var item in _items.Where(i => !i.IsService))
         {
             if (item.Id == itemId || item.ItemId == itemId)
             {
@@ -119,7 +122,7 @@ public class AssetCapitalization : FullAuditedAggregateRoot<Guid>, IMultiTenant
             return;
 
         var cumulativeByBucket = new Dictionary<(Guid ItemId, Guid? WarehouseId), decimal>();
-        foreach (var item in _stockItems)
+        foreach (var item in _items.Where(i => !i.IsService))
         {
             if (item.WarehouseId.HasValue && item.Qty > 0m)
             {
@@ -145,7 +148,7 @@ public class AssetCapitalization : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status != AssetCapitalizationStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
-        var removed = _stockItems.RemoveAll(i => i.Id == stockItemId || i.ItemId == stockItemId) > 0;
+        var removed = _items.RemoveAll(i => !i.IsService && (i.Id == stockItemId || i.ItemId == stockItemId)) > 0;
         if (!removed)
             return false;
 
@@ -169,7 +172,7 @@ public class AssetCapitalization : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status != AssetCapitalizationStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
-        var removed = _serviceItems.RemoveAll(i => i.Id == serviceItemId || i.ItemId == serviceItemId) > 0;
+        var removed = _items.RemoveAll(i => i.IsService && (i.Id == serviceItemId || i.ItemId == serviceItemId)) > 0;
         if (removed) RecalculateTotal();
         return removed;
     }
@@ -192,11 +195,11 @@ public class AssetCapitalization : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status != AssetCapitalizationStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
-        _serviceItems.Add(new AssetCapitalizationItem(Guid.NewGuid())
+        _items.Add(new AssetCapitalizationItem(Guid.NewGuid())
         {
             ItemId = itemId, ItemName = itemName,
             Qty = 1, Rate = amount, Amount = amount,
-            ExpenseAccountId = expenseAccountId
+            ExpenseAccountId = expenseAccountId, IsService = true
         });
         RecalculateTotal();
     }
@@ -219,8 +222,7 @@ public class AssetCapitalization : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status != AssetCapitalizationStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
-        _stockItems.Clear();
-        _serviceItems.Clear();
+        _items.Clear();
         _consumedAssets.Clear();
         TotalCapitalizedAmount = 0;
     }
@@ -242,8 +244,8 @@ public class AssetCapitalization : FullAuditedAggregateRoot<Guid>, IMultiTenant
     private void RecalculateTotal()
     {
         TotalCapitalizedAmount = 0;
-        foreach (var item in _stockItems) TotalCapitalizedAmount += item.Amount;
-        foreach (var item in _serviceItems) TotalCapitalizedAmount += item.Amount;
+        foreach (var item in _items.Where(i => !i.IsService)) TotalCapitalizedAmount += item.Amount;
+        foreach (var item in _items.Where(i => i.IsService)) TotalCapitalizedAmount += item.Amount;
         foreach (var asset in _consumedAssets) TotalCapitalizedAmount += asset.CurrentValue;
     }
 }
@@ -257,6 +259,8 @@ public class AssetCapitalizationItem : Volo.Abp.Domain.Entities.Entity<Guid>
     public decimal Amount { get; set; }
     public Guid? WarehouseId { get; set; }
     public Guid? ExpenseAccountId { get; set; }
+    /// <summary>Discriminator: false = consumed stock item, true = consumed service/expense item.</summary>
+    public bool IsService { get; set; }
 
     protected AssetCapitalizationItem() { }
 

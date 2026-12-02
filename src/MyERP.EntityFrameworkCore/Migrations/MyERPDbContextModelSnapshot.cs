@@ -6065,11 +6065,11 @@ namespace MyERP.Migrations
                     b.Property<Guid>("AssetCapitalizationId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("AssetCapitalizationId1")
-                        .HasColumnType("uuid");
-
                     b.Property<Guid?>("ExpenseAccountId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("IsService")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uuid");
@@ -6091,8 +6091,6 @@ namespace MyERP.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AssetCapitalizationId");
-
-                    b.HasIndex("AssetCapitalizationId1");
 
                     b.ToTable("Ast_AssetCapitalizationItems", (string)null);
                 });
@@ -13825,14 +13823,9 @@ namespace MyERP.Migrations
                     b.Property<Guid>("SalarySlipId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("SalarySlipId1")
-                        .HasColumnType("uuid");
-
                     b.HasKey("Id");
 
                     b.HasIndex("SalarySlipId");
-
-                    b.HasIndex("SalarySlipId1");
 
                     b.ToTable("Hr_SalarySlipComponents", (string)null);
                 });
@@ -17979,6 +17972,9 @@ namespace MyERP.Migrations
                     b.Property<bool>("RepostOnlyAccountingLedgers")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("SkipUnchangedEntries")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -18769,6 +18765,9 @@ namespace MyERP.Migrations
                     b.HasIndex("ItemId");
 
                     b.HasIndex("StockEntryId");
+
+                    b.HasIndex("TenantId", "BatchId")
+                        .HasFilter("\"BatchId\" IS NOT NULL");
 
                     b.HasIndex("TenantId", "ProjectId");
 
@@ -22046,6 +22045,9 @@ namespace MyERP.Migrations
                     b.Property<Guid>("ProductionPlanId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("RequestedQty")
+                        .HasColumnType("numeric");
+
                     b.Property<decimal>("RequiredQty")
                         .HasColumnType("decimal(18,4)");
 
@@ -24275,6 +24277,9 @@ namespace MyERP.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<decimal>("ConversionFactor")
                         .HasColumnType("numeric");
 
@@ -24295,6 +24300,9 @@ namespace MyERP.Migrations
                     b.Property<decimal>("OrderedQuantity")
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<decimal>("PriceListRate")
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<Guid?>("ProductionPlanId")
                         .HasColumnType("uuid");
 
@@ -24305,6 +24313,9 @@ namespace MyERP.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Quantity")
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("Rate")
                         .HasColumnType("decimal(18,4)");
 
                     b.Property<decimal>("ReceivedQuantity")
@@ -25831,8 +25842,14 @@ namespace MyERP.Migrations
                     b.Property<decimal>("ReceivedQty")
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<Guid?>("SalesOrderItemId")
+                        .HasColumnType("uuid");
+
                     b.Property<decimal>("ServiceCostPerQty")
                         .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("SubcontractingConversionFactor")
+                        .HasColumnType("numeric");
 
                     b.Property<Guid>("SubcontractingInwardOrderId")
                         .HasColumnType("uuid");
@@ -26187,6 +26204,9 @@ namespace MyERP.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<decimal>("ProcessLossQty")
+                        .HasColumnType("numeric");
+
                     b.Property<Guid?>("ProjectId")
                         .HasColumnType("uuid");
 
@@ -26196,6 +26216,9 @@ namespace MyERP.Migrations
                     b.Property<decimal>("Rate")
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<Guid?>("ReferenceFinishedGoodRowId")
+                        .HasColumnType("uuid");
+
                     b.Property<decimal>("RejectedQty")
                         .HasColumnType("decimal(18,4)");
 
@@ -26204,6 +26227,9 @@ namespace MyERP.Migrations
 
                     b.Property<bool>("ReturnQtyFromRejectedWarehouse")
                         .HasColumnType("boolean");
+
+                    b.Property<decimal>("ReturnedQty")
+                        .HasColumnType("numeric");
 
                     b.Property<string>("SecondaryItemType")
                         .HasMaxLength(50)
@@ -26842,6 +26868,12 @@ namespace MyERP.Migrations
                     b.Property<string>("PartyName")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("PlcConversionRate")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("PriceListCurrency")
+                        .HasColumnType("text");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -29946,6 +29978,9 @@ namespace MyERP.Migrations
                     b.Property<decimal>("AmountPaid")
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<decimal>("BaseChangeAmount")
+                        .HasColumnType("numeric");
+
                     b.Property<decimal>("BaseGrandTotal")
                         .HasColumnType("numeric");
 
@@ -29970,6 +30005,9 @@ namespace MyERP.Migrations
                     b.Property<string>("BuyerTin")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("ChangeAmount")
+                        .HasColumnType("numeric");
 
                     b.Property<decimal>("CommissionRate")
                         .HasColumnType("numeric");
@@ -30589,6 +30627,9 @@ namespace MyERP.Migrations
                         .HasDefaultValue(0m);
 
                     b.Property<Guid?>("ProductBundleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ProjectId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Quantity")
@@ -36296,15 +36337,10 @@ namespace MyERP.Migrations
             modelBuilder.Entity("MyERP.Assets.Entities.AssetCapitalizationItem", b =>
                 {
                     b.HasOne("MyERP.Assets.Entities.AssetCapitalization", null)
-                        .WithMany("ServiceItems")
+                        .WithMany("_items")
                         .HasForeignKey("AssetCapitalizationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.HasOne("MyERP.Assets.Entities.AssetCapitalization", null)
-                        .WithMany("StockItems")
-                        .HasForeignKey("AssetCapitalizationId1")
-                        .HasConstraintName("FK_Ast_AssetCapitalizationItems_Ast_AssetCapitalizations_Asse~1");
                 });
 
             modelBuilder.Entity("MyERP.Assets.Entities.AssetCategoryAccount", b =>
@@ -36746,14 +36782,10 @@ namespace MyERP.Migrations
             modelBuilder.Entity("MyERP.HumanResources.Entities.SalarySlipComponent", b =>
                 {
                     b.HasOne("MyERP.HumanResources.Entities.SalarySlip", null)
-                        .WithMany("Deductions")
+                        .WithMany("_components")
                         .HasForeignKey("SalarySlipId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.HasOne("MyERP.HumanResources.Entities.SalarySlip", null)
-                        .WithMany("Earnings")
-                        .HasForeignKey("SalarySlipId1");
                 });
 
             modelBuilder.Entity("MyERP.HumanResources.Entities.SalaryStructure", b =>
@@ -39107,9 +39139,7 @@ namespace MyERP.Migrations
                 {
                     b.Navigation("ConsumedAssets");
 
-                    b.Navigation("ServiceItems");
-
-                    b.Navigation("StockItems");
+                    b.Navigation("_items");
                 });
 
             modelBuilder.Entity("MyERP.Assets.Entities.AssetCategory", b =>
@@ -39213,9 +39243,7 @@ namespace MyERP.Migrations
 
             modelBuilder.Entity("MyERP.HumanResources.Entities.SalarySlip", b =>
                 {
-                    b.Navigation("Deductions");
-
-                    b.Navigation("Earnings");
+                    b.Navigation("_components");
                 });
 
             modelBuilder.Entity("MyERP.HumanResources.Entities.SalaryStructure", b =>

@@ -4328,12 +4328,10 @@ public class MyERPDbContext :
             b.Property(x => x.NetAmount).HasColumnType("decimal(18,2)");
             b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).IsRequired();
             b.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).IsRequired();
-            b.HasMany(x => x.Earnings).WithOne().HasForeignKey(x => x.SalarySlipId).IsRequired();
-            b.HasMany(x => x.Deductions).WithOne().HasForeignKey(x => x.SalarySlipId).IsRequired();
-            // AutoInclude must come AFTER both HasMany calls because Deductions re-binds SalarySlipId
-            // and EF re-creates Earnings on SalarySlipId1 (wiping any earlier AutoInclude on Earnings).
-            b.Navigation(x => x.Earnings).AutoInclude();
-            b.Navigation(x => x.Deductions).AutoInclude();
+            b.Ignore(x => x.Earnings);
+            b.Ignore(x => x.Deductions);
+            b.HasMany<SalarySlipComponent>("_components").WithOne().HasForeignKey(x => x.SalarySlipId).IsRequired();
+            b.Navigation("_components").AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartDate, x.EndDate });
         });
 
@@ -5977,12 +5975,9 @@ public class MyERPDbContext :
             b.ConfigureByConvention();
             b.Property(x => x.CapitalizationNumber).IsRequired().HasMaxLength(AssetCapitalizationConsts.MaxCapitalizationNumberLength);
             b.Property(x => x.TargetAssetName).HasMaxLength(AssetConsts.MaxAssetNameLength);
-            b.HasMany(x => x.StockItems)
-                .WithOne()
-                .HasForeignKey("AssetCapitalizationId")
-                .IsRequired()
-                .OnDelete(Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade);
-            b.HasMany(x => x.ServiceItems)
+            b.Ignore(x => x.StockItems);
+            b.Ignore(x => x.ServiceItems);
+            b.HasMany<AssetCapitalizationItem>("_items")
                 .WithOne()
                 .HasForeignKey("AssetCapitalizationId")
                 .IsRequired()
@@ -5992,10 +5987,7 @@ public class MyERPDbContext :
                 .HasForeignKey("AssetCapitalizationId")
                 .IsRequired()
                 .OnDelete(Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade);
-            // AutoInclude must come AFTER both StockItems/ServiceItems HasMany calls because ServiceItems
-            // re-binds AssetCapitalizationId and EF re-creates StockItems on AssetCapitalizationId1.
-            b.Navigation(x => x.StockItems).AutoInclude();
-            b.Navigation(x => x.ServiceItems).AutoInclude();
+            b.Navigation("_items").AutoInclude();
             b.Navigation(x => x.ConsumedAssets).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.CapitalizationNumber });
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.Status });
