@@ -300,7 +300,10 @@ export class OpportunityDetailComponent implements OnInit {
     this.isConverting.set(true);
     this.conversionService.convertOpportunityToQuotation(opportunityId).subscribe({
       next: (quotation) => this.router.navigate(['/sales/quotations', quotation.id]),
-      error: () => this.isConverting.set(false),
+      error: (err: any) => {
+        this.isConverting.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::ConversionFailed');
+      },
     });
   }
 

@@ -251,7 +251,10 @@ export class DunningFormComponent implements OnInit {
           this.recalculate();
           this.fetchingInvoices.set(false);
         },
-        error: () => this.fetchingInvoices.set(false),
+        error: (err: any) => {
+          this.fetchingInvoices.set(false);
+          this.toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+        },
       });
   }
 

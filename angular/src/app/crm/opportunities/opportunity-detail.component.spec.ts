@@ -23,6 +23,9 @@ describe('OpportunityDetailComponent Stages & Notes', () => {
       createCompetitor: vi.fn().mockReturnValue(of({})),
       deleteCompetitor: vi.fn().mockReturnValue(of(void 0)),
     };
+    const conversionMock = {
+      convertOpportunityToQuotation: vi.fn(),
+    };
     const toasterMock = { success: vi.fn(), error: vi.fn() };
     const confirmationMock = { warn: vi.fn().mockReturnValue(of(confirmStatus)) };
 
@@ -32,7 +35,7 @@ describe('OpportunityDetailComponent Stages & Notes', () => {
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: OpportunityService, useValue: oppServiceMock },
         { provide: CompetitorService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-        { provide: DocumentConversionService, useValue: {} },
+        { provide: DocumentConversionService, useValue: conversionMock },
         { provide: ConfirmationService, useValue: confirmationMock },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
         { provide: ToasterService, useValue: toasterMock },
@@ -41,7 +44,7 @@ describe('OpportunityDetailComponent Stages & Notes', () => {
 
     const comp = runInInjectionContext(injector, () => new OpportunityDetailComponent());
     comp.ngOnInit();
-    return { comp, oppServiceMock, toasterMock };
+    return { comp, oppServiceMock, conversionMock, toasterMock };
   }
 
   it('transitions opportunity through markReplied and markQuotation', () => {
@@ -83,5 +86,17 @@ describe('OpportunityDetailComponent Stages & Notes', () => {
     comp.selectedCompetitorId = 'comp-9';
     comp.addCompetitor();
     expect(toasterMock.error).toHaveBeenCalledWith('Duplicate competitor');
+  });
+
+  it('surfaces toaster error and clears isConverting when convertToQuotation fails', () => {
+    const { comp, conversionMock, toasterMock } = createComponent();
+    conversionMock.convertOpportunityToQuotation.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Missing customer' } } }))
+    );
+
+    comp.convertToQuotation();
+
+    expect(comp.isConverting()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Missing customer');
   });
 });

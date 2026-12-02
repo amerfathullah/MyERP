@@ -337,7 +337,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             GrandTotal = invoice.GrandTotal,
             DiscountAmount = invoice.DiscountAmount,
             Lines = salesLines,
-            TaxBreakdown = InvoiceDocumentBuilder.BuildTaxBreakdown(salesLines),
+            TaxBreakdown = InvoiceDocumentBuilder.BuildTaxBreakdown(salesLines, invoice.DiscountAmount),
         };
     }
 
@@ -428,7 +428,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             GrandTotal = invoice.GrandTotal,
             DiscountAmount = invoice.DiscountAmount,
             Lines = purchaseLines,
-            TaxBreakdown = InvoiceDocumentBuilder.BuildTaxBreakdown(purchaseLines),
+            TaxBreakdown = InvoiceDocumentBuilder.BuildTaxBreakdown(purchaseLines, invoice.DiscountAmount),
         };
     }
 
@@ -892,7 +892,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             GrandTotal = invoice.GrandTotal,
             DiscountAmount = invoice.DiscountAmount,
             Lines = consolidatedLines,
-            TaxBreakdown = InvoiceDocumentBuilder.BuildTaxBreakdown(consolidatedLines),
+            TaxBreakdown = InvoiceDocumentBuilder.BuildTaxBreakdown(consolidatedLines, invoice.DiscountAmount),
         };
 
         var xmlDocument = _documentBuilder.Build(documentData);

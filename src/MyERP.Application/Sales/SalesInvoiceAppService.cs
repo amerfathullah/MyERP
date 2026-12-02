@@ -458,28 +458,37 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         var today = DateTime.UtcNow.Date;
         var monthStart = new DateTime(today.Year, today.Month, 1);
 
-        // Total outstanding (server-side SUM)
-        var totalOutstanding = posted
-            .Select(i => i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance)
-            .Where(o => o > 0)
-            .Sum();
+        var postedRows = posted
+            .Select(i => new
+            {
+                i.GrandTotal,
+                i.IssueDate,
+                i.DueDate,
+                i.ExchangeRate,
+                Outstanding = i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance,
+            })
+            .ToList();
 
-        // Overdue: past due date with outstanding > 0
-        var overdueInvoices = posted
-            .Where(i => i.DueDate != null && i.DueDate < today)
-            .Where(i => (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) > 0.01m);
-        var overdueCount = overdueInvoices.Count();
+        // Total outstanding in company currency
+        var totalOutstanding = postedRows
+            .Where(i => i.Outstanding > 0)
+            .Sum(i => i.Outstanding * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
+
+        // Overdue: past due date with outstanding > 0 (company currency)
+        var overdueInvoices = postedRows
+            .Where(i => i.DueDate != null && i.DueDate < today && i.Outstanding > 0.01m)
+            .ToList();
+        var overdueCount = overdueInvoices.Count;
         var overdueAmount = overdueInvoices
-            .Select(i => i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance)
-            .Sum();
+            .Sum(i => i.Outstanding * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
 
-        // Monthly revenue (invoices posted this calendar month)
-        var monthlyInvoices = posted.Where(i => i.IssueDate >= monthStart);
-        var monthlyRevenue = monthlyInvoices.Sum(i => i.GrandTotal);
-        var monthlyCount = monthlyInvoices.Count();
+        // Monthly revenue (invoices posted this calendar month, company currency)
+        var monthlyInvoices = postedRows.Where(i => i.IssueDate >= monthStart).ToList();
+        var monthlyRevenue = monthlyInvoices.Sum(i => i.GrandTotal * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
+        var monthlyCount = monthlyInvoices.Count;
 
         // Total posted count
-        var postedCount = posted.Count();
+        var postedCount = postedRows.Count;
 
         return new SalesInvoiceListSummaryDto
         {

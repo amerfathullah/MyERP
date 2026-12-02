@@ -398,9 +398,11 @@ public class InvoiceDocumentBuilder : ITransientDependency
     /// Aggregates per-line tax figures into document-level LHDN TaxSubtotal breakdowns grouped by
     /// (TaxCategoryCode, TaxRate, TaxExemptionReason).
     /// </summary>
-    public static List<EInvoiceTaxBreakdown> BuildTaxBreakdown(IEnumerable<EInvoiceLineData> lines)
+    public static List<EInvoiceTaxBreakdown> BuildTaxBreakdown(
+        IEnumerable<EInvoiceLineData> lines,
+        decimal documentDiscountAmount = 0m)
     {
-        return lines
+        var result = lines
             .GroupBy(l => new
             {
                 Category = string.IsNullOrWhiteSpace(l.TaxCategoryCode) ? (l.TaxAmount != 0m ? "01" : "06") : l.TaxCategoryCode!,
@@ -412,10 +414,17 @@ public class InvoiceDocumentBuilder : ITransientDependency
                 TaxCategoryCode = g.Key.Category,
                 TaxRate = g.Key.Rate,
                 TaxExemptionReason = g.Key.Reason,
-                TaxableAmount = g.Sum(x => x.LineTotal),
-                TaxAmount = g.Sum(x => x.TaxAmount),
+                TaxableAmount = g.Sum(x => Math.Max(0m, Math.Abs(x.LineTotal) - Math.Abs(x.DiscountAmount))),
+                TaxAmount = g.Sum(x => Math.Abs(x.TaxAmount)),
             })
             .ToList();
+
+        if (documentDiscountAmount != 0m && result.Count > 0)
+        {
+            result[0].TaxableAmount = Math.Max(0m, result[0].TaxableAmount - Math.Abs(documentDiscountAmount));
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -752,8 +761,8 @@ public class InvoiceDocumentBuilder : ITransientDependency
                     new XAttribute("schemeAgencyID", "6"),
                     new XAttribute("schemeID", "UN/ECE 5153"), "OTH")));
 
-            // Per myinvois createxml.py:972 — line TaxableAmount is net of per-line discount
-            var lineTaxableAmount = Math.Abs(line.LineTotal - Math.Abs(line.DiscountAmount));
+            // Per myinvois createxml.py:972 — line TaxableAmount is net of per-line discount (magnitude-safe for negative-qty credit notes)
+            var lineTaxableAmount = Math.Max(0m, Math.Abs(line.LineTotal) - Math.Abs(line.DiscountAmount));
             taxTotal.Add(new XElement(Cac + "TaxSubtotal",
                 new XElement(Cbc + "TaxableAmount",
                     new XAttribute("currencyID", currency),
@@ -907,7 +916,7 @@ public class InvoiceDocumentBuilder : ITransientDependency
                 result.Add(bucket);
             }
 
-            bucket.TaxableAmount += Math.Abs(line.LineTotal);
+            bucket.TaxableAmount += Math.Max(0m, Math.Abs(line.LineTotal) - Math.Abs(line.DiscountAmount));
         }
 
         if (documentDiscountAmount != 0m && result.Count > 0)

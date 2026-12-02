@@ -465,24 +465,33 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         var today = DateTime.UtcNow.Date;
         var monthStart = new DateTime(today.Year, today.Month, 1);
 
-        var totalPayable = posted
-            .Select(i => i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance)
-            .Where(o => o > 0)
-            .Sum();
+        var postedRows = posted
+            .Select(i => new
+            {
+                i.GrandTotal,
+                i.IssueDate,
+                i.DueDate,
+                i.ExchangeRate,
+                Outstanding = i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance,
+            })
+            .ToList();
 
-        var overdueInvoices = posted
-            .Where(i => i.DueDate != null && i.DueDate < today)
-            .Where(i => (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) > 0.01m);
-        var overdueCount = overdueInvoices.Count();
+        var totalPayable = postedRows
+            .Where(i => i.Outstanding > 0)
+            .Sum(i => i.Outstanding * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
+
+        var overdueInvoices = postedRows
+            .Where(i => i.DueDate != null && i.DueDate < today && i.Outstanding > 0.01m)
+            .ToList();
+        var overdueCount = overdueInvoices.Count;
         var overdueAmount = overdueInvoices
-            .Select(i => i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance)
-            .Sum();
+            .Sum(i => i.Outstanding * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
 
-        var monthlyInvoices = posted.Where(i => i.IssueDate >= monthStart);
-        var monthlySpend = monthlyInvoices.Sum(i => i.GrandTotal);
-        var monthlyCount = monthlyInvoices.Count();
+        var monthlyInvoices = postedRows.Where(i => i.IssueDate >= monthStart).ToList();
+        var monthlySpend = monthlyInvoices.Sum(i => i.GrandTotal * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
+        var monthlyCount = monthlyInvoices.Count;
 
-        var postedCount = posted.Count();
+        var postedCount = postedRows.Count;
 
         return new PurchaseInvoiceListSummaryDto
         {
