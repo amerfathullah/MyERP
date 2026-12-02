@@ -115,7 +115,7 @@ public class LhdnConsolidationReminderJob : AsyncBackgroundJob<LhdnConsolidation
             return;
         }
 
-        var totalAmount = unconsolidated.Sum(i => i.GrandTotal);
+        var totalAmount = unconsolidated.Sum(i => i.GrandTotal * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
         var daysRemaining = 7 - asOfDate.Day;
 
         var usersQuery = await _userRepository.GetQueryableAsync();

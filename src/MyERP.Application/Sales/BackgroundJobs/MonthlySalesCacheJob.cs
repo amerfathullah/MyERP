@@ -55,7 +55,7 @@ public class MonthlySalesCacheJob : AsyncBackgroundJob<MonthlySalesCacheJobArgs>
             {
                 Year = g.Key.Year,
                 Month = g.Key.Month,
-                TotalAmount = g.Sum(x => x.GrandTotal),
+                TotalAmount = g.Sum(x => x.GrandTotal * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m)),
                 InvoiceCount = g.Count(),
             })
             .OrderBy(b => b.Year)

@@ -64,11 +64,15 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
 
         var monthlyRevenue = siQuery
             .Where(i => i.Status == DocumentStatus.Posted && i.IssueDate >= monthStart)
-            .Sum(i => i.GrandTotal);
+            .Select(i => new { i.GrandTotal, i.ExchangeRate })
+            .ToList()
+            .Sum(i => i.GrandTotal * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
 
         var monthlyExpenses = piQuery
             .Where(i => i.Status == DocumentStatus.Posted && i.IssueDate >= monthStart)
-            .Sum(i => i.GrandTotal);
+            .Select(i => new { i.GrandTotal, i.ExchangeRate })
+            .ToList()
+            .Sum(i => i.GrandTotal * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
 
         return new DashboardSummaryDto
         {
@@ -183,14 +187,16 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
         var sixMonthsAgo = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1).AddMonths(-5);
         var query = await _salesInvoiceRepo.GetQueryableAsync();
 
-        // Server-side aggregation — only fetches year/month/sum, not full entity rows
+        // Server-side projection — fetches minimal fields then converts FX to company currency
         var trend = query
             .Where(i => i.Status == DocumentStatus.Posted && i.IssueDate >= sixMonthsAgo)
-            .GroupBy(i => new { i.IssueDate.Year, i.IssueDate.Month })
+            .Select(i => new { i.IssueDate.Year, i.IssueDate.Month, i.GrandTotal, i.ExchangeRate })
+            .ToList()
+            .GroupBy(i => new { i.Year, i.Month })
             .Select(g => new RevenueTrendDto
             {
                 Month = g.Key.Year + "-" + g.Key.Month.ToString().PadLeft(2, '0'),
-                Amount = g.Sum(i => i.GrandTotal),
+                Amount = g.Sum(i => i.GrandTotal * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m)),
             })
             .ToList();
 
@@ -219,14 +225,18 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
 
         var revenueTrend = siQuery
             .Where(i => i.Status == DocumentStatus.Posted && !i.IsReturn && i.IssueDate >= sixMonthsAgo)
-            .GroupBy(i => new { i.IssueDate.Year, i.IssueDate.Month })
-            .Select(g => new { Key = g.Key.Year + "-" + g.Key.Month.ToString().PadLeft(2, '0'), Amount = g.Sum(i => i.GrandTotal) })
+            .Select(i => new { i.IssueDate.Year, i.IssueDate.Month, i.GrandTotal, i.ExchangeRate })
+            .ToList()
+            .GroupBy(i => new { i.Year, i.Month })
+            .Select(g => new { Key = g.Key.Year + "-" + g.Key.Month.ToString().PadLeft(2, '0'), Amount = g.Sum(i => i.GrandTotal * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m)) })
             .ToList();
 
         var expenseTrend = piQuery
             .Where(i => i.Status == DocumentStatus.Posted && !i.IsReturn && i.IssueDate >= sixMonthsAgo)
-            .GroupBy(i => new { i.IssueDate.Year, i.IssueDate.Month })
-            .Select(g => new { Key = g.Key.Year + "-" + g.Key.Month.ToString().PadLeft(2, '0'), Amount = g.Sum(i => i.GrandTotal) })
+            .Select(i => new { i.IssueDate.Year, i.IssueDate.Month, i.GrandTotal, i.ExchangeRate })
+            .ToList()
+            .GroupBy(i => new { i.Year, i.Month })
+            .Select(g => new { Key = g.Key.Year + "-" + g.Key.Month.ToString().PadLeft(2, '0'), Amount = g.Sum(i => i.GrandTotal * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m)) })
             .ToList();
 
         var result = new List<RevenueVsExpenseDto>();
@@ -336,14 +346,18 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             && (x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance) > 0
             && x.DueDate < now);
 
-        // AR/AP outstanding totals (net of write-offs & allocated advances)
+        // AR/AP outstanding totals (net of write-offs & allocated advances, converted to company currency)
         metrics.TotalArOutstanding = siQuery
             .Where(x => x.CompanyId == companyId && x.Status == DocumentStatus.Posted && !x.IsReturn)
-            .Sum(x => x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance);
+            .Select(x => new { Outstanding = x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance, x.ExchangeRate })
+            .ToList()
+            .Sum(x => x.Outstanding * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m));
 
         metrics.TotalApOutstanding = piQuery
             .Where(x => x.CompanyId == companyId && x.Status == DocumentStatus.Posted && !x.IsReturn)
-            .Sum(x => x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance);
+            .Select(x => new { Outstanding = x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance, x.ExchangeRate })
+            .ToList()
+            .Sum(x => x.Outstanding * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m));
 
         // Oldest unpaid invoice
         var oldestUnpaid = siQuery
@@ -555,7 +569,11 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
         var siQ = await _salesInvoiceRepo.GetQueryableAsync();
         var invoicesToday = siQ.Where(i => i.CompanyId == companyId && i.CreationTime >= today && i.CreationTime < tomorrow && !i.IsReturn);
         var invoiceCount = invoicesToday.Count();
-        var totalInvoiced = invoicesToday.Where(i => i.Status == DocumentStatus.Posted).Sum(i => i.GrandTotal);
+        var totalInvoiced = invoicesToday
+            .Where(i => i.Status == DocumentStatus.Posted)
+            .Select(i => new { i.GrandTotal, i.ExchangeRate })
+            .ToList()
+            .Sum(i => i.GrandTotal * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
 
         var peRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Accounting.Entities.PaymentEntry, Guid>>();
         var peQ = await peRepo.GetQueryableAsync();
@@ -854,14 +872,16 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
         var siQuery = await _salesInvoiceRepo.GetQueryableAsync();
         var customerQuery = await _customerRepo.GetQueryableAsync();
 
-        // Group posted SI by customer for this month (exclude returns)
+        // Group posted SI by customer for this month (exclude returns, convert FX to company currency)
         var customerRevenue = siQuery
             .Where(si => si.CompanyId == companyId &&
                          si.Status == DocumentStatus.Posted &&
                          si.IssueDate >= monthStart &&
                          !si.IsReturn)
+            .Select(si => new { si.CustomerId, si.GrandTotal, si.ExchangeRate })
+            .ToList()
             .GroupBy(si => si.CustomerId)
-            .Select(g => new { CustomerId = g.Key, Revenue = g.Sum(si => si.GrandTotal), InvoiceCount = g.Count() })
+            .Select(g => new { CustomerId = g.Key, Revenue = g.Sum(si => si.GrandTotal * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m)), InvoiceCount = g.Count() })
             .OrderByDescending(g => g.Revenue)
             .Take(5)
             .ToList();

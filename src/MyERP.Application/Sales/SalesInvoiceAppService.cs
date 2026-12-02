@@ -2145,6 +2145,18 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 .WithData("invoiceNumber", invoice.InvoiceNumber);
         }
 
+        // Guard: cannot cancel a child invoice that is merged into an active consolidated LHDN invoice.
+        // Cancel the consolidated invoice first so child totals and LHDN records stay consistent.
+        if (invoice.ConsolidatedSalesInvoiceId.HasValue)
+        {
+            var consolidatedParent = await _repository.FindAsync(invoice.ConsolidatedSalesInvoiceId.Value);
+            if (consolidatedParent != null && consolidatedParent.Status != Core.DocumentStatus.Cancelled)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Cannot cancel invoice {invoice.InvoiceNumber} while it is merged into active consolidated invoice {consolidatedParent.InvoiceNumber}. Cancel the consolidated invoice first.");
+            }
+        }
+
         // Loyalty cancel guard: can't cancel if earned points have been redeemed
         var customer = await _customerRepository.GetAsync(invoice.CustomerId);
         if (invoice.IsReturn && invoice.ReturnAgainstId.HasValue && customer.RepresentsCompanyId.HasValue)

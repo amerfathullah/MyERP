@@ -196,7 +196,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.isSaving.set(false);
         this.loadStatus();
       },
-      error: () => this.isSaving.set(false),
+      error: (err: any) => { this.isSaving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
     });
   }
 
@@ -212,7 +212,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.isConnecting.set(false);
         this.loadStatus();
       },
-      error: () => this.isConnecting.set(false),
+      error: (err: any) => { this.isConnecting.set(false); this.toaster.error(err?.error?.error?.message ?? '::ConnectionFailed'); },
     });
   }
 
@@ -241,7 +241,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.certPassword = '';
         this.loadStatus();
       },
-      error: () => this.isUploading.set(false),
+      error: (err: any) => { this.isUploading.set(false); this.toaster.error(err?.error?.error?.message ?? '::UploadFailed'); },
     });
   }
 
@@ -250,7 +250,7 @@ export class EInvoiceSettingsComponent implements OnInit {
     this.searchResult.set(null);
     this.einvoiceService.searchTaxpayer(this.searchIdType, this.searchIdValue).subscribe({
       next: (res) => { this.searchResult.set(res); this.isSearching.set(false); },
-      error: () => this.isSearching.set(false),
+      error: (err: any) => { this.isSearching.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
     });
   }
 }

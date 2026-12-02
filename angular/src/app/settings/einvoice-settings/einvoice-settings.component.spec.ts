@@ -1,0 +1,42 @@
+import { Injector, runInInjectionContext } from '@angular/core';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { throwError } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
+import { EInvoiceSettingsComponent } from './einvoice-settings.component';
+import { EInvoiceSettingsService } from '../../proxy/einvoice/einvoice-settings.service';
+
+describe('Settings EInvoiceSettingsComponent', () => {
+  it('surfaces toaster errors and resets busy flags when actions fail', () => {
+    const fail = (message?: string) => throwError(() => (message ? { error: { error: { message } } } : {}));
+    const service = {
+      getConnectionStatus: vi.fn().mockReturnValue(fail()),
+      saveCredentials: vi.fn().mockReturnValue(fail('Invalid secret')),
+      connect: vi.fn().mockReturnValue(fail('LHDN unreachable')),
+      saveCertificate: vi.fn().mockReturnValue(fail('Bad PFX password')),
+      searchTaxpayer: vi.fn().mockReturnValue(fail('TIN API timeout')),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceSettingsService, useValue: service },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EInvoiceSettingsComponent());
+    comp.saveCredentials();
+    comp.connect();
+    comp.uploadCertificate();
+    comp.searchTaxpayer();
+
+    expect(comp.isSaving()).toBe(false);
+    expect(comp.isConnecting()).toBe(false);
+    expect(comp.isUploading()).toBe(false);
+    expect(comp.isSearching()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Invalid secret');
+    expect(toaster.error).toHaveBeenCalledWith('LHDN unreachable');
+    expect(toaster.error).toHaveBeenCalledWith('Bad PFX password');
+    expect(toaster.error).toHaveBeenCalledWith('TIN API timeout');
+  });
+});

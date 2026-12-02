@@ -136,7 +136,7 @@ export class AccountsSettingsComponent implements OnInit {
     this.saving.set(true);
     this.service.update(this.settings).subscribe({
       next: () => { this.saving.set(false); this.toaster.success('MyERP::SuccessfullySaved'); },
-      error: () => this.saving.set(false),
+      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
     });
   }
 }
