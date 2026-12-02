@@ -166,12 +166,13 @@ public class GrossProfitReportAppService : ApplicationService, IGrossProfitRepor
 
             foreach (var pi in postedPis)
             {
+                var piFx = pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m;
                 var discountMultiplier = (100m - pi.AdditionalDiscountPercentage) / 100m;
                 foreach (var piItem in pi.Items.Where(i => i.DeliveredBySupplier))
                 {
                     if (piItem.StockQty > 0)
                     {
-                        var rate = Math.Round((piItem.LineTotal * discountMultiplier) / piItem.StockQty, 4);
+                        var rate = Math.Round((piItem.LineTotal * piFx * discountMultiplier) / piItem.StockQty, 4);
                         if (!dropShipBuyingRates.ContainsKey(piItem.ItemId))
                         {
                             dropShipBuyingRates[piItem.ItemId] = rate;
@@ -195,13 +196,14 @@ public class GrossProfitReportAppService : ApplicationService, IGrossProfitRepor
             {
                 foreach (var pi in postedPis)
                 {
+                    var piFx = pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m;
                     var discountMultiplier = (100m - pi.AdditionalDiscountPercentage) / 100m;
                     foreach (var piItem in pi.Items)
                     {
                         if (nonStockItemIds.Contains(piItem.ItemId) && !lastNetPurchaseRates.ContainsKey(piItem.ItemId))
                         {
                             var conversion = piItem.ConversionFactor > 0 ? piItem.ConversionFactor : 1m;
-                            var netRate = Math.Round((piItem.UnitPrice * discountMultiplier) / conversion, 4);
+                            var netRate = Math.Round((piItem.UnitPrice * piFx * discountMultiplier) / conversion, 4);
                             lastNetPurchaseRates[piItem.ItemId] = netRate;
                         }
                     }
@@ -219,11 +221,12 @@ public class GrossProfitReportAppService : ApplicationService, IGrossProfitRepor
 
             foreach (var po in pos)
             {
+                var poFx = po.ExchangeRate > 0 ? po.ExchangeRate : 1m;
                 foreach (var poItem in po.Items.Where(i => i.DeliveredBySupplier))
                 {
                     if (poItem.StockQty > 0 && !dropShipBuyingRates.ContainsKey(poItem.ItemId))
                     {
-                        var rate = Math.Round(poItem.LineTotal / poItem.StockQty, 4);
+                        var rate = Math.Round((poItem.LineTotal * poFx) / poItem.StockQty, 4);
                         dropShipBuyingRates[poItem.ItemId] = rate;
                     }
                 }

@@ -312,7 +312,10 @@ export class MaterialRequirementsPlanningComponent implements OnInit {
           this.reportData.set(data);
           this.isLoading.set(false);
         },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => {
+          this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        },
       });
   }
 
@@ -388,7 +391,10 @@ export class MaterialRequirementsPlanningComponent implements OnInit {
           this.selectedRequirementIndices.clear();
           this.loadData();
         },
-        error: () => this.isCreatingOrders.set(false),
+        error: (err: any) => {
+          this.isCreatingOrders.set(false);
+          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        },
       });
   }
 

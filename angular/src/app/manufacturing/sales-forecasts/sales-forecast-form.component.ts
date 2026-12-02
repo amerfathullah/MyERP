@@ -234,7 +234,7 @@ export class SalesForecastFormComponent implements OnInit {
     this.saving.set(true);
     this.service.generateDemand(this.forecastId).subscribe({
       next: (r) => { this.forecast = r; this.saving.set(false); this.toaster.success('::SuccessfullySaved'); },
-      error: () => this.saving.set(false),
+      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
     });
   }
 
@@ -243,7 +243,7 @@ export class SalesForecastFormComponent implements OnInit {
     this.saving.set(true);
     this.service.submit(this.forecastId).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.saving.set(false); this.load(this.forecastId!); },
-      error: () => this.saving.set(false),
+      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
     });
   }
 
@@ -255,7 +255,7 @@ export class SalesForecastFormComponent implements OnInit {
       this.saving.set(true);
       this.service.cancel(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.saving.set(false); this.load(id); },
-        error: () => this.saving.set(false),
+        error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
       });
     });
   }
@@ -270,7 +270,7 @@ export class SalesForecastFormComponent implements OnInit {
         // responseType:'text' on this endpoint returns the raw JSON-quoted string, not a parsed value
         this.router.navigate(['/manufacturing/master-production-schedules', mpsId.replace(/^"|"$/g, '')]);
       },
-      error: () => this.saving.set(false),
+      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
     });
   }
 }

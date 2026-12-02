@@ -1,7 +1,7 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { SalesForecastFormComponent } from './sales-forecast-form.component';
 import { SalesForecastService } from '../../proxy/manufacturing/sales-forecast.service';
@@ -38,5 +38,43 @@ describe('SalesForecastFormComponent', () => {
     confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
     comp.cancelForecast();
     expect(serviceMock.cancel).toHaveBeenCalledWith('sf-1');
+  });
+
+  it('surfaces error toasts when submit, generateDemand, cancel, or createMps fails', () => {
+    const serviceMock = {
+      get: vi.fn().mockReturnValue(of({ id: 'sf-1', status: 0, frequency: 'Monthly' })),
+      generateDemand: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'No historical data' } } }))),
+      submit: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Forecast incomplete' } } }))),
+      cancel: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Linked MPS exists' } } }))),
+      createMps: vi.fn().mockReturnValue(throwError(() => ({}))),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const confirmationMock = { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'sf-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: SalesForecastService, useValue: serviceMock },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: confirmationMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SalesForecastFormComponent());
+    comp.ngOnInit();
+    comp.generateDemand();
+    comp.submit();
+    comp.cancelForecast();
+    comp.createMps();
+
+    expect(comp.saving()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('No historical data');
+    expect(toasterMock.error).toHaveBeenCalledWith('Forecast incomplete');
+    expect(toasterMock.error).toHaveBeenCalledWith('Linked MPS exists');
+    expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
 });

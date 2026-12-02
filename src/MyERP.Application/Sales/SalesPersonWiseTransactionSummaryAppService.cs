@@ -151,7 +151,9 @@ public class SalesPersonWiseTransactionSummaryAppService : ApplicationService, I
                             !itm.ItemCode.Contains(input.ItemCode, StringComparison.OrdinalIgnoreCase))
                             continue;
 
-                        var netAmount = Math.Round(effectiveQty * item.UnitPrice, 2);
+                        var fxRate = order.ExchangeRate > 0 ? order.ExchangeRate : 1m;
+                        var baseRate = Math.Round(item.UnitPrice * fxRate, 2);
+                        var netAmount = Math.Round(effectiveQty * item.UnitPrice * fxRate, 2);
                         var isFirstRowForLine = true;
 
                         foreach (var entry in orderEntries)
@@ -173,7 +175,7 @@ public class SalesPersonWiseTransactionSummaryAppService : ApplicationService, I
                                 ItemName = itm?.ItemName ?? item.Description,
                                 ItemGroup = itm?.ItemGroup,
                                 Quantity = isFirstRowForLine ? effectiveQty : 0m,
-                                Rate = item.UnitPrice,
+                                Rate = baseRate,
                                 BaseNetAmount = isFirstRowForLine ? netAmount : 0m,
                                 SalesPersonId = entry.SalesPersonId,
                                 SalesPersonName = spName ?? entry.SalesPersonId.ToString()[..8],
@@ -247,7 +249,9 @@ public class SalesPersonWiseTransactionSummaryAppService : ApplicationService, I
                             !itm.ItemCode.Contains(input.ItemCode, StringComparison.OrdinalIgnoreCase))
                             continue;
 
-                        var netAmount = Math.Round(item.Quantity * item.UnitPrice, 2);
+                        var fxRate = dn.ExchangeRate > 0 ? dn.ExchangeRate : 1m;
+                        var baseRate = Math.Round(item.UnitPrice * fxRate, 2);
+                        var netAmount = Math.Round(item.Quantity * item.UnitPrice * fxRate, 2);
                         var isFirstRowForLine = true;
 
                         foreach (var entry in dnEntries)
@@ -269,7 +273,7 @@ public class SalesPersonWiseTransactionSummaryAppService : ApplicationService, I
                                 ItemName = itm?.ItemName ?? item.Description,
                                 ItemGroup = itm?.ItemGroup,
                                 Quantity = isFirstRowForLine ? item.Quantity : 0m,
-                                Rate = item.UnitPrice,
+                                Rate = baseRate,
                                 BaseNetAmount = isFirstRowForLine ? netAmount : 0m,
                                 SalesPersonId = entry.SalesPersonId,
                                 SalesPersonName = spName ?? entry.SalesPersonId.ToString()[..8],
@@ -341,7 +345,9 @@ public class SalesPersonWiseTransactionSummaryAppService : ApplicationService, I
                             !itm.ItemCode.Contains(input.ItemCode, StringComparison.OrdinalIgnoreCase))
                             continue;
 
-                        var netAmount = Math.Round(item.Quantity * item.UnitPrice, 2);
+                        var fxRate = invoice.ExchangeRate > 0 ? invoice.ExchangeRate : 1m;
+                        var baseRate = Math.Round(item.UnitPrice * fxRate, 2);
+                        var netAmount = Math.Round(item.Quantity * item.UnitPrice * fxRate, 2);
                         var isFirstRowForLine = true;
 
                         foreach (var entry in invEntries)
@@ -363,7 +369,7 @@ public class SalesPersonWiseTransactionSummaryAppService : ApplicationService, I
                                 ItemName = itm?.ItemName ?? item.Description,
                                 ItemGroup = itm?.ItemGroup,
                                 Quantity = isFirstRowForLine ? item.Quantity : 0m,
-                                Rate = item.UnitPrice,
+                                Rate = baseRate,
                                 BaseNetAmount = isFirstRowForLine ? netAmount : 0m,
                                 SalesPersonId = entry.SalesPersonId,
                                 SalesPersonName = spName ?? entry.SalesPersonId.ToString()[..8],
