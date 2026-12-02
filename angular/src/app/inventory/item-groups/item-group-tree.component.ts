@@ -181,7 +181,10 @@ export class ItemGroupTreeComponent implements OnInit {
         this.groupOptions.set(items.filter(i => i.isGroup).map(i => ({ id: i.id!, name: i.name! })));
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
 
     this.supplierService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any).subscribe({

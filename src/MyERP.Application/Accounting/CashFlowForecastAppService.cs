@@ -136,7 +136,7 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
         return outstandingInvoices.Select(si =>
         {
             var dueDate = si.DueDate ?? si.IssueDate.AddDays(30);
-            var outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance;
+            var outstanding = (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m);
             return new CashFlowForecastEntryDto
             {
                 DocumentId = si.Id,
@@ -176,7 +176,7 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
         return outstandingInvoices.Select(pi =>
         {
             var dueDate = pi.DueDate ?? pi.IssueDate.AddDays(30);
-            var outstanding = pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance;
+            var outstanding = (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance) * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m);
             return new CashFlowForecastEntryDto
             {
                 DocumentId = pi.Id,

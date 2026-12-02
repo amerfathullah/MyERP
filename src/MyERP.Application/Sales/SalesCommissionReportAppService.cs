@@ -51,7 +51,7 @@ public class SalesCommissionReportAppService : ApplicationService, ISalesCommiss
         if (entries.Count == 0)
             return new SalesCommissionReportDto
             {
-                TotalRevenue = postedInvoices.Sum(i => i.GrandTotal),
+                TotalRevenue = postedInvoices.Sum(i => i.GrandTotal * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m)),
                 InvoiceCount = postedInvoices.Count,
             };
 
@@ -85,7 +85,7 @@ public class SalesCommissionReportAppService : ApplicationService, ISalesCommiss
 
         return new SalesCommissionReportDto
         {
-            TotalRevenue = postedInvoices.Sum(i => i.GrandTotal),
+            TotalRevenue = postedInvoices.Sum(i => i.GrandTotal * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m)),
             TotalCommission = bySalesPerson.Sum(r => r.TotalCommission),
             InvoiceCount = postedInvoices.Count,
             SalesPersonCount = bySalesPerson.Count,

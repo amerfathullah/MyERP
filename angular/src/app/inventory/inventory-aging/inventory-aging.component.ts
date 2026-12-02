@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { InventoryAgingService } from '../../proxy/inventory/inventory-aging.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
@@ -197,6 +198,7 @@ interface InventoryAgingReport {
 export class InventoryAgingComponent implements OnInit {
   private agingService = inject(InventoryAgingService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<InventoryAgingReport | null>(null);
   loading = signal(false);
@@ -221,7 +223,10 @@ export class InventoryAgingComponent implements OnInit {
         this.report.set(data as any);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 

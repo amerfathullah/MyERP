@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { ItemGroupTreeComponent } from './item-group-tree.component';
 import { ItemGroupService } from '../../proxy/inventory/item-group.service';
@@ -86,5 +86,17 @@ describe('ItemGroupTreeComponent', () => {
       defaultInventoryAccountId: undefined,
       defaultSupplierId: undefined,
     });
+  });
+
+  it('surfaces error toast and clears loading when loadData fails', () => {
+    const { comp, itemGroupMock, toasterMock } = createComponent();
+    itemGroupMock.getList.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Item groups unavailable' } } }))
+    );
+
+    comp.loadData();
+
+    expect(comp.loading()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Item groups unavailable');
   });
 });

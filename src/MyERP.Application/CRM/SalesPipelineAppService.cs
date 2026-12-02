@@ -59,26 +59,32 @@ public class SalesPipelineAppService : ApplicationService, ISalesPipelineAppServ
         var oppQuery = await _opportunityRepository.GetQueryableAsync();
         if (companyId.HasValue) oppQuery = oppQuery.Where(o => o.CompanyId == companyId.Value);
 
-        result.TotalOpportunities = oppQuery.Count();
-        // Per ERPNext PR #59894 / commit 31a1504c31: active pipeline includes Open, Replied, and Quotation (excludes Lost and Closed)
-        result.OpenOpportunities = oppQuery.Count(o => o.Status == OpportunityStatus.Open || o.Status == OpportunityStatus.Replied || o.Status == OpportunityStatus.Quotation);
-        result.OpenOpportunitiesAmount = oppQuery
-            .Where(o => o.Status == OpportunityStatus.Open || o.Status == OpportunityStatus.Replied || o.Status == OpportunityStatus.Quotation)
-            .Sum(o => o.OpportunityAmount);
-        result.WeightedPipelineValue = oppQuery
-            .Where(o => o.Status == OpportunityStatus.Open || o.Status == OpportunityStatus.Replied || o.Status == OpportunityStatus.Quotation)
-            .Sum(o => o.OpportunityAmount * o.Probability / 100);
-        result.WonOpportunities = oppQuery.Count(o => o.Status == OpportunityStatus.Converted);
-        result.WonAmount = oppQuery
-            .Where(o => o.Status == OpportunityStatus.Converted)
-            .Sum(o => o.OpportunityAmount);
-        result.LostOpportunities = oppQuery.Count(o => o.Status == OpportunityStatus.Lost);
-        result.ClosedOpportunities = oppQuery.Count(o => o.Status == OpportunityStatus.Closed);
+        var allOpps = oppQuery
+            .Select(o => new { o.Status, o.OpportunityAmount, o.ConversionRate, o.Probability, o.SalesStage })
+            .ToList()
+            .Select(o => new
+            {
+                o.Status,
+                BaseAmount = o.OpportunityAmount * (o.ConversionRate > 0 ? o.ConversionRate : 1m),
+                o.Probability,
+                o.SalesStage,
+            })
+            .ToList();
 
-        // Opportunities by stage (active pipeline: Open, Replied, Quotation)
-        var activeOpps = oppQuery
+        result.TotalOpportunities = allOpps.Count;
+        // Per ERPNext PR #59894 / commit 31a1504c31: active pipeline includes Open, Replied, and Quotation (excludes Lost and Closed)
+        var activeOpps = allOpps
             .Where(o => o.Status == OpportunityStatus.Open || o.Status == OpportunityStatus.Replied || o.Status == OpportunityStatus.Quotation)
             .ToList();
+        result.OpenOpportunities = activeOpps.Count;
+        result.OpenOpportunitiesAmount = activeOpps.Sum(o => o.BaseAmount);
+        result.WeightedPipelineValue = activeOpps.Sum(o => o.BaseAmount * o.Probability / 100);
+        result.WonOpportunities = allOpps.Count(o => o.Status == OpportunityStatus.Converted);
+        result.WonAmount = allOpps
+            .Where(o => o.Status == OpportunityStatus.Converted)
+            .Sum(o => o.BaseAmount);
+        result.LostOpportunities = allOpps.Count(o => o.Status == OpportunityStatus.Lost);
+        result.ClosedOpportunities = allOpps.Count(o => o.Status == OpportunityStatus.Closed);
 
         result.StageBreakdown = activeOpps
             .GroupBy(o => o.SalesStage ?? "Unclassified")
@@ -86,8 +92,8 @@ public class SalesPipelineAppService : ApplicationService, ISalesPipelineAppServ
             {
                 StageName = g.Key,
                 Count = g.Count(),
-                TotalAmount = g.Sum(o => o.OpportunityAmount),
-                WeightedAmount = g.Sum(o => o.OpportunityAmount * o.Probability / 100),
+                TotalAmount = g.Sum(o => o.BaseAmount),
+                WeightedAmount = g.Sum(o => o.BaseAmount * o.Probability / 100),
                 AvgProbability = g.Count() > 0 ? (int)g.Average(o => o.Probability) : 0,
             })
             .OrderByDescending(s => s.TotalAmount)
