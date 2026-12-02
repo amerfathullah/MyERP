@@ -121,7 +121,10 @@ export class DunningListComponent implements OnInit {
   load(): void {
     this.isLoading = true;
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
-      .subscribe({ next: (r) => { this.items = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: () => { this.isLoading = false; } });
+      .subscribe({
+        next: (r) => { this.items = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
+        error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      });
   }
 
   runAutoGenerate(): void {
@@ -147,9 +150,9 @@ export class DunningListComponent implements OnInit {
           this.toaster.info('::NoOverdueInvoicesFound');
         }
       },
-      error: () => {
+      error: (err: any) => {
         this.isGenerating.set(false);
-        this.toaster.error('::OperationFailed');
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
       },
     });
   }

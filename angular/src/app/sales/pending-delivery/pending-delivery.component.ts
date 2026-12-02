@@ -340,7 +340,10 @@ export class PendingDeliveryComponent implements OnInit {
         this.report.set(data as any);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+      }
     });
   }
 

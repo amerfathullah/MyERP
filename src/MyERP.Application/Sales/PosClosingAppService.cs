@@ -477,7 +477,7 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
         // 2. Find total POS payments during shift from invoices in the same company/date
         // Per ERPNext PR #58599 (commit f16f249a38): netted against change returned to customer
         var shiftInvoices = await GetShiftInvoicesAsync(opening);
-        var totalInvoicePayments = shiftInvoices.Sum(i => i.AmountPaid);
+        var totalInvoicePayments = shiftInvoices.Sum(i => i.AmountPaid * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
 
         // 3. For each payment mode, calculate: opening balance + proportional invoice amount
         // In simplified POS (single payment mode), all invoice revenue goes to that mode

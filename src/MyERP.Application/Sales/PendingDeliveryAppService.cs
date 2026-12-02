@@ -75,6 +75,7 @@ public class PendingDeliveryAppService : ApplicationService, IPendingDeliveryApp
         var resultItems = new List<PendingDeliveryItemDto>();
         foreach (var so in activeOrders)
         {
+            var fxRate = so.ExchangeRate > 0 ? so.ExchangeRate : 1m;
             foreach (var item in so.Items)
             {
                 var pendingQty = item.Quantity - item.DeliveredQty;
@@ -87,6 +88,7 @@ public class PendingDeliveryAppService : ApplicationService, IPendingDeliveryApp
                 if (input.OverdueOnly && !isOverdue) continue;
 
                 var itemDetail = itemInfo.GetValueOrDefault(item.ItemId);
+                var baseRate = item.UnitPrice * fxRate;
                 resultItems.Add(new PendingDeliveryItemDto
                 {
                     SalesOrderId = so.Id,
@@ -102,8 +104,8 @@ public class PendingDeliveryAppService : ApplicationService, IPendingDeliveryApp
                     DeliveredQty = item.DeliveredQty,
                     PendingQty = pendingQty,
                     Uom = item.StockUom ?? "Unit",
-                    Rate = item.UnitPrice,
-                    PendingAmount = pendingQty * item.UnitPrice,
+                    Rate = baseRate,
+                    PendingAmount = pendingQty * baseRate,
                     DaysUntilDue = (int)(deliveryDate - asOfDate).TotalDays,
                     IsOverdue = isOverdue,
                     WarehouseId = item.WarehouseId?.ToString()

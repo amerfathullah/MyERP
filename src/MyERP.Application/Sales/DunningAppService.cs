@@ -651,7 +651,16 @@ public class DunningAppService : ApplicationService, IDunningAppService
                 si.Id,
                 si.CustomerId,
                 DueDate = si.DueDate ?? si.IssueDate,
-                Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance
+                Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance,
+                si.ExchangeRate,
+            })
+            .ToList()
+            .Select(si => new
+            {
+                si.Id,
+                si.CustomerId,
+                si.DueDate,
+                Outstanding = si.Outstanding * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m),
             })
             .ToList();
 

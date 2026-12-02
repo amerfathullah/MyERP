@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { PurchaseOrderService } from '../../proxy/purchasing/purchase-order.service';
 import type { PurchaseOrderTrackingBoardDto } from '../../proxy/purchasing/models';
@@ -137,6 +138,7 @@ import type { PurchaseOrderTrackingBoardDto } from '../../proxy/purchasing/model
 export class PoTrackingBoardComponent implements OnInit {
   private purchaseOrderService = inject(PurchaseOrderService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   board = signal<PurchaseOrderTrackingBoardDto | null>(null);
   isLoading = signal(false);
@@ -152,7 +154,10 @@ export class PoTrackingBoardComponent implements OnInit {
     this.isLoading.set(true);
     this.purchaseOrderService.getTrackingBoard(companyId).subscribe({
       next: (data) => { this.board.set(data); this.isLoading.set(false); },
-      error: () => this.isLoading.set(false)
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 }

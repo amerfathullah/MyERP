@@ -1957,7 +1957,7 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
             Completed = cards.Where(c => c.Stage == "Completed").ToList(),
             TotalOrders = cards.Count,
             OverdueCount = cards.Count(c => c.IsOverdue),
-            TotalValue = cards.Sum(c => c.GrandTotal)
+            TotalValue = orders.Sum(po => po.GrandTotal * (po.ExchangeRate > 0 ? po.ExchangeRate : 1m))
         };
     }
 }
