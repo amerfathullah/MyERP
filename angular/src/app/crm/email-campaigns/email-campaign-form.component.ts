@@ -8,6 +8,13 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { EmailCampaignService } from '../../proxy/crm/email-campaign.service';
 import { CampaignService } from '../../proxy/crm/campaign.service';
 import { LeadService } from '../../proxy/crm/lead.service';
+import { AddressAndContactsService } from '../../proxy/crm/address-and-contacts.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
+
+export interface CampaignContactOption {
+  id: string;
+  label: string;
+}
 
 @Component({
   selector: 'app-email-campaign-form',
@@ -28,7 +35,7 @@ import { LeadService } from '../../proxy/crm/lead.service';
             </div>
             <div class="col-md-3">
               <label class="form-label">{{ '::EmailCampaignFor' | abpLocalization }}</label>
-              <select class="form-select" formControlName="emailCampaignFor">
+              <select class="form-select" formControlName="emailCampaignFor" (change)="onRecipientTypeChange()">
                 <option [ngValue]="0">{{ '::Lead' | abpLocalization }}</option>
                 <option [ngValue]="1">{{ '::Contact' | abpLocalization }}</option>
               </select>
@@ -47,7 +54,10 @@ import { LeadService } from '../../proxy/crm/lead.service';
                   @for (l of leads(); track l.id) { <option [value]="l.id">{{ l.fullName ?? l.firstName }}</option> }
                 </select>
               } @else {
-                <input type="text" class="form-control" formControlName="recipientId" [placeholder]="'::ContactIdHint' | abpLocalization">
+                <select class="form-select" formControlName="recipientId">
+                  <option value="">-- {{ '::Select' | abpLocalization }} --</option>
+                  @for (ct of contacts(); track ct.id) { <option [value]="ct.id">{{ ct.label }}</option> }
+                </select>
               }
             </div>
           </div>
@@ -68,10 +78,13 @@ export class EmailCampaignFormComponent implements OnInit {
   private service = inject(EmailCampaignService);
   private campaignService = inject(CampaignService);
   private leadService = inject(LeadService);
+  private addressAndContactsService = inject(AddressAndContactsService);
+  private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
   campaigns = signal<any[]>([]);
   leads = signal<any[]>([]);
+  contacts = signal<CampaignContactOption[]>([]);
 
   form = this.fb.group({
     campaignId: ['', Validators.required],
@@ -85,6 +98,30 @@ export class EmailCampaignFormComponent implements OnInit {
       .subscribe({ next: (r) => this.campaigns.set(r.items ?? []), error: () => {} });
     this.leadService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any)
       .subscribe({ next: (r) => this.leads.set(r.items ?? []), error: () => {} });
+    this.loadContacts();
+  }
+
+  private loadContacts(): void {
+    const companyId = this.companyContext.currentCompanyId() ?? undefined;
+    this.addressAndContactsService.getReport({ companyId, partyType: 'Customer' }).subscribe({
+      next: (report) => {
+        const seen = new Set<string>();
+        const options: CampaignContactOption[] = [];
+        for (const row of report?.rows ?? []) {
+          if (!row.contactId || seen.has(row.contactId)) continue;
+          seen.add(row.contactId);
+          const name = row.contactName || row.partyName || row.contactId;
+          const suffix = row.email ? ` (${row.email})` : row.partyName ? ` — ${row.partyName}` : '';
+          options.push({ id: row.contactId, label: `${name}${suffix}` });
+        }
+        this.contacts.set(options);
+      },
+      error: () => {},
+    });
+  }
+
+  onRecipientTypeChange(): void {
+    this.form.patchValue({ recipientId: '' });
   }
 
   save(): void {

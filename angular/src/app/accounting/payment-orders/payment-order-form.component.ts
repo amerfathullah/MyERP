@@ -152,7 +152,14 @@ export function mapCandidateEntries(items: CandidatePaymentEntryDto[] | undefine
                       }
                     </select>
                   </td>
-                  <td><input type="text" class="form-control form-control-sm" formControlName="referenceId" [placeholder]="'::ReferenceId' | abpLocalization"></td>
+                  <td>
+                    <select class="form-select form-select-sm" formControlName="referenceId" (change)="onReferenceSelected(i)">
+                      <option value="">-- {{ '::Select' | abpLocalization }} --</option>
+                      @for (opt of availableReferences(); track opt.id) {
+                        <option [value]="opt.id">{{ opt.label }} — {{ opt.partyName || opt.partyId }} ({{ opt.amount | number:'1.2-2' }})</option>
+                      }
+                    </select>
+                  </td>
                   <td><input type="number" class="form-control form-control-sm" formControlName="amount" min="0"></td>
                   <td>
                     <select class="form-select form-select-sm" formControlName="modeOfPayment">
@@ -191,6 +198,7 @@ export class PaymentOrderFormComponent implements OnInit {
   suppliers = signal<any[]>([]);
   bankAccounts = signal<any[]>([]);
   candidates = signal<PaymentOrderCandidateRow[]>([]);
+  availableReferences = signal<PaymentOrderCandidateRow[]>([]);
   loadingCandidates = signal(false);
 
   form = this.fb.group({
@@ -208,15 +216,48 @@ export class PaymentOrderFormComponent implements OnInit {
     this.bankAccountService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any)
       .subscribe({ next: (r) => this.bankAccounts.set(r.items ?? []), error: () => {} });
 
-    // Sync reference types on payment order type change (per ERPNext PR #62244)
+    // Sync reference types and reload reference picker on payment order type change (per ERPNext PR #62244)
     this.form.get('paymentOrderType')?.valueChanges.subscribe((val) => {
       const expected = Number(val) === 1 ? 'PaymentEntry' : 'PaymentRequest';
       for (let i = 0; i < this.references.length; i++) {
-        this.references.at(i).get('referenceType')?.setValue(expected);
+        this.references.at(i).patchValue({ referenceType: expected, referenceId: '' });
       }
+      this.candidates.set([]);
+      this.loadAvailableReferences(Number(val) === 1);
     });
 
+    this.loadAvailableReferences(Number(this.form.get('paymentOrderType')?.value) === 1);
     this.addReference();
+  }
+
+  private loadAvailableReferences(isPaymentEntry: boolean): void {
+    const companyId = this.companyContext.currentCompanyId();
+    if (!companyId) return;
+    if (isPaymentEntry) {
+      this.service.getCandidatePaymentEntries(companyId).subscribe({
+        next: res => this.availableReferences.set(mapCandidateEntries(res)),
+        error: () => this.availableReferences.set([]),
+      });
+    } else {
+      this.service.getCandidatePaymentRequests(companyId).subscribe({
+        next: res => this.availableReferences.set(mapCandidateRequests(res)),
+        error: () => this.availableReferences.set([]),
+      });
+    }
+  }
+
+  onReferenceSelected(index: number): void {
+    const row = this.references.at(index);
+    const refId = row?.get('referenceId')?.value;
+    if (!refId) return;
+    const match = this.availableReferences().find(c => c.id === refId);
+    if (!match) return;
+    row.patchValue({
+      supplierId: match.partyId || row.get('supplierId')?.value,
+      referenceType: match.referenceType,
+      amount: match.amount,
+      modeOfPayment: match.modeOfPayment || row.get('modeOfPayment')?.value,
+    });
   }
 
   addReference(): void {
@@ -240,7 +281,9 @@ export class PaymentOrderFormComponent implements OnInit {
     if (isPaymentEntry) {
       this.service.getCandidatePaymentEntries(companyId).subscribe({
         next: res => {
-          this.candidates.set(mapCandidateEntries(res));
+          const mapped = mapCandidateEntries(res);
+          this.candidates.set(mapped);
+          this.availableReferences.set(mapped);
           this.loadingCandidates.set(false);
         },
         error: () => this.loadingCandidates.set(false),
@@ -248,7 +291,9 @@ export class PaymentOrderFormComponent implements OnInit {
     } else {
       this.service.getCandidatePaymentRequests(companyId).subscribe({
         next: res => {
-          this.candidates.set(mapCandidateRequests(res));
+          const mapped = mapCandidateRequests(res);
+          this.candidates.set(mapped);
+          this.availableReferences.set(mapped);
           this.loadingCandidates.set(false);
         },
         error: () => this.loadingCandidates.set(false),

@@ -149,7 +149,15 @@ public class ProspectAppService : ApplicationService, IProspectAppService
     [Authorize(MyERPPermissions.Leads.Delete)]
     public async Task DeleteAsync(Guid id)
     {
-        await _repository.DeleteAsync(id);
+        var entity = await _repository.FindAsync(id);
+        if (entity == null) return;
+        if (entity.IsConverted)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "Prospect")
+                .WithData("detail", "Cannot delete a Prospect that has already been converted to a Customer.");
+        }
+        await _repository.DeleteAsync(entity);
     }
 
     [Authorize(MyERPPermissions.Leads.Edit)]

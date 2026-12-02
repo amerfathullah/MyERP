@@ -127,6 +127,12 @@ public class MasterProductionScheduleAppService : ApplicationService, IMasterPro
     public async Task<MasterProductionScheduleDto> UpdateAsync(Guid id, UpdateMasterProductionScheduleDto input)
     {
         var schedule = await _repository.GetAsync(id, includeDetails: true);
+        if (schedule.Status != DocumentStatus.Draft)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "MasterProductionSchedule")
+                .WithData("status", schedule.Status.ToString());
+        }
 
         var oldForecastId = schedule.SalesForecastId;
         var forecastRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesForecast, Guid>>();
@@ -272,6 +278,12 @@ public class MasterProductionScheduleAppService : ApplicationService, IMasterPro
     {
         var schedule = await _repository.FindAsync(id);
         if (schedule == null) return;
+        if (schedule.Status != DocumentStatus.Draft)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "MasterProductionSchedule")
+                .WithData("status", schedule.Status.ToString());
+        }
 
         var forecastId = schedule.SalesForecastId;
         await _repository.DeleteAsync(id);
