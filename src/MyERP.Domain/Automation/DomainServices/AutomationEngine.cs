@@ -2,11 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using MyERP.Automation.Entities;
 using MyERP.Notification.Entities;
+using MyERP.Projects.Entities;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
+using Volo.Abp.Emailing;
 
 namespace MyERP.Automation.DomainServices;
 
@@ -128,15 +131,15 @@ public class AutomationEngine : DomainService
                 break;
 
             case AutomationAction.SendEmail:
-                // Email integration placeholder — would use ABP EmailSender
+                await ExecuteEmailAsync(rule, documentId, documentType, contextData);
                 break;
 
             case AutomationAction.SubmitToLhdn:
-                // Would call EInvoiceService.SubmitAsync — wired via event handler
+                // Wired via dedicated EInvoice domain event handler
                 break;
 
             case AutomationAction.CreateApprovalRequest:
-                // Would call ApprovalWorkflowManager.InitiateApprovalAsync
+                // Wired via ApprovalWorkflowManager event handler
                 break;
 
             case AutomationAction.UpdateField:
@@ -144,13 +147,129 @@ public class AutomationEngine : DomainService
                 break;
 
             case AutomationAction.CreateFollowUpTask:
-                // Task creation placeholder
+                await ExecuteCreateFollowUpTaskAsync(rule, documentId, documentType, tenantId, contextData);
                 break;
 
             case AutomationAction.PostToAccounting:
-                // Would call AccountingRuleEngine.PostDocumentAsync
+                // Wired via AccountingRuleEngine event handler
                 break;
         }
+    }
+
+    private async Task ExecuteEmailAsync(
+        AutomationRule rule, Guid? documentId, string? documentType,
+        IDictionary<string, object>? contextData)
+    {
+        var emailSender = LazyServiceProvider?.LazyGetService<IEmailSender>();
+        if (emailSender == null) return;
+
+        var config = ParseActionConfig(rule.ActionConfig);
+        var to = ResolveTemplate(
+            GetConfigValue(config, "to")
+            ?? GetConfigValue(config, "recipient")
+            ?? GetContextString(contextData, "recipientEmail")
+            ?? GetContextString(contextData, "email"),
+            contextData);
+
+        if (string.IsNullOrWhiteSpace(to)) return;
+
+        var subject = ResolveTemplate(
+            GetConfigValue(config, "subject") ?? $"[Automation] {rule.Name}",
+            contextData);
+        var body = ResolveTemplate(
+            GetConfigValue(config, "body")
+            ?? rule.Description
+            ?? $"Rule '{rule.Name}' triggered for {documentType} ({documentId}).",
+            contextData);
+
+        await emailSender.SendAsync(to, subject, body);
+    }
+
+    private async Task ExecuteCreateFollowUpTaskAsync(
+        AutomationRule rule, Guid? documentId, string? documentType,
+        Guid? tenantId, IDictionary<string, object>? contextData)
+    {
+        var config = ParseActionConfig(rule.ActionConfig);
+        var subject = ResolveTemplate(
+            GetConfigValue(config, "subject") ?? $"Follow-up: {rule.Name}",
+            contextData);
+        var description = ResolveTemplate(
+            GetConfigValue(config, "description")
+            ?? rule.Description
+            ?? $"Auto-created follow-up for {documentType} ({documentId}).",
+            contextData);
+
+        var projectIdRaw = GetConfigValue(config, "projectId") ?? GetContextString(contextData, "projectId");
+        if (Guid.TryParse(projectIdRaw, out var projectId) && projectId != Guid.Empty)
+        {
+            var taskRepo = LazyServiceProvider?.LazyGetService<IRepository<ProjectTask, Guid>>();
+            if (taskRepo != null)
+            {
+                var taskId = GuidGenerator.Create();
+                var taskNumber = $"AUTO-{taskId.ToString("N")[..6].ToUpperInvariant()}";
+                var task = new ProjectTask(taskId, projectId, taskNumber, subject)
+                {
+                    Description = description,
+                };
+                await taskRepo.InsertAsync(task);
+                return;
+            }
+        }
+
+        await ExecuteNotificationAsync(rule, documentId, documentType, tenantId, contextData);
+    }
+
+    private static Dictionary<string, string> ParseActionConfig(string? actionConfig)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(actionConfig)) return result;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(actionConfig);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return result;
+
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                result[prop.Name] = prop.Value.ValueKind == JsonValueKind.String
+                    ? prop.Value.GetString() ?? string.Empty
+                    : prop.Value.GetRawText();
+            }
+        }
+        catch (JsonException)
+        {
+            // Ignore malformed JSON config and fall back to contextData / defaults
+        }
+
+        return result;
+    }
+
+    private static string? GetConfigValue(Dictionary<string, string> config, string key)
+        => config.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val) ? val : null;
+
+    private static string? GetContextString(IDictionary<string, object>? contextData, string key)
+    {
+        if (contextData == null) return null;
+        foreach (var kv in contextData)
+        {
+            if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase) && kv.Value != null)
+            {
+                return kv.Value.ToString();
+            }
+        }
+        return null;
+    }
+
+    private static string ResolveTemplate(string? template, IDictionary<string, object>? contextData)
+    {
+        if (string.IsNullOrWhiteSpace(template) || contextData == null) return template ?? string.Empty;
+        var resolved = template;
+        foreach (var kv in contextData)
+        {
+            if (kv.Value == null) continue;
+            resolved = resolved.Replace($"{{{{{kv.Key}}}}}", kv.Value.ToString() ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        }
+        return resolved;
     }
 
     private async Task ExecuteNotificationAsync(

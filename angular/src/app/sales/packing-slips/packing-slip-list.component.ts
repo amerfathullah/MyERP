@@ -119,7 +119,7 @@ export class PackingSlipListComponent implements OnInit {
   submit(slip: PackingSlipDto) {
     this.packingSlipService.submit(slip.id).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.loadData(); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
@@ -128,7 +128,7 @@ export class PackingSlipListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.packingSlipService.cancel(slip.id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
       });
     });
   }

@@ -29,6 +29,9 @@ describe('CouponCodeListComponent', () => {
       getList: vi.fn().mockReturnValue(of({ items: [{ id: 'cp-1', code: 'SAVE10', used: 2 }], totalCount: 1 })),
       reverseUsage: vi.fn().mockReturnValue(of(void 0)),
       validateAndApply: vi.fn().mockReturnValue(of('"pr-rule-1"')),
+      create: vi.fn().mockReturnValue(of({ id: 'cp-2' })),
+      toggle: vi.fn().mockReturnValue(of(void 0)),
+      delete: vi.fn().mockReturnValue(of(void 0)),
     };
     toasterMock = { success: vi.fn(), error: vi.fn() };
   });
@@ -66,5 +69,20 @@ describe('CouponCodeListComponent', () => {
 
     expect(comp.validatingCoupon()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Coupon expired');
+  });
+
+  it('surfaces error toast when create, toggle, or delete fails', () => {
+    couponMock.create.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Duplicate code' } } })));
+    couponMock.toggle.mockReturnValueOnce(throwError(() => ({})));
+    couponMock.delete.mockReturnValueOnce(throwError(() => ({ error: { error: { data: { detail: 'In use' } } } })));
+    const comp = createComponent();
+
+    comp.create();
+    comp.toggle({ id: 'cp-1', isEnabled: true } as any);
+    comp.remove({ id: 'cp-1' } as any);
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Duplicate code');
+    expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
+    expect(toasterMock.error).toHaveBeenCalledWith('In use');
   });
 });

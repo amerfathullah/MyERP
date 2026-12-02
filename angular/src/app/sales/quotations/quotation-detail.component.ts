@@ -133,7 +133,7 @@ export class QuotationDetailComponent implements OnInit {
         this.toaster.success('::SuccessfullyUpdated');
         this.reloadAfterAction();
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
@@ -144,7 +144,7 @@ export class QuotationDetailComponent implements OnInit {
         this.toaster.success('::SuccessfullyDeleted');
         this.reloadAfterAction();
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
@@ -161,7 +161,7 @@ export class QuotationDetailComponent implements OnInit {
         this.selectedCompetitorId = '';
         this.reloadAfterAction();
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
@@ -169,7 +169,7 @@ export class QuotationDetailComponent implements OnInit {
     if (!competitorDetailId) return;
     this.service.deleteCompetitor(competitorDetailId).subscribe({
       next: () => this.reloadAfterAction(),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
@@ -262,6 +262,7 @@ export class QuotationDetailComponent implements OnInit {
       case 'amend':
         this.service.amend(id).subscribe({
           next: (amended) => this.router.navigate(['/sales/quotations', amended.id]),
+          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
         });
         break;
       case 'sendEmail':

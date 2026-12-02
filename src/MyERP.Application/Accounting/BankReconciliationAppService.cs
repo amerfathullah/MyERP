@@ -694,12 +694,24 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             }
         }
 
-        // Resolve active Fiscal Year
+        // Resolve active Fiscal Year (never fall back to CompanyId as FiscalYearId FK)
         var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<FiscalYear, Guid>>();
         var fyQuery = await fyRepo.GetQueryableAsync();
         var fy = fyQuery.FirstOrDefault(f => f.CompanyId == input.CompanyId
             && f.StartDate <= tx.TransactionDate && f.EndDate >= tx.TransactionDate);
-        var fiscalYearId = fy?.Id ?? input.CompanyId;
+        if (fy == null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"No active Fiscal Year found for transaction date {tx.TransactionDate:yyyy-MM-dd}.");
+        }
+
+        if (fy.IsClosed)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                .WithData("fiscalYear", fy.Name);
+        }
+
+        var fiscalYearId = fy.Id;
 
         // Generate Journal Entry Number
         string entryNumber;

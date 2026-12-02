@@ -282,14 +282,14 @@ export class CouponCodeListComponent implements OnInit {
         this.newCoupon = { couponName: '', couponType: 0, maximumUse: 0, validFrom: '', validUpto: '', pricingRuleId: '', customerId: '' };
         this.loadData();
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
   toggle(coupon: CouponCodeDto) {
     this.couponCodeService.toggle(coupon.id).subscribe({
       next: () => { this.toaster.success(coupon.isEnabled ? '::Disabled' : '::Enabled'); this.loadData(); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
     });
   }
 
@@ -328,7 +328,7 @@ export class CouponCodeListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.couponCodeService.delete(coupon.id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
       });
     });
   }

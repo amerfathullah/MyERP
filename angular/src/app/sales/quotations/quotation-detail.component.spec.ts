@@ -3,7 +3,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
 import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { QuotationDetailComponent } from './quotation-detail.component';
 import { CompanyService } from '../../proxy/core/company.service';
 import { QuotationService } from '../../proxy/sales/quotation.service';
@@ -205,6 +205,22 @@ describe('QuotationDetailComponent', () => {
       comp.removeLostReason('qlrd-1');
       expect(quotationMock.deleteLostReason).toHaveBeenCalledWith('qlrd-1');
       expect(toasterMock.success).toHaveBeenCalledWith('::SuccessfullyDeleted');
+    });
+
+    it('surfaces error toasts when lost reason or amend actions fail', () => {
+      const { comp, quotationMock, toasterMock } = createComponent();
+      quotationMock.createLostReason.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Reason invalid' } } })));
+      quotationMock.deleteLostReason.mockReturnValueOnce(throwError(() => ({})));
+      (quotationMock as any).amend = vi.fn().mockReturnValueOnce(throwError(() => ({ error: { error: { data: { detail: 'Cannot amend' } } } })));
+
+      comp.selectedLostReasonId = 'lr-1';
+      comp.addLostReason();
+      comp.removeLostReason('qlrd-1');
+      comp.onWorkflowAction('amend');
+
+      expect(toasterMock.error).toHaveBeenCalledWith('Reason invalid');
+      expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
+      expect(toasterMock.error).toHaveBeenCalledWith('Cannot amend');
     });
   });
 });

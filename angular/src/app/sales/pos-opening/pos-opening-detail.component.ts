@@ -139,7 +139,7 @@ export class PosOpeningDetailComponent implements OnInit {
           this.toaster.success(this.l('::SuccessfullyCancelled'));
           this.loadEntry();
         },
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? this.l('::OperationFailed')),
       });
     });
   }
