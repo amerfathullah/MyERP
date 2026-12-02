@@ -101,7 +101,10 @@ export class PayrollDetailComponent implements OnInit {
         this.isCreatingBankEntry = false;
         this.toaster.success('::BankEntryCreated');
       },
-      error: () => { this.isCreatingBankEntry = false; },
+      error: (err: any) => {
+        this.isCreatingBankEntry = false;
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 }

@@ -13,6 +13,7 @@ describe('PayrollDetailComponent', () => {
       get: vi.fn().mockReturnValue(of({ id: 'pay-1', status: 'Submitted' })),
       submit: vi.fn().mockReturnValue(of({ id: 'pay-1', status: 'Submitted' })),
       cancel: vi.fn().mockReturnValue(of({ id: 'pay-1', status: 'Cancelled' })),
+      createBankEntry: vi.fn(),
     };
     const confirmationMock = { warn: vi.fn().mockReturnValue(of(confirmStatus)) };
     const toasterMock = { success: vi.fn(), error: vi.fn() };
@@ -52,5 +53,18 @@ describe('PayrollDetailComponent', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('Default account missing');
     expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
+  });
+
+  it('surfaces error toast and clears isCreatingBankEntry when createBankEntry fails', () => {
+    const { comp, payrollServiceMock, toasterMock } = createComponent(Confirmation.Status.confirm);
+    payrollServiceMock.createBankEntry.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Bank account frozen' } } }))
+    );
+    comp.bankAccountId = 'acc-bank';
+
+    comp.createBankEntry();
+
+    expect(comp.isCreatingBankEntry).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Bank account frozen');
   });
 });

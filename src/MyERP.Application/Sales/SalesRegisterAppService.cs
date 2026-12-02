@@ -334,9 +334,9 @@ public class SalesRegisterAppService : ApplicationService, ISalesRegisterAppServ
             {
                 Count = allItems.Count,
                 Items = allItems,
-                TotalNet = invoices.Sum(si => si.NetTotal),
-                TotalTax = invoices.Sum(si => si.TaxAmount),
-                TotalGrand = invoices.Sum(si => si.GrandTotal),
+                TotalNet = invoices.Sum(si => si.NetTotal * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m)),
+                TotalTax = invoices.Sum(si => si.TaxAmount * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m)),
+                TotalGrand = invoices.Sum(si => si.GrandTotal * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m)),
             };
         }
 
@@ -365,9 +365,9 @@ public class SalesRegisterAppService : ApplicationService, ISalesRegisterAppServ
         {
             Count = items.Count,
             Items = items,
-            TotalNet = sortedInvoices.Sum(si => si.NetTotal),
-            TotalTax = sortedInvoices.Sum(si => si.TaxAmount),
-            TotalGrand = sortedInvoices.Sum(si => si.GrandTotal),
+            TotalNet = sortedInvoices.Sum(si => si.NetTotal * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m)),
+            TotalTax = sortedInvoices.Sum(si => si.TaxAmount * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m)),
+            TotalGrand = sortedInvoices.Sum(si => si.GrandTotal * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m)),
         };
     }
 

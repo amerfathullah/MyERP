@@ -275,25 +275,28 @@ public class SupplierAppService :
         var currentPeriodInvoices = supplierInvoices
             .Where(pi => !pi.IsReturn && pi.IssueDate >= fromDate && pi.IssueDate < toDateExclusive)
             .ToList();
-        var currentNetPurchases = currentPeriodInvoices.Sum(pi => pi.BaseNetTotal > 0 ? pi.BaseNetTotal : (pi.NetTotal > 0 ? pi.NetTotal : pi.GrandTotal));
+        var currentNetPurchases = currentPeriodInvoices.Sum(pi =>
+            pi.BaseNetTotal > 0 ? pi.BaseNetTotal : (pi.NetTotal > 0 ? pi.NetTotal : pi.GrandTotal) * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
 
         var prevFromDate = fromDate.AddYears(-1);
         var prevToDateExclusive = toDate.AddYears(-1).Date.AddDays(1);
         var prevPeriodInvoices = supplierInvoices
             .Where(pi => !pi.IsReturn && pi.IssueDate >= prevFromDate && pi.IssueDate < prevToDateExclusive)
             .ToList();
-        var prevNetPurchases = prevPeriodInvoices.Sum(pi => pi.BaseNetTotal > 0 ? pi.BaseNetTotal : (pi.NetTotal > 0 ? pi.NetTotal : pi.GrandTotal));
+        var prevNetPurchases = prevPeriodInvoices.Sum(pi =>
+            pi.BaseNetTotal > 0 ? pi.BaseNetTotal : (pi.NetTotal > 0 ? pi.NetTotal : pi.GrandTotal) * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
 
         var outstandingInvoices = supplierInvoices
             .Where(pi => !pi.IsReturn && (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance) > 0)
             .ToList();
-        var outstandingTotal = outstandingInvoices.Sum(pi => pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance);
+        var outstandingTotal = outstandingInvoices.Sum(pi =>
+            (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance) * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
 
         // Days to pay (DPO) = outstanding / (trailing annual purchases / 365)
         var trailing365Start = asOfDate.AddDays(-365);
         var trailingPurchases = supplierInvoices
             .Where(pi => !pi.IsReturn && pi.IssueDate >= trailing365Start && pi.IssueDate < asOfExclusive)
-            .Sum(pi => pi.BaseNetTotal > 0 ? pi.BaseNetTotal : (pi.NetTotal > 0 ? pi.NetTotal : pi.GrandTotal));
+            .Sum(pi => pi.BaseNetTotal > 0 ? pi.BaseNetTotal : (pi.NetTotal > 0 ? pi.NetTotal : pi.GrandTotal) * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
         int? daysToPay = null;
         if (trailingPurchases > 0)
         {
@@ -308,14 +311,15 @@ public class SupplierAppService :
         var overdueInvoices = outstandingInvoices
             .Where(pi => pi.DueDate.HasValue && pi.DueDate.Value.Date < asOfDate)
             .ToList();
-        var overdueTotal = overdueInvoices.Sum(pi => pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance);
+        var overdueTotal = overdueInvoices.Sum(pi =>
+            (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance) * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
 
         var asOf30DaysAgo = asOfDate.AddDays(-30);
         var overdue30Total = supplierInvoices
             .Where(pi => !pi.IsReturn
                 && (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance) > 0
                 && pi.DueDate.HasValue && pi.DueDate.Value.Date < asOf30DaysAgo)
-            .Sum(pi => pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance);
+            .Sum(pi => (pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance) * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
 
         // Unallocated Advances from PaymentEntry
         var peRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PaymentEntry, Guid>>();
@@ -326,7 +330,12 @@ public class SupplierAppService :
                 && pe.PartyId == input.SupplierId
                 && (pe.Status == DocumentStatus.Submitted || pe.Status == DocumentStatus.Posted))
             .ToList();
-        var advances = supplierPayments.Sum(pe => pe.UnallocatedAmount);
+        var advances = supplierPayments.Sum(pe =>
+            pe.UnallocatedAmount * (pe.PaymentType == PaymentType.Pay
+                ? pe.EffectiveTargetExchangeRate
+                : (pe.SourceExchangeRate == 1m && pe.TargetExchangeRate == pe.ExchangeRate && pe.ExchangeRate > 0m
+                    ? pe.ExchangeRate
+                    : pe.EffectiveSourceExchangeRate)));
 
         // 2. Trend: Purchases vs Payments (PR #60554 / commit 8d60c08296)
         // Includes PaymentEntry, cash Purchase Invoices (is_paid=1), and Bank/Cash JournalEntry payments
@@ -346,15 +355,17 @@ public class SupplierAppService :
         {
             var monthPurchased = supplierInvoices
                 .Where(pi => !pi.IsReturn && pi.IssueDate.Year == cursor.Year && pi.IssueDate.Month == cursor.Month)
-                .Sum(pi => pi.BaseGrandTotal > 0 ? pi.BaseGrandTotal : pi.GrandTotal);
+                .Sum(pi => pi.BaseGrandTotal > 0 ? pi.BaseGrandTotal : pi.GrandTotal * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
 
             var monthPaid = supplierPayments
                 .Where(pe => pe.PostingDate.Year == cursor.Year && pe.PostingDate.Month == cursor.Month)
-                .Sum(pe => pe.PaymentType == PaymentType.Pay ? pe.PaidAmount : -pe.ReceivedAmount);
+                .Sum(pe => pe.PaymentType == PaymentType.Pay
+                    ? (pe.TotalSettledBaseAmount > 0 ? pe.TotalSettledBaseAmount : pe.BasePaidAmount)
+                    : -(pe.TotalSettledBaseAmount > 0 ? pe.TotalSettledBaseAmount : pe.ReceivedAmount * pe.EffectiveTargetExchangeRate));
 
             var cashInvoicePaid = supplierInvoices
                 .Where(pi => pi.AmountPaid > 0 && pi.IssueDate.Year == cursor.Year && pi.IssueDate.Month == cursor.Month)
-                .Sum(pi => pi.AmountPaid);
+                .Sum(pi => pi.AmountPaid * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
 
             var monthJournalPaid = jeList
                 .Where(je => je.PostingDate.Year == cursor.Year && je.PostingDate.Month == cursor.Month)
@@ -446,10 +457,11 @@ public class SupplierAppService :
         foreach (var po in openPos)
         {
             var poNumber = po.OrderNumber ?? po.Id.ToString();
+            var poFx = po.ExchangeRate > 0 ? po.ExchangeRate : 1m;
             foreach (var item in po.Items.Where(i => !i.IsClosed))
             {
                 var qty = item.Quantity;
-                var rate = item.UnitPrice;
+                var rate = item.UnitPrice * poFx;
                 var received = Math.Min(Math.Max(0m, item.ReceivedQty), qty);
 
                 // Pending billing: received - billed
@@ -489,7 +501,7 @@ public class SupplierAppService :
         decimal notDueAmount = 0m, b1Amount = 0m, b2Amount = 0m, b3Amount = 0m, b4Amount = 0m;
         foreach (var inv in outstandingInvoices)
         {
-            var bal = inv.GrandTotal - inv.AmountPaid - inv.WriteOffAmount - inv.TotalAdvance;
+            var bal = (inv.GrandTotal - inv.AmountPaid - inv.WriteOffAmount - inv.TotalAdvance) * (inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m);
             if (!inv.DueDate.HasValue || inv.DueDate.Value.Date >= asOfDate)
             {
                 notDueAmount += bal;
@@ -573,7 +585,7 @@ public class SupplierAppService :
             {
                 Quotations = new SupplierQuotationTileDto
                 {
-                    Value = Math.Round(openQuotes.Sum(q => q.GrandTotal), 2),
+                    Value = Math.Round(openQuotes.Sum(q => q.GrandTotal * (q.ExchangeRate > 0 ? q.ExchangeRate : 1m)), 2),
                     Count = openQuotes.Count,
                     Expiring = expiringQuotes
                 },

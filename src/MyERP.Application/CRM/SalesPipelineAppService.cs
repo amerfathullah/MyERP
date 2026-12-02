@@ -112,7 +112,9 @@ public class SalesPipelineAppService : ApplicationService, ISalesPipelineAppServ
         result.OrdersThisMonth = soQuery.Count(s => s.OrderDate >= thisMonth && s.Status != DocumentStatus.Draft && s.Status != DocumentStatus.Cancelled);
         result.OrdersThisMonthAmount = soQuery
             .Where(s => s.OrderDate >= thisMonth && s.Status != DocumentStatus.Draft && s.Status != DocumentStatus.Cancelled)
-            .Sum(s => s.GrandTotal);
+            .Select(s => new { s.GrandTotal, s.ExchangeRate })
+            .ToList()
+            .Sum(s => s.GrandTotal * (s.ExchangeRate > 0 ? s.ExchangeRate : 1m));
 
         // Conversion rates
         result.LeadToOpportunityRate = result.TotalLeads > 0

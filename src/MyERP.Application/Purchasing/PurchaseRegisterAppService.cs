@@ -350,9 +350,9 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
             {
                 Count = allItems.Count,
                 Items = allItems,
-                TotalNet = invoices.Sum(pi => pi.NetTotal),
-                TotalTax = invoices.Sum(pi => pi.TaxAmount),
-                TotalGrand = invoices.Sum(pi => pi.GrandTotal),
+                TotalNet = invoices.Sum(pi => pi.NetTotal * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m)),
+                TotalTax = invoices.Sum(pi => pi.TaxAmount * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m)),
+                TotalGrand = invoices.Sum(pi => pi.GrandTotal * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m)),
             };
         }
 
@@ -389,9 +389,9 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
         {
             Count = items.Count,
             Items = items,
-            TotalNet = sortedInvoices.Sum(pi => pi.NetTotal),
-            TotalTax = sortedInvoices.Sum(pi => pi.TaxAmount),
-            TotalGrand = sortedInvoices.Sum(pi => pi.GrandTotal),
+            TotalNet = sortedInvoices.Sum(pi => pi.NetTotal * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m)),
+            TotalTax = sortedInvoices.Sum(pi => pi.TaxAmount * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m)),
+            TotalGrand = sortedInvoices.Sum(pi => pi.GrandTotal * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m)),
         };
     }
 

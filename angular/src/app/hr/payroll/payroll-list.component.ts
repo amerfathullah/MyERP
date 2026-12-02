@@ -119,7 +119,10 @@ export class PayrollListComponent implements OnInit {
         this.isRunningPayroll = false;
         this.loadData();
       },
-      error: () => { this.isRunningPayroll = false; }
+      error: (err: any) => {
+        this.isRunningPayroll = false;
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 }
