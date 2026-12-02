@@ -234,14 +234,22 @@ export class SalesOrderFormComponent implements OnInit {
         supplierId: item.deliveredBySupplier ? (item.supplierId || null) : null,
       })),
     };
+    const surfaceWarnings = (res: any) => {
+      if (res?.overdueWarning) {
+        this.toaster.warn(res.overdueWarning);
+      }
+      for (const warning of res?.quotationOverflowWarnings ?? []) {
+        this.toaster.warn(warning);
+      }
+    };
     if (this.isEditMode) {
       this.soService.update(this.entityId!, dto).subscribe({
-        next: () => { this.form.markAsPristine(); this.router.navigate(['/sales/orders', this.entityId]); },
+        next: (res) => { surfaceWarnings(res); this.form.markAsPristine(); this.router.navigate(['/sales/orders', this.entityId]); },
         error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSaveSalesOrder'),
       });
     } else {
       this.soService.create(dto).subscribe({
-        next: () => { this.form.markAsPristine(); this.router.navigate(['/sales/orders']); },
+        next: (res) => { surfaceWarnings(res); this.form.markAsPristine(); this.router.navigate(['/sales/orders']); },
         error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSaveSalesOrder'),
       });
     }

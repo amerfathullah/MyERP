@@ -49,6 +49,9 @@ public class SalesOrderDto : FullAuditedEntityDto<Guid>
     /// <summary>Warning message if customer has overdue invoices (advisory, not blocking).</summary>
     public string? OverdueWarning { get; set; }
 
+    /// <summary>Advisory warnings when ordered stock quantity exceeds linked Quotation quantity across all Sales Orders (ERPNext PR #70296).</summary>
+    public List<string> QuotationOverflowWarnings { get; set; } = new();
+
     /// <summary>Whether any fully delivered item row can still accept further delivery within its over-delivery allowance (PR #60140).</summary>
     public bool HasOverDeliverableRows { get; set; }
 

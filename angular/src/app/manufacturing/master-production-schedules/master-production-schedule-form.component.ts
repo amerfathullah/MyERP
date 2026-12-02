@@ -240,7 +240,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
           this.toaster.success('::SuccessfullySaved');
           this.router.navigate(['/manufacturing/master-production-schedules', r.id]);
         },
-        error: () => this.saving.set(false),
+        error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
       });
       return;
     }
@@ -253,7 +253,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
     };
     this.service.update(this.scheduleId, dto).subscribe({
       next: (r) => { this.schedule = r; this.status = r.status ?? 0; this.saving.set(false); this.toaster.success('::SuccessfullyUpdated'); },
-      error: () => this.saving.set(false),
+      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
     });
   }
 
@@ -262,7 +262,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
     this.saving.set(true);
     this.service.fetchSalesOrders(this.scheduleId, {}).subscribe({
       next: (r) => { this.schedule = r; this.saving.set(false); this.toaster.success('::SuccessfullySaved'); },
-      error: () => this.saving.set(false),
+      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
     });
   }
 
@@ -271,7 +271,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
     this.saving.set(true);
     this.service.fetchMaterialRequests(this.scheduleId, {}).subscribe({
       next: (r) => { this.schedule = r; this.saving.set(false); this.toaster.success('::SuccessfullySaved'); },
-      error: () => this.saving.set(false),
+      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
     });
   }
 
@@ -280,7 +280,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
     this.saving.set(true);
     this.service.computeActualDemand(this.scheduleId).subscribe({
       next: (r) => { this.schedule = r; this.saving.set(false); this.toaster.success('::SuccessfullySaved'); },
-      error: () => this.saving.set(false),
+      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
     });
   }
 
@@ -289,7 +289,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
     this.saving.set(true);
     this.service.submit(this.scheduleId).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.saving.set(false); this.load(this.scheduleId!); },
-      error: () => this.saving.set(false),
+      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
     });
   }
 
@@ -301,7 +301,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
       this.saving.set(true);
       this.service.cancel(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.saving.set(false); this.load(id); },
-        error: () => this.saving.set(false),
+        error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
       });
     });
   }

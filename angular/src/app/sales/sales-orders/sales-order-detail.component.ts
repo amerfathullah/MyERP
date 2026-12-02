@@ -851,8 +851,11 @@ export class SalesOrderDetailComponent implements OnInit {
       removedItemIds: this.removedItemIds(),
     };
     this.service.updateItems(this.order.id, payload).subscribe({
-      next: () => {
+      next: (res) => {
         this.toaster.success(this.l.instant('::ItemsUpdatedSuccessfully'));
+        for (const warning of res?.warnings ?? []) {
+          this.toaster.warn(warning);
+        }
         this.isEditingItems.set(false);
         this.isSavingItems.set(false);
         this.removedItemIds.set([]);

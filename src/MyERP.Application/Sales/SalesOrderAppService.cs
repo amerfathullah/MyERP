@@ -661,29 +661,33 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
         {
             var siRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.SalesInvoice, Guid>>();
             var siQuery = await siRepo.GetQueryableAsync();
-            var overdueCount = siQuery.Count(si =>
-                si.CustomerId == input.CustomerId
-                && si.CompanyId == input.CompanyId
-                && si.Status == Core.DocumentStatus.Posted
-                && (si.GrandTotal - si.AmountPaid) > 0
-                && si.DueDate.HasValue
-                && si.DueDate.Value < DateTime.UtcNow.Date);
+            var today = DateTime.UtcNow.Date;
+            var overdueInvoices = siQuery
+                .Where(si => si.CustomerId == input.CustomerId
+                    && si.CompanyId == input.CompanyId
+                    && si.Status == Core.DocumentStatus.Posted
+                    && !si.IsReturn
+                    && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0
+                    && si.DueDate.HasValue
+                    && si.DueDate.Value < today)
+                .Select(si => new
+                {
+                    Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance,
+                    si.ExchangeRate,
+                })
+                .ToList();
 
-            if (overdueCount > 0)
+            if (overdueInvoices.Count > 0)
             {
-                var totalOverdue = siQuery
-                    .Where(si => si.CustomerId == input.CustomerId
-                        && si.CompanyId == input.CompanyId
-                        && si.Status == Core.DocumentStatus.Posted
-                        && (si.GrandTotal - si.AmountPaid) > 0
-                        && si.DueDate.HasValue
-                        && si.DueDate.Value < DateTime.UtcNow.Date)
-                    .Sum(si => si.GrandTotal - si.AmountPaid);
+                var totalOverdue = overdueInvoices.Sum(si =>
+                    si.Outstanding * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
 
-                dto.OverdueWarning = $"This customer has {overdueCount} overdue invoice(s) totalling {totalOverdue:N2}. Please follow up on outstanding payments.";
+                dto.OverdueWarning = $"This customer has {overdueInvoices.Count} overdue invoice(s) totalling {totalOverdue:N2}. Please follow up on outstanding payments.";
             }
         }
         catch (Exception ex) { Logger.LogWarning(ex, "Overdue warning check failed for customer {Id}", input.CustomerId); }
+
+        dto.QuotationOverflowWarnings = await BuildQuotationOverflowWarningsAsync(order, isDraft: true);
 
         await SaveSalesTeamAsync(order, input.SalesTeam);
         await AttachSalesTeamAsync(dto);
@@ -1386,6 +1390,7 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
         await _repository.UpdateAsync(order, autoSave: true);
         var dto = ObjectMapper.Map<SalesOrder, SalesOrderDto>(order);
         dto.CustomerName = await ResolveCustomerNameAsync(order.CustomerId);
+        dto.QuotationOverflowWarnings = await BuildQuotationOverflowWarningsAsync(order, isDraft: true);
         return dto;
     }
 
@@ -2066,6 +2071,13 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
                     }
                 }
             }
+
+            // Per ERPNext PR #70296: warn when updated submitted SO pushes cumulative ordered stock qty above quoted qty
+            if (quotationItemDeltas.Any(d => d.DeltaStockQty != 0))
+            {
+                var overflowWarnings = await BuildQuotationOverflowWarningsAsync(so, isDraft: false);
+                warnings.AddRange(overflowWarnings);
+            }
         }
 
         // Per ERPNext PR #61904 / commit 67ebd725eb: validate Party Specific Item rules after updating items
@@ -2229,6 +2241,133 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
         }
 
         return billableOrders;
+    }
+
+    /// <summary>
+    /// Computes non-blocking overflow warnings when a Sales Order's linked rows push cumulative
+    /// ordered stock quantity past the linked Quotation item's stock quantity (ERPNext PR #70296).
+    /// Draft orders include their own stock qty on top of already-submitted ordered qty; submitted
+    /// orders already contribute to <see cref="QuotationItem.OrderedQty"/>.
+    /// </summary>
+    private async Task<List<string>> BuildQuotationOverflowWarningsAsync(SalesOrder order, bool isDraft)
+    {
+        var warnings = new List<string>();
+        if (!order.QuotationId.HasValue && !order.Items.Any(i => i.QuotationItemId.HasValue))
+        {
+            return warnings;
+        }
+
+        try
+        {
+            var quotationRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Quotation, Guid>>();
+            var quotationsById = new Dictionary<Guid, Quotation>();
+
+            if (order.QuotationId.HasValue)
+            {
+                var primary = await quotationRepo.FindAsync(order.QuotationId.Value);
+                if (primary != null)
+                {
+                    quotationsById[primary.Id] = primary;
+                }
+            }
+
+            var explicitQItemIds = order.Items
+                .Where(i => i.QuotationItemId.HasValue)
+                .Select(i => i.QuotationItemId!.Value)
+                .Distinct()
+                .ToList();
+
+            var knownQItemIds = quotationsById.Values
+                .SelectMany(q => q.Items)
+                .Select(i => i.Id)
+                .ToHashSet();
+
+            var missingQItemIds = explicitQItemIds.Where(id => !knownQItemIds.Contains(id)).ToList();
+            if (missingQItemIds.Count > 0)
+            {
+                var qQuery = await quotationRepo.GetQueryableAsync();
+                var extraQuotations = qQuery
+                    .Where(q => q.Items.Any(i => missingQItemIds.Contains(i.Id)))
+                    .ToList();
+                foreach (var q in extraQuotations)
+                {
+                    quotationsById[q.Id] = q;
+                }
+            }
+
+            if (quotationsById.Count == 0)
+            {
+                return warnings;
+            }
+
+            var qItemLookup = new Dictionary<Guid, (Quotation Quotation, QuotationItem Item)>();
+            foreach (var q in quotationsById.Values)
+            {
+                foreach (var qi in q.Items)
+                {
+                    qItemLookup[qi.Id] = (q, qi);
+                }
+            }
+
+            Quotation? primaryQuotation = order.QuotationId.HasValue && quotationsById.TryGetValue(order.QuotationId.Value, out var pq)
+                ? pq
+                : null;
+
+            var rowsByTarget = new Dictionary<Guid, (Quotation Quotation, QuotationItem Target, List<(int Idx, SalesOrderItem Row)> Rows)>();
+            for (var i = 0; i < order.Items.Count; i++)
+            {
+                var row = order.Items[i];
+                var idx = i + 1;
+                (Quotation Quotation, QuotationItem Item)? match = null;
+
+                if (row.QuotationItemId.HasValue && qItemLookup.TryGetValue(row.QuotationItemId.Value, out var explicitMatch))
+                {
+                    match = explicitMatch;
+                }
+                else if (primaryQuotation != null)
+                {
+                    var fallbackItem = primaryQuotation.Items.FirstOrDefault(qi => qi.ItemId == row.ItemId);
+                    if (fallbackItem != null)
+                    {
+                        match = (primaryQuotation, fallbackItem);
+                    }
+                }
+
+                if (!match.HasValue) continue;
+
+                var targetId = match.Value.Item.Id;
+                if (!rowsByTarget.TryGetValue(targetId, out var entry))
+                {
+                    entry = (match.Value.Quotation, match.Value.Item, new List<(int Idx, SalesOrderItem Row)>());
+                    rowsByTarget[targetId] = entry;
+                }
+                entry.Rows.Add((idx, row));
+            }
+
+            foreach (var entry in rowsByTarget.Values.OrderBy(e => e.Rows[0].Idx))
+            {
+                var orderedQty = entry.Target.OrderedQty;
+                if (isDraft)
+                {
+                    orderedQty += entry.Rows.Sum(r => r.Row.StockQty);
+                }
+
+                var overQty = Math.Round(orderedQty - entry.Target.StockQty, 4, MidpointRounding.AwayFromZero);
+                if (overQty > 0m)
+                {
+                    var first = entry.Rows[0];
+                    var uom = !string.IsNullOrWhiteSpace(first.Row.StockUom) ? first.Row.StockUom : first.Row.Uom;
+                    warnings.Add(
+                        $"Row #{first.Idx}: Item {first.Row.Description} exceeds the quantity in Quotation {entry.Quotation.QuotationNumber} by {overQty:0.####} {uom}, counting all documents made against it.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Quotation overflow warning check failed for SO {Id}", order.Id);
+        }
+
+        return warnings;
     }
 }
 

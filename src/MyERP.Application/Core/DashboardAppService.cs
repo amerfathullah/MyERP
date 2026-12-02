@@ -76,7 +76,10 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             TotalSuppliers = (int)await _supplierRepo.GetCountAsync(),
             TotalItems = (int)await _itemRepo.GetCountAsync(),
             DraftInvoices = (int)await _salesInvoiceRepo.CountAsync(i => i.Status == DocumentStatus.Draft),
-            OutstandingInvoices = (int)await _salesInvoiceRepo.CountAsync(i => i.Status == DocumentStatus.Posted && i.AmountPaid < i.GrandTotal),
+            OutstandingInvoices = (int)await _salesInvoiceRepo.CountAsync(i =>
+                i.Status == DocumentStatus.Posted
+                && !i.IsReturn
+                && (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) > 0),
             PendingPurchaseOrders = (int)await _purchaseOrderRepo.CountAsync(po =>
                 po.Status == DocumentStatus.ToDeliverAndBill || po.Status == DocumentStatus.ToDeliver || po.Status == DocumentStatus.ToBill),
             SubmittedEInvoices = (int)await _eInvoiceRepo.GetCountAsync(),
@@ -344,7 +347,10 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
 
         // Oldest unpaid invoice
         var oldestUnpaid = siQuery
-            .Where(x => x.CompanyId == companyId && x.Status == DocumentStatus.Posted && (x.GrandTotal - x.AmountPaid) > 0)
+            .Where(x => x.CompanyId == companyId
+                && x.Status == DocumentStatus.Posted
+                && !x.IsReturn
+                && (x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance) > 0)
             .OrderBy(x => x.DueDate)
             .FirstOrDefault();
         if (oldestUnpaid?.DueDate != null)

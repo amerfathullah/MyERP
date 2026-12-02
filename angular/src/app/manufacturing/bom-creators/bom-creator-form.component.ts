@@ -213,7 +213,7 @@ export class BomCreatorFormComponent implements OnInit {
         this.toaster.success(this.creatorId ? '::SuccessfullyUpdated' : '::SuccessfullySaved');
         if (!this.creatorId) this.router.navigate(['/manufacturing/bom-creators', r.id]);
       },
-      error: () => this.saving.set(false),
+      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
     });
   }
 
@@ -232,7 +232,7 @@ export class BomCreatorFormComponent implements OnInit {
           this.toaster.error(this.errorLog ?? '::AnErrorOccurred');
         }
       },
-      error: () => { this.saving.set(false); this.load(this.creatorId!); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); this.load(this.creatorId!); },
     });
   }
 }

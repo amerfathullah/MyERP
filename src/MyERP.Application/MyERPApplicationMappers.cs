@@ -1321,7 +1321,8 @@ public partial class SalesInvoiceMapper : MapperBase<Sales.Entities.SalesInvoice
 public partial class SalesOrderMapper : MapperBase<Sales.Entities.SalesOrder, Sales.SalesOrderDto>
 {
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.CustomerName))]
-    [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.OverdueWarning))]
+    [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.OverdueWarning))]
+    [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.QuotationOverflowWarnings))]
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.FirstDeliveryDate))]
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.LastDeliveryDate))]
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.FirstBilledDate))]
@@ -1335,7 +1336,8 @@ public partial class SalesOrderMapper : MapperBase<Sales.Entities.SalesOrder, Sa
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.CanCreateInterCompanyPurchaseOrder))]
     public override partial Sales.SalesOrderDto Map(Sales.Entities.SalesOrder source);
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.CustomerName))]
-    [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.OverdueWarning))]
+    [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.OverdueWarning))]
+    [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.QuotationOverflowWarnings))]
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.FirstDeliveryDate))]
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.LastDeliveryDate))]
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.FirstBilledDate))]

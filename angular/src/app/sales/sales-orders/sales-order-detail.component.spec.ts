@@ -335,6 +335,7 @@ describe('SalesOrderDetailComponent Logic', () => {
       getOrderPayments: vi.fn().mockReturnValue(of([])),
       updateSalesTeam: vi.fn().mockReturnValue(of({ id: 'so-1', status: 'ToDeliverAndBill', items: [], salesTeam: [{ salesPersonId: 'sp-1', allocatedPercentage: 100 }], totalCommission: 15 })),
       createInterCompanyPurchaseOrder: vi.fn().mockReturnValue(of({ id: 'ic-po-1' })),
+      updateItems: vi.fn().mockReturnValue(of({ itemsUpdated: 1, newGrandTotal: 200, previousGrandTotal: 100, warnings: [] })),
     };
     const maintenanceScheduleMock = {
       createFromSalesOrder: vi.fn().mockReturnValue(of({ companyId: 'comp-1', customerId: 'cust-1', salesOrderId: 'so-1', items: [{ itemId: 'item-1', startDate: '2026-11-16', endDate: '2027-11-16' }] })),
@@ -521,6 +522,24 @@ describe('SalesOrderDetailComponent Logic', () => {
       // 0.3 - 0.1 = 0.19999999999999998 vs 10.3 - 10.1 = 0.20000000000000107
       expect(comp.isStockSufficient({ itemId: 'item-1', quantity: 10.3, deliveredQty: 10.1 })).toBe(true);
       expect(comp.isStockSufficient({ itemId: 'item-2', quantity: 5, deliveredQty: 0 })).toBe(false);
+    });
+
+    it('surfaces quotation overflow warnings returned from updateItems', () => {
+      const { comp, soServiceMock, toasterMock } = createComponent();
+      soServiceMock.updateItems.mockReturnValueOnce(of({
+        itemsUpdated: 1,
+        newGrandTotal: 300,
+        previousGrandTotal: 100,
+        warnings: ['Row #1: Item Widget exceeds the quantity in Quotation QTN-1 by 5 Unit, counting all documents made against it.'],
+      }));
+      comp.editableItems.set([{ itemId: 'soi-1', quantity: 15, unitPrice: 20 } as any]);
+
+      comp.saveItemUpdates();
+
+      expect(toasterMock.success).toHaveBeenCalledWith('::ItemsUpdatedSuccessfully');
+      expect(toasterMock.warn).toHaveBeenCalledWith(
+        'Row #1: Item Widget exceeds the quantity in Quotation QTN-1 by 5 Unit, counting all documents made against it.'
+      );
     });
   });
 });

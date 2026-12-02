@@ -1,7 +1,7 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { GlRepostComponent } from './gl-repost.component';
 import { GlRepostService } from '../../proxy/accounting/gl-repost.service';
@@ -13,19 +13,21 @@ describe('GlRepostComponent Allowance Check', () => {
       getAllowedVoucherTypes: vi.fn().mockReturnValue(of(['SalesInvoice', 'JournalEntry'])),
       isRepostAllowed: vi.fn().mockImplementation((type: string) => of(type !== 'JournalEntry')),
       repost: vi.fn(),
+      repostBatch: vi.fn(),
     };
+    const toasterMock = { success: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
     const injector = Injector.create({
       providers: [
         { provide: GlRepostService, useValue: repostServiceMock },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
-        { provide: ToasterService, useValue: { success: vi.fn(), warn: vi.fn(), error: vi.fn() } },
+        { provide: ToasterService, useValue: toasterMock },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new GlRepostComponent());
-    return { comp, repostServiceMock };
+    return { comp, repostServiceMock, toasterMock };
   }
 
   it('checks isRepostAllowed for initial and changed voucher types', () => {
@@ -48,5 +50,21 @@ describe('GlRepostComponent Allowance Check', () => {
     comp.batchVoucherId = 'inv-1';
     comp.addToBatch();
     expect(comp.batchVouchers().length).toBe(1);
+  });
+
+  it('surfaces toaster errors and resets processing flag when repost fails', () => {
+    const { comp, repostServiceMock, toasterMock } = createComponent();
+    repostServiceMock.repost.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Locked period' } } })));
+    repostServiceMock.repostBatch.mockReturnValueOnce(throwError(() => ({})));
+
+    comp.voucherId = 'inv-1';
+    comp.repostSingle();
+    expect(comp.isProcessing()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Locked period');
+
+    comp.batchVouchers.set([{ voucherType: 'SalesInvoice', voucherId: 'inv-1' }]);
+    comp.repostBatch();
+    expect(comp.isProcessing()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
 });

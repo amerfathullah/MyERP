@@ -237,7 +237,10 @@ export class GlRepostComponent {
           this.toaster.warn(this.localization.instant('::RepostSkipped'), this.localization.instant('::Skipped'));
         }
       },
-      error: () => this.isProcessing.set(false)
+      error: (err: any) => {
+        this.isProcessing.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 
@@ -275,7 +278,10 @@ export class GlRepostComponent {
           this.toaster.warn(this.localization.instant('::RepostSkipped'), this.localization.instant('::Skipped'));
         }
       },
-      error: () => this.isProcessing.set(false)
+      error: (err: any) => {
+        this.isProcessing.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 }

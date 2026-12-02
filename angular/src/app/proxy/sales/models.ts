@@ -2666,6 +2666,7 @@ export interface SalesOrderDto extends FullAuditedEntityDto<string> {
   firstBilledDate?: string | null;
   firstPaymentDate?: string | null;
   overdueWarning?: string | null;
+  quotationOverflowWarnings?: string[];
   hasOverDeliverableRows?: boolean;
   isInternalCustomer?: boolean;
   interCompanyPurchaseOrderId?: string | null;

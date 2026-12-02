@@ -375,12 +375,20 @@ public class PartyDetailsAppService : ApplicationService, IPartyDetailsAppServic
         var query = invoiceQuery.Where(i =>
             i.CustomerId == customerId &&
             i.Status == DocumentStatus.Posted &&
-            i.GrandTotal > i.AmountPaid);
+            !i.IsReturn &&
+            (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) > 0);
 
         if (companyId.HasValue)
             query = query.Where(i => i.CompanyId == companyId.Value);
 
-        return query.Sum(i => i.GrandTotal - i.AmountPaid);
+        return query
+            .Select(i => new
+            {
+                Outstanding = i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance,
+                i.ExchangeRate,
+            })
+            .ToList()
+            .Sum(i => i.Outstanding * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
     }
 
     /// <summary>
