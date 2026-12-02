@@ -145,7 +145,10 @@ export class PurchaseOrderListComponent implements OnInit {
         this.selectedIds.clear();
         this.loadData();
       },
-      error: () => { this.isBulkProcessing = false; },
+      error: (err: any) => {
+        this.isBulkProcessing = false;
+        this.toaster.error(err?.error?.error?.message ?? this.l.instant('::BulkOperationFailed'));
+      },
     });
   }
 

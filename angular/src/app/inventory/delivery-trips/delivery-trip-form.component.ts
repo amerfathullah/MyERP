@@ -321,7 +321,10 @@ export class DeliveryTripFormComponent implements OnInit {
         this.showDnPicker = false;
         this.selectedDnIds.clear();
       },
-      error: () => { this.loadingStops = false; },
+      error: (err: any) => {
+        this.loadingStops = false;
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

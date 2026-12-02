@@ -2,7 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { LandedCostFormComponent } from './landed-cost-form.component';
 import { LandedCostVoucherService } from '../../proxy/inventory';
@@ -32,7 +32,9 @@ describe('LandedCostFormComponent Distribution Preview', () => {
           { receiptId: 'pr-1', itemId: 'item-2', applicableCharges: 200 },
         ],
       })),
+      create: vi.fn(),
     };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
 
     const injector = Injector.create({
       providers: [
@@ -43,13 +45,13 @@ describe('LandedCostFormComponent Distribution Preview', () => {
         { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: CostCenterService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: ToasterService, useValue: toasterMock },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new LandedCostFormComponent());
-    return { comp, lcvServiceMock };
+    return { comp, lcvServiceMock, toasterMock };
   }
 
   it('calls calculateDistribution and updates applicableCharges per receipt row', () => {
@@ -88,5 +90,17 @@ describe('LandedCostFormComponent Distribution Preview', () => {
 
     comp.loadReceiptType = 'StockEntry';
     expect(comp.filteredReceipts().map(r => r.number)).toEqual(['STE-001']);
+  });
+
+  it('surfaces toaster error and resets saving flag when create fails', () => {
+    const { comp, lcvServiceMock, toasterMock } = createComponent();
+    lcvServiceMock.create.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Charges mismatch' } } })));
+    comp.form.items = [{ receiptId: 'pr-1', receiptType: 'PurchaseReceipt', itemId: 'item-1', quantity: 1, amount: 100 }];
+    comp.form.charges = [{ expenseAccountId: 'acc-1', description: 'Freight', amount: 50, costCenterId: null, projectId: null }];
+
+    comp.save();
+
+    expect(comp.saving).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Charges mismatch');
   });
 });

@@ -107,10 +107,10 @@ public class SalesPaymentSummaryAppService : ApplicationService, ISalesPaymentSu
             var modeOfPayment = paymentModeLookup.GetValueOrDefault(earliestInvoice.Id) ?? "Cash";
             var warehouseName = warehouseMap.GetValueOrDefault(g.Key.WarehouseId, "Default Warehouse");
 
-            var netTotal = sortedInvoices.Sum(si => si.NetTotal);
-            var totalTaxes = sortedInvoices.Sum(si => si.TaxAmount);
-            var paidAmount = sortedInvoices.Sum(si => si.AmountPaid);
-            var outstandingAmount = sortedInvoices.Sum(si => si.OutstandingAmount);
+            var netTotal = sortedInvoices.Sum(si => si.NetTotal * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
+            var totalTaxes = sortedInvoices.Sum(si => si.TaxAmount * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
+            var paidAmount = sortedInvoices.Sum(si => si.AmountPaid * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
+            var outstandingAmount = sortedInvoices.Sum(si => si.OutstandingAmount * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
 
             rows.Add(new SalesPaymentSummaryRowDto
             {

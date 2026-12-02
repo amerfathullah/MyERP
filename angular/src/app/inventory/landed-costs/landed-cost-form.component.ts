@@ -309,7 +309,10 @@ export class LandedCostFormComponent implements OnInit {
     };
     this.landedCostVoucherService.create(dto).subscribe({
       next: () => { this.isDirty = false; this.router.navigate(['/inventory/landed-costs']); },
-      error: () => { this.saving = false; }
+      error: (err: any) => {
+        this.saving = false;
+        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+      }
     });
   }
 

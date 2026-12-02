@@ -125,17 +125,18 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
 
     private async Task PropagateStatusToSourceAsync(EInvoiceSubmission submission)
     {
+        var normalizedStatus = submission.Status?.Trim().ToUpperInvariant();
         if (submission.SourceDocumentType == "SalesInvoice" && _salesInvoiceRepository != null)
         {
             var invoice = await _salesInvoiceRepository.FindAsync(submission.SourceDocumentId);
             if (invoice == null) return;
 
-            invoice.EInvoiceStatus = submission.Status switch
+            invoice.EInvoiceStatus = normalizedStatus switch
             {
-                "Valid" => Sales.EInvoiceStatus.Valid,
-                "Cancelled" => Sales.EInvoiceStatus.Cancelled,
-                "Rejected" => Sales.EInvoiceStatus.Rejected,
-                "Invalid" => Sales.EInvoiceStatus.Invalid,
+                "VALID" => Sales.EInvoiceStatus.Valid,
+                "CANCELLED" => Sales.EInvoiceStatus.Cancelled,
+                "REJECTED" => Sales.EInvoiceStatus.Rejected,
+                "INVALID" => Sales.EInvoiceStatus.Invalid,
                 _ => invoice.EInvoiceStatus,
             };
             if (!string.IsNullOrWhiteSpace(submission.DocumentUuid))
@@ -145,18 +146,37 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
             if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
                 invoice.QrCodeUrl = submission.QrCodeUrl;
             await _salesInvoiceRepository.UpdateAsync(invoice);
+
+            if (invoice.IsConsolidated)
+            {
+                var siQuery = await _salesInvoiceRepository.GetQueryableAsync();
+                var children = siQuery
+                    .Where(i => i.ConsolidatedSalesInvoiceId == invoice.Id)
+                    .ToList();
+                foreach (var child in children)
+                {
+                    child.EInvoiceStatus = invoice.EInvoiceStatus;
+                    if (!string.IsNullOrWhiteSpace(submission.DocumentUuid))
+                        child.LhdnUuid = submission.DocumentUuid;
+                    if (!string.IsNullOrWhiteSpace(submission.LongId))
+                        child.LhdnLongId = submission.LongId;
+                    if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
+                        child.QrCodeUrl = submission.QrCodeUrl;
+                    await _salesInvoiceRepository.UpdateAsync(child);
+                }
+            }
         }
         else if (submission.SourceDocumentType == "PurchaseInvoice" && _purchaseInvoiceRepository != null)
         {
             var invoice = await _purchaseInvoiceRepository.FindAsync(submission.SourceDocumentId);
             if (invoice == null) return;
 
-            invoice.EInvoiceStatus = submission.Status switch
+            invoice.EInvoiceStatus = normalizedStatus switch
             {
-                "Valid" => Sales.EInvoiceStatus.Valid,
-                "Cancelled" => Sales.EInvoiceStatus.Cancelled,
-                "Rejected" => Sales.EInvoiceStatus.Rejected,
-                "Invalid" => Sales.EInvoiceStatus.Invalid,
+                "VALID" => Sales.EInvoiceStatus.Valid,
+                "CANCELLED" => Sales.EInvoiceStatus.Cancelled,
+                "REJECTED" => Sales.EInvoiceStatus.Rejected,
+                "INVALID" => Sales.EInvoiceStatus.Invalid,
                 _ => invoice.EInvoiceStatus,
             };
             if (!string.IsNullOrWhiteSpace(submission.DocumentUuid))

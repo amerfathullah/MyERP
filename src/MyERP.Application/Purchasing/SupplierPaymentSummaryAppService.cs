@@ -59,14 +59,14 @@ public class SupplierPaymentSummaryAppService : ApplicationService, ISupplierPay
             .Select(g =>
             {
                 var items = g.ToList();
-                var totalInvoiced = items.Sum(pi => pi.GrandTotal);
-                var totalPaid = items.Sum(pi => pi.AmountPaid);
-                var totalOutstanding = items.Sum(pi => pi.OutstandingAmount);
+                var totalInvoiced = items.Sum(pi => pi.GrandTotal * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
+                var totalPaid = items.Sum(pi => pi.AmountPaid * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
+                var totalOutstanding = items.Sum(pi => pi.OutstandingAmount * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
                 var overdueCount = items.Count(pi =>
                     pi.OutstandingAmount > 0.01m && pi.DueDate.HasValue && pi.DueDate.Value < today);
                 var overdueAmount = items
                     .Where(pi => pi.OutstandingAmount > 0.01m && pi.DueDate.HasValue && pi.DueDate.Value < today)
-                    .Sum(pi => pi.OutstandingAmount);
+                    .Sum(pi => pi.OutstandingAmount * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
                 var totalInvoices = items.Count;
                 var paidOnTime = items.Count(pi =>
                     pi.OutstandingAmount <= pi.GrandTotal * 0.01m && pi.DueDate.HasValue);

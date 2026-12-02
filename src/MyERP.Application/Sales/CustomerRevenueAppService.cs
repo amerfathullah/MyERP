@@ -58,9 +58,9 @@ public class CustomerRevenueAppService : ApplicationService, ICustomerRevenueApp
                 CustomerId = g.Key,
                 CustomerName = customerNames.GetValueOrDefault(g.Key, "—"),
                 InvoiceCount = g.Count(),
-                TotalRevenue = g.Sum(si => si.GrandTotal),
-                TotalPaid = g.Sum(si => si.AmountPaid),
-                TotalOutstanding = g.Sum(si => si.OutstandingAmount),
+                TotalRevenue = g.Sum(si => si.GrandTotal * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m)),
+                TotalPaid = g.Sum(si => si.AmountPaid * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m)),
+                TotalOutstanding = g.Sum(si => si.OutstandingAmount * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m)),
             })
             .OrderByDescending(x => x.TotalRevenue)
             .ToList();
