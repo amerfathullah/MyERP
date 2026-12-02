@@ -18,6 +18,7 @@ describe('AccountingDimensionsComponent Filters', () => {
       createFilter: vi.fn().mockReturnValue(of({ id: 'flt-2' })),
       deleteFilter: vi.fn().mockReturnValue(of(void 0)),
       create: vi.fn().mockReturnValue(of({ id: 'dim-2' })),
+      delete: vi.fn().mockReturnValue(of(void 0)),
       enable: vi.fn().mockReturnValue(of(void 0)),
       disable: vi.fn().mockReturnValue(of(void 0)),
     };
@@ -93,6 +94,23 @@ describe('AccountingDimensionsComponent Filters', () => {
 
     expect(comp.saving()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Dimension exists');
+    expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
+  });
+
+  it('surfaces error toast when remove, loadDimensions, or loadFilters fails', () => {
+    const { comp, dimensionServiceMock, toasterMock } = createComponent();
+    dimensionServiceMock.delete.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Dimension in use' } } })));
+    dimensionServiceMock.getList.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Load failed' } } })));
+    dimensionServiceMock.getFilters.mockReturnValueOnce(throwError(() => ({})));
+
+    comp.remove(comp.dimensions()[0]);
+    comp.loadDimensions();
+    comp.loadFilters('dim-1');
+
+    expect(comp.loading()).toBe(false);
+    expect(comp.loadingFilters()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Dimension in use');
+    expect(toasterMock.error).toHaveBeenCalledWith('Load failed');
     expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
 });

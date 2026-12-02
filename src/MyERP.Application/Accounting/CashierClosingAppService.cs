@@ -5,6 +5,7 @@ using System.Linq.Dynamic.Core;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Accounting.Entities;
+using MyERP.Core;
 using MyERP.Permissions;
 using MyERP.Sales.Entities;
 using Volo.Abp;
@@ -190,7 +191,9 @@ public class CashierClosingAppService : MyERPAppService, ICashierClosingAppServi
         var invoicesQuery = await _salesInvoiceRepository.GetQueryableAsync();
 
         var matchingInvoices = await AsyncExecuter.ToListAsync(invoicesQuery
-            .Where(x => x.IssueDate == targetDate));
+            .Where(x => x.IssueDate == targetDate
+                && x.Status != DocumentStatus.Draft
+                && x.Status != DocumentStatus.Cancelled));
 
         if (userId != Guid.Empty)
         {
@@ -201,9 +204,9 @@ public class CashierClosingAppService : MyERPAppService, ICashierClosingAppServi
         var filtered = matchingInvoices.Where(x =>
             x.CreationTime.TimeOfDay >= fromTime && x.CreationTime.TimeOfDay <= toTime).ToList();
 
-        var outstanding = filtered.Sum(x => x.OutstandingAmount);
+        var outstanding = filtered.Sum(x => x.OutstandingAmount * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m));
 
-        var totalPaid = filtered.Sum(x => x.AmountPaid);
+        var totalPaid = filtered.Sum(x => x.AmountPaid * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m));
         var suggestedPayments = new List<CreateUpdateCashierClosingPaymentDto>();
         if (totalPaid > 0)
         {

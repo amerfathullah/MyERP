@@ -176,7 +176,10 @@ export class BankTransactionRuleListComponent implements OnInit {
     if (cid) params.companyId = cid;
     this.bankTransactionRuleService.getList(params).subscribe({
       next: res => { this.items = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: (err: any) => {
+        this.isLoading = false;
+        this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 

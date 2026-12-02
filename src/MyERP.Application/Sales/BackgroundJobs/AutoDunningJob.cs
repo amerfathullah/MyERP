@@ -53,6 +53,7 @@ public class AutoDunningJob : AsyncBackgroundJob<AutoDunningJobArgs>, ITransient
         var overdueInvoices = siQuery
             .Where(si => si.CompanyId == args.CompanyId
                 && si.Status == Core.DocumentStatus.Posted
+                && !si.IsReturn
                 && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0
                 && si.DueDate.HasValue
                 && si.DueDate.Value < today)
@@ -114,15 +115,18 @@ public class AutoDunningJob : AsyncBackgroundJob<AutoDunningJobArgs>, ITransient
                 nextLevel,
                 args.TenantId);
 
+            var totalBaseOutstanding = 0m;
             foreach (var invoice in group)
             {
                 var overdueDays = (int)(today - invoice.DueDate!.Value).TotalDays;
-                dunning.AddOverduePayment(invoice.Id, invoice.OutstandingAmount, invoice.DueDate.Value, overdueDays);
+                var baseOutstanding = invoice.OutstandingAmount * (invoice.ExchangeRate > 0 ? invoice.ExchangeRate : 1m);
+                totalBaseOutstanding += baseOutstanding;
+                dunning.AddOverduePayment(invoice.Id, baseOutstanding, invoice.DueDate.Value, overdueDays);
             }
 
             // Calculate fee and interest based on level
             dunning.DunningFee = nextLevel * args.FeePerLevel;
-            dunning.InterestAmount = group.Sum(i => i.OutstandingAmount) * args.InterestRatePerLevel * nextLevel / 100m;
+            dunning.InterestAmount = totalBaseOutstanding * args.InterestRatePerLevel * nextLevel / 100m;
 
             await _dunningRepository.InsertAsync(dunning);
             created++;

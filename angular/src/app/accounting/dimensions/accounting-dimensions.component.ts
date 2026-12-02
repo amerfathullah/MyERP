@@ -273,7 +273,10 @@ export class AccountingDimensionsComponent implements OnInit {
         this.dimensions.set(res.items ?? []);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
     const companyId = this.companyContext.currentCompanyId() ?? undefined;
     this.dimensionService.getEnabledDimensions?.(companyId)?.subscribe({
@@ -317,7 +320,8 @@ export class AccountingDimensionsComponent implements OnInit {
             this.selectedDimension.set(null);
           }
           this.loadDimensions();
-        }
+        },
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
       });
     });
   }
@@ -339,7 +343,10 @@ export class AccountingDimensionsComponent implements OnInit {
         this.filters.set(list ?? []);
         this.loadingFilters.set(false);
       },
-      error: () => this.loadingFilters.set(false),
+      error: (err: any) => {
+        this.loadingFilters.set(false);
+        this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

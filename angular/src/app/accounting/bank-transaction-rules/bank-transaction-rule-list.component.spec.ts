@@ -77,4 +77,16 @@ describe('BankTransactionRuleListComponent', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
     expect(toasterMock.error).toHaveBeenCalledWith('No bank tx');
   });
+
+  it('surfaces error toast and clears isLoading when loadData fails', () => {
+    const { comp, ruleServiceMock, toasterMock } = createComponent();
+    ruleServiceMock.getList.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Rules query failed' } } }))
+    );
+
+    comp.loadData();
+
+    expect(comp.isLoading).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Rules query failed');
+  });
 });

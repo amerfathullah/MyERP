@@ -52,6 +52,7 @@ public class StatementAutoEmailJob : AsyncBackgroundJob<StatementAutoEmailJobArg
         var openInvoices = invQuery
             .Where(i => i.CompanyId == args.CompanyId &&
                         i.Status == DocumentStatus.Posted &&
+                        !i.IsReturn &&
                         (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) > 0)
             .ToList();
 
@@ -64,7 +65,7 @@ public class StatementAutoEmailJob : AsyncBackgroundJob<StatementAutoEmailJobArg
             if (customer == null || string.IsNullOrWhiteSpace(customer.Email))
                 continue;
 
-            var totalOutstanding = group.Sum(i => i.OutstandingAmount);
+            var totalOutstanding = group.Sum(i => i.OutstandingAmount * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
             if (totalOutstanding <= 0)
                 continue;
 
