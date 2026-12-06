@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { VehicleService } from '../../proxy/assets/vehicle.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -90,6 +90,7 @@ import type { VehicleDto } from '../../proxy/assets/models';
 export class VehicleListComponent implements OnInit {
   private service = inject(VehicleService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
 
   items = signal<VehicleDto[]>([]);
@@ -108,22 +109,34 @@ export class VehicleListComponent implements OnInit {
       maxResultCount: this.pageSize,
     } as any).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
   disable(v: VehicleDto): void {
-    this.service.disable(v.id!).subscribe({ next: () => this.loadData() });
+    this.service.disable(v.id!).subscribe({
+      next: () => this.loadData(),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+    });
   }
 
   enable(v: VehicleDto): void {
-    this.service.enable(v.id!).subscribe({ next: () => this.loadData() });
+    this.service.enable(v.id!).subscribe({
+      next: () => this.loadData(),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+    });
   }
 
   delete(v: VehicleDto): void {
     this.confirmation.warn('::DeleteConfirmationMessage', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(v.id!).subscribe({ next: () => this.loadData() });
+      this.service.delete(v.id!).subscribe({
+        next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+      });
     });
   }
 

@@ -438,7 +438,7 @@ public class DeliveryTripAppService :
                 CustomerName = customer?.Name,
                 DeliveryNoteId = dn.Id,
                 DeliveryNoteNumber = dn.DeliveryNumber,
-                GrandTotal = dn.GrandTotal,
+                GrandTotal = dn.GrandTotal * (dn.ExchangeRate > 0 ? dn.ExchangeRate : 1m),
                 Address = address,
                 CustomerAddress = customer?.Address,
                 ContactName = customer?.ContactPerson,

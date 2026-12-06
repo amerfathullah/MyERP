@@ -332,7 +332,13 @@ public class MasterProductionScheduleAppService : ApplicationService, IMasterPro
 
         var orders = soQuery.OrderBy(so => so.DeliveryDate).ToList().DistinctBy(so => so.Id).ToList();
         schedule.SetSalesOrders(orders.Select(so => new MpsSalesOrderRef(
-            GuidGenerator.Create(), schedule.Id, so.Id, so.OrderDate, so.CustomerId, so.GrandTotal, so.Status.ToString())));
+            GuidGenerator.Create(),
+            schedule.Id,
+            so.Id,
+            so.OrderDate,
+            so.CustomerId,
+            so.GrandTotal * (so.ExchangeRate > 0 ? so.ExchangeRate : 1m),
+            so.Status.ToString())));
 
         await _repository.UpdateAsync(schedule);
         return ObjectMapper.Map<MasterProductionSchedule, MasterProductionScheduleDto>(schedule);

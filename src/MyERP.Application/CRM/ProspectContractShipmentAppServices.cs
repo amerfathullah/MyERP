@@ -474,7 +474,8 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
         foreach (var dnId in (input.DeliveryNoteIds ?? []).Distinct())
         {
             var dn = dnRepo != null ? await dnRepo.FindAsync(dnId) : null;
-            entity.AddDeliveryNote(GuidGenerator.Create(), dnId, dn?.DeliveryNumber, dn?.GrandTotal);
+            var baseGrandTotal = dn != null ? dn.GrandTotal * (dn.ExchangeRate > 0 ? dn.ExchangeRate : 1m) : (decimal?)null;
+            entity.AddDeliveryNote(GuidGenerator.Create(), dnId, dn?.DeliveryNumber, baseGrandTotal);
         }
 
         await _repository.InsertAsync(entity);

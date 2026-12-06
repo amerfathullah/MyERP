@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { DrivingLicenseCategoryService } from '../../proxy/assets/driving-license-category.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import type { DrivingLicenseCategoryDto } from '../../proxy/assets/models';
@@ -70,6 +70,7 @@ import type { DrivingLicenseCategoryDto } from '../../proxy/assets/models';
 export class DrivingLicenseCategoryListComponent implements OnInit {
   private service = inject(DrivingLicenseCategoryService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
 
   items = signal<DrivingLicenseCategoryDto[]>([]);
   totalCount = signal(0);
@@ -83,14 +84,20 @@ export class DrivingLicenseCategoryListComponent implements OnInit {
     this.isLoading.set(true);
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize } as any).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
   delete(cat: DrivingLicenseCategoryDto): void {
     this.confirmation.warn('::DeleteConfirmationMessage', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(cat.id!).subscribe({ next: () => this.loadData() });
+      this.service.delete(cat.id!).subscribe({
+        next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+      });
     });
   }
 

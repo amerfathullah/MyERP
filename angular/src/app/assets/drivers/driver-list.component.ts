@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { DriverService } from '../../proxy/assets/driver.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -89,6 +89,7 @@ const STATUS_BADGE: Record<number, string> = { 0: 'bg-success', 1: 'bg-warning t
 export class DriverListComponent implements OnInit {
   private service = inject(DriverService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
 
   STATUS_LABELS = STATUS_LABELS;
@@ -110,29 +111,44 @@ export class DriverListComponent implements OnInit {
       maxResultCount: this.pageSize,
     } as any).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
   suspend(d: DriverDto): void {
-    this.service.suspend(d.id!).subscribe({ next: () => this.loadData() });
+    this.service.suspend(d.id!).subscribe({
+      next: () => this.loadData(),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+    });
   }
 
   reinstate(d: DriverDto): void {
-    this.service.reinstate(d.id!).subscribe({ next: () => this.loadData() });
+    this.service.reinstate(d.id!).subscribe({
+      next: () => this.loadData(),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+    });
   }
 
   markLeft(d: DriverDto): void {
     this.confirmation.warn('::AreYouSure', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.markLeft(d.id!).subscribe({ next: () => this.loadData() });
+      this.service.markLeft(d.id!).subscribe({
+        next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      });
     });
   }
 
   delete(d: DriverDto): void {
     this.confirmation.warn('::DeleteConfirmationMessage', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(d.id!).subscribe({ next: () => this.loadData() });
+      this.service.delete(d.id!).subscribe({
+        next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+      });
     });
   }
 
