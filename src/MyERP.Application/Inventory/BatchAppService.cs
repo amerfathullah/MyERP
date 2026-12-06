@@ -599,8 +599,14 @@ public class BatchAppService : ApplicationService, IBatchAppService
             sleQuery = sleQuery.Where(s => s.BatchId.HasValue && !s.IsCancelled);
         }
 
+        HashSet<Guid>? targetWarehouseIds = null;
         if (input.WarehouseId.HasValue)
-            sleQuery = sleQuery.Where(s => s.WarehouseId == input.WarehouseId.Value);
+        {
+            var allWarehouses = warehouseQuery.ToList();
+            targetWarehouseIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+            sleQuery = sleQuery.Where(s => targetWarehouseIds.Contains(s.WarehouseId));
+        }
 
         if (input.ItemId.HasValue)
             sleQuery = sleQuery.Where(s => s.ItemId == input.ItemId.Value);
@@ -656,8 +662,8 @@ public class BatchAppService : ApplicationService, IBatchAppService
 
                 if (input.CompanyId.HasValue)
                     sreQuery = sreQuery.Where(s => s.CompanyId == input.CompanyId.Value);
-                if (input.WarehouseId.HasValue)
-                    sreQuery = sreQuery.Where(s => s.WarehouseId == input.WarehouseId.Value);
+                if (targetWarehouseIds != null)
+                    sreQuery = sreQuery.Where(s => targetWarehouseIds.Contains(s.WarehouseId));
                 if (input.ItemId.HasValue)
                     sreQuery = sreQuery.Where(s => s.ItemId == input.ItemId.Value);
                 if (input.ToDate.HasValue)

@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { StockBalanceService } from '../../../proxy/inventory/stock-balance.service';
 import type {
   BatchWiseBalanceReportDto,
@@ -224,6 +225,7 @@ export class BatchWiseBalanceComponent implements OnInit {
   private stockBalanceService = inject(StockBalanceService);
   private warehouseService = inject(WarehouseService);
   private companyContextService = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   data = signal<BatchWiseBalanceReportDto | null>(null);
   warehouses = signal<WarehouseDto[]>([]);
@@ -280,7 +282,8 @@ export class BatchWiseBalanceComponent implements OnInit {
           this.data.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isLoading.set(false);
         },
       });

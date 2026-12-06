@@ -56,7 +56,7 @@ export class StockBalanceComponent implements OnInit {
         this.totalCount.set(result.totalCount ?? 0);
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading.set(false); },
     });
   }
 

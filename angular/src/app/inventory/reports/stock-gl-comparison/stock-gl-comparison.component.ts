@@ -322,7 +322,7 @@ export class StockGlComparisonComponent implements OnInit {
           this.toaster.success('::StockGlMatched');
         }
       },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading.set(false); },
     });
   }
 

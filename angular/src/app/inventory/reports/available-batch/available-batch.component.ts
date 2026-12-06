@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { AvailableBatchReportService } from '../../../proxy/inventory/available-batch-report.service';
 import type {
   AvailableBatchReportDto,
@@ -188,6 +189,7 @@ export class AvailableBatchComponent implements OnInit {
   private availableBatchService = inject(AvailableBatchReportService);
   private warehouseService = inject(WarehouseService);
   private companyContextService = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   data = signal<AvailableBatchReportDto | null>(null);
   warehouses = signal<WarehouseDto[]>([]);
@@ -242,7 +244,8 @@ export class AvailableBatchComponent implements OnInit {
           this.data.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isLoading.set(false);
         },
       });

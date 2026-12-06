@@ -24,16 +24,13 @@ public class SerialNoAppService : ApplicationService, ISerialNoAppService
             query = query.Where(s => s.ItemId == input.ItemId.Value);
         if (input.WarehouseId.HasValue)
         {
-            var whRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Warehouse, Guid>>();
-            var wh = await whRepo.FindAsync(input.WarehouseId.Value);
-            if (wh?.IsGroup == true)
+            var whRepo = LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
             {
-                var whQuery = await whRepo.GetQueryableAsync();
-                var childWarehouseIds = whQuery
-                    .Where(w => w.ParentWarehouseId == input.WarehouseId.Value || w.Id == input.WarehouseId.Value)
-                    .Select(w => w.Id)
-                    .ToList();
-                query = query.Where(s => s.WarehouseId.HasValue && childWarehouseIds.Contains(s.WarehouseId.Value));
+                var allWarehouses = (await whRepo.GetQueryableAsync()).ToList();
+                var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                    input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+                query = query.Where(s => s.WarehouseId.HasValue && targetWhIds.Contains(s.WarehouseId.Value));
             }
             else
             {

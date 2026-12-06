@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ItemShortageReportService } from '../../../proxy/inventory/item-shortage-report.service';
 import type { ItemShortageReportDto, ItemShortageReportRowDto } from '../../../proxy/inventory/models';
 import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
@@ -203,6 +204,7 @@ export class ItemShortageReportComponent implements OnInit {
   private service = inject(ItemShortageReportService);
   private warehouseService = inject(WarehouseService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   selectedWarehouseId = '';
   searchText = '';
@@ -246,7 +248,8 @@ export class ItemShortageReportComponent implements OnInit {
           this.data.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isLoading.set(false);
         },
       });

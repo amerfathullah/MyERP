@@ -44,7 +44,20 @@ public class StockReservationAppService : ApplicationService, IStockReservationA
         if (input.ItemId.HasValue)
             query = query.Where(s => s.ItemId == input.ItemId.Value);
         if (input.WarehouseId.HasValue)
-            query = query.Where(s => s.WarehouseId == input.WarehouseId.Value);
+        {
+            var whRepo = LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                var allWarehouses = (await whRepo.GetQueryableAsync()).ToList();
+                var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                    input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+                query = query.Where(s => targetWhIds.Contains(s.WarehouseId));
+            }
+            else
+            {
+                query = query.Where(s => s.WarehouseId == input.WarehouseId.Value);
+            }
+        }
         if (input.VoucherId.HasValue)
             query = query.Where(s => s.VoucherId == input.VoucherId.Value);
         if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<DocumentStatus>(input.Status, true, out var status))

@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ItemWhereUsedService } from '../../../proxy/inventory/item-where-used.service';
 import type { ItemWhereUsedReportDto, ItemWhereUsedRowDto } from '../../../proxy/inventory/models';
 import { ItemService } from '../../../proxy/inventory/item.service';
@@ -219,6 +220,7 @@ export class ItemWhereUsedComponent implements OnInit {
   private service = inject(ItemWhereUsedService);
   private itemService = inject(ItemService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   selectedItemId = '';
   selectedSection = '';
@@ -267,7 +269,8 @@ export class ItemWhereUsedComponent implements OnInit {
           this.data.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isLoading.set(false);
         },
       });

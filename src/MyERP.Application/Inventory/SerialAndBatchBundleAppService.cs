@@ -50,7 +50,20 @@ public class SerialAndBatchBundleAppService : ApplicationService, ISerialAndBatc
             query = query.Where(b => b.ItemId == input.ItemId.Value);
 
         if (input.WarehouseId.HasValue)
-            query = query.Where(b => b.WarehouseId == input.WarehouseId.Value);
+        {
+            var whRepo = LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                var allWarehouses = (await whRepo.GetQueryableAsync()).ToList();
+                var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                    input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+                query = query.Where(b => targetWhIds.Contains(b.WarehouseId));
+            }
+            else
+            {
+                query = query.Where(b => b.WarehouseId == input.WarehouseId.Value);
+            }
+        }
 
         if (!string.IsNullOrWhiteSpace(input.VoucherType))
             query = query.Where(b => b.VoucherType == input.VoucherType);

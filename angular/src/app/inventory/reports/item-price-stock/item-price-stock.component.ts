@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ItemPriceStockService } from '../../../proxy/inventory/item-price-stock.service';
 import type {
   ItemPriceStockReportDto,
@@ -195,6 +196,7 @@ export class ItemPriceStockComponent implements OnInit {
   private itemPriceStockService = inject(ItemPriceStockService);
   private warehouseService = inject(WarehouseService);
   private companyContextService = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   data = signal<ItemPriceStockReportDto | null>(null);
   warehouses = signal<WarehouseDto[]>([]);
@@ -247,7 +249,8 @@ export class ItemPriceStockComponent implements OnInit {
           this.data.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isLoading.set(false);
         },
       });

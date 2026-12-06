@@ -99,7 +99,10 @@ public class StockDiagnosticsAppService : ApplicationService, IStockDiagnosticsA
         if (input.CompanyId.HasValue && input.CompanyId.Value != Guid.Empty)
             sleQuery = sleQuery.Where(s => s.CompanyId == input.CompanyId.Value);
         if (input.WarehouseId.HasValue && input.WarehouseId.Value != Guid.Empty)
-            sleQuery = sleQuery.Where(s => s.WarehouseId == input.WarehouseId.Value);
+        {
+            var descendantWarehouseIds = await ExpandDescendantWarehouseIdsAsync(input.WarehouseId.Value);
+            sleQuery = sleQuery.Where(s => descendantWarehouseIds.Contains(s.WarehouseId));
+        }
         if (input.ItemId.HasValue && input.ItemId.Value != Guid.Empty)
             sleQuery = sleQuery.Where(s => s.ItemId == input.ItemId.Value);
 
@@ -524,7 +527,10 @@ public class StockDiagnosticsAppService : ApplicationService, IStockDiagnosticsA
         if (input.ItemId.HasValue && input.ItemId.Value != Guid.Empty)
             bundleQuery = bundleQuery.Where(b => b.ItemId == input.ItemId.Value);
         if (input.WarehouseId.HasValue && input.WarehouseId.Value != Guid.Empty)
-            bundleQuery = bundleQuery.Where(b => b.WarehouseId == input.WarehouseId.Value);
+        {
+            var descendantWarehouseIds = await ExpandDescendantWarehouseIdsAsync(input.WarehouseId.Value);
+            bundleQuery = bundleQuery.Where(b => descendantWarehouseIds.Contains(b.WarehouseId));
+        }
         if (!string.IsNullOrWhiteSpace(input.VoucherType))
         {
             var vt = input.VoucherType.Trim();
@@ -1518,26 +1524,9 @@ public class StockDiagnosticsAppService : ApplicationService, IStockDiagnosticsA
 
     private async Task<List<Guid>> ExpandDescendantWarehouseIdsAsync(Guid rootWarehouseId)
     {
-        var allWarehouses = await _warehouseRepository.GetListAsync();
-        var childrenLookup = allWarehouses
-            .Where(w => w.ParentWarehouseId.HasValue)
-            .ToLookup(w => w.ParentWarehouseId!.Value, w => w.Id);
-
-        var result = new HashSet<Guid> { rootWarehouseId };
-        var queue = new Queue<Guid>();
-        queue.Enqueue(rootWarehouseId);
-
-        while (queue.Count > 0)
-        {
-            var cur = queue.Dequeue();
-            foreach (var childId in childrenLookup[cur])
-            {
-                if (result.Add(childId))
-                    queue.Enqueue(childId);
-            }
-        }
-
-        return result.ToList();
+        var allWarehouses = (await _warehouseRepository.GetListAsync()) ?? new List<Warehouse>();
+        return HierarchyTreeHelper.ExpandDescendantIds(
+            rootWarehouseId, allWarehouses, w => w.Id, w => w.ParentWarehouseId).ToList();
     }
 
     private async Task<List<Guid>> GetItemIdsForGroupTreeAsync(Guid rootGroupId)
@@ -1746,7 +1735,10 @@ public class StockDiagnosticsAppService : ApplicationService, IStockDiagnosticsA
         if (input.CompanyId.HasValue && input.CompanyId.Value != Guid.Empty)
             whQuery = whQuery.Where(w => w.CompanyId == input.CompanyId.Value);
         if (input.WarehouseId.HasValue && input.WarehouseId.Value != Guid.Empty)
-            whQuery = whQuery.Where(w => w.Id == input.WarehouseId.Value);
+        {
+            var descendantWarehouseIds = await ExpandDescendantWarehouseIdsAsync(input.WarehouseId.Value);
+            whQuery = whQuery.Where(w => descendantWarehouseIds.Contains(w.Id));
+        }
 
         var warehouses = await AsyncExecuter.ToListAsync(whQuery);
         if (warehouses.Count == 0)

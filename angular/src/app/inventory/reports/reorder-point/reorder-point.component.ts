@@ -187,7 +187,7 @@ export class ReorderPointComponent implements OnInit {
         this.selected.set(new Set((data.items || []).map(i => i.itemId || '').filter(Boolean)));
         this.loading.set(false);
       },
-      error: () => { this.loading.set(false); }
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.loading.set(false); }
     });
   }
 

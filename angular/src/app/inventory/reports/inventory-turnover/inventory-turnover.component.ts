@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { InventoryTurnoverService } from '../../../proxy/inventory/inventory-turnover.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
@@ -171,6 +172,7 @@ interface TurnoverReport {
 export class InventoryTurnoverComponent implements OnInit {
   private turnoverService = inject(InventoryTurnoverService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<TurnoverReport | null>(null);
   loading = signal(false);
@@ -198,7 +200,10 @@ export class InventoryTurnoverComponent implements OnInit {
           this.report.set(data as any);
           this.loading.set(false);
         },
-        error: () => this.loading.set(false),
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.loading.set(false);
+        },
       });
   }
 

@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { AvailableSerialNoReportService } from '../../../proxy/inventory/available-serial-no-report.service';
 import type {
   AvailableSerialNoReportDto,
@@ -241,6 +242,7 @@ export class AvailableSerialNoComponent implements OnInit {
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   isLoading = signal(false);
   report = signal<AvailableSerialNoReportDto | null>(null);
@@ -321,7 +323,10 @@ export class AvailableSerialNoComponent implements OnInit {
           this.report.set(res);
           this.isLoading.set(false);
         },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.isLoading.set(false);
+        },
       });
   }
 
