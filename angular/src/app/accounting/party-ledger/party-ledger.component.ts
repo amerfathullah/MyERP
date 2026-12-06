@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
@@ -41,6 +42,7 @@ export class PartyLedgerComponent implements OnInit {
   private supplierService = inject(SupplierService);
   private salesInvoiceService = inject(SalesInvoiceService);
   private purchaseInvoiceService = inject(PurchaseInvoiceService);
+  private toaster = inject(ToasterService);
 
   entries = signal<LedgerEntry[]>([]);
   parties = signal<PartyOption[]>([]);
@@ -70,6 +72,7 @@ export class PartyLedgerComponent implements OnInit {
           name: p.customerName ?? p.supplierName ?? p.name ?? '—',
         })));
       },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
@@ -139,7 +142,10 @@ export class PartyLedgerComponent implements OnInit {
         this.closingBalance.set(balance);
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

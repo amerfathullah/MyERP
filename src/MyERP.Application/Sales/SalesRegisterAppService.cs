@@ -241,6 +241,7 @@ public class SalesRegisterAppService : ApplicationService, ISalesRegisterAppServ
             // Invoice rows (per ERPNext PR #57927 / commit 40c356d166: include in-invoice settlements)
             foreach (var si in invoices)
             {
+                var siFx = si.ExchangeRate > 0 ? si.ExchangeRate : 1m;
                 decimal inInvoiceCredit = GetInInvoiceReceivableCredit(si);
                 decimal debit = si.IsReturn ? 0 : GetReceivableDebit(si);
                 decimal credit = (si.IsReturn ? GetReceivableCreditForReturn(si) : 0) + inInvoiceCredit;
@@ -251,11 +252,11 @@ public class SalesRegisterAppService : ApplicationService, ISalesRegisterAppServ
                     InvoiceNumber = si.InvoiceNumber ?? "",
                     PostingDate = si.IssueDate,
                     CustomerId = si.CustomerId,
-                    NetTotal = si.NetTotal,
-                    TaxAmount = si.TaxAmount,
-                    GrandTotal = si.GrandTotal,
-                    AmountPaid = si.AmountPaid,
-                    Outstanding = si.OutstandingAmount,
+                    NetTotal = si.NetTotal * siFx,
+                    TaxAmount = si.TaxAmount * siFx,
+                    GrandTotal = si.GrandTotal * siFx,
+                    AmountPaid = si.AmountPaid * siFx,
+                    Outstanding = si.OutstandingAmount * siFx,
                     IsReturn = si.IsReturn,
                     Debit = debit,
                     Credit = credit,
@@ -342,21 +343,25 @@ public class SalesRegisterAppService : ApplicationService, ISalesRegisterAppServ
 
         // Standard register (invoices only)
         var sortedInvoices = invoices.OrderByDescending(si => si.IssueDate).ToList();
-        var items = sortedInvoices.Select(si => new SalesRegisterLineDto
+        var items = sortedInvoices.Select(si =>
         {
-            VoucherType = si.IsReturn ? "Credit Note" : "Sales Invoice",
-            InvoiceId = si.Id,
-            InvoiceNumber = si.InvoiceNumber ?? "",
-            PostingDate = si.IssueDate,
-            CustomerId = si.CustomerId,
-            NetTotal = si.NetTotal,
-            TaxAmount = si.TaxAmount,
-            GrandTotal = si.GrandTotal,
-            AmountPaid = si.AmountPaid,
-            Outstanding = si.OutstandingAmount,
-            IsReturn = si.IsReturn,
-            Debit = si.IsReturn ? 0 : GetReceivableDebit(si),
-            Credit = (si.IsReturn ? GetReceivableCreditForReturn(si) : 0) + GetInInvoiceReceivableCredit(si),
+            var siFx = si.ExchangeRate > 0 ? si.ExchangeRate : 1m;
+            return new SalesRegisterLineDto
+            {
+                VoucherType = si.IsReturn ? "Credit Note" : "Sales Invoice",
+                InvoiceId = si.Id,
+                InvoiceNumber = si.InvoiceNumber ?? "",
+                PostingDate = si.IssueDate,
+                CustomerId = si.CustomerId,
+                NetTotal = si.NetTotal * siFx,
+                TaxAmount = si.TaxAmount * siFx,
+                GrandTotal = si.GrandTotal * siFx,
+                AmountPaid = si.AmountPaid * siFx,
+                Outstanding = si.OutstandingAmount * siFx,
+                IsReturn = si.IsReturn,
+                Debit = si.IsReturn ? 0 : GetReceivableDebit(si),
+                Credit = (si.IsReturn ? GetReceivableCreditForReturn(si) : 0) + GetInInvoiceReceivableCredit(si),
+            };
         }).ToList();
 
         await PopulateCustomerDetailsAsync(items);

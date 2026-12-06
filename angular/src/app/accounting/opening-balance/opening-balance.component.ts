@@ -344,7 +344,10 @@ export class OpeningBalanceComponent implements OnInit {
         this.invoiceRows.set([]);
         this.addInvoiceRow();
       },
-      error: () => this.savingInvoices.set(false),
+      error: (err: any) => {
+        this.savingInvoices.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
@@ -427,7 +430,10 @@ export class OpeningBalanceComponent implements OnInit {
         this.addLine();
         this.addLine();
       },
-      error: () => this.saving.set(false)
+      error: (err: any) => {
+        this.saving.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 }

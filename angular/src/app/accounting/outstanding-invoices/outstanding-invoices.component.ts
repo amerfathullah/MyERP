@@ -69,11 +69,15 @@ export class OutstandingInvoicesComponent implements OnInit {
     service$.subscribe({
       next: (result) => {
         const today = new Date();
+        const calcOutstanding = (i: any): number =>
+          i.outstandingAmount ??
+          Math.max(0, (i.grandTotal ?? 0) - (i.amountPaid ?? 0) - (i.writeOffAmount ?? 0) - (i.totalAdvance ?? 0));
         const outstanding = (result.items ?? [])
-          .filter((i: any) => i.status === 'Posted' && (i.grandTotal - (i.amountPaid ?? 0)) > 0.01)
+          .filter((i: any) => (i.status === 'Posted' || i.status === 3) && !i.isReturn && calcOutstanding(i) > 0.01)
           .map((i: any) => {
             const dueDate = new Date(i.dueDate ?? i.issueDate);
             const daysOverdue = Math.max(0, Math.floor((today.getTime() - dueDate.getTime()) / 86400000));
+            const outstandingAmount = calcOutstanding(i);
             return {
               id: i.id,
               invoiceNumber: i.invoiceNumber,
@@ -81,7 +85,7 @@ export class OutstandingInvoicesComponent implements OnInit {
               issueDate: i.issueDate,
               dueDate: i.dueDate ?? i.issueDate,
               grandTotal: i.grandTotal,
-              outstandingAmount: i.grandTotal - (i.amountPaid ?? 0),
+              outstandingAmount,
               daysOverdue,
             } as OutstandingInvoice;
           })
@@ -92,7 +96,10 @@ export class OutstandingInvoicesComponent implements OnInit {
         this.overdueCount.set(outstanding.filter((i: OutstandingInvoice) => i.daysOverdue > 0).length);
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

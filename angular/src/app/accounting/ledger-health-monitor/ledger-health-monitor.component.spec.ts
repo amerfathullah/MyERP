@@ -33,4 +33,30 @@ describe('LedgerHealthMonitorComponent', () => {
     expect(comp.isRunning()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('::OperationFailed');
   });
+
+  it('surfaces toaster errors when loadSettings or loadRecords fails', () => {
+    const service = {
+      getSettings: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Settings load failed' } } }))),
+      getRecords: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Records load failed' } } }))),
+      updateSettings: vi.fn().mockReturnValue(of({})),
+      runCheck: vi.fn().mockReturnValue(of({})),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: LedgerHealthMonitorService, useValue: service },
+        { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new LedgerHealthMonitorComponent());
+    comp.loadSettings();
+    expect(toaster.error).toHaveBeenCalledWith('Settings load failed');
+
+    comp.loadRecords();
+    expect(comp.isLoading()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Records load failed');
+  });
 });

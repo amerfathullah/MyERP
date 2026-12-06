@@ -89,9 +89,10 @@ public class DelayedItemReportAppService : ApplicationService, IDelayedItemRepor
             var dns = dnQuery.ToList();
             foreach (var dn in dns)
             {
+                var dnFx = dn.ExchangeRate > 0 ? dn.ExchangeRate : 1m;
                 var dnItems = dn.Items
                     .Where(i => i.SalesOrderItemId.HasValue || dn.SalesOrderId.HasValue)
-                    .Select(i => (i.ItemId, i.Quantity, i.UnitPrice, i.LineTotal, (string?)i.Uom, i.SalesOrderItemId))
+                    .Select(i => (i.ItemId, i.Quantity, i.UnitPrice * dnFx, i.LineTotal * dnFx, (string?)i.Uom, i.SalesOrderItemId))
                     .ToList();
 
                 if (dnItems.Count > 0)
@@ -114,7 +115,7 @@ public class DelayedItemReportAppService : ApplicationService, IDelayedItemRepor
             var siQueryable = await _salesInvoiceRepository.WithDetailsAsync(s => s.Items);
             var siQuery = siQueryable.Where(s =>
                 s.CompanyId == input.CompanyId &&
-                s.Status == DocumentStatus.Submitted &&
+                (s.Status == DocumentStatus.Submitted || s.Status == DocumentStatus.Posted) &&
                 !s.IsReturn &&
                 s.UpdateStock &&
                 s.IssueDate >= fromDate &&
@@ -126,9 +127,10 @@ public class DelayedItemReportAppService : ApplicationService, IDelayedItemRepor
             var sis = siQuery.ToList();
             foreach (var si in sis)
             {
+                var siFx = si.ExchangeRate > 0 ? si.ExchangeRate : 1m;
                 var siItems = si.Items
                     .Where(i => i.SalesOrderItemId.HasValue)
-                    .Select(i => (i.ItemId, i.Quantity, i.UnitPrice, i.LineTotal, (string?)i.Uom, i.SalesOrderItemId))
+                    .Select(i => (i.ItemId, i.Quantity, i.UnitPrice * siFx, i.LineTotal * siFx, (string?)i.Uom, i.SalesOrderItemId))
                     .ToList();
 
                 if (siItems.Count > 0)

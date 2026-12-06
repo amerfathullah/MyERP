@@ -114,8 +114,11 @@ export class LedgerHealthMonitorComponent implements OnInit {
   loadSettings(): void {
     const cid = this.companyId;
     if (!cid) return;
-    this.service.getSettings({ companyId: cid }).subscribe(s => {
-      this.settings = { isEnabled: s.isEnabled ?? false, lookbackPeriodDays: s.lookbackPeriodDays ?? 30 };
+    this.service.getSettings({ companyId: cid }).subscribe({
+      next: s => {
+        this.settings = { isEnabled: s.isEnabled ?? false, lookbackPeriodDays: s.lookbackPeriodDays ?? 30 };
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
@@ -125,7 +128,10 @@ export class LedgerHealthMonitorComponent implements OnInit {
     this.isLoading.set(true);
     this.service.getRecords({ companyId: cid, maxResultCount: 50, skipCount: 0 } as any).subscribe({
       next: r => { this.records.set(r.items ?? []); this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

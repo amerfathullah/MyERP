@@ -1,0 +1,35 @@
+import { Injector, runInInjectionContext } from '@angular/core';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
+import { PartyLedgerComponent } from './party-ledger.component';
+import { CompanyContextService } from '../../shared/services/company-context.service';
+import { CustomerService } from '../../proxy/sales/customer.service';
+import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import { SalesInvoiceService } from '../../proxy/sales/sales-invoice.service';
+import { PurchaseInvoiceService } from '../../proxy/purchasing/purchase-invoice.service';
+
+describe('PartyLedgerComponent', () => {
+  it('surfaces toaster errors when loadParties or loadLedger fails', () => {
+    const toaster = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Parties failed' } } }))) } },
+        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: SalesInvoiceService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Ledger failed' } } }))) } },
+        { provide: PurchaseInvoiceService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PartyLedgerComponent());
+    comp.loadParties();
+    expect(toaster.error).toHaveBeenCalledWith('Parties failed');
+
+    comp.selectedPartyId = 'cust-1';
+    comp.loadLedger();
+    expect(comp.isLoading()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Ledger failed');
+  });
+});

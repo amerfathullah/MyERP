@@ -256,6 +256,7 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
             // Invoice rows (per ERPNext PR #59888: internal transfers credit 0, in-invoice debits include write-offs & payments)
             foreach (var pi in invoices)
             {
+                var piFx = pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m;
                 bool isInternal = internalMap.GetValueOrDefault(pi.SupplierId);
                 decimal inInvoiceDebit = isInternal ? 0 : GetInInvoicePayableDebit(pi);
                 decimal debit = isInternal ? 0 : ((pi.IsReturn ? GetPayableDebitForReturn(pi) : 0) + inInvoiceDebit);
@@ -267,11 +268,11 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
                     InvoiceNumber = pi.InvoiceNumber ?? "",
                     PostingDate = pi.IssueDate,
                     SupplierId = pi.SupplierId,
-                    NetTotal = pi.NetTotal,
-                    TaxAmount = pi.TaxAmount,
-                    GrandTotal = pi.GrandTotal,
-                    AmountPaid = pi.AmountPaid,
-                    Outstanding = pi.OutstandingAmount,
+                    NetTotal = pi.NetTotal * piFx,
+                    TaxAmount = pi.TaxAmount * piFx,
+                    GrandTotal = pi.GrandTotal * piFx,
+                    AmountPaid = pi.AmountPaid * piFx,
+                    Outstanding = pi.OutstandingAmount * piFx,
                     IsReturn = pi.IsReturn,
                     Debit = debit,
                     Credit = credit,
@@ -361,6 +362,7 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
         var sortedInvoices = invoices.OrderByDescending(pi => pi.IssueDate).ToList();
         var items = sortedInvoices.Select(pi =>
         {
+            var piFx = pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m;
             bool isInternal = internalStandardMap.GetValueOrDefault(pi.SupplierId);
             decimal inInvoiceDebit = isInternal ? 0 : GetInInvoicePayableDebit(pi);
             decimal debit = isInternal ? 0 : ((pi.IsReturn ? GetPayableDebitForReturn(pi) : 0) + inInvoiceDebit);
@@ -372,11 +374,11 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
                 InvoiceNumber = pi.InvoiceNumber ?? "",
                 PostingDate = pi.IssueDate,
                 SupplierId = pi.SupplierId,
-                NetTotal = pi.NetTotal,
-                TaxAmount = pi.TaxAmount,
-                GrandTotal = pi.GrandTotal,
-                AmountPaid = pi.AmountPaid,
-                Outstanding = pi.OutstandingAmount,
+                NetTotal = pi.NetTotal * piFx,
+                TaxAmount = pi.TaxAmount * piFx,
+                GrandTotal = pi.GrandTotal * piFx,
+                AmountPaid = pi.AmountPaid * piFx,
+                Outstanding = pi.OutstandingAmount * piFx,
                 IsReturn = pi.IsReturn,
                 Debit = debit,
                 Credit = credit,
