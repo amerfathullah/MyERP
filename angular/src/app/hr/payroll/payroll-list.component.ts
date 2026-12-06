@@ -101,7 +101,10 @@ export class PayrollListComponent implements OnInit {
         this.employeePreview.set(result);
         this.isLoadingPreview = false;
       },
-      error: () => { this.isLoadingPreview = false; },
+      error: (err: any) => {
+        this.isLoadingPreview = false;
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

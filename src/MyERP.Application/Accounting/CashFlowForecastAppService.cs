@@ -51,8 +51,8 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
         var asOfDate = input.AsOfDate ?? DateTime.UtcNow.Date;
         var forecastEnd = asOfDate.AddDays(input.ForecastDays);
 
-        // 1. Calculate current cash/bank balance from GL
-        var currentCashBalance = await GetCurrentCashBalanceAsync(input.CompanyId);
+        // 1. Calculate current cash/bank balance from GL as of AsOfDate
+        var currentCashBalance = await GetCurrentCashBalanceAsync(input.CompanyId, asOfDate);
 
         // 2. Get expected inflows (outstanding Sales Invoices)
         var inflows = await GetExpectedInflowsAsync(input.CompanyId, asOfDate, forecastEnd);
@@ -86,9 +86,9 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
         };
     }
 
-    private async Task<decimal> GetCurrentCashBalanceAsync(Guid companyId)
+    private async Task<decimal> GetCurrentCashBalanceAsync(Guid companyId, DateTime asOfDate)
     {
-        // Sum balances of all Cash + Bank accounts for the company
+        // Sum balances of all Cash + Bank accounts for the company up to asOfDate
         var cashBankAccounts = await _accountRepository.GetListAsync(a =>
             a.CompanyId == companyId &&
             !a.IsGroup &&
@@ -96,12 +96,13 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
 
         if (!cashBankAccounts.Any()) return 0m;
 
-        // Get GL balance: SUM(debit) - SUM(credit) for all cash/bank accounts
+        // Get GL balance: SUM(debit) - SUM(credit) for all cash/bank accounts as of asOfDate
         var accountIds = cashBankAccounts.Select(a => a.Id).ToHashSet();
+        var asOfExclusive = DateRangeHelper.ExclusiveNextDay(asOfDate);
         var journalQuery = await _journalEntryRepository.GetQueryableAsync();
 
         var postedJournals = journalQuery
-            .Where(je => je.CompanyId == companyId && je.Status == DocumentStatus.Posted)
+            .Where(je => je.CompanyId == companyId && je.Status == DocumentStatus.Posted && je.PostingDate < asOfExclusive)
             .SelectMany(je => je.Lines)
             .Where(line => accountIds.Contains(line.AccountId));
 
@@ -198,8 +199,9 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
         var periods = new List<CashFlowForecastPeriodDto>();
         var cumulativeBalance = openingBalance;
 
-        // Build weekly periods
+        // Build weekly periods (first period absorbs overdue receivables/payables so CumulativeBalance reconciles with ProjectedClosingBalance)
         var periodStart = asOfDate;
+        var isFirstPeriod = true;
         while (periodStart < asOfDate.AddDays(forecastDays))
         {
             var periodEnd = periodStart.AddDays(7);
@@ -207,12 +209,14 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
                 periodEnd = asOfDate.AddDays(forecastDays);
 
             var periodInflows = inflows
-                .Where(i => i.DueDate >= periodStart && i.DueDate < periodEnd)
+                .Where(i => (isFirstPeriod ? i.DueDate < periodEnd : i.DueDate >= periodStart && i.DueDate < periodEnd))
                 .Sum(i => i.Amount);
 
             var periodOutflows = outflows
-                .Where(o => o.DueDate >= periodStart && o.DueDate < periodEnd)
+                .Where(o => (isFirstPeriod ? o.DueDate < periodEnd : o.DueDate >= periodStart && o.DueDate < periodEnd))
                 .Sum(o => o.Amount);
+
+            isFirstPeriod = false;
 
             var netFlow = periodInflows - periodOutflows;
             cumulativeBalance += netFlow;

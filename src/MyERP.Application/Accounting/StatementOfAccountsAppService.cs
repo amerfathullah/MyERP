@@ -212,7 +212,7 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
                 && pi.Status == Core.DocumentStatus.Posted
                 && pi.IssueDate >= fromDate && pi.IssueDate < toDateExclusive)
             .OrderBy(pi => pi.IssueDate)
-            .Select(pi => new { pi.Id, pi.InvoiceNumber, pi.IssueDate, pi.GrandTotal, pi.AmountPaid, pi.IsReturn, pi.CurrencyCode, pi.ExchangeRate })
+            .Select(pi => new { pi.Id, pi.InvoiceNumber, pi.IssueDate, pi.GrandTotal, pi.AmountPaid, pi.WriteOffAmount, pi.IsReturn, pi.CurrencyCode, pi.ExchangeRate })
             .ToList();
 
         // Payments in period
@@ -243,7 +243,7 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
 
         decimal priorCredits = priorInvoices.Sum(pi => pi.IsReturn ? 0 : pi.GrandTotal * EffectiveRate(pi.ExchangeRate))
             + priorPayments.Where(pe => pe.PaymentType == PaymentType.Receive).Sum(pe => pe.TotalSettledBaseAmount > 0 ? pe.TotalSettledBaseAmount : pe.PaidAmount);
-        decimal priorDebits = priorInvoices.Sum(pi => (pi.IsReturn ? Math.Abs(pi.GrandTotal) : 0) * EffectiveRate(pi.ExchangeRate))
+        decimal priorDebits = priorInvoices.Sum(pi => ((pi.IsReturn ? Math.Abs(pi.GrandTotal) : 0) + pi.WriteOffAmount) * EffectiveRate(pi.ExchangeRate))
             + priorPayments.Where(pe => pe.PaymentType != PaymentType.Receive).Sum(pe => pe.TotalSettledBaseAmount > 0 ? pe.TotalSettledBaseAmount : pe.PaidAmount);
         decimal openingBalance = priorCredits - priorDebits;
 
@@ -259,7 +259,7 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
                 DocumentType = inv.IsReturn ? "Debit Note" : "Purchase Invoice",
                 DocumentNumber = inv.InvoiceNumber,
                 DocumentId = inv.Id,
-                DebitAmount = inv.IsReturn ? Math.Abs(inv.GrandTotal) * rate : 0,
+                DebitAmount = ((inv.IsReturn ? Math.Abs(inv.GrandTotal) : 0) + inv.WriteOffAmount) * rate,
                 CreditAmount = inv.IsReturn ? 0 : inv.GrandTotal * rate,
                 RunningBalance = 0
             });
@@ -356,14 +356,15 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
             {
                 var priorInvoices = allInvoices.Where(i => i.SupplierId == sup.Id && i.IssueDate < fromDate).ToList();
                 var priorPayments = allPayments.Where(p => p.PartyId == sup.Id && p.PostingDate < fromDate).ToList();
-                var openingBalance = priorInvoices.Sum(i => (i.IsReturn ? -Math.Abs(i.GrandTotal) : i.GrandTotal) * EffectiveRate(i.ExchangeRate))
-                    - priorPayments.Sum(p => p.TotalSettledBaseAmount > 0 ? p.TotalSettledBaseAmount : p.PaidAmount);
+                var openingBalance = priorInvoices.Sum(i => ((i.IsReturn ? -Math.Abs(i.GrandTotal) : i.GrandTotal) - i.WriteOffAmount) * EffectiveRate(i.ExchangeRate))
+                    - priorPayments.Sum(p => (p.PaymentType == PaymentType.Receive ? -1m : 1m) * (p.TotalSettledBaseAmount > 0 ? p.TotalSettledBaseAmount : p.PaidAmount));
 
                 var periodInvoices = allInvoices.Where(i => i.SupplierId == sup.Id && i.IssueDate >= fromDate && i.IssueDate < toDateExclusive).ToList();
                 var periodPayments = allPayments.Where(p => p.PartyId == sup.Id && p.PostingDate >= fromDate && p.PostingDate < toDateExclusive).ToList();
 
                 var invoicedAmount = periodInvoices.Sum(i => (i.IsReturn ? -Math.Abs(i.GrandTotal) : i.GrandTotal) * EffectiveRate(i.ExchangeRate));
-                var paidAmount = periodPayments.Sum(p => p.TotalSettledBaseAmount > 0 ? p.TotalSettledBaseAmount : p.PaidAmount);
+                var paidAmount = periodInvoices.Sum(i => i.WriteOffAmount * EffectiveRate(i.ExchangeRate))
+                    + periodPayments.Sum(p => (p.PaymentType == PaymentType.Receive ? -1m : 1m) * (p.TotalSettledBaseAmount > 0 ? p.TotalSettledBaseAmount : p.PaidAmount));
                 var closingBalance = openingBalance + invoicedAmount - paidAmount;
 
                 if (!input.IncludeZeroBalance && openingBalance == 0 && invoicedAmount == 0 && paidAmount == 0 && closingBalance == 0)
@@ -415,14 +416,15 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
             {
                 var priorInvoices = allInvoices.Where(i => i.CustomerId == cust.Id && i.IssueDate < fromDate).ToList();
                 var priorPayments = allPayments.Where(p => p.PartyId == cust.Id && p.PostingDate < fromDate).ToList();
-                var openingBalance = priorInvoices.Sum(i => (i.IsReturn ? -Math.Abs(i.GrandTotal) : i.GrandTotal) * EffectiveRate(i.ExchangeRate))
-                    - priorPayments.Sum(p => p.TotalSettledBaseAmount > 0 ? p.TotalSettledBaseAmount : p.PaidAmount);
+                var openingBalance = priorInvoices.Sum(i => ((i.IsReturn ? -Math.Abs(i.GrandTotal) : i.GrandTotal) - GetInInvoiceReceivableCredit(i.IsPos, i.AmountPaid, i.WriteOffAmount, i.LoyaltyRedemptionAmount)) * EffectiveRate(i.ExchangeRate))
+                    - priorPayments.Sum(p => (p.PaymentType == PaymentType.Pay ? -1m : 1m) * (p.TotalSettledBaseAmount > 0 ? p.TotalSettledBaseAmount : p.PaidAmount));
 
                 var periodInvoices = allInvoices.Where(i => i.CustomerId == cust.Id && i.IssueDate >= fromDate && i.IssueDate < toDateExclusive).ToList();
                 var periodPayments = allPayments.Where(p => p.PartyId == cust.Id && p.PostingDate >= fromDate && p.PostingDate < toDateExclusive).ToList();
 
                 var invoicedAmount = periodInvoices.Sum(i => (i.IsReturn ? -Math.Abs(i.GrandTotal) : i.GrandTotal) * EffectiveRate(i.ExchangeRate));
-                var paidAmount = periodPayments.Sum(p => p.TotalSettledBaseAmount > 0 ? p.TotalSettledBaseAmount : p.PaidAmount);
+                var paidAmount = periodInvoices.Sum(i => GetInInvoiceReceivableCredit(i.IsPos, i.AmountPaid, i.WriteOffAmount, i.LoyaltyRedemptionAmount) * EffectiveRate(i.ExchangeRate))
+                    + periodPayments.Sum(p => (p.PaymentType == PaymentType.Pay ? -1m : 1m) * (p.TotalSettledBaseAmount > 0 ? p.TotalSettledBaseAmount : p.PaidAmount));
                 var closingBalance = openingBalance + invoicedAmount - paidAmount;
 
                 if (!input.IncludeZeroBalance && openingBalance == 0 && invoicedAmount == 0 && paidAmount == 0 && closingBalance == 0)

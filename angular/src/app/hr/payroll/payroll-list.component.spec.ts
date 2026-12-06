@@ -33,4 +33,29 @@ describe('PayrollListComponent', () => {
     expect(comp.isRunningPayroll).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('No active employees');
   });
+
+  it('surfaces error toast and clears isLoadingPreview when previewEmployees fails', () => {
+    const payrollService = {
+      getEmployeePreview: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Preview failed' } } }))),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: PayrollStore, useValue: { load: vi.fn() } },
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PayrollService, useValue: payrollService },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PayrollListComponent());
+    comp.createForm.patchValue({ companyId: 'co-1', year: 2026, month: 6 });
+
+    comp.previewEmployees();
+
+    expect(comp.isLoadingPreview).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Preview failed');
+  });
 });

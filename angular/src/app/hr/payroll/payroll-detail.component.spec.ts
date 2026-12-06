@@ -67,4 +67,15 @@ describe('PayrollDetailComponent', () => {
     expect(comp.isCreatingBankEntry).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Bank account frozen');
   });
+
+  it('surfaces error toast when initial payroll entry load fails', () => {
+    const { comp, payrollServiceMock, toasterMock } = createComponent(Confirmation.Status.confirm);
+    payrollServiceMock.get.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Payroll entry not found' } } }))
+    );
+
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Payroll entry not found');
+  });
 });

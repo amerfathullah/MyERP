@@ -4,6 +4,7 @@ import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { LoanService } from '../../proxy/human-resources/loan.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
@@ -88,6 +89,7 @@ const LOAN_STATUS = ['Draft', 'Sanctioned', 'Disbursed', 'PartiallyRepaid', 'Ful
 export class LoanListComponent implements OnInit {
   private loanService = inject(LoanService);
   private employeeService = inject(EmployeeService);
+  private toaster = inject(ToasterService);
 
   items: LoanDto[] = [];
   isLoading = false;
@@ -100,10 +102,13 @@ export class LoanListComponent implements OnInit {
 
   ngOnInit() {
     this.loadData();
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(res => {
-      const map: Record<string, string> = {};
-      (res.items ?? []).forEach((e: any) => { map[e.id] = `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim() || e.employeeId || e.id; });
-      this.employeeNames.set(map);
+    this.employeeService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe({
+      next: res => {
+        const map: Record<string, string> = {};
+        (res.items ?? []).forEach((e: any) => { map[e.id] = `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim() || e.employeeId || e.id; });
+        this.employeeNames.set(map);
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
@@ -121,7 +126,10 @@ export class LoanListComponent implements OnInit {
         this.totalCount = res.totalCount ?? 0;
         this.isLoading = false;
       },
-      error: () => { this.isLoading = false; }
+      error: (err: any) => {
+        this.isLoading = false;
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 

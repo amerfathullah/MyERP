@@ -53,4 +53,25 @@ describe('SalaryComponentListComponent', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('Component exists');
   });
+
+  it('surfaces error toast when loading salary components fails', () => {
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        {
+          provide: SalaryComponentService,
+          useValue: {
+            getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Components load failed' } } }))),
+          },
+        },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SalaryComponentListComponent());
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Components load failed');
+  });
 });

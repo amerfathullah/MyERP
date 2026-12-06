@@ -61,7 +61,7 @@ export class SalarySlipFormComponent implements OnInit {
     this.employeeService.getList({ companyId: this.companyId() || undefined, skipCount: 0, maxResultCount: 500 } as any)
       .subscribe({
         next: res => this.employees.set((res.items ?? []).map((e: any) => ({ id: e.id, name: e.fullName ?? e.name ?? e.id }))),
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
 
     this.salaryComponentService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe({
@@ -70,25 +70,28 @@ export class SalarySlipFormComponent implements OnInit {
         this.earningComponents.set(items.filter((c: any) => c.componentType === 0).map((c: any) => ({ id: c.id, name: c.name, isStatutory: !!c.isStatutory })));
         this.deductionComponents.set(items.filter((c: any) => c.componentType === 1).map((c: any) => ({ id: c.id, name: c.name, isStatutory: !!c.isStatutory })));
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
 
     if (this.isEditMode) {
-      this.salarySlipService.get(this.entityId!).subscribe(s => {
-        this.companyId.set(s.companyId ?? '');
-        this.employeeId.set(s.employeeId ?? '');
-        this.postingDate.set((s.postingDate ?? '').split('T')[0]);
-        this.startDate.set((s.startDate ?? '').split('T')[0]);
-        this.endDate.set((s.endDate ?? '').split('T')[0]);
-        this.totalWorkingDays.set((s as any).totalWorkingDays ?? 30);
-        this.paymentDays.set((s as any).paymentDays ?? 30);
-        this.leavesWithoutPay.set((s as any).leavesWithoutPay ?? 0);
-        this.earnings.set((s.earnings ?? []).map(e => ({
-          salaryComponentId: e.salaryComponentId, componentName: e.componentName, amount: e.amount, isStatutory: e.isStatutory,
-        })));
-        this.deductions.set((s.deductions ?? []).map(d => ({
-          salaryComponentId: d.salaryComponentId, componentName: d.componentName, amount: d.amount, isStatutory: d.isStatutory,
-        })));
+      this.salarySlipService.get(this.entityId!).subscribe({
+        next: s => {
+          this.companyId.set(s.companyId ?? '');
+          this.employeeId.set(s.employeeId ?? '');
+          this.postingDate.set((s.postingDate ?? '').split('T')[0]);
+          this.startDate.set((s.startDate ?? '').split('T')[0]);
+          this.endDate.set((s.endDate ?? '').split('T')[0]);
+          this.totalWorkingDays.set((s as any).totalWorkingDays ?? 30);
+          this.paymentDays.set((s as any).paymentDays ?? 30);
+          this.leavesWithoutPay.set((s as any).leavesWithoutPay ?? 0);
+          this.earnings.set((s.earnings ?? []).map(e => ({
+            salaryComponentId: e.salaryComponentId, componentName: e.componentName, amount: e.amount, isStatutory: e.isStatutory,
+          })));
+          this.deductions.set((s.deductions ?? []).map(d => ({
+            salaryComponentId: d.salaryComponentId, componentName: d.componentName, amount: d.amount, isStatutory: d.isStatutory,
+          })));
+        },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
     }
   }

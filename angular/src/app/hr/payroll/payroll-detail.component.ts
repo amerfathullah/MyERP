@@ -55,20 +55,29 @@ export class PayrollDetailComponent implements OnInit {
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.service.get(id).subscribe({ next: r => { this.entry = r; }, error: () => {} });
+    this.service.get(id).subscribe({
+      next: r => { this.entry = r; },
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+    });
 
     // Load bank accounts for the bank entry dialog
     this.accountService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
-      .subscribe(res => {
-        const bankAccs = (res.items ?? []).filter((a: any) =>
-          a.accountSubType === 12 || a.accountSubType === 13); // BankAccount=12, CashAccount=13
-        this.bankAccounts.set(bankAccs);
+      .subscribe({
+        next: res => {
+          const bankAccs = (res.items ?? []).filter((a: any) =>
+            a.accountSubType === 12 || a.accountSubType === 13); // BankAccount=12, CashAccount=13
+          this.bankAccounts.set(bankAccs);
+        },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
   }
 
   onWorkflowAction(action: string): void {
     const id = this.entry!.id!;
-    const reload = () => this.service.get(id).subscribe({ next: (r) => { this.entry = r; }, error: () => {} });
+    const reload = () => this.service.get(id).subscribe({
+      next: (r) => { this.entry = r; },
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+    });
     if (action === 'submit') {
       this.service.submit(id).subscribe({
         next: () => reload(),

@@ -68,7 +68,7 @@ public class ProcessStatementOfAccountsTests
         var salesInvoices = new List<SalesInvoice> { si1, si2 };
         _siRepo.GetQueryableAsync().Returns(Task.FromResult(salesInvoices.AsQueryable()));
 
-        var pe1 = new PaymentEntry(Guid.NewGuid(), _companyId, PaymentType.Pay, new DateTime(2026, 6, 20), 500m, Guid.NewGuid(), Guid.NewGuid())
+        var pe1 = new PaymentEntry(Guid.NewGuid(), _companyId, PaymentType.Receive, new DateTime(2026, 6, 20), 500m, Guid.NewGuid(), Guid.NewGuid())
         {
             PartyType = "Customer",
             PartyId = _customer1Id

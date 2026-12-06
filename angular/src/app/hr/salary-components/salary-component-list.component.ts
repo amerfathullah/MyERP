@@ -98,7 +98,8 @@ export class SalaryComponentListComponent implements OnInit {
 
   load() {
     this.service.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
-      next: res => this.items.set(res.items ?? []), error: () => {}
+      next: res => this.items.set(res.items ?? []),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
