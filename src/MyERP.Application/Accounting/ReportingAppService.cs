@@ -780,6 +780,14 @@ public class ReportingAppService : ApplicationService, IReportingAppService
             je.Status == DocumentStatus.Posted &&
             je.PostingDate < toDateExclusive);
 
+        HashSet<Guid>? targetAccountIds = null;
+        if (input.AccountId.HasValue)
+        {
+            var companyAccounts = await _accountRepository.GetListAsync(a => a.CompanyId == input.CompanyId);
+            targetAccountIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.AccountId.Value, companyAccounts, a => a.Id, a => a.ParentAccountId);
+        }
+
         // Opening: PostingDate < FromDate || (IsOpening && PostingDate < toDateExclusive)
         var openingLines = journalEntries
             .Where(je => je.PostingDate < input.FromDate || (je.IsOpening && je.PostingDate < toDateExclusive))
@@ -790,9 +798,9 @@ public class ReportingAppService : ApplicationService, IReportingAppService
         {
             openingLines = openingLines.Where(l => l.PartyId == input.PartyId.Value);
         }
-        if (input.AccountId.HasValue)
+        if (targetAccountIds != null)
         {
-            openingLines = openingLines.Where(l => l.AccountId == input.AccountId.Value);
+            openingLines = openingLines.Where(l => targetAccountIds.Contains(l.AccountId));
         }
 
         var openingByParty = openingLines
@@ -816,9 +824,9 @@ public class ReportingAppService : ApplicationService, IReportingAppService
         {
             periodLines = periodLines.Where(l => l.PartyId == input.PartyId.Value);
         }
-        if (input.AccountId.HasValue)
+        if (targetAccountIds != null)
         {
-            periodLines = periodLines.Where(l => l.AccountId == input.AccountId.Value);
+            periodLines = periodLines.Where(l => targetAccountIds.Contains(l.AccountId));
         }
 
         var periodByParty = periodLines

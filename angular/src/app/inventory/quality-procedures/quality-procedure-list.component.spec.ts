@@ -1,19 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { of, throwError } from 'rxjs';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { QualityProcedureListComponent } from './quality-procedure-list.component';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 
 describe('QualityProcedureListComponent', () => {
   let qmServiceMock: any;
   let confirmationMock: any;
+  let toasterMock: any;
 
   function createComponent(): QualityProcedureListComponent {
     const injector = Injector.create({
       providers: [
         { provide: QualityManagementService, useValue: qmServiceMock },
         { provide: ConfirmationService, useValue: confirmationMock },
+        { provide: ToasterService, useValue: toasterMock },
       ],
     });
     return runInInjectionContext(injector, () => new QualityProcedureListComponent());
@@ -31,6 +33,7 @@ describe('QualityProcedureListComponent', () => {
       deleteProcedure: vi.fn().mockReturnValue(of(void 0)),
     };
     confirmationMock = { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) };
+    toasterMock = { error: vi.fn(), success: vi.fn() };
   });
 
   it('loads paginated list on init', () => {

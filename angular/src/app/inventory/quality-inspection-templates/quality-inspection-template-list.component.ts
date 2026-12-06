@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { QualityInspectionTemplateService } from '../../proxy/inventory/quality-inspection-template.service';
 import type { QiTemplateDto } from '../../proxy/inventory/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -74,6 +74,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 export class QualityInspectionTemplateListComponent implements OnInit {
   private service = inject(QualityInspectionTemplateService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
 
   templates: QiTemplateDto[] = [];
   totalCount = 0;
@@ -89,7 +90,7 @@ export class QualityInspectionTemplateListComponent implements OnInit {
     this.isLoading = true;
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize } as any).subscribe({
       next: (res) => { this.templates = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; },
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading = false; },
     });
   }
 

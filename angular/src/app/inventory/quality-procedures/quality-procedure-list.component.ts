@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import type { QualityProcedureDto } from '../../proxy/inventory/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -152,6 +152,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 export class QualityProcedureListComponent implements OnInit {
   private readonly service = inject(QualityManagementService);
   private readonly confirmation = inject(ConfirmationService);
+  private readonly toaster = inject(ToasterService);
 
   items: QualityProcedureDto[] = [];
   treeNodes: { node: QualityProcedureDto; depth: number }[] = [];
@@ -182,7 +183,8 @@ export class QualityProcedureListComponent implements OnInit {
         this.treeNodes = this.buildTreeRows(res ?? []);
         this.isLoading = false;
       },
-      error: () => {
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         this.isLoading = false;
       },
     });
@@ -240,7 +242,8 @@ export class QualityProcedureListComponent implements OnInit {
         this.totalCount = res.totalCount ?? 0;
         this.isLoading = false;
       },
-      error: () => {
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         this.isLoading = false;
       },
     });

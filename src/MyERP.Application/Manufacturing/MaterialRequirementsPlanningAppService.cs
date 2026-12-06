@@ -146,11 +146,27 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
         var itemMap = allItems.ToDictionary(i => i.Id);
         var itemIds = itemMap.Keys.ToHashSet();
 
+        HashSet<Guid>? targetWarehouseIds = null;
+        if (input.WarehouseId.HasValue)
+        {
+            var whRepo = LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                var allWarehouses = (await whRepo.GetQueryableAsync()).ToList();
+                targetWarehouseIds = HierarchyTreeHelper.ExpandDescendantIds(
+                    input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+            }
+            else
+            {
+                targetWarehouseIds = new HashSet<Guid> { input.WarehouseId.Value };
+            }
+        }
+
         // 2. Fetch current stock balances from Bin
         var binQuery = await _binRepository.GetQueryableAsync();
         var bins = binQuery
             .Where(b => itemIds.Contains(b.ItemId))
-            .WhereIf(input.WarehouseId.HasValue, b => b.WarehouseId == input.WarehouseId!.Value)
+            .WhereIf(targetWarehouseIds != null, b => targetWarehouseIds!.Contains(b.WarehouseId))
             .ToList();
         var stockMap = bins
             .GroupBy(b => b.ItemId)
@@ -168,7 +184,7 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
 
         // 4. Gross Requirements: Demand
         var demandList = new List<(Guid ItemId, DateTime Date, decimal Qty, Guid? ExplicitBomId)>();
-        var uomConversionService = LazyServiceProvider.LazyGetService<MyERP.Inventory.DomainServices.UomConversionService>();
+        var uomConversionService = LazyServiceProvider?.LazyGetService<MyERP.Inventory.DomainServices.UomConversionService>();
 
         // a. Master Production Schedule demand (ERPNext commit 038d82c65c: filter by child delivery_date and warehouse;
         //    commit 11ea4f022a: convert MPS quantities to stock UOM; commit 2e6a5cd8e6: track MPS items so their SOs aren't double-counted)
@@ -176,7 +192,7 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
         var mpsList = mpsQuery
             .Where(m => m.CompanyId == input.CompanyId
                      && (m.Status == DocumentStatus.Submitted || m.Status == DocumentStatus.Draft))
-            .WhereIf(input.WarehouseId.HasValue, m => !m.ParentWarehouseId.HasValue || m.ParentWarehouseId == input.WarehouseId!.Value)
+            .WhereIf(targetWarehouseIds != null, m => !m.ParentWarehouseId.HasValue || targetWarehouseIds!.Contains(m.ParentWarehouseId.Value))
             .ToList();
 
         var mpsPlannedItemIds = new HashSet<Guid>();
@@ -186,10 +202,10 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
                 .Where(i => itemIds.Contains(i.ItemId))
                 .OrderBy(i => i.DeliveryDate))
             {
-                if (input.WarehouseId.HasValue
-                    && mps.ParentWarehouseId != input.WarehouseId.Value
+                if (targetWarehouseIds != null
+                    && !(mps.ParentWarehouseId.HasValue && targetWarehouseIds.Contains(mps.ParentWarehouseId.Value))
                     && item.WarehouseId.HasValue
-                    && item.WarehouseId.Value != input.WarehouseId.Value)
+                    && !targetWarehouseIds.Contains(item.WarehouseId.Value))
                 {
                     continue;
                 }
@@ -215,7 +231,7 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
 
         // b. Open Sales Orders (ERPNext commit 2e6a5cd8e6: count Sales Orders of an MPS item once;
         //    commit b7fa9539a2 / PR #64317: net delivered Product Bundle demand in MRP)
-        var productBundleRepo = LazyServiceProvider.LazyGetService<IRepository<ProductBundle, Guid>>();
+        var productBundleRepo = LazyServiceProvider?.LazyGetService<IRepository<ProductBundle, Guid>>();
         var bundleByParentItem = new Dictionary<Guid, ProductBundle>();
         if (productBundleRepo != null)
         {
@@ -240,9 +256,9 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
         {
             foreach (var line in so.Items)
             {
-                if (input.WarehouseId.HasValue
+                if (targetWarehouseIds != null
                     && line.WarehouseId.HasValue
-                    && line.WarehouseId.Value != input.WarehouseId.Value)
+                    && !targetWarehouseIds.Contains(line.WarehouseId.Value))
                 {
                     continue;
                 }
@@ -426,26 +442,32 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
 
         // 7. Build Planned Order Requirements (PR #58510 & PR #59007)
         var requirements = new List<MrpPlannedOrderRequirementDto>();
-        var supplierRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Supplier, Guid>>();
-        var suppliers = (await supplierRepo.GetQueryableAsync())
-            .Where(s => s.CompanyId == input.CompanyId && s.IsActive)
-            .ToList();
+        var supplierRepo = LazyServiceProvider?.LazyGetService<IRepository<Supplier, Guid>>();
+        var suppliers = supplierRepo != null
+            ? (await supplierRepo.GetQueryableAsync())
+                .Where(s => s.CompanyId == input.CompanyId && s.IsActive)
+                .ToList()
+            : new List<Supplier>();
         var supplierMap = suppliers.ToDictionary(s => s.Id);
 
-        var itemLeadTimeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<ItemLeadTime, Guid>>();
-        var itemLeadTimes = (await itemLeadTimeRepo.WithDetailsAsync(lt => lt.Suppliers)).ToList();
+        var itemLeadTimeRepo = LazyServiceProvider?.LazyGetService<IRepository<ItemLeadTime, Guid>>();
+        var itemLeadTimes = itemLeadTimeRepo != null
+            ? (await itemLeadTimeRepo.WithDetailsAsync(lt => lt.Suppliers)).ToList()
+            : new List<ItemLeadTime>();
         var itemLeadTimeMap = itemLeadTimes.ToDictionary(lt => lt.ItemId);
 
-        var itemDefaultRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<ItemDefault, Guid>>();
-        var itemDefaults = (await itemDefaultRepo.GetQueryableAsync())
-            .Where(d => d.CompanyId == input.CompanyId && itemIds.Contains(d.ItemId))
-            .ToList();
+        var itemDefaultRepo = LazyServiceProvider?.LazyGetService<IRepository<ItemDefault, Guid>>();
+        var itemDefaults = itemDefaultRepo != null
+            ? (await itemDefaultRepo.GetQueryableAsync())
+                .Where(d => d.CompanyId == input.CompanyId && itemIds.Contains(d.ItemId))
+                .ToList()
+            : new List<ItemDefault>();
         var itemDefaultMap = itemDefaults
             .Where(d => d.DefaultSupplierId.HasValue)
             .ToDictionary(d => d.ItemId, d => d.DefaultSupplierId!.Value);
 
-        var itemGroupRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<ItemGroup, Guid>>();
-        var itemGroups = await itemGroupRepo.GetListAsync();
+        var itemGroupRepo = LazyServiceProvider?.LazyGetService<IRepository<ItemGroup, Guid>>();
+        var itemGroups = (itemGroupRepo != null ? await itemGroupRepo.GetListAsync() : null) ?? new List<ItemGroup>();
         var itemGroupMap = itemGroups.ToDictionary(g => g.Id);
 
         foreach (var itemRow in rows)

@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import type { QualityMeetingDto } from '../../proxy/inventory/models';
 import { QualityMeetingStatus } from '../../proxy/inventory/quality-meeting-status.enum';
@@ -94,6 +95,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 })
 export class QualityMeetingListComponent implements OnInit {
   private readonly service = inject(QualityManagementService);
+  private readonly toaster = inject(ToasterService);
   readonly QualityMeetingStatus = QualityMeetingStatus;
 
   items: QualityMeetingDto[] = [];
@@ -118,7 +120,8 @@ export class QualityMeetingListComponent implements OnInit {
         this.totalCount = res.totalCount ?? 0;
         this.isLoading = false;
       },
-      error: () => {
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         this.isLoading = false;
       },
     });

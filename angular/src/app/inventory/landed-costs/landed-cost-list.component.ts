@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { LandedCostVoucherService } from '../../proxy/inventory/landed-cost-voucher.service';
@@ -19,6 +20,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 })
 export class LandedCostListComponent implements OnInit {
   private service = inject(LandedCostVoucherService);
+  private toaster = inject(ToasterService);
   vouchers: LandedCostVoucherDto[] = [];
   totalCount = 0;
   isLoading = false;
@@ -38,7 +40,7 @@ export class LandedCostListComponent implements OnInit {
         this.totalCount = result.totalCount ?? 0;
         this.isLoading = false;
       },
-      error: () => { this.isLoading = false; },
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading = false; },
     });
   }
 

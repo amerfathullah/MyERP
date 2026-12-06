@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { QualityInspectionService } from '../../proxy/inventory/quality-inspection.service';
 import type { QualityInspectionDto } from '../../proxy/dtos/models';
@@ -18,6 +19,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 })
 export class QualityInspectionListComponent implements OnInit {
   private service = inject(QualityInspectionService);
+  private toaster = inject(ToasterService);
   inspections: QualityInspectionDto[] = [];
   totalCount = 0;
   isLoading = false;
@@ -37,7 +39,7 @@ export class QualityInspectionListComponent implements OnInit {
         this.totalCount = result.totalCount ?? 0;
         this.isLoading = false;
       },
-      error: () => { this.isLoading = false; },
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading = false; },
     });
   }
 

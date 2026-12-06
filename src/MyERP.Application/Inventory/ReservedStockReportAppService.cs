@@ -60,7 +60,10 @@ public class ReservedStockReportAppService : ApplicationService, IReservedStockR
 
         if (input.WarehouseId.HasValue && input.WarehouseId.Value != Guid.Empty)
         {
-            query = query.Where(s => s.WarehouseId == input.WarehouseId.Value);
+            var allWarehouses = (await _warehouseRepository.GetQueryableAsync()).ToList();
+            var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+            query = query.Where(s => targetWhIds.Contains(s.WarehouseId));
         }
 
         if (!string.IsNullOrWhiteSpace(input.VoucherType))

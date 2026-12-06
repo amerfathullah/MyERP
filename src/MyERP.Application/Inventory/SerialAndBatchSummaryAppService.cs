@@ -64,7 +64,12 @@ public class SerialAndBatchSummaryAppService : ApplicationService, ISerialAndBat
             query = query.Where(b => b.ItemId == input.ItemId.Value);
 
         if (input.WarehouseId.HasValue && input.WarehouseId.Value != Guid.Empty)
-            query = query.Where(b => b.WarehouseId == input.WarehouseId.Value);
+        {
+            var allWarehouses = (await _warehouseRepository.GetQueryableAsync()).ToList();
+            var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+            query = query.Where(b => targetWhIds.Contains(b.WarehouseId));
+        }
 
         if (!string.IsNullOrWhiteSpace(input.VoucherType) && !string.Equals(input.VoucherType, "All", StringComparison.OrdinalIgnoreCase))
             query = query.Where(b => b.VoucherType == input.VoucherType.Trim());

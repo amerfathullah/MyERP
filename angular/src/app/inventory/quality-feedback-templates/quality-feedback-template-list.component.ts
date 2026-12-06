@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import type { QualityFeedbackTemplateDto } from '../../proxy/inventory/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -60,6 +61,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 })
 export class QualityFeedbackTemplateListComponent implements OnInit {
   private service = inject(QualityManagementService);
+  private toaster = inject(ToasterService);
 
   templates: QualityFeedbackTemplateDto[] = [];
   totalCount = 0;
@@ -75,7 +77,7 @@ export class QualityFeedbackTemplateListComponent implements OnInit {
     this.isLoading = true;
     this.service.getFeedbackTemplateList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize } as any).subscribe({
       next: (res) => { this.templates = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; },
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading = false; },
     });
   }
 

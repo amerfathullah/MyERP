@@ -67,7 +67,12 @@ public class StockLedgerEntriesOfCancelledVouchersAppService : ApplicationServic
             sleQuery = sleQuery.Where(s => s.ItemId == input.ItemId.Value);
 
         if (input.WarehouseId.HasValue && input.WarehouseId.Value != Guid.Empty)
-            sleQuery = sleQuery.Where(s => s.WarehouseId == input.WarehouseId.Value);
+        {
+            var allWarehouses = (await _warehouseRepository.GetQueryableAsync()).ToList();
+            var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+            sleQuery = sleQuery.Where(s => targetWhIds.Contains(s.WarehouseId));
+        }
 
         if (!string.IsNullOrWhiteSpace(input.VoucherType) && !string.Equals(input.VoucherType, "All", StringComparison.OrdinalIgnoreCase))
             sleQuery = sleQuery.Where(s => s.VoucherType == input.VoucherType.Trim());

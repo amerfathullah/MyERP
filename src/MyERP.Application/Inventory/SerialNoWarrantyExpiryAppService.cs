@@ -51,7 +51,10 @@ public class SerialNoWarrantyExpiryAppService : ApplicationService, ISerialNoWar
         }
         if (input.WarehouseId.HasValue && input.WarehouseId.Value != Guid.Empty)
         {
-            snQuery = snQuery.Where(s => s.WarehouseId == input.WarehouseId.Value);
+            var allWarehouses = (await _warehouseRepository.GetQueryableAsync()).ToList();
+            var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+            snQuery = snQuery.Where(s => s.WarehouseId.HasValue && targetWhIds.Contains(s.WarehouseId.Value));
         }
         if (input.CustomerId.HasValue && input.CustomerId.Value != Guid.Empty)
         {

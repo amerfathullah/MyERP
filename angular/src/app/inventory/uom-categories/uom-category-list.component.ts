@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { UomCategoryService } from '../../proxy/inventory/uom-category.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import type { UomCategoryDto } from '../../proxy/inventory/models';
@@ -68,6 +68,7 @@ import type { UomCategoryDto } from '../../proxy/inventory/models';
 export class UomCategoryListComponent implements OnInit {
   private service = inject(UomCategoryService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
 
   items = signal<UomCategoryDto[]>([]);
   totalCount = signal(0);
@@ -81,7 +82,7 @@ export class UomCategoryListComponent implements OnInit {
     this.isLoading.set(true);
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize } as any).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading.set(false); },
     });
   }
 
