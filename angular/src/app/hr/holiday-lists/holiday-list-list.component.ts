@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { HolidayListService } from '../../proxy/human-resources/holiday-list.service';
 import type { HolidayListDto } from '../../proxy/human-resources/models';
@@ -60,6 +61,7 @@ import type { HolidayListDto } from '../../proxy/human-resources/models';
 })
 export class HolidayListListComponent implements OnInit {
   private service = inject(HolidayListService);
+  private toaster = inject(ToasterService);
   lists: HolidayListDto[] = [];
   isLoading = false;
 
@@ -67,7 +69,10 @@ export class HolidayListListComponent implements OnInit {
     this.isLoading = true;
     this.service.getList({ skipCount: 0, maxResultCount: 50 }).subscribe({
       next: (r) => { this.lists = r.items ?? []; this.isLoading = false; },
-      error: () => { this.isLoading = false; },
+      error: (err: { error?: { error?: { message?: string } } }) => {
+        this.isLoading = false;
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+      },
     });
   }
 }

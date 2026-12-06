@@ -50,16 +50,24 @@ export class LeaveAllocationListComponent implements OnInit {
 
   ngOnInit() {
     this.loadData();
-    this.leaveService.getLeaveTypes().subscribe(types => {
-      this.leaveTypes.set(types as any[]);
-      const map: Record<string, string> = {};
-      (types as any[]).forEach((t: any) => { map[t.id] = t.name ?? t.leaveName ?? t.id; });
-      this.leaveTypeNames.set(map);
+    this.leaveService.getLeaveTypes().subscribe({
+      next: types => {
+        this.leaveTypes.set(types as any[]);
+        const map: Record<string, string> = {};
+        (types as any[]).forEach((t: any) => { map[t.id] = t.name ?? t.leaveName ?? t.id; });
+        this.leaveTypeNames.set(map);
+      },
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
     });
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(res => {
-      const map: Record<string, string> = {};
-      (res.items ?? []).forEach((e: any) => { map[e.id] = `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim() || e.employeeId || e.id; });
-      this.employeeNames.set(map);
+    this.employeeService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe({
+      next: res => {
+        const map: Record<string, string> = {};
+        (res.items ?? []).forEach((e: any) => { map[e.id] = `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim() || e.employeeId || e.id; });
+        this.employeeNames.set(map);
+      },
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
     });
   }
 
@@ -71,7 +79,10 @@ export class LeaveAllocationListComponent implements OnInit {
         this.totalCount.set(res.totalCount ?? 0);
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false),
+      error: (err: { error?: { error?: { message?: string } } }) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+      },
     });
   }
 

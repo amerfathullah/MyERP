@@ -174,7 +174,11 @@ export class ExpenseClaimDetailComponent implements OnInit {
   ngOnInit() { this.load(); }
 
   load() {
-    this.service.get(this.id).subscribe({ next: (r) => this.claim = r, error: () => {} });
+    this.service.get(this.id).subscribe({
+      next: (r) => this.claim = r,
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+    });
   }
 
   reimbursablePending(): number {

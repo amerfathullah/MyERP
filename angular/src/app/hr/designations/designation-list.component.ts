@@ -125,7 +125,10 @@ export class DesignationListComponent implements OnInit {
     this.loading.set(true);
     this.designationService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.designations.set((res.items ?? []) as any); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (err: { error?: { error?: { message?: string } } }) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+      },
     });
   }
 
@@ -177,7 +180,8 @@ export class DesignationListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.designationService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadDesignations(); },
-        error: () => this.toaster.error('::OperationFailed'),
+        error: (err: { error?: { error?: { message?: string } } }) =>
+          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
     });
   }

@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { ExpenseClaimService } from '../../proxy/human-resources/expense-claim.service';
 import type { ExpenseClaimDto } from '../../proxy/human-resources/models';
@@ -59,6 +60,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 })
 export class ExpenseClaimListComponent implements OnInit {
   private service = inject(ExpenseClaimService);
+  private toaster = inject(ToasterService);
   items: ExpenseClaimDto[] = [];
   isLoading = false;
   totalCount = 0;
@@ -72,8 +74,13 @@ export class ExpenseClaimListComponent implements OnInit {
 
   load(): void {
     this.isLoading = true;
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
-      .subscribe({ next: (r) => { this.items = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: () => { this.isLoading = false; } });
+    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
+      next: (r) => { this.items = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
+      error: (err: { error?: { error?: { message?: string } } }) => {
+        this.isLoading = false;
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+      },
+    });
   }
 
   statusLabel(s: number | undefined): string { return ['Draft', 'Submitted', 'Approved', '', 'Cancelled', 'Rejected'][s ?? 0] ?? 'Draft'; }

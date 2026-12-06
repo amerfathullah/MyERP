@@ -109,6 +109,12 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
                         .WithData("referenceType", r.ReferenceType)
                         .WithData("referenceId", r.ReferenceId);
                 }
+                // Per ERPNext payment_order.py validate_reference: must be submitted/initiated and not already paid
+                if (pr.Status != PaymentRequestStatus.Initiated)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Payment Request {r.ReferenceId} must be Initiated (not Draft, Paid, or Cancelled).");
+                }
             }
             else if (string.Equals(r.ReferenceType, "PaymentEntry", StringComparison.OrdinalIgnoreCase))
             {
@@ -124,8 +130,19 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
                         .WithData("referenceType", r.ReferenceType)
                         .WithData("referenceId", r.ReferenceId);
                 }
+                if (pe.Status != DocumentStatus.Submitted && pe.Status != DocumentStatus.Posted)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Payment Entry {r.ReferenceId} must be submitted.");
+                }
             }
         }
+
+        // Per ERPNext payment_order.py validate_references_not_in_other_orders: block double-ordering
+        await ValidateReferencesNotInOtherOrdersAsync(
+            input.CompanyId,
+            input.References.Select(r => (r.ReferenceType, r.ReferenceId)),
+            excludeOrderId: null);
 
         var orderNumber = await _numberGenerator.GenerateAsync("PaymentOrder", input.CompanyId, input.PostingDate);
 
@@ -149,9 +166,55 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
     public async Task<PaymentOrderDto> SubmitAsync(Guid id)
     {
         var entity = (await _repository.WithDetailsAsync()).First(o => o.Id == id);
+        await ValidateReferencesNotInOtherOrdersAsync(
+            entity.CompanyId,
+            entity.References.Select(r => (r.ReferenceType, r.ReferenceId)),
+            excludeOrderId: entity.Id);
         entity.Submit();
         await _repository.UpdateAsync(entity);
         return MapToDto(entity);
+    }
+
+    private async Task ValidateReferencesNotInOtherOrdersAsync(
+        Guid companyId,
+        IEnumerable<(string ReferenceType, Guid ReferenceId)> references,
+        Guid? excludeOrderId)
+    {
+        var refList = references.ToList();
+        if (refList.Count == 0) return;
+
+        var seen = new HashSet<(string, Guid)>();
+        foreach (var (refType, refId) in refList)
+        {
+            var key = (refType.ToUpperInvariant(), refId);
+            if (!seen.Add(key))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Duplicate reference {refType} {refId} in Payment Order.");
+            }
+        }
+
+        var existingOrders = await _repository.WithDetailsAsync();
+        if (existingOrders == null) return;
+
+        var activeOtherOrders = existingOrders
+            .Where(o => o.CompanyId == companyId
+                && o.Status != DocumentStatus.Cancelled
+                && (!excludeOrderId.HasValue || o.Id != excludeOrderId.Value))
+            .ToList();
+
+        foreach (var other in activeOtherOrders)
+        {
+            foreach (var existingRef in other.References)
+            {
+                var key = (existingRef.ReferenceType.ToUpperInvariant(), existingRef.ReferenceId);
+                if (seen.Contains(key))
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"{existingRef.ReferenceType} {existingRef.ReferenceId} is already included in Payment Order {other.OrderNumber ?? other.Id.ToString()}.");
+                }
+            }
+        }
     }
 
     [Authorize(MyERPPermissions.PaymentOrders.Cancel)]
@@ -194,9 +257,31 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
     public async Task<Guid> MakePaymentRecordsAsync(Guid id, MakePaymentRecordsDto input)
     {
         var order = (await _repository.WithDetailsAsync()).First(o => o.Id == id);
+        if (order.Status != DocumentStatus.Submitted)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Payment records can only be created from a submitted Payment Order.");
+        }
+
         var rows = order.ReferencesForSupplier(input.SupplierId).ToList();
         if (rows.Count == 0)
             throw new BusinessException(MyERPDomainErrorCodes.PaymentOrderHasNoReferences);
+
+        // Guard against duplicate bank/cash JE creation for the same (PaymentOrder, Supplier)
+        var jeQuery = await _journalEntryRepository.WithDetailsAsync(j => j.Lines);
+        if (jeQuery == null || !jeQuery.Any())
+        {
+            jeQuery = await _journalEntryRepository.GetQueryableAsync();
+        }
+        if (jeQuery != null && jeQuery.Any(j =>
+            j.ReferenceType == "PaymentOrder"
+            && j.ReferenceId == order.Id
+            && j.Status != DocumentStatus.Cancelled
+            && j.Lines.Any(l => l.PartyId == input.SupplierId)))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Payment record already exists for supplier {input.SupplierId} on Payment Order {order.OrderNumber}.");
+        }
 
         var supplier = await _supplierRepository.GetAsync(input.SupplierId);
         if (!supplier.DefaultPayableAccountId.HasValue)
@@ -310,8 +395,8 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
             PaymentType = pe.PaymentType.ToString(),
             PartyId = pe.PartyId,
             PartyType = pe.PartyType,
-            PaidAmount = pe.PaidAmount,
-            ReceivedAmount = pe.ReceivedAmount,
+            PaidAmount = pe.BasePaidAmount,
+            ReceivedAmount = Math.Round(pe.BaseReceivedAmount, 2, MidpointRounding.AwayFromZero),
             ModeOfPayment = pe.ModeOfPayment,
             PaidFromBankAccountId = pe.PaidFromAccountId,
             PaidToBankAccountId = pe.PaidToAccountId
