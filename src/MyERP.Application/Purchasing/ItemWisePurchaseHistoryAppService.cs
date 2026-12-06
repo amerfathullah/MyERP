@@ -102,14 +102,13 @@ public class ItemWisePurchaseHistoryAppService : ApplicationService, IItemWisePu
                 .ToDictionary(g => g.Id, g => g.Name);
         }
 
-        var itemGroupIds = itemMap.Values.Where(i => i.ItemGroupId.HasValue).Select(i => i.ItemGroupId!.Value).Distinct().ToList();
-        var itemGroupMap = new Dictionary<Guid, string>();
-        if (itemGroupIds.Count > 0)
+        var allItemGroups = (await _itemGroupRepository.GetQueryableAsync()).ToList();
+        var itemGroupMap = allItemGroups.ToDictionary(g => g.Id, g => g.Name);
+
+        HashSet<Guid>? targetItemGroupIds = null;
+        if (input.ItemGroupId.HasValue)
         {
-            itemGroupMap = (await _itemGroupRepository.GetQueryableAsync())
-                .Where(g => itemGroupIds.Contains(g.Id))
-                .ToList()
-                .ToDictionary(g => g.Id, g => g.Name);
+            targetItemGroupIds = ExpandTreeIds(input.ItemGroupId.Value, allItemGroups, g => g.Id, g => g.ParentId);
         }
 
         var rows = new List<ItemWisePurchaseHistoryRowDto>();
@@ -137,12 +136,12 @@ public class ItemWisePurchaseHistoryAppService : ApplicationService, IItemWisePu
                 itemMap.TryGetValue(itemRow.ItemId, out var item);
 
                 if (!string.IsNullOrWhiteSpace(input.ItemCode)
-                    && !string.Equals(item?.ItemCode, input.ItemCode, StringComparison.OrdinalIgnoreCase))
+                    && !string.Equals(item?.ItemCode, input.ItemCode.Trim(), StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
-                if (input.ItemGroupId.HasValue && item?.ItemGroupId != input.ItemGroupId.Value)
+                if (targetItemGroupIds != null && (!item?.ItemGroupId.HasValue == true || !targetItemGroupIds.Contains(item!.ItemGroupId!.Value)))
                 {
                     continue;
                 }
@@ -211,5 +210,28 @@ public class ItemWisePurchaseHistoryAppService : ApplicationService, IItemWisePu
             TotalOrders = sortedRows.Select(r => r.PurchaseOrderId).Distinct().Count(),
             ChartData = chartData
         };
+    }
+
+    private static HashSet<Guid> ExpandTreeIds<T>(
+        Guid rootId,
+        List<T> allNodes,
+        Func<T, Guid> idSelector,
+        Func<T, Guid?> parentIdSelector)
+    {
+        var result = new HashSet<Guid> { rootId };
+        var queue = new Queue<Guid>();
+        queue.Enqueue(rootId);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            foreach (var node in allNodes)
+            {
+                if (parentIdSelector(node) == current && result.Add(idSelector(node)))
+                {
+                    queue.Enqueue(idSelector(node));
+                }
+            }
+        }
+        return result;
     }
 }

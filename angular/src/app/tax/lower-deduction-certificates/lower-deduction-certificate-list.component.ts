@@ -171,21 +171,21 @@ export class LowerDeductionCertificateListComponent implements OnInit {
     const cid = this.companyContext.currentCompanyId();
     this.ldcService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 100, sorting: '' } as any).subscribe({
       next: res => { this.certificates.set(res.items ?? []); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 
   loadSuppliers(): void {
     this.supplierService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'name asc' } as any).subscribe({
       next: res => this.suppliers.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   loadCategories(): void {
     this.categoryService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => this.categories.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

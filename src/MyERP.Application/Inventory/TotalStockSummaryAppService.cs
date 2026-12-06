@@ -44,7 +44,9 @@ public class TotalStockSummaryAppService : ApplicationService, ITotalStockSummar
 
         if (input.WarehouseId.HasValue && input.WarehouseId != Guid.Empty)
         {
-            binQuery = binQuery.Where(b => b.WarehouseId == input.WarehouseId.Value);
+            var allWarehouses = whQuery.ToList();
+            var targetWhIds = ExpandTreeIds(input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+            binQuery = binQuery.Where(b => targetWhIds.Contains(b.WarehouseId));
         }
 
         if (input.CompanyId.HasValue && input.CompanyId != Guid.Empty)
@@ -55,7 +57,8 @@ public class TotalStockSummaryAppService : ApplicationService, ITotalStockSummar
 
         if (input.ItemGroupId.HasValue && input.ItemGroupId != Guid.Empty)
         {
-            itemQuery = itemQuery.Where(i => i.ItemGroupId == input.ItemGroupId.Value);
+            var targetGroupIds = await ResolveItemGroupIdsAsync(input.ItemGroupId.Value);
+            itemQuery = itemQuery.Where(i => i.ItemGroupId.HasValue && targetGroupIds.Contains(i.ItemGroupId.Value));
         }
 
         var bins = binQuery.ToList();
@@ -166,5 +169,39 @@ public class TotalStockSummaryAppService : ApplicationService, ITotalStockSummar
             TotalQuantity = rows.Sum(r => r.CurrentQty),
             TotalStockValue = rows.Sum(r => r.StockValue)
         };
+    }
+
+    private async Task<HashSet<Guid>> ResolveItemGroupIdsAsync(Guid rootGroupId)
+    {
+        var itemGroupRepo = LazyServiceProvider?.LazyGetService<IRepository<ItemGroup, Guid>>();
+        if (itemGroupRepo == null)
+        {
+            return new HashSet<Guid> { rootGroupId };
+        }
+        var allGroups = (await itemGroupRepo.GetQueryableAsync()).ToList();
+        return ExpandTreeIds(rootGroupId, allGroups, g => g.Id, g => g.ParentId);
+    }
+
+    private static HashSet<Guid> ExpandTreeIds<T>(
+        Guid rootId,
+        List<T> allNodes,
+        Func<T, Guid> idSelector,
+        Func<T, Guid?> parentIdSelector)
+    {
+        var result = new HashSet<Guid> { rootId };
+        var queue = new Queue<Guid>();
+        queue.Enqueue(rootId);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            foreach (var node in allNodes)
+            {
+                if (parentIdSelector(node) == current && result.Add(idSelector(node)))
+                {
+                    queue.Enqueue(idSelector(node));
+                }
+            }
+        }
+        return result;
     }
 }

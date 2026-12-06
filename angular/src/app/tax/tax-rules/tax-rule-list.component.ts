@@ -189,7 +189,7 @@ export class TaxRuleListComponent implements OnInit {
   loadCategories(): void {
     this.categoryService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'code asc' }).subscribe({
       next: res => this.categories.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -207,7 +207,7 @@ export class TaxRuleListComponent implements OnInit {
     this.loading.set(true);
     this.ruleService.getList(categoryId, { skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.rules.set(res.items ?? []); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

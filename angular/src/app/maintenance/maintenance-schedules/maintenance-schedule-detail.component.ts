@@ -53,8 +53,9 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
         this.loading.set(false);
         this.resolveNames(res);
       },
-      error: () => {
+      error: (err: any) => {
         this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
       }
     });
   }
@@ -63,13 +64,13 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
     if (s.itemId) {
       this.itemService.get(s.itemId).subscribe({
         next: (item: any) => this.itemName.set(item.itemCode || item.itemName || '—'),
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
       });
     }
     if (s.customerId) {
       this.customerService.get(s.customerId).subscribe({
         next: (cust: any) => this.customerName.set(cust.customerName || cust.name || '—'),
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
       });
     }
   }

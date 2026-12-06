@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { Router } from '@angular/router';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -101,5 +101,24 @@ describe('AssetDepreciationLedgerComponent', () => {
 
     comp.openJournalEntry(row, { stopPropagation: vi.fn() } as unknown as Event);
     expect(routerMock.navigate).toHaveBeenCalledWith(['/accounting/journal-entries', 'je-1']);
+  });
+
+  it('surfaces error toasts when loading categories or companies fails', () => {
+    const toasterMock = { error: vi.fn() };
+    const errInjector = Injector.create({
+      providers: [
+        { provide: Router, useValue: routerMock },
+        { provide: AssetService, useValue: { getCategories: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Categories failed' } } }))) } },
+        { provide: AssetReportingService, useValue: reportingMock },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Companies failed' } } }))) } },
+        { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => '' } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+    const errComp = runInInjectionContext(errInjector, () => new AssetDepreciationLedgerComponent());
+    errComp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Categories failed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Companies failed');
   });
 });

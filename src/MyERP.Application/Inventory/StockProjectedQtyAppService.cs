@@ -70,7 +70,8 @@ public class StockProjectedQtyAppService : ApplicationService, IStockProjectedQt
         }
         if (input.ItemGroupId.HasValue && input.ItemGroupId.Value != Guid.Empty)
         {
-            itemQuery = itemQuery.Where(i => i.ItemGroupId == input.ItemGroupId.Value);
+            var targetGroupIds = await ResolveItemGroupIdsAsync(input.ItemGroupId.Value);
+            itemQuery = itemQuery.Where(i => i.ItemGroupId.HasValue && targetGroupIds.Contains(i.ItemGroupId.Value));
         }
         if (!string.IsNullOrWhiteSpace(input.Brand))
         {
@@ -225,5 +226,30 @@ public class StockProjectedQtyAppService : ApplicationService, IStockProjectedQt
         AddChildren(selected.Id);
 
         return result.ToList();
+    }
+
+    private async Task<HashSet<Guid>> ResolveItemGroupIdsAsync(Guid rootGroupId)
+    {
+        var result = new HashSet<Guid> { rootGroupId };
+        var itemGroupRepo = LazyServiceProvider?.LazyGetService<IRepository<ItemGroup, Guid>>();
+        if (itemGroupRepo == null)
+        {
+            return result;
+        }
+        var allGroups = (await itemGroupRepo.GetQueryableAsync()).ToList();
+        var queue = new Queue<Guid>();
+        queue.Enqueue(rootGroupId);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            foreach (var group in allGroups)
+            {
+                if (group.ParentId == current && result.Add(group.Id))
+                {
+                    queue.Enqueue(group.Id);
+                }
+            }
+        }
+        return result;
     }
 }

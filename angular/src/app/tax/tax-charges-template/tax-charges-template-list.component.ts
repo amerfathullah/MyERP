@@ -278,21 +278,21 @@ export class TaxChargesTemplateListComponent implements OnInit {
 
     this.templateService.getList({ skipCount: 0, maxResultCount: 100, sorting: '', companyId: companyId || undefined, templateType: this.filterType || undefined } as any).subscribe({
       next: res => { this.templates.set((res.items ?? []) as any); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 
   loadTaxCategories(): void {
     this.taxCategoryService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' } as any).subscribe({
       next: res => this.taxCategories.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   loadAccounts(): void {
     this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set((res.items ?? []).filter((a: any) => a.accountSubType === 5 || a.accountSubType === 6)), // Tax accounts
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

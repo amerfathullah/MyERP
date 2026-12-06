@@ -80,7 +80,7 @@ export class AssetDepreciationLedgerComponent implements OnInit {
 
     this.assetService.getCategories().subscribe({
       next: cats => this.categories.set(cats ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
@@ -92,7 +92,7 @@ export class AssetDepreciationLedgerComponent implements OnInit {
           this.loadReport();
         }
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

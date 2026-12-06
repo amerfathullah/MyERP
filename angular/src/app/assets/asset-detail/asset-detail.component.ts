@@ -333,14 +333,14 @@ export class AssetDetailComponent implements OnInit {
     }
     this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => { this.accounts = res.items ?? []; },
-      error: () => {},
+      error: (err: any) => this.handleError(err),
     });
   }
 
   loadActivities(assetId: string): void {
     this.assetActivityService.getListByAsset(assetId).subscribe({
       next: list => this.assetActivities.set(list ?? []),
-      error: () => {},
+      error: (err: any) => this.handleError(err),
     });
   }
 

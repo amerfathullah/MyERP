@@ -2,7 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { MaintenanceVisitFormComponent } from './maintenance-visit-form.component';
 import { MaintenanceService } from '../../proxy/assets/maintenance.service';
@@ -39,5 +39,26 @@ describe('MaintenanceVisitFormComponent', () => {
       companyId: 'comp-1',
       maintenanceType: 'Scheduled',
     }));
+  });
+
+  it('surfaces error toasts when customer or schedule lookups fail', () => {
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        FormBuilder,
+        { provide: MaintenanceService, useValue: { getScheduleList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Schedules failed' } } }))) } },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Customers failed' } } }))) } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new MaintenanceVisitFormComponent());
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Customers failed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Schedules failed');
   });
 });

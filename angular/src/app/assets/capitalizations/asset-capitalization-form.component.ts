@@ -290,21 +290,23 @@ export class AssetCapitalizationFormComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    const onError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+
     this.assetService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.assets.set(res.items ?? []),
-      error: () => {},
+      error: onError,
     });
     this.itemService?.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: res => this.items.set(res.items ?? []),
-      error: () => {},
+      error: onError,
     });
     this.warehouseService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.warehouses.set(res.items ?? []),
-      error: () => {},
+      error: onError,
     });
     this.accountService?.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set((res.items ?? []).filter(a => !a.isGroup)),
-      error: () => {},
+      error: onError,
     });
 
     this.editId = this.route.snapshot.paramMap.get('id');
@@ -327,7 +329,7 @@ export class AssetCapitalizationFormComponent implements OnInit {
             this.addConsumedAsset(ca.assetId, ca.assetName, ca.currentValue);
           }
         },
-        error: () => {},
+        error: onError,
       });
     }
   }

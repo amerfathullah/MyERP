@@ -76,8 +76,14 @@ public class InactiveSalesItemsAppService : ApplicationService, IInactiveSalesIt
         if (input.ItemId.HasValue)
             itemQuery = itemQuery.Where(i => i.Id == input.ItemId.Value);
 
+        var allItemGroups = (await _itemGroupRepository.GetQueryableAsync()).ToList();
+        var itemGroupMap = allItemGroups.ToDictionary(g => g.Id, g => g.Name);
+
         if (input.ItemGroupId.HasValue)
-            itemQuery = itemQuery.Where(i => i.ItemGroupId == input.ItemGroupId.Value);
+        {
+            var targetGroupIds = ExpandTreeIds(input.ItemGroupId.Value, allItemGroups, g => g.Id, g => g.ParentId);
+            itemQuery = itemQuery.Where(i => i.ItemGroupId.HasValue && targetGroupIds.Contains(i.ItemGroupId.Value));
+        }
 
         var items = itemQuery.ToList();
         if (items.Count == 0)
@@ -90,20 +96,10 @@ public class InactiveSalesItemsAppService : ApplicationService, IInactiveSalesIt
         }
 
         var itemIds = items.Select(i => i.Id).ToHashSet();
-        var itemGroupIds = items.Where(i => i.ItemGroupId.HasValue).Select(i => i.ItemGroupId!.Value).Distinct().ToList();
 
-        var itemGroupMap = new Dictionary<Guid, string>();
-        if (itemGroupIds.Count > 0)
-        {
-            var groups = (await _itemGroupRepository.GetQueryableAsync())
-                .Where(g => itemGroupIds.Contains(g.Id))
-                .ToList();
-            itemGroupMap = groups.ToDictionary(g => g.Id, g => g.Name);
-        }
-
-        // Territory lookup
-        var territoryMap = (await _territoryRepository.GetQueryableAsync())
-            .ToDictionary(t => t.Id, t => t.Name);
+        // Territory lookup (expand descendants when filtering by parent territory)
+        var allTerritories = (await _territoryRepository.GetQueryableAsync()).ToList();
+        var territoryMap = allTerritories.ToDictionary(t => t.Id, t => t.Name);
 
         // Customer lookup
         var customerMap = (await _customerRepository.GetQueryableAsync())
@@ -154,10 +150,13 @@ public class InactiveSalesItemsAppService : ApplicationService, IInactiveSalesIt
             }
         }
 
-        // Filter sales by territory if specified
+        // Filter sales by territory (including child territories per ERPNext NestedSet tree semantics)
         if (input.TerritoryId.HasValue)
         {
-            salesDetails = salesDetails.Where(s => s.TerritoryId == input.TerritoryId.Value).ToList();
+            var targetTerritoryIds = ExpandTreeIds(input.TerritoryId.Value, allTerritories, t => t.Id, t => t.ParentId);
+            salesDetails = salesDetails
+                .Where(s => s.TerritoryId.HasValue && targetTerritoryIds.Contains(s.TerritoryId.Value))
+                .ToList();
         }
 
         var reportItems = new List<InactiveSalesItemDto>();
@@ -220,5 +219,28 @@ public class InactiveSalesItemsAppService : ApplicationService, IInactiveSalesIt
             DocType = isSalesOrder ? "Sales Order" : "Sales Invoice",
             DaysSinceLastOrderThreshold = input.DaysSinceLastOrder
         };
+    }
+
+    private static HashSet<Guid> ExpandTreeIds<T>(
+        Guid rootId,
+        List<T> allNodes,
+        Func<T, Guid> idSelector,
+        Func<T, Guid?> parentIdSelector)
+    {
+        var result = new HashSet<Guid> { rootId };
+        var queue = new Queue<Guid>();
+        queue.Enqueue(rootId);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            foreach (var node in allNodes)
+            {
+                if (parentIdSelector(node) == current && result.Add(idSelector(node)))
+                {
+                    queue.Enqueue(idSelector(node));
+                }
+            }
+        }
+        return result;
     }
 }

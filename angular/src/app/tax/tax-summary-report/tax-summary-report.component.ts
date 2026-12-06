@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { TaxSummaryReportService } from '../../proxy/tax/tax-summary-report.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
@@ -142,6 +143,7 @@ interface TaxSummary {
 export class TaxSummaryReportComponent implements OnInit {
   private taxSummaryReportService = inject(TaxSummaryReportService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   result = signal<TaxSummary | null>(null);
   fromDate = new Date(new Date().getFullYear(), new Date().getMonth() - 2, 1).toISOString().substring(0, 10);
@@ -152,7 +154,10 @@ export class TaxSummaryReportComponent implements OnInit {
   generate() {
     const companyId = this.companyContext.currentCompanyId();
     if (!companyId) return;
-    this.taxSummaryReportService.getTaxSummary(companyId, this.fromDate, this.toDate).subscribe({ next: data => this.result.set(data as any), error: () => {} });
+    this.taxSummaryReportService.getTaxSummary(companyId, this.fromDate, this.toDate).subscribe({
+      next: data => this.result.set(data as any),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   exportCsv() {

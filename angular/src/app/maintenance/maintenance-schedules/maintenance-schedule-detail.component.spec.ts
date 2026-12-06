@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { MaintenanceScheduleDetailComponent } from './maintenance-schedule-detail.component';
 import { MaintenanceService } from '../../proxy/assets/maintenance.service';
 import { MaintenanceScheduleService } from '../../proxy/maintenance/maintenance-schedule.service';
@@ -52,5 +52,28 @@ describe('MaintenanceScheduleDetailComponent', () => {
     expect(visitMock.create).toHaveBeenCalledWith(draftVisit);
     expect(toasterMock.success).toHaveBeenCalledWith('::SuccessfullyCreated');
     expect(routerMock.navigate).toHaveBeenCalledWith(['/maintenance/visits', 'mv-99']);
+  });
+
+  it('surfaces error toasts when loading schedule or resolving item/customer fails', () => {
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'ms-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: MaintenanceService, useValue: { getSchedule: vi.fn().mockReturnValue(of({ id: 'ms-1', itemId: 'item-1', customerId: 'cust-1', details: [] })) } },
+        { provide: MaintenanceScheduleService, useValue: { generateSchedule: vi.fn(), makeMaintenanceVisit: vi.fn() } },
+        { provide: MaintenanceVisitService, useValue: { create: vi.fn() } },
+        { provide: ItemService, useValue: { get: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Item lookup failed' } } }))) } },
+        { provide: CustomerService, useValue: { get: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Customer lookup failed' } } }))) } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new MaintenanceScheduleDetailComponent());
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Item lookup failed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Customer lookup failed');
   });
 });

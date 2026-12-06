@@ -119,11 +119,12 @@ export class MaintenanceVisitFormComponent implements OnInit {
   }
 
   ngOnInit() {
+    const onError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
     this.customerService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
-      next: (r) => this.customers.set(r.items ?? []), error: () => {}
+      next: (r) => this.customers.set(r.items ?? []), error: onError
     });
     this.service.getScheduleList({ skipCount: 0, maxResultCount: 100, sorting: '' } as any).subscribe({
-      next: (r: any) => this.schedules.set(r.items ?? []), error: () => {}
+      next: (r: any) => this.schedules.set(r.items ?? []), error: onError
     });
     this.form = this.fb.group({
       visitDate: [new Date().toISOString().substring(0, 10), Validators.required],

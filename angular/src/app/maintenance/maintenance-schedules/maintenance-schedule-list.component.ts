@@ -47,7 +47,7 @@ export class MaintenanceScheduleListComponent implements OnInit {
         (res.items ?? []).forEach((i: any) => { map[i.id] = i.itemCode || i.itemName || i.id; });
         this.itemNames.set(map);
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
     this.customerService.getList({ maxResultCount: 200 } as any).subscribe({
       next: (res) => {
@@ -55,7 +55,7 @@ export class MaintenanceScheduleListComponent implements OnInit {
         (res.items ?? []).forEach((c: any) => { map[c.id] = c.customerName || c.name || c.id; });
         this.customerNames.set(map);
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
   }
 

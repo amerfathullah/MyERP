@@ -62,14 +62,14 @@ export class MaintenanceScheduleFormComponent implements OnInit {
   private loadItems() {
     this.itemService.getList({ maxResultCount: 500 } as any).subscribe({
       next: (res) => this.items.set((res.items ?? []).map((i: any) => ({ id: i.id, name: i.itemCode || i.itemName || i.id }))),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
   }
 
   private loadCustomers() {
     this.customerService.getList({ maxResultCount: 200 } as any).subscribe({
       next: (res) => this.customers.set((res.items ?? []).map((c: any) => ({ id: c.id, name: c.customerName || c.name || c.id }))),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
   }
 

@@ -110,13 +110,14 @@ export class MaintenanceVisitDetailComponent implements OnInit {
         this.visit.set(v);
         if (v.customerId) this.loadCustomerName(v.customerId);
       },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   private loadCustomerName(id: string) {
     this.customerService.get(id).subscribe({
       next: (c: any) => this.customerName.set(c.name || c.id),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

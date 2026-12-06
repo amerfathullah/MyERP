@@ -145,17 +145,21 @@ export class WarrantyClaimFormComponent implements OnInit {
     const companyId = this.companyContext.selectedCompanyId() || '00000000-0000-0000-0000-000000000001';
     this.form.patchValue({ companyId });
 
+    const onLookupError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+
     this.customerService.getList({ maxResultCount: 1000, skipCount: 0 } as any).subscribe({
-      next: (res: any) => this.customers.set(res.items || [])
+      next: (res: any) => this.customers.set(res.items || []),
+      error: onLookupError,
     });
 
     this.itemService.getList({ maxResultCount: 1000, skipCount: 0 } as any).subscribe({
-      next: (res: any) => this.items.set(res.items || [])
+      next: (res: any) => this.items.set(res.items || []),
+      error: onLookupError,
     });
 
     this.salesInvoiceService?.getList({ maxResultCount: 200, skipCount: 0, companyId } as any).subscribe({
       next: (res: any) => this.salesInvoices.set(res.items || []),
-      error: () => {}
+      error: onLookupError,
     });
   }
 
