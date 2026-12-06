@@ -56,7 +56,8 @@ export class CompetitorFormComponent implements OnInit {
     if (this.id && this.id !== 'new') {
       this.service.get(this.id).subscribe({
         next: (r) => this.form.patchValue({ name: r.name, website: r.website ?? '' }),
-        error: () => {},
+        error: (err: { error?: { error?: { message?: string } } }) =>
+          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
       });
     } else {
       this.id = null;

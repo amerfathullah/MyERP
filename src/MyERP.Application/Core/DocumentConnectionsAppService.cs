@@ -51,6 +51,24 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         };
     }
 
+    private static decimal ToBaseAmount(decimal amount, decimal exchangeRate)
+    {
+        var fx = exchangeRate > 0m ? exchangeRate : 1m;
+        return Math.Round(amount * fx, 2, MidpointRounding.AwayFromZero);
+    }
+
+    private static decimal ToBasePaymentAmount(
+        decimal paidAmount,
+        decimal sourceExchangeRate,
+        decimal targetExchangeRate,
+        decimal exchangeRate)
+    {
+        var fx = sourceExchangeRate > 0m && (sourceExchangeRate != 1m || targetExchangeRate != 1m)
+            ? sourceExchangeRate
+            : (exchangeRate > 0m ? exchangeRate : 1m);
+        return Math.Round(paidAmount * fx, 2, MidpointRounding.AwayFromZero);
+    }
+
     private async Task<DocumentConnectionsDto> GetSalesInvoiceConnectionsAsync(Guid id)
     {
         var result = new DocumentConnectionsDto();
@@ -61,12 +79,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var payments = peQuery
             .Where(pe => pe.References.Any(r => r.ReferenceType == "SalesInvoice" && r.ReferenceId == id)
                          || pe.AgainstInvoiceId == id)
+            .Select(pe => new { pe.Id, pe.PaymentNumber, pe.Status, pe.PaidAmount, pe.SourceExchangeRate, pe.TargetExchangeRate, pe.ExchangeRate, pe.PostingDate })
+            .ToList()
             .Select(pe => new ConnectionDocumentDto
             {
                 Id = pe.Id,
                 DocumentNumber = pe.PaymentNumber,
                 Status = pe.Status.ToString(),
-                Amount = pe.PaidAmount,
+                Amount = ToBasePaymentAmount(pe.PaidAmount, pe.SourceExchangeRate, pe.TargetExchangeRate, pe.ExchangeRate),
                 Date = pe.PostingDate,
                 Route = "/accounting/payments/" + pe.Id
             }).ToList();
@@ -76,12 +96,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var siQuery = await siRepo.GetQueryableAsync();
         var returns = siQuery
             .Where(si => si.ReturnAgainstId == id)
+            .Select(si => new { si.Id, si.InvoiceNumber, si.Status, si.GrandTotal, si.ExchangeRate, si.IssueDate })
+            .ToList()
             .Select(si => new ConnectionDocumentDto
             {
                 Id = si.Id,
                 DocumentNumber = si.InvoiceNumber,
                 Status = si.Status.ToString(),
-                Amount = si.GrandTotal,
+                Amount = ToBaseAmount(si.GrandTotal, si.ExchangeRate),
                 Date = si.IssueDate,
                 Route = "/sales/invoices/" + si.Id
             }).ToList();
@@ -102,12 +124,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesOrder, Guid>>();
             var soQuery = await soRepo.GetQueryableAsync();
             soConnections = soQuery.Where(so => linkedSoIds.Contains(so.Id))
+                .Select(so => new { so.Id, so.OrderNumber, so.Status, so.GrandTotal, so.ExchangeRate, so.OrderDate })
+                .ToList()
                 .Select(so => new ConnectionDocumentDto
                 {
                     Id = so.Id,
                     DocumentNumber = so.OrderNumber,
                     Status = so.Status.ToString(),
-                    Amount = so.GrandTotal,
+                    Amount = ToBaseAmount(so.GrandTotal, so.ExchangeRate),
                     Date = so.OrderDate,
                     Route = "/sales/orders/" + so.Id
                 }).ToList();
@@ -220,19 +244,23 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var payments = peQuery
             .Where(pe => pe.References.Any(r => r.ReferenceType == "PurchaseInvoice" && r.ReferenceId == id)
                          || pe.AgainstInvoiceId == id)
+            .Select(pe => new { pe.Id, pe.PaymentNumber, pe.Status, pe.PaidAmount, pe.SourceExchangeRate, pe.TargetExchangeRate, pe.ExchangeRate, pe.PostingDate })
+            .ToList()
             .Select(pe => new ConnectionDocumentDto
             {
                 Id = pe.Id, DocumentNumber = pe.PaymentNumber, Status = pe.Status.ToString(),
-                Amount = pe.PaidAmount, Date = pe.PostingDate, Route = "/accounting/payments/" + pe.Id
+                Amount = ToBasePaymentAmount(pe.PaidAmount, pe.SourceExchangeRate, pe.TargetExchangeRate, pe.ExchangeRate), Date = pe.PostingDate, Route = "/accounting/payments/" + pe.Id
             }).ToList();
 
         var piRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseInvoice, Guid>>();
         var piQuery = await piRepo.GetQueryableAsync();
         var returns = piQuery.Where(pi => pi.ReturnAgainstId == id)
+            .Select(pi => new { pi.Id, pi.InvoiceNumber, pi.Status, pi.GrandTotal, pi.ExchangeRate, pi.IssueDate })
+            .ToList()
             .Select(pi => new ConnectionDocumentDto
             {
                 Id = pi.Id, DocumentNumber = pi.InvoiceNumber, Status = pi.Status.ToString(),
-                Amount = pi.GrandTotal, Date = pi.IssueDate, Route = "/purchasing/invoices/" + pi.Id
+                Amount = ToBaseAmount(pi.GrandTotal, pi.ExchangeRate), Date = pi.IssueDate, Route = "/purchasing/invoices/" + pi.Id
             }).ToList();
 
         var pi = await piRepo.GetAsync(id);
@@ -250,10 +278,12 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             var poRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseOrder, Guid>>();
             var poQuery = await poRepo.GetQueryableAsync();
             poConnections = poQuery.Where(po => linkedPoIds.Contains(po.Id))
+                .Select(po => new { po.Id, po.OrderNumber, po.Status, po.GrandTotal, po.ExchangeRate, po.OrderDate })
+                .ToList()
                 .Select(po => new ConnectionDocumentDto
                 {
                     Id = po.Id, DocumentNumber = po.OrderNumber, Status = po.Status.ToString(),
-                    Amount = po.GrandTotal, Date = po.OrderDate, Route = "/purchasing/orders/" + po.Id
+                    Amount = ToBaseAmount(po.GrandTotal, po.ExchangeRate), Date = po.OrderDate, Route = "/purchasing/orders/" + po.Id
                 }).ToList();
         }
 
@@ -361,7 +391,7 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             .Select(si => new ConnectionDocumentDto
             {
                 Id = si.Id, DocumentNumber = si.InvoiceNumber, Status = si.Status.ToString(),
-                Amount = si.GrandTotal * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m), Date = si.IssueDate, Route = "/sales/invoices/" + si.Id
+                Amount = ToBaseAmount(si.GrandTotal, si.ExchangeRate), Date = si.IssueDate, Route = "/sales/invoices/" + si.Id
             }).ToList();
 
         // Payment Entries
@@ -371,16 +401,10 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             .Where(pe => pe.AgainstOrderId == id && pe.AgainstOrderType == "SalesOrder")
             .Select(pe => new { pe.Id, pe.PaymentNumber, pe.Status, pe.PaidAmount, pe.SourceExchangeRate, pe.TargetExchangeRate, pe.ExchangeRate, pe.PostingDate })
             .ToList()
-            .Select(pe =>
+            .Select(pe => new ConnectionDocumentDto
             {
-                var fx = pe.SourceExchangeRate > 0m && (pe.SourceExchangeRate != 1m || pe.TargetExchangeRate != 1m)
-                    ? pe.SourceExchangeRate
-                    : (pe.ExchangeRate > 0m ? pe.ExchangeRate : 1m);
-                return new ConnectionDocumentDto
-                {
-                    Id = pe.Id, DocumentNumber = pe.PaymentNumber, Status = pe.Status.ToString(),
-                    Amount = Math.Round(pe.PaidAmount * fx, 2), Date = pe.PostingDate, Route = "/accounting/payments/" + pe.Id
-                };
+                Id = pe.Id, DocumentNumber = pe.PaymentNumber, Status = pe.Status.ToString(),
+                Amount = ToBasePaymentAmount(pe.PaidAmount, pe.SourceExchangeRate, pe.TargetExchangeRate, pe.ExchangeRate), Date = pe.PostingDate, Route = "/accounting/payments/" + pe.Id
             }).ToList();
 
         // Work Orders
@@ -456,7 +480,7 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             .Select(po => new ConnectionDocumentDto
             {
                 Id = po.Id, DocumentNumber = po.OrderNumber, Status = po.Status.ToString(),
-                Amount = po.GrandTotal * (po.ExchangeRate > 0 ? po.ExchangeRate : 1m), Date = po.OrderDate, Route = "/purchasing/orders/" + po.Id
+                Amount = ToBaseAmount(po.GrandTotal, po.ExchangeRate), Date = po.OrderDate, Route = "/purchasing/orders/" + po.Id
             }).ToList();
 
         var refGroup = new ConnectionGroupDto { Label = "Reference", Items = new() };
@@ -516,20 +540,24 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var piQuery = await piRepo.GetQueryableAsync();
         var invoices = piQuery
             .Where(pi => pi.Items.Any(i => i.PurchaseOrderItemId.HasValue && poItemIds.Contains(i.PurchaseOrderItemId.Value)))
+            .Select(pi => new { pi.Id, pi.InvoiceNumber, pi.Status, pi.GrandTotal, pi.ExchangeRate, pi.IssueDate })
+            .ToList()
             .Select(pi => new ConnectionDocumentDto
             {
                 Id = pi.Id, DocumentNumber = pi.InvoiceNumber, Status = pi.Status.ToString(),
-                Amount = pi.GrandTotal, Date = pi.IssueDate, Route = "/purchasing/invoices/" + pi.Id
+                Amount = ToBaseAmount(pi.GrandTotal, pi.ExchangeRate), Date = pi.IssueDate, Route = "/purchasing/invoices/" + pi.Id
             }).ToList();
 
         var peRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PaymentEntry, Guid>>();
         var peQuery = await peRepo.GetQueryableAsync();
         var payments = peQuery
             .Where(pe => pe.AgainstOrderId == id && pe.AgainstOrderType == "PurchaseOrder")
+            .Select(pe => new { pe.Id, pe.PaymentNumber, pe.Status, pe.PaidAmount, pe.SourceExchangeRate, pe.TargetExchangeRate, pe.ExchangeRate, pe.PostingDate })
+            .ToList()
             .Select(pe => new ConnectionDocumentDto
             {
                 Id = pe.Id, DocumentNumber = pe.PaymentNumber, Status = pe.Status.ToString(),
-                Amount = pe.PaidAmount, Date = pe.PostingDate, Route = "/accounting/payments/" + pe.Id
+                Amount = ToBasePaymentAmount(pe.PaidAmount, pe.SourceExchangeRate, pe.TargetExchangeRate, pe.ExchangeRate), Date = pe.PostingDate, Route = "/accounting/payments/" + pe.Id
             }).ToList();
 
         // Source Supplier Quotation
@@ -556,7 +584,7 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 soConnections.Add(new ConnectionDocumentDto
                 {
                     Id = linkedSo.Id, DocumentNumber = linkedSo.OrderNumber, Status = linkedSo.Status.ToString(),
-                    Amount = linkedSo.GrandTotal, Date = linkedSo.OrderDate, Route = "/sales/orders/" + linkedSo.Id
+                    Amount = ToBaseAmount(linkedSo.GrandTotal, linkedSo.ExchangeRate), Date = linkedSo.OrderDate, Route = "/sales/orders/" + linkedSo.Id
                 });
         }
 
@@ -600,10 +628,12 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var siQuery = await siRepo.GetQueryableAsync();
         var invoices = siQuery
             .Where(si => si.Items.Any(i => i.DeliveryNoteItemId.HasValue && dnItemIds.Contains(i.DeliveryNoteItemId.Value)))
+            .Select(si => new { si.Id, si.InvoiceNumber, si.Status, si.GrandTotal, si.ExchangeRate, si.IssueDate })
+            .ToList()
             .Select(si => new ConnectionDocumentDto
             {
                 Id = si.Id, DocumentNumber = si.InvoiceNumber, Status = si.Status.ToString(),
-                Amount = si.GrandTotal, Date = si.IssueDate, Route = "/sales/invoices/" + si.Id
+                Amount = ToBaseAmount(si.GrandTotal, si.ExchangeRate), Date = si.IssueDate, Route = "/sales/invoices/" + si.Id
             }).ToList();
 
         var soConnections = new List<ConnectionDocumentDto>();
@@ -615,7 +645,7 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 soConnections.Add(new ConnectionDocumentDto
                 {
                     Id = so.Id, DocumentNumber = so.OrderNumber, Status = so.Status.ToString(),
-                    Amount = so.GrandTotal, Date = so.OrderDate, Route = "/sales/orders/" + so.Id
+                    Amount = ToBaseAmount(so.GrandTotal, so.ExchangeRate), Date = so.OrderDate, Route = "/sales/orders/" + so.Id
                 });
         }
 
@@ -687,7 +717,7 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 poConnections.Add(new ConnectionDocumentDto
                 {
                     Id = po.Id, DocumentNumber = po.OrderNumber, Status = po.Status.ToString(),
-                    Amount = po.GrandTotal, Date = po.OrderDate, Route = "/purchasing/orders/" + po.Id
+                    Amount = ToBaseAmount(po.GrandTotal, po.ExchangeRate), Date = po.OrderDate, Route = "/purchasing/orders/" + po.Id
                 });
         }
 
@@ -698,10 +728,12 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var piQuery = await piRepo.GetQueryableAsync();
         var invoices = piQuery
             .Where(pi => pi.Items.Any(i => i.PurchaseReceiptItemId.HasValue && prItemIds.Contains(i.PurchaseReceiptItemId.Value)))
+            .Select(pi => new { pi.Id, pi.InvoiceNumber, pi.Status, pi.GrandTotal, pi.ExchangeRate, pi.IssueDate })
+            .ToList()
             .Select(pi => new ConnectionDocumentDto
             {
                 Id = pi.Id, DocumentNumber = pi.InvoiceNumber, Status = pi.Status.ToString(),
-                Amount = pi.GrandTotal, Date = pi.IssueDate, Route = "/purchasing/invoices/" + pi.Id
+                Amount = ToBaseAmount(pi.GrandTotal, pi.ExchangeRate), Date = pi.IssueDate, Route = "/purchasing/invoices/" + pi.Id
             }).ToList();
 
         // Quality Inspections against this PR
@@ -890,7 +922,7 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                                 new ConnectionDocumentDto
                                 {
                                     Id = so.Id, DocumentNumber = so.OrderNumber, Status = so.Status.ToString(),
-                                    Amount = so.GrandTotal, Date = so.OrderDate, Route = "/sales/orders/" + so.Id
+                                    Amount = ToBaseAmount(so.GrandTotal, so.ExchangeRate), Date = so.OrderDate, Route = "/sales/orders/" + so.Id
                                 }
                             }
                         }
@@ -910,10 +942,12 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesOrder, Guid>>();
         var soQuery = await soRepo.GetQueryableAsync();
         var orders = soQuery.Where(so => so.QuotationId == id)
+            .Select(so => new { so.Id, so.OrderNumber, so.Status, so.GrandTotal, so.ExchangeRate, so.OrderDate })
+            .ToList()
             .Select(so => new ConnectionDocumentDto
             {
                 Id = so.Id, DocumentNumber = so.OrderNumber, Status = so.Status.ToString(),
-                Amount = so.GrandTotal, Date = so.OrderDate, Route = "/sales/orders/" + so.Id
+                Amount = ToBaseAmount(so.GrandTotal, so.ExchangeRate), Date = so.OrderDate, Route = "/sales/orders/" + so.Id
             }).ToList();
 
         var conversionGroup = new ConnectionGroupDto { Label = "Conversion", Items = new() };
@@ -933,12 +967,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var oppRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<CRM.Entities.Opportunity, Guid>>();
         var oppQuery = await oppRepo.GetQueryableAsync();
         var opps = oppQuery.Where(o => o.CustomerId == customerId)
+            .Select(o => new { o.Id, o.OpportunityNumber, o.Status, o.OpportunityAmount, o.ConversionRate, o.CreationTime })
+            .ToList()
             .Select(o => new ConnectionDocumentDto
             {
                 Id = o.Id,
                 DocumentNumber = o.OpportunityNumber,
                 Status = o.Status.ToString(),
-                Amount = o.OpportunityAmount,
+                Amount = ToBaseAmount(o.OpportunityAmount, o.ConversionRate),
                 Date = o.CreationTime,
                 Route = "/crm/opportunities/" + o.Id
             }).ToList();
@@ -964,12 +1000,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesOrder, Guid>>();
         var soQuery = await soRepo.GetQueryableAsync();
         var sos = soQuery.Where(s => s.CustomerId == customerId)
+            .Select(s => new { s.Id, s.OrderNumber, s.Status, s.GrandTotal, s.ExchangeRate, s.OrderDate })
+            .ToList()
             .Select(s => new ConnectionDocumentDto
             {
                 Id = s.Id,
                 DocumentNumber = s.OrderNumber,
                 Status = s.Status.ToString(),
-                Amount = s.GrandTotal,
+                Amount = ToBaseAmount(s.GrandTotal, s.ExchangeRate),
                 Date = s.OrderDate,
                 Route = "/sales/orders/" + s.Id
             }).ToList();
@@ -991,12 +1029,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var siRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>();
         var siQuery = await siRepo.GetQueryableAsync();
         var sis = siQuery.Where(s => s.CustomerId == customerId)
+            .Select(s => new { s.Id, s.InvoiceNumber, s.Status, s.GrandTotal, s.ExchangeRate, s.IssueDate })
+            .ToList()
             .Select(s => new ConnectionDocumentDto
             {
                 Id = s.Id,
                 DocumentNumber = s.InvoiceNumber,
                 Status = s.Status.ToString(),
-                Amount = s.GrandTotal,
+                Amount = ToBaseAmount(s.GrandTotal, s.ExchangeRate),
                 Date = s.IssueDate,
                 Route = "/sales/invoices/" + s.Id
             }).ToList();
@@ -1008,12 +1048,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var peRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PaymentEntry, Guid>>();
         var peQuery = await peRepo.GetQueryableAsync();
         var pes = peQuery.Where(p => p.PartyType == "Customer" && p.PartyId == customerId)
+            .Select(p => new { p.Id, p.PaymentNumber, p.Status, p.PaidAmount, p.SourceExchangeRate, p.TargetExchangeRate, p.ExchangeRate, p.PostingDate })
+            .ToList()
             .Select(p => new ConnectionDocumentDto
             {
                 Id = p.Id,
                 DocumentNumber = p.PaymentNumber,
                 Status = p.Status.ToString(),
-                Amount = p.PaidAmount,
+                Amount = ToBasePaymentAmount(p.PaidAmount, p.SourceExchangeRate, p.TargetExchangeRate, p.ExchangeRate),
                 Date = p.PostingDate,
                 Route = "/accounting/payments/" + p.Id
             }).ToList();
@@ -1023,11 +1065,13 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var dunRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Dunning, Guid>>();
         var dunQuery = await dunRepo.GetQueryableAsync();
         var duns = dunQuery.Where(d => d.CustomerId == customerId)
+            .Select(d => new { d.Id, d.Status, d.GrandTotal, d.ConversionRate, d.PostingDate })
+            .ToList()
             .Select(d => new ConnectionDocumentDto
             {
                 Id = d.Id,
                 Status = d.Status.ToString(),
-                Amount = d.GrandTotal,
+                Amount = ToBaseAmount(d.GrandTotal, d.ConversionRate),
                 Date = d.PostingDate,
                 Route = "/sales/dunnings/" + d.Id
             }).ToList();
@@ -1099,12 +1143,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var sqRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SupplierQuotation, Guid>>();
         var sqQuery = await sqRepo.GetQueryableAsync();
         var sqs = sqQuery.Where(s => s.SupplierId == supplierId)
+            .Select(s => new { s.Id, s.QuotationNumber, s.Status, s.GrandTotal, s.ExchangeRate, s.TransactionDate })
+            .ToList()
             .Select(s => new ConnectionDocumentDto
             {
                 Id = s.Id,
                 DocumentNumber = s.QuotationNumber,
                 Status = s.Status.ToString(),
-                Amount = s.GrandTotal,
+                Amount = ToBaseAmount(s.GrandTotal, s.ExchangeRate),
                 Date = s.TransactionDate,
                 Route = "/purchasing/supplier-quotations/" + s.Id
             }).ToList();
@@ -1116,12 +1162,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var poRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseOrder, Guid>>();
         var poQuery = await poRepo.GetQueryableAsync();
         var pos = poQuery.Where(p => p.SupplierId == supplierId)
+            .Select(p => new { p.Id, p.OrderNumber, p.Status, p.GrandTotal, p.ExchangeRate, p.OrderDate })
+            .ToList()
             .Select(p => new ConnectionDocumentDto
             {
                 Id = p.Id,
                 DocumentNumber = p.OrderNumber,
                 Status = p.Status.ToString(),
-                Amount = p.GrandTotal,
+                Amount = ToBaseAmount(p.GrandTotal, p.ExchangeRate),
                 Date = p.OrderDate,
                 Route = "/purchasing/orders/" + p.Id
             }).ToList();
@@ -1130,12 +1178,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var prRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseReceipt, Guid>>();
         var prQuery = await prRepo.GetQueryableAsync();
         var prs = prQuery.Where(p => p.SupplierId == supplierId)
+            .Select(p => new { p.Id, p.ReceiptNumber, p.Status, p.GrandTotal, p.ExchangeRate, p.PostingDate })
+            .ToList()
             .Select(p => new ConnectionDocumentDto
             {
                 Id = p.Id,
                 DocumentNumber = p.ReceiptNumber,
                 Status = p.Status.ToString(),
-                Amount = p.GrandTotal,
+                Amount = ToBaseAmount(p.GrandTotal, p.ExchangeRate),
                 Date = p.PostingDate,
                 Route = "/purchasing/receipts/" + p.Id
             }).ToList();
@@ -1144,12 +1194,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var piRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseInvoice, Guid>>();
         var piQuery = await piRepo.GetQueryableAsync();
         var pis = piQuery.Where(p => p.SupplierId == supplierId)
+            .Select(p => new { p.Id, p.InvoiceNumber, p.Status, p.GrandTotal, p.ExchangeRate, p.IssueDate })
+            .ToList()
             .Select(p => new ConnectionDocumentDto
             {
                 Id = p.Id,
                 DocumentNumber = p.InvoiceNumber,
                 Status = p.Status.ToString(),
-                Amount = p.GrandTotal,
+                Amount = ToBaseAmount(p.GrandTotal, p.ExchangeRate),
                 Date = p.IssueDate,
                 Route = "/purchasing/invoices/" + p.Id
             }).ToList();
@@ -1161,12 +1213,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var peRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PaymentEntry, Guid>>();
         var peQuery = await peRepo.GetQueryableAsync();
         var pes = peQuery.Where(p => p.PartyType == "Supplier" && p.PartyId == supplierId)
+            .Select(p => new { p.Id, p.PaymentNumber, p.Status, p.PaidAmount, p.SourceExchangeRate, p.TargetExchangeRate, p.ExchangeRate, p.PostingDate })
+            .ToList()
             .Select(p => new ConnectionDocumentDto
             {
                 Id = p.Id,
                 DocumentNumber = p.PaymentNumber,
                 Status = p.Status.ToString(),
-                Amount = p.PaidAmount,
+                Amount = ToBasePaymentAmount(p.PaidAmount, p.SourceExchangeRate, p.TargetExchangeRate, p.ExchangeRate),
                 Date = p.PostingDate,
                 Route = "/accounting/payments/" + p.Id
             }).ToList();
@@ -1230,9 +1284,11 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 var sqRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SupplierQuotation, Guid>>();
                 var sqQuery = await sqRepo.GetQueryableAsync();
                 var sqs = sqQuery.Where(s => sqIds.Contains(s.Id))
+                    .Select(s => new { s.Id, s.QuotationNumber, s.Status, s.GrandTotal, s.ExchangeRate, s.TransactionDate })
+                    .ToList()
                     .Select(s => new ConnectionDocumentDto
                     {
-                        Id = s.Id, DocumentNumber = s.QuotationNumber, Status = s.Status.ToString(), Amount = s.GrandTotal, Date = s.TransactionDate, Route = "/purchasing/supplier-quotations/" + s.Id
+                        Id = s.Id, DocumentNumber = s.QuotationNumber, Status = s.Status.ToString(), Amount = ToBaseAmount(s.GrandTotal, s.ExchangeRate), Date = s.TransactionDate, Route = "/purchasing/supplier-quotations/" + s.Id
                     }).ToList();
                 if (sqs.Any()) procGroup.Items.Add(new ConnectionItemDto { DocumentType = "Supplier Quotation", Count = sqs.Count, Route = "/purchasing/supplier-quotations", Documents = sqs });
             }
@@ -1247,9 +1303,11 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 var poRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseOrder, Guid>>();
                 var poQuery = await poRepo.GetQueryableAsync();
                 var pos = poQuery.Where(p => poIds.Contains(p.Id))
+                    .Select(p => new { p.Id, p.OrderNumber, p.Status, p.GrandTotal, p.ExchangeRate, p.OrderDate })
+                    .ToList()
                     .Select(p => new ConnectionDocumentDto
                     {
-                        Id = p.Id, DocumentNumber = p.OrderNumber, Status = p.Status.ToString(), Amount = p.GrandTotal, Date = p.OrderDate, Route = "/purchasing/orders/" + p.Id
+                        Id = p.Id, DocumentNumber = p.OrderNumber, Status = p.Status.ToString(), Amount = ToBaseAmount(p.GrandTotal, p.ExchangeRate), Date = p.OrderDate, Route = "/purchasing/orders/" + p.Id
                     }).ToList();
                 if (pos.Any()) procGroup.Items.Add(new ConnectionItemDto { DocumentType = "Purchase Order", Count = pos.Count, Route = "/purchasing/orders", Documents = pos });
             }
@@ -1335,9 +1393,11 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 var poRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseOrder, Guid>>();
                 var poQuery = await poRepo.GetQueryableAsync();
                 var pos = poQuery.Where(p => poIds.Contains(p.Id))
+                    .Select(p => new { p.Id, p.OrderNumber, p.Status, p.GrandTotal, p.ExchangeRate, p.OrderDate })
+                    .ToList()
                     .Select(p => new ConnectionDocumentDto
                     {
-                        Id = p.Id, DocumentNumber = p.OrderNumber, Status = p.Status.ToString(), Amount = p.GrandTotal, Date = p.OrderDate, Route = "/purchasing/orders/" + p.Id
+                        Id = p.Id, DocumentNumber = p.OrderNumber, Status = p.Status.ToString(), Amount = ToBaseAmount(p.GrandTotal, p.ExchangeRate), Date = p.OrderDate, Route = "/purchasing/orders/" + p.Id
                     }).ToList();
                 if (pos.Any())
                 {
@@ -1434,9 +1494,11 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesOrder, Guid>>();
             var soQuery = await soRepo.GetQueryableAsync();
             var sos = soQuery.Where(s => soIds.Contains(s.Id))
+                .Select(s => new { s.Id, s.OrderNumber, s.Status, s.GrandTotal, s.ExchangeRate, s.OrderDate })
+                .ToList()
                 .Select(s => new ConnectionDocumentDto
                 {
-                    Id = s.Id, DocumentNumber = s.OrderNumber, Status = s.Status.ToString(), Amount = s.GrandTotal, Date = s.OrderDate, Route = "/sales/orders/" + s.Id
+                    Id = s.Id, DocumentNumber = s.OrderNumber, Status = s.Status.ToString(), Amount = ToBaseAmount(s.GrandTotal, s.ExchangeRate), Date = s.OrderDate, Route = "/sales/orders/" + s.Id
                 }).ToList();
             if (sos.Any())
             {
@@ -1555,9 +1617,11 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var peRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PaymentEntry, Guid>>();
         var peQuery = await peRepo.GetQueryableAsync();
         var pes = peQuery.Where(p => p.References.Any(r => r.ReferenceType == "JournalEntry" && r.ReferenceId == id))
+            .Select(p => new { p.Id, p.PaymentNumber, p.Status, p.PaidAmount, p.SourceExchangeRate, p.TargetExchangeRate, p.ExchangeRate, p.PostingDate })
+            .ToList()
             .Select(p => new ConnectionDocumentDto
             {
-                Id = p.Id, DocumentNumber = p.PaymentNumber, Status = p.Status.ToString(), Amount = p.PaidAmount, Date = p.PostingDate, Route = "/accounting/payments/" + p.Id
+                Id = p.Id, DocumentNumber = p.PaymentNumber, Status = p.Status.ToString(), Amount = ToBasePaymentAmount(p.PaidAmount, p.SourceExchangeRate, p.TargetExchangeRate, p.ExchangeRate), Date = p.PostingDate, Route = "/accounting/payments/" + p.Id
             }).ToList();
         if (pes.Any())
         {
@@ -1603,12 +1667,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 var query = await dnRepo.GetQueryableAsync();
                 drafts.AddRange(query
                     .Where(dn => dn.Status == DocumentStatus.Draft && dn.SalesOrderId == sourceId)
+                    .Select(dn => new { dn.Id, dn.DeliveryNumber, dn.GrandTotal, dn.ExchangeRate, dn.PostingDate })
+                    .ToList()
                     .Select(dn => new ExistingDraftDto
                     {
                         Id = dn.Id,
                         DocumentNumber = dn.DeliveryNumber,
                         TargetDocType = "DeliveryNote",
-                        Amount = dn.GrandTotal,
+                        Amount = ToBaseAmount(dn.GrandTotal, dn.ExchangeRate),
                         Date = dn.PostingDate
                     }));
                 break;
@@ -1623,12 +1689,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 var query = await siRepo.GetQueryableAsync();
                 drafts.AddRange(query
                     .Where(si => si.Status == DocumentStatus.Draft && si.Items.Any(i => i.SalesOrderItemId.HasValue && soItemIds.Contains(i.SalesOrderItemId)))
+                    .Select(si => new { si.Id, si.InvoiceNumber, si.GrandTotal, si.ExchangeRate, si.IssueDate })
+                    .ToList()
                     .Select(si => new ExistingDraftDto
                     {
                         Id = si.Id,
                         DocumentNumber = si.InvoiceNumber,
                         TargetDocType = "SalesInvoice",
-                        Amount = si.GrandTotal,
+                        Amount = ToBaseAmount(si.GrandTotal, si.ExchangeRate),
                         Date = si.IssueDate
                     }));
                 break;
@@ -1671,12 +1739,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 var query = await prRepo.GetQueryableAsync();
                 drafts.AddRange(query
                     .Where(pr => pr.Status == DocumentStatus.Draft && pr.PurchaseOrderId == sourceId)
+                    .Select(pr => new { pr.Id, pr.ReceiptNumber, pr.GrandTotal, pr.ExchangeRate, pr.PostingDate })
+                    .ToList()
                     .Select(pr => new ExistingDraftDto
                     {
                         Id = pr.Id,
                         DocumentNumber = pr.ReceiptNumber,
                         TargetDocType = "PurchaseReceipt",
-                        Amount = pr.GrandTotal,
+                        Amount = ToBaseAmount(pr.GrandTotal, pr.ExchangeRate),
                         Date = pr.PostingDate
                     }));
                 break;
@@ -1691,12 +1761,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 var query = await piRepo.GetQueryableAsync();
                 drafts.AddRange(query
                     .Where(pi => pi.Status == DocumentStatus.Draft && pi.Items.Any(i => i.PurchaseOrderItemId.HasValue && poItemIds.Contains(i.PurchaseOrderItemId)))
+                    .Select(pi => new { pi.Id, pi.InvoiceNumber, pi.GrandTotal, pi.ExchangeRate, pi.IssueDate })
+                    .ToList()
                     .Select(pi => new ExistingDraftDto
                     {
                         Id = pi.Id,
                         DocumentNumber = pi.InvoiceNumber,
                         TargetDocType = "PurchaseInvoice",
-                        Amount = pi.GrandTotal,
+                        Amount = ToBaseAmount(pi.GrandTotal, pi.ExchangeRate),
                         Date = pi.IssueDate
                     }));
                 break;
@@ -1707,12 +1779,14 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 var query = await soRepo.GetQueryableAsync();
                 drafts.AddRange(query
                     .Where(so => so.Status == DocumentStatus.Draft && so.QuotationId == sourceId)
+                    .Select(so => new { so.Id, so.OrderNumber, so.GrandTotal, so.ExchangeRate, so.OrderDate })
+                    .ToList()
                     .Select(so => new ExistingDraftDto
                     {
                         Id = so.Id,
                         DocumentNumber = so.OrderNumber,
                         TargetDocType = "SalesOrder",
-                        Amount = so.GrandTotal,
+                        Amount = ToBaseAmount(so.GrandTotal, so.ExchangeRate),
                         Date = so.OrderDate
                     }));
                 break;

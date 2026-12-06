@@ -88,7 +88,8 @@ export class CampaignFormComponent implements OnInit {
   ngOnInit(): void {
     this.emailTemplateService?.getList().subscribe({
       next: res => this.emailTemplates.set(res ?? []),
-      error: () => {},
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
     });
     this.id = this.route.snapshot.paramMap.get('id');
     if (this.id && this.id !== 'new') {
@@ -97,7 +98,8 @@ export class CampaignFormComponent implements OnInit {
           this.form.patchValue({ campaignName: r.campaignName, description: r.description ?? '' });
           (r.emailSchedules ?? []).forEach((s) => this.addSchedule(s.emailTemplateId, s.sendAfterDays));
         },
-        error: () => {},
+        error: (err: { error?: { error?: { message?: string } } }) =>
+          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
       });
     } else {
       this.id = null;

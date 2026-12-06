@@ -85,7 +85,8 @@ export class ContractTemplateFormComponent implements OnInit {
           this.form.patchValue({ title: r.title, contractTerms: r.contractTerms ?? '', requiresFulfilment: r.requiresFulfilment });
           (r.fulfilmentTerms ?? []).forEach((t) => this.addTerm(t.termText));
         },
-        error: () => {},
+        error: (err: { error?: { error?: { message?: string } } }) =>
+          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
       });
     } else {
       this.id = null;

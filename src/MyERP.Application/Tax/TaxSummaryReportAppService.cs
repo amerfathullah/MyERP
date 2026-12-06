@@ -63,17 +63,17 @@ public class TaxSummaryReportAppService : ApplicationService, ITaxSummaryReportA
 
         decimal outputTax = salesInvoices
             .Where(si => !si.IsReturn)
-            .Sum(si => si.TaxAmount);
+            .Sum(si => ToBaseAmount(si.TaxAmount, si.ExchangeRate));
 
         decimal creditNoteTax = salesInvoices
             .Where(si => si.IsReturn)
-            .Sum(si => Math.Abs(si.TaxAmount));
+            .Sum(si => Math.Abs(ToBaseAmount(si.TaxAmount, si.ExchangeRate)));
 
         decimal netOutputTax = outputTax - creditNoteTax;
 
         decimal totalSalesNetAmount = salesInvoices
             .Where(si => !si.IsReturn)
-            .Sum(si => si.NetTotal);
+            .Sum(si => ToBaseAmount(si.NetTotal, si.ExchangeRate));
 
         // Input Tax: total tax paid on posted purchase invoices (excluding debit notes)
         var purchaseInvoices = piQuery
@@ -84,17 +84,17 @@ public class TaxSummaryReportAppService : ApplicationService, ITaxSummaryReportA
 
         decimal inputTax = purchaseInvoices
             .Where(pi => !pi.IsReturn)
-            .Sum(pi => pi.TaxAmount);
+            .Sum(pi => ToBaseAmount(pi.TaxAmount, pi.ExchangeRate));
 
         decimal debitNoteTax = purchaseInvoices
             .Where(pi => pi.IsReturn)
-            .Sum(pi => Math.Abs(pi.TaxAmount));
+            .Sum(pi => Math.Abs(ToBaseAmount(pi.TaxAmount, pi.ExchangeRate)));
 
         decimal netInputTax = inputTax - debitNoteTax;
 
         decimal totalPurchaseNetAmount = purchaseInvoices
             .Where(pi => !pi.IsReturn)
-            .Sum(pi => pi.NetTotal);
+            .Sum(pi => ToBaseAmount(pi.NetTotal, pi.ExchangeRate));
 
         // Net Tax Position
         decimal netTaxPayable = netOutputTax - netInputTax;
@@ -189,14 +189,24 @@ public class TaxSummaryReportAppService : ApplicationService, ITaxSummaryReportA
         }).OrderByDescending(b => b.TaxAmount).ToList();
     }
 
+    private static decimal ToBaseAmount(decimal amount, decimal exchangeRate)
+    {
+        var rate = exchangeRate > 0m ? exchangeRate : 1m;
+        return Math.Round(amount * rate, 2, MidpointRounding.AwayFromZero);
+    }
+
     private static List<TaxRateBreakdownDto> BuildTaxBreakdown(IEnumerable<SalesInvoice> invoices)
     {
-        return BuildTaxBreakdown(invoices.Select(i => (i.NetTotal, i.TaxAmount)));
+        return BuildTaxBreakdown(invoices.Select(i => (
+            ToBaseAmount(i.NetTotal, i.ExchangeRate),
+            ToBaseAmount(i.TaxAmount, i.ExchangeRate))));
     }
 
     private static List<TaxRateBreakdownDto> BuildTaxBreakdown(IEnumerable<PurchaseInvoice> invoices)
     {
-        return BuildTaxBreakdown(invoices.Select(i => (i.NetTotal, i.TaxAmount)));
+        return BuildTaxBreakdown(invoices.Select(i => (
+            ToBaseAmount(i.NetTotal, i.ExchangeRate),
+            ToBaseAmount(i.TaxAmount, i.ExchangeRate))));
     }
 
     /// <summary>
@@ -237,7 +247,10 @@ public class TaxSummaryReportAppService : ApplicationService, ITaxSummaryReportA
 
         foreach (var si in nonReturnSales)
         {
-            if (si.TaxAmount == 0 && si.NetTotal > 0)
+            var baseNet = ToBaseAmount(si.NetTotal, si.ExchangeRate);
+            var baseTax = ToBaseAmount(si.TaxAmount, si.ExchangeRate);
+
+            if (baseTax == 0 && baseNet > 0)
             {
                 // No tax → exempt or zero-rated per Malaysian SST (zero-rated = export, exempt =
                 // specific gazetted categories). Distinguished by the invoice's own items' Tax
@@ -248,50 +261,50 @@ public class TaxSummaryReportAppService : ApplicationService, ITaxSummaryReportA
                 // zero-tax invoice.
                 var isZeroRated = si.Items.Any(i => itemTaxType.GetValueOrDefault(i.ItemId) == TaxType.ZeroRated);
                 if (isZeroRated)
-                    zeroRated += si.NetTotal;
+                    zeroRated += baseNet;
                 else
-                    exempt += si.NetTotal;
+                    exempt += baseNet;
                 continue;
             }
 
-            var effectiveRate = si.NetTotal > 0 ? Math.Round(si.TaxAmount / si.NetTotal * 100, 0) : 0;
+            var effectiveRate = baseNet > 0 ? Math.Round(baseTax / baseNet * 100, 0) : 0;
 
             switch (effectiveRate)
             {
                 case 6:
-                    taxable6 += si.NetTotal;
-                    tax6 += si.TaxAmount;
+                    taxable6 += baseNet;
+                    tax6 += baseTax;
                     break;
                 case 10:
-                    taxable10 += si.NetTotal;
-                    tax10 += si.TaxAmount;
+                    taxable10 += baseNet;
+                    tax10 += baseTax;
                     break;
                 case 5:
-                    taxable5 += si.NetTotal;
-                    tax5 += si.TaxAmount;
+                    taxable5 += baseNet;
+                    tax5 += baseTax;
                     break;
                 default:
-                    taxableOther += si.NetTotal;
-                    taxOther += si.TaxAmount;
+                    taxableOther += baseNet;
+                    taxOther += baseTax;
                     break;
             }
         }
 
         var totalOutputTax = tax6 + tax10 + tax5 + taxOther;
 
-        // Input tax from purchases
+        // Input tax from purchases (converted to company currency for Malaysian SST-02 filing)
         var inputTax = purchaseInvoices
             .Where(pi => !pi.IsReturn)
-            .Sum(pi => pi.TaxAmount);
+            .Sum(pi => ToBaseAmount(pi.TaxAmount, pi.ExchangeRate));
 
         // Adjustments
         var creditNoteAdj = salesInvoices
             .Where(si => si.IsReturn)
-            .Sum(si => Math.Abs(si.TaxAmount));
+            .Sum(si => Math.Abs(ToBaseAmount(si.TaxAmount, si.ExchangeRate)));
 
         var debitNoteAdj = purchaseInvoices
             .Where(pi => pi.IsReturn)
-            .Sum(pi => Math.Abs(pi.TaxAmount));
+            .Sum(pi => Math.Abs(ToBaseAmount(pi.TaxAmount, pi.ExchangeRate)));
 
         var netAdjustment = -creditNoteAdj + debitNoteAdj;
         var netTaxPayable = totalOutputTax - inputTax + netAdjustment;

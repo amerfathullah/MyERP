@@ -124,7 +124,8 @@ export class AppointmentBookingSettingsComponent implements OnInit {
         });
         (r.availabilityOfSlots ?? []).forEach((w) => this.addWindow(w.dayOfWeek, w.fromTime, w.toTime));
       },
-      error: () => {},
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
     });
   }
 

@@ -107,7 +107,8 @@ export class ContractListComponent implements OnInit {
         this.contracts.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
       },
-      error: () => {}
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
     });
   }
 
