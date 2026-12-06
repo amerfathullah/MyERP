@@ -194,7 +194,10 @@ export class LoanDetailComponent implements OnInit {
     this.isLoading = true;
     this.loanService.get(id).subscribe({
       next: loan => { this.loan = loan; this.isLoading = false; this.repaymentAmount = loan.emi ?? 0; },
-      error: () => { this.isLoading = false; }
+      error: (err: any) => {
+        this.isLoading = false;
+        this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 

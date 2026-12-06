@@ -97,7 +97,10 @@ export class LeaveListComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId();
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId } as any).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount = r.totalCount ?? 0; this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+      },
     });
   }
 

@@ -97,7 +97,10 @@ export class LeaveTypeListComponent implements OnInit {
   ngOnInit() { this.load(); }
 
   load() {
-    this.leaveTypeService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({ next: res => this.items.set(res.items ?? []), error: () => {} });
+    this.leaveTypeService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
+      next: res => this.items.set(res.items ?? []),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+    });
   }
 
   save() {

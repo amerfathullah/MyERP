@@ -37,4 +37,27 @@ describe('LoanDetailComponent', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('No bank account');
     expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
+
+  it('surfaces error toast and clears loading when loading loan fails', () => {
+    const loanServiceMock = {
+      get: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Loan load failed' } } }))),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'loan-404' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: LoanService, useValue: loanServiceMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new LoanDetailComponent());
+    comp.ngOnInit();
+
+    expect(comp.isLoading).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Loan load failed');
+  });
 });

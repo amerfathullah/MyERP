@@ -339,6 +339,11 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
             {
                 case "PaymentEntry":
                     var pe = await _paymentEntryRepository.GetAsync(docRef.DocumentId);
+                    if (pe.Status != DocumentStatus.Posted)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                            .WithData("detail", $"{pe.PaymentNumber ?? pe.Id.ToString()}: Only posted/submitted vouchers can be cleared.");
+                    }
                     if (pe.ClearanceDate == input.ClearanceDate)
                         continue;
                     if (btQueryable.Any(bt => bt.PaymentEntryId == pe.Id && bt.IsReconciled))
@@ -362,6 +367,11 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
 
                 case "JournalEntry":
                     var je = await _journalEntryRepository.GetAsync(docRef.DocumentId);
+                    if (je.Status != DocumentStatus.Posted)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                            .WithData("detail", $"{je.EntryNumber ?? je.Id.ToString()}: Only posted/submitted vouchers can be cleared.");
+                    }
                     if (je.ClearanceDate == input.ClearanceDate)
                         continue;
                     if (btQueryable.Any(bt => bt.JournalEntryId == je.Id && bt.IsReconciled))
@@ -382,11 +392,18 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
                 case "PurchaseInvoice":
                     // Support clearance by invoice ID or direct JournalEntry ID (PR #60044)
                     var jeQuery = await _journalEntryRepository.GetQueryableAsync();
-                    var linkedJe = jeQuery.FirstOrDefault(j =>
+                    var matchingJes = jeQuery.Where(j =>
                         j.Id == docRef.DocumentId
-                        || (j.ReferenceType == normalizedType && j.ReferenceId == docRef.DocumentId));
+                        || (j.ReferenceType == normalizedType && j.ReferenceId == docRef.DocumentId)).ToList();
+                    var linkedJe = matchingJes.FirstOrDefault(j => j.Status == DocumentStatus.Posted)
+                        ?? matchingJes.FirstOrDefault();
                     if (linkedJe != null)
                     {
+                        if (linkedJe.Status != DocumentStatus.Posted)
+                        {
+                            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                                .WithData("detail", $"{linkedJe.EntryNumber ?? linkedJe.Id.ToString()}: Only posted/submitted vouchers can be cleared.");
+                        }
                         if (linkedJe.ClearanceDate == input.ClearanceDate)
                             continue;
                         if (btQueryable.Any(bt => bt.JournalEntryId == linkedJe.Id && bt.IsReconciled))

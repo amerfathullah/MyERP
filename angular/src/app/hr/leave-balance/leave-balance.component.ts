@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { LeaveAllocationService } from '../../proxy/human-resources/leave-allocation.service';
 import { LeaveService } from '../../proxy/human-resources/leave.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
@@ -131,6 +132,7 @@ export class LeaveBalanceComponent implements OnInit {
   private allocationService = inject(LeaveAllocationService);
   private leaveService = inject(LeaveService);
   private employeeService = inject(EmployeeService);
+  private toaster = inject(ToasterService);
 
   Math = Math;
   loading = signal(true);
@@ -147,9 +149,15 @@ export class LeaveBalanceComponent implements OnInit {
   totalRemaining = signal(0);
 
   ngOnInit() {
-    this.leaveService.getLeaveTypes().subscribe((types: any) => {
-      this.leaveTypes.set((types ?? []).map((t: any) => ({ id: t.id, name: t.name ?? t.leaveName ?? t.id })));
-      this.loadBalances();
+    this.leaveService.getLeaveTypes().subscribe({
+      next: (types: any) => {
+        this.leaveTypes.set((types ?? []).map((t: any) => ({ id: t.id, name: t.name ?? t.leaveName ?? t.id })));
+        this.loadBalances();
+      },
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
@@ -174,7 +182,10 @@ export class LeaveBalanceComponent implements OnInit {
         this.filterData();
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

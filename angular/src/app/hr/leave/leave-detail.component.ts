@@ -119,7 +119,7 @@ export class LeaveDetailComponent implements OnInit {
     this.isLoading.set(true);
     this.leaveService.get(this.leaveId).subscribe({
       next: l => { this.leave.set(l); this.isLoading.set(false); },
-      error: () => { this.isLoading.set(false); }
+      error: (err: any) => { this.isLoading.set(false); this.showError(err); }
     });
   }
 

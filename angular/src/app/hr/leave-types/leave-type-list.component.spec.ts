@@ -29,4 +29,25 @@ describe('LeaveTypeListComponent', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('Duplicate leave type');
   });
+
+  it('surfaces error toast when loading leave types fails', () => {
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Leave types load failed' } } }))),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: LeaveTypeService, useValue: serviceMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new LeaveTypeListComponent());
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Leave types load failed');
+  });
 });

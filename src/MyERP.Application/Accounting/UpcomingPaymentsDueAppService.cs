@@ -49,6 +49,7 @@ public class UpcomingPaymentsDueAppService : ApplicationService, IUpcomingPaymen
                 pi.WriteOffAmount,
                 pi.TotalAdvance,
                 pi.CurrencyCode,
+                pi.ExchangeRate,
             })
             .ToList();
 
@@ -69,6 +70,7 @@ public class UpcomingPaymentsDueAppService : ApplicationService, IUpcomingPaymen
         // Map to DTOs with week grouping
         var endOfThisWeek = today.AddDays(7 - (int)today.DayOfWeek);
         var endOfNextWeek = endOfThisWeek.AddDays(7);
+        var next30DaysCutoff = today.AddDays(30);
 
         var result = new UpcomingPaymentsDueReportDto();
         var items = new List<UpcomingPaymentDueDto>();
@@ -76,6 +78,8 @@ public class UpcomingPaymentsDueAppService : ApplicationService, IUpcomingPaymen
         foreach (var inv in invoices.OrderBy(i => i.DueDate))
         {
             var outstanding = inv.GrandTotal - inv.AmountPaid - inv.WriteOffAmount - inv.TotalAdvance;
+            var fx = inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m;
+            var baseOutstanding = Math.Round(outstanding * fx, 2, MidpointRounding.AwayFromZero);
             var dueDate = inv.DueDate!.Value;
             var daysUntilDue = (dueDate - today).Days;
             var isOverdue = dueDate < today;
@@ -84,24 +88,27 @@ public class UpcomingPaymentsDueAppService : ApplicationService, IUpcomingPaymen
             if (isOverdue)
             {
                 weekLabel = "Overdue";
-                result.TotalOverdue += outstanding;
+                result.TotalOverdue += baseOutstanding;
             }
             else if (dueDate <= endOfThisWeek)
             {
                 weekLabel = "This Week";
-                result.TotalDueThisWeek += outstanding;
+                result.TotalDueThisWeek += baseOutstanding;
             }
             else if (dueDate <= endOfNextWeek)
             {
                 weekLabel = "Next Week";
-                result.TotalDueNextWeek += outstanding;
+                result.TotalDueNextWeek += baseOutstanding;
             }
             else
             {
                 weekLabel = $"Week of {dueDate.AddDays(-(int)dueDate.DayOfWeek):dd MMM}";
             }
 
-            result.TotalDueNext30Days += outstanding;
+            if (dueDate.Date <= next30DaysCutoff)
+            {
+                result.TotalDueNext30Days += baseOutstanding;
+            }
 
             items.Add(new UpcomingPaymentDueDto
             {
