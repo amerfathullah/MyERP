@@ -178,7 +178,8 @@ public class ProductionPlanningReportAppService : ApplicationService, IProductio
                         w.Status != WorkOrderStatus.Closed &&
                         w.Status != WorkOrderStatus.Stopped &&
                         w.Status != WorkOrderStatus.Draft)
-            .OrderBy(w => w.PlannedStartDate)
+            .OrderBy(w => w.PlannedStartDate.HasValue)
+            .ThenBy(w => w.PlannedStartDate)
             .ThenBy(w => w.WorkOrderNumber)
             .ToList();
 

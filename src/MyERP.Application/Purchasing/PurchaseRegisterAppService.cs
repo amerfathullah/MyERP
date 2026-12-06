@@ -668,7 +668,7 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
                     prNumber = string.Join(", ", linkedPrs);
                 }
 
-                var itemCode = itemMaster?.ItemCode ?? item.ItemId.ToString();
+                var itemCode = itemMaster?.ItemCode ?? (item.ItemId == Guid.Empty ? string.Empty : item.ItemId.ToString());
                 var itemName = itemMaster?.ItemName ?? item.Description;
                 var itemGroup = itemMaster?.ItemGroup ?? string.Empty;
                 var rate = Math.Round(item.UnitPrice * rateMultiplier, 2);

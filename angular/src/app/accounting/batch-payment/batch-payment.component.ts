@@ -281,8 +281,9 @@ export class BatchPaymentComponent implements OnInit {
         // Step 2: create PEs for payable invoices
         this.createBatchPayment();
       },
-      error: () => {
-        // Graceful: if validation fails, proceed with creation anyway (advisory)
+      error: (err: any) => {
+        // Graceful: if validation fails, log and proceed with creation anyway (advisory)
+        console.error('Batch payment pre-validation failed', err);
         this.createBatchPayment();
       }
     });

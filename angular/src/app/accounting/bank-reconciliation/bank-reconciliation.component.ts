@@ -116,7 +116,10 @@ export class BankReconciliationComponent implements OnInit {
     const tillDate = this.fromDate || new Date().toISOString().split('T')[0];
     this.service.getAccountOpeningBalance(this.bankAccountId, tillDate).subscribe({
       next: bal => this.openingBalance.set(bal),
-      error: () => this.openingBalance.set(null),
+      error: (err: any) => {
+        this.openingBalance.set(null);
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed');
+      },
     });
   }
 

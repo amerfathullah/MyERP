@@ -60,7 +60,10 @@ export class AccountFormComponent implements OnInit {
     this.isEditMode = !!this.entityId;
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
-      .subscribe({ next: (res) => this.companies.set(res.items ?? []), error: () => {} });
+      .subscribe({
+        next: (res) => this.companies.set(res.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
 
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
       this.loadParentAccounts(companyId || undefined);
@@ -108,7 +111,7 @@ export class AccountFormComponent implements OnInit {
         const items = (result.items ?? []).filter(a => a.isGroup && a.id !== this.entityId);
         this.parentAccounts.set(items);
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

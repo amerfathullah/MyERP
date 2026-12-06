@@ -147,7 +147,10 @@ export class ChartOfAccountsComponent implements OnInit {
           }
           this.loadAccounts();
         },
-        error: () => this.loadAccounts(),
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          this.loadAccounts();
+        },
       });
   }
 

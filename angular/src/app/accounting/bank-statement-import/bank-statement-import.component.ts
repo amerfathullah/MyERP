@@ -111,7 +111,9 @@ export class BankStatementImportComponent implements OnInit {
         this.toaster.success('::ImportedTransactionsCount', undefined, { messageLocalizationParams: [String(res.importedCount)] });
       },
       error: (err: any) => {
-        this.result.set({ importedCount: 0, skippedCount: 0, errors: [err?.error?.error?.message ?? 'Import failed'] });
+        const msg = err?.error?.error?.message ?? 'Import failed';
+        this.result.set({ importedCount: 0, skippedCount: 0, errors: [msg] });
+        this.toaster.error(msg);
         this.importing.set(false);
       },
     });

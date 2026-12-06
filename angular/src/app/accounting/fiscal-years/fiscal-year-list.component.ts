@@ -169,7 +169,10 @@ export class FiscalYearListComponent implements OnInit {
     }
     this.fiscalYearService.getCurrent(companyId).subscribe({
       next: fy => this.currentFiscalYear.set(fy ?? null),
-      error: () => this.currentFiscalYear.set(null),
+      error: (err: any) => {
+        this.currentFiscalYear.set(null);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

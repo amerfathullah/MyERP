@@ -719,7 +719,7 @@ public class BatchAppService : ApplicationService, IBatchAppService
                             foreach (var entry in bundle.Entries.Where(e => e.BatchId.HasValue && availableBatchIds.Contains(e.BatchId!.Value)))
                             {
                                 var whId = entry.WarehouseId ?? sre.WarehouseId;
-                                if (input.WarehouseId.HasValue && whId != input.WarehouseId.Value)
+                                if (targetWarehouseIds != null && !targetWarehouseIds.Contains(whId))
                                     continue;
                                 var key = (whId, entry.BatchId!.Value);
                                 var entryReserved = entry.Qty * ratio;
@@ -730,10 +730,11 @@ public class BatchAppService : ApplicationService, IBatchAppService
                 }
             }
 
-            // 3) Unconsolidated POS Invoice batch reservations filtered by warehouse and batch (ERPNext commit 39e0571409 / 1cf758a36f)
-            var siRepo = LazyServiceProvider.LazyGetService<IRepository<SalesInvoice, Guid>>();
-            var posBundleRepo = LazyServiceProvider.LazyGetService<IRepository<SerialAndBatchBundle, Guid>>();
-            if (siRepo != null && posBundleRepo != null)
+            // 3) Unconsolidated POS Invoice batch reservations filtered by warehouse and batch
+            // Per ERPNext commits 39e0571409 / 1cf758a36f and PR #70644 (count POS batch reservation in stock UOM).
+            var siRepo = LazyServiceProvider?.LazyGetService<IRepository<SalesInvoice, Guid>>();
+            var posBundleRepo = LazyServiceProvider?.LazyGetService<IRepository<SerialAndBatchBundle, Guid>>();
+            if (siRepo != null)
             {
                 var siQuery = await siRepo.GetQueryableAsync();
                 siQuery = siQuery.Where(si => si.IsPos
@@ -744,29 +745,63 @@ public class BatchAppService : ApplicationService, IBatchAppService
                 if (input.CompanyId.HasValue)
                     siQuery = siQuery.Where(si => si.CompanyId == input.CompanyId.Value);
 
-                var posInvoiceIds = siQuery.Select(si => si.Id).ToList();
+                var posInvoices = siQuery.ToList();
+                var posInvoiceIds = posInvoices.Select(si => si.Id).ToList();
                 if (posInvoiceIds.Count > 0)
                 {
-                    var posBundleQuery = await posBundleRepo.GetQueryableAsync();
-                    var posBundles = posBundleQuery
-                        .Where(b => !b.IsCancelled
-                            && posInvoiceIds.Contains(b.VoucherId)
-                            && (b.VoucherType == "PosInvoice" || b.VoucherType == "SalesInvoice"))
-                        .WhereIf(input.ItemId.HasValue, b => b.ItemId == input.ItemId!.Value)
-                        .ToList();
+                    var bundledInvoiceBatches = new HashSet<(Guid InvoiceId, Guid BatchId)>();
 
-                    foreach (var posBundle in posBundles)
+                    if (posBundleRepo != null)
                     {
-                        foreach (var entry in posBundle.Entries.Where(e => e.BatchId.HasValue && availableBatchIds.Contains(e.BatchId!.Value)))
+                        var posBundleQuery = await posBundleRepo.GetQueryableAsync();
+                        var posBundles = posBundleQuery
+                            .Where(b => !b.IsCancelled
+                                && posInvoiceIds.Contains(b.VoucherId)
+                                && (b.VoucherType == "PosInvoice" || b.VoucherType == "SalesInvoice"))
+                            .WhereIf(input.ItemId.HasValue, b => b.ItemId == input.ItemId!.Value)
+                            .ToList();
+
+                        foreach (var posBundle in posBundles)
                         {
-                            var whId = entry.WarehouseId ?? posBundle.WarehouseId;
-                            if (whId == Guid.Empty)
+                            foreach (var entry in posBundle.Entries.Where(e => e.BatchId.HasValue && availableBatchIds.Contains(e.BatchId!.Value)))
+                            {
+                                var whId = entry.WarehouseId ?? posBundle.WarehouseId;
+                                if (whId == Guid.Empty)
+                                    continue;
+                                if (targetWarehouseIds != null && !targetWarehouseIds.Contains(whId))
+                                    continue;
+
+                                var key = (whId, entry.BatchId!.Value);
+                                reservedMap[key] = reservedMap.GetValueOrDefault(key, 0m) + Math.Abs(entry.Qty);
+                                bundledInvoiceBatches.Add((posBundle.VoucherId, entry.BatchId!.Value));
+                            }
+                        }
+                    }
+
+                    // Direct batch-tracked POS invoice items without a SerialAndBatchBundle (PR #70644: use StockQty in stock UOM)
+                    foreach (var posInv in posInvoices)
+                    {
+                        if (!posInv.WarehouseId.HasValue || posInv.WarehouseId.Value == Guid.Empty)
+                            continue;
+
+                        var whId = posInv.WarehouseId.Value;
+                        if (targetWarehouseIds != null && !targetWarehouseIds.Contains(whId))
+                            continue;
+
+                        foreach (var item in posInv.Items)
+                        {
+                            if (!item.BatchId.HasValue || item.SerialAndBatchBundleId.HasValue)
                                 continue;
-                            if (input.WarehouseId.HasValue && whId != input.WarehouseId.Value)
+                            if (!availableBatchIds.Contains(item.BatchId.Value))
+                                continue;
+                            if (input.ItemId.HasValue && item.ItemId != input.ItemId.Value)
+                                continue;
+                            if (bundledInvoiceBatches.Contains((posInv.Id, item.BatchId.Value)))
                                 continue;
 
-                            var key = (whId, entry.BatchId!.Value);
-                            reservedMap[key] = reservedMap.GetValueOrDefault(key, 0m) + Math.Abs(entry.Qty);
+                            var stockQty = posInv.IsReturn ? -Math.Abs(item.StockQty) : item.StockQty;
+                            var key = (whId, item.BatchId.Value);
+                            reservedMap[key] = reservedMap.GetValueOrDefault(key, 0m) + stockQty;
                         }
                     }
                 }

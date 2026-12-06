@@ -105,17 +105,25 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         {
             await CheckPolicyAsync(MyERPPermissions.PaymentEntries.Edit);
             var pe = await _paymentEntryRepository.GetAsync(input.PaymentEntryId.Value);
+            var oldDate = pe.ClearanceDate;
             tx.Reconcile(pe.Id, input.MatchedDocumentRef);
             pe.SetClearanceDate(tx.TransactionDate);
             await _paymentEntryRepository.UpdateAsync(pe);
+            await RecordClearanceDateAuditAsync(
+                "PaymentEntry", pe.Id, pe.CompanyId, pe.PaymentNumber ?? pe.Id.ToString()[..8],
+                oldDate, tx.TransactionDate, $"BankTransaction {tx.ReferenceNumber ?? tx.Id.ToString()[..8]}", pe.TenantId);
         }
         else
         {
             await CheckPolicyAsync(MyERPPermissions.JournalEntries.Post);
             var je = await _journalEntryRepository.GetAsync(input.JournalEntryId!.Value);
+            var oldDate = je.ClearanceDate;
             tx.ReconcileWithJournalEntry(je.Id, input.MatchedDocumentRef);
             je.SetClearanceDate(tx.TransactionDate);
             await _journalEntryRepository.UpdateAsync(je);
+            await RecordClearanceDateAuditAsync(
+                "JournalEntry", je.Id, je.CompanyId, je.EntryNumber ?? je.Id.ToString()[..8],
+                oldDate, tx.TransactionDate, $"BankTransaction {tx.ReferenceNumber ?? tx.Id.ToString()[..8]}", je.TenantId);
         }
 
         await _repository.UpdateAsync(tx);
@@ -137,8 +145,12 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             var pe = await _paymentEntryRepository.FindAsync(previousPaymentEntryId.Value);
             if (pe != null && pe.ClearanceDate == tx.TransactionDate)
             {
+                var oldDate = pe.ClearanceDate;
                 pe.SetClearanceDate(null);
                 await _paymentEntryRepository.UpdateAsync(pe);
+                await RecordClearanceDateAuditAsync(
+                    "PaymentEntry", pe.Id, pe.CompanyId, pe.PaymentNumber ?? pe.Id.ToString()[..8],
+                    oldDate, null, $"BankTransaction {tx.ReferenceNumber ?? tx.Id.ToString()[..8]}", pe.TenantId);
             }
         }
         else if (previousJournalEntryId.HasValue)
@@ -147,12 +159,56 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             var je = await _journalEntryRepository.FindAsync(previousJournalEntryId.Value);
             if (je != null && je.ClearanceDate == tx.TransactionDate)
             {
+                var oldDate = je.ClearanceDate;
                 je.SetClearanceDate(null);
                 await _journalEntryRepository.UpdateAsync(je);
+                await RecordClearanceDateAuditAsync(
+                    "JournalEntry", je.Id, je.CompanyId, je.EntryNumber ?? je.Id.ToString()[..8],
+                    oldDate, null, $"BankTransaction {tx.ReferenceNumber ?? tx.Id.ToString()[..8]}", je.TenantId);
             }
         }
 
         return ObjectMapper.Map<BankTransaction, BankTransactionDto>(tx);
+    }
+
+    /// <summary>
+    /// Records clearance date changes from bank reconciliation in DocumentActivityLog.
+    /// Per ERPNext PR #66579 (commit ea4f30df50): record clearance date changes in version history.
+    /// </summary>
+    private async Task RecordClearanceDateAuditAsync(
+        string documentType,
+        Guid documentId,
+        Guid companyId,
+        string documentNumber,
+        DateTime? previousClearanceDate,
+        DateTime? newClearanceDate,
+        string updaterReference,
+        Guid? tenantId)
+    {
+        if (previousClearanceDate == newClearanceDate)
+            return;
+
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null)
+            return;
+
+        var oldText = previousClearanceDate.HasValue ? previousClearanceDate.Value.ToString("yyyy-MM-dd") : "(none)";
+        var newText = newClearanceDate.HasValue ? newClearanceDate.Value.ToString("yyyy-MM-dd") : "(none)";
+        var logId = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+        var userId = LazyServiceProvider != null ? CurrentUser?.Id : null;
+
+        await activityLogRepo.InsertAsync(new MyERP.Core.Entities.DocumentActivityLog(
+            logId,
+            documentType,
+            documentId,
+            "ClearanceDateUpdated",
+            companyId,
+            documentNumber,
+            previousStatus: oldText,
+            newStatus: newText,
+            performedByUserId: userId,
+            details: $"Clearance date changed from {oldText} to {newText} via {updaterReference}",
+            tenantId: tenantId));
     }
 
     [Authorize(MyERPPermissions.PaymentEntries.Edit)]

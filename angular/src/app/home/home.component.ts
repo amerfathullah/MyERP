@@ -1,7 +1,8 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
-import { AuthService, LocalizationPipe, LocalizationService } from '@abp/ng.core';
+import { AuthService, LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { DashboardService } from '../proxy/core/dashboard.service';
 import { DocumentActivityLogService } from '../proxy/core/document-activity-log.service';
 import type { DashboardSummaryDto, DeliveryDueAlertDto, OperationalMetricsDto } from '../proxy/core/models';
@@ -21,6 +22,7 @@ export class HomeComponent implements OnInit {
   private dashboardService = inject(DashboardService);
   private activityLogService = inject(DocumentActivityLogService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   summary = signal<DashboardSummaryDto | null>(null);
   lowStockItems = signal<any[]>([]);
@@ -61,23 +63,26 @@ export class HomeComponent implements OnInit {
           this.summary.set(s);
           this.isLoading.set(false);
         },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => {
+          this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message || 'Failed to load dashboard summary');
+        },
       });
       // Load batches expiring within 30 days for compliance alert
       const cid = this.companyContext.currentCompanyId();
       if (cid) {
         this.dashboardService.getLowStockItems(cid)
-          .subscribe({ next: items => this.lowStockItems.set(items ?? []), error: () => {} });
+          .subscribe({ next: items => this.lowStockItems.set(items ?? []), error: err => console.error('Failed to load low stock items', err) });
         this.dashboardService.getExpiringBatches(cid, 30)
-          .subscribe({ next: batches => this.expiringBatches.set(batches ?? []), error: () => {} });
+          .subscribe({ next: batches => this.expiringBatches.set(batches ?? []), error: err => console.error('Failed to load expiring batches', err) });
         this.dashboardService.getTopDebtors(cid)
-          .subscribe({ next: data => this.topDebtors.set(data ?? []), error: () => {} });
+          .subscribe({ next: data => this.topDebtors.set(data ?? []), error: err => console.error('Failed to load top debtors', err) });
         this.dashboardService.getUpcomingPaymentDues(cid)
-          .subscribe({ next: data => this.upcomingDues.set(data), error: () => {} });
+          .subscribe({ next: data => this.upcomingDues.set(data), error: err => console.error('Failed to load upcoming payment dues', err) });
         this.dashboardService.getPendingMaterialRequests(cid)
-          .subscribe({ next: data => this.pendingMRs.set(data ?? []), error: () => {} });
+          .subscribe({ next: data => this.pendingMRs.set(data ?? []), error: err => console.error('Failed to load pending material requests', err) });
         this.dashboardService.getSupplierPerformanceWidget(cid)
-          .subscribe({ next: data => this.supplierPerformance.set(data), error: () => {} });
+          .subscribe({ next: data => this.supplierPerformance.set(data), error: err => console.error('Failed to load supplier performance widget', err) });
       }
       this.dashboardService.getRevenueTrend()
         .subscribe({
@@ -90,7 +95,7 @@ export class HomeComponent implements OnInit {
               heightPct: (d.amount / maxAmount) * 100,
             })));
           },
-          error: () => {},
+          error: err => console.error('Failed to load revenue trend', err),
         });
       this.dashboardService.getRevenueVsExpenseTrend()
         .subscribe({
@@ -107,43 +112,43 @@ export class HomeComponent implements OnInit {
               expenseHeight: ((d.expenses ?? 0) / maxVal) * 100,
             })));
           },
-          error: () => {},
+          error: err => console.error('Failed to load revenue vs expense trend', err),
         });
       const companyId = this.companyContext.currentCompanyId();
       if (companyId) {
         this.activityLogService.getRecent(companyId, 0, 10)
-          .subscribe({ next: res => this.recentActivity.set(res?.items ?? []), error: () => {} });
+          .subscribe({ next: res => this.recentActivity.set(res?.items ?? []), error: err => console.error('Failed to load recent activity', err) });
         this.dashboardService.getFinancialKpis(companyId)
-          .subscribe({ next: kpis => this.financialKpis.set(kpis), error: () => {} });
+          .subscribe({ next: kpis => this.financialKpis.set(kpis), error: err => console.error('Failed to load financial KPIs', err) });
         this.dashboardService.getStockValuationSummary(companyId)
-          .subscribe({ next: data => this.stockValuation.set(data), error: () => {} });
+          .subscribe({ next: data => this.stockValuation.set(data), error: err => console.error('Failed to load stock valuation summary', err) });
         this.dashboardService.getProfitMarginTrend(companyId).subscribe({
           next: data => this.profitMarginTrend.set((data ?? []).map(d => ({
             month: d.month, marginPct: d.marginPercentage, revenue: d.revenue, cost: d.cost, grossProfit: d.grossProfit
           }))),
-          error: () => {}
+          error: err => console.error('Failed to load profit margin trend', err)
         });
         this.loadOverdueAlerts(companyId);
         this.dashboardService.getAgingSummaryWidget(companyId)
-          .subscribe({ next: data => this.agingSummary.set(data), error: () => {} });
+          .subscribe({ next: data => this.agingSummary.set(data), error: err => console.error('Failed to load aging summary widget', err) });
         this.dashboardService.getCashFlowSnapshot(companyId)
-          .subscribe({ next: data => this.cashFlowSnapshot.set(data), error: () => {} });
+          .subscribe({ next: data => this.cashFlowSnapshot.set(data), error: err => console.error('Failed to load cash flow snapshot', err) });
         this.dashboardService.getBankBalances(companyId)
-          .subscribe({ next: data => this.bankBalances.set(data), error: () => {} });
+          .subscribe({ next: data => this.bankBalances.set(data), error: err => console.error('Failed to load bank balances', err) });
         this.dashboardService.getExpiringQuotations(companyId)
-          .subscribe({ next: data => this.expiringQuotations.set(data ?? []), error: () => {} });
+          .subscribe({ next: data => this.expiringQuotations.set(data ?? []), error: err => console.error('Failed to load expiring quotations', err) });
         this.dashboardService.getTopCustomers(companyId)
-          .subscribe({ next: data => this.topCustomers.set(data ?? []), error: () => {} });
+          .subscribe({ next: data => this.topCustomers.set(data ?? []), error: err => console.error('Failed to load top customers', err) });
         this.dashboardService.getPendingOrdersSummary(companyId)
-          .subscribe({ next: data => this.pendingOrders.set(data), error: () => {} });
+          .subscribe({ next: data => this.pendingOrders.set(data), error: err => console.error('Failed to load pending orders summary', err) });
         this.dashboardService.getProductionSummary(companyId)
-          .subscribe({ next: data => this.productionSummary.set(data), error: () => {} });
+          .subscribe({ next: data => this.productionSummary.set(data), error: err => console.error('Failed to load production summary', err) });
         this.dashboardService.getTodaysActivity(companyId)
-          .subscribe({ next: (data: any) => this.todaysActivity.set(data), error: () => {} });
+          .subscribe({ next: (data: any) => this.todaysActivity.set(data), error: err => console.error('Failed to load today activity', err) });
         this.dashboardService.getOperationalMetrics(companyId)
-          .subscribe({ next: data => this.operationalMetrics.set(data ?? null), error: () => {} });
+          .subscribe({ next: data => this.operationalMetrics.set(data ?? null), error: err => console.error('Failed to load operational metrics', err) });
         this.dashboardService.getDeliveryDueAlerts(companyId)
-          .subscribe({ next: data => this.deliveryDueAlerts.set(data ?? null), error: () => {} });
+          .subscribe({ next: data => this.deliveryDueAlerts.set(data ?? null), error: err => console.error('Failed to load delivery due alerts', err) });
       }
     }
   }
@@ -151,7 +156,10 @@ export class HomeComponent implements OnInit {
   private loadOverdueAlerts(companyId: string) {
     this.dashboardService.getOverdueAlerts(companyId).subscribe({
       next: (data: any) => this.overdueAlerts.set(data),
-      error: () => this.overdueAlerts.set({ overdueReceivableCount: 0, overdueReceivableAmount: 0, overduePayableCount: 0, overduePayableAmount: 0, pendingApprovalCount: 0, overduePurchaseOrderCount: 0 }),
+      error: err => {
+        console.error('Failed to load overdue alerts', err);
+        this.overdueAlerts.set({ overdueReceivableCount: 0, overdueReceivableAmount: 0, overduePayableCount: 0, overduePayableAmount: 0, pendingApprovalCount: 0, overduePurchaseOrderCount: 0 });
+      },
     });
   }
 
@@ -180,7 +188,7 @@ export class HomeComponent implements OnInit {
       next: () => {
         this.lowStockItems.update(items => items.filter(i => i.itemId !== item.itemId));
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || 'Failed to create reorder material request'),
     });
   }
 
@@ -196,11 +204,14 @@ export class HomeComponent implements OnInit {
       companyId,
       itemIds,
     } as any).subscribe({
-      next: (result) => {
+      next: () => {
         this.isCreatingReorderMR.set(false);
         this.lowStockItems.set([]);
       },
-      error: () => this.isCreatingReorderMR.set(false),
+      error: (err: any) => {
+        this.isCreatingReorderMR.set(false);
+        this.toaster.error(err?.error?.error?.message || 'Failed to create reorder material request');
+      },
     });
   }
 

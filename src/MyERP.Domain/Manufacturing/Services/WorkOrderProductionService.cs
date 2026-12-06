@@ -254,6 +254,59 @@ public class WorkOrderProductionService : DomainService
     }
 
     /// <summary>
+    /// Prorates Job Card secondary item outputs for a manufacture Stock Entry.
+    /// Per ERPNext PR #71005 (commits adcb2e9019, 90391ea768, c599e7a91b):
+    /// - Skips secondary items when pendingJobCardQty (rounded to precision) is &lt;= 0 (overproduction past Job Card qty).
+    /// - Caps prorated qty at min(fgCompletedQty, pendingJobCardQty) so overproduction does not scale secondary items past recorded output.
+    /// - Deducts already-used secondary item quantities per (ItemId, SecondaryItemType, BomSecondaryItemId).
+    /// - Applies whole-number ceiling (after 9-decimal float noise rounding) before final precision rounding, and omits rows with qty &lt;= 0.
+    /// </summary>
+    public List<JobCardSecondaryItemSummary> AdjustJobCardSecondaryItemsForProduction(
+        IReadOnlyList<JobCardSecondaryItemSummary> secondaryItems,
+        decimal fgCompletedQty,
+        decimal pendingJobCardQty,
+        IReadOnlyDictionary<(Guid ItemId, SecondaryItemType SecondaryItemType, Guid? BomSecondaryItemId), decimal>? usedSecondaryItems = null,
+        IReadOnlySet<string>? wholeNumberUoms = null,
+        int precision = 4)
+    {
+        if (secondaryItems == null || secondaryItems.Count == 0 || fgCompletedQty <= 0m)
+            return new List<JobCardSecondaryItemSummary>();
+
+        if (Math.Round(pendingJobCardQty, precision, MidpointRounding.AwayFromZero) <= 0m)
+            return new List<JobCardSecondaryItemSummary>();
+
+        var coveredQty = Math.Min(fgCompletedQty, pendingJobCardQty);
+        var result = new List<JobCardSecondaryItemSummary>();
+
+        foreach (var row in secondaryItems)
+        {
+            var key = (row.ItemId, row.SecondaryItemType, row.BomSecondaryItemId);
+            var usedQty = usedSecondaryItems != null && usedSecondaryItems.TryGetValue(key, out var used)
+                ? used
+                : 0m;
+
+            var remainingQty = row.StockQty - usedQty;
+            var proratedQty = remainingQty * coveredQty / pendingJobCardQty;
+
+            var isWholeNumberUom = wholeNumberUoms != null
+                && !string.IsNullOrWhiteSpace(row.StockUom)
+                && wholeNumberUoms.Contains(row.StockUom);
+
+            var qty = isWholeNumberUom
+                ? Math.Ceiling(Math.Round(proratedQty, 9, MidpointRounding.AwayFromZero))
+                : proratedQty;
+
+            qty = Math.Round(qty, precision, MidpointRounding.AwayFromZero);
+            if (qty <= 0m)
+                continue;
+
+            result.Add(row with { StockQty = qty });
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Calculates the batch breakdown for raw material consumption from Work Order transfers.
     /// Per ERPNext PR #59600 (commit c9ece88a12):
     /// - Accumulates batches across ALL Material Transfer for Manufacture entries (not just the last one).

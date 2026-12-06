@@ -202,7 +202,10 @@ export class GlRepostComponent {
     }
     this.glRepostService.isRepostAllowed(type).subscribe({
       next: allowed => this.isVoucherTypeAllowed.set(allowed),
-      error: () => this.isVoucherTypeAllowed.set(null),
+      error: (err: any) => {
+        this.isVoucherTypeAllowed.set(null);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
@@ -210,10 +213,13 @@ export class GlRepostComponent {
     this.glRepostService.getAllowedVoucherTypes()
       .subscribe({
         next: types => this.allowedTypes.set(types),
-        error: () => this.allowedTypes.set([
-          'SalesInvoice', 'PurchaseInvoice',
-          'JournalEntry', 'PurchaseReceipt', 'DeliveryNote', 'StockEntry'
-        ])
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          this.allowedTypes.set([
+            'SalesInvoice', 'PurchaseInvoice',
+            'JournalEntry', 'PurchaseReceipt', 'DeliveryNote', 'StockEntry'
+          ]);
+        }
       });
   }
 

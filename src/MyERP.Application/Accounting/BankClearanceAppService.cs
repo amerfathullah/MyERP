@@ -361,8 +361,12 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
                         throw new BusinessException(MyERPDomainErrorCodes.ClearanceDateBeforeChequeDate)
                             .WithData("detail", $"{pe.PaymentNumber ?? pe.Id.ToString()}: Bank clearance date cannot be earlier than the cheque/reference date.");
                     }
+                    var oldPeClearanceDate = pe.ClearanceDate;
                     pe.SetClearanceDate(input.ClearanceDate);
                     await _paymentEntryRepository.UpdateAsync(pe);
+                    await RecordClearanceDateAuditAsync(
+                        "PaymentEntry", pe.Id, pe.CompanyId, pe.PaymentNumber ?? pe.Id.ToString()[..8],
+                        oldPeClearanceDate, input.ClearanceDate, pe.TenantId);
                     break;
 
                 case "JournalEntry":
@@ -384,8 +388,12 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
                         throw new BusinessException(MyERPDomainErrorCodes.ClearanceDateBeforePostingDate)
                             .WithData("detail", $"{je.EntryNumber ?? je.Id.ToString()}: Clearance date cannot be before posting date.");
                     }
+                    var oldJeClearanceDate = je.ClearanceDate;
                     je.SetClearanceDate(input.ClearanceDate);
                     await _journalEntryRepository.UpdateAsync(je);
+                    await RecordClearanceDateAuditAsync(
+                        "JournalEntry", je.Id, je.CompanyId, je.EntryNumber ?? je.Id.ToString()[..8],
+                        oldJeClearanceDate, input.ClearanceDate, je.TenantId);
                     break;
 
                 case "SalesInvoice":
@@ -416,8 +424,13 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
                             throw new BusinessException(MyERPDomainErrorCodes.ClearanceDateBeforePostingDate)
                                 .WithData("detail", $"{linkedJe.EntryNumber ?? linkedJe.Id.ToString()}: Clearance date cannot be before posting date.");
                         }
+                        var oldLinkedClearanceDate = linkedJe.ClearanceDate;
                         linkedJe.SetClearanceDate(input.ClearanceDate);
                         await _journalEntryRepository.UpdateAsync(linkedJe);
+                        await RecordClearanceDateAuditAsync(
+                            normalizedType, linkedJe.ReferenceId ?? linkedJe.Id, linkedJe.CompanyId,
+                            linkedJe.EntryNumber ?? linkedJe.Id.ToString()[..8],
+                            oldLinkedClearanceDate, input.ClearanceDate, linkedJe.TenantId);
                     }
                     else
                     {
@@ -435,5 +448,41 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
         }
 
         return new BulkClearanceResultDto { UpdatedCount = updated };
+    }
+
+    /// <summary>
+    /// Records clearance date updates in DocumentActivityLog for audit/version history.
+    /// Per ERPNext PR #66579 (commit ea4f30df50): record clearance date changes in version history.
+    /// </summary>
+    private async Task RecordClearanceDateAuditAsync(
+        string documentType,
+        Guid documentId,
+        Guid companyId,
+        string documentNumber,
+        DateTime? previousClearanceDate,
+        DateTime? newClearanceDate,
+        Guid? tenantId)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null)
+            return;
+
+        var oldText = previousClearanceDate.HasValue ? previousClearanceDate.Value.ToString("yyyy-MM-dd") : "(none)";
+        var newText = newClearanceDate.HasValue ? newClearanceDate.Value.ToString("yyyy-MM-dd") : "(none)";
+        var id = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+        var userId = LazyServiceProvider != null ? CurrentUser?.Id : null;
+
+        await activityLogRepo.InsertAsync(new MyERP.Core.Entities.DocumentActivityLog(
+            id,
+            documentType,
+            documentId,
+            "ClearanceDateUpdated",
+            companyId,
+            documentNumber,
+            previousStatus: oldText,
+            newStatus: newText,
+            performedByUserId: userId,
+            details: $"Clearance date changed from {oldText} to {newText} via Bank Clearance Tool",
+            tenantId: tenantId));
     }
 }
