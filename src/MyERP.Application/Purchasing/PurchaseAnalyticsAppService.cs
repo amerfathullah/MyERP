@@ -102,12 +102,13 @@ public class PurchaseAnalyticsAppService : ApplicationService, IPurchaseAnalytic
                 .SelectMany(pi =>
                 {
                     var invoiceDate = isBillingDate ? (pi.FromDate ?? pi.IssueDate) : pi.IssueDate;
+                    var fx = pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m;
                     return pi.Items.Select(item => new
                     {
                         InvoiceDate = invoiceDate,
                         item.ItemId,
                         item.Quantity,
-                        Amount = item.Quantity * item.UnitPrice
+                        Amount = item.Quantity * item.UnitPrice * fx
                     });
                 })
                 .GroupBy(x => x.ItemId);
@@ -147,12 +148,13 @@ public class PurchaseAnalyticsAppService : ApplicationService, IPurchaseAnalytic
                 .SelectMany(pi =>
                 {
                     var invoiceDate = isBillingDate ? (pi.FromDate ?? pi.IssueDate) : pi.IssueDate;
+                    var fx = pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m;
                     return pi.Items.Select(item => new
                     {
                         InvoiceDate = invoiceDate,
                         ItemGroup = itemGroupMap.GetValueOrDefault(item.ItemId, "All Item Groups"),
                         item.Quantity,
-                        Amount = item.Quantity * item.UnitPrice,
+                        Amount = item.Quantity * item.UnitPrice * fx,
                     });
                 })
                 .GroupBy(x => x.ItemGroup);

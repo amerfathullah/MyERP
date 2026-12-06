@@ -197,7 +197,10 @@ export class PaymentLedgerRepostComponent implements OnInit {
         this.isProcessing.set(false);
         if (result.successCount) this.toaster.success('::SuccessfullyReposted');
       },
-      error: () => this.isProcessing.set(false),
+      error: (err: any) => {
+        this.isProcessing.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
@@ -215,7 +218,10 @@ export class PaymentLedgerRepostComponent implements OnInit {
         this.isProcessing.set(false);
         this.toaster.success('::SuccessfullyReposted');
       },
-      error: () => this.isProcessing.set(false),
+      error: (err: any) => {
+        this.isProcessing.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 }

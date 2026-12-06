@@ -32,4 +32,31 @@ describe('AccountClosingBalanceComponent', () => {
     expect(comp.isRebuilding()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Period locked');
   });
+
+  it('surfaces toaster errors when loadStatus or loadBalances fails', () => {
+    const service = {
+      getStatus: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Status failed' } } }))),
+      getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Load failed' } } }))),
+      rebuild: vi.fn().mockReturnValue(of(0)),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: AccountClosingBalanceService, useValue: service },
+        { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new AccountClosingBalanceComponent());
+    comp.period = '2026-11';
+
+    comp.loadStatus();
+    expect(toaster.error).toHaveBeenCalledWith('Status failed');
+
+    comp.loadBalances();
+    expect(comp.isLoading()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Load failed');
+  });
 });

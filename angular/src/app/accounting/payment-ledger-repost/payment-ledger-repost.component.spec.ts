@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { PaymentLedgerRepostComponent } from './payment-ledger-repost.component';
@@ -46,5 +46,39 @@ describe('PaymentLedgerRepostComponent', () => {
       voucherType: 'PurchaseInvoice',
       voucherId: 'pi-1',
     });
+  });
+
+  it('surfaces toaster errors and resets isProcessing when repostSingle or repostCompany fails', () => {
+    const toaster = { success: vi.fn(), error: vi.fn() };
+    const repostService = {
+      repost: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Single repost failed' } } }))),
+      repostForCompany: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Batch repost failed' } } }))),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: PaymentLedgerRepostService, useValue: repostService },
+        { provide: SalesInvoiceService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PurchaseInvoiceService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PaymentEntryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: JournalEntryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PaymentLedgerRepostComponent());
+    comp.voucherType = 'SalesInvoice';
+    comp.voucherId = 'si-1';
+    comp.repostSingle();
+
+    expect(comp.isProcessing()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Single repost failed');
+
+    comp.fromDate = '2026-01-01';
+    comp.repostCompany();
+
+    expect(comp.isProcessing()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Batch repost failed');
   });
 });

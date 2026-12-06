@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { MonthEndCloseComponent } from './month-end-close.component';
 import { MonthEndCloseService } from '../../proxy/accounting/month-end-close.service';
@@ -10,6 +10,7 @@ describe('MonthEndCloseComponent', () => {
   function createComponent(confirmStatus = Confirmation.Status.confirm) {
     const closeServiceMock = {
       freeze: vi.fn().mockReturnValue(of(void 0)),
+      validateReadiness: vi.fn().mockReturnValue(of({ isReady: true, checks: [] })),
     };
     const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
     const confirmationMock = { warn: vi.fn().mockReturnValue(of(confirmStatus)) };
@@ -37,5 +38,17 @@ describe('MonthEndCloseComponent', () => {
     confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
     comp.freezeAccounts();
     expect(closeServiceMock.freeze).toHaveBeenCalledWith({ companyId: 'comp-1', freezeUpTo: '2026-06-30' });
+  });
+
+  it('surfaces toaster error and resets loading when validateReadiness fails', () => {
+    const { comp, closeServiceMock, toasterMock } = createComponent();
+    closeServiceMock.validateReadiness.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Readiness check failed' } } }))
+    );
+
+    comp.validateReadiness();
+
+    expect(comp.loading()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Readiness check failed');
   });
 });

@@ -179,7 +179,7 @@ export class MonthEndCloseComponent {
       periodEndDate: this.periodEndDate
     }).subscribe({
       next: (res) => { this.readiness.set(res as ReadinessResult); this.loading.set(false); },
-      error: () => { this.loading.set(false); }
+      error: (err) => { this.loading.set(false); this.handleError(err); }
     });
   }
 

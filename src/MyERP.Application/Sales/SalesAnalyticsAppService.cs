@@ -106,12 +106,13 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
                 .SelectMany(si =>
                 {
                     var invoiceDate = isBillingDate ? (si.FromDate ?? si.IssueDate) : si.IssueDate;
+                    var fx = si.ExchangeRate > 0 ? si.ExchangeRate : 1m;
                     return si.Items.Select(item => new
                     {
                         InvoiceDate = invoiceDate,
                         item.ItemId,
                         item.Quantity,
-                        Amount = item.Quantity * item.UnitPrice
+                        Amount = item.Quantity * item.UnitPrice * fx
                     });
                 })
                 .GroupBy(x => x.ItemId);
@@ -153,12 +154,13 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
                 .SelectMany(si =>
                 {
                     var invoiceDate = isBillingDate ? (si.FromDate ?? si.IssueDate) : si.IssueDate;
+                    var fx = si.ExchangeRate > 0 ? si.ExchangeRate : 1m;
                     return si.Items.Select(item => new
                     {
                         InvoiceDate = invoiceDate,
                         ItemGroup = itemGroupMap.GetValueOrDefault(item.ItemId, "All Item Groups"),
                         item.Quantity,
-                        Amount = item.Quantity * item.UnitPrice,
+                        Amount = item.Quantity * item.UnitPrice * fx,
                     });
                 })
                 .GroupBy(x => x.ItemGroup);

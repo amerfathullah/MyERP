@@ -170,7 +170,7 @@ export class AccountClosingBalanceComponent implements OnInit {
           this.status.set(s as any);
           if ((s as any).latestPeriod) this.period = (s as any).latestPeriod;
         },
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
       });
   }
 
@@ -181,7 +181,10 @@ export class AccountClosingBalanceComponent implements OnInit {
     this.acbService.getList(cid, this.period)
       .subscribe({
         next: items => { this.balances.set((items as any)?.items ?? items ?? []); this.isLoading.set(false); },
-        error: () => this.isLoading.set(false)
+        error: (err: any) => {
+          this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        }
       });
   }
 
