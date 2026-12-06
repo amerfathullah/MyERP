@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { AppointmentService } from '../../proxy/crm/appointment.service';
 import type { AppointmentDto } from '../../proxy/crm/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -53,13 +54,17 @@ const STATUS_LABELS = ['Unverified', 'Open', 'Closed'];
 export class AppointmentListComponent implements OnInit {
   private service = inject(AppointmentService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   items = signal<AppointmentDto[]>([]);
 
   ngOnInit(): void {
     const companyId = this.companyContext.currentCompanyId();
     this.service.getList({ companyId: companyId ?? undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any)
-      .subscribe({ next: (r) => this.items.set(r.items ?? []), error: () => {} });
+      .subscribe({
+        next: (r) => this.items.set(r.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      });
   }
 
   statusLabel(status: number | undefined): string { return STATUS_LABELS[status ?? 0] ?? 'Open'; }

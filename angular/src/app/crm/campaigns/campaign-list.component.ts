@@ -74,7 +74,10 @@ export class CampaignListComponent implements OnInit {
 
   load(): void {
     this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: 'campaignName', filter: this.searchTerm } as any)
-      .subscribe({ next: (r) => this.items.set(r.items ?? []), error: () => {} });
+      .subscribe({
+        next: (r) => this.items.set(r.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      });
   }
 
   delete(item: CampaignDto): void {

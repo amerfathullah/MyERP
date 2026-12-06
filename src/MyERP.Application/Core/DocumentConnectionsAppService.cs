@@ -8,6 +8,7 @@ using MyERP.Inventory.Entities;
 using MyERP.Accounting.Entities;
 using MyERP.Manufacturing.Entities;
 using MyERP.Assets.Entities;
+using MyERP.Maintenance.Entities;
 using MyERP.Projects.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
@@ -355,10 +356,12 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var siQuery = await siRepo.GetQueryableAsync();
         var sis = siQuery
             .Where(si => si.Items.Any(i => i.SalesOrderItemId.HasValue && soItemIds.Contains(i.SalesOrderItemId.Value)))
+            .Select(si => new { si.Id, si.InvoiceNumber, si.Status, si.GrandTotal, si.ExchangeRate, si.IssueDate })
+            .ToList()
             .Select(si => new ConnectionDocumentDto
             {
                 Id = si.Id, DocumentNumber = si.InvoiceNumber, Status = si.Status.ToString(),
-                Amount = si.GrandTotal, Date = si.IssueDate, Route = "/sales/invoices/" + si.Id
+                Amount = si.GrandTotal * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m), Date = si.IssueDate, Route = "/sales/invoices/" + si.Id
             }).ToList();
 
         // Payment Entries
@@ -366,10 +369,18 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         var peQuery = await peRepo.GetQueryableAsync();
         var payments = peQuery
             .Where(pe => pe.AgainstOrderId == id && pe.AgainstOrderType == "SalesOrder")
-            .Select(pe => new ConnectionDocumentDto
+            .Select(pe => new { pe.Id, pe.PaymentNumber, pe.Status, pe.PaidAmount, pe.SourceExchangeRate, pe.TargetExchangeRate, pe.ExchangeRate, pe.PostingDate })
+            .ToList()
+            .Select(pe =>
             {
-                Id = pe.Id, DocumentNumber = pe.PaymentNumber, Status = pe.Status.ToString(),
-                Amount = pe.PaidAmount, Date = pe.PostingDate, Route = "/accounting/payments/" + pe.Id
+                var fx = pe.SourceExchangeRate > 0m && (pe.SourceExchangeRate != 1m || pe.TargetExchangeRate != 1m)
+                    ? pe.SourceExchangeRate
+                    : (pe.ExchangeRate > 0m ? pe.ExchangeRate : 1m);
+                return new ConnectionDocumentDto
+                {
+                    Id = pe.Id, DocumentNumber = pe.PaymentNumber, Status = pe.Status.ToString(),
+                    Amount = Math.Round(pe.PaidAmount * fx, 2), Date = pe.PostingDate, Route = "/accounting/payments/" + pe.Id
+                };
             }).ToList();
 
         // Work Orders
@@ -392,14 +403,60 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 Route = "/inventory/pick-lists/" + pl.Id
             }).ToList();
 
+        // Maintenance Schedules & Maintenance Visits linked to this SO (ERPNext PR #70613)
+        var maintenanceSchedules = new List<ConnectionDocumentDto>();
+        var maintenanceVisits = new List<ConnectionDocumentDto>();
+        var msRepo = LazyServiceProvider.LazyGetService<IRepository<MaintenanceSchedule, Guid>>();
+        if (msRepo != null)
+        {
+            var msQuery = await msRepo.GetQueryableAsync();
+            var msRows = msQuery.Where(ms => ms.SalesOrderId == id)
+                .Select(ms => new { ms.Id, ms.Status, ms.StartDate, ms.Periodicity })
+                .ToList();
+
+            maintenanceSchedules = msRows
+                .Select(ms => new ConnectionDocumentDto
+                {
+                    Id = ms.Id,
+                    DocumentNumber = $"MS-{ms.Id.ToString()[..8].ToUpperInvariant()}",
+                    Status = ms.Status.ToString(),
+                    Date = ms.StartDate,
+                    Route = "/maintenance/schedules/" + ms.Id
+                }).ToList();
+
+            if (msRows.Count > 0)
+            {
+                var mvRepo = LazyServiceProvider.LazyGetService<IRepository<MaintenanceVisit, Guid>>();
+                if (mvRepo != null)
+                {
+                    var scheduleIds = msRows.Select(ms => ms.Id).ToList();
+                    var mvQuery = await mvRepo.GetQueryableAsync();
+                    maintenanceVisits = mvQuery
+                        .Where(mv => mv.MaintenanceScheduleId.HasValue && scheduleIds.Contains(mv.MaintenanceScheduleId.Value))
+                        .Select(mv => new { mv.Id, mv.CompletionStatus, mv.VisitDate })
+                        .ToList()
+                        .Select(mv => new ConnectionDocumentDto
+                        {
+                            Id = mv.Id,
+                            DocumentNumber = $"MV-{mv.Id.ToString()[..8].ToUpperInvariant()}",
+                            Status = mv.CompletionStatus.ToString(),
+                            Date = mv.VisitDate,
+                            Route = "/maintenance/visits/" + mv.Id
+                        }).ToList();
+                }
+            }
+        }
+
         // Purchase Orders (internal transactions / drop-ship linked to this SO, per ERPNext commit e3e6503076)
         var poRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseOrder, Guid>>();
         var poQuery = await poRepo.GetQueryableAsync();
         var pos = poQuery.Where(po => po.InterCompanySalesOrderId == id)
+            .Select(po => new { po.Id, po.OrderNumber, po.Status, po.GrandTotal, po.ExchangeRate, po.OrderDate })
+            .ToList()
             .Select(po => new ConnectionDocumentDto
             {
                 Id = po.Id, DocumentNumber = po.OrderNumber, Status = po.Status.ToString(),
-                Amount = po.GrandTotal, Date = po.OrderDate, Route = "/purchasing/orders/" + po.Id
+                Amount = po.GrandTotal * (po.ExchangeRate > 0 ? po.ExchangeRate : 1m), Date = po.OrderDate, Route = "/purchasing/orders/" + po.Id
             }).ToList();
 
         var refGroup = new ConnectionGroupDto { Label = "Reference", Items = new() };
@@ -411,6 +468,10 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             fulfillGroup.Items.Add(new ConnectionItemDto { DocumentType = "Delivery Note", Count = dns.Count, Route = "/sales/delivery-notes", Documents = dns });
         if (pickLists.Any())
             fulfillGroup.Items.Add(new ConnectionItemDto { DocumentType = "Pick List", Count = pickLists.Count, Route = "/inventory/pick-lists", Documents = pickLists });
+        if (maintenanceSchedules.Any())
+            fulfillGroup.Items.Add(new ConnectionItemDto { DocumentType = "Maintenance Schedule", Count = maintenanceSchedules.Count, Route = "/maintenance/schedules", Documents = maintenanceSchedules });
+        if (maintenanceVisits.Any())
+            fulfillGroup.Items.Add(new ConnectionItemDto { DocumentType = "Maintenance Visit", Count = maintenanceVisits.Count, Route = "/maintenance/visits", Documents = maintenanceVisits });
 
         var billingGroup = new ConnectionGroupDto { Label = "Billing", Items = new() };
         if (sis.Any())
