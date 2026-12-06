@@ -81,7 +81,7 @@ export class DayBookComponent implements OnInit {
           this.generate();
         }
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

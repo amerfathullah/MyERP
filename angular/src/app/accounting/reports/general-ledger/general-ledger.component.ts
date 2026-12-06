@@ -4,6 +4,7 @@ import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyService } from '../../../proxy/core/company.service';
 import { AccountService } from '../../../proxy/accounting/account.service';
 import { GeneralLedgerService } from '../../../proxy/accounting/general-ledger.service';
@@ -27,6 +28,7 @@ export class GeneralLedgerComponent implements OnInit {
   private companyService = inject(CompanyService);
   private accountService = inject(AccountService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   filters = this.fb.group({
     companyId: ['', Validators.required],
@@ -122,7 +124,7 @@ export class GeneralLedgerComponent implements OnInit {
     this.generalLedgerService.getReport(params)
       .subscribe({
         next: data => { this.report.set(data); this.isLoading.set(false); },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
       });
   }
 

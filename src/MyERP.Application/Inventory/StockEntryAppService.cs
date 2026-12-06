@@ -234,6 +234,14 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         await seManager.ValidateFgConversionAsync(entry, woRepo, altRepo, _repository, mfgSettingsRepo);
 
         var mfgSettings = await mfgSettingsRepo.FindAsync(s => s.CompanyId == entry.CompanyId);
+        // Per ERPNext PR #70602 (stock_entry/services/manufacturing.py): block Material Consumption when disabled in Manufacturing Settings
+        if (entry.EntryType == StockEntryType.MaterialConsumptionForManufacture
+            && mfgSettings != null
+            && !mfgSettings.MaterialConsumption)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Material Consumption is not enabled in Manufacturing Settings.");
+        }
         var overproductionPct = mfgSettings?.OverproductionPercentage ?? 5m;
         await seManager.ValidateDuplicateManufactureEntryAsync(entry, woRepo, _repository, overproductionPct);
 
@@ -326,6 +334,14 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         var woRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<WorkOrder, Guid>>();
         var mfgSettingsRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Manufacturing.Entities.ManufacturingSettings, Guid>>();
         var mfgSettings = await mfgSettingsRepo.FindAsync(s => s.CompanyId == entry.CompanyId);
+        // Per ERPNext PR #70602 (stock_entry/services/manufacturing.py): block Material Consumption when disabled in Manufacturing Settings
+        if (entry.EntryType == StockEntryType.MaterialConsumptionForManufacture
+            && mfgSettings != null
+            && !mfgSettings.MaterialConsumption)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Material Consumption is not enabled in Manufacturing Settings.");
+        }
         var overproductionPct = mfgSettings?.OverproductionPercentage ?? 5m;
 
         if (entry.IsFgConversion)
@@ -1627,6 +1643,14 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         await seManager.ValidateFgConversionAsync(entry, woRepo, altRepo, _repository, mfgSettingsRepo);
 
         var mfgSettings = await mfgSettingsRepo.FindAsync(s => s.CompanyId == entry.CompanyId);
+        // Per ERPNext PR #70602 (stock_entry/services/manufacturing.py): block Material Consumption when disabled in Manufacturing Settings
+        if (entry.EntryType == StockEntryType.MaterialConsumptionForManufacture
+            && mfgSettings != null
+            && !mfgSettings.MaterialConsumption)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Material Consumption is not enabled in Manufacturing Settings.");
+        }
         var overproductionPct = mfgSettings?.OverproductionPercentage ?? 5m;
         await seManager.ValidateDuplicateManufactureEntryAsync(entry, woRepo, _repository, overproductionPct);
 

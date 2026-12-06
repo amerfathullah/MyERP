@@ -112,6 +112,25 @@ public class OpportunityAppService : ApplicationService, IOpportunityAppService
         return new PagedResultDto<OpportunityDto>(totalCount, items.Select(x => ObjectMapper.Map<Opportunity, OpportunityDto>(x)).ToList());
     }
 
+    private async Task<Dictionary<Guid, string>> LoadItemStockUomMapAsync(Guid[] itemIds)
+    {
+        var map = new Dictionary<Guid, string>();
+        if (itemIds.Length == 0)
+            return map;
+
+        var itemRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Inventory.Entities.Item, Guid>>();
+        if (itemRepo == null)
+            return map;
+
+        var query = await itemRepo.GetQueryableAsync();
+        foreach (var row in query.Where(i => itemIds.Contains(i.Id)).Select(i => new { i.Id, i.Uom }).ToList())
+        {
+            if (!string.IsNullOrWhiteSpace(row.Uom))
+                map[row.Id] = row.Uom;
+        }
+        return map;
+    }
+
     [Authorize(MyERPPermissions.Opportunities.Create)]
     public async Task<OpportunityDto> CreateAsync(CreateOpportunityDto input)
     {
@@ -147,11 +166,24 @@ public class OpportunityAppService : ApplicationService, IOpportunityAppService
         {
             var leadRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<CRM.Entities.Lead, Guid>>();
             var lead = await leadRepo.FindAsync(input.LeadId.Value);
-            if (lead != null && lead.CompanyId != input.CompanyId)
+            if (lead != null)
             {
-                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
-                    .WithData("leadCompany", lead.CompanyId)
-                    .WithData("opportunityCompany", input.CompanyId);
+                // Per ERPNext PR #70604 (opportunity.py validate_lead): reject Opportunity against a disabled Lead
+                if (lead.Disabled)
+                {
+                    var leadDisplayName = string.IsNullOrWhiteSpace(lead.LastName)
+                        ? lead.FirstName
+                        : $"{lead.FirstName} {lead.LastName}";
+                    throw new BusinessException(MyERPDomainErrorCodes.PartyDisabled)
+                        .WithData("partyType", "Lead")
+                        .WithData("partyName", leadDisplayName);
+                }
+                if (lead.CompanyId != input.CompanyId)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("leadCompany", lead.CompanyId)
+                        .WithData("opportunityCompany", input.CompanyId);
+                }
             }
         }
 
@@ -191,8 +223,13 @@ public class OpportunityAppService : ApplicationService, IOpportunityAppService
             ConversionRate = input.ConversionRate > 0 ? input.ConversionRate : 1.0m,
         };
 
+        // Per ERPNext PR #70604 (opportunity.py validate_item_details): fill missing item UOM from Item stock UOM
+        var itemUomMap = await LoadItemStockUomMapAsync(itemIds);
         foreach (var item in input.Items)
         {
+            var uom = !string.IsNullOrWhiteSpace(item.Uom)
+                ? item.Uom
+                : (item.ItemId.HasValue && itemUomMap.TryGetValue(item.ItemId.Value, out var stockUom) ? stockUom : null);
             opp.Items.Add(new OpportunityItem(
                 GuidGenerator.Create(),
                 opp.Id,
@@ -201,7 +238,7 @@ public class OpportunityAppService : ApplicationService, IOpportunityAppService
                 item.UnitPrice)
             {
                 ItemId = item.ItemId,
-                Uom = item.Uom,
+                Uom = uom,
             });
         }
         opp.ValidateItems();
@@ -293,8 +330,13 @@ public class OpportunityAppService : ApplicationService, IOpportunityAppService
 
         // Replace items
         opp.Items.Clear();
+        // Per ERPNext PR #70604 (opportunity.py validate_item_details): fill missing item UOM from Item stock UOM
+        var itemUomMap = await LoadItemStockUomMapAsync(itemIds);
         foreach (var item in input.Items)
         {
+            var uom = !string.IsNullOrWhiteSpace(item.Uom)
+                ? item.Uom
+                : (item.ItemId.HasValue && itemUomMap.TryGetValue(item.ItemId.Value, out var stockUom) ? stockUom : null);
             opp.Items.Add(new OpportunityItem(
                 GuidGenerator.Create(),
                 opp.Id,
@@ -303,7 +345,7 @@ public class OpportunityAppService : ApplicationService, IOpportunityAppService
                 item.UnitPrice)
             {
                 ItemId = item.ItemId,
-                Uom = item.Uom,
+                Uom = uom,
             });
         }
         opp.ValidateItems();

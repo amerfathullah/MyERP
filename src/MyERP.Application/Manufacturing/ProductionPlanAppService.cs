@@ -1724,6 +1724,15 @@ public class ProductionPlanAppService : ApplicationService, IProductionPlanAppSe
                     .WithData("detail", $"Row #{rowIdx} ({closedItemCode}) of Sales Order {parentSo?.OrderNumber ?? key.SalesOrderId.ToString()} is closed, so it cannot be planned.");
             }
 
+            if (plannedQty > 0m && soItem.DeliveredQty >= soItem.Quantity)
+            {
+                itemMap.TryGetValue(soItem.ItemId, out var delivInvItem);
+                var delivItemCode = delivInvItem?.ItemCode ?? soItem.Description ?? soItem.ItemId.ToString();
+                var rowIdx = parentSo != null ? parentSo.Items.ToList().FindIndex(i => i.Id == soItem.Id) + 1 : 1;
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Row #{rowIdx} ({delivItemCode}) of Sales Order {parentSo?.OrderNumber ?? key.SalesOrderId.ToString()} is already fully delivered, so it cannot be planned.");
+            }
+
             var alreadyPlannedQty = alreadyPlanned.TryGetValue(key, out var ap) ? ap : 0m;
             var existingWoQty = existingWoMap.TryGetValue(key.SalesOrderItemId, out var woq) ? woq : 0m;
             var deliveredStockQty = soItem.DeliveredQty * (soItem.ConversionFactor > 0 ? soItem.ConversionFactor : 1m);
@@ -1833,6 +1842,8 @@ public class ProductionPlanAppService : ApplicationService, IProductionPlanAppSe
             {
                 if (item.IsClosed) continue;
                 if (item.StockQty <= 0) continue;
+                // Per ERPNext PR #70817 (fix/issue-70789): leave fully delivered Sales Order items out of Production Plan
+                if (item.DeliveredQty >= item.Quantity) continue;
 
                 var key = (so.Id, item.Id);
                 var alreadyPlannedQty = alreadyPlannedMap.TryGetValue(key, out var ap) ? ap : 0m;

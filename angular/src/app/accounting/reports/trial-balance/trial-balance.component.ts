@@ -67,7 +67,7 @@ export class TrialBalanceComponent implements OnInit {
             this.generate();
           }
         },
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
   }
 

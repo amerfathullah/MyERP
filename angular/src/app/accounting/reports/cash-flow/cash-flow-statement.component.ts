@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CashFlowStatementService } from '../../../proxy/accounting/cash-flow-statement.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
@@ -245,6 +246,7 @@ import type { CashFlowStatementDto } from '../../../proxy/accounting/models';
 export class CashFlowStatementComponent implements OnInit {
   private cashFlowStatementService = inject(CashFlowStatementService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   fromDate = '';
   toDate = '';
@@ -278,7 +280,7 @@ export class CashFlowStatementComponent implements OnInit {
         this.report.set(res);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
     });
   }
 

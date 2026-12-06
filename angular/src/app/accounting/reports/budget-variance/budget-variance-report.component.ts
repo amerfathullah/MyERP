@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { BudgetVarianceReportService } from '../../../proxy/accounting/budget-variance-report.service';
 import { FiscalYearService } from '../../../proxy/accounting/fiscal-year.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
@@ -156,6 +157,7 @@ export class BudgetVarianceReportComponent implements OnInit {
   private budgetVarianceReportService = inject(BudgetVarianceReportService);
   private fiscalYearService = inject(FiscalYearService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   selectedFiscalYearId = '';
   fromDate = '';
@@ -198,7 +200,7 @@ export class BudgetVarianceReportComponent implements OnInit {
         this.report.set(res);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
     });
   }
 

@@ -53,6 +53,20 @@ public class WorkstationAppService : ApplicationService, IWorkstationAppService
         return new PagedResultDto<WorkstationDto>(count, items.Select(ObjectMapper.Map<Workstation, WorkstationDto>).ToList());
     }
 
+    private async Task<Guid?> GetDefaultHolidayListIdAsync(Guid companyId)
+    {
+        var holidayListRepo = LazyServiceProvider?.LazyGetService<IRepository<HumanResources.Entities.HolidayList, Guid>>();
+        if (holidayListRepo == null)
+            return null;
+
+        var query = await holidayListRepo.GetQueryableAsync();
+        return query
+            .Where(hl => hl.CompanyId == companyId && hl.IsDefault)
+            .OrderByDescending(hl => hl.Year)
+            .Select(hl => (Guid?)hl.Id)
+            .FirstOrDefault();
+    }
+
     [Authorize(MyERPPermissions.Manufacturing.Create)]
     public async Task<WorkstationDto> CreateAsync(CreateWorkstationDto input)
     {
@@ -69,6 +83,12 @@ public class WorkstationAppService : ApplicationService, IWorkstationAppService
             ProductionCapacity = input.ProductionCapacity,
             Description = input.Description,
         };
+
+        // Per ERPNext PR #70603 (workstation.py before_insert): default workstation holiday list to company default
+        if (!ws.HolidayListId.HasValue)
+        {
+            ws.HolidayListId = await GetDefaultHolidayListIdAsync(input.CompanyId);
+        }
 
         var costs = input.Costs.Select(c => (c.Component, c.OperatingCost));
         if (input.WorkstationTypeId.HasValue)

@@ -266,9 +266,13 @@ public class ContractAppService : ApplicationService, IContractAppService
             if (!input.RequiresFulfilment)
                 entity.RequiresFulfilment = template.RequiresFulfilment;
 
-            foreach (var term in template.FulfilmentTerms)
-                entity.AddFulfilmentChecklistItem(
-                    new ContractFulfilmentChecklistItem(GuidGenerator.Create(), entity.Id, term.TermText));
+            // Per ERPNext PR #70604 (contract.py set_template_details): only copy fulfilment terms when RequiresFulfilment is enabled
+            if (entity.RequiresFulfilment)
+            {
+                foreach (var term in template.FulfilmentTerms)
+                    entity.AddFulfilmentChecklistItem(
+                        new ContractFulfilmentChecklistItem(GuidGenerator.Create(), entity.Id, term.TermText));
+            }
         }
 
         entity.ContractValue = input.ContractValue;

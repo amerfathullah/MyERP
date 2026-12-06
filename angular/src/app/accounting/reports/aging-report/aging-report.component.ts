@@ -158,7 +158,7 @@ export class AgingReportComponent implements OnInit {
 
     call$.subscribe({
         next: data => { this.report.set(data); this.isLoading.set(false); },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
       });
   }
 
@@ -245,7 +245,7 @@ export class AgingReportComponent implements OnInit {
       overdueAmount: entry.outstandingAmount ?? 0,
       invoiceCount: 1,
     }).subscribe({
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
 
     this.router.navigate(['/sales/dunnings/new'], {
