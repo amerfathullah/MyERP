@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { DepartmentTreeComponent } from './department-tree.component';
 import { DepartmentService } from '../../proxy/human-resources/department.service';
@@ -30,5 +30,24 @@ describe('DepartmentTreeComponent', () => {
     confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
     comp.deleteNode('dept-1');
     expect(serviceMock.delete).toHaveBeenCalledWith('dept-1');
+  });
+
+  it('shows error toasts when loading companies or departments fails', () => {
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: DepartmentService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Departments failed' } } }))) } },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Companies failed' } } }))) } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new DepartmentTreeComponent());
+    comp.ngOnInit();
+
+    expect(comp.loading()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Companies failed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Departments failed');
   });
 });

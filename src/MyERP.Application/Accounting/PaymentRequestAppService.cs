@@ -298,6 +298,13 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             partyAccountId = company.DefaultPayableAccountId.Value;
         }
 
+        decimal exchangeRate = 1m;
+        if (!string.IsNullOrWhiteSpace(pr.Currency)
+            && !string.Equals(pr.Currency, company.CurrencyCode, StringComparison.OrdinalIgnoreCase))
+        {
+            exchangeRate = await ResolveReferenceExchangeRateAsync(pr.ReferenceDoctype, pr.ReferenceId);
+        }
+
         // Same Receive/Pay -> PaidFrom/PaidTo convention as the Angular payment-entry form's own
         // resolveAccounts() (Receive: PaidFrom=Receivable, PaidTo=Bank; Pay: PaidFrom=Bank, PaidTo=Payable).
         var input = new CreatePaymentEntryDto
@@ -314,6 +321,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             ReferenceNumber = pr.ReferenceNumber ?? $"PR-{pr.Id.ToString()[..8].ToUpperInvariant()}",
             ReferenceDate = DateTime.UtcNow.Date,
             PaymentCurrency = pr.Currency,
+            ExchangeRate = exchangeRate,
         };
 
         if (pr.ReferenceDoctype is "SalesInvoice" or "PurchaseInvoice")
@@ -544,5 +552,35 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
                 await soRepo.UpdateAsync(so);
             }
         }
+    }
+
+    private async Task<decimal> ResolveReferenceExchangeRateAsync(string referenceDoctype, Guid referenceId)
+    {
+        if (string.Equals(referenceDoctype, "SalesInvoice", StringComparison.OrdinalIgnoreCase))
+        {
+            var repo = LazyServiceProvider.LazyGetService<IRepository<Sales.Entities.SalesInvoice, Guid>>();
+            var doc = repo != null ? await repo.FindAsync(referenceId) : null;
+            if (doc != null && doc.ExchangeRate > 0m) return doc.ExchangeRate;
+        }
+        else if (string.Equals(referenceDoctype, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase))
+        {
+            var repo = LazyServiceProvider.LazyGetService<IRepository<Purchasing.Entities.PurchaseInvoice, Guid>>();
+            var doc = repo != null ? await repo.FindAsync(referenceId) : null;
+            if (doc != null && doc.ExchangeRate > 0m) return doc.ExchangeRate;
+        }
+        else if (string.Equals(referenceDoctype, "SalesOrder", StringComparison.OrdinalIgnoreCase))
+        {
+            var repo = LazyServiceProvider.LazyGetService<IRepository<Sales.Entities.SalesOrder, Guid>>();
+            var doc = repo != null ? await repo.FindAsync(referenceId) : null;
+            if (doc != null && doc.ExchangeRate > 0m) return doc.ExchangeRate;
+        }
+        else if (string.Equals(referenceDoctype, "PurchaseOrder", StringComparison.OrdinalIgnoreCase))
+        {
+            var repo = LazyServiceProvider.LazyGetService<IRepository<Purchasing.Entities.PurchaseOrder, Guid>>();
+            var doc = repo != null ? await repo.FindAsync(referenceId) : null;
+            if (doc != null && doc.ExchangeRate > 0m) return doc.ExchangeRate;
+        }
+
+        return 1m;
     }
 }

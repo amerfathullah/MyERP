@@ -99,7 +99,7 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
         var invoices = candidates
             .Select(si => new
             {
-                si.Id, si.InvoiceNumber, si.CustomerId, si.IssueDate,
+                si.Id, si.InvoiceNumber, si.CustomerId, si.IssueDate, si.ExchangeRate,
                 Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance,
             })
             .ToList()
@@ -119,7 +119,7 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
             CustomerId = si.CustomerId,
             CustomerName = customerNames.GetValueOrDefault(si.CustomerId, ""),
             IssueDate = si.IssueDate,
-            OutstandingAmount = si.Outstanding,
+            OutstandingAmount = Math.Round(si.Outstanding * (si.ExchangeRate > 0m ? si.ExchangeRate : 1m), 2, MidpointRounding.AwayFromZero),
         }).ToList();
     }
 
@@ -314,12 +314,13 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
                     .WithData("companyId", companyId);
             }
 
+            var fx = si.ExchangeRate > 0m ? si.ExchangeRate : 1m;
             return new InvoiceForDiscounting
             {
                 InvoiceId = i.SalesInvoiceId,
                 InvoiceNumber = si.InvoiceNumber,
                 OutstandingAmount = i.OutstandingAmount,
-                ActualOutstandingAmount = si.OutstandingAmount,
+                ActualOutstandingAmount = Math.Round(si.OutstandingAmount * fx, 2, MidpointRounding.AwayFromZero),
                 IsAlreadyDiscounted = pledgedInvoiceIds.Contains(i.SalesInvoiceId),
             };
         }).ToList();

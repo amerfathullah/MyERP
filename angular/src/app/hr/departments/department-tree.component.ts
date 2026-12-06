@@ -155,7 +155,8 @@ export class DepartmentTreeComponent implements OnInit {
   loadCompanies(): void {
     this.companyService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.companies.set((res.items ?? []).map((c: any) => ({ id: c.id, name: c.name }))),
-      error: () => {},
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
     });
   }
 
@@ -168,7 +169,10 @@ export class DepartmentTreeComponent implements OnInit {
         this.groupOptions.set(items.filter(i => i.isGroup).map(i => ({ id: (i as any).id!, name: i.name! })));
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: { error?: { error?: { message?: string } } }) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+      },
     });
   }
 
@@ -288,7 +292,8 @@ export class DepartmentTreeComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
-        error: () => this.toaster.error('::OperationFailed'),
+        error: (err: { error?: { error?: { message?: string } } }) =>
+          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
     });
   }

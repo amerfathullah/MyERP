@@ -1,5 +1,10 @@
-import { describe, it, expect } from 'vitest';
-import { buildFunnelMetrics } from './sales-funnel.component';
+import { Injector, runInInjectionContext, signal } from '@angular/core';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { throwError } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
+import { SalesFunnelComponent, buildFunnelMetrics } from './sales-funnel.component';
+import { SalesPipelineService } from '../../../proxy/crm/sales-pipeline.service';
+import { CompanyContextService } from '../../../shared/services/company-context.service';
 import type { SalesFunnelStageItemDto } from '../../../proxy/crm/models';
 
 describe('SalesFunnelComponent', () => {
@@ -19,5 +24,22 @@ describe('SalesFunnelComponent', () => {
     expect(metrics[1].stepConversionPercent).toBe(40);
     expect(metrics[2].stepConversionPercent).toBe(50);
     expect(metrics[3].stepConversionPercent).toBe(25);
+  });
+
+  it('shows error toast and clears loading when loadReport fails', () => {
+    const toaster = { error: vi.fn(), success: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: SalesPipelineService, useValue: { getSalesFunnel: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Funnel failed' } } }))) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-1') } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SalesFunnelComponent());
+    comp.loadReport();
+
+    expect(comp.loading()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Funnel failed');
   });
 });

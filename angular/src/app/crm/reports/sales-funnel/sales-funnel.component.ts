@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SalesPipelineService } from '../../../proxy/crm/sales-pipeline.service';
 import type { SalesFunnelDto, SalesFunnelStageItemDto } from '../../../proxy/crm/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
@@ -199,6 +200,7 @@ export function buildFunnelMetrics(stages: SalesFunnelStageItemDto[] | undefined
 export class SalesFunnelComponent implements OnInit {
   private pipelineService = inject(SalesPipelineService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   fromDate = new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0];
   toDate = new Date().toISOString().split('T')[0];
@@ -232,7 +234,10 @@ export class SalesFunnelComponent implements OnInit {
         this.report.set(res);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: { error?: { error?: { message?: string } } }) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+      },
     });
   }
 
