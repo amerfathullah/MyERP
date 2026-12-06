@@ -1,7 +1,7 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder } from '@angular/forms';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { IncomingCallSettingsComponent } from './incoming-call-settings.component';
 import { IncomingCallSettingsService } from '../../proxy/telephony/incoming-call-settings.service';
@@ -43,5 +43,30 @@ describe('IncomingCallSettingsComponent', () => {
 
     expect(settingsMock.getActiveEmployeeGroup).toHaveBeenCalledWith(2, '10:30');
     expect(comp.activeGroupLabel()).toBe('Sales Desk');
+  });
+
+  it('surfaces error toasts when employee group lookup or active check fails', () => {
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const settingsMock = {
+      get: vi.fn().mockReturnValue(of({ callRouting: 0, schedules: [] })),
+      getActiveEmployeeGroup: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Active check failed' } } }))),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        FormBuilder,
+        { provide: IncomingCallSettingsService, useValue: settingsMock },
+        { provide: EmployeeGroupService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Groups failed' } } }))) } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new IncomingCallSettingsComponent());
+    comp.ngOnInit();
+    comp.checkActiveGroup();
+
+    expect(comp.checkingActive()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Groups failed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Active check failed');
   });
 });

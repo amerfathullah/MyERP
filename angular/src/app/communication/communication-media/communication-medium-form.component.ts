@@ -209,11 +209,11 @@ export class CommunicationMediumFormComponent implements OnInit {
   ngOnInit() {
     this.employeeGroupService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: res => this.employeeGroups.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
     this.supplierService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: res => this.suppliers.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
 
     this.id = this.route.snapshot.paramMap.get('id');
@@ -270,7 +270,10 @@ export class CommunicationMediumFormComponent implements OnInit {
         const group = this.employeeGroups().find(g => g.id === cleanId);
         this.resolvedGroupLabel.set(group?.groupName ?? cleanId);
       },
-      error: () => this.checkingRouting.set(false),
+      error: (err: any) => {
+        this.checkingRouting.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

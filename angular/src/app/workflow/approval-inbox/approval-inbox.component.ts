@@ -130,7 +130,10 @@ export class ApprovalInboxComponent implements OnInit {
         this.pendingCount.set(res.totalCount ?? 0);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
@@ -141,6 +144,7 @@ export class ApprovalInboxComponent implements OnInit {
         this.toaster.success('::SuccessfullyApproved');
         this.loadData();
       },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
@@ -153,6 +157,7 @@ export class ApprovalInboxComponent implements OnInit {
             this.toaster.success('::SuccessfullyRejected');
             this.loadData();
           },
+          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
         });
       }
     });

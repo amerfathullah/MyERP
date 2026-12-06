@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { RouterModule } from '@angular/router';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { AutomationRuleStore } from '../store/automation-rule.store';
 import { AutomationRuleService } from '../../proxy/automation/automation-rule.service';
 import type { AutomationExecutionLogDto, AutomationRuleDto } from '../../proxy/automation/dtos/models';
@@ -22,6 +22,7 @@ export class AutomationRuleListComponent implements OnInit {
   readonly store = inject(AutomationRuleStore);
   private ruleService = inject(AutomationRuleService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
 
   selectedRule = signal<AutomationRuleDto | null>(null);
   executionLogs = signal<AutomationExecutionLogDto[]>([]);
@@ -85,9 +86,10 @@ export class AutomationRuleListComponent implements OnInit {
         this.executionLogs.set(res.items ?? []);
         this.isLoadingLogs.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.executionLogs.set([]);
         this.isLoadingLogs.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
       },
     });
   }

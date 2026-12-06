@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { AutomationRuleListComponent } from './automation-rule-list.component';
 import { AutomationRuleStore } from '../store/automation-rule.store';
 import { AutomationRuleService } from '../../proxy/automation/automation-rule.service';
@@ -10,6 +10,7 @@ describe('AutomationRuleListComponent', () => {
   let storeMock: any;
   let ruleServiceMock: any;
   let confirmationMock: any;
+  let toasterMock: any;
 
   function createComponent(): AutomationRuleListComponent {
     const injector = Injector.create({
@@ -17,6 +18,7 @@ describe('AutomationRuleListComponent', () => {
         { provide: AutomationRuleStore, useValue: storeMock },
         { provide: AutomationRuleService, useValue: ruleServiceMock },
         { provide: ConfirmationService, useValue: confirmationMock },
+        { provide: ToasterService, useValue: toasterMock },
       ],
     });
     return runInInjectionContext(injector, () => new AutomationRuleListComponent());
@@ -41,6 +43,7 @@ describe('AutomationRuleListComponent', () => {
       })),
     };
     confirmationMock = { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) };
+    toasterMock = { success: vi.fn(), error: vi.fn() };
   });
 
   it('loads rules on init', () => {
@@ -82,5 +85,6 @@ describe('AutomationRuleListComponent', () => {
 
     expect(comp.executionLogs()).toEqual([]);
     expect(comp.isLoadingLogs()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
 });

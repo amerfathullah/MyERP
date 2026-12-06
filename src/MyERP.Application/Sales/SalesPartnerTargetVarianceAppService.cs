@@ -162,11 +162,12 @@ public class SalesPartnerTargetVarianceAppService : ApplicationService, ISalesPa
             foreach (var so in orders)
             {
                 var partnerId = so.SalesPartnerId!.Value;
+                var fxRate = so.ExchangeRate > 0 ? so.ExchangeRate : 1m;
                 foreach (var line in so.Items)
                 {
                     if (itemMap.TryGetValue(line.ItemId, out var item))
                     {
-                        actualRows.Add((partnerId, item.Id, item.ItemGroupId, line.Quantity, line.LineTotal));
+                        actualRows.Add((partnerId, item.Id, item.ItemGroupId, line.Quantity, line.LineTotal * fxRate));
                     }
                 }
             }
@@ -185,12 +186,14 @@ public class SalesPartnerTargetVarianceAppService : ApplicationService, ISalesPa
             foreach (var si in invoices)
             {
                 var partnerId = si.SalesPartnerId!.Value;
-                var multiplier = si.IsReturn ? -1m : 1m;
+                var fxRate = si.ExchangeRate > 0 ? si.ExchangeRate : 1m;
                 foreach (var line in si.Items)
                 {
                     if (itemMap.TryGetValue(line.ItemId, out var item))
                     {
-                        actualRows.Add((partnerId, item.Id, item.ItemGroupId, line.Quantity * multiplier, line.LineTotal * multiplier));
+                        var signedQty = si.IsReturn ? -Math.Abs(line.Quantity) : line.Quantity;
+                        var signedAmount = (si.IsReturn ? -Math.Abs(line.LineTotal) : line.LineTotal) * fxRate;
+                        actualRows.Add((partnerId, item.Id, item.ItemGroupId, signedQty, signedAmount));
                     }
                 }
             }

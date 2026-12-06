@@ -2,7 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { CompanyFormComponent } from './company-form.component';
 import { CompanyService } from '../proxy/core/company.service';
@@ -92,5 +92,16 @@ describe('CompanyFormComponent LHDN TIN Lookup', () => {
     expect(einvoiceSettingsMock.connect).toHaveBeenCalledTimes(1);
     expect(toasterMock.success).toHaveBeenCalledWith('::AccessTokenFetchedSuccessfully');
     expect(comp.testingLhdnLogin()).toBe(false);
+  });
+
+  it('surfaces error toasts when loading group companies or company detail fails', () => {
+    const { comp, companyServiceMock, toasterMock } = createComponent('comp-1');
+    companyServiceMock.getList.mockReturnValue(throwError(() => ({ error: { error: { message: 'Companies failed' } } })));
+    companyServiceMock.get.mockReturnValue(throwError(() => ({ error: { error: { message: 'Company not found' } } })));
+
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Companies failed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Company not found');
   });
 });

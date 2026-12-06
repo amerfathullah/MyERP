@@ -2,7 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { CommunicationMediumFormComponent } from './communication-medium-form.component';
 import { CommunicationMediumService } from '../../proxy/communication/communication-medium.service';
@@ -62,5 +62,34 @@ describe('CommunicationMediumFormComponent', () => {
 
     expect(mediumMock.getHandlingEmployeeGroup).toHaveBeenCalledWith('cm-1', 1, '11:00');
     expect(comp.resolvedGroupLabel()).toBe('Tier-1 Voice');
+  });
+
+  it('surfaces error toasts when lookup or routing check fails', () => {
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const mediumMock = {
+      get: vi.fn().mockReturnValue(of({ id: 'cm-1', communicationMediumType: 0, timeslots: [] })),
+      getHandlingEmployeeGroup: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Routing check failed' } } }))),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        FormBuilder,
+        { provide: CommunicationMediumService, useValue: mediumMock },
+        { provide: EmployeeGroupService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Groups failed' } } }))) } },
+        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Suppliers failed' } } }))) } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'cm-1' } } } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new CommunicationMediumFormComponent());
+    comp.ngOnInit();
+    comp.checkHandlingGroup();
+
+    expect(comp.checkingRouting()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Groups failed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Suppliers failed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Routing check failed');
   });
 });

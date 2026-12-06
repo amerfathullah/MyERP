@@ -151,6 +151,11 @@ public class TerritoryTargetVarianceAppService : ApplicationService, ITerritoryT
         }
 
         var igDescendantsMap = itemGroups.ToDictionary(g => g.Id, g => GetIgDescendantIds(g.Id));
+        var filterItemGroupIds = input.ItemGroupId.HasValue
+            ? (igDescendantsMap.TryGetValue(input.ItemGroupId.Value, out var filterIgd)
+                ? filterIgd
+                : new HashSet<Guid> { input.ItemGroupId.Value })
+            : null;
 
         // Customer territory mapping
         var customerQuery = await _customerRepo.GetQueryableAsync();
@@ -202,15 +207,16 @@ public class TerritoryTargetVarianceAppService : ApplicationService, ITerritoryT
                 if (!customerTerritoryMap.TryGetValue(order.CustomerId, out var custTerritoryId))
                     continue;
 
+                var fxRate = order.ExchangeRate > 0 ? order.ExchangeRate : 1m;
                 foreach (var item in order.Items)
                 {
                     itemMap.TryGetValue(item.ItemId, out var itm);
                     var itemGroupId = itm?.ItemGroupId;
 
-                    if (input.ItemGroupId.HasValue && itemGroupId != input.ItemGroupId.Value)
+                    if (filterItemGroupIds != null && (!itemGroupId.HasValue || !filterItemGroupIds.Contains(itemGroupId.Value)))
                         continue;
 
-                    var netAmount = item.Quantity * item.UnitPrice;
+                    var netAmount = item.Quantity * item.UnitPrice * fxRate;
                     var valToAttribute = targetOn == "Quantity" ? item.Quantity : netAmount;
 
                     actualContributions.Add((custTerritoryId, itemGroupId, valToAttribute));
@@ -235,16 +241,18 @@ public class TerritoryTargetVarianceAppService : ApplicationService, ITerritoryT
                 if (!customerTerritoryMap.TryGetValue(inv.CustomerId, out var custTerritoryId))
                     continue;
 
+                var fxRate = inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m;
                 foreach (var item in inv.Items)
                 {
                     itemMap.TryGetValue(item.ItemId, out var itm);
                     var itemGroupId = itm?.ItemGroupId;
 
-                    if (input.ItemGroupId.HasValue && itemGroupId != input.ItemGroupId.Value)
+                    if (filterItemGroupIds != null && (!itemGroupId.HasValue || !filterItemGroupIds.Contains(itemGroupId.Value)))
                         continue;
 
-                    var netAmount = item.Quantity * item.UnitPrice;
-                    var valToAttribute = targetOn == "Quantity" ? item.Quantity : netAmount;
+                    var signedQty = inv.IsReturn ? -Math.Abs(item.Quantity) : item.Quantity;
+                    var netAmount = signedQty * item.UnitPrice * fxRate;
+                    var valToAttribute = targetOn == "Quantity" ? signedQty : netAmount;
 
                     actualContributions.Add((custTerritoryId, itemGroupId, valToAttribute));
                 }

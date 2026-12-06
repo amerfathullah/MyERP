@@ -179,7 +179,7 @@ export class IncomingCallSettingsComponent implements OnInit {
   ngOnInit() {
     this.employeeGroupService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: res => this.employeeGroups.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
 
     this.service.get().subscribe(res => {
@@ -230,7 +230,10 @@ export class IncomingCallSettingsComponent implements OnInit {
         const group = this.employeeGroups().find(g => g.id === cleanId);
         this.activeGroupLabel.set(group?.groupName ?? cleanId);
       },
-      error: () => this.checkingActive.set(false),
+      error: (err: any) => {
+        this.checkingActive.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

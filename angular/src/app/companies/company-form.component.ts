@@ -75,15 +75,18 @@ export class CompanyFormComponent implements OnInit {
         const candidates = (res.items ?? []).filter(c => c.isGroup && c.id !== this.entityId);
         this.groupCompanies.set(candidates);
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
 
     if (this.isEditMode) {
-      this.service.get(this.entityId!).subscribe(company => {
-        this.form.patchValue({
-          ...(company as any),
-          parentCompanyId: company.parentCompanyId ?? null,
-        });
+      this.service.get(this.entityId!).subscribe({
+        next: company => {
+          this.form.patchValue({
+            ...(company as any),
+            parentCompanyId: company.parentCompanyId ?? null,
+          });
+        },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     }
   }
