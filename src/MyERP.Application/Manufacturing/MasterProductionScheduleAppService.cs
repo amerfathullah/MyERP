@@ -330,7 +330,13 @@ public class MasterProductionScheduleAppService : ApplicationService, IMasterPro
             soQuery = soQuery.Where(so => so.OrderDate < toDateExclusive);
         }
 
-        var orders = soQuery.OrderBy(so => so.DeliveryDate).ToList().DistinctBy(so => so.Id).ToList();
+        // Per ERPNext PR #71052: sort undated Sales Orders first on PostgreSQL (matching MariaDB NULL ordering)
+        var orders = soQuery
+            .OrderBy(so => so.DeliveryDate.HasValue)
+            .ThenBy(so => so.DeliveryDate)
+            .ToList()
+            .DistinctBy(so => so.Id)
+            .ToList();
         schedule.SetSalesOrders(orders.Select(so => new MpsSalesOrderRef(
             GuidGenerator.Create(),
             schedule.Id,

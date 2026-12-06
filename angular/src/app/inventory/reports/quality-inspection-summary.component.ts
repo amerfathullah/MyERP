@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityInspectionSummaryService } from '../../proxy/inventory/quality-inspection-summary.service';
 import type { QualityInspectionSummaryReportDto } from '../../proxy/inventory/models';
 import { InspectionStatus, inspectionStatusOptions } from '../../proxy/inventory/inspection-status.enum';
@@ -243,6 +244,7 @@ import { exportToCsv } from '../../shared/utils/csv-export';
 export class QualityInspectionSummaryComponent implements OnInit {
   private service = inject(QualityInspectionSummaryService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   statusOptions = inspectionStatusOptions;
   typeOptions = inspectionTypeOptions;
@@ -284,7 +286,10 @@ export class QualityInspectionSummaryComponent implements OnInit {
           this.data.set(res);
           this.isLoading.set(false);
         },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.isLoading.set(false);
+        },
       });
   }
 

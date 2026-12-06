@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SerialAndBatchSummaryService } from '../../../proxy/inventory/serial-and-batch-summary.service';
 import type {
   SerialAndBatchSummaryReportDto,
@@ -261,6 +262,7 @@ export class SerialAndBatchSummaryComponent implements OnInit {
   private readonly itemService = inject(ItemService);
   private readonly warehouseService = inject(WarehouseService);
   private readonly companyContext = inject(CompanyContextService);
+  private readonly toaster = inject(ToasterService);
 
   // Filters
   selectedVoucherType = 'All';
@@ -334,7 +336,8 @@ export class SerialAndBatchSummaryComponent implements OnInit {
           this.report.set(data);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isLoading.set(false);
         },
       });

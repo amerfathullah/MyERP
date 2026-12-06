@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { StockLedgerInvariantCheckService } from '../../../proxy/inventory/stock-ledger-invariant-check.service';
 import { RepostItemValuationService } from '../../../proxy/inventory/repost-item-valuation.service';
 import type {
@@ -393,6 +394,7 @@ export class StockLedgerInvariantCheckComponent implements OnInit {
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   activeTab = signal<'item' | 'variance'>('item');
   isLoading = signal(false);
@@ -463,7 +465,10 @@ export class StockLedgerInvariantCheckComponent implements OnInit {
           this.invariantReport.set(report);
           this.isLoading.set(false);
         },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.isLoading.set(false);
+        },
       });
   }
 
@@ -482,7 +487,10 @@ export class StockLedgerInvariantCheckComponent implements OnInit {
           this.varianceRows.set(res.rows || []);
           this.isLoading.set(false);
         },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.isLoading.set(false);
+        },
       });
   }
 
@@ -506,7 +514,10 @@ export class StockLedgerInvariantCheckComponent implements OnInit {
           this.actionMessage.set('Reposting Entry has been created successfully.');
           this.loadInvariantCheck();
         },
-        error: () => this.isReposting.set(false),
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.isReposting.set(false);
+        },
       });
   }
 

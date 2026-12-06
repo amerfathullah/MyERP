@@ -118,10 +118,13 @@ public class DeliveryScheduleService : DomainService
         var remaining = newItemQty;
         var keptEntries = new List<DeliveryScheduleEntry>();
 
+        // Per ERPNext PR #71052: sort undated schedules first and tie-break by CreationTime on PostgreSQL
         var matchingEntries = existingEntries
             .Where(e => (!salesOrderId.HasValue || e.SalesOrderId == salesOrderId.Value)
                      && (!salesOrderItemId.HasValue || e.SalesOrderItemId == salesOrderItemId.Value))
-            .OrderBy(e => e.ScheduledDate);
+            .OrderBy(e => e.ScheduledDate != default)
+            .ThenBy(e => e.ScheduledDate)
+            .ThenBy(e => e.CreationTime);
 
         foreach (var entry in matchingEntries)
         {

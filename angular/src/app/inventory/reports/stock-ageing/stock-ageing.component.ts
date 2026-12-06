@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { StockAgeingService } from '../../../proxy/inventory/stock-ageing.service';
 import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
 import { ItemGroupService } from '../../../proxy/inventory/item-group.service';
@@ -226,6 +227,7 @@ export class StockAgeingComponent implements OnInit {
   private warehouseService = inject(WarehouseService);
   private itemGroupService = inject(ItemGroupService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<StockAgeingReportDto | null>(null);
   rows = signal<StockAgeingRowDto[]>([]);
@@ -273,7 +275,10 @@ export class StockAgeingComponent implements OnInit {
         this.buckets.set(res.buckets ?? []);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.loading.set(false);
+      },
     });
   }
 

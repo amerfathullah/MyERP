@@ -57,6 +57,21 @@ public class HolidayList : FullAuditedAggregateRoot<Guid>, IMultiTenant
         return _holidays.Any(h => h.HolidayDate.Date == date.Date);
     }
 
+    /// <summary>
+    /// Returns holidays within [start, end) for calendar display.
+    /// Per ERPNext PR #70405: start is inclusive (&gt;=) so holidays on the first visible calendar day are included;
+    /// end remains exclusive (&lt;).
+    /// </summary>
+    public IReadOnlyList<Holiday> GetHolidaysInRange(DateTime? start, DateTime? end)
+    {
+        IEnumerable<Holiday> query = _holidays;
+        if (start.HasValue)
+            query = query.Where(h => h.HolidayDate.Date >= start.Value.Date);
+        if (end.HasValue)
+            query = query.Where(h => h.HolidayDate.Date < end.Value.Date);
+        return query.OrderBy(h => h.HolidayDate).ToList();
+    }
+
     /// <summary>Total holiday days in list, counting half-days as 0.5 (ERPNext PR #58792).</summary>
     public decimal TotalHolidays => _holidays.Sum(h => h.IsHalfDay ? 0.5m : 1.0m);
 }

@@ -553,7 +553,8 @@ public class SalesRegisterAppService : ApplicationService, ISalesRegisterAppServ
                     dnNumber = string.Join(", ", linkedDns);
                 }
 
-                var itemCode = itemMaster?.ItemCode ?? item.ItemId.ToString();
+                // Per ERPNext PR #71054: rows without an item keep empty ItemCode instead of empty GUID placeholder
+                var itemCode = itemMaster?.ItemCode ?? (item.ItemId != Guid.Empty ? item.ItemId.ToString() : string.Empty);
                 var itemName = itemMaster?.ItemName ?? item.Description ?? string.Empty;
                 var itemGroup = itemMaster?.ItemGroup ?? string.Empty;
                 var rate = Math.Round(item.StockUomRate * rateMultiplier, 2);

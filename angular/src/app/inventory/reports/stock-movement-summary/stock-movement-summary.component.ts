@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { StockLedgerService } from '../../../proxy/inventory/stock-ledger.service';
 import { RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { DatePresetsComponent } from '../../../shared/components/date-presets/date-presets.component';
 import { exportToCsv } from '../../../shared/utils/csv-export';
@@ -188,6 +189,7 @@ interface StockMovementSummary {
 export class StockMovementSummaryComponent implements OnInit {
   private stockLedgerService = inject(StockLedgerService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   fromDate = '';
   toDate = '';
@@ -220,7 +222,10 @@ export class StockMovementSummaryComponent implements OnInit {
     this.isLoading.set(true);
     this.stockLedgerService.getStockMovementSummary(companyId, this.fromDate, this.toDate).subscribe({
       next: (data: any) => { this.report.set(data); this.isLoading.set(false); },
-      error: () => { this.isLoading.set(false); },
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.isLoading.set(false);
+      },
     });
   }
 

@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { StockQtyVsSerialNoCountService } from '../../../proxy/inventory/stock-qty-vs-serial-no-count.service';
 import type {
   StockQtyVsSerialNoCountReportDto,
@@ -236,6 +237,7 @@ export class StockQtyVsSerialNoCountComponent implements OnInit {
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   serialItems = signal<ItemDto[]>([]);
   warehouses = signal<WarehouseDto[]>([]);
@@ -314,7 +316,8 @@ export class StockQtyVsSerialNoCountComponent implements OnInit {
           this.data.set(result);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.data.set(null);
           this.isLoading.set(false);
         },
@@ -339,7 +342,8 @@ export class StockQtyVsSerialNoCountComponent implements OnInit {
           this.syncMessage.set(result.message);
           this.loadData();
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isSyncing.set(false);
         },
       });

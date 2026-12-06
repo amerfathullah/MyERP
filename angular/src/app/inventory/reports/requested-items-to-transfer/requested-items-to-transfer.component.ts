@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { RequestedItemsToTransferService } from '../../../proxy/inventory/requested-items-to-transfer.service';
 import type { RequestedItemsToTransferReportDto, RequestedItemsToTransferRowDto } from '../../../proxy/inventory/models';
 import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
@@ -242,6 +243,7 @@ export class RequestedItemsToTransferComponent implements OnInit {
   private warehouseService = inject(WarehouseService);
   private itemService = inject(ItemService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   fromDate = '';
   toDate = '';
@@ -307,7 +309,8 @@ export class RequestedItemsToTransferComponent implements OnInit {
           this.data.set(result);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isLoading.set(false);
         },
       });

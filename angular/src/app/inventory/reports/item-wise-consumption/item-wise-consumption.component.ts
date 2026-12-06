@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ItemWiseConsumptionService } from '../../../proxy/inventory/item-wise-consumption.service';
 import type { ItemWiseConsumptionReportDto, ItemWiseConsumptionRowDto } from '../../../proxy/inventory/models';
 import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
@@ -202,6 +203,7 @@ export class ItemWiseConsumptionComponent implements OnInit {
   private warehouseService = inject(WarehouseService);
   private itemService = inject(ItemService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   fromDate = '';
   toDate = '';
@@ -271,7 +273,8 @@ export class ItemWiseConsumptionComponent implements OnInit {
           this.data.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isLoading.set(false);
         },
       });

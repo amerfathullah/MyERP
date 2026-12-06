@@ -57,6 +57,8 @@ public class AccountClosingBalanceService : DomainService
         var allLines = await _lineRepository.GetListAsync(l => journalIds.Contains(l.JournalEntryId));
 
         // Aggregate by account (and optionally by cost center)
+        // Per ERPNext PR #70630: track account-currency totals too so rows with only a foreign-currency
+        // balance (e.g. zero company-currency balance after FX movements) are preserved.
         var aggregations = allLines
             .GroupBy(l => new { l.AccountId, l.CostCenterId })
             .Select(g => new
@@ -64,7 +66,9 @@ public class AccountClosingBalanceService : DomainService
                 g.Key.AccountId,
                 g.Key.CostCenterId,
                 Debit = g.Where(l => l.IsDebit).Sum(l => l.Amount),
-                Credit = g.Where(l => !l.IsDebit).Sum(l => l.Amount)
+                Credit = g.Where(l => !l.IsDebit).Sum(l => l.Amount),
+                DebitInAccountCurrency = g.Where(l => l.IsDebit).Sum(l => l.AmountInAccountCurrency),
+                CreditInAccountCurrency = g.Where(l => !l.IsDebit).Sum(l => l.AmountInAccountCurrency),
             })
             .ToList();
 
@@ -81,8 +85,9 @@ public class AccountClosingBalanceService : DomainService
         int count = 0;
         foreach (var agg in aggregations)
         {
-            if (agg.Debit == 0 && agg.Credit == 0)
-                continue; // Skip zero-balance accounts
+            if (agg.Debit == 0 && agg.Credit == 0
+                && !HasBalance(agg.Debit, agg.Credit, agg.DebitInAccountCurrency, agg.CreditInAccountCurrency))
+                continue; // Skip zero-balance accounts with no foreign-currency balance
 
             var balance = new AccountClosingBalance(
                 GuidGenerator.Create(),
@@ -100,6 +105,20 @@ public class AccountClosingBalanceService : DomainService
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// Returns true if an account closing balance has a non-zero net balance in either
+    /// company currency or account (foreign) currency.
+    /// Per ERPNext PR #70630 (closing-balance-keep-fc-rows).
+    /// </summary>
+    public static bool HasBalance(
+        decimal debit,
+        decimal credit,
+        decimal debitInAccountCurrency = 0m,
+        decimal creditInAccountCurrency = 0m)
+    {
+        return (debit - credit) != 0m || (debitInAccountCurrency - creditInAccountCurrency) != 0m;
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ItemwiseRecommendedReorderLevelService } from '../../../proxy/inventory/itemwise-recommended-reorder-level.service';
 import type { ItemwiseRecommendedReorderLevelReportDto, ItemwiseRecommendedReorderLevelRowDto } from '../../../proxy/inventory/models';
 import { ItemGroupService } from '../../../proxy/inventory/item-group.service';
@@ -243,6 +244,7 @@ export class ItemwiseRecommendedReorderLevelComponent implements OnInit {
   private reorderService = inject(ItemwiseRecommendedReorderLevelService);
   private itemGroupService = inject(ItemGroupService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   fromDate = '';
   toDate = '';
@@ -294,7 +296,8 @@ export class ItemwiseRecommendedReorderLevelComponent implements OnInit {
           this.data.set(result);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isLoading.set(false);
         },
       });

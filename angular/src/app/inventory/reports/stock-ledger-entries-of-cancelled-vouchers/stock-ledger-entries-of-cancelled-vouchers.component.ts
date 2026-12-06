@@ -2,7 +2,7 @@ import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { StockLedgerEntriesOfCancelledVouchersService } from '../../../proxy/inventory/stock-ledger-entries-of-cancelled-vouchers.service';
 import type {
   StockLedgerEntriesOfCancelledVouchersReportDto,
@@ -261,6 +261,7 @@ export class StockLedgerEntriesOfCancelledVouchersComponent implements OnInit {
   private readonly warehouseService = inject(WarehouseService);
   private readonly companyContext = inject(CompanyContextService);
   private readonly confirmation = inject(ConfirmationService);
+  private readonly toaster = inject(ToasterService);
 
   // Filters
   selectedVoucherType = 'All';
@@ -337,7 +338,8 @@ export class StockLedgerEntriesOfCancelledVouchersComponent implements OnInit {
           this.report.set(data);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isLoading.set(false);
         },
       });
@@ -408,7 +410,8 @@ export class StockLedgerEntriesOfCancelledVouchersComponent implements OnInit {
             this.repairMessages.set(res.messages || []);
             this.loadData();
           },
-          error: () => {
+          error: (err: any) => {
+            this.toaster.error(err?.error?.error?.message || '::OperationFailed');
             this.isFixing.set(false);
           },
         });
