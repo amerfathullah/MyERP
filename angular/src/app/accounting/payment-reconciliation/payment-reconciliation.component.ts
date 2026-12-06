@@ -80,12 +80,18 @@ export class PaymentReconciliationComponent implements OnInit {
         })));
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+      },
     });
 
     this.reconciliationService.getUnreconciledPayments(this.partyType(), this.partyId()).subscribe({
       next: (result: UnreconciledPaymentDto[]) => this.payments.set(result ?? []),
-      error: () => this.payments.set([]),
+      error: (err: any) => {
+        this.payments.set([]);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+      },
     });
   }
 
@@ -144,7 +150,10 @@ export class PaymentReconciliationComponent implements OnInit {
         }));
         this.autoAllocating.set(false);
       },
-      error: () => this.autoAllocating.set(false),
+      error: (err: any) => {
+        this.autoAllocating.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+      },
     });
   }
 

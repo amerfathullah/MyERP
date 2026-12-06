@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { PaymentOrderService } from '../../proxy/accounting/payment-order.service';
 import type { PaymentOrderDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -55,13 +56,17 @@ const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
 export class PaymentOrderListComponent implements OnInit {
   private service = inject(PaymentOrderService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   items = signal<PaymentOrderDto[]>([]);
 
   ngOnInit(): void {
     const companyId = this.companyContext.currentCompanyId();
     this.service.getList({ companyId: companyId ?? undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any)
-      .subscribe({ next: (r) => this.items.set(r.items ?? []), error: () => {} });
+      .subscribe({
+        next: (r) => this.items.set(r.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
   }
 
   statusLabel(status: number | undefined): string {

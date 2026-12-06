@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { PaymentRequestService } from '../../proxy/accounting/payment-request.service';
 import type { PaymentRequestDto } from '../../proxy/accounting/models';
 import { RouterModule } from '@angular/router';
@@ -70,6 +71,7 @@ import { RouterModule } from '@angular/router';
 })
 export class PaymentRequestListComponent implements OnInit {
   private paymentRequestService = inject(PaymentRequestService);
+  private toaster = inject(ToasterService);
   items = signal<PaymentRequestDto[]>([]);
   searchTerm = '';
   statusFilter = '';
@@ -80,7 +82,10 @@ export class PaymentRequestListComponent implements OnInit {
     const params: any = { maxResultCount: 50 };
     if (this.searchTerm) params.filter = this.searchTerm;
     if (this.statusFilter) params.status = this.statusFilter;
-    this.paymentRequestService.getList(params as any).subscribe({ next: res => this.items.set(res.items ?? []), error: () => {} });
+    this.paymentRequestService.getList(params as any).subscribe({
+      next: res => this.items.set(res.items ?? []),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   getStatusClass(s: number) {

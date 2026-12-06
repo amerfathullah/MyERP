@@ -560,12 +560,63 @@ public class StockReservationManager : DomainService
 
             // For Work Order and Subcontracting Order, consumed stock stays counted in the row reservation limit
             // so the row cannot be reserved past its required quantity.
-            var existingRowReserved = rowReservedQuery
-                .ToList()
+            var existingRowEntries = rowReservedQuery.ToList();
+            var existingRowReserved = existingRowEntries
                 .Sum(s => s.ReservedQty - s.TransferredQty - s.DeliveredQty - (voucherType is "Work Order" or "WorkOrder" or "Subcontracting Order" or "SubcontractingOrder" ? 0m : s.ConsumedQty));
 
+            // Per ERPNext PR #70656 (fix/redo-70556): count qty moved to WIP without a reservation
+            // (and any subcontracted qty) when reserving directly against a Work Order.
+            var workOrderRowUsedQty = 0m;
+            if (voucherType is "Work Order" or "WorkOrder" && string.IsNullOrEmpty(fromVoucherType))
+            {
+                var woRepo = LazyServiceProvider?.LazyGetService<IRepository<Manufacturing.Entities.WorkOrder, Guid>>();
+                if (woRepo != null)
+                {
+                    var wo = await woRepo.FindAsync(voucherId);
+                    var woItem = wo == null
+                        ? null
+                        : (voucherDetailId.HasValue
+                            ? wo.RequiredItems.FirstOrDefault(r => r.Id == voucherDetailId.Value)
+                            : wo.RequiredItems.FirstOrDefault(r => r.ItemId == itemId));
+
+                    if (wo != null && woItem != null && woItem.TransferredQuantity > 0m)
+                    {
+                        var mtmEntryIds = new HashSet<Guid>();
+                        var candidateSeIds = existingRowEntries
+                            .Where(s => (s.FromVoucherType is "StockEntry" or "Stock Entry") && s.FromVoucherId.HasValue)
+                            .Select(s => s.FromVoucherId!.Value)
+                            .Distinct()
+                            .ToList();
+
+                        if (candidateSeIds.Count > 0)
+                        {
+                            var seRepo = LazyServiceProvider?.LazyGetService<IRepository<StockEntry, Guid>>();
+                            if (seRepo != null)
+                            {
+                                var seQuery = await seRepo.GetQueryableAsync();
+                                mtmEntryIds = seQuery
+                                    .Where(se => candidateSeIds.Contains(se.Id)
+                                        && se.EntryType == StockEntryType.MaterialTransferForManufacture)
+                                    .Select(se => se.Id)
+                                    .ToHashSet();
+                            }
+                        }
+
+                        var qtyReservedInWip = existingRowEntries
+                            .Where(s => (wo.WipWarehouseId.HasValue && s.WarehouseId == wo.WipWarehouseId.Value)
+                                || (s.FromVoucherId.HasValue && mtmEntryIds.Contains(s.FromVoucherId.Value)))
+                            .Sum(s => s.ReservedQty);
+
+                        workOrderRowUsedQty = CalculateWorkOrderRowUsedQty(
+                            subcontractedQty: 0m,
+                            transferredQty: woItem.TransferredQuantity,
+                            qtyReservedInWip: qtyReservedInWip);
+                    }
+                }
+            }
+
             var roundedRequested = Math.Round(qty, 4, MidpointRounding.AwayFromZero);
-            var allowedQty = Math.Max(0m, Math.Round(demandQty - existingRowReserved, 4, MidpointRounding.AwayFromZero));
+            var allowedQty = Math.Max(0m, Math.Round(demandQty - workOrderRowUsedQty - existingRowReserved, 4, MidpointRounding.AwayFromZero));
             if (roundedRequested > allowedQty)
             {
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
@@ -595,6 +646,22 @@ public class StockReservationManager : DomainService
             bin.ReservedQty += qty;
             await _binRepository.UpdateAsync(bin);
         }
+    }
+
+    /// <summary>
+    /// Computes qty of a Work Order row already taken over by a Subcontracting Order
+    /// or moved to WIP without a reservation.
+    /// Per ERPNext PR #70656 (<c>get_work_order_row_used_qty</c>).
+    /// </summary>
+    public static decimal CalculateWorkOrderRowUsedQty(
+        decimal subcontractedQty,
+        decimal transferredQty,
+        decimal qtyReservedInWip)
+    {
+        if (transferredQty <= 0m)
+            return subcontractedQty;
+
+        return subcontractedQty + Math.Max(transferredQty - qtyReservedInWip, 0m);
     }
 
     /// <summary>

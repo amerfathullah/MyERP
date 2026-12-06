@@ -108,14 +108,23 @@ export class PartyLinkListComponent implements OnInit {
   ngOnInit(): void {
     this.load();
     this.customerService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any)
-      .subscribe({ next: (r) => this.customers.set(r.items ?? []), error: () => {} });
+      .subscribe({
+        next: (r) => this.customers.set(r.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
     this.supplierService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any)
-      .subscribe({ next: (r) => this.suppliers.set(r.items ?? []), error: () => {} });
+      .subscribe({
+        next: (r) => this.suppliers.set(r.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
   }
 
   load(): void {
     this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any)
-      .subscribe({ next: (r) => this.items.set(r.items ?? []), error: () => {} });
+      .subscribe({
+        next: (r) => this.items.set(r.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
   }
 
   partyName(type: string | undefined, id: string | undefined): string {

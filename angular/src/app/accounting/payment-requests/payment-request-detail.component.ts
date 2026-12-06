@@ -179,11 +179,14 @@ export class PaymentRequestDetailComponent implements OnInit {
         if (r.isASubscription && r.referenceDoctype && r.referenceId) {
           this.service.getSubscriptionDetails(r.referenceDoctype, r.referenceId).subscribe({
             next: plans => this.subscriptionPlans.set(plans ?? []),
-            error: () => this.subscriptionPlans.set([]),
+            error: (err: any) => {
+              this.subscriptionPlans.set([]);
+              this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+            },
           });
         }
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
   }
 
@@ -249,7 +252,7 @@ export class PaymentRequestDetailComponent implements OnInit {
         this.entity.set(r);
         this.statusNum.set(r.status ?? 0);
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
   }
 }

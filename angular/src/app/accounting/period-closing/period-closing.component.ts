@@ -55,7 +55,7 @@ export class PeriodClosingComponent implements OnInit {
     // Load companies for dropdown
     this.companyService.getList({ skipCount: 0, maxResultCount: 50, sorting: '' }).subscribe({
       next: (res: any) => this.companies.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     // Auto-fill companyId from context
     const cid = this.companyContext.currentCompanyId();
@@ -91,14 +91,14 @@ export class PeriodClosingComponent implements OnInit {
         (res.items ?? []).forEach((a: any) => { map[a.id] = `${a.accountCode} - ${a.accountName}`; });
         this.accountNames.set(map);
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   private loadFiscalYears(companyId: string): void {
     this.fiscalYearService.getList({ companyId, skipCount: 0, maxResultCount: 50, sorting: '' } as any).subscribe({
       next: (res: any) => this.fiscalYears.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -109,7 +109,10 @@ export class PeriodClosingComponent implements OnInit {
         this.items.set(res.items ?? []);
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+      },
     });
   }
 
@@ -153,7 +156,10 @@ export class PeriodClosingComponent implements OnInit {
         }
         this.executeSubmit(id);
       },
-      error: () => this.executeSubmit(id),
+      error: (err: any) => {
+        console.error('Stock value difference check failed before period closing submit', err);
+        this.executeSubmit(id);
+      },
     });
   }
 
@@ -194,7 +200,10 @@ export class PeriodClosingComponent implements OnInit {
     this.expandedPcvId.set(id);
     this.service.getGlEntries(id).subscribe({
       next: entries => this.glEntries.set(entries ?? []),
-      error: () => this.glEntries.set([]),
+      error: (err: any) => {
+        this.glEntries.set([]);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+      },
     });
   }
 }

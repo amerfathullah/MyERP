@@ -340,7 +340,10 @@ export class PaymentEntryDetailComponent implements OnInit {
   private fetchLinkedAllocations(id: string): void {
     this.paymentReconciliationService.getLinkedAllocations('PaymentEntry', id).subscribe({
       next: (allocs) => this.linkedAllocations.set((allocs || []).map(a => ({ ...a, selected: true }))),
-      error: () => this.linkedAllocations.set([]),
+      error: (err: any) => {
+        this.linkedAllocations.set([]);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+      },
     });
   }
 
@@ -376,7 +379,7 @@ export class PaymentEntryDetailComponent implements OnInit {
       if ((data as any).companyId) {
         this.companyService.get((data as any).companyId).subscribe({
           next: (c) => this.companyData.set({ name: c.name || '', tin: c.taxId || '', sst: c.sstRegistrationNumber || '', address: c.address || '', phone: c.phone || '' }),
-          error: () => {},
+          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
         });
       }
     });
@@ -423,7 +426,7 @@ export class PaymentEntryDetailComponent implements OnInit {
           this.linkedAllocations.set([]);
         }
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
   }
 

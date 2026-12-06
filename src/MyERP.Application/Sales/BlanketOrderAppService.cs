@@ -184,8 +184,61 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
             Currency = currency,
             ExchangeRate = exchangeRate
         };
+        // Per ERPNext PR #70563 (fix/blanket-order-rates-from-price-list):
+        // rows sent without a rate take it from the active price list.
+        Dictionary<Guid, decimal>? fallbackPriceMap = null;
+        if (input.Items.Any(i => i.Rate <= 0m) && LazyServiceProvider != null)
+        {
+            var itemPriceRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Inventory.Entities.ItemPrice, Guid>>();
+            var priceListRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Inventory.Entities.PriceList, Guid>>();
+            if (itemPriceRepo != null && priceListRepo != null)
+            {
+                var isSelling = string.Equals(input.OrderType, "Selling", StringComparison.OrdinalIgnoreCase);
+                var plQuery = await priceListRepo.GetQueryableAsync();
+                var validPriceListIds = plQuery
+                    .Where(pl => pl.IsActive
+                        && (isSelling ? pl.IsSelling : pl.IsBuying)
+                        && pl.CurrencyCode == currency
+                        && (!pl.CompanyId.HasValue || pl.CompanyId.Value == input.CompanyId))
+                    .Select(pl => pl.Id)
+                    .ToHashSet();
+
+                if (validPriceListIds.Count > 0)
+                {
+                    var missingItemIds = input.Items.Where(i => i.Rate <= 0m).Select(i => i.ItemId).Distinct().ToHashSet();
+                    var effectiveDate = input.FromDate.Date;
+                    var ipQuery = await itemPriceRepo.GetQueryableAsync();
+                    var candidatePrices = ipQuery
+                        .Where(ip => missingItemIds.Contains(ip.ItemId)
+                            && validPriceListIds.Contains(ip.PriceListId)
+                            && ip.CurrencyCode == currency
+                            && (!ip.ValidFrom.HasValue || ip.ValidFrom.Value.Date <= effectiveDate)
+                            && (!ip.ValidUpto.HasValue || ip.ValidUpto.Value.Date >= effectiveDate))
+                        .ToList();
+
+                    fallbackPriceMap = new Dictionary<Guid, decimal>();
+                    foreach (var group in candidatePrices.GroupBy(ip => ip.ItemId))
+                    {
+                        var partyMatch = group.FirstOrDefault(ip =>
+                            isSelling ? ip.CustomerId == input.PartyId : ip.SupplierId == input.PartyId);
+                        var genericMatch = group.FirstOrDefault(ip => !ip.CustomerId.HasValue && !ip.SupplierId.HasValue);
+                        var chosen = partyMatch ?? genericMatch;
+                        if (chosen != null && chosen.PriceListRate > 0m)
+                        {
+                            fallbackPriceMap[group.Key] = chosen.PriceListRate;
+                        }
+                    }
+                }
+            }
+        }
+
         foreach (var item in input.Items)
-            bo.AddItem(item.ItemId, item.Qty, item.Rate, item.ItemName, stockUom: item.StockUom);
+        {
+            var effectiveRate = item.Rate > 0m
+                ? item.Rate
+                : (fallbackPriceMap != null && fallbackPriceMap.TryGetValue(item.ItemId, out var plRate) ? plRate : item.Rate);
+            bo.AddItem(item.ItemId, item.Qty, effectiveRate, item.ItemName, stockUom: item.StockUom);
+        }
         await _repository.InsertAsync(bo);
         return ObjectMapper.Map<BlanketOrder, BlanketOrderDto>(bo);
     }

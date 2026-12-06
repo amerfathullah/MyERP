@@ -3907,6 +3907,119 @@ public class SubcontractingManager : DomainService
         return unsuppliedBatchQtyAfterCancel == null
             || unsuppliedBatchQtyAfterCancel.Values.All(v => v <= 0m);
     }
+
+    /// <summary>
+    /// Pairs legacy Subcontracting Receipt secondary rows (without BomSecondaryItemId) to BOM secondary rows
+    /// of the same item by quantity fit across combinations.
+    /// Per ERPNext PR #70708 (<c>pair_legacy_secondary_rows</c>): when a receipt omitted some BOM secondary items,
+    /// chooses the subset of BOM rows whose scaled quantities best match the received rows instead of naive prefix zipping.
+    /// Returns a map of BomSecondaryRowId -&gt; ReceiptRowId.
+    /// </summary>
+    public static Dictionary<Guid, Guid> PairLegacySecondaryRowsToBom(
+        decimal fgQty,
+        decimal bomQuantity,
+        IReadOnlyList<(Guid ReceiptRowId, Guid ItemId, decimal Qty)> receiptRows,
+        IReadOnlyList<(Guid BomRowId, Guid ItemId, decimal StockQty)> bomSecondaryItems)
+    {
+        var pairs = new Dictionary<Guid, Guid>();
+        if (receiptRows == null || receiptRows.Count == 0 || bomSecondaryItems == null || bomSecondaryItems.Count == 0)
+            return pairs;
+
+        var effectiveBomQty = bomQuantity > 0m ? bomQuantity : 1m;
+        var itemIds = receiptRows.Select(r => r.ItemId).Distinct();
+
+        foreach (var itemId in itemIds)
+        {
+            var byQty = receiptRows
+                .Where(r => r.ItemId == itemId)
+                .OrderBy(r => r.Qty)
+                .ToList();
+            var bomByQty = bomSecondaryItems
+                .Where(b => b.ItemId == itemId)
+                .OrderBy(b => b.StockQty)
+                .ToList();
+
+            if (bomByQty.Count == 0)
+                continue;
+
+            List<(Guid BomRowId, Guid ItemId, decimal StockQty)> bestBomSubset;
+            if (byQty.Count >= bomByQty.Count)
+            {
+                bestBomSubset = bomByQty;
+            }
+            else
+            {
+                bestBomSubset = SelectBestFitBomCombination(byQty, bomByQty, fgQty, effectiveBomQty);
+            }
+
+            var count = Math.Min(byQty.Count, bestBomSubset.Count);
+            for (var i = 0; i < count; i++)
+            {
+                pairs[bestBomSubset[i].BomRowId] = byQty[i].ReceiptRowId;
+            }
+        }
+
+        return pairs;
+    }
+
+    /// <summary>
+    /// Filters rebuilt return secondary rows to keep only those linked to a row actually received on the original receipt.
+    /// Per ERPNext PR #70708 (<c>link_returned_secondary_items</c>): drop secondary rows the original receipt lacks.
+    /// </summary>
+    public static List<T> FilterReturnedSecondaryRowsByOriginalReceipt<T>(
+        IEnumerable<T> rebuiltRows,
+        Func<T, Guid?> bomSecondaryItemIdSelector,
+        IReadOnlyDictionary<Guid, Guid> originalReceiptRowByBomSecondaryId)
+    {
+        var kept = new List<T>();
+        foreach (var row in rebuiltRows)
+        {
+            var bomSecId = bomSecondaryItemIdSelector(row);
+            if (!bomSecId.HasValue || originalReceiptRowByBomSecondaryId.ContainsKey(bomSecId.Value))
+            {
+                kept.Add(row);
+            }
+        }
+        return kept;
+    }
+
+    private static List<(Guid BomRowId, Guid ItemId, decimal StockQty)> SelectBestFitBomCombination(
+        List<(Guid ReceiptRowId, Guid ItemId, decimal Qty)> receiptRowsByQty,
+        List<(Guid BomRowId, Guid ItemId, decimal StockQty)> bomRowsByQty,
+        decimal fgQty,
+        decimal bomQuantity)
+    {
+        var k = receiptRowsByQty.Count;
+        var current = new (Guid BomRowId, Guid ItemId, decimal StockQty)[k];
+        List<(Guid BomRowId, Guid ItemId, decimal StockQty)>? best = null;
+        var bestError = decimal.MaxValue;
+
+        void Search(int startIndex, int depth, decimal runningError)
+        {
+            if (runningError >= bestError)
+                return;
+
+            if (depth == k)
+            {
+                bestError = runningError;
+                best = current.ToList();
+                return;
+            }
+
+            var remainingNeeded = k - depth;
+            for (var i = startIndex; i <= bomRowsByQty.Count - remainingNeeded; i++)
+            {
+                var bomRow = bomRowsByQty[i];
+                var expectedQty = fgQty * bomRow.StockQty / bomQuantity;
+                var err = Math.Abs(expectedQty - receiptRowsByQty[depth].Qty);
+                current[depth] = bomRow;
+                Search(i + 1, depth + 1, runningError + err);
+            }
+        }
+
+        Search(0, 0, 0m);
+        return best ?? bomRowsByQty.Take(k).ToList();
+    }
 }
 
 public sealed record InwardSecondaryItemReconciliationResult(

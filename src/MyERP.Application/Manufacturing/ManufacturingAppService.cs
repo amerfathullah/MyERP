@@ -82,6 +82,28 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         return new PagedResultDto<BomDto>(totalCount, items.Select(ObjectMapper.Map<BillOfMaterials, BomDto>).ToList());
     }
 
+    /// <summary>
+    /// Loads BOM component Item master records for stock UOM / variant template resolution
+    /// per ERPNext PR #70557 (fix/bom-conversion-factor-like-form).
+    /// </summary>
+    private async Task<Dictionary<Guid, MyERP.Inventory.Entities.Item>> LoadBomComponentItemsAsync(
+        IReadOnlyList<CreateBomItemDto> bomItems)
+    {
+        var result = new Dictionary<Guid, MyERP.Inventory.Entities.Item>();
+        var itemRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Inventory.Entities.Item, Guid>>();
+        if (itemRepo == null || bomItems.Count == 0)
+            return result;
+
+        var compItemIds = bomItems.Select(i => i.ItemId).Distinct().ToList();
+        var compItemQuery = await itemRepo.GetQueryableAsync();
+        return compItemQuery
+            .Where(i => compItemIds.Contains(i.Id))
+            .ToDictionary(i => i.Id);
+    }
+
+    private MyERP.Inventory.DomainServices.UomConversionService? GetOptionalUomConversionService()
+        => LazyServiceProvider?.LazyGetService<MyERP.Inventory.DomainServices.UomConversionService>();
+
     [Authorize(MyERPPermissions.Manufacturing.Create)]
     public async Task<BomDto> CreateBomAsync(CreateBomDto input)
     {
@@ -119,6 +141,9 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             SetQtyBasedOnPercentage = input.SetQtyBasedOnPercentage,
         };
 
+        var bomComponentItemMap = await LoadBomComponentItemsAsync(input.Items);
+        var uomConversionService = GetOptionalUomConversionService();
+
         foreach (var item in input.Items)
         {
             var rate = item.Rate;
@@ -134,10 +159,21 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
                 }
             }
 
-            bom.AddItem(new BomItem(
-                GuidGenerator.Create(), bom.Id, item.ItemId, item.ItemName, item.Quantity, rate)
+            bomComponentItemMap.TryGetValue(item.ItemId, out var compItem);
+            var stockUom = !string.IsNullOrWhiteSpace(compItem?.Uom) ? compItem.Uom : "Unit";
+            var conversionFactor = 1m;
+            if (!string.IsNullOrWhiteSpace(item.Uom)
+                && !string.Equals(item.Uom, stockUom, StringComparison.OrdinalIgnoreCase)
+                && uomConversionService != null)
             {
-                Uom = item.Uom,
+                conversionFactor = await uomConversionService.GetConversionFactorAsync(
+                    item.ItemId, item.Uom, stockUom, compItem?.VariantOfId);
+            }
+
+            bom.AddItem(new BomItem(
+                GuidGenerator.Create(), bom.Id, item.ItemId, item.ItemName, item.Quantity, rate,
+                uom: item.Uom, conversionFactor: conversionFactor, stockUom: stockUom)
+            {
                 Percentage = item.Percentage,
                 IsBalanceItem = item.IsBalanceItem,
                 DoNotExplode = item.DoNotExplode,
@@ -256,6 +292,9 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         bom.SetQtyBasedOnPercentage = input.SetQtyBasedOnPercentage;
 
         bom.Items.Clear();
+        var bomComponentItemMap = await LoadBomComponentItemsAsync(input.Items);
+        var uomConversionService = GetOptionalUomConversionService();
+
         foreach (var item in input.Items)
         {
             var rate = item.Rate;
@@ -271,10 +310,21 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
                 }
             }
 
-            bom.AddItem(new BomItem(
-                GuidGenerator.Create(), bom.Id, item.ItemId, item.ItemName, item.Quantity, rate)
+            bomComponentItemMap.TryGetValue(item.ItemId, out var compItem);
+            var stockUom = !string.IsNullOrWhiteSpace(compItem?.Uom) ? compItem.Uom : "Unit";
+            var conversionFactor = 1m;
+            if (!string.IsNullOrWhiteSpace(item.Uom)
+                && !string.Equals(item.Uom, stockUom, StringComparison.OrdinalIgnoreCase)
+                && uomConversionService != null)
             {
-                Uom = item.Uom,
+                conversionFactor = await uomConversionService.GetConversionFactorAsync(
+                    item.ItemId, item.Uom, stockUom, compItem?.VariantOfId);
+            }
+
+            bom.AddItem(new BomItem(
+                GuidGenerator.Create(), bom.Id, item.ItemId, item.ItemName, item.Quantity, rate,
+                uom: item.Uom, conversionFactor: conversionFactor, stockUom: stockUom)
+            {
                 Percentage = item.Percentage,
                 IsBalanceItem = item.IsBalanceItem,
                 DoNotExplode = item.DoNotExplode,

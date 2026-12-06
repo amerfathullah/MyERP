@@ -212,9 +212,15 @@ export class PaymentOrderFormComponent implements OnInit {
 
   ngOnInit(): void {
     this.supplierService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any)
-      .subscribe({ next: (r) => this.suppliers.set(r.items ?? []), error: () => {} });
+      .subscribe({
+        next: (r) => this.suppliers.set(r.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
     this.bankAccountService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any)
-      .subscribe({ next: (r) => this.bankAccounts.set(r.items ?? []), error: () => {} });
+      .subscribe({
+        next: (r) => this.bankAccounts.set(r.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
 
     // Sync reference types and reload reference picker on payment order type change (per ERPNext PR #62244)
     this.form.get('paymentOrderType')?.valueChanges.subscribe((val) => {
@@ -236,12 +242,18 @@ export class PaymentOrderFormComponent implements OnInit {
     if (isPaymentEntry) {
       this.service.getCandidatePaymentEntries(companyId).subscribe({
         next: res => this.availableReferences.set(mapCandidateEntries(res)),
-        error: () => this.availableReferences.set([]),
+        error: (err: any) => {
+          this.availableReferences.set([]);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        },
       });
     } else {
       this.service.getCandidatePaymentRequests(companyId).subscribe({
         next: res => this.availableReferences.set(mapCandidateRequests(res)),
-        error: () => this.availableReferences.set([]),
+        error: (err: any) => {
+          this.availableReferences.set([]);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        },
       });
     }
   }
@@ -286,7 +298,10 @@ export class PaymentOrderFormComponent implements OnInit {
           this.availableReferences.set(mapped);
           this.loadingCandidates.set(false);
         },
-        error: () => this.loadingCandidates.set(false),
+        error: (err: any) => {
+          this.loadingCandidates.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        },
       });
     } else {
       this.service.getCandidatePaymentRequests(companyId).subscribe({
@@ -296,7 +311,10 @@ export class PaymentOrderFormComponent implements OnInit {
           this.availableReferences.set(mapped);
           this.loadingCandidates.set(false);
         },
-        error: () => this.loadingCandidates.set(false),
+        error: (err: any) => {
+          this.loadingCandidates.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        },
       });
     }
   }

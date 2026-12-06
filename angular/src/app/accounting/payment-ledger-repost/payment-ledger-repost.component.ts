@@ -156,25 +156,37 @@ export class PaymentLedgerRepostComponent implements OnInit {
       case 'SalesInvoice':
         this.salesInvoiceService.getList(req).subscribe({
           next: res => this.voucherOptions.set((res.items ?? []).filter(i => i.id).map(i => ({ id: i.id!, label: i.invoiceNumber || i.id! }))),
-          error: () => this.voucherOptions.set([]),
+          error: (err: any) => {
+            this.voucherOptions.set([]);
+            this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          },
         });
         break;
       case 'PurchaseInvoice':
         this.purchaseInvoiceService.getList(req).subscribe({
           next: res => this.voucherOptions.set((res.items ?? []).filter(i => i.id).map(i => ({ id: i.id!, label: i.invoiceNumber || i.id! }))),
-          error: () => this.voucherOptions.set([]),
+          error: (err: any) => {
+            this.voucherOptions.set([]);
+            this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          },
         });
         break;
       case 'PaymentEntry':
         this.paymentEntryService.getList(req).subscribe({
           next: res => this.voucherOptions.set((res.items ?? []).filter(p => p.id).map(p => ({ id: p.id!, label: p.paymentNumber || p.id! }))),
-          error: () => this.voucherOptions.set([]),
+          error: (err: any) => {
+            this.voucherOptions.set([]);
+            this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          },
         });
         break;
       case 'JournalEntry':
         this.journalEntryService.getList(req).subscribe({
           next: res => this.voucherOptions.set((res.items ?? []).filter(j => j.id).map(j => ({ id: j.id!, label: j.entryNumber || j.id! }))),
-          error: () => this.voucherOptions.set([]),
+          error: (err: any) => {
+            this.voucherOptions.set([]);
+            this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          },
         });
         break;
       default:

@@ -155,11 +155,17 @@ export class JournalEntryFormComponent implements OnInit {
     if (cid && !this.form.get('companyId')?.value) this.form.patchValue({ companyId: cid });
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
-      .subscribe({ next: (res) => this.companies.set(res.items ?? []), error: () => {} });
+      .subscribe({
+        next: (res) => this.companies.set(res.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
 
     if (cid) {
       this.templateService.getList({ companyId: cid, maxResultCount: 100 } as any)
-        .subscribe({ next: (res) => this.templates.set((res.items ?? []).filter(t => t.isActive)), error: () => {} });
+        .subscribe({
+          next: (res) => this.templates.set((res.items ?? []).filter(t => t.isActive)),
+          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        });
     }
 
     const qType = this.route.snapshot.queryParamMap.get('documentType');
@@ -334,7 +340,7 @@ export class JournalEntryFormComponent implements OnInit {
         // The form was patched from an HTTP callback; the grid columns and totals read it through getters.
         this.cdr.markForCheck();
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
