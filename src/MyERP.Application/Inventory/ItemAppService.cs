@@ -1107,15 +1107,18 @@ public class ItemAppService :
             var poRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Purchasing.Entities.PurchaseOrder, Guid>>();
             var poQ = await poRepo.GetQueryableAsync();
             var recentPos = poQ
-                .Where(p => poIds.Contains(p.Id) && p.OrderDate >= twelveMonthsAgo && (int)p.Status > 0
+                .Where(p => poIds.Contains(p.Id)
+                    && p.OrderDate >= twelveMonthsAgo
+                    && p.Status != Core.DocumentStatus.Draft
+                    && p.Status != Core.DocumentStatus.Cancelled
                     && (companyId == null || p.CompanyId == companyId))
                 .ToList();
-            var recentPoIds = recentPos.Select(p => p.Id).ToHashSet();
+            var poFxById = recentPos.ToDictionary(p => p.Id, p => p.ExchangeRate > 0 ? p.ExchangeRate : 1m);
 
-            var recentPoItems = poItems.Where(i => recentPoIds.Contains(i.PurchaseOrderId)).ToList();
+            var recentPoItems = poItems.Where(i => poFxById.ContainsKey(i.PurchaseOrderId)).ToList();
             result.PurchaseOrderCount = recentPos.Count;
             result.TotalPurchasedQty = recentPoItems.Sum(i => i.Quantity);
-            result.TotalPurchasedValue = recentPoItems.Sum(i => i.Quantity * i.UnitPrice);
+            result.TotalPurchasedValue = recentPoItems.Sum(i => i.Quantity * i.UnitPrice * poFxById[i.PurchaseOrderId]);
 
             // Per ERPNext PR #47693 / commit c3b17024bd: skip free items (rate = 0)
             var paidPoItems = recentPoItems.Where(i => i.UnitPrice > 0).ToList();
@@ -1126,7 +1129,9 @@ public class ItemAppService :
                     .OrderByDescending(p => p.OrderDate)
                     .First();
                 var latestPoItem = paidPoItems.FirstOrDefault(i => i.PurchaseOrderId == latestPo.Id);
-                result.LastPurchaseRate = latestPoItem?.UnitPrice;
+                result.LastPurchaseRate = latestPoItem != null
+                    ? latestPoItem.UnitPrice * poFxById[latestPo.Id]
+                    : null;
                 result.LastPurchaseDate = latestPo.OrderDate;
             }
         }
@@ -1141,15 +1146,18 @@ public class ItemAppService :
             var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.SalesOrder, Guid>>();
             var soQ = await soRepo.GetQueryableAsync();
             var recentSos = soQ
-                .Where(s => soIds.Contains(s.Id) && s.OrderDate >= twelveMonthsAgo && (int)s.Status > 0
+                .Where(s => soIds.Contains(s.Id)
+                    && s.OrderDate >= twelveMonthsAgo
+                    && s.Status != Core.DocumentStatus.Draft
+                    && s.Status != Core.DocumentStatus.Cancelled
                     && (companyId == null || s.CompanyId == companyId))
                 .ToList();
-            var recentSoIds = recentSos.Select(s => s.Id).ToHashSet();
+            var soFxById = recentSos.ToDictionary(s => s.Id, s => s.ExchangeRate > 0 ? s.ExchangeRate : 1m);
 
-            var recentSoItems = soItems.Where(i => recentSoIds.Contains(i.SalesOrderId)).ToList();
+            var recentSoItems = soItems.Where(i => soFxById.ContainsKey(i.SalesOrderId)).ToList();
             result.SalesOrderCount = recentSos.Count;
             result.TotalSoldQty = recentSoItems.Sum(i => i.Quantity);
-            result.TotalSoldValue = recentSoItems.Sum(i => i.Quantity * i.UnitPrice);
+            result.TotalSoldValue = recentSoItems.Sum(i => i.Quantity * i.UnitPrice * soFxById[i.SalesOrderId]);
 
             if (result.TotalSoldQty > 0)
             {

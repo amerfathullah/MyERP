@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { AssetMaintenanceService } from '../../proxy/assets/asset-maintenance.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -85,6 +85,7 @@ import type { AssetMaintenanceDto } from '../../proxy/assets/models';
 export class AssetMaintenanceListComponent implements OnInit {
   private service = inject(AssetMaintenanceService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
 
   items = signal<AssetMaintenanceDto[]>([]);
@@ -112,7 +113,10 @@ export class AssetMaintenanceListComponent implements OnInit {
           this.totalCount.set(res.totalCount || 0);
           this.isLoading.set(false);
         },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => {
+          this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        },
       });
   }
 
@@ -124,7 +128,10 @@ export class AssetMaintenanceListComponent implements OnInit {
   deleteMaintenance(id: string) {
     this.confirmation.warn('::AreYouSure', '::ConfirmDelete').subscribe((status) => {
       if (status === Confirmation.Status.confirm) {
-        this.service.delete(id).subscribe(() => this.loadData());
+        this.service.delete(id).subscribe({
+          next: () => this.loadData(),
+          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+        });
       }
     });
   }

@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { AssetRepairService } from '../../proxy/assets/asset-repair.service';
 import { AssetService } from '../../proxy/assets/asset.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -97,6 +97,7 @@ export class AssetRepairListComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private assetService = inject(AssetService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
 
   assetNames = signal<Record<string, string>>({});
 
@@ -121,7 +122,10 @@ export class AssetRepairListComponent implements OnInit {
 
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId: cid ?? undefined } as any).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
@@ -130,6 +134,7 @@ export class AssetRepairListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.complete(repair.id).subscribe({
         next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
     });
   }
@@ -139,6 +144,7 @@ export class AssetRepairListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(repair.id).subscribe({
         next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
     });
   }

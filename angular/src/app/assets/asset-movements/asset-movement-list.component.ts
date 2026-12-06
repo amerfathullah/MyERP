@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { AssetMovementService } from '../../proxy/assets/asset-movement.service';
 import { AssetService } from '../../proxy/assets/asset.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -99,6 +99,7 @@ export class AssetMovementListComponent implements OnInit {
   private assetService = inject(AssetService);
   private companyContext = inject(CompanyContextService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
 
   assetNames = signal<Record<string, string>>({});
   items = signal<AssetMovementDto[]>([]);
@@ -121,7 +122,10 @@ export class AssetMovementListComponent implements OnInit {
     const cid = this.companyContext.currentCompanyId();
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId: cid ?? undefined } as any).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
@@ -131,21 +135,30 @@ export class AssetMovementListComponent implements OnInit {
   submitMovement(m: AssetMovementDto): void {
     this.confirmation.warn('::SubmitConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.submit(m.id!).subscribe({ next: () => this.loadData() });
+      this.service.submit(m.id!).subscribe({
+        next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      });
     });
   }
 
   cancelMovement(m: AssetMovementDto): void {
     this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.cancel(m.id!).subscribe({ next: () => this.loadData() });
+      this.service.cancel(m.id!).subscribe({
+        next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      });
     });
   }
 
   deleteMovement(m: AssetMovementDto): void {
     this.confirmation.warn('::DeleteConfirmationMessage', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(m.id!).subscribe({ next: () => this.loadData() });
+      this.service.delete(m.id!).subscribe({
+        next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+      });
     });
   }
 

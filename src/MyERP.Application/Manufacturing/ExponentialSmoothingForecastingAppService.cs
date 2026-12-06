@@ -322,6 +322,7 @@ public class ExponentialSmoothingForecastingAppService : ApplicationService, IEx
 
             foreach (var so in orders)
             {
+                var soFx = so.ExchangeRate > 0 ? so.ExchangeRate : 1m;
                 foreach (var item in so.Items)
                 {
                     result.Add(new DemandRecord
@@ -329,7 +330,7 @@ public class ExponentialSmoothingForecastingAppService : ApplicationService, IEx
                         ItemId = item.ItemId,
                         WarehouseId = null,
                         Date = so.OrderDate,
-                        Value = isQty ? item.Quantity : item.LineTotal
+                        Value = isQty ? item.Quantity : item.LineTotal * soFx
                     });
                 }
             }
@@ -349,6 +350,7 @@ public class ExponentialSmoothingForecastingAppService : ApplicationService, IEx
 
             foreach (var dn in notes)
             {
+                var dnFx = dn.ExchangeRate > 0 ? dn.ExchangeRate : 1m;
                 foreach (var item in dn.Items)
                 {
                     result.Add(new DemandRecord
@@ -356,7 +358,7 @@ public class ExponentialSmoothingForecastingAppService : ApplicationService, IEx
                         ItemId = item.ItemId,
                         WarehouseId = item.WarehouseId ?? (dn.WarehouseId != Guid.Empty ? dn.WarehouseId : null),
                         Date = dn.PostingDate,
-                        Value = isQty ? item.Quantity : item.LineTotal
+                        Value = isQty ? item.Quantity : item.LineTotal * dnFx
                     });
                 }
             }
@@ -376,6 +378,7 @@ public class ExponentialSmoothingForecastingAppService : ApplicationService, IEx
 
             foreach (var si in invoices)
             {
+                var siFx = si.ExchangeRate > 0 ? si.ExchangeRate : 1m;
                 foreach (var item in si.Items)
                 {
                     result.Add(new DemandRecord
@@ -383,7 +386,7 @@ public class ExponentialSmoothingForecastingAppService : ApplicationService, IEx
                         ItemId = item.ItemId,
                         WarehouseId = null,
                         Date = si.IssueDate,
-                        Value = isQty ? item.Quantity : item.LineTotal
+                        Value = isQty ? item.Quantity : item.LineTotal * siFx
                     });
                 }
             }
