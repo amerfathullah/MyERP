@@ -139,38 +139,46 @@ export class CustomerFormComponent implements OnInit {
       }
     });
 
+    const onLookupError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
-      .subscribe({ next: res => this.companies.set(res.items ?? []), error: () => {} });
+      .subscribe({ next: res => this.companies.set(res.items ?? []), error: onLookupError });
 
     this.hierarchyService.getCustomerGroups()
-      .subscribe({ next: groups => this.customerGroups.set(groups ?? []), error: () => {} });
+      .subscribe({ next: groups => this.customerGroups.set(groups ?? []), error: onLookupError });
 
     this.hierarchyService.getTerritories()
-      .subscribe({ next: t => this.territories.set(t ?? []), error: () => {} });
+      .subscribe({ next: t => this.territories.set(t ?? []), error: onLookupError });
 
     this.masterDataService.getPaymentTerms()
-      .subscribe({ next: terms => this.paymentTerms.set(terms ?? []), error: () => {} });
+      .subscribe({ next: terms => this.paymentTerms.set(terms ?? []), error: onLookupError });
 
     this.accountService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' })
-      .subscribe({ next: res => this.accounts.set(res.items ?? []), error: () => {} });
+      .subscribe({ next: res => this.accounts.set(res.items ?? []), error: onLookupError });
 
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
-      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: () => {} });
+      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: onLookupError });
 
     if (this.isEditMode) {
-      this.service.get(this.entityId!).subscribe((customer) => {
-        const patch: any = { ...customer };
-        if (customer.releaseDate) {
-          patch.releaseDate = customer.releaseDate.split('T')[0];
-        }
-        this.form.patchValue(patch);
+      this.service.get(this.entityId!).subscribe({
+        next: (customer) => {
+          const patch: any = { ...customer };
+          if (customer.releaseDate) {
+            patch.releaseDate = customer.releaseDate.split('T')[0];
+          }
+          this.form.patchValue(patch);
+        },
+        error: onLookupError,
       });
       // Load outstanding invoices for this customer
       this.reconciliationService.getOutstandingInvoices('Customer', this.entityId!)
-        .subscribe(invoices => {
-          const items = invoices ?? [];
-          this.outstandingInvoices.set(items);
-          this.totalOutstanding.set(items.reduce((sum: number, i: any) => sum + (i.outstandingAmount ?? 0), 0));
+        .subscribe({
+          next: invoices => {
+            const items = invoices ?? [];
+            this.outstandingInvoices.set(items);
+            this.totalOutstanding.set(items.reduce((sum: number, i: any) => sum + (i.outstandingAmount ?? 0), 0));
+          },
+          error: onLookupError,
         });
     }
   }

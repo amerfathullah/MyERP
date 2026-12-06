@@ -104,9 +104,17 @@ public class AssetAppService : ApplicationService, IAssetAppService
     [Authorize(MyERPPermissions.Assets.Create)]
     public async Task<AssetDto> CreateAsync(CreateAssetDto input)
     {
+        if (input.CalculateDepreciation && !input.IsCompositeComponent && !input.AvailableForUseDate.HasValue)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AssetMissingRequiredField)
+                .WithData("assetName", input.AssetName)
+                .WithData("fieldName", "AvailableForUseDate");
+        }
+
         var number = await _numberGenerator.GenerateAsync("Asset", input.CompanyId);
-        var accountsSettingsRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.AccountsSettings, Guid>>();
-        var useTotalDays = (await accountsSettingsRepo.GetQueryableAsync()).FirstOrDefault()?.CalculateDeprUsingTotalDays ?? false;
+        var accountsSettingsRepo = LazyServiceProvider?.LazyGetService<IRepository<Accounting.Entities.AccountsSettings, Guid>>();
+        var useTotalDays = accountsSettingsRepo != null
+            && ((await accountsSettingsRepo.GetQueryableAsync()).FirstOrDefault()?.CalculateDeprUsingTotalDays ?? false);
         var asset = new Asset(
             GuidGenerator.Create(), input.CompanyId, number, input.AssetName,
             input.PurchaseDate, input.PurchaseAmount, CurrentTenant.Id)
@@ -139,6 +147,7 @@ public class AssetAppService : ApplicationService, IAssetAppService
             UseTotalDaysForDepreciation = useTotalDays,
         };
 
+        ValidateAvailableForUseDate(asset);
         await ValidateDepreciationAccountsAsync(asset);
         await ValidateCostCenterAsync(asset);
         await ValidateLinkedPurchaseDocumentsAsync(asset);
@@ -207,6 +216,7 @@ public class AssetAppService : ApplicationService, IAssetAppService
         asset.IsCompositeAsset = input.IsCompositeAsset;
         asset.IsCompositeComponent = input.IsCompositeComponent;
 
+        ValidateAvailableForUseDate(asset);
         await ValidateDepreciationAccountsAsync(asset);
         await ValidateCostCenterAsync(asset);
         await ValidateLinkedPurchaseDocumentsAsync(asset);
@@ -217,6 +227,19 @@ public class AssetAppService : ApplicationService, IAssetAppService
 
         await _assetRepository.UpdateAsync(asset);
         return _assetMapper.Map(asset);
+    }
+
+    /// <summary>
+    /// Per ERPNext PR #70038: Available for Use Date is mandatory on save when Calculate Depreciation is enabled.
+    /// </summary>
+    private static void ValidateAvailableForUseDate(Asset asset)
+    {
+        if (asset.CalculateDepreciation && !asset.AvailableForUseDate.HasValue)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AssetMissingRequiredField)
+                .WithData("assetName", asset.AssetName)
+                .WithData("fieldName", "AvailableForUseDate");
+        }
     }
 
     /// <summary>

@@ -95,7 +95,10 @@ export class PaymentTermsTemplateListComponent implements OnInit {
   ngOnInit() { this.load(); }
 
   load() {
-    this.pttService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({ next: res => this.items.set(res.items ?? []), error: () => {} });
+    this.pttService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: res => this.items.set(res.items ?? []),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   addTerm() {
@@ -109,14 +112,17 @@ export class PaymentTermsTemplateListComponent implements OnInit {
     const dto = { ...this.form.value, terms: this.termsArray.value };
     this.pttService.create(dto as any).subscribe({
       next: () => { this.toaster.success('::SuccessfullySaved'); this.showForm = false; this.termsArray.clear(); this.form.reset(); this.load(); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   remove(id: string) {
     this.confirmation.warn('::DeleteConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.pttService.delete(id).subscribe({ next: () => this.load(), error: () => {} });
+      this.pttService.delete(id).subscribe({
+        next: () => this.load(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
     });
   }
 }

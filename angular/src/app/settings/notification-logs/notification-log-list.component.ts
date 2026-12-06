@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { NotificationLogService } from '../../proxy/core/notification-log.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -85,6 +86,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 })
 export class NotificationLogListComponent implements OnInit {
   private notificationLogService = inject(NotificationLogService);
+  private toaster = inject(ToasterService);
   logs: any[] = [];
   isLoading = false;
   totalCount = 0;
@@ -98,7 +100,7 @@ export class NotificationLogListComponent implements OnInit {
     this.loadData();
     this.notificationLogService.getFailedCount().subscribe({
       next: c => this.failedCount = c,
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
   }
 
@@ -109,7 +111,7 @@ export class NotificationLogListComponent implements OnInit {
     if (this.statusFilter) params.status = this.statusFilter;
     this.notificationLogService.getList(params).subscribe({
       next: res => { this.logs = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
     });
   }
 

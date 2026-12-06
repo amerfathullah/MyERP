@@ -36,4 +36,32 @@ describe('TimesheetDetailComponent', () => {
     comp.onAction('cancel');
     expect(toasterMock.error).toHaveBeenCalledWith('Already billed');
   });
+
+  it('surfaces error toasts when initial load or company currency lookup fails', () => {
+    const tsServiceMock = {
+      get: vi.fn().mockReturnValue(of({ id: 'ts-1', companyId: 'comp-1', status: 0 })),
+      submit: vi.fn(),
+      cancel: vi.fn(),
+    };
+    const companyMock = {
+      get: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Company lookup failed' } } }))),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'ts-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: TimesheetService, useValue: tsServiceMock },
+        { provide: CompanyService, useValue: companyMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new TimesheetDetailComponent());
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Company lookup failed');
+  });
 });

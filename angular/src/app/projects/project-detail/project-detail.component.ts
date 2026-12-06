@@ -582,7 +582,7 @@ export class ProjectDetailComponent implements OnInit {
   private loadTasks(projectId: string): void {
     this.service.getTasks(projectId).subscribe({
       next: (res: any) => this.tasks.set(res?.items ?? res ?? []),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
   }
 

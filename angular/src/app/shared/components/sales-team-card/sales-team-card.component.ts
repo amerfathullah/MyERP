@@ -142,7 +142,7 @@ export class SalesTeamCardComponent {
     if (this.salesPersons().length === 0) {
       this.salesPersonService.getList({ maxResultCount: 200 }).subscribe({
         next: res => this.salesPersons.set(res.items ?? []),
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     }
     this.editing.set(true);

@@ -145,4 +145,13 @@ describe('ProjectDetailComponent Task Dependencies', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
     expect(toasterMock.error).toHaveBeenCalledWith('Permission denied');
   });
+
+  it('surfaces error toast when loading project tasks fails', () => {
+    const { comp, projectMock, toasterMock } = createComponent();
+    projectMock.getTasks.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Tasks load failed' } } })));
+
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Tasks load failed');
+  });
 });

@@ -93,7 +93,10 @@ export class DocumentSeriesListComponent implements OnInit {
   ngOnInit() { this.load(); }
 
   load() {
-    this.seriesService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({ next: res => this.items.set(res.items ?? []), error: () => {} });
+    this.seriesService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
+      next: res => this.items.set(res.items ?? []),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   save() {
@@ -102,7 +105,7 @@ export class DocumentSeriesListComponent implements OnInit {
     if (!companyId) { this.toaster.warn('::PleaseSelectCompanyFirst'); return; }
     this.seriesService.create({ ...this.newItem, companyId }).subscribe({
       next: () => { this.toaster.success('::SuccessfullySaved'); this.showForm = false; this.newItem = this.blankItem(); this.load(); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 }

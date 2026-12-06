@@ -558,7 +558,7 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
 
         // 2. Item details
         var allItemIds = invoices.SelectMany(pi => pi.Items).Select(i => i.ItemId).Distinct().ToList();
-        var itemRepo = _itemRepository ?? LazyServiceProvider.LazyGetService<IRepository<Item, Guid>>();
+        var itemRepo = _itemRepository ?? LazyServiceProvider?.LazyGetService<IRepository<Item, Guid>>();
         Dictionary<Guid, Item> itemMap = new();
         if (itemRepo != null && allItemIds.Count > 0)
         {
@@ -580,7 +580,7 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
             .Distinct()
             .ToList();
 
-        var poRepo = _purchaseOrderRepository ?? LazyServiceProvider.LazyGetService<IRepository<PurchaseOrder, Guid>>();
+        var poRepo = _purchaseOrderRepository ?? LazyServiceProvider?.LazyGetService<IRepository<PurchaseOrder, Guid>>();
         Dictionary<Guid, string> poItemOrderNumberMap = new();
         if (poRepo != null && allPoItemIds.Count > 0)
         {
@@ -595,13 +595,13 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
             }
         }
 
-        var prRepo = _purchaseReceiptRepository ?? LazyServiceProvider.LazyGetService<IRepository<PurchaseReceipt, Guid>>();
+        var prRepo = _purchaseReceiptRepository ?? LazyServiceProvider?.LazyGetService<IRepository<PurchaseReceipt, Guid>>();
         Dictionary<Guid, string> prItemReceiptNumberMap = new();
         Dictionary<Guid, List<string>> poItemReceiptNumbersMap = new();
         if (prRepo != null)
         {
             var prQuery = await prRepo.WithDetailsAsync(pr => pr.Items);
-            var prList = prQuery.Where(pr => pr.CompanyId == input.CompanyId).ToList();
+            var prList = prQuery.Where(pr => pr.CompanyId == input.CompanyId && pr.Status != DocumentStatus.Cancelled).ToList();
             foreach (var pr in prList)
             {
                 foreach (var prItem in pr.Items)
@@ -640,7 +640,11 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
             {
                 if (input.ItemId.HasValue && item.ItemId != input.ItemId.Value) continue;
                 itemMap.TryGetValue(item.ItemId, out var itemMaster);
-                if (!string.IsNullOrWhiteSpace(input.ItemCode) && itemMaster != null && !string.Equals(itemMaster.ItemCode, input.ItemCode, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!string.IsNullOrWhiteSpace(input.ItemCode) &&
+                    (itemMaster == null || !string.Equals(itemMaster.ItemCode, input.ItemCode.Trim(), StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
                 if (validGroupIds != null)
                 {
                     if (itemMaster == null || !itemMaster.ItemGroupId.HasValue || !validGroupIds.Contains(itemMaster.ItemGroupId.Value)) continue;
@@ -715,7 +719,7 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
     private async Task<HashSet<Guid>> GetItemGroupWithDescendantIdsAsync(Guid rootGroupId)
     {
         var result = new HashSet<Guid> { rootGroupId };
-        var groupRepo = _itemGroupRepository ?? LazyServiceProvider.LazyGetService<IRepository<ItemGroup, Guid>>();
+        var groupRepo = _itemGroupRepository ?? LazyServiceProvider?.LazyGetService<IRepository<ItemGroup, Guid>>();
         if (groupRepo == null) return result;
 
         try

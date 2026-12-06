@@ -136,33 +136,41 @@ export class SupplierFormComponent implements OnInit {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
 
+    const onLookupError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
-      .subscribe({ next: res => this.companies.set(res.items ?? []), error: () => {} });
+      .subscribe({ next: res => this.companies.set(res.items ?? []), error: onLookupError });
 
     this.hierarchyService.getSupplierGroups()
-      .subscribe({ next: groups => this.supplierGroups.set(groups ?? []), error: () => {} });
+      .subscribe({ next: groups => this.supplierGroups.set(groups ?? []), error: onLookupError });
 
     this.taxWithholdingCategoryService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
-      .subscribe({ next: res => this.taxWithholdingCategories.set(res.items ?? []), error: () => {} });
+      .subscribe({ next: res => this.taxWithholdingCategories.set(res.items ?? []), error: onLookupError });
 
     this.masterDataService.getPaymentTerms()
-      .subscribe({ next: terms => this.paymentTerms.set(terms ?? []), error: () => {} });
+      .subscribe({ next: terms => this.paymentTerms.set(terms ?? []), error: onLookupError });
 
     this.accountService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' })
-      .subscribe({ next: res => this.accounts.set(res.items ?? []), error: () => {} });
+      .subscribe({ next: res => this.accounts.set(res.items ?? []), error: onLookupError });
 
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
-      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isBuying && p.isActive)), error: () => {} });
+      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isBuying && p.isActive)), error: onLookupError });
 
     if (this.isEditMode) {
-      this.service.get(this.entityId!).subscribe((supplier) => {
-        this.form.patchValue(supplier as any);
+      this.service.get(this.entityId!).subscribe({
+        next: (supplier) => {
+          this.form.patchValue(supplier as any);
+        },
+        error: onLookupError,
       });
       // Load outstanding payables
-      this.paymentReconciliationService.getOutstandingInvoices('Supplier', this.entityId!).subscribe(invoices => {
-        const items = invoices ?? [];
-        this.outstandingInvoices.set(items);
-        this.totalOutstanding.set(items.reduce((sum: number, i: any) => sum + (i.outstandingAmount ?? 0), 0));
+      this.paymentReconciliationService.getOutstandingInvoices('Supplier', this.entityId!).subscribe({
+        next: invoices => {
+          const items = invoices ?? [];
+          this.outstandingInvoices.set(items);
+          this.totalOutstanding.set(items.reduce((sum: number, i: any) => sum + (i.outstandingAmount ?? 0), 0));
+        },
+        error: onLookupError,
       });
     }
   }

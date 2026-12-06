@@ -101,4 +101,32 @@ describe('CustomerDetailComponent Allowed Companies', () => {
     expect(customerMock.getCustomerOverview).toHaveBeenCalledTimes(1);
     expect(customerMock.getCustomerTransactions).toHaveBeenCalledTimes(1);
   });
+
+  it('surfaces error toast when customer dashboard load fails', () => {
+    const toasterMock = { error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { params: { id: 'cust-1' } } } },
+        {
+          provide: CustomerService,
+          useValue: {
+            get: vi.fn().mockReturnValue(of({ id: 'cust-1', name: 'Acme', companyId: 'comp-1' })),
+            getCustomerCompanies: vi.fn().mockReturnValue(of([])),
+            getCustomerOverview: vi.fn().mockReturnValue(of(null)),
+            getCustomerTransactions: vi.fn().mockReturnValue(of([])),
+          },
+        },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PaymentReconciliationService, useValue: { getOutstandingInvoices: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PartyPerformanceService, useValue: { getCustomerPerformance: vi.fn().mockReturnValue(of(null)) } },
+        { provide: PartyDashboardService, useValue: { getCustomerDashboard: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Dashboard unavailable' } } }))) } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new CustomerDetailComponent());
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Dashboard unavailable');
+  });
 });

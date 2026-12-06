@@ -732,9 +732,29 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
             }
         }
 
+        // Per ERPNext PR #70631: sync header ValueAfterDepreciation from default finance book
+        SyncValueAfterDepreciation();
         RecalculateWdvRateOnReschedule(wasEnteredRate);
         GenerateDepreciationSchedule();
         RecalculateStatus();
+    }
+
+    /// <summary>
+    /// Syncs header ValueAfterDepreciation to the default finance book's ValueAfterDepreciation.
+    /// Per ERPNext PR #70631 (Asset.sync_value_after_depreciation).
+    /// </summary>
+    public void SyncValueAfterDepreciation(Guid? defaultFinanceBookId = null)
+    {
+        if (!CalculateDepreciation || DepreciationDetails.Count == 0)
+            return;
+
+        var defaultDetail = (defaultFinanceBookId.HasValue
+                ? DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == defaultFinanceBookId.Value)
+                : null)
+            ?? DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == null)
+            ?? DepreciationDetails[0];
+
+        ValueAfterDepreciation = defaultDetail.ValueAfterDepreciation;
     }
 
     public void ApplyValueAdjustment(decimal newValue, Guid? financeBookId = null, decimal? differenceAmount = null)

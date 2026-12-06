@@ -110,4 +110,33 @@ describe('SupplierDetailComponent Allowed Companies', () => {
     expect(supplierMock.getSupplierOverview).toHaveBeenCalledTimes(1);
     expect(supplierMock.getSupplierTransactions).toHaveBeenCalledTimes(1);
   });
+
+  it('surfaces error toast when supplier dashboard load fails', () => {
+    const toasterMock = { error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { params: { id: 'sup-1' } } } },
+        {
+          provide: SupplierService,
+          useValue: {
+            get: vi.fn().mockReturnValue(of({ id: 'sup-1', name: 'MegaParts', companyId: 'comp-1' })),
+            getSupplierCompanyIds: vi.fn().mockReturnValue(of([])),
+            getSupplierOverview: vi.fn().mockReturnValue(of(null)),
+            getSupplierTransactions: vi.fn().mockReturnValue(of([])),
+          },
+        },
+        { provide: SupplierScorecardService, useValue: { getBySupplierIdBySupplierId: vi.fn().mockReturnValue(of(null)) } },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PaymentReconciliationService, useValue: { getOutstandingInvoices: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PartyPerformanceService, useValue: { getSupplierPerformance: vi.fn().mockReturnValue(of(null)) } },
+        { provide: PartyDashboardService, useValue: { getSupplierDashboard: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Supplier dashboard failed' } } }))) } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SupplierDetailComponent());
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Supplier dashboard failed');
+  });
 });

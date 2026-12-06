@@ -598,7 +598,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
         var capitalizedCost = repair.ConsumedItemsCost + (repair.CapitalizeRepairCost ? repair.RepairCost : 0m);
         if (capitalizedCost > 0)
         {
-            var asset = await _assetRepository.GetAsync(repair.AssetId);
+            var asset = await GetAssetWithDepreciationAsync(repair.AssetId);
             asset.ApplyRepairCapitalization(capitalizedCost, repair.CapitalizeRepairCost ? repair.IncreaseInAssetLife : 0);
             await _assetRepository.UpdateAsync(asset);
 
@@ -699,7 +699,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
 
             if (capitalizedCost > 0)
             {
-                var asset = await _assetRepository.GetAsync(repair.AssetId);
+                var asset = await GetAssetWithDepreciationAsync(repair.AssetId);
                 asset.ApplyRepairCapitalization(-1 * capitalizedCost, repair.CapitalizeRepairCost ? -1 * repair.IncreaseInAssetLife : 0);
                 await _assetRepository.UpdateAsync(asset);
             }
@@ -720,6 +720,19 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
 
         await _repository.UpdateAsync(repair);
         return _mapper.Map(repair);
+    }
+
+    private async Task<Asset> GetAssetWithDepreciationAsync(Guid assetId)
+    {
+        var query = await _assetRepository.WithDetailsAsync(a => a.DepreciationDetails, a => a.DepreciationSchedule);
+        Asset? asset = null;
+        if (query != null)
+        {
+            asset = LazyServiceProvider != null
+                ? await AsyncExecuter.FirstOrDefaultAsync(query, a => a.Id == assetId)
+                : query.FirstOrDefault(a => a.Id == assetId);
+        }
+        return asset ?? await _assetRepository.GetAsync(assetId);
     }
 
     /// <summary>

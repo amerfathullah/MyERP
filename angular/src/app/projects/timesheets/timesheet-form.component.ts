@@ -197,11 +197,11 @@ export class TimesheetFormComponent implements OnInit {
     if (cid) this.form.patchValue({ companyId: cid });
     this.companyService?.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => this.companies.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.employeeService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.employees.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

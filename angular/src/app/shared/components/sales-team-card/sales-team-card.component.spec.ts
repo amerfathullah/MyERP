@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { SalesTeamCardComponent } from './sales-team-card.component';
 import { SalesPersonService } from '../../../proxy/sales/sales-person.service';
@@ -34,5 +34,23 @@ describe('SalesTeamCardComponent', () => {
     comp.draft.set([{ salesPersonId: 'sp-1', allocatedPercentage: 100, commissionRate: 5 }]);
     comp.save();
     expect(emitted).toEqual([[{ salesPersonId: 'sp-1', allocatedPercentage: 100, commissionRate: 5 }]]);
+  });
+
+  it('surfaces error toast when loading sales persons fails', () => {
+    const spMock = {
+      getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Sales persons unavailable' } } }))),
+    };
+    const toasterMock = { warn: vi.fn(), success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: SalesPersonService, useValue: spMock },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SalesTeamCardComponent());
+    comp.openEdit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Sales persons unavailable');
   });
 });

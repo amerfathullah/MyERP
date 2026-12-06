@@ -79,7 +79,7 @@ public class SalesInvoiceTrendsAppService : ApplicationService, ISalesInvoiceTre
         var territoryDict = new Dictionary<Guid, string>();
         if (territoryIds.Count > 0)
         {
-            var territoryRepo = LazyServiceProvider.LazyGetService<IRepository<Territory, Guid>>();
+            var territoryRepo = LazyServiceProvider?.LazyGetService<IRepository<Territory, Guid>>();
             if (territoryRepo != null)
             {
                 var tQuery = await territoryRepo.GetQueryableAsync();
@@ -267,14 +267,18 @@ public class SalesInvoiceTrendsAppService : ApplicationService, ISalesInvoiceTre
             ? null
             : (input.GroupBy.Trim().Equals("Item", StringComparison.OrdinalIgnoreCase) ? "Item" : "Customer");
 
-        // Flatten invoice items with date and customer info
-        var flatLines = invoices.SelectMany(inv => inv.Items.Select(item => new TrendLineRecord(
-            inv.IssueDate,
-            inv.CustomerId,
-            item.ItemId,
-            item.Quantity,
-            item.LineTotal * (inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m)
-        ))).ToList();
+        // Flatten invoice items with date and customer info; enforce negative sign on return credit notes
+        var flatLines = invoices.SelectMany(inv =>
+        {
+            var rate = inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m;
+            return inv.Items.Select(item => new TrendLineRecord(
+                inv.IssueDate,
+                inv.CustomerId,
+                item.ItemId,
+                inv.IsReturn ? -Math.Abs(item.Quantity) : item.Quantity,
+                (inv.IsReturn ? -Math.Abs(item.LineTotal) : item.LineTotal) * rate
+            ));
+        }).ToList();
 
         var result = new List<SalesInvoiceTrendsRowDto>();
 

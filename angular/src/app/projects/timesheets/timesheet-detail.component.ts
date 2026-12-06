@@ -141,14 +141,17 @@ export class TimesheetDetailComponent implements OnInit {
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.timesheetService.get(id).subscribe(data => {
-      this.ts.set(data);
-      if (data.companyId) {
-        this.companyService?.get(data.companyId).subscribe({
-          next: c => { if (c.currencyCode) this.companyCurrency.set(c.currencyCode); },
-          error: () => {},
-        });
-      }
+    this.timesheetService.get(id).subscribe({
+      next: data => {
+        this.ts.set(data);
+        if (data.companyId) {
+          this.companyService?.get(data.companyId).subscribe({
+            next: c => { if (c.currencyCode) this.companyCurrency.set(c.currencyCode); },
+            error: (err: any) => this.showError(err),
+          });
+        }
+      },
+      error: (err: any) => this.showError(err),
     });
   }
 
@@ -176,7 +179,7 @@ export class TimesheetDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.timesheetService.get(id).subscribe({
       next: (data) => this.ts.set(data),
-      error: () => {}
+      error: (err: any) => this.showError(err)
     });
   }
 }

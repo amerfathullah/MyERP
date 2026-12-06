@@ -1140,7 +1140,7 @@ export class CustomerDetailComponent implements OnInit {
   private loadDashboard(): void {
     this.partyDashboardService.getCustomerDashboard(this.entityId).subscribe({
       next: (data) => this.dashboard.set(data),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
