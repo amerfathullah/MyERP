@@ -221,7 +221,7 @@ public class LoyaltyPointService : DomainService
         return tier.TierName;
     }
 
-    private async Task<decimal> GetTotalSpentAsync(Guid customerId, Guid loyaltyProgramId)
+    public virtual async Task<decimal> GetTotalSpentAsync(Guid customerId, Guid loyaltyProgramId)
     {
         // Total spent is approximated by sum of earned points × conversion factor
         // In production, this would query actual invoice totals

@@ -62,4 +62,14 @@ describe('ContractDetailComponent', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('Invalid end date');
     expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
+
+  it('shows error toast and navigates back when initial contract load fails', () => {
+    const { comp, contractServiceMock, toasterMock } = createComponent();
+    contractServiceMock.get.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Contract load failed' } } })));
+
+    comp.ngOnInit();
+
+    expect(comp.loading()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Contract load failed');
+  });
 });

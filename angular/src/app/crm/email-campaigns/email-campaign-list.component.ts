@@ -61,8 +61,11 @@ export class EmailCampaignListComponent implements OnInit {
   ngOnInit(): void { this.load(); }
 
   load(): void {
-    this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any)
-      .subscribe({ next: (r) => this.items.set(r.items ?? []), error: () => {} });
+    this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: (r) => this.items.set(r.items ?? []),
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+    });
   }
 
   statusLabel(status: number | undefined): string { return STATUS_LABELS[status ?? 0] ?? 'Scheduled'; }

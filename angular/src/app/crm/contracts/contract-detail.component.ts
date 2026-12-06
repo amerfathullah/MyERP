@@ -182,7 +182,11 @@ export class ContractDetailComponent implements OnInit {
     if (!id) { this.router.navigate(['/crm/contracts']); return; }
     this.contractService.get(id).subscribe({
       next: (c: any) => { this.contract.set(c); this.loading.set(false); },
-      error: () => { this.router.navigate(['/crm/contracts']); },
+      error: (err: { error?: { error?: { message?: string } } }) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+        this.router.navigate(['/crm/contracts']);
+      },
     });
   }
 

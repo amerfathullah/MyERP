@@ -161,7 +161,8 @@ export class ContractFormComponent implements OnInit {
 
     this.contractTemplateService.getList({ maxResultCount: 100, skipCount: 0 }).subscribe({
       next: res => this.templates.set(res.items ?? []),
-      error: () => {},
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
     });
 
     this.editId = this.route.snapshot.paramMap.get('id');
@@ -182,6 +183,8 @@ export class ContractFormComponent implements OnInit {
             fulfilmentDeadline: c.fulfilmentDeadline?.substring(0, 10),
           });
         },
+        error: (err: { error?: { error?: { message?: string } } }) =>
+          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
       });
     }
   }
@@ -190,12 +193,14 @@ export class ContractFormComponent implements OnInit {
     if (type === 'Supplier') {
       this.supplierService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
         next: (r: any) => this.parties.set(r.items ?? []),
-        error: () => {}
+        error: (err: { error?: { error?: { message?: string } } }) =>
+          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
       });
     } else {
       this.customerService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
         next: (r: any) => this.parties.set(r.items ?? []),
-        error: () => {}
+        error: (err: { error?: { error?: { message?: string } } }) =>
+          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
       });
     }
   }

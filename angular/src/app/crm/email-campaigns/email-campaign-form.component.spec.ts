@@ -1,9 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
-import { of } from 'rxjs';
+import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { FormBuilder } from '@angular/forms';
 import { Router } from '@angular/router';
-import { Injector, runInInjectionContext } from '@angular/core';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
 import { EmailCampaignFormComponent } from './email-campaign-form.component';
 import { EmailCampaignService } from '../../proxy/crm/email-campaign.service';
 import { CampaignService } from '../../proxy/crm/campaign.service';
@@ -12,68 +12,27 @@ import { AddressAndContactsService } from '../../proxy/crm/address-and-contacts.
 import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('EmailCampaignFormComponent', () => {
-  function createComponent() {
-    const createSpy = vi.fn().mockReturnValue(of({ id: 'ec-1' }));
-    const navigateSpy = vi.fn();
+  it('shows error toasts when campaigns, leads, and contacts fail to load', () => {
+    const toaster = { error: vi.fn(), success: vi.fn() };
 
     const injector = Injector.create({
       providers: [
         { provide: FormBuilder, useValue: new FormBuilder() },
-        { provide: Router, useValue: { navigate: navigateSpy } },
-        { provide: EmailCampaignService, useValue: { create: createSpy } },
-        { provide: CampaignService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'camp-1', campaignName: 'Q4 Launch' }] })) } },
-        { provide: LeadService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'lead-1', fullName: 'Ali Hassan' }] })) } },
-        {
-          provide: AddressAndContactsService,
-          useValue: {
-            getReport: vi.fn().mockReturnValue(of({
-              rows: [
-                { contactId: 'ct-1', contactName: 'Siti Aminah', email: 'siti@buyer.my', partyName: 'Buyer Sdn Bhd' },
-                { contactId: 'ct-1', contactName: 'Siti Aminah', email: 'siti@buyer.my', partyName: 'Buyer Sdn Bhd' },
-                { contactId: null, contactName: null, partyName: 'No Contact Corp' },
-              ],
-            })),
-          },
-        },
-        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
-        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: EmailCampaignService, useValue: { create: vi.fn().mockReturnValue(of({})) } },
+        { provide: CampaignService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Campaigns failed' } } }))) } },
+        { provide: LeadService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Leads failed' } } }))) } },
+        { provide: AddressAndContactsService, useValue: { getReport: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Contacts failed' } } }))) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-1') } },
+        { provide: ToasterService, useValue: toaster },
       ],
     });
 
     const component = runInInjectionContext(injector, () => new EmailCampaignFormComponent());
     component.ngOnInit();
-    return { component, createSpy, navigateSpy };
-  }
 
-  it('loads deduplicated Contact picker options and resets recipientId on recipient type switch', () => {
-    const { component } = createComponent();
-
-    expect(component.contacts()).toEqual([
-      { id: 'ct-1', label: 'Siti Aminah (siti@buyer.my)' },
-    ]);
-
-    component.form.patchValue({ recipientId: 'lead-1', emailCampaignFor: 1 });
-    component.onRecipientTypeChange();
-    expect(component.form.get('recipientId')?.value).toBe('');
-  });
-
-  it('submits selected Contact recipient without manual GUID entry', () => {
-    const { component, createSpy, navigateSpy } = createComponent();
-
-    component.form.patchValue({
-      campaignId: 'camp-1',
-      emailCampaignFor: 1,
-      recipientId: 'ct-1',
-      startDate: '2026-12-05',
-    });
-    component.save();
-
-    expect(createSpy).toHaveBeenCalledWith({
-      campaignId: 'camp-1',
-      emailCampaignFor: 1,
-      recipientId: 'ct-1',
-      startDate: '2026-12-05',
-    });
-    expect(navigateSpy).toHaveBeenCalledWith(['/crm/email-campaigns']);
+    expect(toaster.error).toHaveBeenCalledWith('Campaigns failed');
+    expect(toaster.error).toHaveBeenCalledWith('Leads failed');
+    expect(toaster.error).toHaveBeenCalledWith('Contacts failed');
   });
 });

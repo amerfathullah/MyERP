@@ -2009,22 +2009,28 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             {
                 var loyaltyService = LazyServiceProvider.LazyGetRequiredService<LoyaltyPointService>();
 
-                // Eligible amount = grand_total - returned_amount (per ERPNext make_loyalty_point_entry):
-                // sum of grand_total across all submitted return invoices referencing this one, so a
-                // partially-credited sale earns points only on what actually stuck. Return invoices
-                // store a negative GrandTotal in this codebase (negative qty × positive rate) — negate
-                // the sum to get a positive magnitude to subtract.
+                // Eligible amount = (grand_total - loyalty_amount) - returned_amount in company currency
+                // (per ERPNext sales_invoice/services/loyalty.py make_loyalty_point_entry):
+                // subtract redeemed loyalty discount so points are never earned on redeemed amounts,
+                // and subtract submitted return invoices referencing this one.
                 var invoiceQuery = await _repository.GetQueryableAsync();
                 var returnedAmount = -invoiceQuery
                     .Where(i => i.ReturnAgainstId == invoice.Id
                         && i.IsReturn
                         && i.Status == Core.DocumentStatus.Posted)
-                    .Sum(i => i.GrandTotal);
-                var eligibleAmount = Math.Max(0, invoice.GrandTotal - returnedAmount);
+                    .Select(i => new { i.GrandTotal, i.ExchangeRate })
+                    .ToList()
+                    .Sum(i => i.GrandTotal * (i.ExchangeRate > 0m ? i.ExchangeRate : 1m));
+                var eligibleAmount = CalculateLoyaltyEligibleBaseAmount(
+                    invoice.GrandTotal,
+                    invoice.LoyaltyRedemptionAmount,
+                    invoice.ExchangeRate,
+                    returnedAmount);
+                var totalSpent = await loyaltyService.GetTotalSpentAsync(customer.Id, customer.LoyaltyProgramId.Value);
 
                 await loyaltyService.EarnPointsAsync(
                     customer.LoyaltyProgramId.Value, customer.Id, invoice.CompanyId,
-                    eligibleAmount, 0m, invoice.IssueDate,
+                    eligibleAmount, totalSpent, invoice.IssueDate,
                     invoiceType: "SalesInvoice", invoiceId: invoice.Id, tenantId: invoice.TenantId);
             }
 
@@ -2967,6 +2973,22 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
         await validator.ValidateDiscountsAsync(
             invoice.Items.Select(i => (i.ItemId, effectivePct)));
+    }
+
+    /// <summary>
+    /// Computes loyalty-eligible purchase amount in company base currency per ERPNext
+    /// sales_invoice/services/loyalty.py (grand_total - loyalty_amount - returned_amount).
+    /// </summary>
+    public static decimal CalculateLoyaltyEligibleBaseAmount(
+        decimal invoiceGrandTotal,
+        decimal loyaltyRedemptionAmount,
+        decimal invoiceExchangeRate,
+        decimal returnedBaseAmount)
+    {
+        var fx = invoiceExchangeRate > 0m ? invoiceExchangeRate : 1m;
+        var baseGrandTotal = invoiceGrandTotal * fx;
+        var baseLoyaltyRedeemed = loyaltyRedemptionAmount * fx;
+        return Math.Max(0m, Math.Round(baseGrandTotal - baseLoyaltyRedeemed - returnedBaseAmount, 2, MidpointRounding.AwayFromZero));
     }
 }
 

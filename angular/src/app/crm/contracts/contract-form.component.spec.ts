@@ -123,4 +123,29 @@ describe('ContractFormComponent', () => {
       contractTerms: 'Standard SLA Terms',
     }));
   });
+
+  it('shows error toasts when templates or parties fail to load on init', () => {
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: ContractService, useValue: { get: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Contract load failed' } } }))) } },
+        { provide: ContractTemplateService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Templates load failed' } } }))) } },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'con-1' } } } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Customers load failed' } } }))) } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new ContractFormComponent());
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Customers load failed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Templates load failed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Contract load failed');
+  });
 });

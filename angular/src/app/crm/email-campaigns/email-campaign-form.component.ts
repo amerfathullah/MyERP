@@ -94,10 +94,16 @@ export class EmailCampaignFormComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.campaignService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any)
-      .subscribe({ next: (r) => this.campaigns.set(r.items ?? []), error: () => {} });
-    this.leadService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any)
-      .subscribe({ next: (r) => this.leads.set(r.items ?? []), error: () => {} });
+    this.campaignService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: (r) => this.campaigns.set(r.items ?? []),
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+    });
+    this.leadService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+      next: (r) => this.leads.set(r.items ?? []),
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+    });
     this.loadContacts();
   }
 
@@ -116,7 +122,8 @@ export class EmailCampaignFormComponent implements OnInit {
         }
         this.contacts.set(options);
       },
-      error: () => {},
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
     });
   }
 
