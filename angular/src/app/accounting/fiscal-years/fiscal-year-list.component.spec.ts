@@ -81,4 +81,22 @@ describe('FiscalYearListComponent', () => {
 
     expect(comp.currentFiscalYear()).toBeNull();
   });
+
+  it('surfaces toaster errors when loadFiscalYears or create fails', () => {
+    fyServiceMock.getList.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Load FY failed' } } }))
+    );
+    fyServiceMock.create.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Overlapping FY' } } }))
+    );
+    const comp = createComponent();
+
+    comp.loadFiscalYears();
+    expect(comp.isLoading()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Load FY failed');
+
+    comp.form.patchValue({ companyId: 'comp-1', name: 'FY 2027', startDate: '2027-01-01', endDate: '2027-12-31' });
+    comp.create();
+    expect(toasterMock.error).toHaveBeenCalledWith('Overlapping FY');
+  });
 });

@@ -177,7 +177,10 @@ export class FiscalYearListComponent implements OnInit {
     this.fiscalYearService.getList({ skipCount: 0, maxResultCount: 50, sorting: '' })
       .subscribe({
         next: res => { this.fiscalYears.set(res.items ?? []); this.isLoading.set(false); },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => {
+          this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        },
       });
   }
 
@@ -190,7 +193,7 @@ export class FiscalYearListComponent implements OnInit {
         if (this.selectedCompanyId()) this.loadCurrentFiscalYear(this.selectedCompanyId());
         this.form.reset();
       },
-      error: () => this.toaster.error('::FailedToCreate'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::FailedToCreate'),
     });
   }
 

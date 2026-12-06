@@ -1329,6 +1329,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
         foreach (var si in salesInvoices)
         {
+            var siFx = si.ExchangeRate > 0 ? si.ExchangeRate : 1m;
             var itemsWithTaxCat = si.Items.Where(i => i.TaxCategoryId.HasValue).ToList();
             if (itemsWithTaxCat.Count > 0)
             {
@@ -1337,8 +1338,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     var catCode = ResolveCategoryCode(item.TaxCategoryId, item.TaxAmount, isSales: true);
                     if (!salesCatMap.ContainsKey(catCode)) catCode = "E";
 
-                    var amt = Math.Abs(item.LineTotal);
-                    var vat = Math.Abs(item.TaxAmount);
+                    var amt = Math.Abs(item.LineTotal) * siFx;
+                    var vat = Math.Abs(item.TaxAmount) * siFx;
 
                     if (si.IsReturn)
                     {
@@ -1359,8 +1360,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
                 // Use NetTotal (tax-exclusive base) matching itemized rows instead of GrandTotal
                 var baseAmt = si.NetTotal != 0m ? si.NetTotal : (si.GrandTotal - si.TaxAmount);
-                var amt = Math.Abs(baseAmt);
-                var vat = Math.Abs(si.TaxAmount);
+                var amt = Math.Abs(baseAmt) * siFx;
+                var vat = Math.Abs(si.TaxAmount) * siFx;
 
                 if (si.IsReturn)
                 {
@@ -1383,6 +1384,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
         foreach (var pi in purchaseInvoices)
         {
+            var piFx = pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m;
             var itemsWithTaxCat = pi.Items.Where(i => i.TaxCategoryId.HasValue).ToList();
             if (itemsWithTaxCat.Count > 0)
             {
@@ -1391,8 +1393,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     var catCode = ResolveCategoryCode(item.TaxCategoryId, item.TaxAmount, isSales: false);
                     if (!purchaseCatMap.ContainsKey(catCode)) catCode = "E";
 
-                    var amt = Math.Abs(item.LineTotal);
-                    var vat = Math.Abs(item.TaxAmount);
+                    var amt = Math.Abs(item.LineTotal) * piFx;
+                    var vat = Math.Abs(item.TaxAmount) * piFx;
 
                     if (pi.IsReturn)
                     {
@@ -1413,8 +1415,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
                 // Use NetTotal (tax-exclusive base) matching itemized rows instead of GrandTotal
                 var baseAmt = pi.NetTotal != 0m ? pi.NetTotal : (pi.GrandTotal - pi.TaxAmount);
-                var amt = Math.Abs(baseAmt);
-                var vat = Math.Abs(pi.TaxAmount);
+                var amt = Math.Abs(baseAmt) * piFx;
+                var vat = Math.Abs(pi.TaxAmount) * piFx;
 
                 if (pi.IsReturn)
                 {
@@ -1543,7 +1545,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         salesQuery = salesQuery.Where(x => !alreadyConsolidatedIds.Contains(x.Id));
 
         var maxAmount = input.MaxAmount ?? 10000m;
-        salesQuery = salesQuery.Where(x => x.GrandTotal <= maxAmount);
+        // LHDN B2C consolidation ceiling (RM 10,000) applies in MYR base currency
+        salesQuery = salesQuery.Where(x => (x.GrandTotal * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m)) <= maxAmount);
 
         // B2C consolidation only: LHDN requires B2B invoices (real buyer TIN) to be submitted
         // individually so the buyer's own TIN is on record — never merged into an anonymous

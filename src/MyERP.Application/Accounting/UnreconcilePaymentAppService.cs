@@ -102,11 +102,29 @@ public class UnreconcilePaymentAppService : ApplicationService, IUnreconcilePaym
     public async Task<UnreconcilePaymentDto> SubmitAsync(Guid id)
     {
         var entity = (await _repository.WithDetailsAsync()).First(u => u.Id == id);
+        var voucherTypeName = entity.VoucherType.ToString();
+
+        // ERPNext PR #69546: validate every allocation against live ledger entries before mutating state
+        var resolvedPles = new System.Collections.Generic.Dictionary<Guid, PaymentLedgerEntry>();
+        foreach (var allocation in entity.Allocations)
+        {
+            var ple = await _pleRepository.GetAsync(allocation.PaymentLedgerEntryId);
+            if (ple.CompanyId != entity.CompanyId
+                || !string.Equals(ple.VoucherType, voucherTypeName, StringComparison.OrdinalIgnoreCase)
+                || ple.VoucherId != entity.VoucherId
+                || ple.Delinked)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Allocation {allocation.AgainstVoucherType} {allocation.AgainstVoucherId} is not actively allocated against {voucherTypeName} {entity.VoucherId}.");
+            }
+            resolvedPles[allocation.PaymentLedgerEntryId] = ple;
+        }
+
         entity.Submit();
 
         foreach (var allocation in entity.Allocations)
         {
-            var ple = await _pleRepository.GetAsync(allocation.PaymentLedgerEntryId);
+            var ple = resolvedPles[allocation.PaymentLedgerEntryId];
             ple.Delinked = true;
             await _pleRepository.UpdateAsync(ple);
             allocation.Unlinked = true;
@@ -141,7 +159,6 @@ public class UnreconcilePaymentAppService : ApplicationService, IUnreconcilePaym
         // being undone — including linked return vouchers (ERPNext PR #62251 / commit ef89cb497d).
         // Reverses only the FX JE(s), never the voucher's own main GL (which is untouched —
         // unreconcile undoes an allocation, not the payment itself).
-        var voucherTypeName = entity.VoucherType.ToString();
         await _postingOrchestrator.ReverseExchangeGainLossJournalEntriesAsync(voucherTypeName, entity.VoucherId);
 
         foreach (var allocation in entity.Allocations)
@@ -174,6 +191,11 @@ public class UnreconcilePaymentAppService : ApplicationService, IUnreconcilePaym
         foreach (var allocation in entity.Allocations)
         {
             var ple = await _pleRepository.GetAsync(allocation.PaymentLedgerEntryId);
+            if (!ple.Delinked)
+            {
+                allocation.Unlinked = false;
+                continue;
+            }
             ple.Delinked = false;
             await _pleRepository.UpdateAsync(ple);
             allocation.Unlinked = false;

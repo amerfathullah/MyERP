@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { JournalEntryTemplateService } from '../../proxy/accounting/journal-entry-template.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -81,6 +81,7 @@ import type { JournalEntryTemplateDto } from '../../proxy/accounting/models';
 export class JournalEntryTemplateListComponent implements OnInit {
   private service = inject(JournalEntryTemplateService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
 
   items = signal<JournalEntryTemplateDto[]>([]);
@@ -99,14 +100,20 @@ export class JournalEntryTemplateListComponent implements OnInit {
       maxResultCount: this.pageSize,
     } as any).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
   delete(t: JournalEntryTemplateDto): void {
     this.confirmation.warn('::DeleteConfirmationMessage', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(t.id!).subscribe({ next: () => this.loadData() });
+      this.service.delete(t.id!).subscribe({
+        next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+      });
     });
   }
 

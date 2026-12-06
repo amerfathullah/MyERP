@@ -195,7 +195,10 @@ export class EInvoiceSettingsComponent implements OnInit {
     this.statusLoading.set(true);
     this.settingsService.getConnectionStatus().subscribe({
       next: s => { this.status.set(s); this.statusLoading.set(false); },
-      error: () => this.statusLoading.set(false),
+      error: (err: any) => {
+        this.statusLoading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 

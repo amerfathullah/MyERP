@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -18,6 +19,7 @@ import type { BudgetDto } from '../../proxy/dtos/models';
 })
 export class BudgetListComponent implements OnInit {
   private budgetService = inject(BudgetService);
+  private toaster = inject(ToasterService);
   budgets: BudgetDto[] = [];
   totalCount = 0;
   isLoading = false;
@@ -36,7 +38,10 @@ export class BudgetListComponent implements OnInit {
         this.totalCount = result.totalCount ?? 0;
         this.isLoading = false;
       },
-      error: () => { this.isLoading = false; },
+      error: (err: any) => {
+        this.isLoading = false;
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
