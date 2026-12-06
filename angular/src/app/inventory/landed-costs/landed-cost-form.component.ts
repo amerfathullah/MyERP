@@ -183,11 +183,11 @@ export class LandedCostFormComponent implements OnInit {
     this.loadEligibleReceipts('StockEntry');
     this.costCenterService.getList({ maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
       next: (r) => this.costCenters.set((r.items ?? []).map((cc: any) => ({ id: cc.id, name: cc.name }))),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.projectService.getList({ maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
       next: (r) => this.projects.set((r.items ?? []).map((p: any) => ({ id: p.id, projectName: p.projectName }))),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -212,7 +212,7 @@ export class LandedCostFormComponent implements OnInit {
           this.receipts.set(mapped);
         }
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

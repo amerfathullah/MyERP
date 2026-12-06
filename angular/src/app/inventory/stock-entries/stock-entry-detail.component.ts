@@ -268,7 +268,7 @@ export class StockEntryDetailComponent implements OnInit {
         this.totalAmount.set((data.items || []).reduce((sum: number, i: any) => sum + (i.quantity * i.valuationRate), 0));
         this.loadFgMapping(id, data.entryType);
       },
-      error: () => {}
+      error: (err: any) => this.showError(err),
     });
   }
 

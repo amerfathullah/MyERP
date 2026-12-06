@@ -162,17 +162,20 @@ export class StockReservationDetailComponent implements OnInit {
         if (e.itemId) {
           this.itemService.get(e.itemId).subscribe({
             next: item => this.itemName.set(`${item.itemCode} — ${item.itemName}`),
-            error: () => {}
+            error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
           });
         }
         if (e.warehouseId) {
           this.warehouseService.get(e.warehouseId).subscribe({
             next: wh => this.warehouseName.set(wh.name),
-            error: () => {}
+            error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
           });
         }
       },
-      error: () => { this.isLoading.set(false); }
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.isLoading.set(false);
+      }
     });
   }
 

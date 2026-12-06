@@ -68,7 +68,18 @@ public class ItemWiseConsumptionAppService : ApplicationService, IItemWiseConsum
 
         if (input.WarehouseId.HasValue)
         {
-            outwardSles = outwardSles.Where(s => s.WarehouseId == input.WarehouseId.Value).ToList();
+            var whRepo = LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                var allWarehouses = (await whRepo.GetQueryableAsync()).ToList();
+                var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                    input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+                outwardSles = outwardSles.Where(s => targetWhIds.Contains(s.WarehouseId)).ToList();
+            }
+            else
+            {
+                outwardSles = outwardSles.Where(s => s.WarehouseId == input.WarehouseId.Value).ToList();
+            }
         }
 
         if (input.ItemId.HasValue)

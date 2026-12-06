@@ -47,7 +47,12 @@ public class StockLedgerAppService : ApplicationService, IStockLedgerAppService
             query = query.Where(e => e.ItemId == input.ItemId.Value);
 
         if (input.WarehouseId.HasValue)
-            query = query.Where(e => e.WarehouseId == input.WarehouseId.Value);
+        {
+            var allWarehouses = (await _warehouseRepository.GetQueryableAsync()).ToList();
+            var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+            query = query.Where(e => targetWhIds.Contains(e.WarehouseId));
+        }
 
         var entries = query.OrderBy(e => e.PostingDate).ThenBy(e => e.CreationTime).ToList();
 

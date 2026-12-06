@@ -129,11 +129,11 @@ export class StockEntryFormComponent implements OnInit {
     // Load active work orders and BOMs for manufacture/consumption BOM loading
     this.mfgService.getWorkOrderList({ maxResultCount: 100, skipCount: 0, sorting: '' } as any).subscribe({
       next: (res: any) => this.workOrders.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.mfgService.getBomList({ maxResultCount: 100, skipCount: 0, sorting: '' } as any).subscribe({
       next: (res: any) => this.boms.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
 
     if (this.isEditMode) {
@@ -575,7 +575,7 @@ export class StockEntryFormComponent implements OnInit {
           }
         }
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

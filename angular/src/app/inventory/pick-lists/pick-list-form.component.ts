@@ -167,19 +167,19 @@ export class PickListFormComponent implements OnInit {
 
     this.customerService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: (res: any) => this.customers.set((res.items || []).map((c: any) => ({ id: c.id, name: c.name || c.customerName }))),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.itemService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe({
       next: (res: any) => this.availableItems.set(res.items || []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: (res: any) => this.warehouses.set(this.filterPickableWarehouses(res.items || [])),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.salesOrderProxyService.getList({ skipCount: 0, maxResultCount: 100 } as any).subscribe({
       next: (res: any) => this.salesOrders.set(this.filterEligibleSalesOrders(res.items || [])),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
 
     if (params['salesOrderId']) {

@@ -252,7 +252,10 @@ export class StockReconciliationFormComponent implements OnInit {
         }
         this.fetchingItems = false;
       },
-      error: () => { this.fetchingItems = false; },
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.fetchingItems = false;
+      },
     });
   }
 
@@ -305,7 +308,7 @@ export class StockReconciliationFormComponent implements OnInit {
         row.currentQuantity = nextBookQty;
         row.currentValuationRate = nextBookRate;
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

@@ -103,7 +103,7 @@ export class StockClosingListComponent implements OnInit {
     const cid = this.companyContext.currentCompanyId();
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId: cid ?? undefined, status: this.statusFilter || undefined, sorting: '' }).subscribe({
       next: res => { this.items = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading = false; }
     });
   }
 
@@ -112,14 +112,14 @@ export class StockClosingListComponent implements OnInit {
     if (!cid) { this.toaster.warn('::PleaseSelectCompanyFirst'); return; }
     this.service.generate({ companyId: cid, toDate: new Date().toISOString().slice(0, 10) }).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.loadData(); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   submit(id: string) {
     this.service.submit(id).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.loadData(); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -128,7 +128,7 @@ export class StockClosingListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     });
   }

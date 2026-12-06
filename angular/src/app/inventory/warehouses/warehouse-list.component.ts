@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { BranchService } from '../../proxy/core/branch.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
@@ -21,6 +22,7 @@ export class WarehouseListComponent implements OnInit {
   private warehouseService = inject(WarehouseService);
   private router = inject(Router);
   private branchService = inject(BranchService);
+  private toaster = inject(ToasterService);
 
   warehouses: WarehouseDto[] = [];
   totalCount = 0;
@@ -37,16 +39,22 @@ export class WarehouseListComponent implements OnInit {
         (res.items ?? []).forEach((b: any) => { map[b.id] = b.name ?? b.branchCode ?? '—'; });
         this.branchNames.set(map);
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   loadWarehouses(skipCount: number, maxResultCount: number): void {
     this.isLoading = true;
-    this.warehouseService.getList({ skipCount, maxResultCount, sorting: '' }).subscribe((res) => {
-      this.warehouses = res.items ?? [];
-      this.totalCount = res.totalCount ?? 0;
-      this.isLoading = false;
+    this.warehouseService.getList({ skipCount, maxResultCount, sorting: '' }).subscribe({
+      next: (res) => {
+        this.warehouses = res.items ?? [];
+        this.totalCount = res.totalCount ?? 0;
+        this.isLoading = false;
+      },
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.isLoading = false;
+      },
     });
   }
 

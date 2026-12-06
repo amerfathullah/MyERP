@@ -63,19 +63,22 @@ export class StockReconciliationDetailComponent implements OnInit {
 
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.service.get(id).subscribe({ next: (r) => this.d = r, error: () => {} });
+    this.service.get(id).subscribe({
+      next: (r) => this.d = r,
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
     this.itemService.getList({ maxResultCount: 500 } as any).subscribe({ next: res => {
       const map: Record<string, string> = {};
       (res.items ?? []).forEach((i: any) => { map[i.id] = i.itemCode || i.itemName || i.id; });
       this.itemNames.set(map);
-    }, error: () => {} });
+    }, error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
   }
 
   submit() {
     this.loading.set(true);
     this.service.submit(this.d!.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.reload(); },
-      error: () => this.loading.set(false),
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.loading.set(false); },
     });
   }
 
@@ -85,13 +88,16 @@ export class StockReconciliationDetailComponent implements OnInit {
       this.loading.set(true);
       this.service.cancel(this.d!.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.reload(); },
-        error: () => this.loading.set(false),
+        error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.loading.set(false); },
       });
     });
   }
 
   private reload() {
     this.loading.set(false);
-    this.service.get(this.d!.id!).subscribe({ next: (r) => this.d = r, error: () => {} });
+    this.service.get(this.d!.id!).subscribe({
+      next: (r) => this.d = r,
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 }

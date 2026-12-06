@@ -68,13 +68,17 @@ public class BatchItemExpiryStatusAppService : ApplicationService, IBatchItemExp
             .Where(s => !s.IsCancelled && s.BatchId != null && batchIds.Contains(s.BatchId.Value))
             .ToList();
 
+        var allWarehouses = (await _warehouseRepository.GetQueryableAsync()).ToList();
+
         if (input.CompanyId.HasValue)
         {
             sles = sles.Where(s => s.CompanyId == input.CompanyId.Value).ToList();
         }
         if (input.WarehouseId.HasValue)
         {
-            sles = sles.Where(s => s.WarehouseId == input.WarehouseId.Value).ToList();
+            var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+            sles = sles.Where(s => targetWhIds.Contains(s.WarehouseId)).ToList();
         }
 
         var batchBalances = sles
@@ -96,8 +100,7 @@ public class BatchItemExpiryStatusAppService : ApplicationService, IBatchItemExp
             .ToList()
             .ToDictionary(i => i.Id);
 
-        var whQuery = await _warehouseRepository.GetQueryableAsync();
-        var whDict = whQuery.Select(w => new { w.Id, w.Name }).ToList().ToDictionary(w => w.Id, w => w.Name);
+        var whDict = allWarehouses.ToDictionary(w => w.Id, w => w.Name);
 
         var today = DateTime.UtcNow.Date;
         var rows = new List<BatchItemExpiryStatusRowDto>();

@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 
 interface WarehouseNode {
@@ -120,6 +121,7 @@ interface WarehouseNode {
 })
 export class WarehouseTreeComponent implements OnInit {
   private warehouseService = inject(WarehouseService);
+  private toaster = inject(ToasterService);
 
   loading = signal(true);
   tree = signal<WarehouseNode[]>([]);
@@ -135,7 +137,10 @@ export class WarehouseTreeComponent implements OnInit {
         this.tree.set(this.buildTree(warehouses));
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.loading.set(false);
+      },
     });
   }
 

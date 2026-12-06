@@ -136,14 +136,14 @@ export class PutawayRuleListComponent implements OnInit {
         this.availableItems.set(res.items ?? []);
         (res.items ?? []).forEach((i: any) => this.itemMap[i.id] = i.itemCode || i.itemName);
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: (res: any) => {
         this.warehouses.set(res.items ?? []);
         (res.items ?? []).forEach((w: any) => this.whMap[w.id] = w.name);
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -151,7 +151,10 @@ export class PutawayRuleListComponent implements OnInit {
     this.putawayService.getList({
       skipCount: 0, maxResultCount: 100, sorting: '',
       companyId: this.companyContext.currentCompanyId() || undefined,
-    } as any).subscribe({ next: (res: any) => this.items.set(res.items ?? []), error: () => {} });
+    } as any).subscribe({
+      next: (res: any) => this.items.set(res.items ?? []),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   getItemName(id: string) { return this.itemMap[id] || id?.substring(0, 8) + '…'; }

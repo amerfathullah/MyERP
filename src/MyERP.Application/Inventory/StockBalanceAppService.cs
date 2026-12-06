@@ -54,7 +54,10 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
         if (input.ItemId.HasValue)
             query = query.Where(b => b.ItemId == input.ItemId.Value);
         if (input.WarehouseId.HasValue)
-            query = query.Where(b => b.WarehouseId == input.WarehouseId.Value);
+        {
+            var targetWhIds = await ExpandWarehouseIdsAsync(input.WarehouseId.Value);
+            query = query.Where(b => targetWhIds.Contains(b.WarehouseId));
+        }
 
         // Per ERPNext PR #57458: include zero stock items by default
         if (input.ExcludeZeroStock)
@@ -134,7 +137,8 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
 
         if (input.WarehouseId.HasValue)
         {
-            binQuery = binQuery.Where(b => b.WarehouseId == input.WarehouseId.Value);
+            var targetWhIds = await ExpandWarehouseIdsAsync(input.WarehouseId.Value);
+            binQuery = binQuery.Where(b => targetWhIds.Contains(b.WarehouseId));
         }
 
         var bins = binQuery.ToList();
@@ -173,8 +177,12 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
             sleQuery = sleQuery.Where(s => s.CompanyId == input.CompanyId.Value);
         if (input.ItemId.HasValue)
             sleQuery = sleQuery.Where(s => s.ItemId == input.ItemId.Value);
+        HashSet<Guid>? expandedWarehouseIds = null;
         if (input.WarehouseId.HasValue)
-            sleQuery = sleQuery.Where(s => s.WarehouseId == input.WarehouseId.Value);
+        {
+            expandedWarehouseIds = await ExpandWarehouseIdsAsync(input.WarehouseId.Value);
+            sleQuery = sleQuery.Where(s => expandedWarehouseIds.Contains(s.WarehouseId));
+        }
         if (input.BatchId.HasValue)
             sleQuery = sleQuery.Where(s => s.BatchId == input.BatchId.Value);
         if (input.FromDate.HasValue)
@@ -224,7 +232,8 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
             }).ToList()
             .ToDictionary(i => i.Id);
 
-        var doNotUseBatchwiseValuation = await SettingProvider.IsTrueAsync(MyERPSettings.Stock.DoNotUseBatchwiseValuation);
+        var settingProvider = LazyServiceProvider?.LazyGetService<ISettingProvider>();
+        var doNotUseBatchwiseValuation = settingProvider != null && await settingProvider.IsTrueAsync(MyERPSettings.Stock.DoNotUseBatchwiseValuation);
 
         // Per ERPNext PR #60673 / commits c520e2f067 & 90aa56065e:
         // Value pooled batches at the warehouse rate at report cutoff.
@@ -265,15 +274,15 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
 
         // Query active serial numbers in stock (PR #59321)
         var serialMap = new Dictionary<(Guid ItemId, Guid WarehouseId, Guid? BatchId), List<string>>();
-        var serialRepo = LazyServiceProvider.LazyGetService<IRepository<SerialNo, Guid>>();
+        var serialRepo = LazyServiceProvider?.LazyGetService<IRepository<SerialNo, Guid>>();
         if (serialRepo != null && grouped.Count > 0)
         {
             var serialQuery = await serialRepo.GetQueryableAsync();
             serialQuery = serialQuery.Where(s => s.Status == SerialNoStatus.Active && s.WarehouseId != null && itemIds.Contains(s.ItemId));
             if (input.CompanyId.HasValue)
                 serialQuery = serialQuery.Where(s => s.CompanyId == input.CompanyId.Value);
-            if (input.WarehouseId.HasValue)
-                serialQuery = serialQuery.Where(s => s.WarehouseId == input.WarehouseId.Value);
+            if (expandedWarehouseIds != null)
+                serialQuery = serialQuery.Where(s => s.WarehouseId.HasValue && expandedWarehouseIds.Contains(s.WarehouseId.Value));
 
             var serials = serialQuery.Select(s => new { s.ItemId, s.WarehouseId, s.BatchId, s.SerialNumber }).ToList();
             foreach (var s in serials)
@@ -290,7 +299,7 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
 
         // Query active reserved stock (PR #59008 / commit 000dcfc23d)
         var reservedMap = new Dictionary<(Guid ItemId, Guid WarehouseId, Guid? BatchId), decimal>();
-        var sreRepo = LazyServiceProvider.LazyGetService<IRepository<StockReservationEntry, Guid>>();
+        var sreRepo = LazyServiceProvider?.LazyGetService<IRepository<StockReservationEntry, Guid>>();
         if (sreRepo != null && grouped.Count > 0)
         {
             var sreQuery = await sreRepo.GetQueryableAsync();
@@ -301,8 +310,8 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
                 sreQuery = sreQuery.Where(s => s.CompanyId == input.CompanyId.Value);
             if (input.ItemId.HasValue)
                 sreQuery = sreQuery.Where(s => s.ItemId == input.ItemId.Value);
-            if (input.WarehouseId.HasValue)
-                sreQuery = sreQuery.Where(s => s.WarehouseId == input.WarehouseId.Value);
+            if (expandedWarehouseIds != null)
+                sreQuery = sreQuery.Where(s => expandedWarehouseIds.Contains(s.WarehouseId));
 
             var sres = sreQuery.ToList();
 
@@ -323,7 +332,7 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
 
             if (bundleIds.Count > 0)
             {
-                var bundleRepo = LazyServiceProvider.LazyGetService<IRepository<SerialAndBatchBundle, Guid>>();
+                var bundleRepo = LazyServiceProvider?.LazyGetService<IRepository<SerialAndBatchBundle, Guid>>();
                 if (bundleRepo != null)
                 {
                     var bundleQuery = await bundleRepo.GetQueryableAsync();
@@ -440,7 +449,10 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
         if (input.ItemId.HasValue)
             sleQuery = sleQuery.Where(s => s.ItemId == input.ItemId.Value);
         if (input.WarehouseId.HasValue)
-            sleQuery = sleQuery.Where(s => s.WarehouseId == input.WarehouseId.Value);
+        {
+            var targetWhIds = await ExpandWarehouseIdsAsync(input.WarehouseId.Value);
+            sleQuery = sleQuery.Where(s => targetWhIds.Contains(s.WarehouseId));
+        }
 
         var entries = sleQuery
             .OrderBy(s => s.PostingDateTime)
@@ -568,7 +580,8 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
 
         if (input.ShowDimensionWiseStock)
         {
-            var doNotUseBatchwiseValuation = await SettingProvider.IsTrueAsync(MyERPSettings.Stock.DoNotUseBatchwiseValuation);
+            var settingProvider = LazyServiceProvider?.LazyGetService<ISettingProvider>();
+        var doNotUseBatchwiseValuation = settingProvider != null && await settingProvider.IsTrueAsync(MyERPSettings.Stock.DoNotUseBatchwiseValuation);
 
             // Per ERPNext PR #60693 / commits 80c155243f & 8430921d87:
             // Items valued in the pool (plain items, serial nos without serial-wise valuation,
@@ -719,7 +732,10 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
 
         var whQuery = await _warehouseRepository.GetQueryableAsync();
         if (input.WarehouseId.HasValue)
-            whQuery = whQuery.Where(w => w.Id == input.WarehouseId.Value);
+        {
+            var targetWhIds = await ExpandWarehouseIdsAsync(input.WarehouseId.Value);
+            whQuery = whQuery.Where(w => targetWhIds.Contains(w.Id));
+        }
         if (input.CompanyId.HasValue)
             whQuery = whQuery.Where(w => w.CompanyId == input.CompanyId.Value);
 
@@ -740,7 +756,7 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
             List<Warehouse> targetWarehouses;
             if (input.WarehouseId.HasValue)
             {
-                targetWarehouses = warehouses.Where(w => w.Id == input.WarehouseId.Value).ToList();
+                targetWarehouses = warehouses;
             }
             else
             {
@@ -898,6 +914,13 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
             MatchedBarcode = matchedBarcode,
             Barcodes = barcodes,
         };
+    }
+
+    private async Task<HashSet<Guid>> ExpandWarehouseIdsAsync(Guid warehouseId)
+    {
+        var allWarehouses = (await _warehouseRepository.GetQueryableAsync()).ToList();
+        return HierarchyTreeHelper.ExpandDescendantIds(
+            warehouseId, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
     }
 
     private async Task<List<Guid>> ResolveLeafWarehouseIdsAsync(Warehouse rootWarehouse)

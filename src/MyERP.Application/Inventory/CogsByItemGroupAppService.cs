@@ -59,7 +59,18 @@ public class CogsByItemGroupAppService : ApplicationService, ICogsByItemGroupApp
 
         if (input.WarehouseId.HasValue && input.WarehouseId != Guid.Empty)
         {
-            sleQuery = sleQuery.Where(s => s.WarehouseId == input.WarehouseId.Value);
+            var whRepo = LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                var allWarehouses = (await whRepo.GetQueryableAsync()).ToList();
+                var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                    input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+                sleQuery = sleQuery.Where(s => targetWhIds.Contains(s.WarehouseId));
+            }
+            else
+            {
+                sleQuery = sleQuery.Where(s => s.WarehouseId == input.WarehouseId.Value);
+            }
         }
 
         var outgoingSles = sleQuery
