@@ -97,7 +97,18 @@ public class ItemVariantDetailsAppService : ApplicationService, IItemVariantDeta
         binQuery = binQuery.Where(b => variantIds.Contains(b.ItemId));
         if (input.WarehouseId.HasValue && input.WarehouseId.Value != Guid.Empty)
         {
-            binQuery = binQuery.Where(b => b.WarehouseId == input.WarehouseId.Value);
+            var whRepo = LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                var allWarehouses = (await whRepo.GetQueryableAsync()).ToList();
+                var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                    input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+                binQuery = binQuery.Where(b => targetWhIds.Contains(b.WarehouseId));
+            }
+            else
+            {
+                binQuery = binQuery.Where(b => b.WarehouseId == input.WarehouseId.Value);
+            }
         }
         var bins = binQuery.ToList();
 

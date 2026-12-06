@@ -121,7 +121,7 @@ export class CreateVariantDialogComponent implements OnInit, OnChanges {
         }));
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.loading.set(false); },
     });
   }
 

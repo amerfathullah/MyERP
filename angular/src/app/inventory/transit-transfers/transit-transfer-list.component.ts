@@ -159,7 +159,7 @@ export class TransitTransferListComponent implements OnInit {
       next: (res: any) => this.warehouses.set(
         (res.items ?? []).filter((w: any) => !w.isGroup).map((w: any) => ({ id: w.id, name: w.warehouseName ?? w.name ?? w.id }))
       ),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -173,7 +173,8 @@ export class TransitTransferListComponent implements OnInit {
         this.pendingTransfers.set(data);
         this.isLoading.set(false);
       },
-      error: () => {
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         this.isLoading.set(false);
       }
     });

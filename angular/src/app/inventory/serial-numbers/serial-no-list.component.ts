@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { SerialNoService } from '../../proxy/inventory/serial-no.service';
 import { ItemService } from '../../proxy/inventory/item.service';
@@ -57,6 +58,7 @@ export class SerialNoListComponent implements OnInit {
   private service = inject(SerialNoService);
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
+  private toaster = inject(ToasterService);
   itemNames = signal<Record<string, string>>({});
   warehouseNames = signal<Record<string, string>>({});
   items: SerialNoDto[] = [];
@@ -83,7 +85,10 @@ export class SerialNoListComponent implements OnInit {
   load(): void {
     this.isLoading = true;
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
-      .subscribe({ next: (r) => { this.items = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: () => { this.isLoading = false; } });
+      .subscribe({
+        next: (r) => { this.items = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
+        error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading = false; },
+      });
   }
 
   onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.load(); }

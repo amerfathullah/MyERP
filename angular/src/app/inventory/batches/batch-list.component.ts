@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { BatchService } from '../../proxy/inventory/batch.service';
 import { ItemService } from '../../proxy/inventory/item.service';
@@ -153,6 +154,7 @@ export class BatchListComponent implements OnInit {
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
   itemNames = signal<Record<string, string>>({});
   itemOptions = signal<any[]>([]);
   warehouses = signal<any[]>([]);
@@ -195,7 +197,8 @@ export class BatchListComponent implements OnInit {
         this.availableBatchesChecked.set(true);
         this.checkingAvailability.set(false);
       },
-      error: () => {
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         this.availableBatches.set([]);
         this.availableBatchesChecked.set(true);
         this.checkingAvailability.set(false);
@@ -213,7 +216,10 @@ export class BatchListComponent implements OnInit {
   load(): void {
     this.isLoading = true;
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
-      .subscribe({ next: (r) => { this.items = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: () => { this.isLoading = false; } });
+      .subscribe({
+        next: (r) => { this.items = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
+        error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading = false; },
+      });
   }
 
   onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.load(); }

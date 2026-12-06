@@ -39,6 +39,14 @@ public class SalesPaymentSummaryAppService : ApplicationService, ISalesPaymentSu
         var to = input.ToDate ?? DateTime.UtcNow.Date;
         var toExclusive = to.Date.AddDays(1);
 
+        HashSet<Guid>? targetWhIds = null;
+        if (input.WarehouseId.HasValue)
+        {
+            var allWarehouses = (await _warehouseRepository.GetQueryableAsync()).ToList();
+            targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+        }
+
         var query = await _invoiceRepository.GetQueryableAsync();
         var invoices = query
             .Where(si => si.CompanyId == input.CompanyId
@@ -46,7 +54,7 @@ public class SalesPaymentSummaryAppService : ApplicationService, ISalesPaymentSu
                       && si.Status == DocumentStatus.Posted
                       && si.IssueDate >= from
                       && si.IssueDate < toExclusive)
-            .WhereIf(input.WarehouseId.HasValue, si => si.WarehouseId == input.WarehouseId!.Value)
+            .WhereIf(targetWhIds != null, si => si.WarehouseId.HasValue && targetWhIds!.Contains(si.WarehouseId.Value))
             .WhereIf(input.PosProfileId.HasValue, si => si.PosProfileId == input.PosProfileId!.Value)
             .WhereIf(input.CustomerId.HasValue, si => si.CustomerId == input.CustomerId!.Value)
             .ToList();

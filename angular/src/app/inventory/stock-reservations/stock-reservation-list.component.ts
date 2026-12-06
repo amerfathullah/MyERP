@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { StockReservationService } from '../../proxy/inventory/stock-reservation.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
@@ -106,6 +106,7 @@ export class StockReservationListComponent implements OnInit {
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
 
   itemNames = signal<Record<string, string>>({});
   warehouseNames = signal<Record<string, string>>({});
@@ -138,7 +139,7 @@ export class StockReservationListComponent implements OnInit {
 
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId: cid ?? undefined, status: this.statusFilter || undefined } as any).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading.set(false); },
     });
   }
 

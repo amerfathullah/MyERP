@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { ItemStandardCostListComponent } from './item-standard-cost-list.component';
 import { ItemStandardCostService } from '../../proxy/inventory/item-standard-cost.service';
@@ -21,6 +21,7 @@ describe('ItemStandardCostListComponent', () => {
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         { provide: ConfirmationService, useValue: confirmationMock },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
       ],
     });
 
@@ -31,5 +32,24 @@ describe('ItemStandardCostListComponent', () => {
     confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
     comp.cancel('isc-1');
     expect(serviceMock.cancel).toHaveBeenCalledWith('isc-1');
+  });
+
+  it('surfaces toaster error when loading standard costs fails', () => {
+    const toaster = { error: vi.fn(), success: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: ItemStandardCostService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Standard cost failed' } } }))) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new ItemStandardCostListComponent());
+    comp.loadData();
+
+    expect(comp.loading()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Standard cost failed');
   });
 });

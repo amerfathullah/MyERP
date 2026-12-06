@@ -61,6 +61,14 @@ public class ProcurementTrackerAppService : ApplicationService, IProcurementTrac
         var fromDate = input.FromDate.HasValue ? DateRangeHelper.StartOfDay(input.FromDate.Value) : (DateTime?)null;
         var toDateExclusive = input.ToDate.HasValue ? DateRangeHelper.ExclusiveNextDay(input.ToDate.Value) : (DateTime?)null;
 
+        HashSet<Guid>? targetCostCenterIds = null;
+        if (input.CostCenterId.HasValue)
+        {
+            var allCostCenters = (await _costCenterRepo.GetQueryableAsync()).ToList();
+            targetCostCenterIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.CostCenterId.Value, allCostCenters, c => c.Id, c => c.ParentId);
+        }
+
         // 1. Fetch Purchase Orders matching filters
         var poQuery = await _poRepo.WithDetailsAsync(p => p.Items);
         var pos = poQuery
@@ -68,7 +76,7 @@ public class ProcurementTrackerAppService : ApplicationService, IProcurementTrac
                      && p.Status != DocumentStatus.Draft
                      && p.Status != DocumentStatus.Cancelled)
             .WhereIf(!input.ShowCompletedOrders, p => p.Status != DocumentStatus.Closed && p.Status != DocumentStatus.Completed)
-            .WhereIf(input.CostCenterId.HasValue, p => p.CostCenterId == input.CostCenterId!.Value)
+            .WhereIf(targetCostCenterIds != null, p => p.CostCenterId.HasValue && targetCostCenterIds!.Contains(p.CostCenterId.Value))
             .WhereIf(input.ProjectId.HasValue, p => p.ProjectId == input.ProjectId!.Value || p.Items.Any(i => i.ProjectId == input.ProjectId!.Value))
             .WhereIf(fromDate.HasValue, p => p.OrderDate >= fromDate!.Value)
             .WhereIf(toDateExclusive.HasValue, p => p.OrderDate < toDateExclusive!.Value)

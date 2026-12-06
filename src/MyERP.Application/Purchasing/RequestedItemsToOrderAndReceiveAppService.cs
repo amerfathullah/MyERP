@@ -48,10 +48,18 @@ public class RequestedItemsToOrderAndReceiveAppService : ApplicationService, IRe
             return new RequestedItemsToOrderAndReceiveReportDto();
         }
 
+        HashSet<Guid>? targetWhIds = null;
+        if (input.WarehouseId.HasValue)
+        {
+            var allWarehouses = (await _warehouseRepository.GetQueryableAsync()).ToList();
+            targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+        }
+
         var allItems = requests
             .SelectMany(mr => mr.Items.Select(item => new { Request = mr, Item = item }))
             .WhereIf(input.ItemId.HasValue, x => x.Item.ItemId == input.ItemId!.Value)
-            .WhereIf(input.WarehouseId.HasValue, x => x.Item.WarehouseId == input.WarehouseId!.Value)
+            .WhereIf(targetWhIds != null, x => x.Item.WarehouseId.HasValue && targetWhIds!.Contains(x.Item.WarehouseId.Value))
             .ToList();
 
         if (allItems.Count == 0)

@@ -2,7 +2,7 @@ import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { ItemStandardCostService } from '../../proxy/inventory/item-standard-cost.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { FormsModule } from '@angular/forms';
@@ -126,6 +126,7 @@ export class ItemStandardCostListComponent implements OnInit {
   private itemService = inject(ItemService);
   private companyContext = inject(CompanyContextService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
 
   entries = signal<ItemStandardCostDto[]>([]);
   items = signal<{ id: string; itemCode: string }[]>([]);
@@ -149,7 +150,7 @@ export class ItemStandardCostListComponent implements OnInit {
         this.totalCount.set(res.totalCount ?? 0);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.loading.set(false); }
     });
   }
 

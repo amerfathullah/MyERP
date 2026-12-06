@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
-import { of } from 'rxjs';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
 import { BatchListComponent } from './batch-list.component';
 import { BatchService } from '../../proxy/inventory/batch.service';
 import { ItemService } from '../../proxy/inventory/item.service';
@@ -8,13 +9,14 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('BatchListComponent', () => {
-  function createComponent(batchMock: any) {
+  function createComponent(batchMock: any, toaster = { error: vi.fn(), success: vi.fn() }) {
     const injector = Injector.create({
       providers: [
         { provide: BatchService, useValue: batchMock },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'wh-1', name: 'Main WH', isGroup: false }] })) } },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toaster },
       ],
     });
     return runInInjectionContext(injector, () => new BatchListComponent());
@@ -46,5 +48,21 @@ describe('BatchListComponent', () => {
     expect(comp.filterWarehouseId).toBe('');
     expect(comp.availableBatches()).toEqual([]);
     expect(comp.availableBatchesChecked()).toBe(false);
+  });
+
+  it('surfaces toaster error when batch list or availability load fails', () => {
+    const toaster = { error: vi.fn(), success: vi.fn() };
+    const batchMock = {
+      getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Batches load failed' } } }))),
+      getAvailableBatches: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Availability failed' } } }))),
+    };
+    const comp = createComponent(batchMock, toaster);
+    comp.ngOnInit();
+    comp.filterItemId = 'item-1';
+    comp.checkAvailability();
+
+    expect(comp.isLoading).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Batches load failed');
+    expect(toaster.error).toHaveBeenCalledWith('Availability failed');
   });
 });

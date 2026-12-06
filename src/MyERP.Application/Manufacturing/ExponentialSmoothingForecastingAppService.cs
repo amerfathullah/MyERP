@@ -73,7 +73,9 @@ public class ExponentialSmoothingForecastingAppService : ApplicationService, IEx
 
         if (input.WarehouseId.HasValue)
         {
-            demandRecords = demandRecords.Where(r => r.WarehouseId == input.WarehouseId.Value).ToList();
+            var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, warehouses, w => w.Id, w => w.ParentWarehouseId);
+            demandRecords = demandRecords.Where(r => r.WarehouseId.HasValue && targetWhIds.Contains(r.WarehouseId.Value)).ToList();
         }
 
         // 4. Bucket demand by (ItemId, WarehouseId) and historical periods
@@ -328,7 +330,7 @@ public class ExponentialSmoothingForecastingAppService : ApplicationService, IEx
                     result.Add(new DemandRecord
                     {
                         ItemId = item.ItemId,
-                        WarehouseId = null,
+                        WarehouseId = item.WarehouseId,
                         Date = so.OrderDate,
                         Value = isQty ? item.Quantity : item.LineTotal * soFx
                     });
@@ -384,7 +386,7 @@ public class ExponentialSmoothingForecastingAppService : ApplicationService, IEx
                     result.Add(new DemandRecord
                     {
                         ItemId = item.ItemId,
-                        WarehouseId = null,
+                        WarehouseId = si.WarehouseId,
                         Date = si.IssueDate,
                         Value = isQty ? item.Quantity : item.LineTotal * siFx
                     });

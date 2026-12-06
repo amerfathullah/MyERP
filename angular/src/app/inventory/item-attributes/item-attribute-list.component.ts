@@ -111,7 +111,7 @@ export class ItemAttributeListComponent implements OnInit {
     this.isLoading = true;
     this.service.getList().subscribe({
       next: res => { this.attributes = res ?? []; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading = false; }
     });
   }
 

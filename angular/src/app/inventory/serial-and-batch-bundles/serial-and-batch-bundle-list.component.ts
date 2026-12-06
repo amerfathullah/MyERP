@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SerialAndBatchBundleService } from '../../proxy/inventory/serial-and-batch-bundle.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
@@ -242,6 +243,7 @@ export class SerialAndBatchBundleListComponent implements OnInit {
   private warehouseService = inject(WarehouseService);
   private companyService = inject(CompanyService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   companies = signal<CompanyDto[]>([]);
   items = signal<ItemDto[]>([]);
@@ -304,7 +306,8 @@ export class SerialAndBatchBundleListComponent implements OnInit {
           this.bundles.set(res.items ?? []);
           this.loading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.loading.set(false);
         },
       });

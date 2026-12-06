@@ -928,6 +928,11 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
 
         var allComponentIds = bundles.SelectMany(b => b.Items.Select(i => i.ComponentItemId)).Distinct().ToList();
 
+        // Scope by company warehouse if company is provided
+        var whRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Warehouse, Guid>>();
+        var whQuery = await whRepo.GetQueryableAsync();
+        var allWarehouses = whQuery.ToList();
+
         var binRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Bin, Guid>>();
         var binQuery = await binRepo.GetQueryableAsync();
 
@@ -935,21 +940,17 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
 
         if (input.WarehouseId.HasValue)
         {
-            binQuery = binQuery.Where(b => b.WarehouseId == input.WarehouseId.Value);
+            var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, allWarehouses, w => w.Id, w => w.ParentWarehouseId);
+            binQuery = binQuery.Where(b => targetWhIds.Contains(b.WarehouseId));
         }
 
         var bins = binQuery.ToList();
 
-        // Scope by company warehouse if company is provided
-        var whRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Warehouse, Guid>>();
-        var whQuery = await whRepo.GetQueryableAsync();
-
-        if (input.CompanyId.HasValue)
-        {
-            whQuery = whQuery.Where(w => w.CompanyId == input.CompanyId.Value);
-        }
-
-        var validWarehouses = whQuery.Select(w => new { w.Id, w.Name }).ToDictionary(w => w.Id, w => w.Name);
+        var scopedWarehouses = input.CompanyId.HasValue
+            ? allWarehouses.Where(w => w.CompanyId == input.CompanyId.Value)
+            : allWarehouses;
+        var validWarehouses = scopedWarehouses.ToDictionary(w => w.Id, w => w.Name);
 
         // Filter bins to only allowed warehouses and compute projected_qty
         var binProjected = bins

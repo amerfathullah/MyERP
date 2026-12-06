@@ -144,7 +144,7 @@ export class RepostItemValuationListComponent implements OnInit {
         this.totalCount.set(res.totalCount ?? 0);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.loading.set(false); }
     });
   }
 
@@ -153,7 +153,7 @@ export class RepostItemValuationListComponent implements OnInit {
     if (!companyId) return;
     this.service.getPendingCount(companyId).subscribe({
       next: count => this.pendingCount.set(count),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

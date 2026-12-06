@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityInspectionTemplateService } from '../../proxy/inventory/quality-inspection-template.service';
 
 @Component({
@@ -65,17 +66,24 @@ import { QualityInspectionTemplateService } from '../../proxy/inventory/quality-
 })
 export class QiTemplateListComponent implements OnInit {
   private templateService = inject(QualityInspectionTemplateService);
+  private toaster = inject(ToasterService);
   templates = signal<any[]>([]);
 
   ngOnInit() { this.loadData(); }
 
   loadData() {
     this.templateService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' } as any)
-      .subscribe({ next: res => this.templates.set(res.items ?? []), error: () => {} });
+      .subscribe({
+        next: res => this.templates.set(res.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
   }
 
   toggle(id: string) {
     this.templateService.toggle(id)
-      .subscribe({ next: () => this.loadData(), error: () => {} });
+      .subscribe({
+        next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
   }
 }
