@@ -73,7 +73,10 @@ describe('QualityFeedback Template & Inspection', () => {
       getFeedback: vi.fn().mockReturnValue(of({ id: 'fb-1', documentName: 'CUST-1', parameters: [{ parameter: 'Speed', rating: 5 }] })),
     };
     const injector = Injector.create({
-      providers: [{ provide: QualityManagementService, useValue: qmsMock }],
+      providers: [
+        { provide: QualityManagementService, useValue: qmsMock },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
+      ],
     });
 
     const comp = runInInjectionContext(injector, () => new QualityFeedbackListComponent());
