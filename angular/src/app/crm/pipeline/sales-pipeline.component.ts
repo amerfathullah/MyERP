@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SalesPipelineService } from '../../proxy/crm/sales-pipeline.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 
@@ -313,6 +314,7 @@ interface PipelineDashboard {
 export class SalesPipelineComponent implements OnInit {
   private pipelineService = inject(SalesPipelineService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   data = signal<PipelineDashboard | null>(null);
   topOpportunities = signal<PipelineOpportunity[]>([]);
@@ -334,13 +336,17 @@ export class SalesPipelineComponent implements OnInit {
           this.data.set(result as any);
           this.isLoading.set(false);
         },
-        error: () => this.isLoading.set(false),
+        error: (err: { error?: { error?: { message?: string } } }) => {
+          this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+        },
       });
 
     this.pipelineService.getTopOpportunities(companyId || undefined, 10)
       .subscribe({
         next: (result) => this.topOpportunities.set((result ?? []) as any),
-        error: () => {},
+        error: (err: { error?: { error?: { message?: string } } }) =>
+          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
       });
   }
 

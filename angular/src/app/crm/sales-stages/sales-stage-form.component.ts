@@ -54,7 +54,8 @@ export class SalesStageFormComponent implements OnInit {
     if (this.id && this.id !== 'new') {
       this.service.get(this.id).subscribe({
         next: (r) => this.form.patchValue({ stageName: r.stageName, sortOrder: r.sortOrder ?? 0 }),
-        error: () => {},
+        error: (err: { error?: { error?: { message?: string } } }) =>
+          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
       });
     } else {
       this.id = null;

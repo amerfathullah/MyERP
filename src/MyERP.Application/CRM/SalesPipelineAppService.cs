@@ -146,20 +146,38 @@ public class SalesPipelineAppService : ApplicationService, ISalesPipelineAppServ
 
         return query
             .Where(o => o.Status == OpportunityStatus.Open || o.Status == OpportunityStatus.Replied || o.Status == OpportunityStatus.Quotation)
-            .OrderByDescending(o => o.OpportunityAmount * o.Probability / 100)
-            .Take(maxCount)
-            .Select(o => new PipelineOpportunityDto
+            .Select(o => new
             {
-                Id = o.Id,
-                Title = o.Title,
-                SalesStage = o.SalesStage ?? "Unclassified",
-                Amount = o.OpportunityAmount,
-                Probability = o.Probability,
-                WeightedAmount = o.OpportunityAmount * o.Probability / 100,
-                ExpectedClosingDate = o.ExpectedClosingDate,
-                ContactName = o.ContactName,
-                DaysOpen = (int)(DateTime.UtcNow - o.CreationTime).TotalDays,
+                o.Id,
+                o.Title,
+                o.SalesStage,
+                o.OpportunityAmount,
+                o.ConversionRate,
+                o.Probability,
+                o.ExpectedClosingDate,
+                o.ContactName,
+                o.CreationTime,
             })
+            .ToList()
+            .Select(o =>
+            {
+                var baseAmount = Math.Round(o.OpportunityAmount * (o.ConversionRate > 0m ? o.ConversionRate : 1m), 2, MidpointRounding.AwayFromZero);
+                var weighted = Math.Round(baseAmount * o.Probability / 100m, 2, MidpointRounding.AwayFromZero);
+                return new PipelineOpportunityDto
+                {
+                    Id = o.Id,
+                    Title = o.Title,
+                    SalesStage = o.SalesStage ?? "Unclassified",
+                    Amount = baseAmount,
+                    Probability = o.Probability,
+                    WeightedAmount = weighted,
+                    ExpectedClosingDate = o.ExpectedClosingDate,
+                    ContactName = o.ContactName,
+                    DaysOpen = (int)(DateTime.UtcNow - o.CreationTime).TotalDays,
+                };
+            })
+            .OrderByDescending(o => o.WeightedAmount)
+            .Take(maxCount)
             .ToList();
     }
 
@@ -389,7 +407,7 @@ public class SalesPipelineAppService : ApplicationService, ISalesPipelineAppServ
             LostReasons = o.LostReason ?? string.Empty,
             SalesStage = o.SalesStage,
             Territory = o.Territory,
-            OpportunityAmount = o.OpportunityAmount,
+            OpportunityAmount = Math.Round(o.OpportunityAmount * (o.ConversionRate > 0m ? o.ConversionRate : 1m), 2, MidpointRounding.AwayFromZero),
             CreationTime = o.CreationTime
         }).ToList();
 

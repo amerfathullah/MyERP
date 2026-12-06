@@ -175,15 +175,19 @@ export class OpportunityKanbanComponent implements OnInit {
           const today = new Date();
           today.setHours(0, 0, 0, 0);
           const closingDate = opp.expectedClosingDate ? new Date(opp.expectedClosingDate) : null;
-          const isOverdue = closingDate != null && closingDate < today && opp.status !== 'Won' && opp.status !== 'Lost' && opp.status !== 'Closed';
+          const isClosedStatus = opp.status === 'Won' || opp.status === 'Lost' || opp.status === 'Closed'
+            || opp.status === 3 || opp.status === 4 || opp.status === 5;
+          const isOverdue = closingDate !== null && closingDate < today && !isClosedStatus;
           const openDate = new Date(opp.creationTime || opp.openingDate);
           const daysOpen = Math.floor((today.getTime() - openDate.getTime()) / (1000 * 60 * 60 * 24));
+          const fx = opp.conversionRate && opp.conversionRate > 0 ? opp.conversionRate : 1;
+          const rawAmount = opp.amount ?? opp.opportunityAmount ?? 0;
 
           return {
             id: opp.id,
             title: opp.title || opp.name || `Opportunity ${opp.id.substring(0, 8)}`,
             salesStage: opp.salesStage || opp.status || 'Prospecting',
-            amount: opp.amount || opp.opportunityAmount || 0,
+            amount: Math.round(rawAmount * fx * 100) / 100,
             probability: opp.probability || 0,
             contactName: opp.contactName || null,
             expectedClosingDate: opp.expectedClosingDate,
@@ -215,7 +219,10 @@ export class OpportunityKanbanComponent implements OnInit {
         this.columns.set(cols);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: { error?: { error?: { message?: string } } }) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+      },
     });
   }
 
@@ -259,8 +266,8 @@ export class OpportunityKanbanComponent implements OnInit {
       next: () => {
         this.toaster.success('::MovedToStage', undefined, { messageLocalizationParams: [targetStage] });
       },
-      error: () => {
-        this.toaster.error('::OperationFailed');
+      error: (err: { error?: { error?: { message?: string } } }) => {
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
         this.loadOpportunities(); // Revert to server state
       },
     });

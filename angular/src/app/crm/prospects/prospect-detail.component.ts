@@ -128,14 +128,21 @@ export class ProspectDetailComponent implements OnInit {
     if (!id) { this.router.navigate(['/crm/prospects']); return; }
     this.prospectService.get(id).subscribe({
       next: (p: any) => { this.prospect.set(p); this.loading.set(false); },
-      error: () => { this.router.navigate(['/crm/prospects']); },
+      error: (err: { error?: { error?: { message?: string } } }) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message ?? this.l.instant('::LoadFailed'));
+        this.router.navigate(['/crm/prospects']);
+      },
     });
-    this.customerService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe(r => {
-      this.customers.set(r.items ?? []);
+    this.customerService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+      next: r => this.customers.set(r.items ?? []),
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? this.l.instant('::LoadFailed')),
     });
     this.leadService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: r => this.leads.set(r.items ?? []),
-      error: () => {},
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? this.l.instant('::LoadFailed')),
     });
   }
 

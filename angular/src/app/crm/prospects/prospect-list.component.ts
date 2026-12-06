@@ -75,6 +75,7 @@ import { PaginationComponent, PageEvent } from '../../shared/components/paginati
 })
 export class ProspectListComponent implements OnInit {
   private service = inject(ProspectService);
+  private toaster = inject(ToasterService);
   prospects = signal<ProspectDto[]>([]);
   totalCount = signal(0);
   currentPage = signal(0);
@@ -88,7 +89,8 @@ export class ProspectListComponent implements OnInit {
         this.prospects.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
       },
-      error: () => {}
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
     });
   }
 

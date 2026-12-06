@@ -2,7 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { ProspectDetailComponent } from './prospect-detail.component';
 import { ProspectService } from '../../proxy/crm/prospect.service';
@@ -55,5 +55,15 @@ describe('ProspectDetailComponent Lead Linking', () => {
     expect(comp.prospect()?.leadCount).toBe(1);
     expect(comp.selectedLeadId()).toBe('');
     expect(toasterMock.success).toHaveBeenCalledWith('::LeadLinked');
+  });
+
+  it('shows error toast when initial prospect load fails', () => {
+    const { comp, prospectServiceMock, toasterMock } = createComponent();
+    prospectServiceMock.get.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Prospect load failed' } } })));
+
+    comp.ngOnInit();
+
+    expect(comp.loading()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Prospect load failed');
   });
 });
