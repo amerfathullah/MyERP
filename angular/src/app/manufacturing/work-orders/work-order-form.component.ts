@@ -153,7 +153,7 @@ export class WorkOrderFormComponent implements OnInit {
             this.form.patchValue(patch);
           }
         },
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
       });
     }
   }

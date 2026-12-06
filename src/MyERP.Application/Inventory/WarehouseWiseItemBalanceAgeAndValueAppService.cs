@@ -44,16 +44,19 @@ public class WarehouseWiseItemBalanceAgeAndValueAppService : ApplicationService,
 
         var toDate = input.ToDate?.Date ?? DateTime.UtcNow.Date;
 
-        // 1. Fetch leaf warehouses for company
+        // 1. Fetch active warehouses for company, expanding parent warehouse trees before selecting leaves
         var whQuery = await _warehouseRepository.GetQueryableAsync();
-        var warehouses = whQuery
-            .Where(w => w.CompanyId == input.CompanyId && !w.IsGroup && w.IsActive)
+        var allCompanyWarehouses = whQuery
+            .Where(w => w.CompanyId == input.CompanyId && w.IsActive)
             .OrderBy(w => w.Name)
             .ToList();
 
+        var warehouses = allCompanyWarehouses.Where(w => !w.IsGroup).ToList();
         if (input.WarehouseId.HasValue && input.WarehouseId != Guid.Empty)
         {
-            warehouses = warehouses.Where(w => w.Id == input.WarehouseId.Value).ToList();
+            var targetWarehouseIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, allCompanyWarehouses, w => w.Id, w => w.ParentWarehouseId);
+            warehouses = warehouses.Where(w => targetWarehouseIds.Contains(w.Id)).ToList();
         }
 
         if (warehouses.Count == 0)
@@ -81,9 +84,14 @@ public class WarehouseWiseItemBalanceAgeAndValueAppService : ApplicationService,
             itemQueryable = itemQueryable.Where(i => i.Id == input.ItemId.Value);
         }
 
+        var allItemGroups = (await _itemGroupRepository.GetQueryableAsync()).ToList();
+        var itemGroupMap = allItemGroups.ToDictionary(g => g.Id, g => g.Name);
+
         if (input.ItemGroupId.HasValue && input.ItemGroupId != Guid.Empty)
         {
-            itemQueryable = itemQueryable.Where(i => i.ItemGroupId == input.ItemGroupId.Value);
+            var targetGroupIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.ItemGroupId.Value, allItemGroups, g => g.Id, g => g.ParentId);
+            itemQueryable = itemQueryable.Where(i => i.ItemGroupId.HasValue && targetGroupIds.Contains(i.ItemGroupId.Value));
         }
 
         var items = itemQueryable.ToList();
@@ -99,12 +107,6 @@ public class WarehouseWiseItemBalanceAgeAndValueAppService : ApplicationService,
 
         var itemMap = items.ToDictionary(i => i.Id);
         var itemIds = itemMap.Keys.ToHashSet();
-
-        // 3. Resolve item groups
-        var itemGroupQuery = await _itemGroupRepository.GetQueryableAsync();
-        var itemGroupMap = itemGroupQuery
-            .Select(g => new { g.Id, g.Name })
-            .ToDictionary(g => g.Id, g => g.Name);
 
         // 4. Batchwise valuation mapping
         var batchQuery = await _batchRepository.GetQueryableAsync();

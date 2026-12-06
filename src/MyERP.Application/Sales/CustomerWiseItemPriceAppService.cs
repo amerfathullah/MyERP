@@ -71,12 +71,25 @@ public class CustomerWiseItemPriceAppService : ApplicationService, ICustomerWise
             candidatePriceLists.Add(defaultSellingPriceList);
         }
 
+        HashSet<Guid>? targetItemGroupIds = null;
+        if (input.ItemGroupId.HasValue)
+        {
+            var itemGroupRepo = LazyServiceProvider?.LazyGetService<IRepository<ItemGroup, Guid>>();
+            targetItemGroupIds = itemGroupRepo != null
+                ? HierarchyTreeHelper.ExpandDescendantIds(
+                    input.ItemGroupId.Value,
+                    (await itemGroupRepo.GetQueryableAsync()).ToList(),
+                    g => g.Id,
+                    g => g.ParentId)
+                : new HashSet<Guid> { input.ItemGroupId.Value };
+        }
+
         // Query active selling items
         var itemQuery = await _itemRepo.GetQueryableAsync();
         var items = itemQuery
             .Where(i => i.CompanyId == input.CompanyId && i.IsActive)
             .WhereIf(input.ItemId.HasValue, i => i.Id == input.ItemId)
-            .WhereIf(input.ItemGroupId.HasValue, i => i.ItemGroupId == input.ItemGroupId)
+            .WhereIf(targetItemGroupIds != null, i => i.ItemGroupId.HasValue && targetItemGroupIds!.Contains(i.ItemGroupId.Value))
             .OrderBy(i => i.ItemName)
             .ToList();
 

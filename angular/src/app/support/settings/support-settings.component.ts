@@ -65,7 +65,7 @@ export class SupportSettingsComponent implements OnInit {
           });
         }
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 

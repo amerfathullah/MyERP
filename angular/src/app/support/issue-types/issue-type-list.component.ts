@@ -56,7 +56,10 @@ export class IssueTypeListComponent implements OnInit {
 
   load(): void {
     this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name', filter: this.searchTerm } as any)
-      .subscribe({ next: (r) => this.items.set(r.items ?? []), error: () => {} });
+      .subscribe({
+        next: (r) => this.items.set(r.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      });
   }
 
   delete(item: IssueTypeDto): void {

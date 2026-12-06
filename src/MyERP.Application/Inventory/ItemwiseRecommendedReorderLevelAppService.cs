@@ -53,12 +53,21 @@ public class ItemwiseRecommendedReorderLevelAppService : ApplicationService, IIt
 
         if (input.ItemGroupId.HasValue && input.ItemGroupId != Guid.Empty)
         {
-            itemQuery = itemQuery.Where(i => i.ItemGroupId == input.ItemGroupId.Value);
+            var itemGroupRepo = LazyServiceProvider?.LazyGetService<IRepository<ItemGroup, Guid>>();
+            var targetGroupIds = itemGroupRepo != null
+                ? HierarchyTreeHelper.ExpandDescendantIds(
+                    input.ItemGroupId.Value,
+                    (await itemGroupRepo.GetQueryableAsync()).ToList(),
+                    g => g.Id,
+                    g => g.ParentId)
+                : new HashSet<Guid> { input.ItemGroupId.Value };
+            itemQuery = itemQuery.Where(i => i.ItemGroupId.HasValue && targetGroupIds.Contains(i.ItemGroupId.Value));
         }
 
         if (!string.IsNullOrWhiteSpace(input.Brand))
         {
-            itemQuery = itemQuery.Where(i => i.Brand == input.Brand);
+            var brand = input.Brand.Trim();
+            itemQuery = itemQuery.Where(i => i.Brand == brand);
         }
 
         if (!string.IsNullOrWhiteSpace(input.SearchText))

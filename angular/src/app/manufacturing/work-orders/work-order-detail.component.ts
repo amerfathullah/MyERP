@@ -680,7 +680,7 @@ export class WorkOrderDetailComponent implements OnInit {
           // Load job cards for this work order
           this.service.getWorkOrderJobCards(w.id!).subscribe({
             next: res => this.jobCards.set(res.items ?? []),
-            error: () => {},
+            error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
           });
           // Auto-check material readiness for production-ready WOs
           const status = w.status ?? 0;
@@ -695,7 +695,7 @@ export class WorkOrderDetailComponent implements OnInit {
           if ((w.producedQuantity ?? 0) > 0) {
             this.service.getProductionCostBreakdown(w.id!).subscribe({
               next: cb => this.costBreakdown.set(cb),
-              error: () => {},
+              error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
             });
             this.loadFgConversionDetails(w.id!);
           }
@@ -1213,10 +1213,10 @@ export class WorkOrderDetailComponent implements OnInit {
               this.qiStatus.set('');
             }
           },
-          error: () => {},
+          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
         });
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 }

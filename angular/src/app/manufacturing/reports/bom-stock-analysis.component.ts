@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { BomStockAnalysisService } from '../../proxy/manufacturing/bom-stock-analysis.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
@@ -116,6 +117,7 @@ import { exportToCsv } from '../../shared/utils/csv-export';
 export class BomStockAnalysisComponent implements OnInit {
   private bomAnalysisService = inject(BomStockAnalysisService);
   private mfgService = inject(ManufacturingService);
+  private toaster = inject(ToasterService);
 
   boms = signal<any[]>([]);
   result = signal<any>(null);
@@ -131,7 +133,7 @@ export class BomStockAnalysisComponent implements OnInit {
         const activeBoms = (r.items ?? []).filter((b: any) => b.isActive !== false && b.status !== 'Cancelled' && b.status !== 2);
         this.boms.set(activeBoms);
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
   }
 
@@ -140,7 +142,10 @@ export class BomStockAnalysisComponent implements OnInit {
     this.isLoading.set(true);
     this.bomAnalysisService.getAnalysis({ bomId: this.selectedBomId, requiredQty: this.requiredQty } as any).subscribe({
       next: (r: any) => { this.result.set(r); this.isLoading.set(false); },
-      error: () => { this.isLoading.set(false); }
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+      }
     });
   }
 

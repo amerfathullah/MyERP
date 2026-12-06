@@ -56,7 +56,7 @@ export class IssuePriorityFormComponent implements OnInit {
     if (this.id && this.id !== 'new') {
       this.service.get(this.id).subscribe({
         next: (r) => this.form.patchValue({ name: r.name, description: r.description ?? '' }),
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
     } else {
       this.id = null;

@@ -123,11 +123,11 @@ export class IssueFormComponent implements OnInit {
   ngOnInit() {
     this.companyService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (r) => this.companies.set(r.items ?? []),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
     });
     this.customerService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (r) => this.customers.set(r.items ?? []),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
     });
     const cid = this.companyContext.currentCompanyId();
     if (cid) this.form.patchValue({ companyId: cid });

@@ -85,7 +85,10 @@ export class IssueDetailComponent implements OnInit {
 
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.service.get(id).subscribe({ next: (r) => this.d = r, error: () => {} });
+    this.service.get(id).subscribe({
+      next: (r) => this.d = r,
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+    });
   }
 
   action(type: string) {

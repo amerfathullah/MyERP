@@ -4,6 +4,7 @@ import { RouterModule } from '@angular/router';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 
 import { ProductionScheduleComponent } from '../production-schedule/production-schedule.component';
@@ -303,6 +304,7 @@ export class ManufacturingDashboardComponent implements OnInit {
   private mfgService = inject(ManufacturingService);
   private companyContext = inject(CompanyContextService);
   private l = inject(LocalizationService);
+  private toaster = inject(ToasterService);
 
   isLoading = signal(true);
   rawOrders = signal<WoBoardItem[]>([]);
@@ -393,14 +395,20 @@ export class ManufacturingDashboardComponent implements OnInit {
         this.rawOrders.set(items);
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+      },
     });
 
     // Load material readiness for dashboard
     const readinessParams: any = {};
     if (companyId) readinessParams.companyId = companyId;
     this.mfgService.getBatchMaterialReadiness(companyId!)
-      .subscribe({ next: (data: any) => this.materialReadiness.set(data ?? []), error: () => {} });
+      .subscribe({
+        next: (data: any) => this.materialReadiness.set(data ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
   }
 
   getStatusLabel(status: number): string {

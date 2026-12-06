@@ -57,12 +57,18 @@ public class StockAnalyticsAppService : ApplicationService, IStockAnalyticsAppSe
 
         var periodColumns = GeneratePeriodColumns(fromDate, toDate, range);
 
+        // Fetch item groups once for both tree filtering and display names
+        var allItemGroups = (await _itemGroupRepository.GetQueryableAsync()).ToList();
+        var itemGroups = allItemGroups.ToDictionary(g => g.Id, g => g.Name);
+
         // Fetch candidate items
         var itemQueryable = await _itemRepository.GetQueryableAsync();
         var itemQuery = itemQueryable.Where(i => i.MaintainStock && i.IsActive);
         if (input.ItemGroupId.HasValue)
         {
-            itemQuery = itemQuery.Where(i => i.ItemGroupId == input.ItemGroupId.Value);
+            var targetGroupIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.ItemGroupId.Value, allItemGroups, g => g.Id, g => g.ParentId);
+            itemQuery = itemQuery.Where(i => i.ItemGroupId.HasValue && targetGroupIds.Contains(i.ItemGroupId.Value));
         }
         if (!string.IsNullOrWhiteSpace(input.SearchTerm))
         {
@@ -95,15 +101,15 @@ public class StockAnalyticsAppService : ApplicationService, IStockAnalyticsAppSe
 
         if (input.WarehouseId.HasValue)
         {
-            sleQuery = sleQuery.Where(s => s.WarehouseId == input.WarehouseId.Value);
+            var companyWarehouses = (await _warehouseRepository.GetQueryableAsync())
+                .Where(w => w.CompanyId == input.CompanyId)
+                .ToList();
+            var targetWarehouseIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, companyWarehouses, w => w.Id, w => w.ParentWarehouseId);
+            sleQuery = sleQuery.Where(s => targetWarehouseIds.Contains(s.WarehouseId));
         }
 
         var sles = sleQuery.ToList();
-
-        // Item groups dictionary
-        var groupIds = items.Where(i => i.ItemGroupId.HasValue).Select(i => i.ItemGroupId!.Value).Distinct().ToList();
-        var groupQueryable = await _itemGroupRepository.GetQueryableAsync();
-        var itemGroups = groupQueryable.Where(g => groupIds.Contains(g.Id)).ToList().ToDictionary(g => g.Id, g => g.Name);
 
         var slesByItem = sles.GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => g.ToList());
 

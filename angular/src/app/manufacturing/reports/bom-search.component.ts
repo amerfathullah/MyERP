@@ -310,7 +310,7 @@ export class BomSearchComponent implements OnInit {
   private loadDropdowns(): void {
     this.itemService.getList({ maxResultCount: 1000 }).subscribe({
       next: res => this.items.set(res.items || []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

@@ -148,7 +148,7 @@ export class ServiceLevelAgreementFormComponent implements OnInit {
           (r.priorities ?? []).forEach((p) => this.addPriority(p.priorityName, p.responseTimeHours, p.resolutionTimeHours));
           (r.serviceDays ?? []).forEach((d) => this.addServiceDay(d.dayOfWeek, d.startTime, d.endTime));
         },
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
     } else {
       this.id = null;

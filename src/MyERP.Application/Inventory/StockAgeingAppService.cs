@@ -54,7 +54,9 @@ public class StockAgeingAppService : ApplicationService, IStockAgeingAppService
 
         if (input.WarehouseId.HasValue)
         {
-            companyWarehouseIds.RemoveWhere(id => id != input.WarehouseId.Value);
+            var targetWarehouseIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, warehouses, w => w.Id, w => w.ParentWarehouseId);
+            companyWarehouseIds.RemoveWhere(id => !targetWarehouseIds.Contains(id));
         }
 
         if (companyWarehouseIds.Count == 0)
@@ -81,9 +83,14 @@ public class StockAgeingAppService : ApplicationService, IStockAgeingAppService
             itemQueryable = itemQueryable.Where(i => i.Id == input.ItemId.Value);
         }
 
+        var allItemGroups = (await _itemGroupRepository.GetQueryableAsync()).ToList();
+        var itemGroupMap = allItemGroups.ToDictionary(g => g.Id, g => g.Name);
+
         if (input.ItemGroupId.HasValue)
         {
-            itemQueryable = itemQueryable.Where(i => i.ItemGroupId == input.ItemGroupId.Value);
+            var targetGroupIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.ItemGroupId.Value, allItemGroups, g => g.Id, g => g.ParentId);
+            itemQueryable = itemQueryable.Where(i => i.ItemGroupId.HasValue && targetGroupIds.Contains(i.ItemGroupId.Value));
         }
 
         if (!string.IsNullOrWhiteSpace(input.FilterText))
@@ -110,12 +117,6 @@ public class StockAgeingAppService : ApplicationService, IStockAgeingAppService
 
         var itemMap = items.ToDictionary(i => i.Id);
         var itemIds = itemMap.Keys.ToHashSet();
-
-        // 3. Resolve Item Group and Brand labels
-        var itemGroupQuery = await _itemGroupRepository.GetQueryableAsync();
-        var itemGroupMap = itemGroupQuery
-            .Select(g => new { g.Id, g.Name })
-            .ToDictionary(g => g.Id, g => g.Name);
 
         // 4. Fetch batches for batchwise valuation
         var batchQuery = await _batchRepository.GetQueryableAsync();
