@@ -37,6 +37,18 @@ public class ItemsToBeRequestedAppService : ApplicationService, IItemsToBeReques
 
     public async Task<ItemsToBeRequestedReportDto> GetReportAsync(ItemsToBeRequestedFilterDto input)
     {
+        var warehouseQueryable = await _warehouseRepository.GetQueryableAsync();
+        var allCompanyWarehouses = warehouseQueryable
+            .Where(w => w.IsActive && (!input.CompanyId.HasValue || w.CompanyId == input.CompanyId.Value))
+            .ToList();
+
+        HashSet<Guid>? targetWarehouseIds = null;
+        if (input.WarehouseId.HasValue)
+        {
+            targetWarehouseIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, allCompanyWarehouses, w => w.Id, w => w.ParentWarehouseId);
+        }
+
         var binQueryable = await _binRepository.GetQueryableAsync();
 
         // ProjectedQty calculation: actual + ordered + indented + planned - reserved - reserved_prod - reserved_subcontract - reserved_pp
@@ -44,9 +56,9 @@ public class ItemsToBeRequestedAppService : ApplicationService, IItemsToBeReques
             (b.ActualQty + b.OrderedQty + b.IndentedQty + b.PlannedQty
              - b.ReservedQty - b.ReservedQtyForProduction - b.ReservedQtyForSubContract - b.ReservedQtyForProductionPlan) < 0m);
 
-        if (input.WarehouseId.HasValue)
+        if (targetWarehouseIds != null)
         {
-            negativeBinQuery = negativeBinQuery.Where(b => b.WarehouseId == input.WarehouseId.Value);
+            negativeBinQuery = negativeBinQuery.Where(b => targetWarehouseIds.Contains(b.WarehouseId));
         }
 
         var candidateBins = negativeBinQuery.ToList();
@@ -62,25 +74,22 @@ public class ItemsToBeRequestedAppService : ApplicationService, IItemsToBeReques
         var candidateItemIds = candidateBins.Select(b => b.ItemId).Distinct().ToList();
         var candidateWarehouseIds = candidateBins.Select(b => b.WarehouseId).Distinct().ToList();
 
+        var allItemGroups = (await _itemGroupRepository.GetQueryableAsync()).ToList();
+        var itemGroups = allItemGroups.ToDictionary(g => g.Id, g => g.Name);
+
         var itemQueryable = await _itemRepository.GetQueryableAsync();
         var itemsQuery = itemQueryable.Where(i => candidateItemIds.Contains(i.Id) && i.MaintainStock && i.IsActive);
         if (input.ItemGroupId.HasValue)
         {
-            itemsQuery = itemsQuery.Where(i => i.ItemGroupId == input.ItemGroupId.Value);
+            var targetGroupIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.ItemGroupId.Value, allItemGroups, g => g.Id, g => g.ParentId);
+            itemsQuery = itemsQuery.Where(i => i.ItemGroupId.HasValue && targetGroupIds.Contains(i.ItemGroupId.Value));
         }
         var items = itemsQuery.ToList().ToDictionary(i => i.Id);
 
-        var warehouseQueryable = await _warehouseRepository.GetQueryableAsync();
-        var whQuery = warehouseQueryable.Where(w => candidateWarehouseIds.Contains(w.Id) && w.IsActive && !w.IsGroup);
-        if (input.CompanyId.HasValue)
-        {
-            whQuery = whQuery.Where(w => w.CompanyId == input.CompanyId.Value);
-        }
-        var warehouses = whQuery.ToList().ToDictionary(w => w.Id);
-
-        var groupIds = items.Values.Where(i => i.ItemGroupId.HasValue).Select(i => i.ItemGroupId!.Value).Distinct().ToList();
-        var groupQueryable = await _itemGroupRepository.GetQueryableAsync();
-        var itemGroups = groupQueryable.Where(g => groupIds.Contains(g.Id)).ToList().ToDictionary(g => g.Id, g => g.Name);
+        var warehouses = allCompanyWarehouses
+            .Where(w => candidateWarehouseIds.Contains(w.Id) && !w.IsGroup)
+            .ToDictionary(w => w.Id);
 
         var reportItems = new List<ItemsToBeRequestedItemDto>();
 

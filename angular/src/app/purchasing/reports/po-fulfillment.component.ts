@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { PartyPerformanceService } from '../../proxy/core/party-performance.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
@@ -170,6 +171,7 @@ export class PoFulfillmentComponent implements OnInit {
   private partyPerformanceService = inject(PartyPerformanceService);
   private supplierService = inject(SupplierService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<any>(null);
   loading = signal(false);
@@ -185,7 +187,7 @@ export class PoFulfillmentComponent implements OnInit {
   private loadSuppliers() {
     this.supplierService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (res) => this.suppliers.set((res.items ?? []).map((s: any) => ({ id: s.id, name: s.name }))),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -199,7 +201,10 @@ export class PoFulfillmentComponent implements OnInit {
 
     this.partyPerformanceService.getPoFulfillmentReport(companyId, this.supplierFilter || undefined).subscribe({
       next: (data: any) => { this.report.set(data); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+      },
     });
   }
 

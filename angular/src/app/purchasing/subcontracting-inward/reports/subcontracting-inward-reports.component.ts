@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../../shared/components/breadcrumb/breadcrumb.component';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
@@ -415,6 +416,7 @@ export class SubcontractingInwardReportsComponent implements OnInit {
   private reportService = inject(SubcontractingInwardReportService);
   private supplierService = inject(SupplierService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   activeTab = signal<ReportTab>('items');
   loading = signal<boolean>(false);
@@ -444,7 +446,7 @@ export class SubcontractingInwardReportsComponent implements OnInit {
   loadSuppliers(): void {
     this.supplierService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: res => this.suppliers.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

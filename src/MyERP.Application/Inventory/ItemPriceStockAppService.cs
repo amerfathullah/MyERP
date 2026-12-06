@@ -56,7 +56,10 @@ public class ItemPriceStockAppService : ApplicationService, IItemPriceStockAppSe
 
         if (input.ItemGroupId.HasValue && input.ItemGroupId != Guid.Empty)
         {
-            itemQuery = itemQuery.Where(i => i.ItemGroupId == input.ItemGroupId.Value);
+            var allItemGroups = (await _itemGroupRepository.GetQueryableAsync()).ToList();
+            var targetGroupIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.ItemGroupId.Value, allItemGroups, g => g.Id, g => g.ParentId);
+            itemQuery = itemQuery.Where(i => i.ItemGroupId.HasValue && targetGroupIds.Contains(i.ItemGroupId.Value));
         }
 
         var items = itemQuery.ToList();
@@ -68,19 +71,22 @@ public class ItemPriceStockAppService : ApplicationService, IItemPriceStockAppSe
         var itemMap = items.ToDictionary(i => i.Id);
         var itemIds = itemMap.Keys.ToHashSet();
 
-        // 2. Fetch warehouses
+        // 2. Fetch warehouses (expand parent warehouse tree before selecting active leaves)
         var whQuery = await _warehouseRepository.GetQueryableAsync();
         if (input.CompanyId.HasValue && input.CompanyId != Guid.Empty)
         {
             whQuery = whQuery.Where(w => w.CompanyId == input.CompanyId.Value);
         }
-        var warehouses = whQuery.Where(w => !w.IsGroup && w.IsActive).ToList();
+        var activeWarehouses = whQuery.Where(w => w.IsActive).ToList();
+        var warehouses = activeWarehouses.Where(w => !w.IsGroup).ToList();
         var whMap = warehouses.ToDictionary(w => w.Id, w => w.Name);
         var whIds = warehouses.Select(w => w.Id).ToHashSet();
 
         if (input.WarehouseId.HasValue && input.WarehouseId != Guid.Empty)
         {
-            whIds.RemoveWhere(id => id != input.WarehouseId.Value);
+            var targetWhIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value, activeWarehouses, w => w.Id, w => w.ParentWarehouseId);
+            whIds.RemoveWhere(id => !targetWhIds.Contains(id));
         }
 
         // 3. Fetch bins
@@ -142,7 +148,7 @@ public class ItemPriceStockAppService : ApplicationService, IItemPriceStockAppSe
             var sellingPrice = itemSellingPrices.TryGetValue(item.Id, out var sp) ? sp : (PriceListName: "Standard Selling", Rate: item.StandardSellingPrice ?? 0m);
             var buyingPrice = itemBuyingPrices.TryGetValue(item.Id, out var bp) ? bp : (PriceListName: "Standard Buying", Rate: item.StandardBuyingPrice ?? 0m);
 
-            if (input.WarehouseId.HasValue && input.WarehouseId != Guid.Empty)
+            if (input.WarehouseId.HasValue && input.WarehouseId != Guid.Empty && whMap.ContainsKey(input.WarehouseId.Value))
             {
                 var whId = input.WarehouseId.Value;
                 var whName = whMap.GetValueOrDefault(whId, "—");

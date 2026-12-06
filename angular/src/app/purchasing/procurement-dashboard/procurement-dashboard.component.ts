@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { MaterialRequestService } from '../../proxy/purchasing/material-request.service';
 import { PurchaseOrderService } from '../../proxy/purchasing/purchase-order.service';
@@ -217,6 +218,7 @@ export class ProcurementDashboardComponent implements OnInit {
   private purchaseReceiptService = inject(PurchaseReceiptService);
   private companyContext = inject(CompanyContextService);
   private l = inject(LocalizationService);
+  private toaster = inject(ToasterService);
 
   kpis = signal({ pendingMrCount: 0, activePOCount: 0, overduePOCount: 0, onTimeDeliveryPct: 0 });
   pendingMRs = signal<any[]>([]);
@@ -248,7 +250,7 @@ export class ProcurementDashboardComponent implements OnInit {
         this.pendingMRs.set(items.slice(0, 8));
         this.kpis.update(k => ({ ...k, pendingMrCount: items.length }));
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
 
     // Load active POs (not fully received)
@@ -272,7 +274,7 @@ export class ProcurementDashboardComponent implements OnInit {
         this.activePOs.set(withOverdue.slice(0, 10));
         this.kpis.update(k => ({ ...k, activePOCount: active.length, overduePOCount: overdue.length }));
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
 
     // Load recent receipts (last 7 days)
@@ -290,7 +292,7 @@ export class ProcurementDashboardComponent implements OnInit {
           statusLabel: ['Draft', 'Submitted', '', '', 'Cancelled'][pr.status ?? 0] || 'Draft'
         })));
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
 
     // Calculate on-time from PO data heuristic
@@ -311,7 +313,7 @@ export class ProcurementDashboardComponent implements OnInit {
           this.kpis.update(k => ({ ...k, onTimeDeliveryPct: (onTime / completed.length) * 100 }));
         }
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
   }
 }

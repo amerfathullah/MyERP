@@ -136,15 +136,17 @@ export class PurchaseInvoiceFormComponent implements OnInit {
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' }).subscribe(
       res => this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup))
     );
+    const onLookupError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+
     this.paymentTermsService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
-      .subscribe({ next: res => this.paymentTermsTemplates.set(res.items ?? []), error: () => {} });
+      .subscribe({ next: res => this.paymentTermsTemplates.set(res.items ?? []), error: onLookupError });
 
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
-      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isBuying && p.isActive)), error: () => {} });
+      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isBuying && p.isActive)), error: onLookupError });
 
     // Load tax categories for tax template selector
     this.taxCategoryService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
-      .subscribe({ next: res => this.taxCategories.set((res.items ?? []).filter((c: any) => c.isActive)), error: () => {} });
+      .subscribe({ next: res => this.taxCategories.set((res.items ?? []).filter((c: any) => c.isActive)), error: onLookupError });
 
     // Load purchase tax templates
     this.loadTaxTemplates();
@@ -427,7 +429,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
           this.selectedTaxRules.set(rules);
           this.recalculate();
         },
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
   }
 
@@ -450,7 +452,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
             if (defaultTmpl) this.applyTaxTemplate(defaultTmpl);
           }
         },
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
       return;
     }
@@ -472,7 +474,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
           });
         }
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -516,11 +518,11 @@ export class PurchaseInvoiceFormComponent implements OnInit {
         if (companyId && !this.isEditMode && !this.isReturnAgainst() && details.taxCategoryId) {
           this.taxTemplateService.getDefault(companyId, TaxTemplateType.Buying, details.taxCategoryId).subscribe({
             next: def => { if (def && !this.isReturnAgainst()) this.applyTaxTemplate(def); },
-            error: () => {},
+            error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
           });
         }
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

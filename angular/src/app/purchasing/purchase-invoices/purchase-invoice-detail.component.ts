@@ -187,7 +187,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
       if (result.supplierId) {
         this.supplierProxyService.get(result.supplierId).subscribe({
           next: (s: any) => this.supplierHoldType.set(s?.holdType > 0 ? this.getHoldLabel(s.holdType) : null),
-          error: () => {},
+          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
         });
       }
       // Load 3-way matching data for posted invoices with PO-linked items
@@ -210,21 +210,21 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
   private loadThreeWayMatching(invoiceId: string): void {
     this.service.getThreeWayMatching(invoiceId).subscribe({
       next: (data: any) => this.matchingData.set(data ?? []),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   private loadTaxWithholding(invoiceId: string): void {
     this.service.getTaxWithholdingEntries(invoiceId).subscribe({
       next: (data: any) => this.taxWithholdingEntries.set(data ?? []),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   private loadLinkedPayments(invoiceId: string): void {
     this.service.getPayments(invoiceId).subscribe({
       next: (payments: any) => this.linkedPayments.set(payments ?? []),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

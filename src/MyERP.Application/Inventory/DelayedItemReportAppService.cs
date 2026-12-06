@@ -195,20 +195,21 @@ public class DelayedItemReportAppService : ApplicationService, IDelayedItemRepor
             .ToList()
             .ToDictionary(c => c.Id, c => c.Name);
 
+        // Fetch Item Groups once for both tree filtering and display names
+        var allItemGroups = (await _itemGroupRepository.GetQueryableAsync()).ToList();
+        var itemGroups = allItemGroups.ToDictionary(g => g.Id, g => g.Name);
+
         // Fetch Items
         var itemIds = candidateVouchers.SelectMany(v => v.Items.Select(i => i.ItemId)).Distinct().ToList();
         var itemQueryable = await _itemRepository.GetQueryableAsync();
         var itemsQuery = itemQueryable.Where(i => itemIds.Contains(i.Id));
         if (input.ItemGroupId.HasValue)
         {
-            itemsQuery = itemsQuery.Where(i => i.ItemGroupId == input.ItemGroupId.Value);
+            var targetGroupIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.ItemGroupId.Value, allItemGroups, g => g.Id, g => g.ParentId);
+            itemsQuery = itemsQuery.Where(i => i.ItemGroupId.HasValue && targetGroupIds.Contains(i.ItemGroupId.Value));
         }
         var items = itemsQuery.ToList().ToDictionary(i => i.Id);
-
-        // Fetch Item Groups
-        var groupIds = items.Values.Where(i => i.ItemGroupId.HasValue).Select(i => i.ItemGroupId!.Value).Distinct().ToList();
-        var groupQueryable = await _itemGroupRepository.GetQueryableAsync();
-        var itemGroups = groupQueryable.Where(g => groupIds.Contains(g.Id)).ToList().ToDictionary(g => g.Id, g => g.Name);
 
         var rows = new List<DelayedItemRowDto>();
 

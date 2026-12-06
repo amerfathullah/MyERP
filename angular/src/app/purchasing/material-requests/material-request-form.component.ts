@@ -90,7 +90,10 @@ export class MaterialRequestFormComponent implements OnInit {
 
     // Load active SOs for "Get Items from SO" feature
     this.salesOrderService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'orderDate desc', status: 'ToDeliverAndBill' } as any)
-      .subscribe({ next: res => this.salesOrders.set(res.items ?? []), error: () => {} });
+      .subscribe({
+        next: res => this.salesOrders.set(res.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
   }
 
   addItemRow(): void {

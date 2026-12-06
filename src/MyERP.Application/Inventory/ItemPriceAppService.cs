@@ -352,9 +352,19 @@ public class ItemPriceAppService : ApplicationService, IItemPriceAppService
 
         if (input.ItemGroupId.HasValue)
         {
+            var itemGroupRepo = LazyServiceProvider?.LazyGetService<IRepository<ItemGroup, Guid>>();
+            var targetGroupIds = itemGroupRepo != null
+                ? HierarchyTreeHelper.ExpandDescendantIds(
+                    input.ItemGroupId.Value,
+                    (await itemGroupRepo.GetQueryableAsync()).ToList(),
+                    g => g.Id,
+                    g => g.ParentId)
+                : new HashSet<Guid> { input.ItemGroupId.Value };
             var itemQ = await _itemRepo.GetQueryableAsync();
-            var itemIdsInGroup = itemQ.Where(i => i.ItemGroupId == input.ItemGroupId.Value)
-                .Select(i => i.Id).ToList();
+            var itemIdsInGroup = itemQ
+                .Where(i => i.ItemGroupId.HasValue && targetGroupIds.Contains(i.ItemGroupId.Value))
+                .Select(i => i.Id)
+                .ToList();
             prices = prices.Where(p => itemIdsInGroup.Contains(p.ItemId)).ToList();
         }
 
@@ -366,12 +376,15 @@ public class ItemPriceAppService : ApplicationService, IItemPriceAppService
 
         await _itemPriceRepo.UpdateManyAsync(prices);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "PriceList", input.PriceListId,
-            "BulkUpdated", Guid.Empty,
-            input.PriceListId.ToString()[..8], "Active", "Active", CurrentUser.Id,
-            $"Bulk updated {prices.Count} item prices in price list by {input.PercentageChange}%", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "PriceList", input.PriceListId,
+                "BulkUpdated", Guid.Empty,
+                input.PriceListId.ToString()[..8], "Active", "Active", CurrentUser.Id,
+                $"Bulk updated {prices.Count} item prices in price list by {input.PercentageChange}%", CurrentTenant.Id));
+        }
 
         return new BulkPriceUpdateResultDto
         {

@@ -4,6 +4,7 @@ import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { RequestForQuotationService } from '../../proxy/purchasing/request-for-quotation.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
@@ -64,6 +65,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 })
 export class RfqListComponent implements OnInit {
   private rfqService = inject(RequestForQuotationService);
+  private toaster = inject(ToasterService);
   rfqs = signal<any[]>([]);
   searchTerm = '';
   totalCount = 0;
@@ -74,7 +76,10 @@ export class RfqListComponent implements OnInit {
 
   loadData() {
     this.rfqService.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, filter: this.searchTerm || undefined, sorting: '' } as any)
-      .subscribe({ next: (res) => { this.rfqs.set(res.items ?? []); this.totalCount = res.totalCount ?? 0; }, error: () => {} });
+      .subscribe({
+        next: (res) => { this.rfqs.set(res.items ?? []); this.totalCount = res.totalCount ?? 0; },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
   }
 
   onPageChange(e: PageEvent) { this.currentPage = e.pageIndex; this.loadData(); }

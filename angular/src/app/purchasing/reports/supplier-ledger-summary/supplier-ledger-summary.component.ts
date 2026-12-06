@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SupplierLedgerSummaryService } from '../../../proxy/purchasing/supplier-ledger-summary.service';
 import { SupplierService } from '../../../proxy/purchasing/supplier.service';
 import type {
@@ -237,6 +238,7 @@ export class SupplierLedgerSummaryComponent implements OnInit {
   private ledgerService = inject(SupplierLedgerSummaryService);
   private supplierService = inject(SupplierService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<SupplierLedgerSummaryReportDto | null>(null);
   suppliers = signal<SupplierDto[]>([]);
@@ -261,7 +263,7 @@ export class SupplierLedgerSummaryComponent implements OnInit {
       .getList({ maxResultCount: 200 } as any)
       .subscribe({
         next: (res) => this.suppliers.set(res.items || []),
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
   }
 

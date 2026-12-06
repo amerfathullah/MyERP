@@ -118,8 +118,10 @@ export class PurchaseOrderFormComponent implements OnInit {
       .subscribe(r => this.companies.set(r.items ?? []));
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' })
       .subscribe(r => this.warehouses.set((r.items ?? []).filter((w: any) => !w.isGroup)));
+    const onLookupError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
-      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isBuying && p.isActive)), error: () => {} });
+      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isBuying && p.isActive)), error: onLookupError });
 
     this.taxCategoryService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
       .subscribe({ next: res => {
@@ -128,7 +130,7 @@ export class PurchaseOrderFormComponent implements OnInit {
         if (!this.isEditMode && categories.length > 0) {
           this.onTaxCategoryChanged(categories[0].id);
         }
-      }, error: () => {} });
+      }, error: onLookupError });
 
     if (this.isEditMode) {
       this.service.get(this.entityId!).subscribe(po => {
@@ -212,7 +214,7 @@ export class PurchaseOrderFormComponent implements OnInit {
               },
             }));
           },
-          error: () => {},
+          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
         });
       }
     }
@@ -305,7 +307,7 @@ export class PurchaseOrderFormComponent implements OnInit {
           this.supplierScorecardWarning.set(this.l.instant('::SupplierOnHold'));
         }
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
 
     this.loadSupplierQuotations();
@@ -321,7 +323,7 @@ export class PurchaseOrderFormComponent implements OnInit {
         // Price list fallback reset (ERPNext PR #58893)
         this.form.patchValue({ priceListId: details?.priceListId ?? '' });
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -471,7 +473,7 @@ export class PurchaseOrderFormComponent implements OnInit {
     if (!supplierId) return;
     this.supplierQuotationService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'creationTime desc', status: 'Submitted', supplierId, companyId } as any).subscribe({
       next: (res) => this.supplierQuotations.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

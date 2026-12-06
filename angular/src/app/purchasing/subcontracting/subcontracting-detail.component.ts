@@ -337,7 +337,7 @@ export class SubcontractingDetailComponent implements OnInit {
     }
     this.warehouseService.getList({ maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
       next: (r: any) => this.warehouses.set((r.items ?? []).map((w: any) => ({ id: w.id, warehouseName: w.name ?? w.id }))),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
   }
 
@@ -351,7 +351,7 @@ export class SubcontractingDetailComponent implements OnInit {
   loadReceipts(subcontractingOrderId: string): void {
     this.service.getReceiptsForOrder(subcontractingOrderId).subscribe({
       next: (r: any) => this.receipts.set(r ?? []),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
   }
 

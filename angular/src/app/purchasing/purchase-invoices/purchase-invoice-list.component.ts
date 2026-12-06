@@ -62,7 +62,7 @@ export class PurchaseInvoiceListComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.invoiceService.getListSummary(companyId).subscribe({
       next: (result) => this.summary.set(result),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
