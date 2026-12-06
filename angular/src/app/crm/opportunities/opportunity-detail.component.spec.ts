@@ -111,4 +111,15 @@ describe('OpportunityDetailComponent Stages & Notes', () => {
     expect(comp.isLoading()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Opportunity not found');
   });
+
+  it('surfaces error toast when loadNotes fails', () => {
+    const { comp, oppServiceMock, toasterMock } = createComponent();
+    oppServiceMock.getNotes.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Notes load failed' } } }))
+    );
+
+    comp.loadNotes('opp-1');
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Notes load failed');
+  });
 });

@@ -1158,11 +1158,23 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 var programRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.LoyaltyProgram, Guid>>();
                 var program = await programRepo.GetAsync(customer.LoyaltyProgramId.Value);
 
-                // Determine current tier for redemption factor
-                var tier = program.Tiers.OrderBy(t => t.MinSpent).FirstOrDefault();
+                // Determine customer's actual tier from cumulative spend (matching RedeemPointsAsync)
+                var loyaltyService = LazyServiceProvider.LazyGetService<LoyaltyPointService>();
+                Sales.Entities.LoyaltyProgramTier? tier = null;
+                if (program.Tiers.Any())
+                {
+                    var totalSpent = loyaltyService != null
+                        ? await loyaltyService.GetTotalSpentAsync(customer.Id, customer.LoyaltyProgramId.Value)
+                        : 0m;
+                    tier = program.DetermineTier(totalSpent, 0m);
+                }
+
                 if (tier != null)
                 {
-                    var redemptionValue = program.CalculateRedemptionValue(input.LoyaltyPointsToRedeem, tier);
+                    // CalculateRedemptionValue is in company currency; convert to invoice currency before capping
+                    var baseRedemptionValue = program.CalculateRedemptionValue(input.LoyaltyPointsToRedeem, tier);
+                    var invoiceFx = invoice.ExchangeRate > 0m ? invoice.ExchangeRate : 1m;
+                    var redemptionValue = Math.Round(baseRedemptionValue / invoiceFx, 2, MidpointRounding.AwayFromZero);
 
                     // Cap at grand_total to avoid negative payable (per gotcha #109)
                     var maxRedeemable = invoice.GrandTotal;
@@ -2203,6 +2215,13 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         await deferredAccounting.ValidateReturnCancellationAsync(invoice);
 
         invoice.Cancel();
+
+        // Remove earned and redeemed loyalty point entries for this invoice (ERPNext delete_loyalty_point_entry)
+        if (customer.LoyaltyProgramId.HasValue || invoice.LoyaltyProgramId.HasValue || invoice.LoyaltyPointsRedeemed > 0)
+        {
+            var loyaltyService = LazyServiceProvider.LazyGetRequiredService<LoyaltyPointService>();
+            await loyaltyService.DeleteEntriesForInvoiceAsync(invoice.Id, "SalesInvoice", invoice.InvoiceNumber);
+        }
 
         // Reverse credit note reduction on original invoice outstanding
         if (invoice.IsReturn && invoice.ReturnAgainstId.HasValue)

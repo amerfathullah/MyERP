@@ -211,6 +211,37 @@ public class LoyaltyPointService : DomainService
     }
 
     /// <summary>
+    /// Deletes all loyalty point entries (earned and redeemed) linked to a cancelled invoice,
+    /// after verifying none of its earned points were already redeemed elsewhere.
+    /// Per ERPNext sales_invoice/services/loyalty.py delete_loyalty_point_entry.
+    /// </summary>
+    public virtual async Task<int> DeleteEntriesForInvoiceAsync(
+        Guid invoiceId, string invoiceType = "SalesInvoice", string? invoiceNumber = null)
+    {
+        if (await HasPointsBeenRedeemedAsync(invoiceId, invoiceType))
+        {
+            var ex = new BusinessException("MyERP:03014");
+            if (!string.IsNullOrEmpty(invoiceNumber))
+            {
+                ex.WithData("invoiceNumber", invoiceNumber);
+            }
+            throw ex;
+        }
+
+        var query = await _entryRepository.GetQueryableAsync();
+        var entries = query
+            .Where(e => e.InvoiceId == invoiceId && e.InvoiceType == invoiceType)
+            .ToList();
+
+        foreach (var entry in entries)
+        {
+            await _entryRepository.DeleteAsync(entry);
+        }
+
+        return entries.Count;
+    }
+
+    /// <summary>
     /// Get the customer's current tier name.
     /// </summary>
     public async Task<string?> GetCurrentTierAsync(Guid customerId, Guid loyaltyProgramId)

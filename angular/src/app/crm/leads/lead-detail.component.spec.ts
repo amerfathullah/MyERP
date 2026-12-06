@@ -1,7 +1,7 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { LeadDetailComponent } from './lead-detail.component';
 import { LeadStore } from '../store/lead.store';
@@ -63,5 +63,16 @@ describe('LeadDetailComponent Notes', () => {
     confirmed.comp.deleteNote('note-1');
     expect(confirmed.leadServiceMock.deleteNote).toHaveBeenCalledWith('lead-1', 'note-1');
     expect(confirmed.toasterMock.success).toHaveBeenCalledWith('::SuccessfullyDeleted');
+  });
+
+  it('shows error toasts when loading lead or notes fails', () => {
+    const { comp, leadServiceMock, toasterMock } = createComponent();
+    leadServiceMock.get.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Lead load failed' } } })));
+    leadServiceMock.getNotes.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Notes load failed' } } })));
+
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Lead load failed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Notes load failed');
   });
 });

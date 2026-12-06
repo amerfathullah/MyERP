@@ -37,15 +37,23 @@ export class LeadDetailComponent implements OnInit {
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.service.get(id).subscribe((result) => {
-      this.lead = result;
+    this.service.get(id).subscribe({
+      next: (result) => {
+        this.lead = result;
+      },
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
     });
     this.loadNotes();
   }
 
   loadNotes(): void {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.service.getNotes(id).subscribe({ next: (r) => this.notes.set(r ?? []), error: () => {} });
+    this.service.getNotes(id).subscribe({
+      next: (r) => this.notes.set(r ?? []),
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+    });
   }
 
   addNote(): void {
@@ -168,7 +176,8 @@ export class LeadDetailComponent implements OnInit {
   private reloadAfterAction(): void {
     this.service.get(this.lead!.id!).subscribe({
       next: (result) => { this.lead = result; },
-      error: () => {}
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
     });
   }
 

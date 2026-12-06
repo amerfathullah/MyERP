@@ -256,7 +256,8 @@ export class OpportunityDetailComponent implements OnInit {
     }
     this.competitorService.getList({ maxResultCount: 1000, skipCount: 0 }).subscribe({
       next: (res: any) => this.competitors.set(res?.items ?? []),
-      error: () => {}
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? this.l.instant('::LoadFailed')),
     });
   }
 
@@ -390,7 +391,8 @@ export class OpportunityDetailComponent implements OnInit {
   loadNotes(id: string): void {
     this.service.getNotes(id).subscribe({
       next: list => this.notes.set(list ?? []),
-      error: () => {},
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? this.l.instant('::LoadFailed')),
     });
   }
 
