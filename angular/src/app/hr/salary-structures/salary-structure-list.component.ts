@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { SalaryStructureService } from '../../proxy/human-resources/salary-structure.service';
 import type { SalaryStructureDto } from '../../proxy/human-resources/models';
@@ -62,6 +63,7 @@ import type { SalaryStructureDto } from '../../proxy/human-resources/models';
 })
 export class SalaryStructureListComponent implements OnInit {
   private service = inject(SalaryStructureService);
+  private toaster = inject(ToasterService);
   structures: SalaryStructureDto[] = [];
   isLoading = false;
 
@@ -69,7 +71,10 @@ export class SalaryStructureListComponent implements OnInit {
     this.isLoading = true;
     this.service.getList({ skipCount: 0, maxResultCount: 50 }).subscribe({
       next: (r) => { this.structures = r.items ?? []; this.isLoading = false; },
-      error: () => { this.isLoading = false; },
+      error: (err: any) => {
+        this.isLoading = false;
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 }

@@ -130,9 +130,15 @@ export class LeaveFormComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.service.getLeaveTypes().subscribe(types => this.leaveTypes.set(types));
-    this.companyService.getList({ maxResultCount: 200, skipCount: 0, sorting: '' }).subscribe(res => {
-      this.companies.set((res.items ?? []).map((c: any) => ({ id: c.id, name: c.name })));
+    this.service.getLeaveTypes().subscribe({
+      next: types => this.leaveTypes.set(types),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+    });
+    this.companyService.getList({ maxResultCount: 200, skipCount: 0, sorting: '' }).subscribe({
+      next: res => {
+        this.companies.set((res.items ?? []).map((c: any) => ({ id: c.id, name: c.name })));
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
     const cid = this.companyContext.currentCompanyId();
     if (cid) {
@@ -154,7 +160,10 @@ export class LeaveFormComponent implements OnInit {
     const asOfDate = this.form.get('fromDate')?.value || new Date().toISOString().split('T')[0];
     this.leaveAllocationService.getBalance(employeeId, leaveTypeId, asOfDate).subscribe({
       next: bal => this.leaveBalance.set(bal),
-      error: () => this.leaveBalance.set(null),
+      error: (err: any) => {
+        this.leaveBalance.set(null);
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      },
     });
   }
 
@@ -166,8 +175,11 @@ export class LeaveFormComponent implements OnInit {
   }
 
   private loadEmployees(companyId: string): void {
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 200, sorting: '', companyId } as any).subscribe(res => {
-      this.employees.set((res.items ?? []).map((e: any) => ({ id: e.id, firstName: e.firstName || '', lastName: e.lastName || '' })));
+    this.employeeService.getList({ skipCount: 0, maxResultCount: 200, sorting: '', companyId } as any).subscribe({
+      next: res => {
+        this.employees.set((res.items ?? []).map((e: any) => ({ id: e.id, firstName: e.firstName || '', lastName: e.lastName || '' })));
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 

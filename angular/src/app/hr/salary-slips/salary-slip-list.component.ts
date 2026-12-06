@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SalarySlipService } from '../../proxy/human-resources/salary-slip.service';
 import type { SalarySlipDto } from '../../proxy/human-resources/models';
 
@@ -73,6 +74,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 })
 export class SalarySlipListComponent implements OnInit {
   private salarySlipService = inject(SalarySlipService);
+  private toaster = inject(ToasterService);
   slips = signal<SalarySlipDto[]>([]);
   isLoading = signal(true);
   totalCount = 0;
@@ -89,7 +91,10 @@ export class SalarySlipListComponent implements OnInit {
     this.salarySlipService.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, sorting: '' } as any)
       .subscribe({
         next: res => { this.slips.set(res.items ?? []); this.totalCount = res.totalCount ?? 0; this.isLoading.set(false); },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => {
+          this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        },
       });
   }
 

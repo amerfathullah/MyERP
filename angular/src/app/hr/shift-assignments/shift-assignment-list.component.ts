@@ -148,15 +148,24 @@ export class ShiftAssignmentListComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadAssignments();
-    this.shiftTypeService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' }).subscribe(r => this.shiftTypes.set(r.items ?? []));
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' } as any).subscribe((r: any) => this.employees.set(r.items ?? []));
+    this.shiftTypeService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' }).subscribe({
+      next: r => this.shiftTypes.set(r.items ?? []),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
+    this.employeeService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' } as any).subscribe({
+      next: (r: any) => this.employees.set(r.items ?? []),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   loadAssignments(): void {
     this.loading.set(true);
     this.service.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.assignments.set(res.items ?? []); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+      },
     });
   }
 
@@ -216,7 +225,7 @@ export class ShiftAssignmentListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadAssignments(); },
-        error: () => this.toaster.error('::OperationFailed'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     });
   }

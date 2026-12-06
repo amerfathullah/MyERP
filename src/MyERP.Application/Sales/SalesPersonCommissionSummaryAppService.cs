@@ -7,6 +7,7 @@ using MyERP.Core;
 using MyERP.Core.Entities;
 using MyERP.Permissions;
 using MyERP.Sales.Entities;
+using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 
@@ -43,6 +44,11 @@ public class SalesPersonCommissionSummaryAppService : ApplicationService, ISales
 
     public async Task<SalesPersonCommissionSummaryReportDto> GetReportAsync(GetSalesPersonCommissionSummaryInput input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
+        }
+
         var company = await _companyRepo.FindAsync(input.CompanyId);
         var currency = company?.CurrencyCode ?? "MYR";
 
@@ -73,6 +79,7 @@ public class SalesPersonCommissionSummaryAppService : ApplicationService, ISales
             var soQuery = await _salesOrderRepo.GetQueryableAsync();
             var ordersQueryable = soQuery.Where(so =>
                 so.CompanyId == input.CompanyId &&
+                so.Status != DocumentStatus.Draft &&
                 so.Status != DocumentStatus.Cancelled);
 
             if (input.FromDate.HasValue)
@@ -144,6 +151,7 @@ public class SalesPersonCommissionSummaryAppService : ApplicationService, ISales
             var siQuery = await _salesInvoiceRepo.GetQueryableAsync();
             var invoicesQueryable = siQuery.Where(si =>
                 si.CompanyId == input.CompanyId &&
+                si.Status != DocumentStatus.Draft &&
                 si.Status != DocumentStatus.Cancelled);
 
             if (input.FromDate.HasValue)

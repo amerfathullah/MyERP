@@ -7,6 +7,7 @@ using MyERP.Permissions;
 using MyERP.Core;
 using MyERP.Sales.Entities;
 using MyERP.Shared;
+using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 
@@ -28,6 +29,11 @@ public class SalesCommissionReportAppService : ApplicationService, ISalesCommiss
 
     public async Task<SalesCommissionReportDto> GetReportAsync(Guid companyId, DateTime fromDate, DateTime toDate)
     {
+        if (fromDate.Date > toDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
+        }
+
         var toDateExclusive = toDate.Date.AddDays(1);
         var invoiceQuery = await _invoiceRepo.GetQueryableAsync();
         var postedInvoices = invoiceQuery
@@ -55,13 +61,17 @@ public class SalesCommissionReportAppService : ApplicationService, ISalesCommiss
                 InvoiceCount = postedInvoices.Count,
             };
 
-        // Resolve sales person names
-        var spRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesPerson, Guid>>();
-        var spQuery = await spRepo.GetQueryableAsync();
-        var spIds = entries.Select(e => e.SalesPersonId).Distinct().ToList();
-        var spNames = spQuery.Where(sp => spIds.Contains(sp.Id))
-            .Select(sp => new { sp.Id, sp.Name }).ToList()
-            .ToDictionary(sp => sp.Id, sp => sp.Name);
+        // Resolve sales person names (null-safe for direct unit test instantiation)
+        var spNames = new Dictionary<Guid, string>();
+        var spRepo = LazyServiceProvider?.LazyGetService<IRepository<SalesPerson, Guid>>();
+        if (spRepo != null)
+        {
+            var spQuery = await spRepo.GetQueryableAsync();
+            var spIds = entries.Select(e => e.SalesPersonId).Distinct().ToList();
+            spNames = spQuery.Where(sp => spIds.Contains(sp.Id))
+                .Select(sp => new { sp.Id, sp.Name }).ToList()
+                .ToDictionary(sp => sp.Id, sp => sp.Name);
+        }
 
         var bySalesPerson = entries.GroupBy(e => e.SalesPersonId).Select(g =>
         {

@@ -152,6 +152,11 @@ public class SalesPersonTargetVarianceAppService : ApplicationService, ISalesPer
         }
 
         var igDescendantsMap = itemGroups.ToDictionary(g => g.Id, g => GetIgDescendantIds(g.Id));
+        var filterItemGroupIds = input.ItemGroupId.HasValue
+            ? (igDescendantsMap.TryGetValue(input.ItemGroupId.Value, out var filterIgd)
+                ? filterIgd
+                : new HashSet<Guid> { input.ItemGroupId.Value })
+            : null;
 
         // 1. Gather Targets
         var targetDict = new Dictionary<(Guid SalesPersonId, Guid? ItemGroupId), decimal>();
@@ -223,7 +228,7 @@ public class SalesPersonTargetVarianceAppService : ApplicationService, ISalesPer
                         itemMap.TryGetValue(item.ItemId, out var itm);
                         var itemGroupId = itm?.ItemGroupId;
 
-                        if (input.ItemGroupId.HasValue && itemGroupId != input.ItemGroupId.Value)
+                        if (filterItemGroupIds != null && (!itemGroupId.HasValue || !filterItemGroupIds.Contains(itemGroupId.Value)))
                             continue;
 
                         var netAmount = item.Quantity * item.UnitPrice * (order.ExchangeRate > 0 ? order.ExchangeRate : 1m);
@@ -270,7 +275,7 @@ public class SalesPersonTargetVarianceAppService : ApplicationService, ISalesPer
                         itemMap.TryGetValue(item.ItemId, out var itm);
                         var itemGroupId = itm?.ItemGroupId;
 
-                        if (input.ItemGroupId.HasValue && itemGroupId != input.ItemGroupId.Value)
+                        if (filterItemGroupIds != null && (!itemGroupId.HasValue || !filterItemGroupIds.Contains(itemGroupId.Value)))
                             continue;
 
                         var netAmount = item.Quantity * item.UnitPrice * (invoice.ExchangeRate > 0 ? invoice.ExchangeRate : 1m);
