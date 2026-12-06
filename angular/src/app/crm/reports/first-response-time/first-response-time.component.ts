@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SalesPipelineService } from '../../../proxy/crm/sales-pipeline.service';
 import type {
   FirstResponseTimeReportDto,
@@ -141,6 +142,7 @@ export function computeOverallAverageResponseSeconds(
 export class FirstResponseTimeComponent implements OnInit {
   private pipelineService = inject(SalesPipelineService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<FirstResponseTimeReportDto | null>(null);
   loading = signal(false);
@@ -176,8 +178,9 @@ export class FirstResponseTimeComponent implements OnInit {
           this.report.set(res);
           this.loading.set(false);
         },
-        error: () => {
+        error: (err: { error?: { error?: { message?: string } } }) => {
           this.loading.set(false);
+          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
         },
       });
   }

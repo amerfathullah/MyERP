@@ -1,8 +1,15 @@
-import { describe, it, expect } from 'vitest';
+import { Injector, runInInjectionContext, signal } from '@angular/core';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { throwError } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
 import {
+  OpportunitySummaryComponent,
   filterOpportunitySummaryRows,
   sumSummaryStageValues,
 } from './opportunity-summary.component';
+import { SalesPipelineService } from '../../../proxy/crm/sales-pipeline.service';
+import { CompanyService } from '../../../proxy/core/company.service';
+import { CompanyContextService } from '../../../shared/services/company-context.service';
 import type { OpportunitySummaryRowDto } from '../../../proxy/crm/models';
 
 describe('OpportunitySummaryComponent', () => {
@@ -26,5 +33,23 @@ describe('OpportunitySummaryComponent', () => {
   it('sums values across stage keys accurately', () => {
     expect(sumSummaryStageValues(sampleRows[0], ['Qualification', 'Proposal', 'Closed'])).toBe(7);
     expect(sumSummaryStageValues(sampleRows[1], ['Qualification', 'MissingStage'])).toBe(1);
+  });
+
+  it('shows error toast and clears loading when loadReport fails', () => {
+    const toaster = { error: vi.fn(), success: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: SalesPipelineService, useValue: { getOpportunitySummaryBySalesStage: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Summary failed' } } }))) } },
+        { provide: CompanyService, useValue: { getList: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-1'), load: vi.fn() } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new OpportunitySummaryComponent());
+    comp.loadReport();
+
+    expect(comp.loading()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Summary failed');
   });
 });

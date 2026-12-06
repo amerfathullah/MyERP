@@ -111,6 +111,7 @@ public class DunningAppService : ApplicationService, IDunningAppService
 
             var seenReferences = new HashSet<(Guid InvoiceId, Guid? ScheduleId)>();
             var invoiceOutstanding = new Dictionary<Guid, decimal>();
+            string? expectedInvoiceCurrency = !string.IsNullOrWhiteSpace(input.Currency) ? input.Currency.Trim() : null;
 
             foreach (var p in input.OverduePayments)
             {
@@ -128,6 +129,17 @@ public class DunningAppService : ApplicationService, IDunningAppService
                 {
                     throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                         .WithData("detail", $"Sales Invoice {invoice.InvoiceNumber} belongs to a different company.");
+                }
+                // Per ERPNext dunning.py validate_same_currency: all referenced invoices must share one currency
+                var rowCurrency = !string.IsNullOrWhiteSpace(invoice.CurrencyCode) ? invoice.CurrencyCode.Trim() : "MYR";
+                if (expectedInvoiceCurrency == null)
+                {
+                    expectedInvoiceCurrency = rowCurrency;
+                }
+                else if (!string.Equals(expectedInvoiceCurrency, rowCurrency, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Sales Invoice {invoice.InvoiceNumber} currency ({rowCurrency}) does not match Dunning currency ({expectedInvoiceCurrency}).");
                 }
                 if (invoice.Status != DocumentStatus.Submitted && invoice.Status != DocumentStatus.Posted)
                 {
@@ -238,8 +250,18 @@ public class DunningAppService : ApplicationService, IDunningAppService
 
         var companyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Company, Guid>>();
         var company = await companyRepo.FindAsync(input.CompanyId);
-        var currency = !string.IsNullOrWhiteSpace(input.Currency) ? input.Currency : (company?.CurrencyCode ?? "MYR");
-        var conversionRate = input.ConversionRate ?? 1m;
+        SalesInvoice? firstInvoice = null;
+        if (input.OverduePayments.Length > 0)
+        {
+            var siRepoForFx = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>();
+            var firstId = input.OverduePayments[0].SalesInvoiceId;
+            firstInvoice = (await siRepoForFx.GetQueryableAsync()).FirstOrDefault(si => si.Id == firstId);
+        }
+        var currency = !string.IsNullOrWhiteSpace(input.Currency)
+            ? input.Currency
+            : (!string.IsNullOrWhiteSpace(firstInvoice?.CurrencyCode) ? firstInvoice.CurrencyCode : (company?.CurrencyCode ?? "MYR"));
+        var conversionRate = input.ConversionRate
+            ?? (firstInvoice != null && firstInvoice.ExchangeRate > 0m ? firstInvoice.ExchangeRate : 1m);
 
         var d = new Dunning(GuidGenerator.Create(), input.CompanyId, input.CustomerId,
             input.PostingDate, level, CurrentTenant.Id)

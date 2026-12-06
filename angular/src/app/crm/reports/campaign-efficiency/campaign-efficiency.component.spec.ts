@@ -1,5 +1,10 @@
-import { describe, it, expect } from 'vitest';
-import { filterCampaignRows } from './campaign-efficiency.component';
+import { Injector, runInInjectionContext, signal } from '@angular/core';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { throwError } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
+import { CampaignEfficiencyComponent, filterCampaignRows } from './campaign-efficiency.component';
+import { CampaignEfficiencyService } from '../../../proxy/crm/campaign-efficiency.service';
+import { CompanyContextService } from '../../../shared/services/company-context.service';
 import type { CampaignEfficiencyRowDto } from '../../../proxy/crm/models';
 
 describe('CampaignEfficiencyComponent', () => {
@@ -42,5 +47,22 @@ describe('CampaignEfficiencyComponent', () => {
     expect(filtered).toHaveLength(1);
     expect(filtered[0].campaign).toBe('Raya Promo 2026');
     expect(filtered[0].orderValue).toBe(18500);
+  });
+
+  it('shows error toast and clears loading when loadReport fails', () => {
+    const toaster = { error: vi.fn(), success: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: CampaignEfficiencyService, useValue: { getReport: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Campaign report failed' } } }))) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-1'), load: vi.fn() } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new CampaignEfficiencyComponent());
+    comp.loadReport();
+
+    expect(comp.loading()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Campaign report failed');
   });
 });

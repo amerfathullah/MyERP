@@ -59,8 +59,11 @@ export class SalesStageListComponent implements OnInit {
   ngOnInit(): void { this.load(); }
 
   load(): void {
-    this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: 'sortOrder,stageName', filter: this.searchTerm } as any)
-      .subscribe({ next: (r) => this.items.set(r.items ?? []), error: () => {} });
+    this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: 'sortOrder,stageName', filter: this.searchTerm } as any).subscribe({
+      next: (r) => this.items.set(r.items ?? []),
+      error: (err: { error?: { error?: { message?: string } } }) =>
+        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+    });
   }
 
   delete(item: SalesStageDto): void {

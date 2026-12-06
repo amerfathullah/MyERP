@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { AddressAndContactsService } from '../../../proxy/crm/address-and-contacts.service';
 import type {
   AddressAndContactsReportDto,
@@ -236,6 +237,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 export class AddressAndContactsComponent implements OnInit {
   private addressAndContactsService = inject(AddressAndContactsService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<AddressAndContactsReportDto | null>(null);
   loading = signal(false);
@@ -264,8 +266,9 @@ export class AddressAndContactsComponent implements OnInit {
           this.report.set(res);
           this.loading.set(false);
         },
-        error: () => {
+        error: (err: { error?: { error?: { message?: string } } }) => {
           this.loading.set(false);
+          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
         },
       });
   }

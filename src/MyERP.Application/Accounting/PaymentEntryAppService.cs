@@ -2025,6 +2025,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
 
                 var outstanding = Math.Max(0, so.GrandTotal - so.AdvancePaid);
 
+                var soFx = so.ExchangeRate > 0m ? so.ExchangeRate : 1m;
                 template = new CreatePaymentEntryDto
                 {
                     CompanyId = so.CompanyId,
@@ -2039,7 +2040,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                     AgainstOrderId = so.Id,
                     AgainstOrderType = "SalesOrder",
                     PaymentCurrency = so.CurrencyCode,
-                    ExchangeRate = 1m,
+                    ExchangeRate = soFx,
                     References = new List<PaymentReferenceDto>
                     {
                         new()
@@ -2047,7 +2048,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                             ReferenceType = "SalesOrder",
                             ReferenceId = so.Id,
                             AllocatedAmount = outstanding > 0 ? outstanding : 0.01m,
-                            ExchangeRate = 1m
+                            ExchangeRate = soFx
                         }
                     }
                 };
@@ -2078,6 +2079,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
 
                 var outstanding = Math.Max(0, po.GrandTotal - po.AdvancePaid);
 
+                var poFx = po.ExchangeRate > 0m ? po.ExchangeRate : 1m;
                 template = new CreatePaymentEntryDto
                 {
                     CompanyId = po.CompanyId,
@@ -2092,7 +2094,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                     AgainstOrderId = po.Id,
                     AgainstOrderType = "PurchaseOrder",
                     PaymentCurrency = po.CurrencyCode,
-                    ExchangeRate = 1m,
+                    ExchangeRate = poFx,
                     References = new List<PaymentReferenceDto>
                     {
                         new()
@@ -2100,7 +2102,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                             ReferenceType = "PurchaseOrder",
                             ReferenceId = po.Id,
                             AllocatedAmount = outstanding > 0 ? outstanding : 0.01m,
-                            ExchangeRate = 1m
+                            ExchangeRate = poFx
                         }
                     }
                 };
@@ -2126,6 +2128,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
 
                 var outstanding = Math.Max(0, si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance);
 
+                var siFx = si.ExchangeRate > 0m ? si.ExchangeRate : 1m;
                 template = new CreatePaymentEntryDto
                 {
                     CompanyId = si.CompanyId,
@@ -2140,7 +2143,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                     AgainstInvoiceId = si.Id,
                     AgainstInvoiceType = "SalesInvoice",
                     PaymentCurrency = si.CurrencyCode,
-                    ExchangeRate = 1m,
+                    ExchangeRate = siFx,
                     References = new List<PaymentReferenceDto>
                     {
                         new()
@@ -2148,7 +2151,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                             ReferenceType = "SalesInvoice",
                             ReferenceId = si.Id,
                             AllocatedAmount = outstanding > 0 ? outstanding : 0.01m,
-                            ExchangeRate = 1m
+                            ExchangeRate = siFx
                         }
                     }
                 };
@@ -2174,6 +2177,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
 
                 var outstanding = Math.Max(0, pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance);
 
+                var piFx = pi.ExchangeRate > 0m ? pi.ExchangeRate : 1m;
                 template = new CreatePaymentEntryDto
                 {
                     CompanyId = pi.CompanyId,
@@ -2188,7 +2192,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                     AgainstInvoiceId = pi.Id,
                     AgainstInvoiceType = "PurchaseInvoice",
                     PaymentCurrency = pi.CurrencyCode,
-                    ExchangeRate = 1m,
+                    ExchangeRate = piFx,
                     References = new List<PaymentReferenceDto>
                     {
                         new()
@@ -2196,7 +2200,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                             ReferenceType = "PurchaseInvoice",
                             ReferenceId = pi.Id,
                             AllocatedAmount = outstanding > 0 ? outstanding : 0.01m,
-                            ExchangeRate = 1m
+                            ExchangeRate = piFx
                         }
                     }
                 };
