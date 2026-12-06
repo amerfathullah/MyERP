@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { AssetCapitalizationService } from '../../proxy/assets/asset-capitalization.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -57,6 +58,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 export class AssetCapitalizationListComponent implements OnInit {
   private service = inject(AssetCapitalizationService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
   items: any[] = [];
   isLoading = false;
   totalCount = 0;
@@ -70,7 +72,10 @@ export class AssetCapitalizationListComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId();
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId: companyId ?? undefined } as any).subscribe({
       next: res => { this.items = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: (err: any) => {
+        this.isLoading = false;
+        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+      }
     });
   }
 

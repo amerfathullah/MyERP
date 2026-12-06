@@ -113,4 +113,19 @@ describe('AccountingDimensionsComponent Filters', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('Load failed');
     expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
+
+  it('surfaces error toast when accounts or enabled dimensions lookup fails', () => {
+    const { comp, dimensionServiceMock, accountServiceMock, toasterMock } = createComponent();
+    accountServiceMock.getList.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Accounts lookup failed' } } }))
+    );
+    dimensionServiceMock.getEnabledDimensions.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Enabled dims failed' } } }))
+    );
+
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Accounts lookup failed');
+    expect(toasterMock.error).toHaveBeenCalledWith('Enabled dims failed');
+  });
 });

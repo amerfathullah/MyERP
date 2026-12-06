@@ -261,7 +261,7 @@ export class AccountingDimensionsComponent implements OnInit {
     if (companyId) {
       this.accountService.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe({
         next: res => this.accounts.set(res.items ?? []),
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
     }
   }
@@ -281,7 +281,7 @@ export class AccountingDimensionsComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId() ?? undefined;
     this.dimensionService.getEnabledDimensions?.(companyId)?.subscribe({
       next: (list) => this.enabledDimensions.set(list ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 

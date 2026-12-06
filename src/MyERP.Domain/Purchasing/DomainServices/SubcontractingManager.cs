@@ -346,6 +346,46 @@ public class SubcontractingManager : DomainService
     }
 
     /// <summary>
+    /// Splits an unrounded Return-of-Components raw-material quantity across subcontracting order rows,
+    /// capping each row at what remains at the supplier.
+    /// Per ERPNext PR #69315 / commit 021fa348d6 (<c>add_return_items</c>):
+    /// use rounded qty ONLY to skip float-remainder dust (&lt;= 0 at <paramref name="precision"/>),
+    /// then split the unrounded qty so rounding the total never pushes a row past its supplier balance.
+    /// </summary>
+    public static IReadOnlyList<(Guid OrderRowId, decimal AllocatedQty)> SplitReturnComponentQty(
+        decimal returnQty,
+        IReadOnlyList<(Guid OrderRowId, decimal RemainingQty)> orderRows,
+        int precision = 4)
+    {
+        if (orderRows == null || orderRows.Count == 0)
+            return Array.Empty<(Guid, decimal)>();
+
+        if (Math.Round(returnQty, precision, MidpointRounding.AwayFromZero) <= 0m)
+            return Array.Empty<(Guid, decimal)>();
+
+        var remaining = returnQty;
+        var allocations = new List<(Guid OrderRowId, decimal AllocatedQty)>();
+
+        foreach (var (orderRowId, rowLeft) in orderRows)
+        {
+            if (Math.Round(remaining, precision, MidpointRounding.AwayFromZero) <= 0m)
+                break;
+
+            if (Math.Round(rowLeft, precision, MidpointRounding.AwayFromZero) <= 0m)
+                continue;
+
+            var take = Math.Min(remaining, rowLeft);
+            if (take <= 0m)
+                continue;
+
+            allocations.Add((orderRowId, take));
+            remaining -= take;
+        }
+
+        return allocations;
+    }
+
+    /// <summary>
     /// Determines whether a Subcontracting Receipt return row sends back rejected qty.
     /// Per ERPNext commit aeb5278994:
     /// A Subcontracting Receipt return row sends back rejected qty ONLY while it is flagged

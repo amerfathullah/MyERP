@@ -75,7 +75,7 @@ export class AccountingPeriodListComponent implements OnInit {
   loadData() {
     this.periodService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: (res) => this.periods.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 

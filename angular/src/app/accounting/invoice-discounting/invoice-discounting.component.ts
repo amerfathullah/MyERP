@@ -273,7 +273,7 @@ export class InvoiceDiscountingComponent implements OnInit {
     this.loadData();
     this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => { this.accounts = res.items ?? []; },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 

@@ -1763,16 +1763,40 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             // Unit tests where _repository.GetQueryableAsync() is not configured
         }
 
-        var priorAcceptedByItem = priorReturns
+        ValidateReturnQuantitiesAgainstOriginal(receipt, originalPr, priorReturns);
+    }
+
+    /// <summary>
+    /// Validates return quantities across all rows of a return Purchase Receipt against the original receipt
+    /// and prior non-cancelled returns in stock UOM.
+    /// Per ERPNext PR #69324: accumulates returned stock qty across split rows in the same return document
+    /// so splitting one item across multiple return rows cannot exceed the remaining returnable cap.
+    /// </summary>
+    public static void ValidateReturnQuantitiesAgainstOriginal(
+        PurchaseReceipt receipt,
+        PurchaseReceipt originalPr,
+        IReadOnlyCollection<PurchaseReceipt> priorReturns)
+    {
+        var accumulatedAcceptedByItem = priorReturns
             .SelectMany(r => r.Items)
             .Where(i => !i.ReturnQtyFromRejectedWarehouse)
             .GroupBy(i => i.ItemId)
-            .ToDictionary(g => g.Key, g => g.Sum(i => Math.Abs(i.Quantity)));
+            .ToDictionary(g => g.Key, g => g.Sum(i => Math.Abs(i.Quantity) * (i.ConversionFactor > 0m ? i.ConversionFactor : 1m)));
 
-        var priorRejectedByItem = priorReturns
+        var accumulatedRejectedByItem = priorReturns
             .SelectMany(r => r.Items)
             .GroupBy(i => i.ItemId)
-            .ToDictionary(g => g.Key, g => g.Sum(i => Math.Abs(i.RejectedQty) + (i.ReturnQtyFromRejectedWarehouse ? Math.Abs(i.Quantity) : 0m)));
+            .ToDictionary(g => g.Key, g => g.Sum(i =>
+                (Math.Abs(i.RejectedQty) + (i.ReturnQtyFromRejectedWarehouse ? Math.Abs(i.Quantity) : 0m))
+                * (i.ConversionFactor > 0m ? i.ConversionFactor : 1m)));
+
+        var originalAcceptedByItem = originalPr.Items
+            .GroupBy(i => i.ItemId)
+            .ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity * (i.ConversionFactor > 0m ? i.ConversionFactor : 1m)));
+
+        var originalRejectedByItem = originalPr.Items
+            .GroupBy(i => i.ItemId)
+            .ToDictionary(g => g.Key, g => g.Sum(i => i.RejectedQty * (i.ConversionFactor > 0m ? i.ConversionFactor : 1m)));
 
         foreach (var returnItem in receipt.Items)
         {
@@ -1782,52 +1806,58 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
                     .WithData("detail", "Quantity and Rejected Quantity must be negative in a return document.");
             }
 
-            var originalItem = originalPr.Items
-                .FirstOrDefault(i => i.ItemId == returnItem.ItemId);
-            if (originalItem == null)
+            if (!originalAcceptedByItem.ContainsKey(returnItem.ItemId) && !originalRejectedByItem.ContainsKey(returnItem.ItemId))
                 continue;
 
+            var returnFactor = returnItem.ConversionFactor > 0m ? returnItem.ConversionFactor : 1m;
+            var originalAcceptedStock = originalAcceptedByItem.GetValueOrDefault(returnItem.ItemId, 0m);
+            var originalRejectedStock = originalRejectedByItem.GetValueOrDefault(returnItem.ItemId, 0m);
+
+            // ERPNext PR #69324: accumulate returned stock qty across split rows in this same return document
             if (returnItem.ReturnQtyFromRejectedWarehouse)
             {
-                var priorRejected = priorRejectedByItem.GetValueOrDefault(returnItem.ItemId, 0m);
-                var maxRejectedQty = Math.Max(0m, originalItem.RejectedQty - priorRejected);
-                var returnRejectedQty = Math.Abs(returnItem.Quantity) + Math.Abs(returnItem.RejectedQty);
-                if (returnRejectedQty > maxRejectedQty)
+                var priorRejectedStock = accumulatedRejectedByItem.GetValueOrDefault(returnItem.ItemId, 0m);
+                var maxRejectedStock = Math.Max(0m, originalRejectedStock - priorRejectedStock);
+                var returnRejectedStock = (Math.Abs(returnItem.Quantity) + Math.Abs(returnItem.RejectedQty)) * returnFactor;
+                if (returnRejectedStock > maxRejectedStock + 0.0000001m)
                 {
                     throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ReturnQtyExceedsOriginal)
                         .WithData("item", returnItem.Description)
-                        .WithData("originalQty", maxRejectedQty)
-                        .WithData("returnQty", returnRejectedQty);
+                        .WithData("originalQty", maxRejectedStock / returnFactor)
+                        .WithData("returnQty", returnRejectedStock / returnFactor);
                 }
+                accumulatedRejectedByItem[returnItem.ItemId] = priorRejectedStock + returnRejectedStock;
                 continue;
             }
 
-            if (originalItem.Quantity != 0 || returnItem.Quantity != 0)
+            if (originalAcceptedStock != 0 || returnItem.Quantity != 0)
             {
-                var priorAccepted = priorAcceptedByItem.GetValueOrDefault(returnItem.ItemId, 0m);
-                var maxReturnQty = Math.Max(0m, originalItem.Quantity - priorAccepted);
-                var returnQty = Math.Abs(returnItem.Quantity);
-                if (returnQty > maxReturnQty)
+                var priorAcceptedStock = accumulatedAcceptedByItem.GetValueOrDefault(returnItem.ItemId, 0m);
+                var maxReturnStock = Math.Max(0m, originalAcceptedStock - priorAcceptedStock);
+                var returnStock = Math.Abs(returnItem.Quantity) * returnFactor;
+                if (returnStock > maxReturnStock + 0.0000001m)
                 {
                     throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ReturnQtyExceedsOriginal)
                         .WithData("item", returnItem.Description)
-                        .WithData("originalQty", maxReturnQty)
-                        .WithData("returnQty", returnQty);
+                        .WithData("originalQty", maxReturnStock / returnFactor)
+                        .WithData("returnQty", returnStock / returnFactor);
                 }
+                accumulatedAcceptedByItem[returnItem.ItemId] = priorAcceptedStock + returnStock;
             }
 
-            if (originalItem.RejectedQty != 0 || returnItem.RejectedQty != 0)
+            if (originalRejectedStock != 0 || returnItem.RejectedQty != 0)
             {
-                var priorRejected = priorRejectedByItem.GetValueOrDefault(returnItem.ItemId, 0m);
-                var maxRejectedQty = Math.Max(0m, originalItem.RejectedQty - priorRejected);
-                var returnRejectedQty = Math.Abs(returnItem.RejectedQty);
-                if (returnRejectedQty > maxRejectedQty)
+                var priorRejectedStock = accumulatedRejectedByItem.GetValueOrDefault(returnItem.ItemId, 0m);
+                var maxRejectedStock = Math.Max(0m, originalRejectedStock - priorRejectedStock);
+                var returnRejectedStock = Math.Abs(returnItem.RejectedQty) * returnFactor;
+                if (returnRejectedStock > maxRejectedStock + 0.0000001m)
                 {
                     throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ReturnQtyExceedsOriginal)
                         .WithData("item", returnItem.Description)
-                        .WithData("originalQty", maxRejectedQty)
-                        .WithData("returnQty", returnRejectedQty);
+                        .WithData("originalQty", maxRejectedStock / returnFactor)
+                        .WithData("returnQty", returnRejectedStock / returnFactor);
                 }
+                accumulatedRejectedByItem[returnItem.ItemId] = priorRejectedStock + returnRejectedStock;
             }
         }
     }

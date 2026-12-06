@@ -13,18 +13,19 @@ describe('InvoiceDiscountingComponent', () => {
       getList: vi.fn().mockReturnValue(of({ items: [] })),
       getEligibleInvoices: vi.fn().mockReturnValue(of([])),
     };
+    const accountService = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
     const toaster = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
     const injector = Injector.create({
       providers: [
         { provide: InvoiceDiscountingService, useValue: discountingService },
-        { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: AccountService, useValue: accountService },
         { provide: ToasterService, useValue: toaster },
         { provide: ConfirmationService, useValue: { warn: vi.fn() } },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
       ],
     });
     const comp = runInInjectionContext(injector, () => new InvoiceDiscountingComponent());
-    return { comp, discountingService, toaster };
+    return { comp, discountingService, accountService, toaster };
   }
 
   it('surfaces error toast and clears isLoading when loadData fails', () => {
@@ -47,5 +48,16 @@ describe('InvoiceDiscountingComponent', () => {
 
     expect(comp.loadingEligible).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('::OperationFailed');
+  });
+
+  it('surfaces error toast when account lookup fails on init', () => {
+    const { comp, accountService, toaster } = createComponent();
+    accountService.getList.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Accounts load failed' } } }))
+    );
+
+    comp.ngOnInit();
+
+    expect(toaster.error).toHaveBeenCalledWith('Accounts load failed');
   });
 });

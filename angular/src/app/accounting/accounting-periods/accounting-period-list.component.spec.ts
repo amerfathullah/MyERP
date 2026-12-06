@@ -43,4 +43,15 @@ describe('AccountingPeriodListComponent', () => {
     expect(periodServiceMock.close).toHaveBeenCalledWith('p-1');
     expect(toasterMock.error).toHaveBeenCalledWith('Open vouchers exist');
   });
+
+  it('surfaces error toast when loadData fails', () => {
+    const { comp, periodServiceMock, toasterMock } = createComponent();
+    periodServiceMock.getList.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Failed to load periods' } } }))
+    );
+
+    comp.loadData();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Failed to load periods');
+  });
 });
