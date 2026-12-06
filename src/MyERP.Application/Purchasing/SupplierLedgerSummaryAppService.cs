@@ -46,6 +46,9 @@ public class SupplierLedgerSummaryAppService : ApplicationService, ISupplierLedg
         var fromDate = input.FromDate?.Date ?? new DateTime(today.Year, today.Month, 1).AddMonths(-1);
         var toDate = input.ToDate?.Date.AddDays(1).AddTicks(-1) ?? today.AddDays(1).AddTicks(-1);
 
+        var groupRepo = LazyServiceProvider?.LazyGetService<IRepository<SupplierGroup, Guid>>();
+        List<SupplierGroup>? allGroups = null;
+
         // 1. Load Suppliers
         var supQuery = await _supplierRepo.GetQueryableAsync();
         supQuery = supQuery.Where(s => s.CompanyId == input.CompanyId);
@@ -56,7 +59,17 @@ public class SupplierLedgerSummaryAppService : ApplicationService, ISupplierLedg
         }
         if (input.SupplierGroupId.HasValue)
         {
-            supQuery = supQuery.Where(s => s.SupplierGroupId == input.SupplierGroupId.Value);
+            if (groupRepo != null)
+            {
+                allGroups = (await groupRepo.GetQueryableAsync()).ToList();
+                var targetGroupIds = HierarchyTreeHelper.ExpandDescendantIds(
+                    input.SupplierGroupId.Value, allGroups, g => g.Id, g => g.ParentId);
+                supQuery = supQuery.Where(s => s.SupplierGroupId.HasValue && targetGroupIds.Contains(s.SupplierGroupId.Value));
+            }
+            else
+            {
+                supQuery = supQuery.Where(s => s.SupplierGroupId == input.SupplierGroupId.Value);
+            }
         }
 
         var suppliers = supQuery.ToList();
@@ -79,8 +92,11 @@ public class SupplierLedgerSummaryAppService : ApplicationService, ISupplierLedg
         var groupDict = new Dictionary<Guid, string>();
         if (groupIds.Any())
         {
-            var groupRepo = LazyServiceProvider.LazyGetService<IRepository<SupplierGroup, Guid>>();
-            if (groupRepo != null)
+            if (allGroups != null)
+            {
+                groupDict = allGroups.Where(g => groupIds.Contains(g.Id)).ToDictionary(g => g.Id, g => g.Name);
+            }
+            else if (groupRepo != null)
             {
                 var gQuery = await groupRepo.GetQueryableAsync();
                 groupDict = gQuery.Where(g => groupIds.Contains(g.Id)).ToDictionary(g => g.Id, g => g.Name);

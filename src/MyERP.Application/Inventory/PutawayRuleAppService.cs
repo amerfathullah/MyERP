@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -86,8 +87,19 @@ public class PutawayRuleAppService : ApplicationService, IPutawayRuleAppService
         {
             var itemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Item, Guid>>();
             var binRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Bin, Guid>>();
+            var itemGroupRepo = LazyServiceProvider?.LazyGetService<IRepository<ItemGroup, Guid>>();
+            var targetGroupIds = itemGroupRepo != null
+                ? HierarchyTreeHelper.ExpandDescendantIds(
+                    rule.ItemGroupId.Value,
+                    (await itemGroupRepo.GetQueryableAsync()).ToList(),
+                    g => g.Id,
+                    g => g.ParentId)
+                : new HashSet<Guid> { rule.ItemGroupId.Value };
             var itemQuery = await itemRepo.GetQueryableAsync();
-            var groupItemIds = itemQuery.Where(i => i.ItemGroupId == rule.ItemGroupId.Value).Select(i => i.Id).ToList();
+            var groupItemIds = itemQuery
+                .Where(i => i.ItemGroupId.HasValue && targetGroupIds.Contains(i.ItemGroupId.Value))
+                .Select(i => i.Id)
+                .ToList();
             var binQuery = await binRepo.GetQueryableAsync();
             balanceQty = binQuery
                 .Where(b => b.WarehouseId == rule.WarehouseId && groupItemIds.Contains(b.ItemId))

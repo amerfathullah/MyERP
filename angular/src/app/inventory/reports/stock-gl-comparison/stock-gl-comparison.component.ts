@@ -289,7 +289,7 @@ export class StockGlComparisonComponent implements OnInit {
           const defaultId = this.companyContext.currentCompanyId();
           if (defaultId) this.companyId.setValue(defaultId);
         },
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
   }
 

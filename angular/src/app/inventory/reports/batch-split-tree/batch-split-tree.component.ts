@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { BatchService } from '../../../proxy/inventory/batch.service';
 import type {
   BatchSplitTreeNodeDto,
@@ -178,6 +179,7 @@ interface FlatBatchNode extends BatchSplitTreeNodeDto {
 export class BatchSplitTreeComponent implements OnInit {
   private batchService = inject(BatchService);
   private itemService = inject(ItemService);
+  private toaster = inject(ToasterService);
 
   batchItems = signal<ItemDto[]>([]);
   treeData = signal<BatchSplitTreeNodeDto[]>([]);
@@ -215,7 +217,7 @@ export class BatchSplitTreeComponent implements OnInit {
       next: res => {
         this.batchItems.set(res.items ?? []);
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -233,7 +235,8 @@ export class BatchSplitTreeComponent implements OnInit {
           this.flatNodes.set(flattened);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isLoading.set(false);
         },
       });

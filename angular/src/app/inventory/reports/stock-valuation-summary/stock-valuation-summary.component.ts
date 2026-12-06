@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { StockValuationSummaryService } from '../../../proxy/inventory/stock-valuation-summary.service';
 import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
 import { CompanyService } from '../../../proxy/core/company.service';
@@ -136,6 +137,7 @@ export class StockValuationSummaryComponent implements OnInit {
   private warehouseService = inject(WarehouseService);
   private companyService = inject(CompanyService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   summary = signal<StockValuationSummaryDto | null>(null);
   warehouses = signal<WarehouseDto[]>([]);
@@ -149,7 +151,7 @@ export class StockValuationSummaryComponent implements OnInit {
   ngOnInit(): void {
     this.warehouseService.getList({ maxResultCount: 100 } as any).subscribe({
       next: res => this.warehouses.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
 
     const ctxId = this.companyContext.currentCompanyId() ?? '';
@@ -162,7 +164,7 @@ export class StockValuationSummaryComponent implements OnInit {
           this.companyId = res.items?.[0]?.id ?? '';
           if (this.companyId) this.loadData();
         },
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     }
   }
@@ -176,7 +178,10 @@ export class StockValuationSummaryComponent implements OnInit {
         this.summary.set(res);
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.isLoading.set(false);
+      },
     });
   }
 

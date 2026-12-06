@@ -46,6 +46,11 @@ public class CustomerLedgerSummaryAppService : ApplicationService, ICustomerLedg
         var fromDate = input.FromDate?.Date ?? new DateTime(today.Year, today.Month, 1).AddMonths(-1);
         var toDate = input.ToDate?.Date.AddDays(1).AddTicks(-1) ?? today.AddDays(1).AddTicks(-1);
 
+        var groupRepo = LazyServiceProvider?.LazyGetService<IRepository<CustomerGroup, Guid>>();
+        var territoryRepo = LazyServiceProvider?.LazyGetService<IRepository<Territory, Guid>>();
+        List<CustomerGroup>? allGroups = null;
+        List<Territory>? allTerritories = null;
+
         // 1. Load Customers
         var custQuery = await _customerRepo.GetQueryableAsync();
         custQuery = custQuery.Where(c => c.CompanyId == input.CompanyId);
@@ -56,11 +61,31 @@ public class CustomerLedgerSummaryAppService : ApplicationService, ICustomerLedg
         }
         if (input.CustomerGroupId.HasValue)
         {
-            custQuery = custQuery.Where(c => c.CustomerGroupId == input.CustomerGroupId.Value);
+            if (groupRepo != null)
+            {
+                allGroups = (await groupRepo.GetQueryableAsync()).ToList();
+                var targetGroupIds = HierarchyTreeHelper.ExpandDescendantIds(
+                    input.CustomerGroupId.Value, allGroups, g => g.Id, g => g.ParentId);
+                custQuery = custQuery.Where(c => c.CustomerGroupId.HasValue && targetGroupIds.Contains(c.CustomerGroupId.Value));
+            }
+            else
+            {
+                custQuery = custQuery.Where(c => c.CustomerGroupId == input.CustomerGroupId.Value);
+            }
         }
         if (input.TerritoryId.HasValue)
         {
-            custQuery = custQuery.Where(c => c.TerritoryId == input.TerritoryId.Value);
+            if (territoryRepo != null)
+            {
+                allTerritories = (await territoryRepo.GetQueryableAsync()).ToList();
+                var targetTerritoryIds = HierarchyTreeHelper.ExpandDescendantIds(
+                    input.TerritoryId.Value, allTerritories, t => t.Id, t => t.ParentId);
+                custQuery = custQuery.Where(c => c.TerritoryId.HasValue && targetTerritoryIds.Contains(c.TerritoryId.Value));
+            }
+            else
+            {
+                custQuery = custQuery.Where(c => c.TerritoryId == input.TerritoryId.Value);
+            }
         }
 
         var customers = custQuery.ToList();
@@ -85,8 +110,11 @@ public class CustomerLedgerSummaryAppService : ApplicationService, ICustomerLedg
         var groupIds = customers.Where(c => c.CustomerGroupId.HasValue).Select(c => c.CustomerGroupId!.Value).Distinct().ToList();
         if (groupIds.Count > 0)
         {
-            var groupRepo = LazyServiceProvider.LazyGetService<IRepository<CustomerGroup, Guid>>();
-            if (groupRepo != null)
+            if (allGroups != null)
+            {
+                groupDict = allGroups.Where(g => groupIds.Contains(g.Id)).ToDictionary(g => g.Id, g => g.Name);
+            }
+            else if (groupRepo != null)
             {
                 var gQuery = await groupRepo.GetQueryableAsync();
                 groupDict = gQuery.Where(g => groupIds.Contains(g.Id)).ToDictionary(g => g.Id, g => g.Name);
@@ -96,8 +124,11 @@ public class CustomerLedgerSummaryAppService : ApplicationService, ICustomerLedg
         var territoryIds = customers.Where(c => c.TerritoryId.HasValue).Select(c => c.TerritoryId!.Value).Distinct().ToList();
         if (territoryIds.Count > 0)
         {
-            var territoryRepo = LazyServiceProvider.LazyGetService<IRepository<Territory, Guid>>();
-            if (territoryRepo != null)
+            if (allTerritories != null)
+            {
+                territoryDict = allTerritories.Where(t => territoryIds.Contains(t.Id)).ToDictionary(t => t.Id, t => t.Name);
+            }
+            else if (territoryRepo != null)
             {
                 var tQuery = await territoryRepo.GetQueryableAsync();
                 territoryDict = tQuery.Where(t => territoryIds.Contains(t.Id)).ToDictionary(t => t.Id, t => t.Name);

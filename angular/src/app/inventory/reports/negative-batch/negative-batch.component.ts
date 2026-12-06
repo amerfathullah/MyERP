@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { NegativeBatchReportService } from '../../../proxy/inventory/negative-batch-report.service';
 import type {
   NegativeBatchReportDto,
@@ -187,6 +188,7 @@ export class NegativeBatchComponent implements OnInit {
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   batchItems = signal<ItemDto[]>([]);
   warehouses = signal<WarehouseDto[]>([]);
@@ -226,7 +228,7 @@ export class NegativeBatchComponent implements OnInit {
       next: res => {
         this.batchItems.set(res.items ?? []);
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
 
     // Fetch active warehouses
@@ -234,7 +236,7 @@ export class NegativeBatchComponent implements OnInit {
       next: res => {
         this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup && w.isActive));
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -256,7 +258,8 @@ export class NegativeBatchComponent implements OnInit {
           this.data.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isLoading.set(false);
         },
       });

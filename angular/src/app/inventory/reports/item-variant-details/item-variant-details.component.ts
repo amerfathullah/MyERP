@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ItemVariantDetailsService } from '../../../proxy/inventory/item-variant-details.service';
 import type {
   ItemVariantDetailsReportDto,
@@ -227,6 +228,7 @@ export class ItemVariantDetailsComponent implements OnInit {
   private itemVariantDetailsService = inject(ItemVariantDetailsService);
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
+  private toaster = inject(ToasterService);
 
   templateItems = signal<ItemDto[]>([]);
   warehouses = signal<WarehouseDto[]>([]);
@@ -273,7 +275,7 @@ export class ItemVariantDetailsComponent implements OnInit {
       next: res => {
         this.templateItems.set(res.items ?? []);
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
 
     // Fetch active warehouses
@@ -281,7 +283,7 @@ export class ItemVariantDetailsComponent implements OnInit {
       next: res => {
         this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup && w.isActive));
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -302,7 +304,8 @@ export class ItemVariantDetailsComponent implements OnInit {
           this.reportData.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
           this.isLoading.set(false);
         },
       });

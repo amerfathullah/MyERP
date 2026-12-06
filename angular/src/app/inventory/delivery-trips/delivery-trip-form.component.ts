@@ -282,7 +282,7 @@ export class DeliveryTripFormComponent implements OnInit {
         maxResultCount: 100,
       }).subscribe({
         next: res => { this.availableDeliveryNotes = res.items ?? []; },
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     }
   }

@@ -224,21 +224,21 @@ export class ItemPriceListComponent implements OnInit {
         this.prices.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   private loadPriceLists(): void {
     this.priceListService.getList({ maxResultCount: 100, skipCount: 0 }).subscribe({
       next: (res) => this.priceLists.set(res.items ?? []),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   private loadItems(): void {
     this.itemService.getList({ maxResultCount: 500, skipCount: 0 }).subscribe({
       next: (res) => this.items.set(res.items ?? []),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

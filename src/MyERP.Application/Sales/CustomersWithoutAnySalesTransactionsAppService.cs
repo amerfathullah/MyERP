@@ -53,11 +53,17 @@ public class CustomersWithoutAnySalesTransactionsAppService : ApplicationService
         }
         if (input.CustomerGroupId.HasValue)
         {
-            customerQuery = customerQuery.Where(c => c.CustomerGroupId == input.CustomerGroupId.Value);
+            var allGroups = (await _customerGroupRepository.GetQueryableAsync()).ToList();
+            var targetGroupIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.CustomerGroupId.Value, allGroups, g => g.Id, g => g.ParentId);
+            customerQuery = customerQuery.Where(c => c.CustomerGroupId.HasValue && targetGroupIds.Contains(c.CustomerGroupId.Value));
         }
         if (input.TerritoryId.HasValue)
         {
-            customerQuery = customerQuery.Where(c => c.TerritoryId == input.TerritoryId.Value);
+            var allTerritories = (await _territoryRepository.GetQueryableAsync()).ToList();
+            var targetTerritoryIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.TerritoryId.Value, allTerritories, t => t.Id, t => t.ParentId);
+            customerQuery = customerQuery.Where(c => c.TerritoryId.HasValue && targetTerritoryIds.Contains(c.TerritoryId.Value));
         }
 
         var customers = customerQuery.ToList();
