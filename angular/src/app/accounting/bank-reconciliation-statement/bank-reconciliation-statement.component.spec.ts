@@ -37,4 +37,32 @@ describe('BankReconciliationStatementComponent', () => {
     expect(comp.isLoading()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Bank account not found');
   });
+
+  it('scopes bank accounts to non-group accounts of the active company', () => {
+    const accountMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'bank-c1', accountCode: '1110', accountName: 'Maybank C1', companyId: 'comp-1', isGroup: false },
+          { id: 'bank-c1-grp', accountCode: '1100', accountName: 'Banks Group', companyId: 'comp-1', isGroup: true },
+          { id: 'bank-c2', accountCode: '1110', accountName: 'CIMB C2', companyId: 'comp-2', isGroup: false },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: AccountService, useValue: accountMock },
+        { provide: BankReconciliationService, useValue: {} },
+        { provide: FinanceBookService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new BankReconciliationStatementComponent());
+    comp.ngOnInit();
+
+    expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1', accountType: 'Bank' }));
+    expect(comp.bankAccounts().map(a => a.id)).toEqual(['bank-c1']);
+  });
 });

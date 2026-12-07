@@ -153,6 +153,58 @@ public class RequestForQuotation : FullAuditedAggregateRoot<Guid>, IMultiTenant
             string.Equals(link.PartyType?.Trim(), "Supplier", StringComparison.OrdinalIgnoreCase)
             && link.PartyId == targetSupplierId);
     }
+
+    /// <summary>
+    /// Resolves an RFQ supplier row's contact and email on save per ERPNext PR #70565
+    /// (commit f08d20b3fb, <c>set_contact_and_email_id</c> + <c>clear_previous_supplier_contact</c>):
+    /// - When the row's supplier changed since the last save, clears any unchanged previous contact/email.
+    /// - Preserves an explicitly provided email; otherwise resolves the supplier's default contact
+    ///   (when contact is blank) and populates the email from that contact.
+    /// </summary>
+    public static (Guid? ContactId, string? Email) ResolveSupplierContactAndEmail(
+        Guid supplierId,
+        Guid? currentContactId,
+        string? currentEmail,
+        Guid? savedSupplierId,
+        Guid? savedContactId,
+        string? savedEmail,
+        Func<Guid, Guid?> getDefaultContactId,
+        Func<Guid, string?> getContactEmail)
+    {
+        var contactId = currentContactId;
+        var email = string.IsNullOrWhiteSpace(currentEmail) ? null : currentEmail.Trim();
+
+        if (savedSupplierId.HasValue && savedSupplierId.Value != supplierId)
+        {
+            if (contactId.HasValue && contactId == savedContactId)
+            {
+                contactId = null;
+                email = null;
+            }
+            else if (string.Equals(email, savedEmail?.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                email = null;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            return (contactId, email);
+        }
+
+        if (!contactId.HasValue || contactId.Value == Guid.Empty)
+        {
+            contactId = getDefaultContactId(supplierId);
+        }
+
+        if (contactId.HasValue && contactId.Value != Guid.Empty)
+        {
+            var fetchedEmail = getContactEmail(contactId.Value);
+            email = string.IsNullOrWhiteSpace(fetchedEmail) ? null : fetchedEmail.Trim();
+        }
+
+        return (contactId, email);
+    }
 }
 
 public class RfqItem : CreationAuditedEntity<Guid>

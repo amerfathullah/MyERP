@@ -143,7 +143,73 @@ public class BomCreator : FullAuditedAggregateRoot<Guid>, IMultiTenant
         Status = BomCreatorStatus.Failed;
         ErrorLog = errorMessage;
     }
+
+    /// <summary>
+    /// Resets stale UOM/conversion factor and BOM carried over from a previous item when a BOM Creator
+    /// part row changes its item on save, then snaps to the new item's stock UOM when the row's UOM has
+    /// no valid conversion factor, per ERPNext PR #70550 (commit af5d60dea4).
+    /// </summary>
+    public static BomCreatorPartUomResolution ResolvePartUomAndBomOnSave(
+        Guid currentItemId,
+        string newItemStockUom,
+        string? currentUom,
+        decimal currentConversionFactor,
+        Guid? currentBomId,
+        decimal qty,
+        decimal? lookedUpUomConversionFactor,
+        BomCreatorSavedPartSnapshot? savedPart = null)
+    {
+        var conversionFactor = currentConversionFactor;
+        var bomId = currentBomId;
+
+        if (savedPart.HasValue && savedPart.Value.ItemId != currentItemId)
+        {
+            if (string.Equals(currentUom?.Trim(), savedPart.Value.Uom?.Trim(), StringComparison.OrdinalIgnoreCase)
+                && conversionFactor == savedPart.Value.ConversionFactor)
+            {
+                conversionFactor = 0m;
+            }
+
+            if (bomId == savedPart.Value.BomId)
+            {
+                bomId = null;
+            }
+        }
+
+        var factor = (lookedUpUomConversionFactor ?? 0m) > 0m
+            ? lookedUpUomConversionFactor!.Value
+            : conversionFactor;
+
+        var effectiveUom = string.IsNullOrWhiteSpace(currentUom) ? null : currentUom.Trim();
+        if (string.IsNullOrWhiteSpace(effectiveUom)
+            || string.Equals(effectiveUom, newItemStockUom.Trim(), StringComparison.OrdinalIgnoreCase)
+            || factor <= 0m)
+        {
+            effectiveUom = newItemStockUom.Trim();
+            factor = 1m;
+        }
+
+        return new BomCreatorPartUomResolution(
+            Uom: effectiveUom,
+            StockUom: newItemStockUom.Trim(),
+            ConversionFactor: factor,
+            StockQty: qty * factor,
+            BomId: bomId);
+    }
 }
+
+public readonly record struct BomCreatorSavedPartSnapshot(
+    Guid ItemId,
+    string? Uom,
+    decimal ConversionFactor,
+    Guid? BomId);
+
+public readonly record struct BomCreatorPartUomResolution(
+    string Uom,
+    string StockUom,
+    decimal ConversionFactor,
+    decimal StockQty,
+    Guid? BomId);
 
 /// <summary>
 /// A single row of a BOM Creator's staging tree. <see cref="FgItemId"/> points at the item this

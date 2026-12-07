@@ -160,11 +160,16 @@ export class BankClearanceComponent implements OnInit {
   }
 
   private loadBankAccounts(): void {
-    this.accountService.getList({ maxResultCount: 200, skipCount: 0, sorting: '', accountType: 'Bank' } as any).subscribe({
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.accountService.getList({ companyId: cid || undefined, maxResultCount: 200, skipCount: 0, sorting: '', accountType: 'Bank' } as any).subscribe({
       next: (res) => {
-        this.bankAccounts.set((res.items || []).map((a: any) => ({
-          id: a.id, accountCode: a.accountCode, accountName: a.accountName,
-        })));
+        this.bankAccounts.set(
+          (res.items || [])
+            .filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+            .map((a: any) => ({
+              id: a.id, accountCode: a.accountCode, accountName: a.accountName,
+            }))
+        );
       },
     });
   }

@@ -241,13 +241,16 @@ export class BankReconciliationStatementComponent implements OnInit {
 
   private loadBankAccounts(): void {
     // Load accounts of type Bank for the current company
-    this.accountService.getList({ maxResultCount: 200, skipCount: 0, sorting: '', accountType: 'Bank' } as any).subscribe({
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.accountService.getList({ companyId: cid || undefined, maxResultCount: 200, skipCount: 0, sorting: '', accountType: 'Bank' } as any).subscribe({
       next: (res) => {
-        const items = (res.items || []).map((a: any) => ({
-          id: a.id,
-          accountCode: a.accountCode,
-          accountName: a.accountName
-        }));
+        const items = (res.items || [])
+          .filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+          .map((a: any) => ({
+            id: a.id,
+            accountCode: a.accountCode,
+            accountName: a.accountName
+          }));
         this.bankAccounts.set(items);
       }
     });

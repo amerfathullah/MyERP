@@ -271,8 +271,13 @@ export class InvoiceDiscountingComponent implements OnInit {
 
   ngOnInit() {
     this.loadData();
-    this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
-      next: res => { this.accounts = res.items ?? []; },
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.accountService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
+      next: res => {
+        this.accounts = (res.items ?? []).filter(
+          (a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid)
+        );
+      },
       error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }

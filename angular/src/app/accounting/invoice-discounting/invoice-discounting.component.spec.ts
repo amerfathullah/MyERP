@@ -60,4 +60,20 @@ describe('InvoiceDiscountingComponent', () => {
 
     expect(toaster.error).toHaveBeenCalledWith('Accounts load failed');
   });
+
+  it('scopes GL accounts to non-group accounts of the active company on init', () => {
+    const { comp, accountService } = createComponent();
+    accountService.getList.mockReturnValueOnce(of({
+      items: [
+        { id: 'acc-c1-leaf', accountCode: '1110', accountName: 'Bank C1', companyId: 'comp-1', isGroup: false },
+        { id: 'acc-c1-group', accountCode: '1100', accountName: 'Assets Group', companyId: 'comp-1', isGroup: true },
+        { id: 'acc-c2-leaf', accountCode: '1110', accountName: 'Bank C2', companyId: 'comp-2', isGroup: false },
+      ],
+    }));
+
+    comp.ngOnInit();
+
+    expect(accountService.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+    expect(comp.accounts.map((a: any) => a.id)).toEqual(['acc-c1-leaf']);
+  });
 });

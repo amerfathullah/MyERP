@@ -64,12 +64,13 @@ export class BankReconciliationComponent implements OnInit {
   }
 
   loadBankAccounts(): void {
-    const companyId = this.companyContext.currentCompanyId();
-    const params: any = { skipCount: 0, maxResultCount: 200, sorting: '' };
-    this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || '';
+    this.accountService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (res) => {
         const bankAccts = (res.items ?? []).filter((a: any) =>
-          a.accountType === 'Bank' || a.accountSubType === 5 /* Bank */
+          !a.isGroup
+          && (!companyId || !a.companyId || a.companyId === companyId)
+          && (a.accountType === 'Bank' || a.accountSubType === 5 /* Bank */)
         );
         this.bankAccounts.set(bankAccts);
         // Auto-select if only one bank account
@@ -83,15 +84,17 @@ export class BankReconciliationComponent implements OnInit {
   }
 
   loadPartyAccounts(): void {
-    this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || '';
+    this.accountService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (res) => {
-        const items = res.items ?? [];
+        const items = (res.items ?? []).filter(
+          (a: any) => !a.isGroup && (!companyId || !a.companyId || a.companyId === companyId)
+        );
         const partyAccts = items.filter((a: any) =>
           a.accountSubType === 1 /* Receivable */ || a.accountSubType === 2 /* Payable */
         );
         this.partyAccounts.set(partyAccts);
-        const postingAccts = items.filter((a: any) => !a.isGroup);
-        this.allPostingAccounts.set(postingAccts);
+        this.allPostingAccounts.set(items);
       },
       error: (err) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
     });
