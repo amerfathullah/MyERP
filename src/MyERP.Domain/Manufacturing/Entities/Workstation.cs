@@ -130,6 +130,22 @@ public class Workstation : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         HourRate = _costs.Sum(c => c.OperatingCost);
     }
+
+    /// <summary>
+    /// Defaults a new Workstation's holiday list from the company default when not explicitly set
+    /// per ERPNext PR #70603 (commit 001d572260, <c>Workstation.before_insert</c>).
+    /// </summary>
+    public static Guid? ResolveDefaultHolidayListOnInsert(
+        Guid? currentHolidayListId,
+        Func<Guid?> getDefaultHolidayListId)
+    {
+        if (currentHolidayListId.HasValue && currentHolidayListId.Value != Guid.Empty)
+        {
+            return currentHolidayListId;
+        }
+
+        return getDefaultHolidayListId();
+    }
 }
 
 public class WorkstationCost : FullAuditedEntity<Guid>

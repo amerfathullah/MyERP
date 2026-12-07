@@ -95,11 +95,15 @@ export class CompanySettingsComponent implements OnInit {
       roundOffAccountId: company.roundOffAccountId ?? '',
       roundOffForOpeningAccountId: company.roundOffForOpeningAccountId ?? '',
     });
-    // Load accounts and cost centers for this company
-    this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' })
-      .subscribe(res => this.accounts.set(res.items ?? []));
+    // Load non-group accounts and cost centers for this company
+    this.accountService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any)
+      .subscribe(res => this.accounts.set(
+        (res.items ?? []).filter((a: any) => !a.isGroup && (!companyId || !a.companyId || a.companyId === companyId))
+      ));
     this.costCenterService.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any)
-      .subscribe(res => this.costCenters.set(res.items ?? []));
+      .subscribe(res => this.costCenters.set(
+        (res.items ?? []).filter((cc: any) => !cc.isGroup && (!companyId || !cc.companyId || cc.companyId === companyId))
+      ));
   }
 
   save(): void {

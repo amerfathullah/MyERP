@@ -1878,6 +1878,56 @@ public class WorkOrderManager : DomainService
         const decimal epsilon = 0.001m;
         return hasOpenCard && (hasStageInput || maxSubmittedPendingQty > epsilon);
     }
+
+    /// <summary>
+    /// Resolves a Work Order operation's hour rate on save per ERPNext PR #70517 (commit bbd1039222,
+    /// <c>OperationsService._set_operation_cost</c> + <c>_has_stale_hour_rate</c>):
+    /// refetches the workstation's hour rate when the rate is zero/unset OR when the workstation
+    /// changed since the last save while the hour rate stayed equal to its saved value.
+    /// </summary>
+    public static decimal ResolveOperationHourRateOnSave(
+        Guid? currentWorkstationId,
+        decimal currentHourRate,
+        Guid? savedWorkstationId,
+        decimal? savedHourRate,
+        Func<Guid, decimal> getWorkstationHourRate)
+    {
+        if (!currentWorkstationId.HasValue || currentWorkstationId.Value == Guid.Empty)
+        {
+            return currentHourRate;
+        }
+
+        var hasStaleHourRate = savedWorkstationId.HasValue
+            && savedWorkstationId.Value != currentWorkstationId.Value
+            && savedHourRate.HasValue
+            && savedHourRate.Value == currentHourRate;
+
+        if (currentHourRate <= 0m || hasStaleHourRate)
+        {
+            return getWorkstationHourRate(currentWorkstationId.Value);
+        }
+
+        return currentHourRate;
+    }
+
+    /// <summary>
+    /// Populates missing default WIP, Finished Goods, and Scrap warehouses on a Work Order from
+    /// BOM/Item/Company defaults per ERPNext PR #70518 (commit 3cadb99458).
+    /// </summary>
+    public static (Guid? WipWarehouseId, Guid? FgWarehouseId, Guid? ScrapWarehouseId) ResolveDefaultWorkOrderWarehouses(
+        Guid? currentWipWarehouseId,
+        Guid? currentFgWarehouseId,
+        Guid? currentScrapWarehouseId,
+        Guid? companyDefaultWipWarehouseId,
+        Guid? bomOrItemDefaultFgWarehouseId,
+        Guid? companyDefaultFgWarehouseId,
+        Guid? companyDefaultScrapWarehouseId)
+    {
+        return (
+            WipWarehouseId: currentWipWarehouseId ?? companyDefaultWipWarehouseId,
+            FgWarehouseId: currentFgWarehouseId ?? bomOrItemDefaultFgWarehouseId ?? companyDefaultFgWarehouseId,
+            ScrapWarehouseId: currentScrapWarehouseId ?? companyDefaultScrapWarehouseId);
+    }
 }
 
 public sealed record WorkOrderOperationCostInput(

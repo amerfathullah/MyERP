@@ -39,6 +39,7 @@ export class PayrollDetailComponent implements OnInit {
   paymentDate = new Date().toISOString().split('T')[0];
   paymentReference = '';
   bankAccounts = signal<any[]>([]);
+  private allBankAccounts: any[] = [];
   bankEntryResult: { journalEntryId: string; journalEntryNumber: string; totalAmount: number } | null = null;
 
   get workflowActions(): WorkflowAction[] {
@@ -56,7 +57,10 @@ export class PayrollDetailComponent implements OnInit {
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.get(id).subscribe({
-      next: r => { this.entry = r; },
+      next: r => {
+        this.entry = r;
+        this.refreshBankAccounts();
+      },
       error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
     });
 
@@ -64,12 +68,19 @@ export class PayrollDetailComponent implements OnInit {
     this.accountService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe({
         next: res => {
-          const bankAccs = (res.items ?? []).filter((a: any) =>
-            a.accountSubType === 12 || a.accountSubType === 13); // BankAccount=12, CashAccount=13
-          this.bankAccounts.set(bankAccs);
+          this.allBankAccounts = (res.items ?? []).filter((a: any) =>
+            !a.isGroup && (a.accountSubType === 12 || a.accountSubType === 13)); // BankAccount=12, CashAccount=13
+          this.refreshBankAccounts();
         },
         error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
+  }
+
+  private refreshBankAccounts(): void {
+    const cid = (this.entry as any)?.companyId || '';
+    this.bankAccounts.set(
+      this.allBankAccounts.filter((a: any) => !cid || !a.companyId || a.companyId === cid)
+    );
   }
 
   onWorkflowAction(action: string): void {

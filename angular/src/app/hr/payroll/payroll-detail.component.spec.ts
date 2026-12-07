@@ -78,4 +78,33 @@ describe('PayrollDetailComponent', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('Payroll entry not found');
   });
+
+  it('scopes bank entry accounts to non-group bank/cash accounts of the payroll company', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pay-1' } } } },
+        { provide: PayrollService, useValue: { get: vi.fn().mockReturnValue(of({ id: 'pay-1', companyId: 'co-1', status: 'Submitted' })) } },
+        {
+          provide: AccountService,
+          useValue: {
+            getList: vi.fn().mockReturnValue(of({
+              items: [
+                { id: 'bank-c1-leaf', accountSubType: 12, companyId: 'co-1', isGroup: false },
+                { id: 'bank-c1-group', accountSubType: 12, companyId: 'co-1', isGroup: true },
+                { id: 'bank-c2-leaf', accountSubType: 12, companyId: 'co-2', isGroup: false },
+                { id: 'exp-c1-leaf', accountSubType: 4, companyId: 'co-1', isGroup: false },
+              ],
+            })),
+          },
+        },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PayrollDetailComponent());
+    comp.ngOnInit();
+
+    expect(comp.bankAccounts().map((a: any) => a.id)).toEqual(['bank-c1-leaf']);
+  });
 });

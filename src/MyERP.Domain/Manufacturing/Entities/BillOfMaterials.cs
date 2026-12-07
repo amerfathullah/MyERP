@@ -651,4 +651,94 @@ public class BillOfMaterials : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         return (stockUom, 1m, true);
     }
+
+    /// <summary>
+    /// Detects whether a BOM item or secondary-item row carries a stale conversion factor after its
+    /// item or UOM changed on save per ERPNext PR #70517 (commit bbd1039222, <c>BOM.has_stale_conversion_factor</c>).
+    /// </summary>
+    public static bool HasStaleConversionFactor(
+        Guid? savedItemId,
+        string? savedUom,
+        decimal savedConversionFactor,
+        Guid currentItemId,
+        string? currentUom,
+        decimal currentConversionFactor,
+        int precision = 4)
+    {
+        if (!savedItemId.HasValue)
+        {
+            return false;
+        }
+
+        var itemOrUomChanged = savedItemId.Value != currentItemId
+            || !string.Equals(savedUom?.Trim(), currentUom?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        return itemOrUomChanged
+            && Math.Round(savedConversionFactor, precision, MidpointRounding.AwayFromZero)
+                == Math.Round(currentConversionFactor, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Resolves a BOM row's conversion factor on save, refetching whenever the factor is missing/zero
+    /// or stale after an item/UOM change per ERPNext PR #70517.
+    /// </summary>
+    public static decimal ResolveConversionFactorOnSave(
+        Guid currentItemId,
+        string? currentUom,
+        decimal currentConversionFactor,
+        Guid? savedItemId,
+        string? savedUom,
+        decimal savedConversionFactor,
+        Func<Guid, string?, decimal> fetchConversionFactor,
+        int precision = 4)
+    {
+        if (currentConversionFactor <= 0m
+            || HasStaleConversionFactor(savedItemId, savedUom, savedConversionFactor, currentItemId, currentUom, currentConversionFactor, precision))
+        {
+            return fetchConversionFactor(currentItemId, currentUom);
+        }
+
+        return currentConversionFactor;
+    }
+
+    /// <summary>
+    /// Determines whether BOM operations should be refreshed from <paramref name="currentRoutingId"/>
+    /// on save per ERPNext PR #70603 (commit 001d572260, <c>BOM.set_routing_operations</c> +
+    /// <c>is_routing_changed_alone</c>): refreshes when <paramref name="withOperations"/> and
+    /// <paramref name="currentRoutingId"/> are set AND either no operations exist yet OR the routing
+    /// changed while caller-set operation fields (excluding computed <c>OperatingCost</c>) stayed untouched.
+    /// </summary>
+    public static bool ShouldRefreshOperationsFromRouting(
+        bool withOperations,
+        Guid? savedRoutingId,
+        Guid? currentRoutingId,
+        IReadOnlyList<BomRoutingOperationSnapshot>? savedOperations,
+        IReadOnlyList<BomRoutingOperationSnapshot>? currentOperations)
+    {
+        if (!withOperations || !currentRoutingId.HasValue || currentRoutingId.Value == Guid.Empty)
+        {
+            return false;
+        }
+
+        if (currentOperations == null || currentOperations.Count == 0)
+        {
+            return true;
+        }
+
+        if (savedRoutingId == currentRoutingId || savedOperations == null)
+        {
+            return false;
+        }
+
+        return savedOperations.SequenceEqual(currentOperations);
+    }
 }
+
+/// <summary>Caller-set BOM operation snapshot (excluding computed OperatingCost) for routing-change comparison (ERPNext PR #70603).</summary>
+public readonly record struct BomRoutingOperationSnapshot(
+    Guid RowId,
+    Guid OperationId,
+    Guid? WorkstationId,
+    int SequenceId,
+    decimal TimeInMins,
+    decimal BatchSize);

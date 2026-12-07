@@ -61,4 +61,46 @@ describe('CompanySettingsComponent', () => {
     );
     expect(toasterMock.success).toHaveBeenCalled();
   });
+
+  it('scopes settings accounts and cost centers to non-group records of the selected company', () => {
+    const companyServiceMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [{ id: 'comp-1', name: 'Co1', currencyCode: 'MYR' }] })),
+    };
+    const accountServiceMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'acc-c1-leaf', accountCode: '1100', companyId: 'comp-1', isGroup: false },
+          { id: 'acc-c1-group', accountCode: '1000', companyId: 'comp-1', isGroup: true },
+          { id: 'acc-c2-leaf', accountCode: '1100', companyId: 'comp-2', isGroup: false },
+        ],
+      })),
+    };
+    const costCenterServiceMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'cc-c1-leaf', name: 'Main CC', companyId: 'comp-1', isGroup: false },
+          { id: 'cc-c1-group', name: 'All CC', companyId: 'comp-1', isGroup: true },
+          { id: 'cc-c2-leaf', name: 'Other CC', companyId: 'comp-2', isGroup: false },
+        ],
+      })),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: CompanyService, useValue: companyServiceMock },
+        { provide: AccountService, useValue: accountServiceMock },
+        { provide: CostCenterService, useValue: costCenterServiceMock },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new CompanySettingsComponent());
+    comp.ngOnInit();
+    comp.onCompanySelect('comp-1');
+
+    expect(accountServiceMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+    expect(comp.accounts().map((a: any) => a.id)).toEqual(['acc-c1-leaf']);
+    expect(comp.costCenters().map((c: any) => c.id)).toEqual(['cc-c1-leaf']);
+  });
 });
