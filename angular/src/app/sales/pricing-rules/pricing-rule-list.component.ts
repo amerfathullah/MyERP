@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
 import type { PricingRuleDto } from '../../proxy/sales/models';
@@ -59,6 +60,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 })
 export class PricingRuleListComponent implements OnInit {
   private service = inject(PricingRuleService);
+  private toaster = inject(ToasterService);
   rules: PricingRuleDto[] = [];
   isLoading = false;
   totalCount = 0;
@@ -73,7 +75,10 @@ export class PricingRuleListComponent implements OnInit {
   load(): void {
     this.isLoading = true;
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
-      .subscribe({ next: (r) => { this.rules = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: () => { this.isLoading = false; } });
+      .subscribe({
+        next: (r) => { this.rules = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
+        error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
+      });
   }
 
   onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.load(); }

@@ -241,11 +241,11 @@ export class CouponCodeListComponent implements OnInit {
     this.loadData();
     this.pricingRuleService.getList({ maxResultCount: 200, skipCount: 0, sorting: '' } as any).subscribe({
       next: (res) => this.pricingRules.set((res.items ?? []).filter((r: any) => !r.isDisabled)),
-      error: () => {}
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
     this.customerService.getList({ maxResultCount: 200, skipCount: 0 } as any).subscribe({
       next: (res: any) => this.customers.set((res.items ?? []).filter((c: any) => c.isActive !== false).map((c: any) => ({ id: c.id, name: c.name }))),
-      error: () => {}
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 

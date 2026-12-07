@@ -113,7 +113,7 @@ export class PromotionalSchemeListComponent implements OnInit {
         this.totalCount = result.totalCount ?? 0;
         this.isLoading = false;
       },
-      error: () => { this.isLoading = false; },
+      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
     });
   }
 

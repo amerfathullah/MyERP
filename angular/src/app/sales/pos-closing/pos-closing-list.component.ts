@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { PosClosingService } from '../../proxy/sales/pos-closing.service';
 
@@ -59,10 +60,14 @@ import { PosClosingService } from '../../proxy/sales/pos-closing.service';
 })
 export class PosClosingListComponent implements OnInit {
   private service = inject(PosClosingService);
+  private toaster = inject(ToasterService);
   entries = signal<any[]>([]);
 
   ngOnInit() {
     this.service.getList({ maxResultCount: 50, skipCount: 0, sorting: '' } as any)
-      .subscribe({ next: (res) => this.entries.set(res.items ?? []), error: () => {} });
+      .subscribe({
+        next: (res) => this.entries.set(res.items ?? []),
+        error: () => this.toaster.error('::FailedToLoadData'),
+      });
   }
 }

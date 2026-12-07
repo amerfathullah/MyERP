@@ -186,12 +186,12 @@ export class PosClosingFormComponent implements OnInit {
       next: (res) => {
         this.openEntries.set(((res.items || []) as PosOpeningDto[]).filter(e => e.status === 'Open'));
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
 
     this.modeOfPaymentService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: (res) => this.modesOfPayment.set(res.items ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
 
     this.addPayment(); // Start with one payment row
@@ -207,7 +207,7 @@ export class PosClosingFormComponent implements OnInit {
 
     this.service.getUnconsolidatedInvoices(openingId).subscribe({
       next: (invoices) => this.shiftInvoices.set(invoices ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
 
     this.service.calculateExpectedAmounts(openingId).subscribe({
@@ -224,7 +224,7 @@ export class PosClosingFormComponent implements OnInit {
         if (this.paymentsArray.length === 0) this.addPayment();
         this.recalculateTotals();
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 

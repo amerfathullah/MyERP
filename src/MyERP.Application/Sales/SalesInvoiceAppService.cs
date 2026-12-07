@@ -579,14 +579,31 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             .ToList();
         if (assetIds.Count > 0)
         {
+            if (input.UpdateStock)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "'Update Stock' cannot be checked for fixed asset sale.");
+            }
+
             var assetRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Asset, Guid>>();
             var assets = await assetRepo.GetListAsync(a => assetIds.Contains(a.Id));
-            var mismatch = assets.FirstOrDefault(a => a.CompanyId != input.CompanyId);
-            if (mismatch != null)
+            var assetsById = assets.ToDictionary(a => a.Id);
+
+            // Per ERPNext commit af2b95e50e: validate sold asset belongs to invoiced item, company, and valid status
+            for (var idx = 0; idx < input.Items.Count; idx++)
             {
-                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
-                    .WithData("assetCompany", mismatch.CompanyId)
-                    .WithData("invoiceCompany", input.CompanyId);
+                var row = input.Items[idx];
+                if (row.IsFixedAsset && row.AssetId.HasValue
+                    && assetsById.TryGetValue(row.AssetId.Value, out var asset))
+                {
+                    SalesInvoiceManager.ValidateFixedAssetSale(
+                        input.UpdateStock,
+                        input.IsReturn,
+                        input.CompanyId,
+                        row.ItemId,
+                        idx + 1,
+                        asset);
+                }
             }
         }
 
@@ -1338,15 +1355,40 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         // Per ERPNext PR #63881 (commit be69fdba29): reject duplicate assets on non-return sales invoices
         invoice.ValidateFixedAssets();
 
-        // Fixed asset sales quantity validation: aggregated by AssetId (PR #51363 / commit 23b094f151)
+        // Fixed asset sales validation: item/company/status (commit af2b95e50e) and quantity aggregated by AssetId (PR #51363)
         var fixedAssetItems = invoice.Items.Where(i => i.IsFixedAsset && i.AssetId.HasValue).ToList();
         if (fixedAssetItems.Any())
         {
             var assetRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Assets.Entities.Asset, Guid>>();
+            var assetCache = new Dictionary<Guid, Assets.Entities.Asset?>();
+            for (var idx = 0; idx < invoice.Items.Count; idx++)
+            {
+                var row = invoice.Items[idx];
+                if (!row.IsFixedAsset || !row.AssetId.HasValue)
+                    continue;
+
+                if (!assetCache.TryGetValue(row.AssetId.Value, out var asset))
+                {
+                    asset = await assetRepo.FindAsync(row.AssetId.Value);
+                    assetCache[row.AssetId.Value] = asset;
+                }
+
+                if (asset != null)
+                {
+                    SalesInvoiceManager.ValidateFixedAssetSale(
+                        invoice.UpdateStock,
+                        invoice.IsReturn,
+                        invoice.CompanyId,
+                        row.ItemId,
+                        idx + 1,
+                        asset);
+                }
+            }
+
             foreach (var group in fixedAssetItems.GroupBy(i => i.AssetId!.Value))
             {
                 var totalSaleQty = group.Sum(i => i.Quantity);
-                var asset = await assetRepo.FindAsync(group.Key);
+                assetCache.TryGetValue(group.Key, out var asset);
                 if (asset != null && totalSaleQty > asset.AssetQuantity)
                 {
                     throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)

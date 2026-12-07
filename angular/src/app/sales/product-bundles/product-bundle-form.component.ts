@@ -123,7 +123,7 @@ export class ProductBundleFormComponent implements OnInit {
   ngOnInit() {
     this.itemService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe({
       next: (res) => this.availableItems.set(res.items || []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
     this.addComponent();
   }

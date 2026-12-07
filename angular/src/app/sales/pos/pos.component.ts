@@ -122,7 +122,10 @@ export class PosComponent implements OnInit {
           }
           this.loadUserProfiles();
         },
-        error: () => this.loadUserProfiles(),
+        error: () => {
+          this.toaster.error('::FailedToLoadData');
+          this.loadUserProfiles();
+        },
       });
     } else {
       this.loadUserProfiles();
@@ -149,7 +152,7 @@ export class PosComponent implements OnInit {
           this.selectPosProfile(list[0].id);
         }
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 

@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { LoyaltyProgramService } from '../../proxy/sales/loyalty-program.service';
 
@@ -61,6 +62,7 @@ import { LoyaltyProgramService } from '../../proxy/sales/loyalty-program.service
 })
 export class LoyaltyProgramListComponent implements OnInit {
   private service = inject(LoyaltyProgramService);
+  private toaster = inject(ToasterService);
   programs: any[] = [];
   isLoading = false;
   totalCount = 0;
@@ -73,7 +75,7 @@ export class LoyaltyProgramListComponent implements OnInit {
     this.isLoading = true;
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, sorting: '' }).subscribe({
       next: res => { this.programs = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
     });
   }
 

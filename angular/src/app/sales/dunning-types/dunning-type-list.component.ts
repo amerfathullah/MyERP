@@ -218,21 +218,21 @@ export class DunningTypeListComponent implements OnInit {
     this.loading.set(true);
     this.typeService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.types.set((res.items ?? []) as any); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: () => { this.loading.set(false); this.toaster.error('::FailedToLoadData'); },
     });
   }
 
   loadAccounts(): void {
     this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set(res.items ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
   loadCostCenters(): void {
     this.costCenterService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'name asc' } as any).subscribe({
       next: res => this.costCenters.set(res.items ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 

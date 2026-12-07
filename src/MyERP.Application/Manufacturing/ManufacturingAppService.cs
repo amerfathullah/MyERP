@@ -104,6 +104,71 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
     private MyERP.Inventory.DomainServices.UomConversionService? GetOptionalUomConversionService()
         => LazyServiceProvider?.LazyGetService<MyERP.Inventory.DomainServices.UomConversionService>();
 
+    /// <summary>
+    /// Resolves BOM operations from a linked Routing per ERPNext commit 6b88c48720
+    /// (<c>BOM.set_routing_operations</c> / <c>is_routing_changed_alone</c>):
+    /// populates operations from the Routing when <c>WithOperations</c> is enabled and either
+    /// no operations were supplied or only <c>RoutingId</c> changed on update while operations
+    /// still match the previous routing's sequence.
+    /// </summary>
+    private async Task<List<CreateBomOperationDto>> ResolveBomOperationsFromRoutingAsync(
+        Guid? routingId,
+        bool withOperations,
+        List<CreateBomOperationDto> inputOperations,
+        Guid? defaultTargetWarehouseId,
+        bool routingChanged,
+        IReadOnlyList<Guid>? previousOperationIds = null)
+    {
+        if (!routingId.HasValue)
+            return inputOperations;
+
+        var routingRepo = LazyServiceProvider?.LazyGetService<IRepository<Routing, Guid>>();
+        if (routingRepo == null)
+            return inputOperations;
+
+        var routing = await routingRepo.FindAsync(routingId.Value, includeDetails: true);
+        if (routing == null)
+            return inputOperations;
+
+        if (routingChanged && routing.IsDisabled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Routing '{routing.Name}' is disabled and cannot be used on a BOM.");
+        }
+
+        if (!withOperations)
+            return inputOperations;
+
+        var isRoutingChangedAlone = routingChanged
+            && previousOperationIds != null
+            && previousOperationIds.SequenceEqual(
+                inputOperations.OrderBy(o => o.SequenceId).Select(o => o.OperationId));
+
+        if (inputOperations.Count > 0 && !isRoutingChangedAlone)
+            return inputOperations;
+
+        if (routing.Operations.Count == 0)
+            return inputOperations;
+
+        return routing.Operations
+            .OrderBy(o => o.SequenceId)
+            .Select(o => new CreateBomOperationDto
+            {
+                OperationId = o.OperationId,
+                SequenceId = o.SequenceId,
+                TimeInMins = o.TimeInMins,
+                WorkstationId = o.WorkstationId,
+                WorkstationHourRate = o.HourRate,
+                BatchSize = (int)o.BatchSize,
+                FixedTime = o.IsFixedTime ? o.TimeInMins : 0m,
+                BatchSplit = o.BatchSplit,
+                WeightPerPiece = o.WeightPerPiece,
+                Description = o.Description,
+                TargetWarehouseId = defaultTargetWarehouseId,
+            })
+            .ToList();
+    }
+
     [Authorize(MyERPPermissions.Manufacturing.Create)]
     public async Task<BomDto> CreateBomAsync(CreateBomDto input)
     {
@@ -182,8 +247,16 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             });
         }
 
+        // Per ERPNext commit 6b88c48720 (set_routing_operations): populate operations from Routing when empty
+        var effectiveCreateOperations = await ResolveBomOperationsFromRoutingAsync(
+            bom.RoutingId,
+            bom.WithOperations,
+            input.Operations,
+            input.TargetWarehouseId,
+            routingChanged: bom.RoutingId.HasValue);
+
         // Add operations (sorted by SequenceId to enforce monotonic insertion)
-        foreach (var op in input.Operations.OrderBy(o => o.SequenceId))
+        foreach (var op in effectiveCreateOperations.OrderBy(o => o.SequenceId))
         {
             var bomOp = new BomOperation(GuidGenerator.Create(), bom.Id, op.OperationId,
                 op.SequenceId, op.TimeInMins, op.WorkstationId, CurrentTenant.Id)
@@ -278,6 +351,12 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         await ValidateBomCompanyAsync(bom.CompanyId, bom.ItemId, input.Items.Select(i => i.ItemId),
             input.SourceWarehouseId, input.TargetWarehouseId, input.ScrapWarehouseId);
 
+        var previousRoutingId = bom.RoutingId;
+        var previousOperationIds = bom.Operations
+            .OrderBy(o => o.SequenceId)
+            .Select(o => o.OperationId)
+            .ToList();
+
         bom.Quantity = input.Quantity;
         bom.Uom = input.Uom;
         bom.IsDefault = input.IsDefault;
@@ -341,7 +420,16 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
 
         bom.Operations.Clear();
         bom.WithOperations = input.WithOperations || input.Operations.Count > 0;
-        foreach (var op in input.Operations.OrderBy(o => o.SequenceId))
+        // Per ERPNext commit 6b88c48720 (is_routing_changed_alone): replace operations when only Routing changed
+        var effectiveUpdateOperations = await ResolveBomOperationsFromRoutingAsync(
+            bom.RoutingId,
+            bom.WithOperations,
+            input.Operations,
+            input.TargetWarehouseId,
+            routingChanged: previousRoutingId != bom.RoutingId,
+            previousOperationIds: previousOperationIds);
+
+        foreach (var op in effectiveUpdateOperations.OrderBy(o => o.SequenceId))
         {
             var bomOp = new BomOperation(GuidGenerator.Create(), bom.Id, op.OperationId,
                 op.SequenceId, op.TimeInMins, op.WorkstationId, CurrentTenant.Id)

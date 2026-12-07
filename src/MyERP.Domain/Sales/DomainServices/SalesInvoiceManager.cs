@@ -926,6 +926,60 @@ public class SalesInvoiceManager : DomainService
         return items.Any(item =>
             Math.Round(item.StockQty - received.GetValueOrDefault(item.SiItemId, 0m), precision, MidpointRounding.AwayFromZero) > 0m);
     }
+
+    /// <summary>
+    /// Validates fixed-asset sale row constraints per ERPNext commit af2b95e50e
+    /// (<c>FixedAssetService.validate_fixed_asset</c>): rejects <c>UpdateStock</c> on fixed asset
+    /// sales, enforces matching asset <c>CompanyId</c> and <c>ItemId</c>, and rejects Draft,
+    /// Scrapped, Cancelled, Capitalized, or (for non-returns) already Sold assets.
+    /// </summary>
+    public static void ValidateFixedAssetSale(
+        bool updateStock,
+        bool isReturn,
+        Guid invoiceCompanyId,
+        Guid? rowItemId,
+        int rowNumber,
+        MyERP.Assets.Entities.Asset asset)
+    {
+        if (updateStock)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "'Update Stock' cannot be checked for fixed asset sale.");
+        }
+
+        if (asset.CompanyId != invoiceCompanyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("assetCompany", asset.CompanyId)
+                .WithData("invoiceCompany", invoiceCompanyId);
+        }
+
+        if (asset.ItemId.HasValue && rowItemId.HasValue && asset.ItemId.Value != rowItemId.Value)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Row #{rowNumber}: Asset {asset.AssetNumber} is not an asset of the invoiced item in this company.");
+        }
+
+        if (asset.Status == MyERP.Assets.AssetStatus.Draft)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Row #{rowNumber}: Asset {asset.AssetNumber} must be submitted.");
+        }
+
+        if (asset.Status is MyERP.Assets.AssetStatus.Scrapped
+            or MyERP.Assets.AssetStatus.Cancelled
+            or MyERP.Assets.AssetStatus.Capitalized)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Row #{rowNumber}: Asset {asset.AssetNumber} is {asset.Status} and cannot be sold.");
+        }
+
+        if (!isReturn && asset.Status == MyERP.Assets.AssetStatus.Sold)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Row #{rowNumber}: Asset {asset.AssetNumber} is already Sold.");
+        }
+    }
 }
 
 /// <summary>Result of selling price validation. Contains warnings when action is "Warn".</summary>

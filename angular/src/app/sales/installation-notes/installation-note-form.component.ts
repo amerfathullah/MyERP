@@ -117,7 +117,7 @@ export class InstallationNoteFormComponent implements OnInit {
           }));
         this.isLoading = false;
       },
-      error: () => { this.isLoading = false; },
+      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
     });
   }
 

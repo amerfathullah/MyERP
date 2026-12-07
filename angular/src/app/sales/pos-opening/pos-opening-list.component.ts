@@ -169,7 +169,7 @@ export class PosOpeningListComponent implements OnInit {
     this.loadProfiles();
     this.modeOfPaymentService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: (res) => this.modesOfPayment.set(res.items ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
@@ -180,7 +180,7 @@ export class PosOpeningListComponent implements OnInit {
         const items = (res.items ?? []) as PosProfileDto[];
         this.profiles.set(companyId ? items.filter(p => p.companyId === companyId) : items);
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 

@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { InstallationNoteService } from '../../proxy/sales/installation-note.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -60,6 +61,7 @@ export class InstallationNoteListComponent implements OnInit {
   private installationNoteService = inject(InstallationNoteService);
   private customerService = inject(CustomerService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
   customerNames = signal<Record<string, string>>({});
   notes: any[] = [];
   isLoading = false;
@@ -83,7 +85,7 @@ export class InstallationNoteListComponent implements OnInit {
     if (companyId) params.companyId = companyId;
     this.installationNoteService.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId: companyId || undefined, sorting: '' } as any).subscribe({
       next: res => { this.notes = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
     });
   }
 

@@ -124,7 +124,7 @@ export class PackingSlipFormComponent implements OnInit {
         this.service.getNextCaseNo(this.deliveryNoteId).subscribe(n => { this.fromCaseNo = n; this.toCaseNo = n; });
         this.isLoading = false;
       },
-      error: () => { this.isLoading = false; },
+      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
     });
   }
 

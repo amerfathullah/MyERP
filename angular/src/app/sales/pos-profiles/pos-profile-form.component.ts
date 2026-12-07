@@ -243,27 +243,27 @@ export class PosProfileFormComponent implements OnInit {
 
     this.warehouseService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.warehouses.set(res.items ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
     this.projectService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.projects.set(res.items ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
     this.emailTemplateService?.getList().subscribe({
       next: res => this.emailTemplates.set(res ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
     this.modeOfPaymentService?.getList({ skipCount: 0, maxResultCount: 100, sorting: '' } as any).subscribe({
       next: res => this.modesOfPayment.set((res.items ?? []).filter(m => m.isActive !== false)),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
     this.accountService?.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set((res.items ?? []).filter(a => !a.isGroup)),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
     this.userLookupService?.search({ filter: '', skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.availableUsers.set(res.items ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
 
     this.editId = this.route.snapshot.paramMap.get('id');

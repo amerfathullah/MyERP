@@ -105,7 +105,7 @@ export class ProductBundleListComponent implements OnInit {
         this.items.set(res.items || []);
         this.totalCount.set(res.totalCount || 0);
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
