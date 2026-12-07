@@ -290,9 +290,11 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
 
         var bankAccount = await _bankAccountRepository.GetAsync(order.CompanyBankAccountId);
 
-        // Per ERPNext commit e0001ab745: require an exchange rate for a foreign-currency bank account
-        // rather than silently falling back to 1.0 and balancing the bank row with the wrong amount.
-        await ValidateBankAccountExchangeRateAsync(order.CompanyId, bankAccount, order.PostingDate);
+        // Per ERPNext PR #70448 (commits f66592e5dd & e0001ab745): resolve company, party, and bank
+        // currencies, require an exchange rate for foreign-currency accounts, and book multi-currency
+        // supplier/bank rows + exchange gain/loss when party or bank differs from company currency.
+        var fxContext = await ResolvePaymentOrderCurrencyContextAsync(
+            order.CompanyId, supplier, bankAccount, order.PostingDate);
 
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
         var fiscalYear = fyQuery.FirstOrDefault(f => f.CompanyId == order.CompanyId
@@ -316,14 +318,109 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
             Narration = $"Payment Order {order.OrderNumber} — {rows.Count} reference(s) for supplier",
         };
 
-        foreach (var row in rows)
+        if (fxContext != null && fxContext.IsMultiCurrency)
         {
-            je.AddLineWithParty(supplier.DefaultPayableAccountId.Value, row.Amount, isDebit: true,
-                partyId: input.SupplierId, partyType: "Supplier", accountSubType: AccountSubType.AccountsPayable,
-                description: row.PaymentReference);
-        }
+            je.IsMultiCurrency = true;
 
-        je.AddLine(bankAccount.AccountId, totalAmount, isDebit: false, description: $"Payment Order {order.OrderNumber}");
+            foreach (var row in rows)
+            {
+                var partyRate = await ResolveReferenceExchangeRateAsync(
+                    row, fxContext.PartyCurrency, fxContext.CompanyCurrency, order.PostingDate, fxContext.ExchangeService);
+                var debitInCompanyCurrency = Math.Round(row.Amount * partyRate, 2, MidpointRounding.AwayFromZero);
+
+                var partyLine = new JournalEntryLine(
+                    GuidGenerator.Create(),
+                    je.Id,
+                    supplier.DefaultPayableAccountId.Value,
+                    debitInCompanyCurrency,
+                    isDebit: true,
+                    fxContext.PartyCurrency,
+                    row.Amount,
+                    partyRate,
+                    row.PaymentReference)
+                {
+                    TenantId = order.TenantId,
+                    PartyId = input.SupplierId,
+                    PartyType = "Supplier",
+                    AgainstVoucherType = row.ReferenceType,
+                    AgainstVoucherId = row.ReferenceId,
+                };
+                je.AddLine(partyLine);
+            }
+
+            var bankRate = fxContext.BankExchangeRate;
+            var samePartyAndBankCurrency = string.Equals(
+                fxContext.BankCurrency, fxContext.PartyCurrency, StringComparison.OrdinalIgnoreCase);
+
+            var creditInBankCurrency = samePartyAndBankCurrency
+                ? totalAmount
+                : Math.Round(je.TotalDebit / bankRate, 2, MidpointRounding.AwayFromZero);
+            var creditInCompanyCurrency = Math.Round(creditInBankCurrency * bankRate, 2, MidpointRounding.AwayFromZero);
+
+            // Per ERPNext commit f66592e5dd (set_exchange_gain_loss): book difference between invoice
+            // rates and the payment date rate of the bank to the company exchange gain/loss account.
+            var difference = Math.Round(je.TotalDebit - creditInCompanyCurrency, 2, MidpointRounding.AwayFromZero);
+            var isGain = difference > 0m;
+            var gainLossAccountId = difference != 0m
+                ? fxContext.Company.GetExchangeGainLossAccountId(isGain)
+                : null;
+
+            if (difference != 0m
+                && !gainLossAccountId.HasValue
+                && !samePartyAndBankCurrency
+                && Math.Abs(difference) <= 0.05m)
+            {
+                // Absorb minor conversion rounding residual into bank company-currency amount
+                // when no exchange gain/loss account is configured on the company.
+                creditInCompanyCurrency = je.TotalDebit;
+                difference = 0m;
+            }
+
+            var bankLine = new JournalEntryLine(
+                GuidGenerator.Create(),
+                je.Id,
+                bankAccount.AccountId,
+                creditInCompanyCurrency,
+                isDebit: false,
+                fxContext.BankCurrency,
+                creditInBankCurrency,
+                bankRate,
+                $"Payment Order {order.OrderNumber}")
+            {
+                TenantId = order.TenantId,
+            };
+            je.AddLine(bankLine);
+
+            if (difference != 0m && gainLossAccountId.HasValue)
+            {
+                var gainLossAmount = Math.Abs(difference);
+                var gainLossLine = new JournalEntryLine(
+                    GuidGenerator.Create(),
+                    je.Id,
+                    gainLossAccountId.Value,
+                    gainLossAmount,
+                    isDebit: !isGain,
+                    fxContext.CompanyCurrency,
+                    gainLossAmount,
+                    1m,
+                    $"Exchange Gain/Loss — Payment Order {order.OrderNumber}")
+                {
+                    TenantId = order.TenantId,
+                };
+                je.AddLine(gainLossLine);
+            }
+        }
+        else
+        {
+            foreach (var row in rows)
+            {
+                je.AddLineWithParty(supplier.DefaultPayableAccountId.Value, row.Amount, isDebit: true,
+                    partyId: input.SupplierId, partyType: "Supplier", accountSubType: AccountSubType.AccountsPayable,
+                    description: row.PaymentReference);
+            }
+
+            je.AddLine(bankAccount.AccountId, totalAmount, isDebit: false, description: $"Payment Order {order.OrderNumber}");
+        }
 
         je.Post();
         await _journalEntryRepository.InsertAsync(je);
@@ -331,39 +428,119 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         return je.Id;
     }
 
-    private async Task ValidateBankAccountExchangeRateAsync(
+    private sealed record PaymentOrderCurrencyContext(
+        MyERP.Core.Entities.Company Company,
+        CurrencyExchangeService ExchangeService,
+        string CompanyCurrency,
+        string PartyCurrency,
+        string BankCurrency,
+        decimal BankExchangeRate,
+        bool IsMultiCurrency);
+
+    private async Task<PaymentOrderCurrencyContext?> ResolvePaymentOrderCurrencyContextAsync(
         Guid companyId,
+        Supplier supplier,
         BankAccount bankAccount,
         DateTime postingDate)
     {
         var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Core.Entities.Company, Guid>>();
         var exchangeService = LazyServiceProvider?.LazyGetService<CurrencyExchangeService>();
         if (companyRepo == null || exchangeService == null)
-            return;
+            return null;
 
         var company = await companyRepo.FindAsync(companyId);
         if (company == null)
-            return;
+            return null;
 
         var companyCurrency = string.IsNullOrWhiteSpace(company.CurrencyCode) ? "MYR" : company.CurrencyCode;
         var bankCurrency = !string.IsNullOrWhiteSpace(bankAccount.CurrencyCode)
             ? bankAccount.CurrencyCode
             : companyCurrency;
+        var partyCurrency = !string.IsNullOrWhiteSpace(supplier.DefaultCurrency)
+            ? supplier.DefaultCurrency!
+            : companyCurrency;
 
         var accountRepo = LazyServiceProvider?.LazyGetService<IRepository<Account, Guid>>();
-        if (accountRepo != null && bankAccount.AccountId != Guid.Empty)
+        if (accountRepo != null)
         {
-            var glAccount = await accountRepo.FindAsync(bankAccount.AccountId);
-            if (!string.IsNullOrWhiteSpace(glAccount?.Currency))
+            if (bankAccount.AccountId != Guid.Empty)
             {
-                bankCurrency = glAccount.Currency!;
+                var bankGlAccount = await accountRepo.FindAsync(bankAccount.AccountId);
+                if (!string.IsNullOrWhiteSpace(bankGlAccount?.Currency))
+                {
+                    bankCurrency = bankGlAccount.Currency!;
+                }
+            }
+
+            if (supplier.DefaultPayableAccountId.HasValue && supplier.DefaultPayableAccountId.Value != Guid.Empty)
+            {
+                var partyGlAccount = await accountRepo.FindAsync(supplier.DefaultPayableAccountId.Value);
+                if (!string.IsNullOrWhiteSpace(partyGlAccount?.Currency))
+                {
+                    partyCurrency = partyGlAccount.Currency!;
+                }
             }
         }
 
-        if (!string.Equals(bankCurrency, companyCurrency, StringComparison.OrdinalIgnoreCase))
+        var bankIsForeign = !string.Equals(bankCurrency, companyCurrency, StringComparison.OrdinalIgnoreCase);
+        var partyIsForeign = !string.Equals(partyCurrency, companyCurrency, StringComparison.OrdinalIgnoreCase);
+
+        // Per ERPNext commit e0001ab745: require an exchange rate for a foreign-currency bank account
+        // rather than silently falling back to 1.0 and balancing the bank row with the wrong amount.
+        var bankRate = bankIsForeign
+            ? await exchangeService.GetExchangeRateAsync(bankCurrency, companyCurrency, postingDate, throwOnMissing: true)
+            : 1m;
+
+        return new PaymentOrderCurrencyContext(
+            company,
+            exchangeService,
+            companyCurrency,
+            partyCurrency,
+            bankCurrency,
+            bankRate,
+            IsMultiCurrency: bankIsForeign || partyIsForeign);
+    }
+
+    private async Task<decimal> ResolveReferenceExchangeRateAsync(
+        PaymentOrderReference row,
+        string partyCurrency,
+        string companyCurrency,
+        DateTime postingDate,
+        CurrencyExchangeService exchangeService)
+    {
+        if (string.Equals(partyCurrency, companyCurrency, StringComparison.OrdinalIgnoreCase))
+            return 1m;
+
+        var purchaseInvoiceRepo = LazyServiceProvider?.LazyGetService<IRepository<PurchaseInvoice, Guid>>();
+        if (purchaseInvoiceRepo != null)
         {
-            await exchangeService.GetExchangeRateAsync(bankCurrency, companyCurrency, postingDate, throwOnMissing: true);
+            Guid? purchaseInvoiceId = null;
+            if (string.Equals(row.ReferenceType, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase))
+            {
+                purchaseInvoiceId = row.ReferenceId;
+            }
+            else if (string.Equals(row.ReferenceType, "PaymentRequest", StringComparison.OrdinalIgnoreCase))
+            {
+                var pr = await _paymentRequestRepository.FindAsync(row.ReferenceId);
+                if (pr != null && string.Equals(pr.ReferenceDoctype, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase))
+                {
+                    purchaseInvoiceId = pr.ReferenceId;
+                }
+            }
+
+            if (purchaseInvoiceId.HasValue)
+            {
+                var pi = await purchaseInvoiceRepo.FindAsync(purchaseInvoiceId.Value);
+                if (pi != null
+                    && pi.ExchangeRate > 0m
+                    && string.Equals(pi.CurrencyCode, partyCurrency, StringComparison.OrdinalIgnoreCase))
+                {
+                    return pi.ExchangeRate;
+                }
+            }
         }
+
+        return await exchangeService.GetExchangeRateAsync(partyCurrency, companyCurrency, postingDate, throwOnMissing: true);
     }
 
     /// <summary>

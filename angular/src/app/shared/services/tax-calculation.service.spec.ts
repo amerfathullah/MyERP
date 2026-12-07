@@ -146,4 +146,33 @@ describe('TaxCalculationService', () => {
       expect(result.grandTotal).toBe(1111);
     });
   });
+
+  describe('getTotalForDiscountAmount (ERPNext PR #70471)', () => {
+    it('excludes Actual charge share carried through an intermediate OnNetTotal row', () => {
+      const taxLines = [
+        { taxName: 'Freight', rate: 0, chargeType: 'Actual' as const, taxAmount: 20, total: 1020 },
+        { taxName: 'SST', rate: 10, chargeType: 'OnNetTotal' as const, taxAmount: 100, total: 1120 },
+        {
+          taxName: 'Surcharge',
+          rate: 5,
+          chargeType: 'OnPreviousRowTotal' as const,
+          rowId: 2,
+          taxAmount: 56,
+          total: 1176,
+        },
+      ];
+
+      expect(service.getTotalForDiscountAmount(1000, 1176, 'Grand Total', taxLines)).toBe(1155);
+      expect(service.getTotalForDiscountAmount(1000, 1176, 'Net Total', taxLines)).toBe(1000);
+    });
+  });
+
+  describe('shouldAdjustGrandTotalForInclusiveTax (ERPNext PR #70474)', () => {
+    it('skips inclusive grand total adjustment when discount applies on Net Total', () => {
+      expect(service.shouldAdjustGrandTotalForInclusiveTax(true, 'Net Total')).toBe(false);
+      expect(service.shouldAdjustGrandTotalForInclusiveTax(true, 'NetTotal')).toBe(false);
+      expect(service.shouldAdjustGrandTotalForInclusiveTax(true, 'Grand Total')).toBe(true);
+      expect(service.shouldAdjustGrandTotalForInclusiveTax(false, 'Net Total')).toBe(true);
+    });
+  });
 });

@@ -381,5 +381,43 @@ describe('BomFormComponent', () => {
       expect(comp.processLossQty).toBe(0);
       expect(comp.goodQuantity).toBe(10);
     });
+
+    it('resets material row UOM, conversionFactor, and subBomId when item changes (PR #70687)', () => {
+      const comp = createBomForm();
+      comp.form.patchValue({ itemId: 'fg-1' });
+      comp.addMaterial({
+        itemId: 'rm-old',
+        itemName: 'Old Cable',
+        uom: 'Box',
+        conversionFactor: 12,
+        subBomId: 'bom-sub-old',
+        quantity: 2,
+        rate: 50,
+      });
+
+      comp.onMaterialItemSelected(0, {
+        id: 'rm-new',
+        itemCode: 'RM-NEW',
+        itemName: 'Copper Wire',
+        uom: 'Meter',
+      } as any);
+
+      const row = comp.materials.at(0);
+      expect(row.get('description')?.value).toBe('Copper Wire');
+      expect(row.get('uom')?.value).toBe('Meter');
+      expect(row.get('conversionFactor')?.value).toBe(1);
+      expect(row.get('subBomId')?.value).toBeNull();
+      expect(row.get('doNotExplode')?.value).toBe(false);
+
+      // Selecting the parent BOM item itself sets doNotExplode and defaults blank UOM to Unit
+      comp.onMaterialItemSelected(0, {
+        id: 'fg-1',
+        itemCode: 'FG-1',
+        itemName: 'Finished Widget',
+        uom: '',
+      } as any);
+      expect(row.get('uom')?.value).toBe('Unit');
+      expect(row.get('doNotExplode')?.value).toBe(true);
+    });
   });
 });

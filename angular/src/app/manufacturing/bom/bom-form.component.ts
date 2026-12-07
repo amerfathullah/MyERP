@@ -72,6 +72,7 @@ import { ItemPickerComponent } from '../../shared/components/item-picker/item-pi
                 <tr>
                   <th class="ps-3">{{ '::Item' | abpLocalization }}</th>
                   <th>{{ '::Description' | abpLocalization }}</th>
+                  <th style="width: 90px">{{ '::Uom' | abpLocalization }}</th>
                   <th class="text-end">{{ '::Quantity' | abpLocalization }}</th>
                   <th class="text-end">{{ '::Rate' | abpLocalization }}</th>
                   <th class="text-end">{{ '::Amount' | abpLocalization }}</th>
@@ -87,6 +88,7 @@ import { ItemPickerComponent } from '../../shared/components/item-picker/item-pi
                         (itemSelected)="onMaterialItemSelected(i, $event)"></app-item-picker>
                     </td>
                     <td><input class="form-control form-control-sm" formControlName="description" /></td>
+                    <td><input class="form-control form-control-sm" formControlName="uom" /></td>
                     <td><input type="number" class="form-control form-control-sm text-end" formControlName="qty" min="0.01" step="0.01" /></td>
                     <td><input type="number" class="form-control form-control-sm text-end" formControlName="rate" min="0" step="0.01" /></td>
                     <td class="text-end font-monospace">{{ ($safeNavigationMigration(mat.get('qty')?.value) * $safeNavigationMigration(mat.get('rate')?.value)) | number:'1.2-2' }}</td>
@@ -398,15 +400,27 @@ export class BomFormComponent implements OnInit {
   onMaterialItemSelected(index: number, item: ItemDto | null): void {
     if (!item) return;
     const row = this.materials.at(index);
-    if (!row.get('description')?.value) {
-      row.patchValue({ description: item.itemName ?? item.itemCode ?? '' });
+    const parentItemId = this.form.get('itemId')?.value;
+    // Per ERPNext PR #70687 (bom.js): previous item's UOM, conversion factor, and sub-BOM
+    // do not apply when the row's item changes — reset them cleanly to the new item's defaults.
+    const patch: Record<string, unknown> = {
+      description: item.itemName ?? item.itemCode ?? '',
+      uom: item.uom || 'Unit',
+      conversionFactor: 1,
+      subBomId: null,
+    };
+    if (parentItemId && item.id && item.id === parentItemId) {
+      patch['doNotExplode'] = true;
     }
+    row.patchValue(patch);
   }
 
   addMaterial(item?: any): void {
     this.materials.push(this.fb.group({
       itemId: [item?.itemId ?? '', Validators.required],
       description: [item?.itemName ?? ''],
+      uom: [item?.uom ?? 'Unit'],
+      conversionFactor: [item?.conversionFactor ?? 1, [Validators.min(0.0001)]],
       qty: [item?.quantity ?? 1, [Validators.required, Validators.min(0.01)]],
       rate: [item?.rate ?? 0, [Validators.required, Validators.min(0)]],
       subBomId: [item?.subBomId ?? null],
@@ -555,7 +569,7 @@ export class BomFormComponent implements OnInit {
           itemName: v.description || '',
           quantity: v.qty ?? 0,
           rate: v.rate ?? 0,
-          uom: 'Unit',
+          uom: v.uom || 'Unit',
           subBomId: v.subBomId || null,
           setRateOfSubAssemblyItemBasedOnBom: v.setRateOfSubAssemblyItemBasedOnBom ?? true,
           doNotExplode: v.doNotExplode ?? false,

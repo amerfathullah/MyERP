@@ -415,6 +415,20 @@ public class WorkOrderManager : DomainService
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", "Target Warehouse is required before submit.");
         }
+
+        // Per ERPNext PR #70378 (commit 7b8351fc9a): require Source Warehouse on every required item before submit.
+        for (var idx = 0; idx < wo.RequiredItems.Count; idx++)
+        {
+            var row = wo.RequiredItems[idx];
+            if (!row.SourceWarehouseId.HasValue || row.SourceWarehouseId.Value == Guid.Empty)
+            {
+                var itemLabel = string.IsNullOrWhiteSpace(row.ItemName) ? row.ItemId.ToString() : row.ItemName;
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("row", idx + 1)
+                    .WithData("itemId", row.ItemId)
+                    .WithData("detail", $"Row #{idx + 1}: Source Warehouse is required for item {itemLabel} before submit.");
+            }
+        }
     }
 
     /// <summary>

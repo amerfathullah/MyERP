@@ -1107,6 +1107,152 @@ public class TaxesAndTotalsService : DomainService
     {
         return itemCount > 0;
     }
+
+    /// <summary>
+    /// Computes the discountable total for additional discount distribution per ERPNext PR #70471
+    /// (commit <c>29d03cc057</c>, <c>get_total_for_discount_amount</c>):
+    /// - When <paramref name="applyDiscountOn"/> is <c>"Net Total"</c> or no tax rows exist, returns <paramref name="netTotal"/>.
+    /// - Otherwise excludes <c>Actual</c> and <c>On Item Quantity</c> charges AND any cascading share of those
+    ///   actual charges carried by <c>On Previous Row Amount</c> / <c>On Previous Row Total</c> rows — recording
+    ///   every tax row (even <c>On Net Total</c> rows with no <c>ReferenceRowIndex</c>) so a later
+    ///   <c>On Previous Row Total</c> row referencing an intermediate <c>On Net Total</c> row still sees the
+    ///   cumulative actual charge in that row's running total.
+    /// </summary>
+    public static decimal GetTotalForDiscountAmount(
+        decimal netTotal,
+        decimal grandTotal,
+        string? applyDiscountOn,
+        IReadOnlyList<TransactionTaxRow>? taxRows)
+    {
+        if (string.Equals(applyDiscountOn?.Trim(), "Net Total", StringComparison.OrdinalIgnoreCase)
+            || taxRows == null
+            || taxRows.Count == 0)
+        {
+            return netTotal;
+        }
+
+        var orderedTaxes = taxRows.OrderBy(t => t.RowIndex).ToList();
+        decimal totalActualTax = 0m;
+        var actualTaxesDict = new Dictionary<int, (decimal TaxAmount, decimal CumulativeTaxAmount)>();
+
+        void UpdateActualTaxDict(TransactionTaxRow tax, decimal taxAmount)
+        {
+            if (string.Equals(tax.AddDeductTax, "Deduct", StringComparison.OrdinalIgnoreCase))
+            {
+                taxAmount *= -1m;
+            }
+
+            if (!string.Equals(tax.TaxCategory, "Valuation", StringComparison.OrdinalIgnoreCase))
+            {
+                totalActualTax += taxAmount;
+            }
+
+            actualTaxesDict[tax.RowIndex] = (taxAmount, totalActualTax);
+        }
+
+        foreach (var tax in orderedTaxes)
+        {
+            if (string.Equals(tax.ChargeType, "Actual", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(tax.ChargeType, "On Item Quantity", StringComparison.OrdinalIgnoreCase))
+            {
+                UpdateActualTaxDict(tax, tax.TaxAmount);
+                continue;
+            }
+
+            // Record every row: an "On Previous Row Total" row can refer to any earlier row whose
+            // running total already holds an actual charge (PR #70471).
+            (decimal TaxAmount, decimal CumulativeTaxAmount)? baseRow = null;
+            var isPrevAmount = string.Equals(tax.ChargeType, "On Previous Row Amount", StringComparison.OrdinalIgnoreCase);
+            var isPrevTotal = string.Equals(tax.ChargeType, "On Previous Row Total", StringComparison.OrdinalIgnoreCase);
+
+            if ((isPrevAmount || isPrevTotal) && tax.ReferenceRowIndex.HasValue
+                && actualTaxesDict.TryGetValue(tax.ReferenceRowIndex.Value, out var found))
+            {
+                baseRow = found;
+            }
+
+            if (!baseRow.HasValue)
+            {
+                UpdateActualTaxDict(tax, 0m);
+                continue;
+            }
+
+            var baseTaxAmount = isPrevAmount
+                ? baseRow.Value.TaxAmount
+                : baseRow.Value.CumulativeTaxAmount;
+
+            UpdateActualTaxDict(tax, baseTaxAmount * tax.Rate / 100m);
+        }
+
+        return grandTotal - totalActualTax;
+    }
+
+    /// <summary>
+    /// Returns whether inclusive-tax grand total adjustment should run per ERPNext PR #70474
+    /// (commit <c>254fb1de59</c>, <c>adjust_grand_total_for_inclusive_tax</c>):
+    /// a <c>"Net Total"</c> discount lowers the tax along with the net total, so the inclusive
+    /// grand total must not be forced back to the undiscounted print rate.
+    /// </summary>
+    public static bool ShouldAdjustGrandTotalForInclusiveTax(
+        bool discountAmountApplied,
+        string? applyDiscountOn)
+    {
+        if (discountAmountApplied
+            && string.Equals(applyDiscountOn?.Trim(), "Net Total", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Computes the inclusive-tax rounding adjustment (<c>grand_total_diff</c>) per ERPNext PR #70474
+    /// (commit <c>254fb1de59</c>, <c>adjust_grand_total_for_inclusive_tax</c>).
+    /// Returns <c>0</c> when a <c>"Net Total"</c> discount was applied or when no inclusive tax rows exist
+    /// or when the diff exceeds <c>5 / 10^precision</c>.
+    /// </summary>
+    public static decimal CalculateInclusiveTaxGrandTotalDiff(
+        decimal documentTotal,
+        IReadOnlyList<TransactionTaxRow>? taxRows,
+        bool discountAmountApplied = false,
+        string? applyDiscountOn = "Grand Total",
+        decimal discountAmount = 0m,
+        decimal mappedDiscountInclusiveTotal = 0m,
+        int precision = 2)
+    {
+        if (!ShouldAdjustGrandTotalForInclusiveTax(discountAmountApplied, applyDiscountOn))
+            return 0m;
+
+        if (taxRows == null || taxRows.Count == 0 || !taxRows.Any(t => t.IncludedInPrintRate))
+            return 0m;
+
+        var orderedTaxes = taxRows.OrderBy(t => t.RowIndex).ToList();
+        var lastTax = orderedTaxes[^1];
+
+        decimal nonInclusiveTaxAmount = 0m;
+        foreach (var tax in orderedTaxes)
+        {
+            if (tax.IncludedInPrintRate) continue;
+            if (string.Equals(tax.TaxCategory, "Valuation", StringComparison.OrdinalIgnoreCase)) continue;
+
+            var sign = string.Equals(tax.AddDeductTax, "Deduct", StringComparison.OrdinalIgnoreCase) ? -1m : 1m;
+            nonInclusiveTaxAmount += sign * tax.TaxAmountAfterDiscount;
+        }
+
+        var diff = documentTotal + nonInclusiveTaxAmount - Math.Round(lastTax.Total, precision, MidpointRounding.AwayFromZero);
+        diff -= mappedDiscountInclusiveTotal;
+
+        if (discountAmountApplied && discountAmount != 0m)
+        {
+            diff -= discountAmount;
+        }
+
+        diff = Math.Round(diff, precision, MidpointRounding.AwayFromZero);
+        var threshold = 5m / (decimal)Math.Pow(10, precision);
+
+        return diff != 0m && Math.Abs(diff) <= threshold ? diff : 0m;
+    }
 }
 
 /// <summary>Return row input for Actual valuation charge scaling (ERPNext PR #66553).</summary>
