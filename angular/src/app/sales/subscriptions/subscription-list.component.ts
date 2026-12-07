@@ -4,6 +4,7 @@ import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SubscriptionService } from '../../proxy/sales/subscription.service';
 import type { SubscriptionDto } from '../../proxy/sales/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -61,6 +62,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 })
 export class SubscriptionListComponent implements OnInit {
   private service = inject(SubscriptionService);
+  private toaster = inject(ToasterService);
   subscriptions: SubscriptionDto[] = [];
   isLoading = false;
   searchTerm = '';
@@ -75,7 +77,10 @@ export class SubscriptionListComponent implements OnInit {
     const params: any = { skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize };
     if (this.searchTerm) params.filter = this.searchTerm;
     this.service.getList(params)
-      .subscribe({ next: (r) => { this.subscriptions = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: () => { this.isLoading = false; } });
+      .subscribe({
+        next: (r) => { this.subscriptions = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
+        error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
+      });
   }
 
   getStatusLabel(s: number | undefined): string { return ['Active', 'Past Due', 'Unpaid', 'Cancelled', 'Completed'][s ?? 0] ?? 'Active'; }

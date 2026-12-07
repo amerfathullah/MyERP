@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { SalesPersonService } from '../../proxy/sales/sales-person.service';
 
@@ -68,6 +69,7 @@ import { SalesPersonService } from '../../proxy/sales/sales-person.service';
 })
 export class SalesPersonListComponent implements OnInit {
   private service = inject(SalesPersonService);
+  private toaster = inject(ToasterService);
   persons: any[] = [];
   isLoading = false;
   totalCount = 0;
@@ -80,7 +82,7 @@ export class SalesPersonListComponent implements OnInit {
     this.isLoading = true;
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, sorting: '' }).subscribe({
       next: res => { this.persons = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
     });
   }
 

@@ -193,18 +193,18 @@ export class SalesInvoiceFormComponent implements OnInit {
 
     // Load customer list for dropdown
     this.customerService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' })
-      .subscribe({ next: res => this.customers.set(res.items ?? []), error: () => {} });
+      .subscribe({ next: res => this.customers.set(res.items ?? []), error: () => this.toaster.error('::FailedToLoadData') });
 
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
-      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: () => {} });
+      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: () => this.toaster.error('::FailedToLoadData') });
 
     // Load warehouses for UpdateStock option
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' })
-      .subscribe({ next: res => this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup)), error: () => {} });
+      .subscribe({ next: res => this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup)), error: () => this.toaster.error('::FailedToLoadData') });
 
     // Load payment terms templates
     this.paymentTermsService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
-      .subscribe({ next: res => this.paymentTermsTemplates.set(res.items ?? []), error: () => {} });
+      .subscribe({ next: res => this.paymentTermsTemplates.set(res.items ?? []), error: () => this.toaster.error('::FailedToLoadData') });
 
     // Load sales persons for commission split
     this.salesPersonService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any)
@@ -212,12 +212,12 @@ export class SalesInvoiceFormComponent implements OnInit {
         next: (res: any) => this.salesPersons.set((res.items ?? [])
           .filter((sp: any) => sp.isEnabled && !sp.isGroup)
           .map((sp: any) => ({ id: sp.id, name: sp.name, commissionRate: sp.commissionRate ?? 0 }))),
-        error: () => {},
+        error: () => this.toaster.error('::FailedToLoadData'),
       });
 
     // Load tax categories for tax template selector
     this.taxCategoryService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
-      .subscribe({ next: res => this.taxCategories.set((res.items ?? []).filter((c: any) => c.isActive)), error: () => {} });
+      .subscribe({ next: res => this.taxCategories.set((res.items ?? []).filter((c: any) => c.isActive)), error: () => this.toaster.error('::FailedToLoadData') });
 
     // Load tax charges templates (selling type) for template selector
     this.loadTaxTemplates();
@@ -257,7 +257,7 @@ export class SalesInvoiceFormComponent implements OnInit {
         if (invoice.returnAgainstId) {
           this.service.get(invoice.returnAgainstId).subscribe({
             next: (source) => this.returnAgainstNumber.set(source.invoiceNumber ?? ''),
-            error: () => {},
+            error: () => this.toaster.error('::FailedToLoadData'),
           });
         }
       });
@@ -433,7 +433,7 @@ export class SalesInvoiceFormComponent implements OnInit {
           this.selectedTaxRules.set(rules);
           this.recalculate();
         },
-        error: () => {},
+        error: () => this.toaster.error('::FailedToLoadData'),
       });
   }
 
@@ -456,7 +456,7 @@ export class SalesInvoiceFormComponent implements OnInit {
             if (defaultTmpl) this.applyTaxTemplate(defaultTmpl);
           }
         },
-        error: () => {},
+        error: () => this.toaster.error('::FailedToLoadData'),
       });
       return;
     }
@@ -474,11 +474,12 @@ export class SalesInvoiceFormComponent implements OnInit {
             error: () => {
               const fallback = templates.find((t: any) => t.isDefault);
               if (fallback && !this.isReturnAgainst()) this.applyTaxTemplate(fallback);
+              this.toaster.error('::FailedToLoadData');
             },
           });
         }
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
@@ -539,11 +540,11 @@ export class SalesInvoiceFormComponent implements OnInit {
         if (companyId && !this.isEditMode && !this.isReturnAgainst() && details.taxCategoryId) {
           this.taxTemplateService.getDefault(companyId, TaxTemplateType.Selling, details.taxCategoryId).subscribe({
             next: def => { if (def && !this.isReturnAgainst()) this.applyTaxTemplate(def); },
-            error: () => {},
+            error: () => this.toaster.error('::FailedToLoadData'),
           });
         }
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
@@ -747,7 +748,8 @@ export class SalesInvoiceFormComponent implements OnInit {
       },
       error: () => {
         // Non-blocking: user can manually enter exchange rate
-      }
+        this.toaster.error('::FailedToLoadData');
+      },
     });
   }
 

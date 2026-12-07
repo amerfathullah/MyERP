@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ShippingRuleService } from '../../proxy/sales/shipping-rule.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -70,6 +71,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 })
 export class ShippingRuleListComponent implements OnInit {
   private shippingRuleService = inject(ShippingRuleService);
+  private toaster = inject(ToasterService);
   rules: any[] = [];
   isLoading = false;
   totalCount = 0;
@@ -82,12 +84,15 @@ export class ShippingRuleListComponent implements OnInit {
     this.isLoading = true;
     this.shippingRuleService.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, sorting: '' } as any).subscribe({
       next: res => { this.rules = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
     });
   }
 
   toggleRule(rule: any) {
-    this.shippingRuleService.toggle(rule.id, !rule.isEnabled).subscribe({ next: () => { rule.isEnabled = !rule.isEnabled; } });
+    this.shippingRuleService.toggle(rule.id, !rule.isEnabled).subscribe({
+      next: () => { rule.isEnabled = !rule.isEnabled; },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+    });
   }
 
   onPageChange(e: PageEvent) { this.currentPage = e.pageIndex; this.loadData(); }

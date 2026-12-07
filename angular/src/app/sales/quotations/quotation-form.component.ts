@@ -67,7 +67,7 @@ export class QuotationFormComponent implements OnInit {
       res => this.customers.set(res.items ?? [])
     );
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
-      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: () => {} });
+      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: () => this.toaster.error('::FailedToLoadData') });
 
     // Check query params for opportunity conversion
     // Per ERPNext commit dc4819e897: restrict customer change if creating from opportunity
@@ -137,7 +137,7 @@ export class QuotationFormComponent implements OnInit {
         // Price list fallback reset (ERPNext PR #58893)
         this.form.patchValue({ priceListId: details.priceListId ?? '' });
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
@@ -155,7 +155,7 @@ export class QuotationFormComponent implements OnInit {
         }
         this.form.patchValue(patch);
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 

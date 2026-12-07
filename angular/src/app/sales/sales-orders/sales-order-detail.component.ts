@@ -201,7 +201,7 @@ export class SalesOrderDetailComponent implements OnInit {
         // Reload schedule entries
         this.salesOrderService.getDeliverySchedule(this.order!.id!).subscribe({
           next: (entries) => this.deliverySchedule.set(entries ?? []),
-          error: () => {}
+          error: () => this.toaster.error('::FailedToLoadData'),
         });
       },
       error: (err: any) => {
@@ -265,12 +265,12 @@ export class SalesOrderDetailComponent implements OnInit {
       // Load delivery schedule entries
       this.salesOrderService.getDeliverySchedule(id).subscribe({
         next: (entries) => this.deliverySchedule.set(entries ?? []),
-        error: () => {}
+        error: () => this.toaster.error('::FailedToLoadData'),
       });
       // Load linked payment entries
       this.salesOrderService.getOrderPayments(id).subscribe({
         next: (payments) => this.orderPayments.set(payments ?? []),
-        error: () => {}
+        error: () => this.toaster.error('::FailedToLoadData'),
       });
       // Load per-item stock availability for active orders
       if (result.status !== 'Draft' && result.status !== 'Cancelled' && result.items?.length) {
@@ -347,7 +347,7 @@ export class SalesOrderDetailComponent implements OnInit {
         this.companySst = company.sstRegistrationNumber || '';
         this.companyAddress = company.address || '';
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
@@ -366,7 +366,7 @@ export class SalesOrderDetailComponent implements OnInit {
         }
         this.itemStock.set(stockMap);
       },
-      error: () => {}
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
@@ -508,7 +508,7 @@ export class SalesOrderDetailComponent implements OnInit {
   private reloadAfterAction(): void {
     this.service.get(this.order!.id!).subscribe({
       next: (r) => { this.order = r; },
-      error: () => {}
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
@@ -667,7 +667,7 @@ export class SalesOrderDetailComponent implements OnInit {
     if (this.suppliers().length === 0) {
       this.supplierService.getList({ maxResultCount: 200, skipCount: 0, sorting: '' } as any).subscribe({
         next: (res: any) => this.suppliers.set(res.items ?? []),
-        error: () => {},
+        error: () => this.toaster.error('::FailedToLoadData'),
       });
     }
     this.poSelectionItems.set(rows);

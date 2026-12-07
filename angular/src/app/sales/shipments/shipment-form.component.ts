@@ -191,19 +191,19 @@ export class ShipmentFormComponent implements OnInit {
   private loadLookups(companyId?: string): void {
     this.companyService.getList({ maxResultCount: 100 }).subscribe({
       next: res => this.companies.set((res.items ?? []).map(c => ({ id: c.id ?? '', name: c.name ?? '' })).filter(x => x.id)),
-      error: () => {}
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
     this.customerService.getList({ maxResultCount: 200 }).subscribe({
       next: res => this.customers.set((res.items ?? []).map(c => ({ id: c.id ?? '', name: c.name ?? '' })).filter(x => x.id)),
-      error: () => {}
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
     this.supplierService.getList({ maxResultCount: 200 }).subscribe({
       next: res => this.suppliers.set((res.items ?? []).map(s => ({ id: s.id ?? '', name: s.name ?? '' })).filter(x => x.id)),
-      error: () => {}
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
     this.deliveryNoteService.getList({ maxResultCount: 200, companyId }).subscribe({
       next: res => this.deliveryNotes.set((res.items ?? []).map(d => ({ id: d.id ?? '', name: d.deliveryNumber ?? d.id ?? '' })).filter(x => x.id)),
-      error: () => {}
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 

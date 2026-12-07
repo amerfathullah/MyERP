@@ -98,17 +98,17 @@ export class QuotationDetailComponent implements OnInit {
       if ((result as any).companyId) {
         this.companyService.get((result as any).companyId).subscribe({
           next: (company) => this.companyData.set(company),
-          error: () => {} // Non-critical — print still works without company header
+          error: () => this.toaster.error('::FailedToLoadData'),
         });
       }
-    }, error: () => {} });
+    }, error: () => this.toaster.error('::FailedToLoadData') });
     this.competitorService.getList({ maxResultCount: 1000, skipCount: 0 }).subscribe({
       next: (res: any) => this.competitors.set(res?.items ?? []),
-      error: () => {}
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
     this.lostReasonService.getAllList().subscribe({
       next: (list) => this.lostReasons.set(list ?? []),
-      error: () => {}
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
@@ -274,7 +274,7 @@ export class QuotationDetailComponent implements OnInit {
   private reloadAfterAction(): void {
     this.service.get(this.quotation!.id!).subscribe({
       next: (r) => { this.quotation = r; },
-      error: () => {}
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 

@@ -1592,6 +1592,8 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         entry.IsFgConversion = input.IsFgConversion;
         entry.WeightPerPiece = input.WeightPerPiece;
         entry.TotalAdditionalCosts = input.TotalAdditionalCosts;
+        var previousHeaderCostCenterId = entry.CostCenterId;
+        var headerCostCenterChanged = input.CostCenterId.HasValue && previousHeaderCostCenterId != input.CostCenterId;
         entry.CostCenterId = input.CostCenterId;
         entry.ProjectId = input.ProjectId;
         entry.IsOpening = input.IsOpening;
@@ -1611,7 +1613,10 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                 bomSecondaryItemId: item.BomSecondaryItemId,
                 allowZeroValuationRate: item.AllowZeroValuationRate,
                 setBasicRateManually: item.SetBasicRateManually);
-            if (item.CostCenterId.HasValue || input.CostCenterId.HasValue)
+            // Per ERPNext commit a5e4f0a40a (set_default_cost_center): propagate changed header CostCenterId to rows
+            if (headerCostCenterChanged)
+                entry.Items[^1].CostCenterId = input.CostCenterId;
+            else if (item.CostCenterId.HasValue || input.CostCenterId.HasValue)
                 entry.Items[^1].CostCenterId = item.CostCenterId ?? input.CostCenterId;
             if (item.ExpenseAccountId.HasValue)
                 entry.Items[^1].ExpenseAccountId = item.ExpenseAccountId;

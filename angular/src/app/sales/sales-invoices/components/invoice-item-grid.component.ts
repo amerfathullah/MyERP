@@ -2,6 +2,7 @@ import { Component, Input, Output, EventEmitter, inject, signal, ChangeDetection
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ItemDetailsService } from '../../../proxy/inventory/item-details.service';
 import { TaxCalculationService } from '../../../shared/services/tax-calculation.service';
 import { PricingRuleService } from '../../../proxy/sales/pricing-rule.service';
@@ -109,6 +110,7 @@ export class InvoiceItemGridComponent {
   private itemDetailsService = inject(ItemDetailsService);
   private pricingRuleService = inject(PricingRuleService);
   private blanketOrderService = inject(BlanketOrderService, { optional: true });
+  private toaster = inject(ToasterService, { optional: true });
 
   /** Per-item stock availability: { [itemId]: { actualQty, projectedQty } } */
   stockInfo = signal<Record<string, { actualQty: number; projectedQty: number }>>({});
@@ -227,8 +229,9 @@ export class InvoiceItemGridComponent {
         },
         error: () => {
           // Graceful fallback — still try pricing rules even if item details fail
+          this.toaster?.error('::FailedToLoadData');
           this.applyPricingRule(index);
-        }
+        },
       });
     }
   }
@@ -336,7 +339,7 @@ export class InvoiceItemGridComponent {
             }));
           }
         },
-        error: () => {},
+        error: () => this.toaster?.error('::FailedToLoadData'),
       });
     }
   }
@@ -446,7 +449,7 @@ export class InvoiceItemGridComponent {
           }
         }
       },
-      error: () => {} // Non-blocking — pricing rules are advisory
+      error: () => this.toaster?.error('::FailedToLoadData'),
     });
   }
 
@@ -486,7 +489,7 @@ export class InvoiceItemGridComponent {
             this.valuationRates.update(m => ({ ...m, [itemId]: details.valuationRate! }));
           }
         },
-        error: () => {}
+        error: () => this.toaster?.error('::FailedToLoadData'),
       });
     }
   }

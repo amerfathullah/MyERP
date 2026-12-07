@@ -134,7 +134,7 @@ export class SalesPersonDetailComponent implements OnInit {
     this.isLoading = true;
     this.service.get(id).subscribe({
       next: p => { this.person = p; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
     });
     this.service.getTimelineData(id).subscribe({
       next: (data) => {

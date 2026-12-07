@@ -191,22 +191,22 @@ export class SubscriptionFormComponent implements OnInit {
           this.loadCostCenters(list[0].id);
         }
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
 
     this.customerService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: res => this.customers.set(res.items ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
 
     this.supplierService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: res => this.suppliers.set(res.items ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
 
     this.itemService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe({
       next: res => this.items.set(res.items ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
@@ -318,7 +318,7 @@ export class SubscriptionFormComponent implements OnInit {
           }
         }
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
@@ -347,6 +347,7 @@ export class SubscriptionFormComponent implements OnInit {
       error: () => {
         plan.costCenterId = null;
         plan.costCenterName = '';
+        this.toaster.error('::FailedToLoadData');
       },
     });
   }

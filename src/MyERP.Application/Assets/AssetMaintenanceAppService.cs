@@ -228,6 +228,11 @@ public class AssetMaintenanceAppService :
                 var task = entity.Tasks.FirstOrDefault(t => t.Id == taskDto.Id.Value);
                 if (task != null)
                 {
+                    var prevStartDate = task.StartDate;
+                    var prevEndDate = task.EndDate;
+                    var prevPeriodicity = task.Periodicity;
+                    var prevNextDueDate = task.NextDueDate;
+
                     task.MaintenanceTask = taskDto.MaintenanceTask;
                     task.Periodicity = taskDto.Periodicity;
                     task.MaintenanceType = taskDto.MaintenanceType;
@@ -236,6 +241,22 @@ public class AssetMaintenanceAppService :
                     if (taskDto.NextDueDate.HasValue)
                     {
                         task.NextDueDate = taskDto.NextDueDate.Value;
+                    }
+
+                    // Per ERPNext commit b46a89ad54 (is_schedule_changed): recompute NextDueDate when
+                    // StartDate/EndDate/Periodicity changed while NextDueDate was not explicitly changed.
+                    var nextDueDateUnchanged = !taskDto.NextDueDate.HasValue
+                        || (prevNextDueDate.HasValue && prevNextDueDate.Value.Date == taskDto.NextDueDate.Value.Date);
+                    var scheduleChanged = prevStartDate.Date != task.StartDate.Date
+                        || prevEndDate?.Date != task.EndDate?.Date
+                        || prevPeriodicity != task.Periodicity;
+                    if (!task.NextDueDate.HasValue || (nextDueDateUnchanged && scheduleChanged))
+                    {
+                        task.NextDueDate = AssetMaintenanceTask.CalculateNextDueDate(
+                            task.Periodicity,
+                            task.StartDate,
+                            task.EndDate,
+                            task.LastCompletionDate);
                     }
                     task.MaintenanceStatus = taskDto.MaintenanceStatus;
                     task.AssignToEmployeeId = taskDto.AssignToEmployeeId;

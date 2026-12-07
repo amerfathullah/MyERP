@@ -5,7 +5,7 @@ import { RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ShipmentService } from '../../proxy/crm/shipment.service';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 
 @Component({
   standalone: true,
@@ -120,6 +120,7 @@ import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
 export class ShipmentListComponent implements OnInit {
   private shipmentService = inject(ShipmentService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
   shipments = signal<any[]>([]);
   totalCount = signal(0);
   currentPage = signal(0);
@@ -137,17 +138,17 @@ export class ShipmentListComponent implements OnInit {
         this.shipments.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
       },
-      error: () => {}
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
-  submit(id: string) { this.shipmentService.submit(id).subscribe({ next: () => this.loadData(), error: () => {} }); }
-  markInTransit(id: string) { this.shipmentService.markInTransit(id).subscribe({ next: () => this.loadData(), error: () => {} }); }
-  markDelivered(id: string) { this.shipmentService.markDelivered(id).subscribe({ next: () => this.loadData(), error: () => {} }); }
+  submit(id: string) { this.shipmentService.submit(id).subscribe({ next: () => this.loadData(), error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed') }); }
+  markInTransit(id: string) { this.shipmentService.markInTransit(id).subscribe({ next: () => this.loadData(), error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed') }); }
+  markDelivered(id: string) { this.shipmentService.markDelivered(id).subscribe({ next: () => this.loadData(), error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed') }); }
   cancelShipment(id: string) {
     this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.shipmentService.cancel(id).subscribe({ next: () => this.loadData(), error: () => {} });
+      this.shipmentService.cancel(id).subscribe({ next: () => this.loadData(), error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed') });
     });
   }
 

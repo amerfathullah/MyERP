@@ -168,13 +168,13 @@ export class SalesPartnerListComponent implements OnInit {
           this.totalCount = res.totalCount ?? filtered.length;
           this.isLoading = false;
         },
-        error: () => { this.isLoading = false; }
+        error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
       });
       return;
     }
     this.partnerService.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, sorting: '', filter: this.searchTerm || undefined } as any).subscribe({
       next: res => { this.partners = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
     });
   }
 
@@ -186,14 +186,14 @@ export class SalesPartnerListComponent implements OnInit {
     this.partnerService.create(this.newPartner as any).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.showCreateForm = false; this.loadData();
         this.newPartner = { name: '', partnerType: 0, commissionRate: 0, website: '' }; },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
   toggle(p: any) {
     this.partnerService.toggle(p.id).subscribe({
       next: () => { this.loadData(); },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
   }
 
@@ -202,7 +202,7 @@ export class SalesPartnerListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.partnerService.delete(p.id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
     });
   }
