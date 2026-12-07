@@ -38,6 +38,7 @@ export class PurchaseReceiptFormComponent implements OnInit {
 
   suppliers = signal<any[]>([]);
   warehouses = signal<any[]>([]);
+  private allWarehouses: any[] = [];
   availableItems = signal<any[]>([]);
   availablePOs = signal<PurchaseOrderDto[]>([]);
   isLoadingPOItems = signal(false);
@@ -299,6 +300,15 @@ export class PurchaseReceiptFormComponent implements OnInit {
     }
   }
 
+  private applyCompanyWarehouseFilter(): void {
+    const companyId = this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || '';
+    if (!companyId) {
+      this.warehouses.set(this.allWarehouses);
+      return;
+    }
+    this.warehouses.set(this.allWarehouses.filter((w: any) => !w.companyId || w.companyId === companyId));
+  }
+
   ngOnInit(): void {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
@@ -312,8 +322,14 @@ export class PurchaseReceiptFormComponent implements OnInit {
       res => this.suppliers.set(res.items ?? [])
     );
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe(
-      res => this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup))
+      res => {
+        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
+        this.applyCompanyWarehouseFilter();
+      }
     );
+    this.form.get('companyId')?.valueChanges.subscribe(() => {
+      this.applyCompanyWarehouseFilter();
+    });
     this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(
       res => this.availableItems.set(res.items ?? [])
     );

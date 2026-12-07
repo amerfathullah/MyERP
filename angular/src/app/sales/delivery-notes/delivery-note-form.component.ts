@@ -49,6 +49,7 @@ export class DeliveryNoteFormComponent implements OnInit {
 
   customers = signal<any[]>([]);
   warehouses = signal<any[]>([]);
+  private allWarehouses: any[] = [];
   companies = signal<any[]>([]);
   availableItems = signal<any[]>([]);
   availableSOs = signal<SalesOrderDto[]>([]);
@@ -73,6 +74,15 @@ export class DeliveryNoteFormComponent implements OnInit {
   isReturn = false;
   entityId: string | null = null;
 
+  private applyCompanyWarehouseFilter(): void {
+    const companyId = this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || '';
+    if (!companyId) {
+      this.warehouses.set(this.allWarehouses);
+      return;
+    }
+    this.warehouses.set(this.allWarehouses.filter((w: any) => !w.companyId || w.companyId === companyId));
+  }
+
   get items(): FormArray { return this.form.get('items') as FormArray; }
 
   ngOnInit(): void {
@@ -80,8 +90,14 @@ export class DeliveryNoteFormComponent implements OnInit {
       res => this.customers.set(res.items ?? [])
     );
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe(
-      res => this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup))
+      res => {
+        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
+        this.applyCompanyWarehouseFilter();
+      }
     );
+    this.form.get('companyId')?.valueChanges.subscribe(() => {
+      this.applyCompanyWarehouseFilter();
+    });
     this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(
       res => this.availableItems.set(res.items ?? [])
     );

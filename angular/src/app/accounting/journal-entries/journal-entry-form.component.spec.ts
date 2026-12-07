@@ -389,5 +389,58 @@ describe('JournalEntry form logic', () => {
       expect(comp.saving()).toBe(false);
       expect(toasterMock.error).toHaveBeenCalledWith('FY API down');
     });
+
+    it('preserves user-customized rates and skips Revaluation/Reversal journals on posting date change (PR #70447)', () => {
+      const getAccountDetailsSpy = vi.fn().mockImplementation((_c: string, _a: string, date: string) =>
+        of({
+          accountCurrency: 'USD',
+          companyCurrency: 'MYR',
+          exchangeRate: date === '2026-12-01' ? 4.8 : 4.5,
+        }));
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: AccountService, useValue: { get: vi.fn() } },
+          { provide: JournalEntryService, useValue: { getAccountDetails: getAccountDetailsSpy, create: vi.fn() } },
+          { provide: JournalEntryTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'comp-1', currencyCode: 'MYR' }] })) } },
+          { provide: FiscalYearService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ChangeDetectorRef, useValue: { detectChanges: vi.fn(), markForCheck: vi.fn() } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new JournalEntryFormComponent());
+      comp.ngOnInit();
+      comp.form.patchValue({ companyId: 'comp-1', entryDate: '2026-11-22', voucherType: 0 });
+      comp.addLine();
+      comp.addLine();
+
+      // Fetch initial rate (4.5) for both rows
+      comp.lines.at(0).patchValue({ accountId: 'acc-auto' });
+      comp.onAccountLinkSelected(0, { id: 'acc-auto', accountName: 'USD Auto' } as any);
+      comp.lines.at(1).patchValue({ accountId: 'acc-custom' });
+      comp.onAccountLinkSelected(1, { id: 'acc-custom', accountName: 'USD Custom' } as any);
+
+      // User customizes row 1 rate to 4.65; row 0 keeps fetched 4.5
+      comp.lines.at(1).patchValue({ exchangeRate: 4.65 });
+
+      // Posting date change refreshes row 0 to 4.8 while preserving row 1's custom 4.65
+      comp.form.patchValue({ entryDate: '2026-12-01' });
+      comp.onPostingDateChange();
+      expect(comp.lines.at(0).get('exchangeRate')?.value).toBe(4.8);
+      expect(comp.lines.at(1).get('exchangeRate')?.value).toBe(4.65);
+
+      // Exchange Rate Revaluation (12) and Reversal (16) skip posting-date refresh entirely
+      getAccountDetailsSpy.mockClear();
+      comp.form.patchValue({ voucherType: 12 });
+      comp.onPostingDateChange();
+      comp.form.patchValue({ voucherType: 16 });
+      comp.onPostingDateChange();
+      expect(getAccountDetailsSpy).not.toHaveBeenCalled();
+    });
   });
 });

@@ -1812,6 +1812,34 @@ public class WorkOrderManager : DomainService
             .Select(r => (r.ReservationId, r.ReservedItemId, r.ReservedQty, r.ConsumedQty))
             .ToList();
     }
+
+    /// <summary>
+    /// Computes the Work Order operation <c>BatchSize</c> used to split Job Cards per ERPNext PR #70755
+    /// (commit <c>6b3f4489b5</c>, <c>OperationsService._operation_batch_size</c>):
+    /// - When <paramref name="trackSemiFinishedGoods"/> is enabled and <paramref name="operationOutputQty"/> &gt; 0,
+    ///   splits in sub-assembly output units directly (<paramref name="bomOperationBatchSize"/>).
+    /// - Otherwise scales <c>bomOperationBatchSize / unitsPerFinishedGood</c> (rounded to 9 decimals) into
+    ///   Work Order units when the quotient is an exact integer; keeps <paramref name="bomOperationBatchSize"/>
+    ///   when a sub-assembly batch is not a whole number of finished goods (e.g., 8 sub-assemblies at 3 per FG).
+    /// </summary>
+    public static decimal ComputeOperationBatchSize(
+        decimal bomOperationBatchSize,
+        decimal unitsPerFinishedGood,
+        bool trackSemiFinishedGoods = false,
+        decimal operationOutputQty = 0m)
+    {
+        if (bomOperationBatchSize <= 0m)
+            return bomOperationBatchSize;
+
+        if (trackSemiFinishedGoods && operationOutputQty > 0m)
+            return bomOperationBatchSize;
+
+        if (unitsPerFinishedGood <= 0m)
+            return bomOperationBatchSize;
+
+        var scaled = Math.Round(bomOperationBatchSize / unitsPerFinishedGood, 9, MidpointRounding.AwayFromZero);
+        return scaled == Math.Truncate(scaled) ? scaled : bomOperationBatchSize;
+    }
 }
 
 public sealed record WorkOrderOperationCostInput(

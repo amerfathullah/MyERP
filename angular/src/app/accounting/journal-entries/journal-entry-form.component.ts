@@ -198,6 +198,7 @@ export class JournalEntryFormComponent implements OnInit {
             accountName: [''],
             accountCurrency: [''],
             exchangeRate: [1, [Validators.min(0)]],
+            fetchedExchangeRate: [null as number | null],
             debit: [line.isDebit ? (line.amount ?? 0) : 0, [Validators.min(0)]],
             credit: [!line.isDebit ? (line.amount ?? 0) : 0, [Validators.min(0)]],
             baseDebit: [line.isDebit ? (line.amount ?? 0) : 0, [Validators.min(0)]],
@@ -225,6 +226,7 @@ export class JournalEntryFormComponent implements OnInit {
           accountName: [line.accountName ?? ''],
           accountCurrency: [''],
           exchangeRate: [1, [Validators.min(0)]],
+          fetchedExchangeRate: [null as number | null],
           debit: [line.isDebit ? (line.defaultAmount ?? 0) : 0, [Validators.min(0)]],
           credit: [!line.isDebit ? (line.defaultAmount ?? 0) : 0, [Validators.min(0)]],
           baseDebit: [line.isDebit ? (line.defaultAmount ?? 0) : 0, [Validators.min(0)]],
@@ -241,6 +243,7 @@ export class JournalEntryFormComponent implements OnInit {
       accountName: [''],
       accountCurrency: [''],
       exchangeRate: [1, [Validators.min(0)]],
+      fetchedExchangeRate: [null as number | null],
       debit: [0, [Validators.min(0)]],
       credit: [0, [Validators.min(0)]],
       baseDebit: [0, [Validators.min(0)]],
@@ -264,20 +267,27 @@ export class JournalEntryFormComponent implements OnInit {
     if (account?.id) {
       this.loadAccountDetails(index, account.id);
     } else {
-      row.patchValue({ accountCurrency: '', exchangeRate: 1 });
+      row.patchValue({ accountCurrency: '', exchangeRate: 1, fetchedExchangeRate: null });
     }
   }
 
   /**
-   * Per ERPNext PR #70283: changing posting date refreshes exchange rates on multi-currency rows,
-   * except on Exchange Gain Or Loss journals where rates are adjusted independently.
+   * Per ERPNext PR #70283 & PR #70447: changing posting date refreshes fetched exchange rates on
+   * multi-currency rows, skipping Exchange Rate Revaluation (12), Exchange Gain Or Loss (13), and
+   * Reversal (16) journals, while keeping any exchange rate the user explicitly customized.
    */
   onPostingDateChange(): void {
     if (!this.isMultiCurrency || !this.form.get('entryDate')?.value) return;
-    if (Number(this.form.get('voucherType')?.value) === 13) return;
+    const voucherType = Number(this.form.get('voucherType')?.value);
+    if (voucherType === 12 || voucherType === 13 || voucherType === 16) return;
     for (let i = 0; i < this.lines.length; i++) {
-      const accountId = this.lines.at(i).get('accountId')?.value;
-      if (accountId) {
+      const row = this.lines.at(i);
+      const accountId = row.get('accountId')?.value;
+      if (!accountId) continue;
+      const fetched = row.get('fetchedExchangeRate')?.value;
+      const current = Number(row.get('exchangeRate')?.value) || 0;
+      const userCustomized = fetched != null && current !== 0 && current !== 1 && Math.abs(current - Number(fetched)) > 1e-6;
+      if (!userCustomized) {
         this.loadAccountDetails(i, accountId, true);
       }
     }
@@ -325,9 +335,11 @@ export class JournalEntryFormComponent implements OnInit {
           nextCurrency === prevCurrency &&
           prevRate !== 0 &&
           prevRate !== 1;
+        const resolvedRate = details.exchangeRate ?? 1;
         row.patchValue({
           accountCurrency: nextCurrency,
-          exchangeRate: keepCustomRate ? prevRate : (details.exchangeRate ?? 1),
+          exchangeRate: keepCustomRate ? prevRate : resolvedRate,
+          fetchedExchangeRate: resolvedRate,
         });
         if (details.accountCurrency && details.accountCurrency !== details.companyCurrency) {
           this.form.patchValue({ isMultiCurrency: true });

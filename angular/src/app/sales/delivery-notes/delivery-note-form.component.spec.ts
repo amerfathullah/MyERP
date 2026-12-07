@@ -272,4 +272,41 @@ describe('DeliveryNoteFormComponent autoPickBatches', () => {
     comp.save();
     expect(toasterMock.error).toHaveBeenCalledWith('Credit limit exceeded');
   });
+
+  it('filters warehouses to the current delivery note company on load and company change (PR #70992)', () => {
+    const warehouseMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'wh-1', name: 'Comp 1 WH', companyId: 'comp-1', isGroup: false },
+          { id: 'wh-2', name: 'Comp 2 WH', companyId: 'comp-2', isGroup: false },
+          { id: 'wh-grp', name: 'Group WH', companyId: 'comp-2', isGroup: true },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: {} } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: DeliveryNoteService, useValue: {} },
+        { provide: SalesOrderService, useValue: {} },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: warehouseMock },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PickListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: BatchService, useValue: { autoPickBatchesForDocument: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() } },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new DeliveryNoteFormComponent());
+    comp.ngOnInit();
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-1']);
+
+    comp.form.patchValue({ companyId: 'comp-2' });
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-2']);
+  });
 });

@@ -166,6 +166,44 @@ public class CurrencyExchangeService : DomainService
             .OrderByDescending(s => s.DaysSinceUpdate)
             .ToList();
     }
+
+    /// <summary>
+    /// Resolves the exchange rate for a Payment Journal Entry row per ERPNext PR #70446
+    /// (commits <c>bc5110d8b7</c> &amp; <c>6f78861bae</c>, <c>journal_entry/mapper.py: _payment_date_rate</c>):
+    /// - Same currency returns <c>1</c>.
+    /// - When an explicit <paramref name="invoiceExchangeRate"/> (positive) is provided for an invoice party row,
+    ///   retains the invoice's own rate.
+    /// - Otherwise looks up the rate on <paramref name="paymentDate"/>; if no stored or provider rate exists on
+    ///   <paramref name="paymentDate"/>, falls back to <paramref name="referenceDocumentDate"/> (e.g., Sales/Purchase Order date).
+    /// </summary>
+    public async Task<decimal> ResolvePaymentJournalExchangeRateAsync(
+        string accountCurrency,
+        string companyCurrency,
+        DateTime paymentDate,
+        DateTime referenceDocumentDate,
+        decimal? invoiceExchangeRate = null)
+    {
+        if (string.IsNullOrWhiteSpace(accountCurrency)
+            || string.IsNullOrWhiteSpace(companyCurrency)
+            || string.Equals(accountCurrency.Trim(), companyCurrency.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return 1m;
+        }
+
+        if (invoiceExchangeRate.HasValue && invoiceExchangeRate.Value > 0m)
+        {
+            return invoiceExchangeRate.Value;
+        }
+
+        try
+        {
+            return await GetExchangeRateAsync(accountCurrency, companyCurrency, paymentDate, throwOnMissing: true);
+        }
+        catch (Volo.Abp.BusinessException ex) when (ex.Code == MyERPDomainErrorCodes.ExchangeRateMissing)
+        {
+            return await GetExchangeRateAsync(accountCurrency, companyCurrency, referenceDocumentDate, throwOnMissing: false);
+        }
+    }
 }
 
 public class StaleCurrencyPairInfo
