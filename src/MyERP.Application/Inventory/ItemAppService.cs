@@ -189,6 +189,25 @@ public class ItemAppService :
             }
         }
 
+        // Per ERPNext restricted_fields (commit 8ad6e49938 & item.py validate_cant_change_item_restricted_fields):
+        // lock HasBatchNo (both directions) and enabling HasSerialNo once non-cancelled stock transactions exist.
+        if (existing.HasBatchNo != input.HasBatchNo || (!existing.HasSerialNo && input.HasSerialNo))
+        {
+            var sleRepoForFlags = LazyServiceProvider.LazyGetRequiredService<IRepository<StockLedgerEntry, Guid>>();
+            var sleQueryForFlags = await sleRepoForFlags.GetQueryableAsync();
+            var hasActiveSles = sleQueryForFlags.Any(s => s.ItemId == id && !s.IsCancelled);
+            if (hasActiveSles)
+            {
+                if (existing.HasBatchNo != input.HasBatchNo)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Cannot change 'Has Batch No' for Item {existing.ItemName} because stock transactions already exist.");
+                }
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Cannot enable 'Has Serial No' for Item {existing.ItemName} because stock transactions already exist.");
+            }
+        }
+
         // MapToEntity assigns ValuationMethod directly (shared with CreateAsync, which has no
         // prior stock history to protect) — for an update, route a real change through the
         // domain guard first so StandardCost lock / WeightedAverage-to-FIFO restrictions still

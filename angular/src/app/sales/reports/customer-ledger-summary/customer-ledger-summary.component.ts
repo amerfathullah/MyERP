@@ -265,7 +265,7 @@ export class CustomerLedgerSummaryComponent implements OnInit {
       .getList({ maxResultCount: 200 } as any)
       .subscribe({
         next: (res) => this.customers.set(res.items || []),
-        error: () => {},
+        error: () => this.toaster.error('::FailedToLoadData'),
       });
   }
 

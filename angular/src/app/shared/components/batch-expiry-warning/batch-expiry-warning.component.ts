@@ -2,6 +2,7 @@ import { Component, Input, OnChanges, SimpleChanges, signal, inject, ChangeDetec
 import { CommonModule } from '@angular/common';
 import { DashboardService } from '../../../proxy/core/dashboard.service';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 
 /**
  * Shows batch expiry warnings for items being shipped/issued.
@@ -55,6 +56,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 })
 export class BatchExpiryWarningComponent implements OnChanges {
   private dashboardService = inject(DashboardService);
+  private toaster = inject(ToasterService, { optional: true });
 
   @Input() itemIds: string[] = [];
   @Input() companyId: string = '';
@@ -103,6 +105,7 @@ export class BatchExpiryWarningComponent implements OnChanges {
       error: () => {
         this.warnings.set([]);
         this.nearExpiryItems.set([]);
+        this.toaster?.error('::FailedToLoadData');
       }
     });
   }

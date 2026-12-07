@@ -265,14 +265,14 @@ export class AvailableStockForPackingItemsComponent implements OnInit {
       next: res => {
         this.productBundles.set(res.items || []);
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
 
     this.warehouseService.getList({ maxResultCount: 200, skipCount: 0 }).subscribe({
       next: res => {
         this.warehouses.set(res.items || []);
       },
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 

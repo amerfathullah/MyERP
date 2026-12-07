@@ -1,6 +1,7 @@
 import { Component, Input, OnChanges, SimpleChanges, signal, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { StockBalanceService } from '../../../proxy/inventory/stock-balance.service';
 
 /**
@@ -35,6 +36,7 @@ import { StockBalanceService } from '../../../proxy/inventory/stock-balance.serv
 })
 export class StockAvailabilityComponent implements OnChanges {
   private stockBalanceService = inject(StockBalanceService);
+  private toaster = inject(ToasterService, { optional: true });
 
   @Input() itemId: string = '';
   @Input() requiredQty: number = 0;
@@ -64,6 +66,7 @@ export class StockAvailabilityComponent implements OnChanges {
         error: () => {
           this.availability.set(null);
           this.loading.set(false);
+          this.toaster?.error('::FailedToLoadData');
         }
       });
   }

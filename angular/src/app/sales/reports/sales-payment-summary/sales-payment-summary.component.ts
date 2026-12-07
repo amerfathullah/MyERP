@@ -179,7 +179,7 @@ export class SalesPaymentSummaryComponent implements OnInit {
   ngOnInit(): void {
     this.warehouseService.getList({ maxResultCount: 100 } as any).subscribe({
       next: res => this.warehouses.set(res.items ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
 
     const ctxId = this.companyContext.currentCompanyId() ?? '';
@@ -192,7 +192,7 @@ export class SalesPaymentSummaryComponent implements OnInit {
           this.companyId = res.items?.[0]?.id ?? '';
           if (this.companyId) this.loadReport();
         },
-        error: () => {},
+        error: () => this.toaster.error('::FailedToLoadData'),
       });
     }
   }

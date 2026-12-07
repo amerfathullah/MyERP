@@ -200,7 +200,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
       if (result.companyId) {
         this.companyService.get(result.companyId).subscribe({
           next: (company) => this.companyData.set(company),
-          error: () => {} // Non-critical for print
+          error: () => this.toaster.error('::FailedToLoadData'),
         });
       }
     });

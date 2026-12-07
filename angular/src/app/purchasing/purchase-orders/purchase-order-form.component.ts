@@ -274,7 +274,7 @@ export class PurchaseOrderFormComponent implements OnInit {
             }
           }
         },
-        error: () => {} // Graceful fallback
+        error: () => this.toaster.error('::FailedToLoadData'),
       });
     }
   }
@@ -344,7 +344,7 @@ export class PurchaseOrderFormComponent implements OnInit {
           this.form.patchValue({ exchangeRate: result.rate });
         }
       },
-      error: () => { /* Non-blocking: user can manually enter exchange rate */ }
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
@@ -375,7 +375,7 @@ export class PurchaseOrderFormComponent implements OnInit {
     this.taxRuleService.getList(categoryId, { skipCount: 0, maxResultCount: 50, sorting: '' })
       .subscribe({
         next: (res) => { this.selectedTaxRules.set(res.items ?? []); this.recalculateTax(); },
-        error: () => { this.selectedTaxRules.set([]); this.recalculateTax(); },
+        error: () => { this.selectedTaxRules.set([]); this.recalculateTax(); this.toaster.error('::FailedToLoadData'); },
       });
   }
 

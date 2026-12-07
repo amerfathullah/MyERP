@@ -41,7 +41,7 @@ export class SalesPartnerCommissionSummaryComponent implements OnInit {
   ngOnInit(): void {
     this.partnerService.getList({ maxResultCount: 200, skipCount: 0, sorting: '' }).subscribe({
       next: res => this.salesPartners.set(res.items ?? []),
-      error: () => {},
+      error: () => this.toaster.error('::FailedToLoadData'),
     });
     this.loadReport();
   }

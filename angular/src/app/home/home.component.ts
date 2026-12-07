@@ -159,6 +159,7 @@ export class HomeComponent implements OnInit {
       error: err => {
         console.error('Failed to load overdue alerts', err);
         this.overdueAlerts.set({ overdueReceivableCount: 0, overdueReceivableAmount: 0, overduePayableCount: 0, overduePayableAmount: 0, pendingApprovalCount: 0, overduePurchaseOrderCount: 0 });
+        this.toaster.error('::FailedToLoadData');
       },
     });
   }

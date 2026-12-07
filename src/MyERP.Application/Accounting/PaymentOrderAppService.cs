@@ -290,6 +290,10 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
 
         var bankAccount = await _bankAccountRepository.GetAsync(order.CompanyBankAccountId);
 
+        // Per ERPNext commit e0001ab745: require an exchange rate for a foreign-currency bank account
+        // rather than silently falling back to 1.0 and balancing the bank row with the wrong amount.
+        await ValidateBankAccountExchangeRateAsync(order.CompanyId, bankAccount, order.PostingDate);
+
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
         var fiscalYear = fyQuery.FirstOrDefault(f => f.CompanyId == order.CompanyId
             && f.StartDate <= order.PostingDate && f.EndDate >= order.PostingDate);
@@ -325,6 +329,41 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         await _journalEntryRepository.InsertAsync(je);
 
         return je.Id;
+    }
+
+    private async Task ValidateBankAccountExchangeRateAsync(
+        Guid companyId,
+        BankAccount bankAccount,
+        DateTime postingDate)
+    {
+        var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Core.Entities.Company, Guid>>();
+        var exchangeService = LazyServiceProvider?.LazyGetService<CurrencyExchangeService>();
+        if (companyRepo == null || exchangeService == null)
+            return;
+
+        var company = await companyRepo.FindAsync(companyId);
+        if (company == null)
+            return;
+
+        var companyCurrency = string.IsNullOrWhiteSpace(company.CurrencyCode) ? "MYR" : company.CurrencyCode;
+        var bankCurrency = !string.IsNullOrWhiteSpace(bankAccount.CurrencyCode)
+            ? bankAccount.CurrencyCode
+            : companyCurrency;
+
+        var accountRepo = LazyServiceProvider?.LazyGetService<IRepository<Account, Guid>>();
+        if (accountRepo != null && bankAccount.AccountId != Guid.Empty)
+        {
+            var glAccount = await accountRepo.FindAsync(bankAccount.AccountId);
+            if (!string.IsNullOrWhiteSpace(glAccount?.Currency))
+            {
+                bankCurrency = glAccount.Currency!;
+            }
+        }
+
+        if (!string.Equals(bankCurrency, companyCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            await exchangeService.GetExchangeRateAsync(bankCurrency, companyCurrency, postingDate, throwOnMissing: true);
+        }
     }
 
     /// <summary>

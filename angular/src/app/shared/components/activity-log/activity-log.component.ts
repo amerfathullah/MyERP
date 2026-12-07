@@ -1,6 +1,7 @@
 import { Component, Input, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { DocumentActivityLogService } from '../../../proxy/core/document-activity-log.service';
 import type { DocumentActivityLogDto } from '../../../proxy/core/models';
 
@@ -27,6 +28,7 @@ export class ActivityLogComponent implements OnInit {
   @Input() documentId!: string;
 
   private activityLogService: DocumentActivityLogService | null = null;
+  private toaster: ToasterService | null = null;
 
   logs: DocumentActivityLogDto[] = [];
   loading = false;
@@ -34,6 +36,7 @@ export class ActivityLogComponent implements OnInit {
   constructor() {
     try {
       this.activityLogService = inject(DocumentActivityLogService);
+      this.toaster = inject(ToasterService, { optional: true });
     } catch {
       // Allows instantiation in unit tests without Angular injection context
     }
@@ -62,6 +65,7 @@ export class ActivityLogComponent implements OnInit {
         },
         error: () => {
           this.loading = false;
+          this.toaster?.error('::FailedToLoadData');
         },
       });
   }

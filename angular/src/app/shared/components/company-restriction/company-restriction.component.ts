@@ -2,6 +2,7 @@ import { Component, Input, OnInit, signal, inject, ChangeDetectionStrategy } fro
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CompanyRestrictionService } from '../../../proxy/core/company-restriction.service';import { CompanyService } from '../../../proxy/core/company.service';import { LocalizationPipe, PermissionService } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 
 /**
  * Shared component for managing company restrictions on master data (Item, Customer, Supplier).
@@ -79,6 +80,7 @@ export class CompanyRestrictionComponent implements OnInit {
   private companyService = inject(CompanyService);
   private companyRestrictionService = inject(CompanyRestrictionService);
   private permissionService = inject(PermissionService);
+  private toaster = inject(ToasterService, { optional: true });
 
   ngOnInit() {
     // Per ERPNext PR #57383: only master-manager roles can view/edit company restriction fields
@@ -110,7 +112,7 @@ export class CompanyRestrictionComponent implements OnInit {
             (res.allowedCompanies || []).map((c: any) => c.companyId)
           );
         },
-        error: () => {} // Silently handle missing restriction
+        error: () => this.toaster?.error('::FailedToLoadData'),
       });
   }
 

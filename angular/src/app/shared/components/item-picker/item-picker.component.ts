@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { Subject, debounceTime } from 'rxjs';
 import { ItemService } from '../../../proxy/inventory/item.service';
 import type { ItemDto } from '../../../proxy/inventory/models';
@@ -58,6 +59,7 @@ import type { ItemDto } from '../../../proxy/inventory/models';
 })
 export class ItemPickerComponent implements ControlValueAccessor {
   private itemService = inject(ItemService);
+  private toaster = inject(ToasterService, { optional: true });
 
   @Input() placeholder = '';
   @Input() companyId: string | null = null;
@@ -130,7 +132,10 @@ export class ItemPickerComponent implements ControlValueAccessor {
     }
     this.itemService.get(value).subscribe({
       next: (item) => { this.searchText = `${item.itemCode} — ${item.itemName}`; },
-      error: () => { this.searchText = ''; },
+      error: () => {
+        this.searchText = '';
+        this.toaster?.error('::FailedToLoadData');
+      },
     });
   }
 

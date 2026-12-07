@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { GeneralLedgerService } from '../../../proxy/accounting/general-ledger.service';
 import { StockLedgerService } from '../../../proxy/inventory/stock-ledger.service';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 
 /**
  * Reusable component that shows GL entries and/or SLE entries posted by a specific document.
@@ -145,6 +146,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 export class VoucherLedgerComponent implements OnChanges {
   private generalLedgerService = inject(GeneralLedgerService);
   private stockLedgerService = inject(StockLedgerService);
+  private toaster = inject(ToasterService, { optional: true });
 
   @Input() voucherType!: string;
   @Input() voucherId!: string;
@@ -197,6 +199,7 @@ export class VoucherLedgerComponent implements OnChanges {
       error: () => {
         this.glEntries.set([]);
         this.loading.set(false);
+        this.toaster?.error('::FailedToLoadData');
       }
     });
   }
@@ -213,6 +216,7 @@ export class VoucherLedgerComponent implements OnChanges {
       error: () => {
         this.sleEntries.set([]);
         this.loading.set(false);
+        this.toaster?.error('::FailedToLoadData');
       }
     });
   }

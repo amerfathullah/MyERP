@@ -2,6 +2,7 @@ import { Component, Input, OnInit, signal, computed, inject, ChangeDetectionStra
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { DocumentConnectionsService } from '../../../proxy/core/document-connections.service';
 
 export interface ConnectionGroup {
@@ -102,6 +103,7 @@ export class DocumentConnectionsComponent implements OnInit {
   @Input() documentId!: string;
 
   private connectionsService = inject(DocumentConnectionsService);
+  private toaster = inject(ToasterService, { optional: true });
 
   groups = signal<ConnectionGroup[]>([]);
   loading = signal(false);
@@ -126,6 +128,7 @@ export class DocumentConnectionsComponent implements OnInit {
         },
         error: () => {
           this.loading.set(false);
+          this.toaster?.error('::FailedToLoadData');
         },
       });
   }
