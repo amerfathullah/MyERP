@@ -745,7 +745,8 @@ public class DeferredAccountingService : DomainService
         }
         else if (serviceStopDate.HasValue && end >= serviceStopDate.Value.Date)
         {
-            end = serviceStopDate.Value.Date;
+            // Per ERPNext PR #70167: clamp to start when stop date fell in an already-processed period
+            end = serviceStopDate.Value.Date > start ? serviceStopDate.Value.Date : start;
             isLast = true;
         }
 

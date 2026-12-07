@@ -1,6 +1,7 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { RouterModule } from '@angular/router';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -152,6 +153,7 @@ interface ActiveJob {
 export class WorkstationCapacityComponent implements OnInit {
   private service = inject(ManufacturingService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   workstations = signal<WorkstationUtil[]>([]);
   isLoading = signal(false);
@@ -175,8 +177,9 @@ export class WorkstationCapacityComponent implements OnInit {
         this.idleCount.set(data.filter(w => w.status === 'Idle').length);
         this.isLoading.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
       },
     });
   }

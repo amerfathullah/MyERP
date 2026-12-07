@@ -125,7 +125,7 @@ export class BomListComponent implements OnInit {
       filter: this.searchTerm || undefined,
     } as any).subscribe({
       next: res => { this.boms.set(res.items ?? []); this.totalCount = res.totalCount ?? 0; this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

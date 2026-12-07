@@ -186,7 +186,7 @@ export class WorkOrderFormComponent implements OnInit {
             this.form.patchValue({ sourceWarehouseId: detail.sourceWarehouseId });
           }
         },
-        error: () => this.bomMaterials.set([]),
+        error: (err: any) => { this.bomMaterials.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
       });
     }
   }

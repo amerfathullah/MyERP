@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { PageModule } from '@abp/ng.components/page';
 import { FormsModule } from '@angular/forms';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
@@ -31,6 +32,7 @@ interface WoTimelineItem {
 export class WorkOrderTimelineComponent implements OnInit {
   private mfgService = inject(ManufacturingService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   orders = signal<WoTimelineItem[]>([]);
   isLoading = signal(false);
@@ -91,7 +93,7 @@ export class WorkOrderTimelineComponent implements OnInit {
         this.orders.set(items);
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

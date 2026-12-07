@@ -4,6 +4,7 @@ import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { JobCardService } from '../../proxy/manufacturing/job-card.service';
 import type { JobCardDto } from '../../proxy/manufacturing/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -114,6 +115,7 @@ import { SortableHeaderComponent, type SortEvent } from '../../shared/components
 })
 export class JobCardListComponent implements OnInit {
   private service = inject(JobCardService);
+  private toaster = inject(ToasterService);
   jobCards: JobCardDto[] = [];
   isLoading = false;
 
@@ -137,7 +139,7 @@ export class JobCardListComponent implements OnInit {
     if (this.searchTerm) params.filter = this.searchTerm;
     if (this.statusFilter) params.status = this.statusFilter;
     this.service.getList(params)
-      .subscribe({ next: (r) => { this.jobCards = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: () => { this.isLoading = false; } });
+      .subscribe({ next: (r) => { this.jobCards = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); } });
   }
 
   onSearch(term: string): void { this.searchTerm = term; this.currentPage = 0; this.loadData(); }

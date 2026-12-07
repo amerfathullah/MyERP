@@ -4,7 +4,7 @@ import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
+import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme.shared';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import type { RoutingDto } from '../../proxy/manufacturing/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -65,6 +65,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 export class RoutingListComponent implements OnInit {
   private service = inject(ManufacturingService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
   routings: RoutingDto[] = [];
   isLoading = false;
   totalCount = 0;
@@ -78,7 +79,7 @@ export class RoutingListComponent implements OnInit {
     this.service.getRoutingList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, sorting: '' })
       .subscribe({
         next: (r) => { this.routings = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
-        error: () => { this.isLoading = false; },
+        error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
       });
   }
 

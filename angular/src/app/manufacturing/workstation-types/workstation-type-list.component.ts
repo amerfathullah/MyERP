@@ -147,7 +147,7 @@ export class WorkstationTypeListComponent implements OnInit {
     this.loading = true;
     this.service.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.types = res.items ?? []; this.loading = false; },
-      error: () => this.loading = false,
+      error: (err: any) => { this.loading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

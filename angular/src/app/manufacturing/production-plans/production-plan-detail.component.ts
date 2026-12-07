@@ -112,7 +112,7 @@ export class ProductionPlanDetailComponent implements OnInit {
         this.loadingBinItemId.set(null);
         this.pooledBins.update(map => ({ ...map, [mr.itemId]: details }));
       },
-      error: () => this.loadingBinItemId.set(null),
+      error: (err: any) => { this.loadingBinItemId.set(null); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

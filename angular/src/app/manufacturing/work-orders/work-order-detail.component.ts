@@ -704,7 +704,7 @@ export class WorkOrderDetailComponent implements OnInit {
             this.loadStockReservations(w.id);
           }
         },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
       });
     }
   }
@@ -716,7 +716,7 @@ export class WorkOrderDetailComponent implements OnInit {
       maxResultCount: 100
     } as any).subscribe({
       next: res => this.stockReservations.set((res.items ?? []).filter(s => s.status === 1)),
-      error: () => this.stockReservations.set([])
+      error: (err: any) => { this.stockReservations.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
     });
   }
 
@@ -787,7 +787,7 @@ export class WorkOrderDetailComponent implements OnInit {
   loadFgConversionDetails(workOrderId: string): void {
     this.manufacturingService.getFgConversionDetails(workOrderId).subscribe({
       next: details => this.fgConversionDetails.set(details),
-      error: () => this.fgConversionDetails.set(null),
+      error: (err: any) => { this.fgConversionDetails.set(null); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 
@@ -1160,8 +1160,9 @@ export class WorkOrderDetailComponent implements OnInit {
           }
         }
       },
-      error: () => {
+      error: (err: any) => {
         this.isCheckingMaterials.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
       },
     });
   }

@@ -146,38 +146,65 @@ public class Project : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public decimal GrossMargin =>
         TotalBilledAmount - TotalCostingAmount;
 
+    private static decimal RoundPercentComplete(decimal percent, bool unfinished)
+    {
+        // Per ERPNext PR #70249: keep unfinished work below 100% so the project stays Open
+        if (!unfinished)
+            return 100m;
+
+        return Math.Min(Math.Round(percent, 2), 99.99m);
+    }
+
     private static decimal CalculateByTaskCompletion(IReadOnlyList<ProjectTask> tasks)
     {
         var total = tasks.Count;
+        if (total == 0) return 0m;
+
         var completed = 0;
         foreach (var t in tasks)
         {
             if (t.Status is ProjectTaskStatus.Completed or ProjectTaskStatus.Cancelled)
                 completed++;
         }
-        return total > 0 ? Math.Round((decimal)completed / total * 100, 1) : 0;
+        return RoundPercentComplete((decimal)completed / total * 100m, unfinished: completed < total);
     }
 
     private static decimal CalculateByTaskProgress(IReadOnlyList<ProjectTask> tasks)
     {
         var total = tasks.Count;
+        if (total == 0) return 0m;
+
         var sum = 0m;
+        var unfinished = false;
         foreach (var t in tasks)
-            sum += t.Progress;
-        return total > 0 ? Math.Round(sum / total, 1) : 0;
+        {
+            var effectiveProgress = t.Status is ProjectTaskStatus.Completed or ProjectTaskStatus.Cancelled
+                ? 100m
+                : t.Progress;
+            sum += effectiveProgress;
+            if (effectiveProgress < 100m)
+                unfinished = true;
+        }
+        return RoundPercentComplete(sum / total, unfinished);
     }
 
     private static decimal CalculateByTaskWeight(IReadOnlyList<ProjectTask> tasks)
     {
         var totalWeight = 0m;
         var weightedProgress = 0m;
+        var unfinished = false;
         foreach (var t in tasks)
         {
-            var w = t.TaskWeight > 0 ? t.TaskWeight : 1;
+            var w = t.TaskWeight > 0 ? t.TaskWeight : 1m;
+            var effectiveProgress = t.Status is ProjectTaskStatus.Completed or ProjectTaskStatus.Cancelled
+                ? 100m
+                : t.Progress;
             totalWeight += w;
-            weightedProgress += t.Progress * w;
+            weightedProgress += effectiveProgress * w;
+            if (w > 0m && effectiveProgress < 100m)
+                unfinished = true;
         }
-        return totalWeight > 0 ? Math.Round(weightedProgress / totalWeight, 1) : 0;
+        return totalWeight > 0m ? RoundPercentComplete(weightedProgress / totalWeight, unfinished) : 0m;
     }
 
     /// <summary>

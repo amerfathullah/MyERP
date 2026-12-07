@@ -183,8 +183,8 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
                 .WithData("assetName", asset.AssetName);
         }
 
-        // Disallow repair on fully depreciated, sold, scrapped, or cancelled assets (ERPNext PR #51753 / commit 66fe1aa85d)
-        if (asset.Status is AssetStatus.FullyDepreciated or AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Cancelled or AssetStatus.Draft)
+        // Disallow repair on fully depreciated, sold, scrapped, capitalized, cancelled, or draft assets (ERPNext PR #51753 & #70525)
+        if (asset.Status is AssetStatus.FullyDepreciated or AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Capitalized or AssetStatus.Cancelled or AssetStatus.Draft)
         {
             throw new BusinessException(MyERPDomainErrorCodes.AssetCannotBeMoved)
                 .WithData("assetName", asset.AssetName)
@@ -337,8 +337,8 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
                 .WithData("assetName", asset.AssetName);
         }
 
-        // Disallow repair on fully depreciated, sold, scrapped, or cancelled assets (ERPNext PR #51753 / commit 66fe1aa85d)
-        if (asset.Status is AssetStatus.FullyDepreciated or AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Cancelled or AssetStatus.Draft)
+        // Disallow repair on fully depreciated, sold, scrapped, capitalized, cancelled, or draft assets (ERPNext PR #51753 & #70525)
+        if (asset.Status is AssetStatus.FullyDepreciated or AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Capitalized or AssetStatus.Cancelled or AssetStatus.Draft)
         {
             throw new BusinessException(MyERPDomainErrorCodes.AssetCannotBeMoved)
                 .WithData("assetName", asset.AssetName)

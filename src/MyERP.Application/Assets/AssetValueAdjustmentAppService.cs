@@ -61,6 +61,7 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
     public async Task<AssetValueAdjustmentDto> CreateAsync(CreateUpdateAssetValueAdjustmentDto input)
     {
         var asset = await GetAssetWithDepreciationDetailsAsync(input.AssetId);
+        ValidateAssetForAdjustment(asset, input.CompanyId);
         ValidateFinanceBook(asset, input.FinanceBookId);
 
         var currentVal = input.CurrentAssetValue > 0
@@ -96,6 +97,7 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
         var asset = await GetAssetWithDepreciationDetailsAsync(input.AssetId);
+        ValidateAssetForAdjustment(asset, adj.CompanyId);
         ValidateFinanceBook(asset, input.FinanceBookId);
 
         adj.Date = input.Date;
@@ -124,6 +126,7 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
     {
         var adj = await _repository.GetAsync(id);
         var asset = await GetAssetWithDepreciationDetailsAsync(adj.AssetId);
+        ValidateAssetForAdjustment(asset, adj.CompanyId);
         ValidateFinanceBook(asset, adj.FinanceBookId);
 
         adj.Submit();
@@ -215,6 +218,32 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
             if (detail != null) return detail.ValueAfterDepreciation;
         }
         return asset.ValueAfterDepreciation;
+    }
+
+    /// <summary>
+    /// Per ERPNext PR #70525: Asset Value Adjustment requires a submitted, non-disposed asset
+    /// belonging to the same company.
+    /// </summary>
+    private static void ValidateAssetForAdjustment(Asset asset, Guid companyId)
+    {
+        if (asset.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AssetCompanyMismatch)
+                .WithData("assetName", asset.AssetName);
+        }
+
+        if (asset.Status == AssetStatus.Draft)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Asset {asset.AssetName} must be submitted before value adjustment.");
+        }
+
+        if (asset.Status is AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Capitalized or AssetStatus.Cancelled
+            || asset.DisposalDate.HasValue)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Asset {asset.AssetName} is in {asset.Status} status and cannot be adjusted.");
+        }
     }
 
     private static void ValidateFinanceBook(Asset asset, Guid? financeBookId)
