@@ -88,7 +88,7 @@ export class GeneralPaymentLedgerComparisonComponent implements OnInit {
           this.generate();
         }
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -111,7 +111,7 @@ export class GeneralPaymentLedgerComparisonComponent implements OnInit {
       sorting: '',
     }).subscribe({
       next: res => this.accounts.set(res.items ?? []),
-      error: () => this.accounts.set([]),
+      error: (err: any) => { this.accounts.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

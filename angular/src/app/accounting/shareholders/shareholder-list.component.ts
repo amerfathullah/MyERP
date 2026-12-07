@@ -101,7 +101,7 @@ export class ShareholderListComponent implements OnInit {
         this.totalCount = result.totalCount ?? 0;
         this.isLoading = false;
       },
-      error: () => { this.isLoading = false; },
+      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

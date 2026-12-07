@@ -1643,6 +1643,7 @@ export interface CreateWorkOrderDto {
   sourceWarehouseId?: string | null;
   wipWarehouseId?: string | null;
   fgWarehouseId?: string | null;
+  scrapWarehouseId?: string | null;
   plannedStartDate?: string | null;
   plannedEndDate?: string | null;
   skipTransfer?: boolean;

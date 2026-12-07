@@ -153,7 +153,7 @@ export class ProcessPaymentReconciliationComponent implements OnInit {
     const cid = this.companyContext.currentCompanyId();
     this.service.getList({ companyId: cid ?? undefined, maxResultCount: 50 } as any).subscribe({
       next: res => { this.items = res.items ?? []; this.isLoading = false; },
-      error: () => { this.isLoading = false; },
+      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

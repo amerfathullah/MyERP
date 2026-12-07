@@ -446,8 +446,10 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             }
         }
 
+        var previousHeaderWarehouseId = receipt.WarehouseId;
+        var effectiveHeaderWarehouseId = input.WarehouseId != Guid.Empty ? input.WarehouseId : receipt.WarehouseId;
         var updateWhRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Inventory.Entities.Warehouse, Guid>>();
-        var headerWh = await updateWhRepo.FindAsync(receipt.WarehouseId);
+        var headerWh = await updateWhRepo.FindAsync(effectiveHeaderWarehouseId);
         if (headerWh != null && headerWh.CompanyId != receipt.CompanyId)
         {
             throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
@@ -496,14 +498,24 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             }
         }
 
+        // Per ERPNext PR #70545: when header warehouse changes and no row explicitly picked a different warehouse,
+        // propagate the new header warehouse to rows that still reference the previous header warehouse.
+        var headerWarehouseChanged = effectiveHeaderWarehouseId != previousHeaderWarehouseId;
+        var propagateHeaderWarehouseToRows = headerWarehouseChanged
+            && input.Items.All(i => !i.WarehouseId.HasValue || i.WarehouseId.Value == previousHeaderWarehouseId);
+
         await ValidateItemWarehousesAsync(input.Items, receipt.CompanyId);
 
         var updateAllWarehouseIds = input.Items
-            .SelectMany(i => new[] { i.WarehouseId, i.RejectedWarehouseId })
+            .SelectMany(i => new[]
+            {
+                propagateHeaderWarehouseToRows && i.WarehouseId.HasValue ? (Guid?)effectiveHeaderWarehouseId : i.WarehouseId,
+                i.RejectedWarehouseId
+            })
             .Where(w => w.HasValue)
             .Select(w => w!.Value)
             .ToList();
-        updateAllWarehouseIds.Add(receipt.WarehouseId);
+        updateAllWarehouseIds.Add(effectiveHeaderWarehouseId);
         updateAllWarehouseIds = updateAllWarehouseIds.Distinct().ToList();
 
         var updateItemIds = input.Items.Select(i => i.ItemId).ToList();
@@ -517,6 +529,7 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             supplierIds: new[] { receipt.SupplierId },
             warehouseIds: updateAllWarehouseIds.Count > 0 ? updateAllWarehouseIds : null);
 
+        receipt.WarehouseId = effectiveHeaderWarehouseId;
         receipt.PostingDate = input.PostingDate;
         receipt.PurchaseOrderId = input.PurchaseOrderId;
         receipt.SupplierDeliveryNote = input.SupplierDeliveryNote;
@@ -568,6 +581,10 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
                 }
             }
 
+            var effectiveRowWarehouseId = propagateHeaderWarehouseToRows && item.WarehouseId.HasValue
+                ? (Guid?)effectiveHeaderWarehouseId
+                : item.WarehouseId;
+
             receipt.AddItem(
                 item.ItemId,
                 item.Description,
@@ -576,7 +593,7 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
                 item.TaxAmount,
                 item.Uom,
                 poItemId,
-                item.WarehouseId,
+                effectiveRowWarehouseId,
                 item.RejectedQty,
                 rejectedWarehouseId,
                 item.ReceivedQty,

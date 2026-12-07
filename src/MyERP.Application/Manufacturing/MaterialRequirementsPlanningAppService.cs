@@ -647,6 +647,9 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
             }
         }
 
+        var companyRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Core.Entities.Company, Guid>>();
+        var company = companyRepo != null ? await companyRepo.FindAsync(input.CompanyId) : null;
+
         var createdWorkOrderIds = new List<Guid>();
         foreach (var row in manufactureRows)
         {
@@ -662,6 +665,7 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
             var plannedEnd = row.DeliveryDate;
             if (plannedStart > plannedEnd) plannedStart = plannedEnd;
 
+            var bom = activeBoms.FirstOrDefault(b => b.Id == row.BomId!.Value);
             var wo = new WorkOrder(
                 GuidGenerator.Create(),
                 input.CompanyId,
@@ -671,12 +675,13 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
                 woQty,
                 CurrentTenant.Id)
             {
-                FgWarehouseId = row.WarehouseId ?? input.WarehouseId,
+                WipWarehouseId = company?.DefaultWipWarehouseId,
+                FgWarehouseId = row.WarehouseId ?? input.WarehouseId ?? bom?.TargetWarehouseId ?? company?.DefaultFgWarehouseId,
+                ScrapWarehouseId = bom?.ScrapWarehouseId ?? company?.DefaultScrapWarehouseId,
                 Notes = input.MpsId.HasValue ? $"Created from MRP / MPS {input.MpsId.Value}" : "Created from MRP Report"
             };
             wo.SetPlannedDates(plannedStart, plannedEnd);
 
-            var bom = activeBoms.FirstOrDefault(b => b.Id == row.BomId.Value);
             if (bom != null)
             {
                 var multiplier = bom.Quantity > 0 ? woQty / bom.Quantity : woQty;

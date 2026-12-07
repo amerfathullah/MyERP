@@ -80,7 +80,7 @@ export class PaymentPeriodBasedOnInvoiceDateComponent implements OnInit {
           this.generate();
         }
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -99,14 +99,14 @@ export class PaymentPeriodBasedOnInvoiceDateComponent implements OnInit {
         next: res => {
           this.parties.set((res.items ?? []).filter(s => !!s.id).map(s => ({ id: s.id!, name: s.name ?? '' })));
         },
-        error: () => this.parties.set([]),
+        error: (err: any) => { this.parties.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
       });
     } else {
       this.customerService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe({
         next: res => {
           this.parties.set((res.items ?? []).filter(c => !!c.id).map(c => ({ id: c.id!, name: c.name ?? '' })));
         },
-        error: () => this.parties.set([]),
+        error: (err: any) => { this.parties.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
       });
     }
   }

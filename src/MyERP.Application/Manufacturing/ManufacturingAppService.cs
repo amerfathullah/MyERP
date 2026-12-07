@@ -1360,6 +1360,11 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var sourceWarehouseId = input.SourceWarehouseId
             ?? bom.SourceWarehouseId;
 
+        // Per ERPNext PR #70518: default scrap warehouse from BOM then Company default
+        var scrapWarehouseId = input.ScrapWarehouseId
+            ?? bom.ScrapWarehouseId
+            ?? company?.DefaultScrapWarehouseId;
+
         if (wipWarehouseId.HasValue && fgWarehouseId.HasValue && wipWarehouseId.Value == fgWarehouseId.Value)
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
@@ -1387,6 +1392,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             SourceWarehouseId = sourceWarehouseId,
             WipWarehouseId = wipWarehouseId,
             FgWarehouseId = fgWarehouseId,
+            ScrapWarehouseId = scrapWarehouseId,
             TrackSemiFinishedGoods = bom.TrackSemiFinishedGoods,
             SkipTransfer = input.SkipTransfer,
             FromWipWarehouse = input.FromWipWarehouse,
@@ -1424,7 +1430,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             sourceWarehouseId,
             wipWarehouseId,
             fgWarehouseId,
-            bom.ScrapWarehouseId,
+            scrapWarehouseId,
             wo.RequiredItems.Select(r => r.SourceWarehouseId));
 
         await woManager.SetAvailableQuantitiesAsync(wo, _binService.GetStockQuantitiesForItemsAsync);
@@ -1483,15 +1489,32 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var companyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Core.Entities.Company, Guid>>();
         var company = await companyRepo.FindAsync(input.CompanyId);
 
+        Guid? validBomTargetWarehouseId = null;
+        if (bom.TargetWarehouseId.HasValue)
+        {
+            var whRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Inventory.Entities.Warehouse, Guid>>();
+            var bomTargetWh = await whRepo.FindAsync(bom.TargetWarehouseId.Value);
+            if (bomTargetWh != null && bomTargetWh.CompanyId == input.CompanyId)
+            {
+                validBomTargetWarehouseId = bom.TargetWarehouseId.Value;
+            }
+        }
+
         var fgWarehouseId = input.FgWarehouseId
+            ?? validBomTargetWarehouseId
             ?? company?.DefaultFgWarehouseId
-            ?? await itemDefaultsService.ResolveWarehouseAsync(input.ItemId);
+            ?? await itemDefaultsService.ResolveWarehouseAsync(input.ItemId, input.CompanyId);
 
         var wipWarehouseId = input.WipWarehouseId
             ?? company?.DefaultWipWarehouseId;
 
         var sourceWarehouseId = input.SourceWarehouseId
             ?? bom.SourceWarehouseId;
+
+        // Per ERPNext PR #70518: default scrap warehouse from BOM then Company default
+        var scrapWarehouseId = input.ScrapWarehouseId
+            ?? bom.ScrapWarehouseId
+            ?? company?.DefaultScrapWarehouseId;
 
         if (wipWarehouseId.HasValue && fgWarehouseId.HasValue && wipWarehouseId.Value == fgWarehouseId.Value)
         {
@@ -1521,6 +1544,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         wo.SourceWarehouseId = sourceWarehouseId;
         wo.WipWarehouseId = wipWarehouseId;
         wo.FgWarehouseId = fgWarehouseId;
+        wo.ScrapWarehouseId = scrapWarehouseId;
         wo.TrackSemiFinishedGoods = bom.TrackSemiFinishedGoods;
         wo.SkipTransfer = input.SkipTransfer;
         wo.FromWipWarehouse = input.FromWipWarehouse;
@@ -1557,7 +1581,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             sourceWarehouseId,
             wipWarehouseId,
             fgWarehouseId,
-            bom.ScrapWarehouseId,
+            scrapWarehouseId,
             wo.RequiredItems.Select(r => r.SourceWarehouseId));
 
         await woManager.SetAvailableQuantitiesAsync(wo, _binService.GetStockQuantitiesForItemsAsync);

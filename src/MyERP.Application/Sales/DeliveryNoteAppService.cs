@@ -395,8 +395,9 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("detail", "Only Draft delivery notes can be edited");
 
+        var effectiveWarehouseId = input.WarehouseId != Guid.Empty ? input.WarehouseId : dn.WarehouseId;
         var updateWhRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Inventory.Entities.Warehouse, Guid>>();
-        var warehouse = await updateWhRepo.FindAsync(dn.WarehouseId);
+        var warehouse = await updateWhRepo.FindAsync(effectiveWarehouseId);
         if (warehouse != null && warehouse.CompanyId != dn.CompanyId)
         {
             throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
@@ -484,8 +485,9 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
             "DeliveryNote", dn.CompanyId,
             itemIds: updateItemIds,
             customerIds: new[] { dn.CustomerId },
-            warehouseIds: new[] { dn.WarehouseId });
+            warehouseIds: new[] { effectiveWarehouseId });
 
+        dn.WarehouseId = effectiveWarehouseId;
         dn.PostingDate = input.PostingDate;
         dn.SalesOrderId = input.SalesOrderId;
         dn.PickListId = input.PickListId ?? dn.PickListId;

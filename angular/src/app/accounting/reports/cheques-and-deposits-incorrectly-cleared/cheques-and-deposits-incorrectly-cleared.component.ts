@@ -107,7 +107,7 @@ export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
           this.loadBankAccounts(companyId);
         }
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -128,7 +128,7 @@ export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
     if (!this.financeBookService) return;
     this.financeBookService.getList({ companyId, skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => this.financeBooks.set(res.items ?? []),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -150,7 +150,7 @@ export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
           this.generate();
         }
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

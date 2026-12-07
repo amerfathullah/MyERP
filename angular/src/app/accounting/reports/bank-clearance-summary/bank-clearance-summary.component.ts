@@ -92,7 +92,7 @@ export class BankClearanceSummaryComponent implements OnInit {
           this.loadBankAccounts(companyId);
         }
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -125,7 +125,7 @@ export class BankClearanceSummaryComponent implements OnInit {
           this.generate();
         }
       },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

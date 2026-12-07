@@ -475,14 +475,14 @@ export class StatementOfAccountsComponent implements OnInit {
   private loadCustomers(): void {
     this.customerService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: r => this.customers.set(r.items ?? []),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   private loadSuppliers(): void {
     this.supplierService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: (r: any) => this.suppliers.set(r.items ?? []),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

@@ -129,9 +129,14 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
             await ValidateJobCardQtyAsync(wo.Id, input.OperationId, input.ForQuantity, wo.Quantity, wo.CompanyId);
         }
 
+        // Per ERPNext PR #70560: keep BomOperationId in step with the operation and sequence
+        var matchedBomOp = bom.Operations.FirstOrDefault(o => o.OperationId == input.OperationId && o.SequenceId == input.SequenceId)
+            ?? bom.Operations.FirstOrDefault(o => o.OperationId == input.OperationId);
+
         var jc = new JobCard(GuidGenerator.Create(), input.CompanyId, input.WorkOrderId,
             input.OperationId, input.ForQuantity, input.SequenceId, CurrentTenant.Id)
         {
+            BomOperationId = matchedBomOp?.Id,
             WorkstationId = input.WorkstationId,
             PlannedTimeInMins = input.PlannedTimeInMins,
             IsCorrective = input.IsCorrective,
@@ -225,6 +230,12 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
     [Authorize(MyERPPermissions.Manufacturing.Edit)]
     public async Task<JobCardDto> UpdateAsync(Guid id, CreateJobCardDto input)
     {
+        if (input.ForQuantity <= 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", "ForQuantity");
+        }
+
         var jc = await _repository.GetAsync(id);
         if (jc.Status is not (JobCardStatus.Open or JobCardStatus.PartiallyTransferred or JobCardStatus.MaterialTransferred))
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
@@ -270,12 +281,29 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
             await ValidateJobCardQtyAsync(jc.WorkOrderId, jc.OperationId, input.ForQuantity, woForUpdate.Quantity, jc.CompanyId, excludeJobCardId: jc.Id);
         }
 
+        var sequenceChanged = jc.SequenceId != input.SequenceId;
         jc.WorkstationId = input.WorkstationId;
         jc.PlannedTimeInMins = input.PlannedTimeInMins;
         jc.ForQuantity = input.ForQuantity;
         jc.SequenceId = input.SequenceId;
         jc.BatchSplit = input.BatchSplit;
         jc.WeightPerPiece = input.WeightPerPiece;
+
+        // Per ERPNext PR #70560: keep BomOperationId aligned when sequence changes or was unset
+        if (!jc.BomOperationId.HasValue || sequenceChanged)
+        {
+            var bomRepoForUpdate = LazyServiceProvider?.LazyGetService<IRepository<BillOfMaterials, Guid>>();
+            if (bomRepoForUpdate != null)
+            {
+                var bomForUpdate = await bomRepoForUpdate.FindAsync(woForUpdate.BomId, includeDetails: true);
+                var matchedOp = bomForUpdate?.Operations.FirstOrDefault(o => o.OperationId == jc.OperationId && o.SequenceId == jc.SequenceId)
+                    ?? bomForUpdate?.Operations.FirstOrDefault(o => o.OperationId == jc.OperationId);
+                if (matchedOp != null)
+                {
+                    jc.BomOperationId = matchedOp.Id;
+                }
+            }
+        }
 
         // Per ERPNext PR #67472: corrective Job Card keeps manual rate until workstation changes
         if (jc.IsCorrective)

@@ -187,7 +187,7 @@ export class RepostAccountingLedgerComponent implements OnInit {
     this.loadData();
     this.service.getAllowedVoucherTypes().subscribe({
       next: types => { this.allowedTypes = types ?? []; this.pickType = this.allowedTypes[0] ?? ''; },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -196,7 +196,7 @@ export class RepostAccountingLedgerComponent implements OnInit {
     const cid = this.companyContext.currentCompanyId();
     this.service.getList({ companyId: cid ?? undefined, maxResultCount: 50 } as any).subscribe({
       next: res => { this.items = res.items ?? []; this.isLoading = false; },
-      error: () => { this.isLoading = false; },
+      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 
@@ -278,7 +278,7 @@ export class RepostAccountingLedgerComponent implements OnInit {
   refresh(item: RepostAccountingLedgerDto) {
     this.service.get(item.id!).subscribe({
       next: dto => { this.items = this.items.map(i => i.id === dto.id ? dto : i); },
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

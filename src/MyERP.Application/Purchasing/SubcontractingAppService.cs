@@ -555,6 +555,125 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         };
     }
 
+    private async Task PopulateMissingBomSecondaryItemsAsync(SubcontractingReceipt scr, SubcontractingOrder? sco)
+    {
+        if (scr.IsReturn || scr.Status != SubcontractingReceiptStatus.Draft)
+            return;
+
+        if (scr.Items.Any(MyERP.Purchasing.DomainServices.SubcontractingManager.IsSecondaryItem))
+            return;
+
+        var bomRepo = LazyServiceProvider?.LazyGetService<IRepository<Manufacturing.Entities.BillOfMaterials, Guid>>();
+        if (bomRepo == null)
+            return;
+
+        if (sco == null && scr.SubcontractingOrderId != Guid.Empty)
+        {
+            sco = await _scoRepository.FindAsync(scr.SubcontractingOrderId, includeDetails: true);
+        }
+
+        var fgItems = scr.Items
+            .Where(i => !MyERP.Purchasing.DomainServices.SubcontractingManager.IsSecondaryItem(i) && i.Qty > 0m)
+            .ToList();
+        if (fgItems.Count == 0)
+            return;
+
+        var addedSecondaryItems = new List<SubcontractingReceiptItem>();
+        IQueryable<Manufacturing.Entities.BillOfMaterials>? bomQuery = null;
+
+        foreach (var fgItem in fgItems)
+        {
+            Manufacturing.Entities.BillOfMaterials? bom = null;
+            var scoBomId = sco?.Items.FirstOrDefault(s => s.ItemId == fgItem.ItemId)?.BomId;
+            if (scoBomId.HasValue && scoBomId.Value != Guid.Empty)
+            {
+                bom = await bomRepo.FindAsync(scoBomId.Value, includeDetails: true);
+            }
+            else
+            {
+                if (bomQuery == null)
+                {
+                    bomQuery = await bomRepo.WithDetailsAsync(b => b.SecondaryItems);
+                    if (bomQuery == null || !bomQuery.Any())
+                    {
+                        bomQuery = await bomRepo.GetQueryableAsync();
+                    }
+                }
+                bom = bomQuery?
+                    .Where(b => b.CompanyId == scr.CompanyId && b.ItemId == fgItem.ItemId && b.IsActive)
+                    .OrderByDescending(b => b.IsDefault)
+                    .FirstOrDefault();
+            }
+
+            if (bom == null || bom.Quantity <= 0m || bom.SecondaryItems.Count == 0)
+                continue;
+
+            var ratio = fgItem.Qty / bom.Quantity;
+            foreach (var bomSec in bom.SecondaryItems)
+            {
+                var qty = Math.Round(bomSec.Quantity * ratio, 4, MidpointRounding.AwayFromZero);
+                if (qty <= 0m)
+                    continue;
+
+                var secItem = new SubcontractingReceiptItem(
+                    GuidGenerator.Create(),
+                    scr.Id,
+                    bomSec.ItemId,
+                    bomSec.ItemName ?? string.Empty,
+                    qty,
+                    bomSec.Rate,
+                    fgItem.ProjectId ?? scr.ProjectId)
+                {
+                    WarehouseId = bomSec.WarehouseId ?? fgItem.WarehouseId ?? scr.WarehouseId,
+                    CostCenterId = fgItem.CostCenterId,
+                    ExpenseAccountId = fgItem.ExpenseAccountId,
+                    ServiceExpenseAccountId = fgItem.ServiceExpenseAccountId,
+                    ReferenceFinishedGoodRowId = fgItem.Id,
+                    SecondaryItemType = bomSec.SecondaryItemType.ToString(),
+                    ValuationType = bomSec.ValuationType,
+                    CostAllocationPercentage = bomSec.CostAllocationPercentage,
+                    BomSecondaryItemId = bomSec.Id,
+                };
+                scr.AddItem(secItem);
+                addedSecondaryItems.Add(secItem);
+            }
+        }
+
+        if (addedSecondaryItems.Count == 0)
+            return;
+
+        // Per ERPNext PR #70601: validate generated secondary items and their warehouses
+        var itemValidation = LazyServiceProvider?.LazyGetService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
+        if (itemValidation != null)
+        {
+            await itemValidation.ValidateItemsForTransactionAsync(
+                addedSecondaryItems.Select(s => s.ItemId).Distinct().ToArray());
+        }
+
+        var secWarehouseIds = addedSecondaryItems
+            .Where(s => s.WarehouseId.HasValue)
+            .Select(s => s.WarehouseId!.Value)
+            .Distinct()
+            .ToList();
+        if (secWarehouseIds.Count > 0)
+        {
+            var whRepo = LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                var whQuery = await whRepo.GetQueryableAsync();
+                foreach (var wh in whQuery.Where(w => secWarehouseIds.Contains(w.Id)).ToList())
+                {
+                    if (wh.CompanyId != scr.CompanyId)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("warehouseCompany", wh.CompanyId)
+                            .WithData("receiptCompany", scr.CompanyId);
+                    }
+                }
+            }
+        }
+    }
+
     // === Subcontracting Receipt ===
 
     [Authorize(MyERPPermissions.PurchaseReceipts.Create)]
@@ -722,6 +841,9 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             });
         }
 
+        // Per ERPNext PR #70601: auto-populate BOM secondary items on non-return receipt create/submit
+        await PopulateMissingBomSecondaryItemsAsync(scr, sco);
+
         await _scrRepository.InsertAsync(scr);
         return ObjectMapper.Map<SubcontractingReceipt, SubcontractingReceiptDto>(scr);
     }
@@ -730,6 +852,9 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
     public async Task<SubcontractingReceiptDto> SubmitReceiptAsync(Guid id)
     {
         var scr = await _scrRepository.GetAsync(id, includeDetails: true);
+
+        // Per ERPNext PR #70601: ensure BOM secondary items are populated with accounting defaults and validated before submit
+        await PopulateMissingBomSecondaryItemsAsync(scr, null);
 
         // Validate receipt against SCO (qty caps, status guard) via domain service
         var scManager = LazyServiceProvider.LazyGetRequiredService<MyERP.Purchasing.DomainServices.SubcontractingManager>();
