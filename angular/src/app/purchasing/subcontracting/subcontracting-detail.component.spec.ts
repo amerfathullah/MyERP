@@ -124,4 +124,40 @@ describe('SubcontractingDetailComponent Order Summary', () => {
     expect(comp.returnItems()[0].returnQtyFromRejectedWarehouse).toBe(true);
     expect(comp.returnItems()[0].warehouseId).toBe('rej-1');
   });
+
+  it('scopes receipt warehouses to non-group warehouses of the subcontracting order company', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'sub-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        {
+          provide: SubcontractingService,
+          useValue: {
+            getOrder: vi.fn().mockReturnValue(of({ id: 'sub-1', companyId: 'co-1', orderNumber: 'SCO-001', status: 1, items: [] })),
+            getOrderSummary: vi.fn().mockReturnValue(of(null)),
+            getReceiptsForOrder: vi.fn().mockReturnValue(of([])),
+          },
+        },
+        { provide: ConfirmationService, useValue: {} },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        {
+          provide: WarehouseService,
+          useValue: {
+            getList: vi.fn().mockReturnValue(of({
+              items: [
+                { id: 'wh-c1-leaf', name: 'Co1 Leaf', companyId: 'co-1', isGroup: false },
+                { id: 'wh-c1-group', name: 'Co1 Group', companyId: 'co-1', isGroup: true },
+                { id: 'wh-c2-leaf', name: 'Co2 Leaf', companyId: 'co-2', isGroup: false },
+              ],
+            })),
+          },
+        },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SubcontractingDetailComponent());
+    comp.ngOnInit();
+
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1-leaf']);
+  });
 });

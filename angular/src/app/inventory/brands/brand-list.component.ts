@@ -7,6 +7,7 @@ import { AccountService } from '../../proxy/accounting/account.service';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 interface BrandRow {
   id: string;
@@ -154,6 +155,7 @@ export class BrandListComponent implements OnInit {
   private fb = inject(FormBuilder);
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
+  private companyContext = inject(CompanyContextService);
 
   brands = signal<BrandRow[]>([]);
   warehouses = signal<any[]>([]);
@@ -187,15 +189,21 @@ export class BrandListComponent implements OnInit {
   }
 
   loadWarehouses(): void {
+    const cid = this.companyContext.currentCompanyId();
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
-      next: res => this.warehouses.set(res.items ?? []),
+      next: res => this.warehouses.set(
+        (res.items ?? []).filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))
+      ),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   loadAccounts(): void {
+    const cid = this.companyContext.currentCompanyId();
     this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
-      next: res => this.accounts.set(res.items ?? []),
+      next: res => this.accounts.set(
+        (res.items ?? []).filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+      ),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }

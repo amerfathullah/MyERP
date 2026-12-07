@@ -258,6 +258,7 @@ export class BatchDetailComponent implements OnInit {
   stockBalance = signal<BatchStockBalanceDto | null>(null);
   movementHistory = signal<BatchMovementHistoryDto | null>(null);
   warehouses = signal<{ id: string; name: string }[]>([]);
+  private allWarehouses: any[] = [];
 
   showSplitDialog = signal(false);
   splitAvailableQty = signal(0);
@@ -278,14 +279,27 @@ export class BatchDetailComponent implements OnInit {
     this.batchService.get(id).subscribe({
       next: (data: any) => {
         this.batch.set(data);
+        this.refreshWarehouses();
         this.loadStockData(id);
       },
       error: () => this.router.navigate(['/inventory/batches'])
     });
     this.warehouseService.getList({ maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
-      next: (r: any) => this.warehouses.set((r.items ?? []).map((w: any) => ({ id: w.id, name: w.name ?? w.id }))),
+      next: (r: any) => {
+        this.allWarehouses = r.items ?? [];
+        this.refreshWarehouses();
+      },
       error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed')
     });
+  }
+
+  private refreshWarehouses(): void {
+    const cid = (this.batch() as any)?.companyId || '';
+    this.warehouses.set(
+      this.allWarehouses
+        .filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))
+        .map((w: any) => ({ id: w.id, name: w.name ?? w.id }))
+    );
   }
 
   private stockRequestId = 0;

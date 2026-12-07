@@ -31,8 +31,32 @@ public class UomConversionService : DomainService
     public virtual async Task<decimal> GetConversionFactorAsync(
         Guid? itemId, string transactionUom, string stockUom, Guid? variantOfItemId = null)
     {
-        var factor = await TryFindConversionFactorAsync(itemId, transactionUom, stockUom, variantOfItemId);
+        var factor = await TryFindConversionFactorAsync(itemId, transactionUom, stockUom, variantOfItemId, templateStockUom: null);
         return factor ?? 1m;
+    }
+
+    /// <summary>
+    /// Gets the conversion factor with explicit <paramref name="templateStockUom"/> so template UOM
+    /// conversions are skipped when a variant has a different stock UOM per ERPNext PR #70701 (commit 0ec35a51d8).
+    /// </summary>
+    public async Task<decimal> GetConversionFactorAsync(
+        Guid? itemId, string transactionUom, string stockUom, Guid? variantOfItemId, string? templateStockUom)
+    {
+        var factor = await TryFindConversionFactorAsync(itemId, transactionUom, stockUom, variantOfItemId, templateStockUom);
+        return factor ?? 1m;
+    }
+
+    /// <summary>
+    /// Returns true if a variant with <paramref name="variantStockUom"/> is allowed to inherit UOM
+    /// conversion rows from its template item per ERPNext PR #70701 (commit 0ec35a51d8):
+    /// only when the template's stock UOM matches the variant's stock UOM (or is unknown).
+    /// </summary>
+    public static bool CanUseTemplateUomConversion(string? templateStockUom, string variantStockUom)
+    {
+        if (string.IsNullOrWhiteSpace(templateStockUom))
+            return true;
+
+        return string.Equals(templateStockUom.Trim(), variantStockUom?.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -40,9 +64,9 @@ public class UomConversionService : DomainService
     /// when transactionUom differs from stockUom (ERPNext get_conversion_factor(..., throw_if_missing=True), commit 7754616e80).
     /// </summary>
     public async Task<decimal> GetRequiredConversionFactorAsync(
-        Guid? itemId, string transactionUom, string stockUom, Guid? variantOfItemId = null)
+        Guid? itemId, string transactionUom, string stockUom, Guid? variantOfItemId = null, string? templateStockUom = null)
     {
-        var factor = await TryFindConversionFactorAsync(itemId, transactionUom, stockUom, variantOfItemId);
+        var factor = await TryFindConversionFactorAsync(itemId, transactionUom, stockUom, variantOfItemId, templateStockUom);
         if (!factor.HasValue || factor.Value <= 0m)
         {
             throw new BusinessException(MyERPDomainErrorCodes.UomNotConfiguredForItem)
@@ -55,7 +79,7 @@ public class UomConversionService : DomainService
     }
 
     private async Task<decimal?> TryFindConversionFactorAsync(
-        Guid? itemId, string transactionUom, string stockUom, Guid? variantOfItemId = null)
+        Guid? itemId, string transactionUom, string stockUom, Guid? variantOfItemId = null, string? templateStockUom = null)
     {
         if (string.IsNullOrWhiteSpace(transactionUom)
             || string.Equals(transactionUom, stockUom, StringComparison.OrdinalIgnoreCase))
@@ -82,22 +106,37 @@ public class UomConversionService : DomainService
                 return 1m / reverseItemConversion.ConversionFactor;
         }
 
-        // Priority 1b: variant template conversion (per PR #57553)
+        // Priority 1b: variant template conversion (per PR #57553 & PR #70701:
+        // skip template conversions when the variant has a different stock UOM than its template)
         if (variantOfItemId.HasValue)
         {
-            var templateConversion = query
-                .FirstOrDefault(c => c.ItemId == variantOfItemId.Value
-                    && c.FromUom == transactionUom && c.ToUom == stockUom);
+            var resolvedTemplateStockUom = templateStockUom;
+            if (string.IsNullOrWhiteSpace(resolvedTemplateStockUom) && LazyServiceProvider != null)
+            {
+                var itemRepo = LazyServiceProvider.LazyGetService<IRepository<Item, Guid>>();
+                if (itemRepo != null)
+                {
+                    var templateItem = await itemRepo.FindAsync(variantOfItemId.Value);
+                    resolvedTemplateStockUom = templateItem?.Uom;
+                }
+            }
 
-            if (templateConversion != null)
-                return templateConversion.ConversionFactor;
+            if (CanUseTemplateUomConversion(resolvedTemplateStockUom, stockUom))
+            {
+                var templateConversion = query
+                    .FirstOrDefault(c => c.ItemId == variantOfItemId.Value
+                        && c.FromUom == transactionUom && c.ToUom == stockUom);
 
-            var reverseTemplateConversion = query
-                .FirstOrDefault(c => c.ItemId == variantOfItemId.Value
-                    && c.FromUom == stockUom && c.ToUom == transactionUom);
+                if (templateConversion != null)
+                    return templateConversion.ConversionFactor;
 
-            if (reverseTemplateConversion != null)
-                return 1m / reverseTemplateConversion.ConversionFactor;
+                var reverseTemplateConversion = query
+                    .FirstOrDefault(c => c.ItemId == variantOfItemId.Value
+                        && c.FromUom == stockUom && c.ToUom == transactionUom);
+
+                if (reverseTemplateConversion != null)
+                    return 1m / reverseTemplateConversion.ConversionFactor;
+            }
         }
 
         // Priority 2: global conversion (ItemId = null)

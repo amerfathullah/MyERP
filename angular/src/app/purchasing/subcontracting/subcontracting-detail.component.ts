@@ -313,6 +313,7 @@ export class SubcontractingDetailComponent implements OnInit {
   isUnreserving = signal(false);
   isTransferring = signal(false);
   warehouses = signal<{ id: string; warehouseName: string }[]>([]);
+  private allWarehouses: any[] = [];
 
   showReceiptDialog = signal(false);
   receiptItems = signal<{ itemId: string; itemName: string; orderedQty: number; receivedQty: number; pendingQty: number; receiveQty: number; rate: number }[]>([]);
@@ -330,15 +331,30 @@ export class SubcontractingDetailComponent implements OnInit {
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
-      this.service.getOrder(id).subscribe(o => this.order.set(o));
+      this.service.getOrder(id).subscribe(o => {
+        this.order.set(o);
+        this.refreshWarehouses();
+      });
       this.loadOrderSummary(id);
       this.loadReceipts(id);
       this.loadStockReservations(id);
     }
     this.warehouseService.getList({ maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
-      next: (r: any) => this.warehouses.set((r.items ?? []).map((w: any) => ({ id: w.id, warehouseName: w.name ?? w.id }))),
+      next: (r: any) => {
+        this.allWarehouses = r.items ?? [];
+        this.refreshWarehouses();
+      },
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
     });
+  }
+
+  private refreshWarehouses(): void {
+    const cid = (this.order() as any)?.companyId || '';
+    this.warehouses.set(
+      this.allWarehouses
+        .filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))
+        .map((w: any) => ({ id: w.id, warehouseName: w.name ?? w.id }))
+    );
   }
 
   loadOrderSummary(subcontractingOrderId: string): void {

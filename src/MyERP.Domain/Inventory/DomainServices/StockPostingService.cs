@@ -620,4 +620,81 @@ public class StockPostingService : DomainService
                 .WithData("postingDate", postingDate.ToString("yyyy-MM-dd"));
         }
     }
+
+    /// <summary>
+    /// Propagates a changed header default warehouse (<c>set_warehouse</c>, <c>set_target_warehouse</c>,
+    /// or <c>set_from_warehouse</c>) to saved child rows on save per ERPNext PR #70545 (commit aa775e77e3,
+    /// <c>TransactionBase.copy_changed_default_field</c>):
+    /// - No-op when the header warehouse is null/empty or unchanged from <paramref name="previousHeaderWarehouseId"/>.
+    /// - Packed rows are included ONLY when <paramref name="fieldType"/> is <see cref="HeaderWarehouseFieldType.SetWarehouse"/>.
+    /// - If ANY saved row in scope already changed its warehouse in this same update, all rows are kept as sent.
+    /// - Otherwise every saved row in scope receives <paramref name="newHeaderWarehouseId"/>, except
+    ///   <c>DeliveredBySupplier</c> rows when <paramref name="fieldType"/> is <see cref="HeaderWarehouseFieldType.SetWarehouse"/>.
+    /// </summary>
+    public static List<HeaderWarehouseRowSnapshot> PropagateChangedHeaderWarehouseToSavedRows(
+        HeaderWarehouseFieldType fieldType,
+        Guid? previousHeaderWarehouseId,
+        Guid? newHeaderWarehouseId,
+        IReadOnlyDictionary<Guid, Guid?> savedRowWarehousesBeforeSave,
+        IReadOnlyList<HeaderWarehouseRowSnapshot> currentRows)
+    {
+        if (currentRows == null || currentRows.Count == 0)
+        {
+            return new List<HeaderWarehouseRowSnapshot>();
+        }
+
+        if (!newHeaderWarehouseId.HasValue
+            || newHeaderWarehouseId.Value == Guid.Empty
+            || previousHeaderWarehouseId == newHeaderWarehouseId
+            || savedRowWarehousesBeforeSave == null
+            || savedRowWarehousesBeforeSave.Count == 0)
+        {
+            return currentRows.ToList();
+        }
+
+        bool IsRowInScope(HeaderWarehouseRowSnapshot row)
+        {
+            if (row.IsPackedItem && fieldType != HeaderWarehouseFieldType.SetWarehouse)
+            {
+                return false;
+            }
+
+            return savedRowWarehousesBeforeSave.ContainsKey(row.RowId);
+        }
+
+        var inScopeSavedRows = currentRows.Where(IsRowInScope).ToList();
+        if (inScopeSavedRows.Any(r => r.WarehouseId != savedRowWarehousesBeforeSave[r.RowId]))
+        {
+            // Caller already edited a row's warehouse in the same update — preserve rows as sent
+            return currentRows.ToList();
+        }
+
+        var updated = new List<HeaderWarehouseRowSnapshot>(currentRows.Count);
+        foreach (var row in currentRows)
+        {
+            if (IsRowInScope(row) && (fieldType != HeaderWarehouseFieldType.SetWarehouse || !row.DeliveredBySupplier))
+            {
+                updated.Add(row with { WarehouseId = newHeaderWarehouseId });
+            }
+            else
+            {
+                updated.Add(row);
+            }
+        }
+
+        return updated;
+    }
 }
+
+public enum HeaderWarehouseFieldType
+{
+    SetWarehouse = 0,
+    SetTargetWarehouse = 1,
+    SetFromWarehouse = 2
+}
+
+public readonly record struct HeaderWarehouseRowSnapshot(
+    Guid RowId,
+    Guid? WarehouseId,
+    bool IsPackedItem = false,
+    bool DeliveredBySupplier = false);

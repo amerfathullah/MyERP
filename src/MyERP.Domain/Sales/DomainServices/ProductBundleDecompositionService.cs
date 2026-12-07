@@ -595,6 +595,69 @@ public class ProductBundleDecompositionService : DomainService
 
         return components.Sum(c => c.ComponentValuationRate * c.ComponentStockQtyPerUnit);
     }
+
+    /// <summary>
+    /// Returns true when the parent bundle row's warehouse changed since the last save and the packed
+    /// component row still carries the parent row's previous warehouse per ERPNext PR #70546
+    /// (commit ce47addf7e, <c>is_on_old_row_warehouse</c>).
+    /// </summary>
+    public static bool IsPackedRowOnOldParentWarehouse(
+        Guid? savedParentWarehouseId,
+        Guid? currentParentWarehouseId,
+        Guid? packedRowWarehouseId)
+    {
+        if (!savedParentWarehouseId.HasValue)
+        {
+            return false;
+        }
+
+        return savedParentWarehouseId != currentParentWarehouseId
+            && packedRowWarehouseId == savedParentWarehouseId;
+    }
+
+    /// <summary>
+    /// Resolves a packed item row's effective warehouse on save per ERPNext PR #70546
+    /// (<c>update_packed_item_stock_data</c> in <c>packed_item.py</c>):
+    /// - Applies SO packed warehouse when stock is reserved or packed row has no warehouse.
+    /// - When not blocked by SO stock reservation (returns are exempt) and the parent bundle row's
+    ///   warehouse changed since last save while the packed row still sits on the old parent warehouse,
+    ///   updates the packed row to follow the new parent bundle row warehouse.
+    /// - Falls back to parent warehouse or item default warehouse when still empty.
+    /// </summary>
+    public static Guid? ResolvePackedItemWarehouseOnSave(
+        Guid? savedParentWarehouseId,
+        Guid? currentParentWarehouseId,
+        Guid? currentPackedWarehouseId,
+        Guid? soPackedWarehouseId = null,
+        bool soReserveStock = false,
+        bool isReturn = false,
+        Guid? itemDefaultWarehouseId = null,
+        bool isPos = false,
+        bool isStockItem = true)
+    {
+        var warehouseId = currentPackedWarehouseId;
+
+        if (soPackedWarehouseId.HasValue && (soReserveStock || !warehouseId.HasValue))
+        {
+            warehouseId = soPackedWarehouseId;
+        }
+
+        var reserved = soPackedWarehouseId.HasValue && soReserveStock && !isReturn;
+        if (!reserved && IsPackedRowOnOldParentWarehouse(savedParentWarehouseId, currentParentWarehouseId, warehouseId))
+        {
+            warehouseId = currentParentWarehouseId;
+        }
+
+        if (!warehouseId.HasValue)
+        {
+            var preferParentWarehouse = isPos || isStockItem || !itemDefaultWarehouseId.HasValue;
+            warehouseId = preferParentWarehouse
+                ? (currentParentWarehouseId ?? itemDefaultWarehouseId)
+                : (itemDefaultWarehouseId ?? currentParentWarehouseId);
+        }
+
+        return warehouseId;
+    }
 }
 
 public record PickedComponentSlice(Guid WarehouseId, decimal Qty, Guid? BatchId = null);
