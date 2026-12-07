@@ -290,8 +290,13 @@ export class TaxChargesTemplateListComponent implements OnInit {
   }
 
   loadAccounts(): void {
-    this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
-      next: res => this.accounts.set((res.items ?? []).filter((a: any) => a.accountSubType === 5 || a.accountSubType === 6)), // Tax accounts
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.accountService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
+      next: res => this.accounts.set(
+        (res.items ?? []).filter(
+          (a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid) && (a.accountSubType === 5 || a.accountSubType === 6)
+        )
+      ), // Tax accounts
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }

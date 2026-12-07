@@ -239,5 +239,37 @@ describe('AssetDetailComponent Logic', () => {
       comp.submitAssetActivity();
       expect(toasterMock.error).toHaveBeenCalledWith('Activity create failed');
     });
+
+    it('scopes settlement accounts to non-group accounts of the asset company', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'asset-1' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: AssetService, useValue: { get: vi.fn().mockReturnValue(of({ id: 'asset-1', companyId: 'co-1', assetName: 'Forklift', status: 1 })) } },
+          { provide: AssetActivityService, useValue: { getListByAsset: vi.fn().mockReturnValue(of([])) } },
+          { provide: AssetMaintenanceService, useValue: { getByAsset: vi.fn().mockReturnValue(of(null)) } },
+          { provide: AssetMaintenanceLogService, useValue: { getLogsByAsset: vi.fn().mockReturnValue(of([])) } },
+          {
+            provide: AccountService,
+            useValue: {
+              getList: vi.fn().mockReturnValue(of({
+                items: [
+                  { id: 'acc-c1-leaf', accountCode: '1110', accountName: 'Bank C1', companyId: 'co-1', isGroup: false },
+                  { id: 'acc-c1-group', accountCode: '1100', accountName: 'Bank Group', companyId: 'co-1', isGroup: true },
+                  { id: 'acc-c2-leaf', accountCode: '1110', accountName: 'Bank C2', companyId: 'co-2', isGroup: false },
+                ],
+              })),
+            },
+          },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new AssetDetailComponent());
+      comp.ngOnInit();
+
+      expect(comp.accounts.map(a => a.id)).toEqual(['acc-c1-leaf']);
+    });
   });
 });

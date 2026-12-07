@@ -309,6 +309,7 @@ export class AssetDetailComponent implements OnInit {
   maintenanceLogs = signal<AssetMaintenanceLogDto[]>([]);
   activityTypeOptions = assetActivityTypeOptions;
   accounts: AccountDto[] = [];
+  private allAccounts: AccountDto[] = [];
   showSellForm = false;
   sellForm = { disposalDate: new Date().toISOString().substring(0, 10), amount: 0, settlementAccountId: '' };
   showSplitForm = false;
@@ -325,16 +326,29 @@ export class AssetDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
       this.service.get(id).subscribe({
-        next: a => this.asset.set(a),
+        next: a => {
+          this.asset.set(a);
+          this.refreshAccounts();
+        },
         error: (err: any) => this.handleError(err),
       });
       this.loadActivities(id);
       this.loadMaintenance(id);
     }
     this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
-      next: res => { this.accounts = res.items ?? []; },
+      next: res => {
+        this.allAccounts = res.items ?? [];
+        this.refreshAccounts();
+      },
       error: (err: any) => this.handleError(err),
     });
+  }
+
+  private refreshAccounts(): void {
+    const cid = this.asset()?.companyId || '';
+    this.accounts = this.allAccounts.filter(
+      (a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid)
+    );
   }
 
   loadActivities(assetId: string): void {

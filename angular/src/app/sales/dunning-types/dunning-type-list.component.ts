@@ -223,15 +223,21 @@ export class DunningTypeListComponent implements OnInit {
   }
 
   loadAccounts(): void {
-    this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
-      next: res => this.accounts.set(res.items ?? []),
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.accountService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
+      next: res => this.accounts.set(
+        (res.items ?? []).filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+      ),
       error: () => this.toaster.error('::FailedToLoadData'),
     });
   }
 
   loadCostCenters(): void {
-    this.costCenterService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'name asc' } as any).subscribe({
-      next: res => this.costCenters.set(res.items ?? []),
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.costCenterService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 500, sorting: 'name asc' } as any).subscribe({
+      next: res => this.costCenters.set(
+        (res.items ?? []).filter((cc: any) => !cc.isGroup && (!cid || !cc.companyId || cc.companyId === cid))
+      ),
       error: () => this.toaster.error('::FailedToLoadData'),
     });
   }

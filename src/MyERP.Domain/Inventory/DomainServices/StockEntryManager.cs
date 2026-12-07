@@ -3643,6 +3643,45 @@ public class StockEntryManager : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Validates that Material Consumption is enabled in Manufacturing Settings before allowing a
+    /// Material Consumption for Manufacture Stock Entry per ERPNext PR #70602 (commit 15ced6507f).
+    /// </summary>
+    public static void ValidateMaterialConsumptionForManufactureEnabled(bool materialConsumptionEnabled)
+    {
+        if (!materialConsumptionEnabled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Material Consumption is not set in Manufacturing Settings.");
+        }
+    }
+
+    /// <summary>
+    /// Locks a Work Order Stock Entry's BOM to the Work Order's BOM when the Work Order does not
+    /// track semi-finished goods (skipping Job Card entries and FG conversion entries) per
+    /// ERPNext PR #70602 (<c>StockEntry.set_bom_from_work_order</c>).
+    /// </summary>
+    public static Guid? ResolveBomIdFromWorkOrder(
+        Guid? currentBomId,
+        Guid? workOrderId,
+        Guid? workOrderBomId,
+        bool trackSemiFinishedGoods,
+        Guid? jobCardId = null,
+        bool isFgConversion = false)
+    {
+        if (jobCardId.HasValue || isFgConversion || !workOrderId.HasValue || workOrderId.Value == Guid.Empty)
+        {
+            return currentBomId;
+        }
+
+        if (!trackSemiFinishedGoods && workOrderBomId.HasValue && workOrderBomId.Value != Guid.Empty)
+        {
+            return workOrderBomId;
+        }
+
+        return currentBomId;
+    }
 }
 
 public sealed record OverflowReservedBatchRowResult(

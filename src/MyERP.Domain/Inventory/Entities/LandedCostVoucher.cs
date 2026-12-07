@@ -357,4 +357,35 @@ public class LandedCostVoucher : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return query.ToList();
     }
+
+    /// <summary>
+    /// Resolves a Landed Cost Voucher vendor-invoice row's claimed amount on save per
+    /// ERPNext PR #70602 (commit 15ced6507f, <c>LandedCostVoucher.set_vendor_invoice_amounts</c>):
+    /// claims the unclaimed remainder on the Purchase Invoice when the row amount is zero/blank OR
+    /// carries a stale amount left over from a changed vendor invoice.
+    /// </summary>
+    public static decimal ResolveVendorInvoiceAmountOnSave(
+        Guid vendorInvoiceId,
+        decimal currentAmount,
+        Guid? savedVendorInvoiceId,
+        decimal? savedAmount,
+        Func<Guid, decimal> getUnclaimedAmount)
+    {
+        if (vendorInvoiceId == Guid.Empty)
+        {
+            return currentAmount;
+        }
+
+        var isStaleFromPreviousInvoice = savedVendorInvoiceId.HasValue
+            && savedVendorInvoiceId.Value != vendorInvoiceId
+            && savedAmount.HasValue
+            && savedAmount.Value == currentAmount;
+
+        if (currentAmount <= 0m || isStaleFromPreviousInvoice)
+        {
+            return getUnclaimedAmount(vendorInvoiceId);
+        }
+
+        return currentAmount;
+    }
 }

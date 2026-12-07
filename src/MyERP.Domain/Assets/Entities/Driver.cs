@@ -80,6 +80,42 @@ public class Driver : FullAuditedAggregateRoot<Guid>, IMultiTenant
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = DriverStatus.Left;
     }
+
+    /// <summary>
+    /// Defaults a Driver's address from its newly assigned Transporter (Supplier) on save unless
+    /// an explicit address was supplied with the change, per ERPNext PR #70607 (commit de60afc51f,
+    /// <c>Driver.set_transporter_address</c>).
+    /// </summary>
+    public static string? ResolveTransporterAddressOnSave(
+        Guid? currentTransporterId,
+        string? currentAddress,
+        Guid? savedTransporterId,
+        string? savedAddress,
+        bool isNew,
+        Func<Guid, string?> getDefaultTransporterAddress)
+    {
+        if (!currentTransporterId.HasValue || currentTransporterId.Value == Guid.Empty)
+        {
+            return currentAddress;
+        }
+
+        var transporterChanged = isNew || savedTransporterId != currentTransporterId;
+        if (!transporterChanged)
+        {
+            return currentAddress;
+        }
+
+        var isAddressSent = isNew
+            ? !string.IsNullOrWhiteSpace(currentAddress)
+            : !string.Equals(currentAddress?.Trim(), savedAddress?.Trim(), StringComparison.Ordinal);
+
+        if (isAddressSent)
+        {
+            return currentAddress;
+        }
+
+        return getDefaultTransporterAddress(currentTransporterId.Value);
+    }
 }
 
 /// <summary>Join row: a license category a Driver is qualified for.</summary>
