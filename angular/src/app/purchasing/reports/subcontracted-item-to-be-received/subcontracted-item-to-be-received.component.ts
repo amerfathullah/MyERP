@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SubcontractedItemToBeReceivedService } from '../../../proxy/purchasing/subcontracted-item-to-be-received.service';
 import { SupplierService } from '../../../proxy/purchasing/supplier.service';
 import {
@@ -197,6 +198,7 @@ export class SubcontractedItemToBeReceivedComponent implements OnInit {
   private service = inject(SubcontractedItemToBeReceivedService);
   private supplierService = inject(SupplierService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<SubcontractedItemToBeReceivedReportDto | null>(null);
   suppliers = signal<SupplierDto[]>([]);
@@ -248,8 +250,9 @@ export class SubcontractedItemToBeReceivedComponent implements OnInit {
         this.report.set(res);
         this.isLoading.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
       },
     });
   }

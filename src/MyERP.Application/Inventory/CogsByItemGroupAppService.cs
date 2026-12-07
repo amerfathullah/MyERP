@@ -39,10 +39,15 @@ public class CogsByItemGroupAppService : ApplicationService, ICogsByItemGroupApp
             throw new UserFriendlyException("From date cannot be after To date.");
         }
 
-        var company = await _companyRepository.FindAsync(input.CompanyId);
-        if (company == null)
+        // Per ERPNext commit f0df0f94d0: report does not enforce company filter — allow running without a company.
+        var hasCompanyFilter = input.CompanyId != Guid.Empty;
+        if (hasCompanyFilter)
         {
-            throw new UserFriendlyException("Company not found.");
+            var company = await _companyRepository.FindAsync(input.CompanyId);
+            if (company == null)
+            {
+                throw new UserFriendlyException("Company not found.");
+            }
         }
 
         var fromDate = DateRangeHelper.StartOfDay(input.FromDate);
@@ -50,7 +55,7 @@ public class CogsByItemGroupAppService : ApplicationService, ICogsByItemGroupApp
 
         var sleQuery = await _sleRepository.GetQueryableAsync();
         sleQuery = sleQuery.Where(s =>
-            s.CompanyId == input.CompanyId &&
+            (!hasCompanyFilter || s.CompanyId == input.CompanyId) &&
             s.PostingDate >= fromDate &&
             s.PostingDate < toDateExclusive &&
             !s.IsCancelled &&

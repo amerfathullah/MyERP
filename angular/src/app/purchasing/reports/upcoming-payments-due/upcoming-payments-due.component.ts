@@ -4,6 +4,7 @@ import { UpcomingPaymentsDueService } from '../../../proxy/accounting/upcoming-p
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 
@@ -166,6 +167,7 @@ interface UpcomingPaymentsDueReport {
 export class UpcomingPaymentsDueComponent implements OnInit {
   private upcomingPaymentsService = inject(UpcomingPaymentsDueService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<UpcomingPaymentsDueReport | null>(null);
   isLoading = signal(false);
@@ -187,7 +189,7 @@ export class UpcomingPaymentsDueComponent implements OnInit {
           this.report.set(r);
           this.isLoading.set(false);
         },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
       });
   }
 

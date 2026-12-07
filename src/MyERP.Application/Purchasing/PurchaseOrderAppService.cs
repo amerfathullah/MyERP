@@ -1037,6 +1037,7 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
         order.CostCenterId = input.CostCenterId;
         order.ProjectId = input.ProjectId;
 
+        var supplierChanged = order.SupplierId != input.SupplierId;
         order.OrderDate = input.OrderDate;
         order.ExpectedDeliveryDate = input.ExpectedDeliveryDate;
         order.SupplierId = input.SupplierId;
@@ -1052,6 +1053,22 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
         order.Remarks = input.Remarks;
         order.CustomerId = input.CustomerId;
         order.ShippingAddressId = input.ShippingAddressId;
+
+        // Per ERPNext commit a5cc569789: refresh supplier billing address (and non-dropship shipping address) when supplier changes
+        if (supplierChanged)
+        {
+            var partyDefaults = LazyServiceProvider.LazyGetService<Core.DomainServices.PartyDefaultsService>();
+            if (partyDefaults != null)
+            {
+                var billingAddress = await partyDefaults.GetPrimaryAddressAsync("Supplier", input.SupplierId);
+                order.BillingAddressId = billingAddress?.Id;
+                if (!order.ShippingAddressId.HasValue && !order.CustomerId.HasValue)
+                {
+                    var shippingAddress = await partyDefaults.GetShippingAddressAsync("Supplier", input.SupplierId);
+                    order.ShippingAddressId = shippingAddress?.Id;
+                }
+            }
+        }
 
         await _transactionValidation.ValidatePriceListAsync(order.PriceListId);
 

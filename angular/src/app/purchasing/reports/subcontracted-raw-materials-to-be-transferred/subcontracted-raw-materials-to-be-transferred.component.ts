@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SubcontractedRawMaterialsToBeTransferredService } from '../../../proxy/purchasing/subcontracted-raw-materials-to-be-transferred.service';
 import type {
   SubcontractedRawMaterialsToBeTransferredReportDto,
@@ -182,6 +183,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 export class SubcontractedRawMaterialsToBeTransferredComponent implements OnInit {
   private service = inject(SubcontractedRawMaterialsToBeTransferredService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<SubcontractedRawMaterialsToBeTransferredReportDto | null>(null);
   isLoading = signal(false);
@@ -214,8 +216,9 @@ export class SubcontractedRawMaterialsToBeTransferredComponent implements OnInit
           this.report.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

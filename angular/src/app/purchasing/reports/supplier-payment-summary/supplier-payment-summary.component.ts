@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { SupplierPaymentSummaryService } from '../../../proxy/purchasing/supplier-payment-summary.service';
 import type { SupplierPaymentSummaryReportDto, SupplierPaymentLineDto } from '../../../proxy/purchasing/models';
@@ -156,6 +157,7 @@ import { CompanyCurrencyPipe } from '../../../shared/pipes/company-currency.pipe
 export class SupplierPaymentSummaryComponent implements OnInit {
   private service = inject(SupplierPaymentSummaryService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<SupplierPaymentSummaryReportDto | null>(null);
   loading = signal(false);
@@ -173,7 +175,7 @@ export class SupplierPaymentSummaryComponent implements OnInit {
     this.loading.set(true);
     this.service.getReport({ companyId, fromDate: this.fromDate, toDate: this.toDate }).subscribe({
       next: (r) => { this.report.set(r); this.loading.set(false); },
-      error: () => { this.loading.set(false); },
+      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

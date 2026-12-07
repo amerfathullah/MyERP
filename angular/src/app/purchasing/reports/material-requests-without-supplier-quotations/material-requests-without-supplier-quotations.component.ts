@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { MaterialRequestsWithoutSupplierQuotationsService } from '../../../proxy/purchasing/material-requests-without-supplier-quotations.service';
 import type { MaterialRequestsWithoutSupplierQuotationsReportDto, MaterialRequestsWithoutSupplierQuotationsItemDto } from '../../../proxy/purchasing/models';
 import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
@@ -185,6 +186,7 @@ export class MaterialRequestsWithoutSupplierQuotationsComponent implements OnIni
   private readonly warehouseService = inject(WarehouseService);
   private readonly companyContext = inject(CompanyContextService);
   private readonly router = inject(Router);
+  private readonly toaster = inject(ToasterService);
 
   data = signal<MaterialRequestsWithoutSupplierQuotationsReportDto | null>(null);
   isLoading = signal<boolean>(false);
@@ -245,9 +247,10 @@ export class MaterialRequestsWithoutSupplierQuotationsComponent implements OnIni
         this.data.set(result);
         this.isLoading.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.data.set(null);
         this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
       }
     });
   }

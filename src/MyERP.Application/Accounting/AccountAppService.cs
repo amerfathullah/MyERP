@@ -226,7 +226,69 @@ public class AccountAppService :
             }
         }
 
+        // Per ERPNext commit 0cb85fdb61: block disabling or converting to group any account
+        // configured as a Company default account (and block converting an account with GL entries to a group).
+        var isDisabling = entity.IsActive && !input.IsActive;
+        var isConvertingToGroup = !entity.IsGroup && input.IsGroup;
+        if (isDisabling || isConvertingToGroup)
+        {
+            await ValidateNotCompanyDefaultAccountAsync(entity, isDisabling ? "disable" : "convert to group");
+        }
+
+        if (isConvertingToGroup)
+        {
+            var jeRepo = JournalRepository;
+            if (jeRepo != null)
+            {
+                var jeQuery = await jeRepo.GetQueryableAsync();
+                if (jeQuery.Any(je => je.Lines.Any(l => l.AccountId == id)))
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Cannot convert account '{entity.AccountName}' to a group because it already has General Ledger entries.");
+                }
+            }
+        }
+
         return await base.UpdateAsync(id, input);
+    }
+
+    private async Task ValidateNotCompanyDefaultAccountAsync(Account account, string action)
+    {
+        var companyRepo = CompanyRepository;
+        if (companyRepo == null) return;
+
+        var company = await companyRepo.FindAsync(account.CompanyId);
+        if (company == null) return;
+
+        var matchedFields = GetMatchingCompanyDefaultAccountLabels(company, account.Id);
+        if (matchedFields.Count > 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail",
+                    $"Cannot {action} account '{account.AccountName}' because it is set as {string.Join(", ", matchedFields)} on Company '{company.Name}'.");
+        }
+    }
+
+    private static List<string> GetMatchingCompanyDefaultAccountLabels(Company company, Guid accountId)
+    {
+        var labels = new List<string>();
+        if (company.DefaultBankAccountId == accountId) labels.Add("Default Bank Account");
+        if (company.DefaultReceivableAccountId == accountId) labels.Add("Default Receivable Account");
+        if (company.DefaultPayableAccountId == accountId) labels.Add("Default Payable Account");
+        if (company.DefaultExpenseAccountId == accountId) labels.Add("Default Expense Account");
+        if (company.DefaultIncomeAccountId == accountId) labels.Add("Default Income Account");
+        if (company.StockReceivedButNotBilledAccountId == accountId) labels.Add("Stock Received But Not Billed Account");
+        if (company.StockDeliveredButNotBilledAccountId == accountId) labels.Add("Stock Delivered But Not Billed Account");
+        if (company.DefaultStockAdjustmentAccountId == accountId) labels.Add("Stock Adjustment Account");
+        if (company.BankChargesAccountId == accountId) labels.Add("Bank Charges Account");
+        if (company.ExchangeGainLossAccountId == accountId) labels.Add("Exchange Gain / Loss Account");
+        if (company.ExchangeGainAccountId == accountId) labels.Add("Exchange Gain Account");
+        if (company.ExchangeLossAccountId == accountId) labels.Add("Exchange Loss Account");
+        if (company.RoundOffAccountId == accountId) labels.Add("Round Off Account");
+        if (company.AccumulatedDepreciationAccountId == accountId) labels.Add("Accumulated Depreciation Account");
+        if (company.DepreciationExpenseAccountId == accountId) labels.Add("Depreciation Expense Account");
+        if (company.DisposalAccountId == accountId) labels.Add("Gain/Loss Account on Asset Disposal");
+        return labels;
     }
 
     /// <summary>
@@ -247,6 +309,12 @@ public class AccountAppService :
                 throw new BusinessException(MyERPDomainErrorCodes.AccountCannotBeDeleted)
                     .WithData("reason", "Account has been used in Journal Entries. Deactivate instead of deleting.");
             }
+        }
+
+        var accountToDelete = await Repository.FindAsync(id);
+        if (accountToDelete != null)
+        {
+            await ValidateNotCompanyDefaultAccountAsync(accountToDelete, "delete");
         }
 
         // Check if account is a group (has children)

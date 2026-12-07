@@ -1325,6 +1325,7 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
 
         await ValidateCompanyBoundariesAsync(input, order.CompanyId);
 
+        var customerChanged = order.CustomerId != input.CustomerId;
         order.OrderDate = input.OrderDate;
         order.DeliveryDate = input.DeliveryDate;
         order.CustomerId = input.CustomerId;
@@ -1332,6 +1333,19 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
         order.ContactPersonId = input.ContactPersonId;
         order.ShippingContactPersonId = input.ShippingContactPersonId;
         order.CurrencyCode = input.CurrencyCode;
+
+        // Per ERPNext commit a5cc569789: refresh party default addresses when customer changes on draft update
+        if (customerChanged)
+        {
+            var partyDefaults = LazyServiceProvider.LazyGetService<Core.DomainServices.PartyDefaultsService>();
+            if (partyDefaults != null)
+            {
+                var billingAddress = await partyDefaults.GetPrimaryAddressAsync("Customer", input.CustomerId);
+                order.BillingAddressId = billingAddress?.Id;
+                var shippingAddress = await partyDefaults.GetShippingAddressAsync("Customer", input.CustomerId);
+                order.ShippingAddressId = shippingAddress?.Id;
+            }
+        }
         var updateTermsResolution = LazyServiceProvider.LazyGetRequiredService<MyERP.Core.DomainServices.TermsResolutionService>();
         var effectiveTermsInput = MyERP.Core.DomainServices.TermsResolutionService.ClearStaleTerms(
             order.TermsAndConditionsId, order.Terms, input.TermsAndConditionsId, input.Terms);

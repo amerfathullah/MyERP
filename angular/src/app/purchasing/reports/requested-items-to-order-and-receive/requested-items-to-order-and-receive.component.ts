@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { RequestedItemsToOrderAndReceiveService } from '../../../proxy/purchasing/requested-items-to-order-and-receive.service';
 import type {
   RequestedItemsToOrderAndReceiveReportDto,
@@ -218,6 +219,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 export class RequestedItemsToOrderAndReceiveComponent implements OnInit {
   private service = inject(RequestedItemsToOrderAndReceiveService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<RequestedItemsToOrderAndReceiveReportDto | null>(null);
   loading = signal(false);
@@ -254,8 +256,9 @@ export class RequestedItemsToOrderAndReceiveComponent implements OnInit {
           this.report.set(res);
           this.loading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.loading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

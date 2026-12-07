@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SupplierQuotationComparisonService } from '../../../proxy/purchasing/supplier-quotation-comparison.service';
 import { RequestForQuotationService } from '../../../proxy/purchasing/request-for-quotation.service';
 import type {
@@ -246,6 +247,7 @@ export class SupplierQuotationComparisonComponent implements OnInit {
   private comparisonService = inject(SupplierQuotationComparisonService);
   private rfqService = inject(RequestForQuotationService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   comparison = signal<SupplierQuotationComparisonDto | null>(null);
   rfqs = signal<RfqDto[]>([]);
@@ -299,8 +301,9 @@ export class SupplierQuotationComparisonComponent implements OnInit {
           this.comparison.set(res);
           this.loading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.loading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }
