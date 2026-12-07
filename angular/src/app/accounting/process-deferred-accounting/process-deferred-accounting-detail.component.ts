@@ -175,6 +175,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
   form: FormGroup;
   companies: any[] = [];
   accounts: any[] = [];
+  private allAccounts: any[] = [];
 
   constructor() {
     const today = new Date().toISOString().split('T')[0];
@@ -192,6 +193,10 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
     this.processId = this.route.snapshot.params['id'];
     this.isNew = !this.processId || this.processId === 'new';
 
+    this.form.get('companyId')?.valueChanges.subscribe((companyId: string | null) => {
+      this.refreshAccounts(companyId);
+    });
+
     this.companyService.getList({ skipCount: 0, maxResultCount: 100 } as any).subscribe(res => {
       this.companies = res.items || [];
       if (this.isNew && this.companies.length > 0 && !this.form.get('companyId')?.value) {
@@ -200,7 +205,8 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
     });
 
     this.accountService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe(res => {
-      this.accounts = res.items || [];
+      this.allAccounts = res.items || [];
+      this.refreshAccounts(this.form.get('companyId')?.value);
     });
 
     if (!this.isNew && this.processId) {
@@ -219,6 +225,17 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
           this.form.disable();
         }
       });
+    }
+  }
+
+  private refreshAccounts(companyId?: string | null): void {
+    const cid = companyId || '';
+    this.accounts = this.allAccounts.filter(
+      (a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid)
+    );
+    const currentAcct = this.form.get('accountId')?.value;
+    if (currentAcct && this.allAccounts.length > 0 && !this.accounts.some(a => a.id === currentAcct)) {
+      this.form.patchValue({ accountId: null }, { emitEvent: false });
     }
   }
 

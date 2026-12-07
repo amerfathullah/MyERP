@@ -182,4 +182,45 @@ public class Opportunity : FullAuditedAggregateRoot<Guid>, IMultiTenant
             OpportunityAmount += item.Amount;
         }
     }
+
+    /// <summary>
+    /// Rejects creating or reassigning an Opportunity to a disabled Lead per ERPNext PR #70604
+    /// (commit 2db7fdb671, <c>Opportunity.validate_lead</c>).
+    /// </summary>
+    public static void ValidateLeadIsEnabledOnPartyChange(
+        bool isFromLead,
+        Guid? leadId,
+        bool isLeadDisabled,
+        bool partyChanged)
+    {
+        if (isFromLead && leadId.HasValue && leadId.Value != Guid.Empty && partyChanged && isLeadDisabled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("leadId", leadId.Value)
+                .WithData("detail", $"Lead {leadId.Value} is disabled and cannot be linked to an Opportunity.");
+        }
+    }
+
+    /// <summary>
+    /// Fills blank UOM values on Opportunity items from each item's master stock UOM per
+    /// ERPNext PR #70604 (<c>Opportunity.validate_item_details</c>).
+    /// </summary>
+    public void FillMissingItemUoms(IReadOnlyDictionary<Guid, string>? itemStockUomsById)
+    {
+        if (itemStockUomsById == null)
+        {
+            return;
+        }
+
+        foreach (var item in Items)
+        {
+            if (item.ItemId.HasValue
+                && string.IsNullOrWhiteSpace(item.Uom)
+                && itemStockUomsById.TryGetValue(item.ItemId.Value, out var stockUom)
+                && !string.IsNullOrWhiteSpace(stockUom))
+            {
+                item.Uom = stockUom.Trim();
+            }
+        }
+    }
 }

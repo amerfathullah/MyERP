@@ -164,8 +164,13 @@ export class ShareTransferFormComponent implements OnInit {
       this.shareholders.set((r.items ?? []).map(s => ({ id: s.id!, title: s.title! }))));
     this.shareTypeService.getList().subscribe(r =>
       this.shareTypes.set((r.items ?? []).map(t => ({ id: t.id!, title: t.title! }))));
-    this.accountService.getList({ maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe(r =>
-      this.accounts.set((r.items ?? []).map((a: any) => ({ id: a.id, accountCode: a.accountCode, accountName: a.accountName }))));
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.accountService.getList({ companyId: cid || undefined, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe(r =>
+      this.accounts.set(
+        (r.items ?? [])
+          .filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+          .map((a: any) => ({ id: a.id, accountCode: a.accountCode, accountName: a.accountName }))
+      ));
 
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {

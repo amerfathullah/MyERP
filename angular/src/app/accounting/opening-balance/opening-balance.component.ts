@@ -361,11 +361,14 @@ export class OpeningBalanceComponent implements OnInit {
   loadAccounts(): void {
     const companyId = this.companyContext.currentCompanyId();
     if (!companyId) return;
-    // Only load Balance Sheet accounts (types 0-2: Asset, Liability, Equity)
-    this.accountService.getList({ skipCount: 0, maxResultCount: 500 } as any)
+    // Only load non-group Balance Sheet accounts (types 0-2: Asset, Liability, Equity) for current company
+    this.accountService.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any)
       .subscribe(result => {
         const accounts = (result.items || []).filter((a: AccountDto) =>
-          (a.accountType ?? 0) <= 2 && !a.accountCode?.startsWith('0')  // BS accounts only
+          !a.isGroup
+          && (!a.companyId || a.companyId === companyId)
+          && (a.accountType ?? 0) <= 2
+          && !a.accountCode?.startsWith('0')  // BS accounts only
         );
         this.bsAccounts.set(accounts);
       });

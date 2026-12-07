@@ -145,8 +145,11 @@ export class JournalEntryTemplateFormComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any)
-      .subscribe(r => this.accounts.set(r.items ?? []));
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.accountService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any)
+      .subscribe(r => this.accounts.set(
+        (r.items ?? []).filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+      ));
 
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {

@@ -53,4 +53,35 @@ describe('OpeningBalanceComponent', () => {
     expect(comp.saving()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Opening JE failed');
   });
+
+  it('scopes opening balance BS accounts to non-group accounts of the active company', () => {
+    const accountMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'bs-c1-leaf', accountCode: '1100', accountName: 'Cash C1', accountType: 0, companyId: 'co-1', isGroup: false },
+          { id: 'bs-c1-group', accountCode: '1000', accountName: 'Assets Group', accountType: 0, companyId: 'co-1', isGroup: true },
+          { id: 'pl-c1-leaf', accountCode: '4100', accountName: 'Sales C1', accountType: 3, companyId: 'co-1', isGroup: false },
+          { id: 'bs-c2-leaf', accountCode: '1100', accountName: 'Cash C2', accountType: 0, companyId: 'co-2', isGroup: false },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: OpeningBalanceService, useValue: { getOpeningStatus: vi.fn().mockReturnValue(of({})) } },
+        { provide: AccountService, useValue: accountMock },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new OpeningBalanceComponent());
+    comp.loadAccounts();
+
+    expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
+    expect(comp.bsAccounts().map(a => a.id)).toEqual(['bs-c1-leaf']);
+  });
 });

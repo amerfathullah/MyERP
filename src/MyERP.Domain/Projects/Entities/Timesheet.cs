@@ -239,6 +239,101 @@ public class Timesheet : FullAuditedAggregateRoot<Guid>, IMultiTenant
         }
     }
 
+    /// <summary>
+    /// Resolves a Timesheet's exchange rate on save per ERPNext PR #70526 (commit 10dbda9e45):
+    /// - Same or empty currency resolves to 1.
+    /// - When currency changed since last save while exchange rate stayed equal to its saved value,
+    ///   refetches the rate for the new currency.
+    /// - When exchange rate is 0 or 1 for a foreign currency, attempts to fetch a rate.
+    /// </summary>
+    public static decimal ResolveExchangeRateOnSave(
+        string? currentCurrency,
+        decimal currentExchangeRate,
+        string? savedCurrency,
+        decimal? savedExchangeRate,
+        string companyCurrency,
+        Func<string, string, decimal> fetchExchangeRate)
+    {
+        if (string.IsNullOrWhiteSpace(currentCurrency)
+            || string.Equals(currentCurrency.Trim(), companyCurrency.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return 1m;
+        }
+
+        var currencyChangedWithoutRateEdit = !string.IsNullOrWhiteSpace(savedCurrency)
+            && !string.Equals(savedCurrency.Trim(), currentCurrency.Trim(), StringComparison.OrdinalIgnoreCase)
+            && savedExchangeRate.HasValue
+            && savedExchangeRate.Value == currentExchangeRate;
+
+        if (currencyChangedWithoutRateEdit)
+        {
+            return fetchExchangeRate(currentCurrency.Trim(), companyCurrency.Trim());
+        }
+
+        if (currentExchangeRate == 0m || currentExchangeRate == 1m)
+        {
+            var fetched = fetchExchangeRate(currentCurrency.Trim(), companyCurrency.Trim());
+            if (fetched != 0m || currentExchangeRate == 0m)
+            {
+                return fetched;
+            }
+        }
+
+        return currentExchangeRate;
+    }
+
+    /// <summary>
+    /// Updates a Timesheet detail's billing hours when hours changed without an explicit billing-hours
+    /// edit per ERPNext PR #70526 (<c>TimesheetDetail.update_billing_hours</c>).
+    /// </summary>
+    public static decimal ResolveBillingHoursOnSave(
+        bool isBillable,
+        decimal currentHours,
+        decimal currentBillingHours,
+        decimal? savedHours = null,
+        decimal? savedBillingHours = null)
+    {
+        if (!isBillable)
+        {
+            return 0m;
+        }
+
+        var hoursChangedWithoutBillingEdit = savedHours.HasValue
+            && savedBillingHours.HasValue
+            && savedBillingHours.Value == currentBillingHours
+            && savedHours.Value != currentHours;
+
+        if (currentBillingHours == 0m || hoursChangedWithoutBillingEdit)
+        {
+            return currentHours;
+        }
+
+        return currentBillingHours;
+    }
+
+    /// <summary>
+    /// Clears unchanged billing/costing rates on a Timesheet row when the Timesheet's employee
+    /// changed since the last save so the new employee's rates are re-fetched per ERPNext PR #70526
+    /// (<c>Timesheet.clear_unchanged_rates</c>).
+    /// </summary>
+    public static (decimal BillingRate, decimal CostingRate) ClearUnchangedRatesOnEmployeeChange(
+        Guid? savedEmployeeId,
+        Guid currentEmployeeId,
+        decimal currentBillingRate,
+        decimal currentCostingRate,
+        decimal savedBillingRate,
+        decimal savedCostingRate)
+    {
+        if (!savedEmployeeId.HasValue || savedEmployeeId.Value == currentEmployeeId)
+        {
+            return (currentBillingRate, currentCostingRate);
+        }
+
+        var billingRate = currentBillingRate == savedBillingRate ? 0m : currentBillingRate;
+        var costingRate = currentCostingRate == savedCostingRate ? 0m : currentCostingRate;
+        return (billingRate, costingRate);
+    }
+
     private void RecalculateTotals()
     {
         TotalHours = _details.Sum(d => d.Hours);

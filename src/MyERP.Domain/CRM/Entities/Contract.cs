@@ -230,6 +230,45 @@ public class Contract : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         FulfilmentStatus = status;
     }
+
+    /// <summary>
+    /// Applies a Contract Template's fulfilment flag, checklist requirements, and rendered contract
+    /// terms on save when <see cref="ContractTerms"/> is still empty per ERPNext PR #70604
+    /// (commit 2db7fdb671, <c>Contract.set_template_details</c>).
+    /// </summary>
+    public void ApplyTemplateIfTermsBlank(
+        bool templateRequiresFulfilment,
+        IEnumerable<string>? templateRequirements,
+        string? renderedTemplateTerms)
+    {
+        if (!string.IsNullOrWhiteSpace(ContractTerms))
+        {
+            return;
+        }
+
+        if (!RequiresFulfilment && templateRequiresFulfilment)
+        {
+            RequiresFulfilment = true;
+        }
+
+        if (RequiresFulfilment && _fulfilmentChecklist.Count == 0 && templateRequirements != null)
+        {
+            foreach (var req in templateRequirements)
+            {
+                if (!string.IsNullOrWhiteSpace(req))
+                {
+                    _fulfilmentChecklist.Add(new ContractFulfilmentChecklistItem(Guid.NewGuid(), Id, req.Trim()));
+                }
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(renderedTemplateTerms))
+        {
+            ContractTerms = renderedTemplateTerms;
+        }
+
+        RecalculateFulfilmentStatus(DateTime.UtcNow);
+    }
 }
 
 /// <summary>

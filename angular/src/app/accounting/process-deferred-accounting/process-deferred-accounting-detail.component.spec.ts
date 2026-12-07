@@ -41,4 +41,41 @@ describe('ProcessDeferredAccountingDetailComponent', () => {
     comp.cancel();
     expect(serviceMock.cancel).toHaveBeenCalledWith('pda-1');
   });
+
+  it('scopes deferred accounts to non-group accounts of selected company and clears stale selection on switch', () => {
+    const injector = Injector.create({
+      providers: [
+        FormBuilder,
+        { provide: ActivatedRoute, useValue: { snapshot: { params: { id: 'new' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ProcessDeferredAccountingService, useValue: {} },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'co-1' }, { id: 'co-2' }] })) } },
+        {
+          provide: AccountService,
+          useValue: {
+            getList: vi.fn().mockReturnValue(of({
+              items: [
+                { id: 'def-c1-leaf', accountName: 'Deferred Rev C1', companyId: 'co-1', isGroup: false },
+                { id: 'def-c1-group', accountName: 'Deferred Group C1', companyId: 'co-1', isGroup: true },
+                { id: 'def-c2-leaf', accountName: 'Deferred Rev C2', companyId: 'co-2', isGroup: false },
+              ],
+            })),
+          },
+        },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new ProcessDeferredAccountingDetailComponent());
+    comp.ngOnInit();
+
+    expect(comp.accounts.map((a: any) => a.id)).toEqual(['def-c1-leaf']);
+
+    comp.form.patchValue({ accountId: 'def-c1-leaf' });
+    comp.form.patchValue({ companyId: 'co-2' });
+    expect(comp.accounts.map((a: any) => a.id)).toEqual(['def-c2-leaf']);
+    expect(comp.form.get('accountId')?.value).toBeNull();
+  });
 });
