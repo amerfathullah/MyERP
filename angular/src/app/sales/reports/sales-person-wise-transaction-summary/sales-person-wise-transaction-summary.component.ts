@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SalesPersonWiseTransactionSummaryService } from '../../../proxy/sales/sales-person-wise-transaction-summary.service';
 import type {
   SalesPersonWiseTransactionSummaryReportDto,
@@ -260,6 +261,7 @@ export class SalesPersonWiseTransactionSummaryComponent implements OnInit {
   private reportService = inject(SalesPersonWiseTransactionSummaryService);
   private salesPersonService = inject(SalesPersonService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<SalesPersonWiseTransactionSummaryReportDto | null>(null);
   salesPersons = signal<SalesPersonDto[]>([]);
@@ -310,8 +312,9 @@ export class SalesPersonWiseTransactionSummaryComponent implements OnInit {
           this.report.set(data);
           this.loading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.loading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SalesCommissionReportService } from '../../../proxy/sales/sales-commission-report.service';
 import type { SalesCommissionReportDto } from '../../../proxy/sales/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
@@ -123,6 +124,7 @@ import { RouterModule } from '@angular/router';
 export class SalesCommissionReportComponent implements OnInit {
   private reportService = inject(SalesCommissionReportService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<SalesCommissionReportDto | null>(null);
   isLoading = signal(false);
@@ -147,7 +149,7 @@ export class SalesCommissionReportComponent implements OnInit {
         this.report.set(data);
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

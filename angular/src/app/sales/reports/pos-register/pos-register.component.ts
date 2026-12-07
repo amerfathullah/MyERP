@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { PosRegisterService } from '../../../proxy/sales/pos-register.service';
 import type {
   PosProfileDto,
@@ -270,6 +271,7 @@ export class PosRegisterComponent implements OnInit {
   private posProfileService = inject(PosProfileService);
   private companyService = inject(CompanyService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   companies = signal<CompanyDto[]>([]);
   posProfiles = signal<PosProfileDto[]>([]);
@@ -364,8 +366,9 @@ export class PosRegisterComponent implements OnInit {
           this.report.set(res);
           this.loading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.loading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

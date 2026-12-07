@@ -442,6 +442,61 @@ public class AssetLifecycleManager : DomainService
     }
 
     /// <summary>
+    /// Synchronizes an Asset's salvage value (<c>ExpectedValueAfterUsefulLife</c>) and salvage percentage
+    /// on create/update per ERPNext commits 71762b9175, 190491a7c2, 7e48878f35, and 96e2cd1a3e:
+    /// - Skips split assets, non-depreciable assets, or non-positive purchase amounts.
+    /// - Keeps both fields as sent when both changed together.
+    /// - Lets an explicit salvage value change win over a purchase amount change (and clears percentage when zeroed).
+    /// - Recomputes salvage value from percentage when percentage changes (including clearing to 0) or purchase amount changes.
+    /// </summary>
+    public static (decimal SalvageValue, decimal SalvagePercentage) SyncSalvageValues(
+        decimal netPurchaseAmount,
+        bool purchaseAmountChanged,
+        bool calculateDepreciation,
+        bool isSplitAsset,
+        decimal currentSalvageValue,
+        decimal currentSalvagePercentage,
+        decimal previousSalvageValue = 0m,
+        decimal previousSalvagePercentage = 0m,
+        int valuePrecision = 2,
+        int percentagePrecision = 2)
+    {
+        if (isSplitAsset || !calculateDepreciation || netPurchaseAmount <= 0m)
+        {
+            return (currentSalvageValue, currentSalvagePercentage);
+        }
+
+        var valueChanged = previousSalvageValue != currentSalvageValue;
+        var percentageChanged = previousSalvagePercentage != currentSalvagePercentage;
+        if (valueChanged && percentageChanged)
+        {
+            return (currentSalvageValue, currentSalvagePercentage);
+        }
+
+        var valueFromPercentage = Math.Round(
+            netPurchaseAmount * currentSalvagePercentage / 100m,
+            valuePrecision,
+            MidpointRounding.AwayFromZero);
+
+        if (valueChanged
+            && Math.Round(currentSalvageValue, valuePrecision, MidpointRounding.AwayFromZero) != valueFromPercentage)
+        {
+            var derivedPct = Math.Round(
+                currentSalvageValue * 100m / netPurchaseAmount,
+                percentagePrecision,
+                MidpointRounding.AwayFromZero);
+            return (currentSalvageValue, derivedPct);
+        }
+
+        if (percentageChanged || (purchaseAmountChanged && currentSalvagePercentage > 0m))
+        {
+            return (valueFromPercentage, currentSalvagePercentage);
+        }
+
+        return (currentSalvageValue, currentSalvagePercentage);
+    }
+
+    /// <summary>
     /// Computes disposal depreciation amount for a finance book schedule row, handling disposal in the
     /// final pro-rata period linearly against remaining depreciable balance and always capping depreciation
     /// so net book value never drops below <paramref name="expectedValueAfterUsefulLife"/> (salvage value)

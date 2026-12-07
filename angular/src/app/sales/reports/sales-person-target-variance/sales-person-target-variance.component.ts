@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SalesPersonTargetVarianceService } from '../../../proxy/sales/sales-person-target-variance.service';
 import type {
   SalesPersonTargetVarianceReportDto,
@@ -285,6 +286,7 @@ export class SalesPersonTargetVarianceComponent implements OnInit {
   private fiscalYearService = inject(FiscalYearService);
   private itemGroupService = inject(ItemGroupService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<SalesPersonTargetVarianceReportDto | null>(null);
   salesPersons = signal<SalesPersonDto[]>([]);
@@ -373,8 +375,9 @@ export class SalesPersonTargetVarianceComponent implements OnInit {
           this.report.set(data);
           this.loading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.loading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

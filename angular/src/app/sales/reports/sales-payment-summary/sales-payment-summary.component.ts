@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SalesPaymentSummaryService } from '../../../proxy/sales/sales-payment-summary.service';
 import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
 import { CompanyService } from '../../../proxy/core/company.service';
@@ -162,6 +163,7 @@ export class SalesPaymentSummaryComponent implements OnInit {
   private warehouseService = inject(WarehouseService);
   private companyService = inject(CompanyService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   fromDate = new Date(Date.now() - 30 * 86400000).toISOString().substring(0, 10);
   toDate = new Date().toISOString().substring(0, 10);
@@ -209,7 +211,7 @@ export class SalesPaymentSummaryComponent implements OnInit {
         this.report.set(res);
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder } from '@angular/forms';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { of } from 'rxjs';
 import { SalesRegisterComponent, buildItemWiseSalesCsvRows } from './sales-register.component';
 import { SalesRegisterService } from '../../../proxy/sales/sales-register.service';
@@ -55,6 +56,7 @@ describe('SalesRegisterComponent', () => {
         { provide: CustomerGroupService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'comp-1', name: 'Main' }] })) } },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: { error: vi.fn() } },
       ],
     });
 

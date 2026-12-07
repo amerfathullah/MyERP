@@ -52,7 +52,8 @@ public class AssetMaintenanceTask : FullAuditedEntity<Guid>, IMultiTenant
 
     /// <summary>
     /// Calculates next due date respecting periodicity, start/end dates, and last completion date.
-    /// Per ERPNext PR #59998 / commit ea529f57d2 & 4375048459.
+    /// Per ERPNext PR #59998 / commit ea529f57d2, 4375048459, and commit 039236bc84
+    /// (compare LastCompletionDate vs StartDate by calendar date; only advance from LastCompletionDate when strictly later).
     /// </summary>
     public static DateTime? CalculateNextDueDate(
         MaintenancePeriodicity periodicity,
@@ -60,7 +61,9 @@ public class AssetMaintenanceTask : FullAuditedEntity<Guid>, IMultiTenant
         DateTime? endDate = null,
         DateTime? lastCompletionDate = null)
     {
-        var fromDate = lastCompletionDate ?? startDate;
+        var fromDate = (lastCompletionDate.HasValue && (startDate == default || lastCompletionDate.Value.Date > startDate.Date))
+            ? lastCompletionDate.Value
+            : startDate;
         DateTime next = periodicity switch
         {
             MaintenancePeriodicity.Daily => fromDate.AddDays(1),

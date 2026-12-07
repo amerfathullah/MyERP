@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyService } from '../../../proxy/core/company.service';
 import { CustomerGroupService } from '../../../proxy/core/customer-group.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
@@ -54,6 +55,7 @@ export class SalesRegisterComponent implements OnInit {
   private customerGroupService = inject(CustomerGroupService);
   private companyService = inject(CompanyService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   filters = this.fb.group({
     companyId: ['', Validators.required],
@@ -118,7 +120,7 @@ export class SalesRegisterComponent implements OnInit {
         itemCode: itemCode?.trim() || undefined,
       }).subscribe({
         next: data => { this.itemWiseReport.set(data); this.isLoading.set(false); },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
       });
       return;
     }
@@ -132,7 +134,7 @@ export class SalesRegisterComponent implements OnInit {
       includePayments: includePayments || false,
     } as any).subscribe({
       next: data => { this.report.set(data); this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

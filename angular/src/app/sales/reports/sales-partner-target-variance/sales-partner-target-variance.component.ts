@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SalesPartnerTargetVarianceService } from '../../../proxy/sales/sales-partner-target-variance.service';
 import type {
   SalesPartnerDto,
@@ -326,6 +327,7 @@ export class SalesPartnerTargetVarianceComponent implements OnInit {
   private itemGroupService = inject(ItemGroupService);
   private companyService = inject(CompanyService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<SalesPartnerTargetVarianceReportDto | null>(null);
   salesPartners = signal<SalesPartnerDto[]>([]);
@@ -427,8 +429,9 @@ export class SalesPartnerTargetVarianceComponent implements OnInit {
           this.report.set(data);
           this.loading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.loading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

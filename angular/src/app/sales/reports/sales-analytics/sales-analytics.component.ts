@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SalesAnalyticsService } from '../../../proxy/sales/sales-analytics.service';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 
@@ -177,6 +178,7 @@ export class SalesAnalyticsComponent implements OnInit {
   private analyticsService = inject(SalesAnalyticsService);
   private companyContext = inject(CompanyContextService);
   private l = inject(LocalizationService);
+  private toaster = inject(ToasterService);
 
   report = signal<AnalyticsReport | null>(null);
   loading = signal(false);
@@ -228,7 +230,7 @@ export class SalesAnalyticsComponent implements OnInit {
       entityIds: entityIds && entityIds.length > 0 ? entityIds : undefined,
     } as any).subscribe({
       next: data => { this.report.set(data as any); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 
