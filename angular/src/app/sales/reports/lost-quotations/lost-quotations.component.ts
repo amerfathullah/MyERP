@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { LostQuotationsService } from '../../../proxy/sales/lost-quotations.service';
 import type {
   LostQuotationsReportDto,
@@ -220,6 +221,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 export class LostQuotationsComponent implements OnInit {
   private service = inject(LostQuotationsService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   groupBy = 'Lost Reason';
   timespan = 'This Year';
@@ -261,8 +263,9 @@ export class LostQuotationsComponent implements OnInit {
           this.report.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

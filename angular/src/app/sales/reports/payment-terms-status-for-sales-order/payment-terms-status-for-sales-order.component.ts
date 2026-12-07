@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { PaymentTermsStatusForSalesOrderService } from '../../../proxy/sales/payment-terms-status-for-sales-order.service';
 import type { PaymentTermsStatusForSalesOrderReportDto } from '../../../proxy/sales/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
@@ -185,6 +186,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 export class PaymentTermsStatusForSalesOrderComponent implements OnInit {
   private service = inject(PaymentTermsStatusForSalesOrderService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   data = signal<PaymentTermsStatusForSalesOrderReportDto | null>(null);
   isLoading = signal(false);
@@ -220,8 +222,9 @@ export class PaymentTermsStatusForSalesOrderComponent implements OnInit {
           this.data.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

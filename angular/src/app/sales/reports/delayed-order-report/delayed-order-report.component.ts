@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { DelayedOrderReportService } from '../../../proxy/sales/delayed-order-report.service';
 import type { DelayedOrderReportDto, DelayedOrderRowDto } from '../../../proxy/sales/models';
 import { CustomerService } from '../../../proxy/sales/customer.service';
@@ -257,6 +258,7 @@ export class DelayedOrderReportComponent implements OnInit {
   private delayedOrderService = inject(DelayedOrderReportService);
   private customerService = inject(CustomerService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   fromDate = '';
   toDate = '';
@@ -312,8 +314,9 @@ export class DelayedOrderReportComponent implements OnInit {
           this.data.set(result);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

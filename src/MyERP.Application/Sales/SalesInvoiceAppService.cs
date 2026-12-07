@@ -1429,15 +1429,30 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 .Select(i => i.SalesOrderItemId!.Value)
                 .Distinct()
                 .ToList();
-            if (dnRequired && linkedSoItemIds.Count > 0)
+            if ((dnRequired || (invoice.UpdateStock && !invoice.IsReturn)) && linkedSoItemIds.Count > 0)
             {
                 var linkedOrders = (await _salesOrderRepository.GetQueryableAsync())
                     .Where(so => so.Items.Any(soi => linkedSoItemIds.Contains(soi.Id)))
                     .ToList();
-                skipDeliverySoItemIds = linkedOrders
-                    .SelectMany(so => so.Items.Where(i => i.DeliveredBySupplier || i.SkipDelivery || so.SkipDeliveryNote))
-                    .Select(i => i.Id)
-                    .ToHashSet();
+
+                // Per ERPNext commits f3d29a314e & a3d2c6e60d (sales_invoice.py validate_dropship_item):
+                // drop-shipped items are delivered directly by the supplier, so Sales/POS Invoice cannot update stock.
+                if (invoice.UpdateStock && !invoice.IsReturn)
+                {
+                    var dropShipSoItemIds = linkedOrders
+                        .SelectMany(so => so.Items.Where(i => i.DeliveredBySupplier))
+                        .Select(i => i.Id)
+                        .ToHashSet();
+                    SalesInvoiceManager.ValidateDropShipStockUpdate(invoice, dropShipSoItemIds);
+                }
+
+                if (dnRequired)
+                {
+                    skipDeliverySoItemIds = linkedOrders
+                        .SelectMany(so => so.Items.Where(i => i.DeliveredBySupplier || i.SkipDelivery || so.SkipDeliveryNote))
+                        .Select(i => i.Id)
+                        .ToHashSet();
+                }
             }
             SalesInvoiceManager.ValidateDnRequired(invoice, dnRequired, skipDeliverySoItemIds);
 

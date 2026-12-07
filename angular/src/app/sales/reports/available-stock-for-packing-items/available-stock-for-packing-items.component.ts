@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SalesAnalyticsService } from '../../../proxy/sales/sales-analytics.service';
 import { ProductBundleService } from '../../../proxy/sales/product-bundle.service';
 import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
@@ -191,6 +192,7 @@ export class AvailableStockForPackingItemsComponent implements OnInit {
   private bundleService = inject(ProductBundleService);
   private warehouseService = inject(WarehouseService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   reportData = signal<AvailableStockForPackingItemDto[]>([]);
   productBundles = signal<ProductBundleDto[]>([]);
@@ -289,9 +291,10 @@ export class AvailableStockForPackingItemsComponent implements OnInit {
           this.reportData.set(data || []);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.reportData.set([]);
           this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

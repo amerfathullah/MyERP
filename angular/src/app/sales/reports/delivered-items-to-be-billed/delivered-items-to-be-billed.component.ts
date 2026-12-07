@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { DeliveredItemsToBeBilledService } from '../../../proxy/sales/delivered-items-to-be-billed.service';
 import type {
   DeliveredItemsToBeBilledReportDto,
@@ -200,6 +201,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 export class DeliveredItemsToBeBilledComponent implements OnInit {
   private reportService = inject(DeliveredItemsToBeBilledService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<DeliveredItemsToBeBilledReportDto | null>(null);
   loading = signal<boolean>(false);
@@ -226,8 +228,9 @@ export class DeliveredItemsToBeBilledComponent implements OnInit {
           this.report.set(res);
           this.loading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.loading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

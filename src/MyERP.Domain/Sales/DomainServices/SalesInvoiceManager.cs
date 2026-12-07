@@ -84,6 +84,24 @@ public class SalesInvoiceManager : DomainService
     }
 
     /// <summary>
+    /// Blocks updating stock on non-return Sales/POS Invoices for items delivered directly by a supplier (drop ship).
+    /// Per ERPNext commits f3d29a314e &amp; a3d2c6e60d (<c>sales_invoice.py: validate_dropship_item</c>).
+    /// </summary>
+    public static void ValidateDropShipStockUpdate(SalesInvoice invoice, ISet<Guid>? dropShipSoItemIds)
+    {
+        if (!invoice.UpdateStock || invoice.IsReturn || dropShipSoItemIds == null || dropShipSoItemIds.Count == 0)
+            return;
+
+        var blocked = invoice.Items.FirstOrDefault(i =>
+            i.SalesOrderItemId.HasValue && dropShipSoItemIds.Contains(i.SalesOrderItemId.Value));
+        if (blocked != null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Item '{blocked.Description}' is delivered by supplier (drop ship) and cannot update stock on a Sales Invoice.");
+        }
+    }
+
+    /// <summary>
     /// Validates Debit Note constraints per ERPNext:
     /// - Mutually exclusive with IsReturn
     /// - Cannot update stock (financial-only)

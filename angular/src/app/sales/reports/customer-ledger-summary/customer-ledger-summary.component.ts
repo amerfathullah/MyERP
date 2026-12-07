@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CustomerLedgerSummaryService } from '../../../proxy/sales/customer-ledger-summary.service';
 import { CustomerService } from '../../../proxy/sales/customer.service';
 import type {
@@ -239,6 +240,7 @@ export class CustomerLedgerSummaryComponent implements OnInit {
   private ledgerService = inject(CustomerLedgerSummaryService);
   private customerService = inject(CustomerService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<CustomerLedgerSummaryReportDto | null>(null);
   customers = signal<CustomerDto[]>([]);
@@ -294,8 +296,9 @@ export class CustomerLedgerSummaryComponent implements OnInit {
           this.report.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

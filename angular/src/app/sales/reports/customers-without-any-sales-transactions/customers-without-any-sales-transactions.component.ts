@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CustomersWithoutAnySalesTransactionsService } from '../../../proxy/sales/customers-without-any-sales-transactions.service';
 import type {
   CustomersWithoutAnySalesTransactionsReportDto,
@@ -130,6 +131,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 export class CustomersWithoutAnySalesTransactionsComponent implements OnInit {
   private service = inject(CustomersWithoutAnySalesTransactionsService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   customerSearch = '';
   isLoading = signal(false);
@@ -152,8 +154,9 @@ export class CustomersWithoutAnySalesTransactionsComponent implements OnInit {
           this.report.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

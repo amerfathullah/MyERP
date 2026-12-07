@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { InactiveCustomersService } from '../../../proxy/sales/inactive-customers.service';
 import type {
   InactiveCustomersReportDto,
@@ -201,6 +202,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 export class InactiveCustomersComponent implements OnInit {
   private service = inject(InactiveCustomersService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   docType = 'Sales Order';
   daysSinceLastOrder = 60;
@@ -230,8 +232,9 @@ export class InactiveCustomersComponent implements OnInit {
           this.report.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

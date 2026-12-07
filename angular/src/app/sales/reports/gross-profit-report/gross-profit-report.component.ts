@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyService } from '../../../proxy/core/company.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
@@ -23,6 +24,7 @@ export class GrossProfitReportComponent implements OnInit {
   private reportService = inject(GrossProfitReportService);
   private companyService = inject(CompanyService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   filters = this.fb.group({
     companyId: ['', Validators.required],
@@ -64,7 +66,7 @@ export class GrossProfitReportComponent implements OnInit {
       groupBy: groupBy!
     }).subscribe({
       next: data => { this.report.set(data); this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

@@ -642,12 +642,29 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         if (addedSecondaryItems.Count == 0)
             return;
 
-        // Per ERPNext PR #70601: validate generated secondary items and their warehouses
+        // Per ERPNext PR #70601 & commit 497b53970b: validate generated secondary items are active stock items
+        var addedSecItemIds = addedSecondaryItems.Select(s => s.ItemId).Distinct().ToArray();
         var itemValidation = LazyServiceProvider?.LazyGetService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
         if (itemValidation != null)
         {
-            await itemValidation.ValidateItemsForTransactionAsync(
-                addedSecondaryItems.Select(s => s.ItemId).Distinct().ToArray());
+            await itemValidation.ValidateItemsForTransactionAsync(addedSecItemIds);
+        }
+
+        var secItemRepo = LazyServiceProvider?.LazyGetService<IRepository<Item, Guid>>();
+        if (secItemRepo != null)
+        {
+            var secItemQuery = await secItemRepo.GetQueryableAsync();
+            if (secItemQuery != null)
+            {
+                var nonStockItem = secItemQuery
+                    .Where(i => addedSecItemIds.Contains(i.Id) && !i.MaintainStock)
+                    .FirstOrDefault();
+                if (nonStockItem != null)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Secondary item '{nonStockItem.ItemCode}' must be a stock item to be received in a Subcontracting Receipt.");
+                }
+            }
         }
 
         var secWarehouseIds = addedSecondaryItems

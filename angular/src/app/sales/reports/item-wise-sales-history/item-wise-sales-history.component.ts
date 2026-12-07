@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ItemSalesService } from '../../../proxy/sales/item-sales.service';
 import type {
   ItemWiseSalesHistoryReportDto,
@@ -234,6 +235,7 @@ export class ItemWiseSalesHistoryComponent implements OnInit {
   private itemSalesService = inject(ItemSalesService);
   private customerService = inject(CustomerService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<ItemWiseSalesHistoryReportDto | null>(null);
   customers = signal<CustomerDto[]>([]);
@@ -291,8 +293,9 @@ export class ItemWiseSalesHistoryComponent implements OnInit {
           this.report.set(res);
           this.loading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.loading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

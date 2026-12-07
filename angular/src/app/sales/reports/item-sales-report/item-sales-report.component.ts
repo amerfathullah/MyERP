@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ItemSalesService } from '../../../proxy/sales/item-sales.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
@@ -20,6 +21,7 @@ import type { ItemSalesLineDto } from '../../../proxy/sales/models';
 export class ItemSalesReportComponent implements OnInit {
   private itemSalesService = inject(ItemSalesService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   items = signal<ItemSalesLineDto[]>([]);
   isLoading = signal(false);
@@ -47,7 +49,7 @@ export class ItemSalesReportComponent implements OnInit {
         this.uniqueItems.set(result.uniqueItems ?? 0);
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

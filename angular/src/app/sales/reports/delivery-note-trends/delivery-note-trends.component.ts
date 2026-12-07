@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { DeliveryNoteTrendsService } from '../../../proxy/sales/delivery-note-trends.service';
 import type {
   DeliveryNoteTrendsReportDto,
@@ -348,6 +349,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 export class DeliveryNoteTrendsComponent implements OnInit {
   private trendsService = inject(DeliveryNoteTrendsService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   report = signal<DeliveryNoteTrendsReportDto | null>(null);
   isLoading = signal<boolean>(false);
@@ -404,9 +406,10 @@ export class DeliveryNoteTrendsComponent implements OnInit {
           this.report.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.report.set(null);
           this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }
