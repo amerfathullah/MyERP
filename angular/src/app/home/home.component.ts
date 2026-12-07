@@ -65,7 +65,7 @@ export class HomeComponent implements OnInit {
         },
         error: (err: any) => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message || 'Failed to load dashboard summary');
+          this.toaster.error(err?.error?.error?.message || '::FailedToLoad');
         },
       });
       // Load batches expiring within 30 days for compliance alert
@@ -189,7 +189,7 @@ export class HomeComponent implements OnInit {
       next: () => {
         this.lowStockItems.update(items => items.filter(i => i.itemId !== item.itemId));
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || 'Failed to create reorder material request'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -211,7 +211,7 @@ export class HomeComponent implements OnInit {
       },
       error: (err: any) => {
         this.isCreatingReorderMR.set(false);
-        this.toaster.error(err?.error?.error?.message || 'Failed to create reorder material request');
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
       },
     });
   }

@@ -604,6 +604,41 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
     /// </summary>
     public bool IsBlockedOnDate(DateTime date) => OnHold && (!ReleaseDate.HasValue || ReleaseDate.Value.Date > date.Date);
 
+    /// <summary>
+    /// Computes default <c>PaidAmount</c> (in invoice currency), <c>BasePaidAmount</c> (in company currency),
+    /// and remaining <c>OutstandingAmount</c> (in party account currency) when <c>IsPaid</c> is enabled without
+    /// an explicit paid amount per ERPNext PR #70449 (commit <c>3e86e50be3</c>, <c>set_default_paid_amount</c>).
+    /// Converts party-account-currency outstanding into invoice currency when they differ instead of copying
+    /// the company-currency outstanding verbatim into the foreign-currency <c>PaidAmount</c>.
+    /// </summary>
+    public static (decimal PaidAmount, decimal BasePaidAmount, decimal RemainingOutstanding) ComputeDefaultPaidAmountInInvoiceCurrency(
+        decimal outstandingAmount,
+        string? partyAccountCurrency,
+        string? invoiceCurrency,
+        decimal conversionRate,
+        int precision = 2)
+    {
+        if (outstandingAmount <= 0m)
+            return (0m, 0m, Math.Round(outstandingAmount, precision, MidpointRounding.AwayFromZero));
+
+        var rate = conversionRate > 0m ? conversionRate : 1m;
+        var inInvoiceCurrency = string.Equals(
+            partyAccountCurrency?.Trim(),
+            invoiceCurrency?.Trim(),
+            StringComparison.OrdinalIgnoreCase);
+
+        var paidAmount = Math.Round(
+            inInvoiceCurrency ? outstandingAmount : (outstandingAmount / rate),
+            precision,
+            MidpointRounding.AwayFromZero);
+
+        var basePaidAmount = Math.Round(paidAmount * rate, precision, MidpointRounding.AwayFromZero);
+        var paidInPartyCurrency = inInvoiceCurrency ? paidAmount : basePaidAmount;
+        var remainingOutstanding = Math.Round(outstandingAmount - paidInPartyCurrency, precision, MidpointRounding.AwayFromZero);
+
+        return (paidAmount, basePaidAmount, remainingOutstanding);
+    }
+
     private void RecalculateTotals()
     {
         NetTotal = _items.Sum(i => i.LineTotal);

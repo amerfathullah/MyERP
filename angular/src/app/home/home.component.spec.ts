@@ -91,4 +91,16 @@ describe('HomeComponent Dashboard Widgets', () => {
     comp.createSingleReorderMR({ itemId: 'item-1' });
     expect(toasterMock.error).toHaveBeenCalledWith('MR creation failed');
   });
+
+  it('uses localized fallback keys when API errors omit a message', () => {
+    dashboardMock.getSummary.mockReturnValue(throwError(() => ({})));
+    dashboardMock.createReorderMaterialRequest.mockReturnValue(throwError(() => ({})));
+
+    const comp = createComponent(true);
+    comp.ngOnInit();
+    expect(toasterMock.error).toHaveBeenCalledWith('::FailedToLoad');
+
+    comp.createSingleReorderMR({ itemId: 'item-1' });
+    expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
+  });
 });

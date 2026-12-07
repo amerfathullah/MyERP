@@ -335,5 +335,59 @@ describe('PurchaseInvoice form DTO mapping', () => {
       expect(comp.selectedTaxRules()).toEqual([]);
       expect(comp.calcResult.totalTax).toBe(0);
     });
+
+    it('filters warehouses and reloads tax templates for the current invoice company on company change (PR #70992)', () => {
+      const piServiceMock = {
+        get: vi.fn().mockReturnValue(of({
+          id: 'pi-c2',
+          companyId: 'comp-2',
+          supplierId: 'sup-2',
+          currencyCode: 'MYR',
+          items: [],
+        })),
+        checkDuplicateSupplierInvoice: vi.fn().mockReturnValue(of({ isDuplicate: false })),
+      };
+      const taxTemplateMock = {
+        getActiveTemplates: vi.fn().mockImplementation((cid: string) =>
+          of([{ id: `tmpl-${cid}`, isDefault: true, rows: [] }])),
+        getDefault: vi.fn().mockReturnValue(of(null)),
+      };
+      const warehouseMock = {
+        getList: vi.fn().mockReturnValue(of({
+          items: [
+            { id: 'wh-1', name: 'Comp 1 WH', companyId: 'comp-1', isGroup: false },
+            { id: 'wh-2', name: 'Comp 2 WH', companyId: 'comp-2', isGroup: false },
+            { id: 'wh-grp', name: 'Group WH', companyId: 'comp-2', isGroup: true },
+          ],
+        })),
+      };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: (k: string) => (k === 'id' ? 'pi-c2' : null) }, queryParams: {} } } },
+          { provide: TaxCalculationService, useValue: new TaxCalculationService() },
+          { provide: PurchaseInvoiceService, useValue: piServiceMock },
+          { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: WarehouseService, useValue: warehouseMock },
+          { provide: PaymentTermsTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: PartyDetailsService, useValue: { getSupplierDetails: vi.fn().mockReturnValue(of({})) } },
+          { provide: TaxCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: TaxRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: TaxChargesTemplateService, useValue: taxTemplateMock },
+          { provide: CurrencyExchangeService, useValue: {} },
+          { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PurchaseInvoiceFormComponent());
+      comp.ngOnInit();
+
+      expect(comp.warehouses().map(w => w.id)).toEqual(['wh-2']);
+      expect(taxTemplateMock.getActiveTemplates).toHaveBeenCalledWith('comp-2', expect.anything());
+    });
   });
 });

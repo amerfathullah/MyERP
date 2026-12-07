@@ -318,4 +318,86 @@ public class QualityInspectionEnforcementService : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Resolves the target uninspected child row reference for a Quality Inspection per ERPNext PR #70735
+    /// (commit <c>12c65e3ba2</c>, <c>QualityInspection.set_child_row_reference</c> &amp; <c>get_row_batch_conditions</c>):
+    /// - When <paramref name="batchNo"/> is blank, selects the lowest-<c>RowIdx</c> uninspected row.
+    /// - When <paramref name="batchNo"/> is set, prefers rows carrying that batch (directly on <c>RowBatchNo</c>,
+    ///   in <c>BundleBatchNumbers</c>, or in <c>RejectedBundleBatchNumbers</c> on a fully rejected row where
+    ///   <c>AcceptedQty == 0</c>), then falls back to unbatched rows (no direct batch, no bundle, and not a
+    ///   fully rejected row carrying a rejected bundle), ordered by <c>RowIdx</c> ascending.
+    /// - Rows explicitly bound to another batch are excluded.
+    /// </summary>
+    public static Guid? ResolveBatchQualityInspectionTargetRow(
+        string? batchNo,
+        IEnumerable<QualityInspectionCandidateRow> uninspectedRows)
+    {
+        if (uninspectedRows == null)
+            return null;
+
+        var rows = uninspectedRows.Where(r => !r.HasQualityInspection).ToList();
+        if (rows.Count == 0)
+            return null;
+
+        if (string.IsNullOrWhiteSpace(batchNo))
+        {
+            return rows.OrderBy(r => r.RowIdx).First().RowId;
+        }
+
+        var normalizedBatch = batchNo.Trim();
+        var matched = new List<(QualityInspectionCandidateRow Row, bool HasBatch)>();
+
+        foreach (var row in rows)
+        {
+            var hasRowBatch = !string.IsNullOrWhiteSpace(row.RowBatchNo);
+            var hasBundle = row.BundleBatchNumbers != null && row.BundleBatchNumbers.Count > 0;
+            var hasRejectedBundle = row.RejectedBundleBatchNumbers != null && row.RejectedBundleBatchNumbers.Count > 0;
+
+            var directBatchMatch = hasRowBatch
+                && string.Equals(row.RowBatchNo!.Trim(), normalizedBatch, StringComparison.OrdinalIgnoreCase);
+            var bundleBatchMatch = hasBundle
+                && row.BundleBatchNumbers!.Any(b => string.Equals(b?.Trim(), normalizedBatch, StringComparison.OrdinalIgnoreCase));
+
+            var hasBatch = directBatchMatch || bundleBatchMatch;
+            var hasNoBatch = !hasRowBatch && !hasBundle;
+
+            if (hasRejectedBundle)
+            {
+                // Per ERPNext PR #70735: a fully rejected row holds its batch only in its rejected bundle.
+                var fullyRejected = hasNoBatch && row.AcceptedQty == 0m;
+                if (fullyRejected)
+                {
+                    var rejectedMatch = row.RejectedBundleBatchNumbers!
+                        .Any(b => string.Equals(b?.Trim(), normalizedBatch, StringComparison.OrdinalIgnoreCase));
+                    hasBatch = hasBatch || rejectedMatch;
+                    hasNoBatch = false;
+                }
+            }
+
+            if (hasBatch || hasNoBatch)
+            {
+                matched.Add((row, hasBatch));
+            }
+        }
+
+        if (matched.Count == 0)
+            return null;
+
+        return matched
+            .OrderByDescending(m => m.HasBatch)
+            .ThenBy(m => m.Row.RowIdx)
+            .First()
+            .Row.RowId;
+    }
 }
+
+/// <summary>Candidate child document row for Quality Inspection batch row matching (ERPNext PR #70735).</summary>
+public readonly record struct QualityInspectionCandidateRow(
+    Guid RowId,
+    int RowIdx,
+    string? RowBatchNo = null,
+    decimal AcceptedQty = 0m,
+    IReadOnlyList<string>? BundleBatchNumbers = null,
+    IReadOnlyList<string>? RejectedBundleBatchNumbers = null,
+    bool HasQualityInspection = false);

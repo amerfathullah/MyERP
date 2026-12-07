@@ -2141,7 +2141,9 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var activeOrders = query
             .Where(wo => wo.Status == WorkOrderStatus.NotStarted || wo.Status == WorkOrderStatus.InProcess)
             .Where(wo => companyId == null || wo.CompanyId == companyId)
-            .OrderBy(wo => wo.PlannedStartDate)
+            // Per ERPNext PR #71052 / #71053: keep undated/unscheduled work orders first on PostgreSQL too
+            .OrderBy(wo => wo.PlannedStartDate.HasValue)
+            .ThenBy(wo => wo.PlannedStartDate)
             .Take(50)
             .ToList();
 
@@ -4035,7 +4037,9 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var queryable = await _workOrderRepository.GetQueryableAsync();
         var orders = queryable
             .Where(wo => wo.CompanyId == companyId && wo.Status >= WorkOrderStatus.Submitted && wo.Status <= WorkOrderStatus.Stopped)
-            .OrderBy(wo => wo.PlannedStartDate)
+            // Per ERPNext PR #71052 / #71053: keep undated/unscheduled work orders first on PostgreSQL too
+            .OrderBy(wo => wo.PlannedStartDate.HasValue)
+            .ThenBy(wo => wo.PlannedStartDate)
             .Take(100)
             .ToList();
 

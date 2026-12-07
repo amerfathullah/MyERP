@@ -73,6 +73,8 @@ export class PurchaseInvoiceFormComponent implements OnInit {
   selectedTaxRules = signal<TaxRuleModel[]>([]);
   supplierAddress = signal<string>('');
   warehouses = signal<any[]>([]);
+  private allWarehouses: any[] = [];
+  private lastTaxTemplateCompanyId: string | null = null;
   paymentTermsTemplates = signal<any[]>([]);
   isLoadingPOItems = signal(false);
   isLoadingPRItems = signal(false);
@@ -134,7 +136,10 @@ export class PurchaseInvoiceFormComponent implements OnInit {
       res => this.suppliers.set(res.items ?? [])
     );
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' }).subscribe(
-      res => this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup))
+      res => {
+        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
+        this.applyCompanyWarehouseFilter();
+      }
     );
     const onLookupError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
 
@@ -148,8 +153,15 @@ export class PurchaseInvoiceFormComponent implements OnInit {
     this.taxCategoryService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
       .subscribe({ next: res => this.taxCategories.set((res.items ?? []).filter((c: any) => c.isActive)), error: onLookupError });
 
-    // Load purchase tax templates
+    // Load purchase tax templates for initial company and refresh whenever invoice company changes (PR #70992)
     this.loadTaxTemplates();
+    this.form.get('companyId')?.valueChanges.pipe(distinctUntilChanged()).subscribe((companyId) => {
+      this.applyCompanyWarehouseFilter();
+      const effectiveCompanyId = companyId || this.companyContext?.currentCompanyId?.() || '';
+      if (effectiveCompanyId && effectiveCompanyId !== this.lastTaxTemplateCompanyId) {
+        this.loadTaxTemplates();
+      }
+    });
 
     // Auto-resolve supplier details when supplier selection changes
     this.form.get('supplierId')?.valueChanges.subscribe(supplierId => {
@@ -438,9 +450,19 @@ export class PurchaseInvoiceFormComponent implements OnInit {
       || !!this.route.snapshot.queryParams['returnAgainst'];
   }
 
+  private applyCompanyWarehouseFilter(): void {
+    const companyId = this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || '';
+    if (!companyId) {
+      this.warehouses.set(this.allWarehouses);
+      return;
+    }
+    this.warehouses.set(this.allWarehouses.filter((w: any) => !w.companyId || w.companyId === companyId));
+  }
+
   /** Load available purchase tax templates for this company. */
   loadTaxTemplates(): void {
     const companyId = this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || '';
+    this.lastTaxTemplateCompanyId = companyId || null;
     const skipDefault = this.isEditMode || this.isReturnAgainst();
     if (!companyId) {
       this.taxTemplateService.getList({ skipCount: 0, maxResultCount: 100, templateType: TaxTemplateType.Buying } as any).subscribe({

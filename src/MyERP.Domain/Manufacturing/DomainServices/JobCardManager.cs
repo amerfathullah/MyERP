@@ -1980,6 +1980,33 @@ public class JobCardManager : DomainService
 
         return Math.Round(total, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Orders Shop Floor Job Cards with unscheduled cards (<c>StartedAt == null</c>, <c>CompletedAt == null</c>)
+    /// first across every database (matching PostgreSQL <c>NULLS FIRST</c> and MariaDB default ascending order)
+    /// per ERPNext PR #71053 (commit <c>52bf761fda</c>, <c>shop_floor.py: _fetch_job_cards</c>).
+    /// In <c>workOrderMode</c>, orders by <c>SequenceId</c> ascending before start/end timestamps.
+    /// </summary>
+    public static List<JobCard> OrderShopFloorJobCards(IEnumerable<JobCard> cards, bool workOrderMode = false)
+    {
+        if (cards == null)
+            return new List<JobCard>();
+
+        var ordered = workOrderMode
+            ? cards
+                .OrderBy(c => c.SequenceId)
+                .ThenBy(c => c.StartedAt.HasValue)
+                .ThenBy(c => c.StartedAt)
+                .ThenBy(c => c.CompletedAt.HasValue)
+                .ThenBy(c => c.CompletedAt)
+            : cards
+                .OrderBy(c => c.StartedAt.HasValue)
+                .ThenBy(c => c.StartedAt)
+                .ThenBy(c => c.CompletedAt.HasValue)
+                .ThenBy(c => c.CompletedAt);
+
+        return ordered.ToList();
+    }
 }
 
 public readonly record struct JobCardExistingItemRow(
