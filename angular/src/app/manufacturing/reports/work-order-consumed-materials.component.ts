@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { WorkOrderConsumedMaterialsService } from '../../proxy/manufacturing/work-order-consumed-materials.service';
 import type { WorkOrderConsumedMaterialsReportDto } from '../../proxy/manufacturing/models';
 import { WorkOrderStatus, workOrderStatusOptions } from '../../proxy/manufacturing/work-order-status.enum';
@@ -185,6 +186,7 @@ import { exportToCsv } from '../../shared/utils/csv-export';
 export class WorkOrderConsumedMaterialsComponent implements OnInit {
   private service = inject(WorkOrderConsumedMaterialsService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   statusOptions = workOrderStatusOptions;
 
@@ -225,7 +227,7 @@ export class WorkOrderConsumedMaterialsComponent implements OnInit {
           this.data.set(res);
           this.isLoading.set(false);
         },
-        error: () => this.isLoading.set(false),
+        error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
       });
   }
 

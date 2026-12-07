@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { DowntimeAnalysisService } from '../../proxy/manufacturing/downtime-analysis.service';
 import type { DowntimeAnalysisReportDto } from '../../proxy/manufacturing/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -175,6 +176,7 @@ import { exportToCsv } from '../../shared/utils/csv-export';
 export class DowntimeAnalysisComponent implements OnInit {
   private service = inject(DowntimeAnalysisService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   fromDate = '';
   toDate = '';
@@ -204,7 +206,7 @@ export class DowntimeAnalysisComponent implements OnInit {
         this.data.set(res);
         this.isLoading.set(false);
       },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

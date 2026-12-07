@@ -126,6 +126,30 @@ public class RequestForQuotationAppService : ApplicationService, IRequestForQuot
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DuplicateRfqSupplier);
         }
 
+        var contactRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Core.Entities.Contact, Guid>>();
+        Dictionary<Guid, string>? primarySupplierEmails = null;
+        if (contactRepo != null && input.Suppliers.Any(s => string.IsNullOrWhiteSpace(s.Email)))
+        {
+            var supplierIdsNeedingEmail = input.Suppliers
+                .Where(s => string.IsNullOrWhiteSpace(s.Email))
+                .Select(s => s.SupplierId)
+                .Distinct()
+                .ToList();
+            var contactQuery = await contactRepo.GetQueryableAsync();
+            if (contactQuery != null)
+            {
+                primarySupplierEmails = contactQuery
+                    .Where(c => c.PartyType == "Supplier"
+                        && supplierIdsNeedingEmail.Contains(c.PartyId)
+                        && c.IsActive
+                        && !string.IsNullOrWhiteSpace(c.Email))
+                    .OrderByDescending(c => c.IsPrimaryContact)
+                    .ToList()
+                    .GroupBy(c => c.PartyId)
+                    .ToDictionary(g => g.Key, g => g.First().Email!);
+            }
+        }
+
         foreach (var supplier in input.Suppliers)
         {
             var supplierEntity = await _supplierRepository.GetAsync(supplier.SupplierId);
@@ -149,7 +173,14 @@ public class RequestForQuotationAppService : ApplicationService, IRequestForQuot
                 throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ScorecardBlockedRFQ)
                     .WithData("supplierName", supplierEntity.Name);
 
-            rfq.AddSupplier(supplier.SupplierId, supplierEntity.Name, supplier.Email);
+            // Per ERPNext PR #70565: default supplier email from primary Contact, else Supplier.Email
+            var effectiveEmail = !string.IsNullOrWhiteSpace(supplier.Email)
+                ? supplier.Email
+                : (primarySupplierEmails != null && primarySupplierEmails.TryGetValue(supplier.SupplierId, out var contactEmail)
+                    ? contactEmail
+                    : supplierEntity.Email);
+
+            rfq.AddSupplier(supplier.SupplierId, supplierEntity.Name, effectiveEmail);
         }
 
         await _repository.InsertAsync(rfq, autoSave: true);

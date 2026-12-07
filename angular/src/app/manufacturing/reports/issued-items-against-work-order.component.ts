@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { IssuedItemsAgainstWorkOrderService } from '../../proxy/manufacturing/issued-items-against-work-order.service';
 import type { IssuedItemsAgainstWorkOrderReportDto, IssuedItemsAgainstWorkOrderRowDto } from '../../proxy/manufacturing/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -153,6 +154,7 @@ import { exportToCsv } from '../../shared/utils/csv-export';
 export class IssuedItemsAgainstWorkOrderComponent implements OnInit {
   private service = inject(IssuedItemsAgainstWorkOrderService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   fromDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   toDate = new Date().toISOString().slice(0, 10);
@@ -180,8 +182,9 @@ export class IssuedItemsAgainstWorkOrderComponent implements OnInit {
           this.data.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

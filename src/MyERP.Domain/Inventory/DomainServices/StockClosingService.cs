@@ -167,21 +167,27 @@ public class StockClosingService : DomainService
                 acc.FifoQueue = sle.StockQueue;
         }
 
-        // 4. Populate balances
+        // 4. Populate balances (PR #70568: round near-zero qty/value residues before skip check)
         var newBalances = new List<StockClosingBalance>();
         foreach (var kvp in balances)
         {
-            if (kvp.Value.Qty == 0 && kvp.Value.StockValue == 0)
+            var roundedQty = Math.Round(kvp.Value.Qty, 4, MidpointRounding.AwayFromZero);
+            var roundedValue = Math.Round(kvp.Value.StockValue, 2, MidpointRounding.AwayFromZero);
+            if (roundedQty == 0m && roundedValue == 0m)
                 continue;
+
+            var valuationRate = roundedQty != 0m
+                ? Math.Round(roundedValue / roundedQty, 4, MidpointRounding.AwayFromZero)
+                : 0m;
 
             newBalances.Add(new StockClosingBalance(
                 GuidGenerator.Create(),
                 closing.Id,
                 kvp.Key.ItemId,
                 kvp.Key.WarehouseId,
-                kvp.Value.Qty,
-                kvp.Value.StockValue,
-                kvp.Value.ValuationRate,
+                roundedQty,
+                roundedValue,
+                valuationRate,
                 kvp.Value.FifoQueue));
         }
 
@@ -266,18 +272,24 @@ public class StockClosingService : DomainService
         closing.PreviousClosingEntryId = previousClosing?.Id;
         closing.ScannedFromDate = scanFromDate == DateTime.MinValue ? null : scanFromDate;
 
-        // 6. Add balance snapshots
+        // 6. Add balance snapshots (PR #70568: round near-zero qty/value residues before skip check)
         foreach (var kvp in balances)
         {
-            if (kvp.Value.Qty == 0 && kvp.Value.StockValue == 0)
+            var roundedQty = Math.Round(kvp.Value.Qty, 4, MidpointRounding.AwayFromZero);
+            var roundedValue = Math.Round(kvp.Value.StockValue, 2, MidpointRounding.AwayFromZero);
+            if (roundedQty == 0m && roundedValue == 0m)
                 continue; // Skip zero-balance entries
+
+            var valuationRate = roundedQty != 0m
+                ? Math.Round(roundedValue / roundedQty, 4, MidpointRounding.AwayFromZero)
+                : 0m;
 
             closing.AddBalance(
                 kvp.Key.ItemId,
                 kvp.Key.WarehouseId,
-                kvp.Value.Qty,
-                kvp.Value.StockValue,
-                kvp.Value.ValuationRate,
+                roundedQty,
+                roundedValue,
+                valuationRate,
                 kvp.Value.FifoQueue);
         }
 

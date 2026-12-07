@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ExponentialSmoothingForecastingService } from '../../proxy/manufacturing/exponential-smoothing-forecasting.service';
 import type {
   ExponentialSmoothingForecastingDto,
@@ -280,6 +281,7 @@ export class ExponentialSmoothingForecastingComponent implements OnInit {
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   basedOnDocument = 'Sales Order';
   basedOnField = 'Qty';
@@ -335,8 +337,9 @@ export class ExponentialSmoothingForecastingComponent implements OnInit {
           this.data.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }
