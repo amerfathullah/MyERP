@@ -87,6 +87,10 @@ public class MrpPlannedOrderRequirementDto
     public Guid? DefaultSupplierId { get; set; }
     public string? DefaultSupplierName { get; set; }
     public Guid? WarehouseId { get; set; }
+    /// <summary>Stable MRP row identifier linking parent and sub-assembly rows (ERPNext PR #70788).</summary>
+    public string? RowId { get; set; }
+    /// <summary>Parent MRP row identifier when this row is a sub-assembly or raw material demand (ERPNext PR #70788).</summary>
+    public string? ParentRowId { get; set; }
 }
 
 /// <summary>
@@ -115,6 +119,10 @@ public class MrpOrderRowInputDto
     public DateTime? ReleaseDate { get; set; }
     public Guid? DefaultSupplierId { get; set; }
     public Guid? WarehouseId { get; set; }
+    /// <summary>MRP row identifier used to match parent rows against ordered sub-assemblies (ERPNext PR #70788).</summary>
+    public string? RowId { get; set; }
+    /// <summary>Parent MRP row identifier when this manufactured row is a sub-assembly of a parent row (ERPNext PR #70788).</summary>
+    public string? ParentRowId { get; set; }
 }
 
 /// <summary>

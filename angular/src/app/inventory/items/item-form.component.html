@@ -259,7 +259,7 @@
                 <div class="col-3">
                   <select class="form-select form-select-sm" formControlName="warehouseGroupId">
                     <option value="">{{ '::CheckAvailabilityInWarehouse' | abpLocalization }}</option>
-                    @for (w of warehouses(); track w.id) { <option [ngValue]="w.id">{{ w.name }}</option> }
+                    @for (w of availabilityWarehouses(); track w.id) { <option [ngValue]="w.id">{{ w.name }}</option> }
                   </select>
                 </div>
                 <div class="col-2">

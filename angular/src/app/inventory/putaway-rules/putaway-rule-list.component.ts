@@ -138,10 +138,14 @@ export class PutawayRuleListComponent implements OnInit {
       },
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
+    const cid = this.companyContext.currentCompanyId();
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: (res: any) => {
-        this.warehouses.set(res.items ?? []);
-        (res.items ?? []).forEach((w: any) => this.whMap[w.id] = w.name);
+        const all = res.items ?? [];
+        all.forEach((w: any) => this.whMap[w.id] = w.name);
+        this.warehouses.set(
+          all.filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))
+        );
       },
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });

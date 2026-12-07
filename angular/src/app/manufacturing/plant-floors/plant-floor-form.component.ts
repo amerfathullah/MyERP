@@ -82,6 +82,7 @@ export class PlantFloorFormComponent implements OnInit {
   form: FormGroup;
   companies: CompanyDto[] = [];
   warehouses: WarehouseDto[] = [];
+  private allWarehouses: WarehouseDto[] = [];
   isEdit = false;
   id: string | null = null;
 
@@ -96,6 +97,9 @@ export class PlantFloorFormComponent implements OnInit {
   }
 
   ngOnInit() {
+    this.form.get('companyId')?.valueChanges.subscribe((companyId: string | null) => {
+      this.refreshWarehouses(companyId);
+    });
     this.loadLookups();
     this.id = this.route.snapshot.paramMap.get('id');
     if (this.id) {
@@ -115,8 +119,20 @@ export class PlantFloorFormComponent implements OnInit {
     });
 
     this.warehouseService.getList({ maxResultCount: 200, skipCount: 0 } as any).subscribe(res => {
-      this.warehouses = res.items ?? [];
+      this.allWarehouses = res.items ?? [];
+      this.refreshWarehouses(this.form.get('companyId')?.value);
     });
+  }
+
+  private refreshWarehouses(companyId?: string | null) {
+    const cid = companyId || '';
+    this.warehouses = this.allWarehouses.filter(
+      (w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid)
+    );
+    const currentWh = this.form.get('warehouseId')?.value;
+    if (currentWh && this.allWarehouses.length > 0 && !this.warehouses.some(w => w.id === currentWh)) {
+      this.form.patchValue({ warehouseId: null }, { emitEvent: false });
+    }
   }
 
   save() {

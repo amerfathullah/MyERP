@@ -40,4 +40,35 @@ describe('PutawayRuleListComponent', () => {
     expect(comp.items()[0].availableCapacity).toBe(65);
     expect(comp.refreshingCapacityId()).toBeNull();
   });
+
+  it('scopes creation warehouses to non-group warehouses of current company while keeping whMap complete', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: PutawayRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        {
+          provide: WarehouseService,
+          useValue: {
+            getList: vi.fn().mockReturnValue(of({
+              items: [
+                { id: 'wh-leaf', name: 'Main Store', companyId: 'comp-1', isGroup: false },
+                { id: 'wh-group', name: 'All Warehouses', companyId: 'comp-1', isGroup: true },
+                { id: 'wh-other', name: 'Other Co Store', companyId: 'comp-2', isGroup: false },
+              ],
+            })),
+          },
+        },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PutawayRuleListComponent());
+    comp.ngOnInit();
+
+    expect(comp.warehouses().map((w: any) => w.id)).toEqual(['wh-leaf']);
+    expect(comp.getWarehouseName('wh-other')).toBe('Other Co Store');
+  });
 });

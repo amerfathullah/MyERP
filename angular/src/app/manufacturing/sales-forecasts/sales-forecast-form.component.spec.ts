@@ -77,4 +77,35 @@ describe('SalesForecastFormComponent', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('Linked MPS exists');
     expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
+
+  it('scopes parent group warehouses to the active company', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: SalesForecastService, useValue: {} },
+        {
+          provide: WarehouseService,
+          useValue: {
+            getList: vi.fn().mockReturnValue(of({
+              items: [
+                { id: 'wh-g1', name: 'Co1 Group', companyId: 'co-1', isGroup: true },
+                { id: 'wh-l1', name: 'Co1 Leaf', companyId: 'co-1', isGroup: false },
+                { id: 'wh-g2', name: 'Co2 Group', companyId: 'co-2', isGroup: true },
+              ],
+            })),
+          },
+        },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SalesForecastFormComponent());
+    comp.ngOnInit();
+
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-g1']);
+  });
 });

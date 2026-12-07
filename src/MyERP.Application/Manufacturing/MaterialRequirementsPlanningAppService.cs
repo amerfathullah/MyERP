@@ -636,19 +636,34 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
                 .WithData("detail", $"Default BOM for {string.Join(", ", missingBoms.Distinct())} not found");
         }
 
-        var uomRepo = LazyServiceProvider.LazyGetService<IRepository<Uom, Guid>>();
+        var uomRepo = LazyServiceProvider?.LazyGetService<IRepository<Uom, Guid>>();
         var uomMustBeWholeMap = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         if (uomRepo != null)
         {
             var uoms = await uomRepo.GetListAsync();
-            foreach (var u in uoms)
+            if (uoms != null)
             {
-                uomMustBeWholeMap[u.Name] = u.MustBeWholeNumber;
+                foreach (var u in uoms)
+                {
+                    uomMustBeWholeMap[u.Name] = u.MustBeWholeNumber;
+                }
             }
         }
 
-        var companyRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Core.Entities.Company, Guid>>();
+        var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Core.Entities.Company, Guid>>();
         var company = companyRepo != null ? await companyRepo.FindAsync(input.CompanyId) : null;
+
+        var activeBomById = activeBoms.ToDictionary(b => b.Id);
+        var defaultBomByItemId = activeBoms
+            .GroupBy(b => b.ItemId)
+            .ToDictionary(g => g.Key, g => g.FirstOrDefault(b => b.IsDefault) ?? g.First());
+
+        // ERPNext PR #70788 (commit e72f5a98d1): parent Work Orders whose sub-assembly is ordered alongside
+        // them must use single-level BOM (use_multi_level_bom = 0) so the sub-assembly's own WO plans its materials.
+        var parentsOfSubAssemblies = manufactureRows
+            .Where(r => !string.IsNullOrWhiteSpace(r.ParentRowId))
+            .Select(r => r.ParentRowId!)
+            .ToHashSet(StringComparer.Ordinal);
 
         var createdWorkOrderIds = new List<Guid>();
         foreach (var row in manufactureRows)
@@ -666,6 +681,7 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
             if (plannedStart > plannedEnd) plannedStart = plannedEnd;
 
             var bom = activeBoms.FirstOrDefault(b => b.Id == row.BomId!.Value);
+            var useMultiLevelBom = ShouldUseMultiLevelBomForMrpWorkOrder(row.RowId, parentsOfSubAssemblies);
             var wo = new WorkOrder(
                 GuidGenerator.Create(),
                 input.CompanyId,
@@ -684,8 +700,14 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
 
             if (bom != null)
             {
-                var multiplier = bom.Quantity > 0 ? woQty / bom.Quantity : woQty;
-                foreach (var bi in bom.Items)
+                var expandedItems = ExpandBomRequiredItems(
+                    bom,
+                    woQty,
+                    useMultiLevelBom,
+                    activeBomById,
+                    defaultBomByItemId);
+
+                foreach (var bi in expandedItems)
                 {
                     var rawWarehouse = bi.SourceWarehouseId ?? row.WarehouseId ?? input.WarehouseId;
                     var itemEntity = await _itemRepository.FindAsync(bi.ItemId);
@@ -695,7 +717,7 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
                         wo.Id,
                         bi.ItemId,
                         itemName,
-                        Math.Round(bi.StockQty * multiplier, 4))
+                        Math.Round(bi.RequiredQty, 4))
                     {
                         SourceWarehouseId = rawWarehouse
                     };
@@ -717,13 +739,15 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
             var itemMap = items.ToDictionary(i => i.Id);
 
             // PR #59349: Resolve supplier per item with ItemGroup fallback; throw if missing
-            var itemDefaultsService = LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.ItemDefaultsResolutionService>();
+            var itemDefaultsService = LazyServiceProvider?.LazyGetService<MyERP.Inventory.DomainServices.ItemDefaultsResolutionService>();
             var missingSuppliers = new List<string>();
             foreach (var row in purchaseRows)
             {
                 if (!row.DefaultSupplierId.HasValue || row.DefaultSupplierId.Value == Guid.Empty)
                 {
-                    var resolvedSupplier = await itemDefaultsService.ResolveDefaultSupplierAsync(row.ItemId, input.CompanyId);
+                    var resolvedSupplier = itemDefaultsService != null
+                        ? await itemDefaultsService.ResolveDefaultSupplierAsync(row.ItemId, input.CompanyId)
+                        : null;
                     if (resolvedSupplier.HasValue && resolvedSupplier.Value != Guid.Empty)
                     {
                         row.DefaultSupplierId = resolvedSupplier.Value;
@@ -747,7 +771,7 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
                 return (SupplierId: r.DefaultSupplierId!.Value, ReleaseDate: releaseDate);
             });
 
-            var uomConversionService = LazyServiceProvider.LazyGetService<MyERP.Inventory.DomainServices.UomConversionService>();
+            var uomConversionService = LazyServiceProvider?.LazyGetService<MyERP.Inventory.DomainServices.UomConversionService>();
 
             foreach (var grp in groupedPurchases)
             {
@@ -810,5 +834,72 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
             WorkOrderIds = createdWorkOrderIds,
             Message = $"Created {createdPurchaseOrderIds.Count} Purchase Order(s) and {createdWorkOrderIds.Count} Work Order(s)."
         };
+    }
+
+    /// <summary>
+    /// Determines whether an MRP-created Work Order should explode sub-assembly BOMs (<c>use_multi_level_bom</c>)
+    /// per ERPNext PR #70788 (commit e72f5a98d1): when a parent row's <paramref name="rowId"/> appears as the
+    /// <c>ParentRowId</c> of an ordered sub-assembly row in the same batch, the parent Work Order must use single-level
+    /// BOM (<c>false</c>) so the sub-assembly's own Work Order plans its raw materials.
+    /// </summary>
+    public static bool ShouldUseMultiLevelBomForMrpWorkOrder(
+        string? rowId,
+        IEnumerable<string?>? orderedParentRowIds)
+    {
+        if (string.IsNullOrWhiteSpace(rowId) || orderedParentRowIds == null)
+        {
+            return true;
+        }
+
+        return !orderedParentRowIds.Any(p => string.Equals(p, rowId, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Expands BOM items for an MRP-created Work Order respecting <paramref name="useMultiLevelBom"/>
+    /// per ERPNext PR #70788: single-level when <c>false</c>, recursive multi-level explosion (skipping
+    /// <c>DoNotExplode</c> items and guarding against BOM cycles) when <c>true</c>.
+    /// </summary>
+    public static List<(Guid ItemId, string? ItemName, decimal RequiredQty, Guid? SourceWarehouseId)> ExpandBomRequiredItems(
+        BillOfMaterials bom,
+        decimal workOrderQty,
+        bool useMultiLevelBom,
+        IReadOnlyDictionary<Guid, BillOfMaterials> activeBomById,
+        IReadOnlyDictionary<Guid, BillOfMaterials> defaultBomByItemId)
+    {
+        var results = new List<(Guid ItemId, string? ItemName, decimal RequiredQty, Guid? SourceWarehouseId)>();
+        var visited = new HashSet<Guid> { bom.Id };
+
+        void Collect(BillOfMaterials currentBom, decimal targetQty)
+        {
+            var multiplier = currentBom.Quantity > 0 ? targetQty / currentBom.Quantity : targetQty;
+            foreach (var bi in currentBom.Items)
+            {
+                var lineQty = bi.StockQty * multiplier;
+                if (useMultiLevelBom && !bi.DoNotExplode)
+                {
+                    BillOfMaterials? childBom = null;
+                    if (bi.SubBomId.HasValue && activeBomById.TryGetValue(bi.SubBomId.Value, out var explicitChild))
+                    {
+                        childBom = explicitChild;
+                    }
+                    else if (defaultBomByItemId.TryGetValue(bi.ItemId, out var defaultChild))
+                    {
+                        childBom = defaultChild;
+                    }
+
+                    if (childBom != null && visited.Add(childBom.Id))
+                    {
+                        Collect(childBom, lineQty);
+                        visited.Remove(childBom.Id);
+                        continue;
+                    }
+                }
+
+                results.Add((bi.ItemId, bi.ItemName, lineQty, bi.SourceWarehouseId));
+            }
+        }
+
+        Collect(bom, workOrderQty);
+        return results;
     }
 }

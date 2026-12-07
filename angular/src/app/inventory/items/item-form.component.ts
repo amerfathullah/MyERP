@@ -48,6 +48,8 @@ export class ItemFormComponent implements OnInit {
   suppliers = signal<any[]>([]);
   customers = signal<any[]>([]);
   warehouses = signal<any[]>([]);
+  availabilityWarehouses = signal<any[]>([]);
+  private allWarehouses: any[] = [];
 
   materialRequestTypeOptions = materialRequestTypeOptions;
   valuationMethodOptions = valuationMethodOptions;
@@ -164,23 +166,27 @@ export class ItemFormComponent implements OnInit {
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe(
       res => this.companies.set(res.items ?? []));
 
-    // New items default to the selected company's configured valuation method (per
-    // stock-ledger-engine's documented fallback chain). Existing items keep whatever
-    // is already patched onto them below — never overwritten by a company change.
-    if (!this.isEditMode) {
-      this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
+    this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
+      this.refreshWarehouses(companyId);
+      // New items default to the selected company's configured valuation method (per
+      // stock-ledger-engine's documented fallback chain). Existing items keep whatever
+      // is already patched onto them below — never overwritten by a company change.
+      if (!this.isEditMode) {
         const company = this.companies().find(c => c.id === companyId);
         if (company?.defaultValuationMethod != null) {
           this.form.patchValue({ valuationMethod: company.defaultValuationMethod });
         }
-      });
-    }
+      }
+    });
     this.supplierService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' }).subscribe(
       res => this.suppliers.set(res.items ?? []));
     this.customerService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' }).subscribe(
       res => this.customers.set(res.items ?? []));
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' }).subscribe(
-      res => this.warehouses.set(res.items ?? []));
+      res => {
+        this.allWarehouses = res.items ?? [];
+        this.refreshWarehouses(this.form.get('companyId')?.value);
+      });
 
     if (this.isEditMode) {
       this.service.get(this.entityId!).subscribe((item) => {
@@ -202,6 +208,15 @@ export class ItemFormComponent implements OnInit {
           .subscribe(levels => this.stockLevels.set(levels ?? []));
       });
     }
+  }
+
+  private refreshWarehouses(companyId?: string | null): void {
+    const cid = companyId || '';
+    const companyScoped = this.allWarehouses.filter(
+      (w: any) => !cid || !w.companyId || w.companyId === cid
+    );
+    this.availabilityWarehouses.set(companyScoped);
+    this.warehouses.set(companyScoped.filter((w: any) => !w.isGroup));
   }
 
   save(): void {

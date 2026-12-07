@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
@@ -308,7 +310,73 @@ public class RepostItemValuation : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return queuedSkipUnchangedEntries && queuedRepostDateTime < repostedTill.Value;
     }
+
+    /// <summary>
+    /// Determines whether prefetched SLE batches must be discarded after a repost checkpoint commit
+    /// per ERPNext PR #70747 (commit ca018b2182): committing releases row locks on prefetched rows,
+    /// so outside in-memory tests they may be renamed or cancelled before being processed and must be re-fetched.
+    /// </summary>
+    public static bool ShouldClearPrefetchedBatchAfterCheckpoint(bool isTestEnvironment)
+    {
+        return !isTestEnvironment;
+    }
+
+    /// <summary>
+    /// Resolves the active Stock Ledger Entry to repost for a queued entry per ERPNext PR #70747
+    /// (commit ca018b2182, <c>get_sle_to_repost</c> + <c>get_renamed_sle</c>):
+    /// 1. Pop from <paramref name="prefetchedById"/> when present.
+    /// 2. Otherwise inspect rows sharing <c>(ItemId, WarehouseId, PostingDateTime, CreationTime)</c> to recover
+    ///    an entry renamed by <c>rename_gle_sle_docs</c> after queueing:
+    ///    - Return <c>null</c> if no active rows remain or the original queued ID still exists (cancelled after queueing).
+    ///    - Throw if multiple rows share the same key (rename keeps no link to old name so a tie cannot be broken safely).
+    ///    - Return <c>null</c> if the resolved renamed entry ID is already in <paramref name="distinctQueuedIds"/>
+    ///      (prevents reposting another entry twice when a deleted entry matches its key).
+    /// </summary>
+    public static RepostSleCandidate? ResolveSleToRepost(
+        RepostSleCandidate queuedEntry,
+        IDictionary<Guid, RepostSleCandidate> prefetchedById,
+        IReadOnlySet<Guid> distinctQueuedIds,
+        Func<RepostSleCandidate, IReadOnlyList<RepostSleCandidate>> fetchByNaturalKey)
+    {
+        if (prefetchedById.TryGetValue(queuedEntry.Id, out var prefetched))
+        {
+            prefetchedById.Remove(queuedEntry.Id);
+            return prefetched;
+        }
+
+        var rows = fetchByNaturalKey(queuedEntry) ?? Array.Empty<RepostSleCandidate>();
+        var activeRows = rows.Where(r => !r.IsCancelled).ToList();
+        if (activeRows.Count == 0 || rows.Any(r => r.Id == queuedEntry.Id))
+        {
+            // Entry was cancelled after it was queued
+            return null;
+        }
+
+        if (rows.Count > 1)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail",
+                    $"Cannot repost renamed Stock Ledger Entry {queuedEntry.Id}: {rows.Count} entries have the same item, warehouse, posting datetime and creation");
+        }
+
+        var renamed = activeRows[0];
+        if (distinctQueuedIds.Contains(renamed.Id))
+        {
+            // A deleted entry matched another queued entry with the same key; repost it only once
+            return null;
+        }
+
+        return renamed;
+    }
 }
+
+public sealed record RepostSleCandidate(
+    Guid Id,
+    Guid ItemId,
+    Guid WarehouseId,
+    DateTime PostingDateTime,
+    DateTime CreationTime,
+    bool IsCancelled);
 
 public enum RepostMethod
 {

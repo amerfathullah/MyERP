@@ -151,9 +151,10 @@ export class SalesForecastFormComponent implements OnInit {
   };
 
   ngOnInit(): void {
+    const cid = this.companyContext.currentCompanyId();
     this.warehouseService.getList({ maxResultCount: 500 } as any).subscribe(r =>
       this.warehouses.set((r.items ?? [])
-        .filter((w: any) => w.isGroup === undefined || w.isGroup === true)
+        .filter((w: any) => (w.isGroup === undefined || w.isGroup === true) && (!cid || !w.companyId || w.companyId === cid))
         .map((w: any) => ({ id: w.id, warehouseName: w.warehouseName ?? w.name }))));
     this.itemService.getList({ maxResultCount: 500 } as any).subscribe(r =>
       this.items.set((r.items ?? [])

@@ -603,6 +603,118 @@ public class ProductionPlanMaterialPlanningService : DomainService
     }
 
     /// <summary>
+    /// Resolves the link key connecting a Production Plan item row to its sub-assembly rows per
+    /// ERPNext PR #70566 (commit 5db69da82b): prefers the persisted row <paramref name="productionPlanItemId"/>,
+    /// falling back to <paramref name="temporaryName"/> when the plan has not been saved yet.
+    /// </summary>
+    public static string? ResolveProductionPlanRowLinkKey(Guid? productionPlanItemId, string? temporaryName)
+    {
+        if (productionPlanItemId.HasValue && productionPlanItemId.Value != Guid.Empty)
+        {
+            return productionPlanItemId.Value.ToString("D");
+        }
+
+        return string.IsNullOrWhiteSpace(temporaryName) ? null : temporaryName.Trim();
+    }
+
+    /// <summary>
+    /// Ensures an unsaved Production Plan item row has a stable temporary link key so sub-assembly
+    /// rows fetched before save stay linked through material-request generation and initial save
+    /// per ERPNext PR #70566 (<c>row.temporary_name = frappe.generate_hash(length=10)</c>).
+    /// </summary>
+    public static string EnsureProductionPlanRowLinkKey(Guid? productionPlanItemId, string? existingTemporaryName)
+    {
+        var existing = ResolveProductionPlanRowLinkKey(productionPlanItemId, existingTemporaryName);
+        if (!string.IsNullOrEmpty(existing))
+        {
+            return existing;
+        }
+
+        return Guid.NewGuid().ToString("N")[..10];
+    }
+
+    /// <summary>
+    /// String-keyed variant of <see cref="ClassifySubAssembliesByPlanRow"/> supporting both persisted
+    /// <c>ProductionPlanItemId</c> values and unsaved <c>TemporaryName</c> keys per ERPNext PR #70566.
+    /// </summary>
+    public static (
+        Dictionary<string, HashSet<(Guid ItemId, Guid? BomId)>> RequestedByPlanRowKey,
+        Dictionary<string, Dictionary<(Guid ItemId, Guid? BomId), SubAssemblyType>> PlannedByPlanRowKey)
+        ClassifySubAssembliesByPlanRowKey(
+            IEnumerable<(string? ProductionPlanItemKey, Guid ProductionItemId, Guid? BomId, SubAssemblyType TypeOfManufacturing)>? subAssemblyRows)
+    {
+        var requested = new Dictionary<string, HashSet<(Guid ItemId, Guid? BomId)>>(StringComparer.Ordinal);
+        var planned = new Dictionary<string, Dictionary<(Guid ItemId, Guid? BomId), SubAssemblyType>>(StringComparer.Ordinal);
+
+        if (subAssemblyRows == null)
+        {
+            return (requested, planned);
+        }
+
+        foreach (var row in subAssemblyRows)
+        {
+            if (string.IsNullOrWhiteSpace(row.ProductionPlanItemKey))
+            {
+                continue;
+            }
+
+            var rowKey = row.ProductionPlanItemKey.Trim();
+            var itemKey = (row.ProductionItemId, row.BomId);
+            if (row.TypeOfManufacturing == SubAssemblyType.MaterialRequest)
+            {
+                if (!requested.TryGetValue(rowKey, out var set))
+                {
+                    set = new HashSet<(Guid, Guid?)>();
+                    requested[rowKey] = set;
+                }
+                set.Add(itemKey);
+            }
+            else
+            {
+                if (!planned.TryGetValue(rowKey, out var map))
+                {
+                    map = new Dictionary<(Guid, Guid?), SubAssemblyType>();
+                    planned[rowKey] = map;
+                }
+                map[itemKey] = row.TypeOfManufacturing;
+            }
+        }
+
+        return (requested, planned);
+    }
+
+    /// <summary>
+    /// Rebinds a sub-assembly's temporary link key to the persisted <c>ProductionPlanItem.Id</c>
+    /// once the Production Plan is saved per ERPNext PR #70566.
+    /// </summary>
+    public static Guid? ResolvePersistedPlanItemIdAfterSave(
+        Guid? existingPersistedId,
+        string? linkKey,
+        IReadOnlyDictionary<string, Guid>? temporaryNameToPersistedId)
+    {
+        if (existingPersistedId.HasValue && existingPersistedId.Value != Guid.Empty)
+        {
+            return existingPersistedId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(linkKey))
+        {
+            var trimmed = linkKey.Trim();
+            if (Guid.TryParse(trimmed, out var parsed) && parsed != Guid.Empty)
+            {
+                return parsed;
+            }
+
+            if (temporaryNameToPersistedId != null && temporaryNameToPersistedId.TryGetValue(trimmed, out var mappedId))
+            {
+                return mappedId;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Groups BOM subitems for Production Plan raw material calculation by <c>(ItemId, DoNotExplode)</c>,
     /// taking planned and requested sub-assemblies into account per ERPNext PR #67396:
     /// - A sub-assembly in <paramref name="requestedSubAssemblies"/> is skipped (already requested).
