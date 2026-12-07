@@ -175,7 +175,7 @@ export class SupplierScorecardDetailComponent implements OnInit {
       this.isLoading = true;
       this.service.get(id).subscribe({
         next: s => { this.scorecard = s; this.isLoading = false; },
-        error: () => { this.isLoading = false; }
+        error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
       });
     }
   }

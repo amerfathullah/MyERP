@@ -285,11 +285,24 @@ public class OpportunityAppService : ApplicationService, IOpportunityAppService
         {
             var leadRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<CRM.Entities.Lead, Guid>>();
             var lead = await leadRepo.FindAsync(opp.LeadId.Value);
-            if (lead != null && lead.CompanyId != opp.CompanyId)
+            if (lead != null)
             {
-                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
-                    .WithData("leadCompany", lead.CompanyId)
-                    .WithData("opportunityCompany", opp.CompanyId);
+                // Per ERPNext PR #70604 (opportunity.py validate_lead): reject Opportunity against a disabled Lead
+                if (lead.Disabled)
+                {
+                    var leadDisplayName = string.IsNullOrWhiteSpace(lead.LastName)
+                        ? lead.FirstName
+                        : $"{lead.FirstName} {lead.LastName}";
+                    throw new BusinessException(MyERPDomainErrorCodes.PartyDisabled)
+                        .WithData("partyType", "Lead")
+                        .WithData("partyName", leadDisplayName);
+                }
+                if (lead.CompanyId != opp.CompanyId)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("leadCompany", lead.CompanyId)
+                        .WithData("opportunityCompany", opp.CompanyId);
+                }
             }
         }
 

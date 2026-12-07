@@ -161,18 +161,18 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
 
             bomComponentItemMap.TryGetValue(item.ItemId, out var compItem);
             var stockUom = !string.IsNullOrWhiteSpace(compItem?.Uom) ? compItem.Uom : "Unit";
+            var effectiveUom = !string.IsNullOrWhiteSpace(item.Uom) ? item.Uom : stockUom;
             var conversionFactor = 1m;
-            if (!string.IsNullOrWhiteSpace(item.Uom)
-                && !string.Equals(item.Uom, stockUom, StringComparison.OrdinalIgnoreCase)
+            if (!string.Equals(effectiveUom, stockUom, StringComparison.OrdinalIgnoreCase)
                 && uomConversionService != null)
             {
                 conversionFactor = await uomConversionService.GetConversionFactorAsync(
-                    item.ItemId, item.Uom, stockUom, compItem?.VariantOfId);
+                    item.ItemId, effectiveUom, stockUom, compItem?.VariantOfId);
             }
 
             bom.AddItem(new BomItem(
                 GuidGenerator.Create(), bom.Id, item.ItemId, item.ItemName, item.Quantity, rate,
-                uom: item.Uom, conversionFactor: conversionFactor, stockUom: stockUom)
+                uom: effectiveUom, conversionFactor: conversionFactor, stockUom: stockUom)
             {
                 Percentage = item.Percentage,
                 IsBalanceItem = item.IsBalanceItem,
@@ -312,18 +312,18 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
 
             bomComponentItemMap.TryGetValue(item.ItemId, out var compItem);
             var stockUom = !string.IsNullOrWhiteSpace(compItem?.Uom) ? compItem.Uom : "Unit";
+            var effectiveUom = !string.IsNullOrWhiteSpace(item.Uom) ? item.Uom : stockUom;
             var conversionFactor = 1m;
-            if (!string.IsNullOrWhiteSpace(item.Uom)
-                && !string.Equals(item.Uom, stockUom, StringComparison.OrdinalIgnoreCase)
+            if (!string.Equals(effectiveUom, stockUom, StringComparison.OrdinalIgnoreCase)
                 && uomConversionService != null)
             {
                 conversionFactor = await uomConversionService.GetConversionFactorAsync(
-                    item.ItemId, item.Uom, stockUom, compItem?.VariantOfId);
+                    item.ItemId, effectiveUom, stockUom, compItem?.VariantOfId);
             }
 
             bom.AddItem(new BomItem(
                 GuidGenerator.Create(), bom.Id, item.ItemId, item.ItemName, item.Quantity, rate,
-                uom: item.Uom, conversionFactor: conversionFactor, stockUom: stockUom)
+                uom: effectiveUom, conversionFactor: conversionFactor, stockUom: stockUom)
             {
                 Percentage = item.Percentage,
                 IsBalanceItem = item.IsBalanceItem,

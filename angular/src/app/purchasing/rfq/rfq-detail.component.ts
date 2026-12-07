@@ -117,7 +117,7 @@ export class RfqDetailComponent implements OnInit {
       this.isLoading = true;
       this.service.get(id).subscribe({
         next: r => { this.rfq = r; this.isLoading = false; },
-        error: () => { this.isLoading = false; }
+        error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
       });
     }
   }

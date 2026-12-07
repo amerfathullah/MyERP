@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { SubcontractingService } from '../../proxy/purchasing/subcontracting.service';
@@ -55,6 +56,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 export class SubcontractingListComponent implements OnInit {
   private service = inject(SubcontractingService);
   private supplierService = inject(SupplierService);
+  private toaster = inject(ToasterService);
   orders: SubcontractingOrderDto[] = [];
   isLoading = false;
   totalCount = 0;
@@ -75,7 +77,7 @@ export class SubcontractingListComponent implements OnInit {
   load(): void {
     this.isLoading = true;
     this.service.getOrderList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
-      .subscribe({ next: (r) => { this.orders = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: () => { this.isLoading = false; } });
+      .subscribe({ next: (r) => { this.orders = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); } });
   }
 
   getStatus(s: number | undefined): string { return ['Draft', 'Open', 'Partial', 'Completed', 'Closed', 'Cancelled'][s ?? 0] ?? 'Draft'; }

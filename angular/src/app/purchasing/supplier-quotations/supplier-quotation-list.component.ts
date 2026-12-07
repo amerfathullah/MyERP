@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { getDocumentStatusLabel, StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { SupplierQuotationService } from '../../proxy/purchasing/supplier-quotation.service';
@@ -60,6 +61,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 })
 export class SupplierQuotationListComponent implements OnInit {
   private service = inject(SupplierQuotationService);
+  private toaster = inject(ToasterService);
   quotations: SupplierQuotationDto[] = [];
   isLoading = false;
   totalCount = 0;
@@ -74,7 +76,7 @@ export class SupplierQuotationListComponent implements OnInit {
   load(): void {
     this.isLoading = true;
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
-      .subscribe({ next: (r) => { this.quotations = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: () => { this.isLoading = false; } });
+      .subscribe({ next: (r) => { this.quotations = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); } });
   }
 
   onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.load(); }

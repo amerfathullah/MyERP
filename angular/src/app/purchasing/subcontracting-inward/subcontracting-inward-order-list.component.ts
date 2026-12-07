@@ -154,7 +154,7 @@ export class SubcontractingInwardOrderListComponent implements OnInit {
         this.totalCount.set(res.totalCount ?? 0);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false)
+      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
     });
   }
 

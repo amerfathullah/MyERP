@@ -495,12 +495,12 @@ export class PurchaseOrderFormComponent implements OnInit {
     if (this.isEditMode) {
       this.service.update(this.entityId!, dto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/purchasing/orders', this.entityId]); },
-        error: () => { /* handled by global error interceptor */ },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     } else {
       this.service.create(dto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/purchasing/orders']); },
-        error: () => { /* handled by global error interceptor */ },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     }
   }

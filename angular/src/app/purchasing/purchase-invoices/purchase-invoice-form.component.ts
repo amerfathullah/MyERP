@@ -628,8 +628,9 @@ export class PurchaseInvoiceFormComponent implements OnInit {
           this.toaster.info(this.l.instant('::AllItemsAlreadyBilled'));
         }
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoadingPOItems.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
       },
     });
   }
@@ -688,8 +689,9 @@ export class PurchaseInvoiceFormComponent implements OnInit {
           this.toaster.info(this.l.instant('::AllItemsAlreadyBilled'));
         }
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoadingPRItems.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
       },
     });
   }

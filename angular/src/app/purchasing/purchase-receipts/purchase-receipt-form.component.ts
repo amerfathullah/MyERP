@@ -110,7 +110,7 @@ export class PurchaseReceiptFormComponent implements OnInit {
         const pos = (res.items ?? []).filter((po: any) => po.supplierId === supplierId);
         this.availablePOs.set(pos);
       },
-      error: () => this.availablePOs.set([]),
+      error: (err: any) => { this.availablePOs.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

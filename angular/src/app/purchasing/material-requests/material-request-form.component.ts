@@ -190,7 +190,7 @@ export class MaterialRequestFormComponent implements OnInit {
         this.toaster.success(this.l.instant('::ItemsLoadedFromSO', String(pendingItems.length)));
         this.isLoadingSoItems.set(false);
       },
-      error: () => { this.isLoadingSoItems.set(false); },
+      error: (err: any) => { this.isLoadingSoItems.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

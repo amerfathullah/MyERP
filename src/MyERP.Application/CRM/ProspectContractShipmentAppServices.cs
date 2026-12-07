@@ -261,17 +261,22 @@ public class ContractAppService : ApplicationService, IContractAppService
         {
             var template = await _templateRepository.GetAsync(input.ContractTemplateId.Value);
             entity.ContractTemplateId = template.Id;
+            // Per ERPNext commits 0da5e761b1 & 120142341c: apply template defaults only when ContractTerms is blank;
+            // filled terms indicate the form already applied the template (preserving unchecked RequiresFulfilment).
             if (string.IsNullOrWhiteSpace(entity.ContractTerms))
-                entity.ContractTerms = template.ContractTerms;
-            if (!input.RequiresFulfilment)
-                entity.RequiresFulfilment = template.RequiresFulfilment;
-
-            // Per ERPNext PR #70604 (contract.py set_template_details): only copy fulfilment terms when RequiresFulfilment is enabled
-            if (entity.RequiresFulfilment)
             {
-                foreach (var term in template.FulfilmentTerms)
-                    entity.AddFulfilmentChecklistItem(
-                        new ContractFulfilmentChecklistItem(GuidGenerator.Create(), entity.Id, term.TermText));
+                if (!entity.RequiresFulfilment && !entity.FulfilmentChecklist.Any())
+                    entity.RequiresFulfilment = template.RequiresFulfilment;
+
+                if (entity.RequiresFulfilment && !entity.FulfilmentChecklist.Any())
+                {
+                    foreach (var term in template.FulfilmentTerms)
+                        entity.AddFulfilmentChecklistItem(
+                            new ContractFulfilmentChecklistItem(GuidGenerator.Create(), entity.Id, term.TermText));
+                }
+
+                if (!string.IsNullOrWhiteSpace(template.ContractTerms))
+                    entity.ContractTerms = template.ContractTerms;
             }
         }
 
@@ -357,6 +362,23 @@ public class ContractAppService : ApplicationService, IContractAppService
         entity.ContractValue = input.ContractValue;
         entity.CurrencyCode = input.CurrencyCode;
         entity.RequiresFulfilment = input.RequiresFulfilment;
+        entity.ContractTemplateId = input.ContractTemplateId;
+        if (input.ContractTemplateId.HasValue && string.IsNullOrWhiteSpace(entity.ContractTerms))
+        {
+            var template = await _templateRepository.GetAsync(input.ContractTemplateId.Value);
+            if (!entity.RequiresFulfilment && !entity.FulfilmentChecklist.Any())
+                entity.RequiresFulfilment = template.RequiresFulfilment;
+
+            if (entity.RequiresFulfilment && !entity.FulfilmentChecklist.Any())
+            {
+                foreach (var term in template.FulfilmentTerms)
+                    entity.AddFulfilmentChecklistItem(
+                        new ContractFulfilmentChecklistItem(GuidGenerator.Create(), entity.Id, term.TermText));
+            }
+
+            if (!string.IsNullOrWhiteSpace(template.ContractTerms))
+                entity.ContractTerms = template.ContractTerms;
+        }
         entity.IsAutoRenewal = input.IsAutoRenewal;
         entity.FulfilmentDeadline = input.FulfilmentDeadline;
         entity.Notes = input.Notes;

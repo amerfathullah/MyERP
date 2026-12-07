@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { SupplierScorecardService } from '../../proxy/purchasing/supplier-scorecard.service';
 
@@ -68,6 +69,7 @@ import { SupplierScorecardService } from '../../proxy/purchasing/supplier-scorec
 })
 export class SupplierScorecardListComponent implements OnInit {
   private service = inject(SupplierScorecardService);
+  private toaster = inject(ToasterService);
   scorecards: any[] = [];
   isLoading = false;
   totalCount = 0;
@@ -80,7 +82,7 @@ export class SupplierScorecardListComponent implements OnInit {
     this.isLoading = true;
     this.service.getList({ sorting: '', skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
       next: res => { this.scorecards = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
     });
   }
 
