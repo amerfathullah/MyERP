@@ -122,7 +122,10 @@ export class StockReservationFormComponent implements OnInit {
       this.salesOrders.set((r.items ?? []).filter((so: any) => !UNRESERVABLE_SO_STATUSES.includes(so.status)));
     });
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' }).subscribe(r => {
-      this.warehouses.set(r.items ?? []);
+      const filtered = (r.items ?? []).filter((w: any) =>
+        !w.isGroup && (!cid || !w.companyId || w.companyId === cid)
+      );
+      this.warehouses.set(filtered);
     });
   }
 

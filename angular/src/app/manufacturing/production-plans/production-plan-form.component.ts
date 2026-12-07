@@ -94,7 +94,12 @@ export class ProductionPlanFormComponent implements OnInit {
       .subscribe(res => this.allBoms.set(res.items ?? []));
 
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' })
-      .subscribe(res => this.warehouses.set(res.items ?? []));
+      .subscribe(res => {
+        const companyId = this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || '';
+        this.warehouses.set(
+          (res.items ?? []).filter((w: any) => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId))
+        );
+      });
 
     // Pre-fill from Sales Order query param (SO → Production Plan workflow)
     const soId = this.route.snapshot.queryParamMap.get('salesOrderId');

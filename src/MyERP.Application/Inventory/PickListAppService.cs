@@ -227,6 +227,7 @@ public class PickListAppService : ApplicationService, IPickListAppService
     public async Task<PickListDto> SubmitAsync(Guid id)
     {
         var pl = (await _repository.WithDetailsAsync()).First(p => p.Id == id);
+        await using var itemLocks = await AcquirePickAllocationItemLocksAsync(pl);
         await ValidateSerialAndBatchBundlesAsync(pl);
         pl.Submit();
         await _repository.UpdateAsync(pl);
@@ -416,6 +417,7 @@ public class PickListAppService : ApplicationService, IPickListAppService
     public async Task<PickAllocationResultDto> AllocateStockAsync(Guid id)
     {
         var pl = (await _repository.WithDetailsAsync()).First(p => p.Id == id);
+        await using var itemLocks = await AcquirePickAllocationItemLocksAsync(pl);
         var pickListManager = LazyServiceProvider.LazyGetRequiredService<PickListManager>();
         var result = await pickListManager.AllocateStockAsync(pl);
 
@@ -431,6 +433,57 @@ public class PickListAppService : ApplicationService, IPickListAppService
                 ShortageQty = a.ShortageQty,
             }).ToList(),
         };
+    }
+
+    /// <summary>
+    /// Returns deduplicated, deterministically sorted per-item lock keys for Pick List allocation
+    /// per ERPNext PR #71051 (commit <c>f4ab80aed0</c>, <c>PickList.lock_items</c>).
+    /// Sorting prevents deadlocks when concurrent Pick Lists touch overlapping items.
+    /// </summary>
+    public static List<string> GetSortedPickAllocationLockKeys(PickList pickList)
+    {
+        if (pickList?.Items == null || pickList.Items.Count == 0)
+            return new List<string>();
+
+        return pickList.Items
+            .Where(i => i.ItemId != Guid.Empty)
+            .Select(i => i.ItemId)
+            .Distinct()
+            .OrderBy(id => id)
+            .Select(id => $"pick-allocate:{id:N}")
+            .ToList();
+    }
+
+    private async Task<CompositeAsyncDisposable> AcquirePickAllocationItemLocksAsync(PickList pickList)
+    {
+        var handles = new List<IAsyncDisposable>();
+        var distributedLock = LazyServiceProvider?.LazyGetService<Volo.Abp.DistributedLocking.IAbpDistributedLock>();
+        if (distributedLock == null)
+            return new CompositeAsyncDisposable(handles);
+
+        foreach (var key in GetSortedPickAllocationLockKeys(pickList))
+        {
+            var handle = await distributedLock.TryAcquireAsync(key, TimeSpan.FromSeconds(30));
+            if (handle != null)
+            {
+                handles.Add(handle);
+            }
+        }
+
+        return new CompositeAsyncDisposable(handles);
+    }
+
+    private sealed class CompositeAsyncDisposable : IAsyncDisposable
+    {
+        private readonly List<IAsyncDisposable> _handles;
+        public CompositeAsyncDisposable(List<IAsyncDisposable> handles) => _handles = handles;
+        public async ValueTask DisposeAsync()
+        {
+            for (var i = _handles.Count - 1; i >= 0; i--)
+            {
+                await _handles[i].DisposeAsync();
+            }
+        }
     }
 
     /// <summary>

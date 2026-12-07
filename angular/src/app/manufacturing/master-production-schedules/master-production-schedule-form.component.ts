@@ -196,8 +196,13 @@ export class MasterProductionScheduleFormComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    this.warehouseService.getList({ maxResultCount: 500 } as any).subscribe(r =>
-      this.warehouses.set((r.items ?? []).map((w: any) => ({ id: w.id, warehouseName: w.warehouseName ?? w.name }))));
+    this.warehouseService.getList({ maxResultCount: 500 } as any).subscribe(r => {
+      const companyId = this.companyContext?.currentCompanyId?.() || '';
+      const filtered = (r.items ?? []).filter((w: any) =>
+        !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId)
+      );
+      this.warehouses.set(filtered.map((w: any) => ({ id: w.id, warehouseName: w.warehouseName ?? w.name })));
+    });
 
     this.mfgService.getBomList({ skipCount: 0, maxResultCount: 500, sorting: '' })
       .subscribe(r => this.allBoms.set(r.items ?? []));

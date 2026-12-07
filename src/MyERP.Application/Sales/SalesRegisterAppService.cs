@@ -590,6 +590,15 @@ public class SalesRegisterAppService : ApplicationService, ISalesRegisterAppServ
             }
         }
 
+        // Per ERPNext PR #71007 (order_with_mariadb_nulls): order by PostingDate desc, then non-empty ItemGroup desc
+        // (blanks last for DESC to match MariaDB on PostgreSQL), then InvoiceNumber desc.
+        rows = rows
+            .OrderByDescending(r => r.PostingDate)
+            .ThenByDescending(r => !string.IsNullOrEmpty(r.ItemGroup))
+            .ThenByDescending(r => r.ItemGroup, StringComparer.Ordinal)
+            .ThenByDescending(r => r.InvoiceNumber, StringComparer.Ordinal)
+            .ToList();
+
         return new RegisterReportDto<ItemWiseSalesRegisterLineDto>
         {
             Count = rows.Count,

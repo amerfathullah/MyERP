@@ -122,9 +122,14 @@ export class TransitTransferNewComponent implements OnInit {
 
   ngOnInit(): void {
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
-      next: (res: any) => this.warehouses.set(
-        (res.items ?? []).filter((w: any) => !w.isGroup).map((w: any) => ({ id: w.id, name: w.warehouseName ?? w.name ?? w.id }))
-      ),
+      next: (res: any) => {
+        const companyId = this.companyContext?.currentCompanyId?.() || '';
+        this.warehouses.set(
+          (res.items ?? [])
+            .filter((w: any) => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId))
+            .map((w: any) => ({ id: w.id, name: w.warehouseName ?? w.name ?? w.id }))
+        );
+      },
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.itemService.getList({ maxResultCount: 500 } as any).subscribe((r: any) =>

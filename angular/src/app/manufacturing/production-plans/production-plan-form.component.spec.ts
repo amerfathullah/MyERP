@@ -89,4 +89,35 @@ describe('ProductionPlanFormComponent', () => {
     expect(comp.loadingSoItems()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('::FailedToLoad');
   });
+
+  it('excludes group warehouses and scopes warehouses to the plan company on init (PR #70992)', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },
+        { provide: ProductionPlanService, useValue: serviceMock },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-1') } },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        {
+          provide: WarehouseService,
+          useValue: {
+            getList: vi.fn().mockReturnValue(of({
+              items: [
+                { id: 'wh-1', name: 'Comp 1 WH', companyId: 'comp-1', isGroup: false },
+                { id: 'wh-2', name: 'Comp 2 WH', companyId: 'comp-2', isGroup: false },
+                { id: 'wh-grp', name: 'Group WH', companyId: 'comp-1', isGroup: true },
+              ],
+            })),
+          },
+        },
+        { provide: ManufacturingService, useValue: { getBomList: vi.fn().mockReturnValue(of({ items: [] })) } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new ProductionPlanFormComponent());
+    comp.ngOnInit();
+    expect(comp.warehouses().map((w: any) => w.id)).toEqual(['wh-1']);
+  });
 });

@@ -219,7 +219,12 @@ export class SubcontractingInwardFormComponent implements OnInit {
     });
 
     this.warehouseService.getList({ maxResultCount: 1000, skipCount: 0 } as any).subscribe({
-      next: (res: any) => this.warehouses.set(res.items || [])
+      next: (res: any) => {
+        const activeCompanyId = this.form?.get('companyId')?.value || companyId;
+        this.warehouses.set(
+          (res.items || []).filter((w: any) => !w.isGroup && (!activeCompanyId || !w.companyId || w.companyId === activeCompanyId))
+        );
+      }
     });
 
     this.salesOrderService.getList({ maxResultCount: 500, skipCount: 0 } as any).subscribe({
