@@ -26,6 +26,7 @@ import type { TaxRuleDto as TaxRuleModel } from '../../proxy/tax/models';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
+import { distinctUntilChanged } from 'rxjs/operators';
 
 @Component({
   selector: 'app-sales-invoice-form',
@@ -82,6 +83,8 @@ export class SalesInvoiceFormComponent implements OnInit {
   });
   showCreditWarning = computed(() => this.creditUtilizationPct() >= 80);
   warehouses = signal<any[]>([]);
+  private allWarehouses: any[] = [];
+  private lastTaxTemplateCompanyId: string | null = null;
   paymentTermsTemplates = signal<any[]>([]);
   isLoadingSoItems = signal(false);
   isLoadingDnItems = signal(false);
@@ -198,9 +201,15 @@ export class SalesInvoiceFormComponent implements OnInit {
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
       .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: () => this.toaster.error('::FailedToLoadData') });
 
-    // Load warehouses for UpdateStock option
+    // Load warehouses for UpdateStock option (filtered by current invoice company)
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' })
-      .subscribe({ next: res => this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup)), error: () => this.toaster.error('::FailedToLoadData') });
+      .subscribe({
+        next: res => {
+          this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
+          this.applyCompanyWarehouseFilter();
+        },
+        error: () => this.toaster.error('::FailedToLoadData'),
+      });
 
     // Load payment terms templates
     this.paymentTermsService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
@@ -219,8 +228,15 @@ export class SalesInvoiceFormComponent implements OnInit {
     this.taxCategoryService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
       .subscribe({ next: res => this.taxCategories.set((res.items ?? []).filter((c: any) => c.isActive)), error: () => this.toaster.error('::FailedToLoadData') });
 
-    // Load tax charges templates (selling type) for template selector
+    // Load tax charges templates (selling type) and refresh when invoice company changes (PR #70992)
     this.loadTaxTemplates();
+    this.form.get('companyId')?.valueChanges.pipe(distinctUntilChanged()).subscribe((companyId) => {
+      this.applyCompanyWarehouseFilter();
+      const effectiveCompanyId = companyId || this.companyContext?.currentCompanyId?.() || '';
+      if (effectiveCompanyId && effectiveCompanyId !== this.lastTaxTemplateCompanyId) {
+        this.loadTaxTemplates();
+      }
+    });
 
     // Listen for customer changes to auto-fill party details
     this.form.get('customerId')?.valueChanges.subscribe(customerId => {
@@ -442,9 +458,19 @@ export class SalesInvoiceFormComponent implements OnInit {
       || !!this.route.snapshot.queryParams['returnAgainst'];
   }
 
+  private applyCompanyWarehouseFilter(): void {
+    const companyId = this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || '';
+    if (!companyId) {
+      this.warehouses.set(this.allWarehouses);
+      return;
+    }
+    this.warehouses.set(this.allWarehouses.filter((w: any) => !w.companyId || w.companyId === companyId));
+  }
+
   /** Load available tax charges templates (Selling type) for this company. */
   private loadTaxTemplates(): void {
     const companyId = this.form?.get('companyId')?.value || this.companyContext.currentCompanyId();
+    this.lastTaxTemplateCompanyId = companyId || null;
     const skipDefault = this.isEditMode || this.isReturnAgainst();
     if (!companyId) {
       this.taxTemplateService.getList({ skipCount: 0, maxResultCount: 100, templateType: TaxTemplateType.Selling } as any).subscribe({

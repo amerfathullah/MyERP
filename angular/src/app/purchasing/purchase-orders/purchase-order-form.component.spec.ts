@@ -291,5 +291,47 @@ describe('PurchaseOrder form item calculations', () => {
       expect(comp.getBlanketOrderInfo(0)).toBeNull();
       expect(comp.items.at(0).get('unitPrice')?.value).toBe(75);
     });
+
+    it('filters warehouses to the current order company on load and company switch (PR #70992)', () => {
+      const fb = new FormBuilder();
+      const warehouseMock = {
+        getList: vi.fn().mockReturnValue(of({
+          items: [
+            { id: 'wh-1', name: 'Comp 1 WH', companyId: 'comp-1', isGroup: false },
+            { id: 'wh-2', name: 'Comp 2 WH', companyId: 'comp-2', isGroup: false },
+            { id: 'wh-grp', name: 'Group WH', companyId: 'comp-2', isGroup: true },
+          ],
+        })),
+      };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: fb },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: {} } } },
+          { provide: PurchaseOrderService, useValue: {} },
+          { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: SupplierQuotationService, useValue: {} },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: WarehouseService, useValue: warehouseMock },
+          { provide: ItemDetailsService, useValue: {} },
+          { provide: PartyDetailsService, useValue: {} },
+          { provide: CurrencyExchangeService, useValue: {} },
+          { provide: TaxCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: TaxRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: TaxCalculationService, useValue: {} },
+          { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: ToasterService, useValue: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), success: vi.fn() } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PurchaseOrderFormComponent());
+      comp.ngOnInit();
+      expect(comp.warehouses().map(w => w.id)).toEqual(['wh-1']);
+
+      comp.form.patchValue({ companyId: 'comp-2' });
+      expect(comp.warehouses().map(w => w.id)).toEqual(['wh-2']);
+    });
   });
 });

@@ -22,7 +22,7 @@ import { PartyDetailsService } from '../../proxy/core/party-details.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { LinkPickerComponent } from '../../shared/components/link-picker/link-picker.component';
 import type { CustomerDto } from '../../proxy/sales/models';
-import { map, Observable } from 'rxjs';
+import { distinctUntilChanged, map, Observable } from 'rxjs';
 
 @Component({
   selector: 'app-sales-order-form',
@@ -51,6 +51,7 @@ export class SalesOrderFormComponent implements OnInit {
   private toaster = inject(ToasterService);
 
   warehouses = signal<any[]>([]);
+  private allWarehouses: any[] = [];
   suppliers = signal<{ id: string; name: string }[]>([]);
   paymentTermsTemplates = signal<any[]>([]);
   priceLists = signal<any[]>([]);
@@ -87,7 +88,13 @@ export class SalesOrderFormComponent implements OnInit {
     }
 
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' })
-      .subscribe(res => this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup)));
+      .subscribe(res => {
+        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
+        this.applyCompanyWarehouseFilter();
+      });
+    this.form.get('companyId')?.valueChanges.pipe(distinctUntilChanged()).subscribe(() => {
+      this.applyCompanyWarehouseFilter();
+    });
 
     this.supplierService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any)
       .subscribe({ next: res => this.suppliers.set((res.items ?? []).map((s: any) => ({ id: s.id, name: s.supplierName ?? s.name }))), error: () => this.toaster.error('::FailedToLoadData') });
@@ -157,6 +164,15 @@ export class SalesOrderFormComponent implements OnInit {
       },
       error: () => this.toaster.error('::FailedToLoadData'),
     });
+  }
+
+  private applyCompanyWarehouseFilter(): void {
+    const companyId = this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || '';
+    if (!companyId) {
+      this.warehouses.set(this.allWarehouses);
+      return;
+    }
+    this.warehouses.set(this.allWarehouses.filter((w: any) => !w.companyId || w.companyId === companyId));
   }
 
   get items(): FormArray { return this.form.get('items') as FormArray; }

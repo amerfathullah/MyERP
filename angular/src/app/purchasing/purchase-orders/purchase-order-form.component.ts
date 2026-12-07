@@ -27,7 +27,7 @@ import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.dir
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ItemPickerComponent } from '../../shared/components/item-picker/item-picker.component';
 import { LinkPickerComponent } from '../../shared/components/link-picker/link-picker.component';
-import { map, Observable } from 'rxjs';
+import { distinctUntilChanged, map, Observable } from 'rxjs';
 
 @Component({
   selector: 'app-purchase-order-form',
@@ -64,6 +64,7 @@ export class PurchaseOrderFormComponent implements OnInit {
   companies = signal<CompanyDto[]>([]);
   priceLists = signal<any[]>([]);
   warehouses = signal<any[]>([]);
+  private allWarehouses: any[] = [];
   taxCategories = signal<any[]>([]);
   selectedTaxRules = signal<any[]>([]);
   selectedTaxCategoryId = signal<string>('');
@@ -117,7 +118,13 @@ export class PurchaseOrderFormComponent implements OnInit {
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe(r => this.companies.set(r.items ?? []));
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' })
-      .subscribe(r => this.warehouses.set((r.items ?? []).filter((w: any) => !w.isGroup)));
+      .subscribe(r => {
+        this.allWarehouses = (r.items ?? []).filter((w: any) => !w.isGroup);
+        this.applyCompanyWarehouseFilter();
+      });
+    this.form.get('companyId')?.valueChanges.pipe(distinctUntilChanged()).subscribe(() => {
+      this.applyCompanyWarehouseFilter();
+    });
     const onLookupError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
 
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
@@ -153,6 +160,15 @@ export class PurchaseOrderFormComponent implements OnInit {
     } else {
       this.addItemRow();
     }
+  }
+
+  private applyCompanyWarehouseFilter(): void {
+    const companyId = this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || '';
+    if (!companyId) {
+      this.warehouses.set(this.allWarehouses);
+      return;
+    }
+    this.warehouses.set(this.allWarehouses.filter((w: any) => !w.companyId || w.companyId === companyId));
   }
 
   addItemRow(item?: any): void {

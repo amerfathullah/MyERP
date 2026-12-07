@@ -204,6 +204,155 @@ public class ShippingRule : FullAuditedAggregateRoot<Guid>, IMultiTenant
         return Countries.Any(c =>
             string.Equals(c.CountryCode, countryCode, StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>
+    /// Applies or updates this shipping rule's charge row on a transaction tax table per ERPNext PR #69629
+    /// (commit <c>536d5f1a8c</c>, <c>shipping_rule.py</c>):
+    /// - Keeps shipping charges separate from template charges via <see cref="ShippingTaxRowState.SetByShippingRule"/>.
+    /// - Updates the last existing shipping-rule row in place (updating account, description, and cost center
+    ///   when switching shipping rules) or appends a new row after the existing taxes.
+    /// </summary>
+    public ShippingTaxRowState UpsertShippingChargeRow(
+        IList<ShippingTaxRowState> taxRows,
+        decimal shippingAmount)
+    {
+        Check.NotNull(taxRows, nameof(taxRows));
+
+        var existing = taxRows.LastOrDefault(r => r.SetByShippingRule);
+        if (existing != null)
+        {
+            existing.AccountId = AccountId;
+            existing.Description = Label;
+            if (CostCenterId.HasValue)
+            {
+                existing.CostCenterId = CostCenterId;
+            }
+            existing.TaxAmount = shippingAmount;
+            return existing;
+        }
+
+        var nextRowIdx = taxRows.Count > 0 ? taxRows.Max(r => r.RowIndex) + 1 : 1;
+        var created = new ShippingTaxRowState
+        {
+            RowIndex = nextRowIdx,
+            ChargeType = "Actual",
+            AccountId = AccountId,
+            CostCenterId = CostCenterId,
+            Description = Label,
+            TaxAmount = shippingAmount,
+            AddDeductTax = RuleType == ShippingRuleType.Buying ? "Add" : null,
+            SetByShippingRule = true,
+        };
+        taxRows.Add(created);
+        return created;
+    }
+
+    /// <summary>
+    /// Validates that no subsequent tax row charges tax on a shipping-rule row per ERPNext PR #69629
+    /// (<c>validate_untaxed_shipping_charge</c>).
+    /// </summary>
+    public static void ValidateUntaxedShippingCharge(IReadOnlyList<ShippingTaxRowState>? taxRows)
+    {
+        if (taxRows == null || taxRows.Count == 0)
+            return;
+
+        var ordered = taxRows.OrderBy(r => r.RowIndex).ToList();
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var shippingRow = ordered[i];
+            if (!shippingRow.SetByShippingRule)
+                continue;
+
+            for (var j = i + 1; j < ordered.Count; j++)
+            {
+                var tax = ordered[j];
+                if (IsChargedOnRow(tax, shippingRow.RowIndex))
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("taxRow", tax.RowIndex)
+                        .WithData("shippingRow", shippingRow.RowIndex)
+                        .WithData("detail",
+                            $"Row #{tax.RowIndex}: tax cannot be charged on the shipping charge in row #{shippingRow.RowIndex}. Select the Taxes and Charges Template again to add the shipping charge after the taxes, or add shipping as a service item to charge tax on it.");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Removes all <c>SetByShippingRule</c> rows from the tax table and shifts down <c>ReferenceRowIndex</c>
+    /// on later cascading rows per ERPNext PR #69629 (<c>remove_shipping_charges</c> &amp; <c>shifts_with_removed_row</c>),
+    /// leaving template charges untouched.
+    /// </summary>
+    public static bool RemoveShippingChargeRows(IList<ShippingTaxRowState>? taxRows)
+    {
+        if (taxRows == null || taxRows.Count == 0)
+            return false;
+
+        var shippingRows = taxRows.Where(r => r.SetByShippingRule).ToList();
+        if (shippingRows.Count == 0)
+            return false;
+
+        foreach (var row in shippingRows)
+        {
+            var position = taxRows.IndexOf(row) + 1;
+            if (position <= 0)
+                continue;
+
+            taxRows.Remove(row);
+            foreach (var tax in taxRows)
+            {
+                if (ShiftsWithRemovedRow(tax, position) && tax.ReferenceRowIndex.HasValue)
+                {
+                    tax.ReferenceRowIndex = tax.ReferenceRowIndex.Value - 1;
+                }
+            }
+        }
+
+        for (var idx = 0; idx < taxRows.Count; idx++)
+        {
+            taxRows[idx].RowIndex = idx + 1;
+        }
+
+        return true;
+    }
+
+    private static bool IsChargedOnRow(ShippingTaxRowState tax, int shippingRowIndex)
+    {
+        if (!tax.ReferenceRowIndex.HasValue)
+            return false;
+
+        if (string.Equals(tax.ChargeType, "On Previous Row Total", StringComparison.OrdinalIgnoreCase))
+            return tax.ReferenceRowIndex.Value >= shippingRowIndex;
+
+        return string.Equals(tax.ChargeType, "On Previous Row Amount", StringComparison.OrdinalIgnoreCase)
+            && tax.ReferenceRowIndex.Value == shippingRowIndex;
+    }
+
+    private static bool ShiftsWithRemovedRow(ShippingTaxRowState tax, int removedPosition)
+    {
+        if (!tax.ReferenceRowIndex.HasValue)
+            return false;
+
+        if (string.Equals(tax.ChargeType, "On Previous Row Total", StringComparison.OrdinalIgnoreCase))
+            return tax.ReferenceRowIndex.Value >= removedPosition;
+
+        return string.Equals(tax.ChargeType, "On Previous Row Amount", StringComparison.OrdinalIgnoreCase)
+            && tax.ReferenceRowIndex.Value > removedPosition;
+    }
+}
+
+/// <summary>Mutable tax row state used for Shipping Rule placement and row-index shifting (ERPNext PR #69629).</summary>
+public class ShippingTaxRowState
+{
+    public int RowIndex { get; set; }
+    public string ChargeType { get; set; } = "Actual";
+    public Guid? AccountId { get; set; }
+    public Guid? CostCenterId { get; set; }
+    public string Description { get; set; } = string.Empty;
+    public int? ReferenceRowIndex { get; set; }
+    public decimal TaxAmount { get; set; }
+    public string? AddDeductTax { get; set; }
+    public bool SetByShippingRule { get; set; }
 }
 
 /// <summary>

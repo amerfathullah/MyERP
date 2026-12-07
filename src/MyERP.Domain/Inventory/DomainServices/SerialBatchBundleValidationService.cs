@@ -1863,7 +1863,115 @@ public class SerialBatchBundleValidationService : DomainService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    /// <summary>
+    /// Computes each depleted batch's latest valuation rate from prior ledger entries per ERPNext PR #70408
+    /// (commit <c>b063701202</c>, <c>BatchNoValuation.get_last_batch_rates</c>):
+    /// - Filters to submitted, non-cancelled <c>Inward</c>/<c>Outward</c> entries excluding <c>Pick List</c>
+    ///   with non-zero <c>Qty</c> posted prior to the current ledger entry.
+    /// - Orders by <c>PostingDateTime</c> desc, then <c>SleCreationTime ?? EntryCreationTime</c> desc
+    ///   (unconsolidated POS Invoices without an SLE fall back to the entry's own creation timestamp).
+    /// - Returns <c>|StockValueDifference / Qty|</c> for each batch's newest qualifying entry.
+    /// </summary>
+    public static Dictionary<string, decimal> GetLastBatchRates(
+        IEnumerable<string> emptyBatchNos,
+        IEnumerable<BatchValuationLedgerRow> historyEntries,
+        DateTime? currentPostingDateTime = null,
+        DateTime? currentCreationTime = null,
+        string? excludeVoucherType = null,
+        Guid? excludeVoucherId = null,
+        Guid? excludeVoucherDetailId = null)
+    {
+        var result = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        if (emptyBatchNos == null || historyEntries == null)
+            return result;
+
+        var targetBatches = emptyBatchNos
+            .Where(b => !string.IsNullOrWhiteSpace(b))
+            .Select(b => b.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (targetBatches.Count == 0)
+            return result;
+
+        var qualifying = historyEntries
+            .Where(e =>
+                !string.IsNullOrWhiteSpace(e.BatchNo)
+                && targetBatches.Contains(e.BatchNo.Trim())
+                && e.IsSubmitted
+                && !e.IsCancelled
+                && (string.Equals(e.TypeOfTransaction, "Inward", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(e.TypeOfTransaction, "Outward", StringComparison.OrdinalIgnoreCase))
+                && !string.Equals(e.VoucherType, "Pick List", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(e.VoucherType, "PickList", StringComparison.OrdinalIgnoreCase)
+                && e.Qty != 0m
+                && (!excludeVoucherDetailId.HasValue || e.VoucherDetailId != excludeVoucherDetailId.Value)
+                && (!excludeVoucherId.HasValue
+                    || excludeVoucherDetailId.HasValue
+                    || e.VoucherId != excludeVoucherId.Value
+                    || (!string.IsNullOrWhiteSpace(excludeVoucherType)
+                        && !string.Equals(e.VoucherType, excludeVoucherType, StringComparison.OrdinalIgnoreCase)))
+                && (!currentPostingDateTime.HasValue
+                    || e.PostingDateTime < currentPostingDateTime.Value
+                    || (e.PostingDateTime == currentPostingDateTime.Value
+                        && (!currentCreationTime.HasValue
+                            || (e.SleCreationTime ?? e.EntryCreationTime) < currentCreationTime.Value))))
+            .OrderByDescending(e => e.PostingDateTime)
+            .ThenByDescending(e => e.SleCreationTime ?? e.EntryCreationTime);
+
+        foreach (var entry in qualifying)
+        {
+            var key = entry.BatchNo.Trim();
+            if (!result.ContainsKey(key))
+            {
+                result[key] = Math.Abs(entry.StockValueDifference / entry.Qty);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Resolves a batch's average valuation rate per ERPNext PR #70408 (<c>BatchNoValuation.set_stock_value_difference</c>):
+    /// uses <c>stockValueDifference / availableQty</c> when stock remains, otherwise falls back to the batch's
+    /// latest known historical rate (or <c>0</c> if none exists).
+    /// </summary>
+    public static decimal ResolveBatchAverageRate(
+        string batchNo,
+        decimal availableQty,
+        decimal stockValueDifference,
+        IReadOnlyDictionary<string, decimal>? lastBatchRates)
+    {
+        if (availableQty != 0m)
+        {
+            return stockValueDifference / availableQty;
+        }
+
+        if (!string.IsNullOrWhiteSpace(batchNo)
+            && lastBatchRates != null
+            && lastBatchRates.TryGetValue(batchNo.Trim(), out var lastRate))
+        {
+            return lastRate;
+        }
+
+        return 0m;
+    }
 }
+
+/// <summary>Historical Serial and Batch Entry row used for empty-batch last-rate valuation fallback (ERPNext PR #70408).</summary>
+public readonly record struct BatchValuationLedgerRow(
+    string BatchNo,
+    decimal Qty,
+    decimal StockValueDifference,
+    DateTime PostingDateTime,
+    DateTime EntryCreationTime,
+    DateTime? SleCreationTime = null,
+    bool IsSubmitted = true,
+    bool IsCancelled = false,
+    string TypeOfTransaction = "Inward",
+    string VoucherType = "PurchaseReceipt",
+    Guid? VoucherId = null,
+    Guid? VoucherDetailId = null);
 
 /// <summary>Serial numbers and batch quantities already received by earlier submitted End Transit entries (ERPNext PR #69814).</summary>
 public sealed record TransitReceivedSummary(
