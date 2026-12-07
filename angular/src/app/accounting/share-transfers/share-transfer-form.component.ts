@@ -225,7 +225,7 @@ export class ShareTransferFormComponent implements OnInit {
     this.saving.set(true);
     this.service.submit(this.transferId).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.saving.set(false); this.load(this.transferId!); },
-      error: () => this.saving.set(false),
+      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 
@@ -236,7 +236,7 @@ export class ShareTransferFormComponent implements OnInit {
       this.saving.set(true);
       this.service.cancel(this.transferId!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.saving.set(false); this.load(this.transferId!); },
-        error: () => this.saving.set(false),
+        error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
       });
     });
   }

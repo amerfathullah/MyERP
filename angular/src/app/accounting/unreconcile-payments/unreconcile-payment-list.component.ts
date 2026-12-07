@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { UnreconcilePaymentService } from '../../proxy/accounting/unreconcile-payment.service';
 import type { UnreconcilePaymentDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -54,13 +55,17 @@ const VOUCHER_TYPE_LABELS = ['Payment Entry', 'Journal Entry'];
 export class UnreconcilePaymentListComponent implements OnInit {
   private service = inject(UnreconcilePaymentService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   items = signal<UnreconcilePaymentDto[]>([]);
 
   ngOnInit(): void {
     const companyId = this.companyContext.currentCompanyId();
     this.service.getList({ companyId: companyId ?? undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any)
-      .subscribe({ next: (r) => this.items.set(r.items ?? []), error: () => {} });
+      .subscribe({
+        next: (r) => this.items.set(r.items ?? []),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
   }
 
   statusLabel(status: number | undefined): string { return STATUS_LABELS[status ?? 0] ?? 'Draft'; }

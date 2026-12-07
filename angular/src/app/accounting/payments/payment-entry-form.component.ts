@@ -183,28 +183,28 @@ export class PaymentEntryFormComponent implements OnInit {
         this.accounts.set(res.items ?? []);
         // Auto-resolve accounts once list is loaded (only for new entries)
         if (!this.isEditMode) { this.resolveAccounts(); }
-      }, error: () => {} });
+      }, error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
 
     this.bankAccountService.getList({ skipCount: 0, maxResultCount: 500 } as any)
       .subscribe({ next: (res) => {
         this.bankAccounts.set(res.items ?? []);
-      }, error: () => {} });
+      }, error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
 
     // Load cost centers and projects for dimension selectors
     this.costCenterService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (res) => this.costCenters.set((res.items ?? []).map((cc: any) => ({ id: cc.id, name: cc.name }))),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.projectService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (res) => this.projects.set((res.items ?? []).map((p: any) => ({ id: p.id, name: p.projectName ?? p.name }))),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
 
     // Load parties based on initial party type
     this.loadParties(this.form.get('partyType')?.value ?? 'Customer');
 
     // Reload parties when party type changes
-    this.form.get('partyType')?.valueChanges.subscribe({ next: (type) => {
+    this.form.get('partyType')?.valueChanges.subscribe((type) => {
       if (type) {
         this.loadParties(type);
         this.form.patchValue({ partyId: '' });
@@ -212,42 +212,42 @@ export class PaymentEntryFormComponent implements OnInit {
         this.allocations.set(new Map());
         this.resolveAccounts();
       }
-    }, error: () => {} });
+    });
 
     // Auto-resolve accounts when payment type changes
-    this.form.get('paymentType')?.valueChanges.subscribe({ next: () => {
+    this.form.get('paymentType')?.valueChanges.subscribe(() => {
       this.resolveAccounts();
-    }, error: () => {} });
+    });
 
     // Auto-resolve bank account when mode of payment changes
-    this.form.get('modeOfPayment')?.valueChanges.subscribe({ next: () => {
+    this.form.get('modeOfPayment')?.valueChanges.subscribe(() => {
       this.resolveBankAccount();
-    }, error: () => {} });
+    });
 
     // Per ERPNext PR #70338: keep paidAmountValue and OnPaidAmount tax rows synced whenever amount changes
-    this.form.get('amount')?.valueChanges.subscribe({ next: (val) => {
+    this.form.get('amount')?.valueChanges.subscribe((val) => {
       const numericAmount = Number(val ?? 0);
       this.paidAmountValue.set(numericAmount);
       this.recalculateOnPaidAmountTaxes(numericAmount);
-    }, error: () => {} });
+    });
 
     // Auto-fetch exchange rate when currency changes
-    this.form.get('currency')?.valueChanges.subscribe({ next: (currency) => {
+    this.form.get('currency')?.valueChanges.subscribe((currency) => {
       if (!currency || currency === 'MYR') {
         this.form.patchValue({ exchangeRate: 1 });
       } else {
         this.fetchExchangeRate(currency);
       }
-    }, error: () => {} });
+    });
 
     // Re-derive bank side amount when bank account changes currency (ERPNext PR #59582)
-    this.form.get('paidFromAccount')?.valueChanges.subscribe({ next: (acctId) => {
+    this.form.get('paidFromAccount')?.valueChanges.subscribe((acctId) => {
       this.handlePaidFromAccountChange(acctId);
-    }, error: () => {} });
+    });
 
-    this.form.get('paidToAccount')?.valueChanges.subscribe({ next: (acctId) => {
+    this.form.get('paidToAccount')?.valueChanges.subscribe((acctId) => {
       this.handlePaidToAccountChange(acctId);
-    }, error: () => {} });
+    });
 
     if (this.isEditMode) {
       this.paymentService.get(this.entityId!).subscribe(pe => {
@@ -306,7 +306,7 @@ export class PaymentEntryFormComponent implements OnInit {
             this.loadOutstandingInvoices(tpl.partyType ?? 'Customer');
           }
         },
-        error: () => {},
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
       return;
     }
@@ -387,9 +387,10 @@ export class PaymentEntryFormComponent implements OnInit {
         this.totalOrderPending.set(result?.totalOrderPending ?? 0);
         this.autoSelectInvoiceFromParams();
       },
-      error: () => {
+      error: (err: any) => {
         this.outstandingInvoices.set([]);
         this.outstandingOrders.set([]);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
       },
     });
   }
@@ -402,7 +403,7 @@ export class PaymentEntryFormComponent implements OnInit {
           this.form.patchValue({ exchangeRate: res.rate });
         }
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -605,7 +606,7 @@ export class PaymentEntryFormComponent implements OnInit {
           exchangeRate: rate,
         });
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -622,7 +623,7 @@ export class PaymentEntryFormComponent implements OnInit {
           name: p.customerName ?? p.name ?? p.supplierName ?? p.id,
         })));
       },
-      error: () => this.parties.set([]),
+      error: (err: any) => { this.parties.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

@@ -313,6 +313,18 @@ public class Item : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// </summary>
     public void ValidateBatchSettings()
     {
+        // Per ERPNext PR #70519: non-stock items cannot carry batch tracking flags;
+        // items without serial tracking clear stale serial series.
+        if (!MaintainStock)
+        {
+            HasBatchNo = false;
+            CreateNewBatch = false;
+        }
+        if (!HasSerialNo && !string.IsNullOrWhiteSpace(SerialNoSeries))
+        {
+            SerialNoSeries = null;
+        }
+
         // PR #58911: shelf life required and > 0 for auto-created expiring batches
         if (HasBatchNo && HasExpiryDate && CreateNewBatch && (!ShelfLifeInDays.HasValue || ShelfLifeInDays.Value <= 0))
         {

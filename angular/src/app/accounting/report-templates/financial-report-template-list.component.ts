@@ -179,14 +179,14 @@ export class FinancialReportTemplateListComponent implements OnInit {
         this.newDescription = '';
         this.load();
       },
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   toggle(t: FinancialReportTemplateDto) {
     this.templateService.toggle(t.id!).subscribe({
       next: () => this.load(),
-      error: () => {}
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -223,7 +223,7 @@ export class FinancialReportTemplateListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.templateService.delete(t.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-        error: () => {}
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     });
   }

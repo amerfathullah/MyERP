@@ -162,19 +162,28 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status is JobCardStatus.Completed or JobCardStatus.Cancelled)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
+        // Per ERPNext PR #70559: paused Job Card must be resumed instead of starting a new timer
+        if (Status == JobCardStatus.OnHold)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", $"Job Card {Id} is paused. Resume it instead.");
+        }
+
         if (_timeLogs.Any(tl => tl.FromTime != default && tl.ToTime == default))
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", $"Job Card {Id} already has an open time log.");
         }
 
+        var effectiveFromTime = fromTime == default ? DateTime.UtcNow : fromTime;
+
         if (Status is JobCardStatus.Open or JobCardStatus.PartiallyTransferred or JobCardStatus.MaterialTransferred)
         {
             Status = JobCardStatus.WorkInProgress;
-            StartedAt ??= fromTime;
+            StartedAt ??= effectiveFromTime;
         }
 
-        var log = new JobCardTimeLog(Guid.NewGuid(), Id, fromTime, default, 0m, 0m);
+        var log = new JobCardTimeLog(Guid.NewGuid(), Id, effectiveFromTime, default, 0m, 0m);
         _timeLogs.Add(log);
         return log;
     }
@@ -486,6 +495,14 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         if (Status != JobCardStatus.OnHold)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        // Per ERPNext PR #70559: cannot resume while a time log is still open/running
+        if (_timeLogs.Any(tl => tl.FromTime != default && tl.ToTime == default))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Job Card {Id} still has a running time log. Set its To Time, then resume.");
+        }
+
         Status = JobCardStatus.WorkInProgress;
     }
 

@@ -172,6 +172,12 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                 .WithData("warehouseCompany", warehouse.CompanyId)
                 .WithData("deliveryNoteCompany", input.CompanyId);
         }
+        // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+        if (warehouse?.IsGroup == true)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be used in stock transactions.");
+        }
 
         // Gotcha #233 & #710: Paired reference field validation for SO references
         if (input.Items.Any(i => i.SalesOrderItemId.HasValue) && !input.SalesOrderId.HasValue)
@@ -403,6 +409,12 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
             throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                 .WithData("warehouseCompany", warehouse.CompanyId)
                 .WithData("deliveryNoteCompany", dn.CompanyId);
+        }
+        // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+        if (warehouse?.IsGroup == true)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be used in stock transactions.");
         }
 
         var soId = input.SalesOrderId ?? dn.SalesOrderId;

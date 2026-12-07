@@ -214,6 +214,12 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
                 .WithData("warehouseCompany", headerWh.CompanyId)
                 .WithData("receiptCompany", input.CompanyId);
         }
+        // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+        if (headerWh?.IsGroup == true)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Group warehouse '{headerWh.Name}' cannot be used in stock transactions.");
+        }
 
         await ValidateItemWarehousesAsync(input.Items, input.CompanyId);
 
@@ -455,6 +461,12 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                 .WithData("warehouseCompany", headerWh.CompanyId)
                 .WithData("receiptCompany", receipt.CompanyId);
+        }
+        // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+        if (headerWh?.IsGroup == true)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Group warehouse '{headerWh.Name}' cannot be used in stock transactions.");
         }
 
         var updatePoItemIds = input.Items
@@ -1677,6 +1689,12 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             {
                 throw new BusinessException(MyERPDomainErrorCodes.PutawayRuleWarehouseCompanyMismatch)
                     .WithData("warehouse", warehouse.Name);
+            }
+            // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+            if (warehouse.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be used in stock transactions.");
             }
         }
     }

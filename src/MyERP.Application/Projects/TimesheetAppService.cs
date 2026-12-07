@@ -336,6 +336,13 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
             await RollupToProjectsAsync(ts, reverse: true);
         }
 
+        var previousEmployeeId = ts.EmployeeId;
+        var previousDetails = ts.Details.ToList();
+        var employeeChanged = input.EmployeeId != Guid.Empty && input.EmployeeId != previousEmployeeId;
+        if (input.EmployeeId != Guid.Empty)
+        {
+            ts.EmployeeId = input.EmployeeId;
+        }
         ts.StartDate = input.StartDate;
         ts.EndDate = input.EndDate;
         ts.EmployeeName = input.EmployeeName;
@@ -343,10 +350,26 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
         ts.Note = input.Note;
 
         var newDetails = new List<TimesheetDetail>();
-        foreach (var d in input.Details)
+        for (int idx = 0; idx < input.Details.Count; idx++)
         {
+            var d = input.Details[idx];
             var billingRate = d.BillingRate;
             var costingRate = d.CostingRate;
+
+            // Per ERPNext PR #70526: when employee changes on update, clear rates carried unchanged
+            // from the previous employee's row so ActivityCostResolutionService refetches them.
+            if (employeeChanged && !string.IsNullOrWhiteSpace(d.ActivityType))
+            {
+                var prev = previousDetails.FirstOrDefault(p =>
+                    string.Equals(p.ActivityType, d.ActivityType, StringComparison.OrdinalIgnoreCase)
+                    && p.FromTime == d.FromTime && p.ToTime == d.ToTime)
+                    ?? (idx < previousDetails.Count ? previousDetails[idx] : null);
+                if (prev != null)
+                {
+                    if (billingRate == prev.BillingRate) billingRate = 0m;
+                    if (costingRate == prev.CostingRate) costingRate = 0m;
+                }
+            }
 
             if ((billingRate == 0 || costingRate == 0) && !string.IsNullOrWhiteSpace(d.ActivityType))
             {

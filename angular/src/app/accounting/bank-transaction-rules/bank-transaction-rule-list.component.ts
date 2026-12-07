@@ -151,7 +151,7 @@ export class BankTransactionRuleListComponent implements OnInit {
       if (cid) {
         this.bankTransactionRuleService.getNextPriority(cid).subscribe({
           next: p => { this.nextPriority = p; },
-          error: () => { this.nextPriority = null; },
+          error: (err: any) => { this.nextPriority = null; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
         });
       }
     }

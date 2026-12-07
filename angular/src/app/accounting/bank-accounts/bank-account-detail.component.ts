@@ -140,7 +140,7 @@ export class BankAccountDetailComponent implements OnInit {
     this.service.get(id).subscribe({ next: (a) => this.account.set(a) });
     this.balanceService.getAllList(id).subscribe({
       next: (list) => this.balances.set(list ?? []),
-      error: () => this.balances.set([]),
+      error: (err: any) => { this.balances.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

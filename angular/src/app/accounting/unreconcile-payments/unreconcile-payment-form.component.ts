@@ -80,11 +80,11 @@ export class UnreconcilePaymentFormComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.paymentEntryService.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: res => this.paymentEntries.set((res.items ?? []).filter(p => p.status === 'Submitted' || p.status === 'Posted' || !p.status)),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.journalEntryService.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: res => this.journalEntries.set((res.items ?? []).filter(j => j.status === 'Posted' || j.status === 'Submitted' || !j.status)),
-      error: () => {},
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
