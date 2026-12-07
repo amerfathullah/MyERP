@@ -449,8 +449,10 @@ public class QuotationAppService : ApplicationService, IQuotationAppService
         quotation.CurrencyCode = input.CurrencyCode;
         quotation.PriceListId = input.PriceListId;
         var updateTermsResolution = LazyServiceProvider.LazyGetRequiredService<MyERP.Core.DomainServices.TermsResolutionService>();
+        var effectiveTermsInput = MyERP.Core.DomainServices.TermsResolutionService.ClearStaleTerms(
+            quotation.TermsAndConditionsId, quotation.Terms, input.TermsAndConditionsId, input.Terms);
         var (updSellingTermsId, updSellingTerms) = await updateTermsResolution.ResolveSellingTermsAsync(
-            quotation.Status, quotation.CompanyId, input.TermsAndConditionsId, input.Terms);
+            quotation.Status, quotation.CompanyId, input.TermsAndConditionsId, effectiveTermsInput);
         quotation.TermsAndConditionsId = updSellingTermsId;
         quotation.Terms = updSellingTerms;
         quotation.Notes = input.Notes;

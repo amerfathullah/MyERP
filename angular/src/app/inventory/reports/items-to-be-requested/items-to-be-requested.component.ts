@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ItemsToBeRequestedService } from '../../../proxy/inventory/items-to-be-requested.service';
 import type { ItemsToBeRequestedReportDto, ItemsToBeRequestedItemDto } from '../../../proxy/inventory/models';
 import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
@@ -185,6 +186,7 @@ export class ItemsToBeRequestedComponent implements OnInit {
   private readonly warehouseService = inject(WarehouseService);
   private readonly companyContext = inject(CompanyContextService);
   private readonly router = inject(Router);
+  private readonly toaster = inject(ToasterService);
 
   data = signal<ItemsToBeRequestedReportDto | null>(null);
   isLoading = signal<boolean>(false);
@@ -240,9 +242,10 @@ export class ItemsToBeRequestedComponent implements OnInit {
         this.data.set(result);
         this.isLoading.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.data.set(null);
         this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
       }
     });
   }

@@ -347,11 +347,11 @@ export class AssetDetailComponent implements OnInit {
   loadMaintenance(assetId: string): void {
     this.assetMaintenanceService.getByAsset(assetId).subscribe({
       next: m => this.assetMaintenance.set(m ?? null),
-      error: () => this.assetMaintenance.set(null),
+      error: (err: any) => { this.assetMaintenance.set(null); this.handleError(err); },
     });
     this.assetMaintenanceLogService.getLogsByAsset(assetId).subscribe({
       next: logs => this.maintenanceLogs.set(logs ?? []),
-      error: () => this.maintenanceLogs.set([]),
+      error: (err: any) => { this.maintenanceLogs.set([]); this.handleError(err); },
     });
   }
 

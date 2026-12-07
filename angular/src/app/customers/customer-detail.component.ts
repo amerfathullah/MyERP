@@ -1084,7 +1084,7 @@ export class CustomerDetailComponent implements OnInit {
         this.overview.set(data);
         this.overviewLoading.set(false);
       },
-      error: () => this.overviewLoading.set(false),
+      error: (err: any) => { this.overviewLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 
@@ -1103,7 +1103,7 @@ export class CustomerDetailComponent implements OnInit {
         this.transactions.set(data ?? []);
         this.transactionsLoading.set(false);
       },
-      error: () => this.transactionsLoading.set(false),
+      error: (err: any) => { this.transactionsLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 
@@ -1157,7 +1157,7 @@ export class CustomerDetailComponent implements OnInit {
         }
         this.outstandingLoading.set(false);
       },
-      error: () => this.outstandingLoading.set(false),
+      error: (err: any) => { this.outstandingLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 
@@ -1194,7 +1194,7 @@ export class CustomerDetailComponent implements OnInit {
   private loadPerformance(): void {
     this.partyPerformanceService.getCustomerPerformance(this.entityId).subscribe({
       next: (data: any) => { this.performance.set(data); this.performanceLoading.set(false); },
-      error: () => this.performanceLoading.set(false),
+      error: (err: any) => { this.performanceLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

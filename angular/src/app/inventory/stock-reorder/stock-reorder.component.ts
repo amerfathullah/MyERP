@@ -269,9 +269,10 @@ export class StockReorderComponent implements OnInit {
           selected: false,
         })));
       },
-      error: () => {
+      error: (err: any) => {
         this.loading.set(false);
         this.items.set([]);
+        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
       }
     });
   }

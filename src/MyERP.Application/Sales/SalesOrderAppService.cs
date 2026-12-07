@@ -1333,8 +1333,10 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
         order.ShippingContactPersonId = input.ShippingContactPersonId;
         order.CurrencyCode = input.CurrencyCode;
         var updateTermsResolution = LazyServiceProvider.LazyGetRequiredService<MyERP.Core.DomainServices.TermsResolutionService>();
+        var effectiveTermsInput = MyERP.Core.DomainServices.TermsResolutionService.ClearStaleTerms(
+            order.TermsAndConditionsId, order.Terms, input.TermsAndConditionsId, input.Terms);
         var (updSellingTermsId, updSellingTerms) = await updateTermsResolution.ResolveSellingTermsAsync(
-            order.Status, order.CompanyId, input.TermsAndConditionsId, input.Terms);
+            order.Status, order.CompanyId, input.TermsAndConditionsId, effectiveTermsInput);
         order.TermsAndConditionsId = updSellingTermsId;
         order.Terms = updSellingTerms;
         order.Notes = input.Notes;

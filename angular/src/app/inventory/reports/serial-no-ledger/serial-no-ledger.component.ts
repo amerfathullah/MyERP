@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, computed, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { SerialNoLedgerService } from '../../../proxy/inventory/serial-no-ledger.service';
 import type {
   SerialNoLedgerReportDto,
@@ -221,6 +222,7 @@ export class SerialNoLedgerComponent implements OnInit {
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   serialItems = signal<ItemDto[]>([]);
   warehouses = signal<WarehouseDto[]>([]);
@@ -303,9 +305,10 @@ export class SerialNoLedgerComponent implements OnInit {
           this.data.set(result);
           this.isLoading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.data.set(null);
           this.isLoading.set(false);
+          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
         },
       });
   }

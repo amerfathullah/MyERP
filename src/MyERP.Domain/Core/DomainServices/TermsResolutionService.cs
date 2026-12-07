@@ -42,7 +42,8 @@ public class TermsResolutionService : DomainService
             return (requestedTermsId, currentTerms);
 
         var termsId = requestedTermsId;
-        if (!termsId.HasValue)
+        var usedCompanyDefault = !termsId.HasValue;
+        if (usedCompanyDefault)
         {
             var company = await _companyRepository.FindAsync(companyId);
             termsId = company?.DefaultSellingTermsId;
@@ -51,13 +52,19 @@ public class TermsResolutionService : DomainService
         if (termsId.HasValue)
         {
             var tc = await _termsRepository.FindAsync(termsId.Value);
-            if (tc != null && !tc.IsDisabled)
+            // Per ERPNext commit 88fbd79b00: skip templates that are disabled or not applicable to selling.
+            if (tc != null && !tc.IsDisabled && tc.IsSelling)
             {
                 return (termsId, tc.Terms);
             }
+
+            if (usedCompanyDefault)
+            {
+                return (null, currentTerms);
+            }
         }
 
-        return (termsId, currentTerms);
+        return (requestedTermsId, currentTerms);
     }
 
     /// <summary>
@@ -76,7 +83,8 @@ public class TermsResolutionService : DomainService
             return (requestedTermsId, currentTerms);
 
         var termsId = requestedTermsId;
-        if (!termsId.HasValue)
+        var usedCompanyDefault = !termsId.HasValue;
+        if (usedCompanyDefault)
         {
             var company = await _companyRepository.FindAsync(companyId);
             termsId = company?.DefaultBuyingTermsId;
@@ -85,13 +93,39 @@ public class TermsResolutionService : DomainService
         if (termsId.HasValue)
         {
             var tc = await _termsRepository.FindAsync(termsId.Value);
-            if (tc != null && !tc.IsDisabled)
+            // Per ERPNext commit 88fbd79b00: skip templates that are disabled or not applicable to buying.
+            if (tc != null && !tc.IsDisabled && tc.IsBuying)
             {
                 return (termsId, tc.Terms);
             }
+
+            if (usedCompanyDefault)
+            {
+                return (null, currentTerms);
+            }
         }
 
-        return (termsId, currentTerms);
+        return (requestedTermsId, currentTerms);
+    }
+
+    /// <summary>
+    /// Clears unchanged terms text when a draft switches Terms and Conditions templates so the
+    /// newly selected template is re-rendered on save (per ERPNext commit 1ca3e2dcd3).
+    /// </summary>
+    public static string? ClearStaleTerms(
+        Guid? previousTermsId,
+        string? previousTerms,
+        Guid? requestedTermsId,
+        string? requestedTerms)
+    {
+        if (requestedTermsId.HasValue
+            && previousTermsId != requestedTermsId
+            && string.Equals(previousTerms, requestedTerms, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return requestedTerms;
     }
 
     /// <summary>

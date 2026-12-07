@@ -79,7 +79,7 @@ export class TaxCategoriesComponent implements OnInit {
         this.defaultTaxLines.set(lines ?? []);
         this.isLoadingDefaultLines.set(false);
       },
-      error: () => this.isLoadingDefaultLines.set(false),
+      error: (err: any) => { this.isLoadingDefaultLines.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

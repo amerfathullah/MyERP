@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ItemService } from '../../proxy/inventory/item.service';
 import type { ReorderSuggestionDto } from '../../proxy/inventory/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -124,6 +125,7 @@ import { RouterLink } from '@angular/router';
 export class ReorderSuggestionsComponent implements OnInit {
   private itemService = inject(ItemService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   suggestions = signal<ReorderSuggestionDto[]>([]);
   loading = signal(false);
@@ -144,7 +146,7 @@ export class ReorderSuggestionsComponent implements OnInit {
     this.loading.set(true);
     this.itemService.getReorderSuggestions(companyId, days).subscribe({
       next: (data) => { this.suggestions.set(data ?? []); this.loading.set(false); },
-      error: () => { this.suggestions.set([]); this.loading.set(false); },
+      error: (err: any) => { this.suggestions.set([]); this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 }

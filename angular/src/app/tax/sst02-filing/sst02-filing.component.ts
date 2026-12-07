@@ -2,6 +2,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { TaxSummaryReportService } from '../../proxy/tax/tax-summary-report.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
@@ -202,6 +203,7 @@ interface Sst02FilingData {
 export class Sst02FilingComponent implements OnInit {
   private taxSummaryReportService = inject(TaxSummaryReportService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   fromDate = '';
   toDate = '';
@@ -224,7 +226,7 @@ export class Sst02FilingComponent implements OnInit {
     this.loading.set(true);
     this.taxSummaryReportService.getSst02FilingData(companyId, this.fromDate, this.toDate).subscribe({
       next: (data) => { this.filing.set(data as any); this.loading.set(false); },
-      error: () => this.loading.set(false)
+      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
     });
   }
 

@@ -1154,20 +1154,54 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             }
         }
 
+        var updateTermsResolution = LazyServiceProvider.LazyGetService<MyERP.Core.DomainServices.TermsResolutionService>();
+        if (updateTermsResolution != null)
+        {
+            var effectiveTermsInput = MyERP.Core.DomainServices.TermsResolutionService.ClearStaleTerms(
+                invoice.TermsAndConditionsId, invoice.Terms, input.TermsAndConditionsId, input.Terms);
+            var (updBuyingTermsId, updBuyingTerms) = await updateTermsResolution.ResolveBuyingTermsAsync(
+                invoice.Status, invoice.CompanyId, input.TermsAndConditionsId, effectiveTermsInput);
+            invoice.TermsAndConditionsId = updBuyingTermsId;
+            invoice.Terms = updBuyingTerms;
+        }
+        else if (input.TermsAndConditionsId.HasValue || !string.IsNullOrWhiteSpace(input.Terms))
+        {
+            invoice.TermsAndConditionsId = input.TermsAndConditionsId;
+            invoice.Terms = input.Terms;
+        }
+
         invoice.UpdateStock = input.UpdateStock;
         if (input.Items.Any(i => i.PurchaseReceiptItemId.HasValue))
         {
             invoice.UpdateStock = false;
         }
+
+        var previousHeaderWarehouseId = invoice.WarehouseId;
+        var previousHeaderRejectedWarehouseId = invoice.RejectedWarehouseId;
         invoice.WarehouseId = input.WarehouseId;
         invoice.RejectedWarehouseId = input.RejectedWarehouseId;
+
+        // Per ERPNext commits 233b253cd2 / b57075e952: propagate changed header warehouse to rows unless a row changed its own warehouse
+        var propagateHeaderWarehouseToRows = input.WarehouseId.HasValue
+            && input.WarehouseId != previousHeaderWarehouseId
+            && input.Items.All(i => !i.WarehouseId.HasValue || i.WarehouseId == previousHeaderWarehouseId);
+        var propagateHeaderRejectedWarehouseToRows = input.RejectedWarehouseId.HasValue
+            && input.RejectedWarehouseId != previousHeaderRejectedWarehouseId
+            && input.Items.All(i => !i.RejectedWarehouseId.HasValue || i.RejectedWarehouseId == previousHeaderRejectedWarehouseId);
 
         invoice.ClearItems();
         foreach (var item in input.Items)
         {
+            var effectiveRowWarehouseId = propagateHeaderWarehouseToRows
+                ? input.WarehouseId
+                : (item.WarehouseId ?? input.WarehouseId);
+            var effectiveRowRejectedWarehouseId = propagateHeaderRejectedWarehouseToRows
+                ? input.RejectedWarehouseId
+                : (item.RejectedWarehouseId ?? input.RejectedWarehouseId);
+
             invoice.AddItem(
                 item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom,
-                item.WarehouseId, item.ReceivedQty, item.RejectedQty, item.RejectedWarehouseId);
+                effectiveRowWarehouseId, item.ReceivedQty, item.RejectedQty, effectiveRowRejectedWarehouseId);
             var added = invoice.Items.Last();
             added.FromWarehouseId = item.FromWarehouseId;
             added.PurchaseOrderItemId = item.PurchaseOrderItemId;

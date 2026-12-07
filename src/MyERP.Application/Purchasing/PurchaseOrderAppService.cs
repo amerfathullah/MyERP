@@ -1042,8 +1042,10 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
         order.SupplierId = input.SupplierId;
         order.PriceListId = input.PriceListId;
         var updateTermsResolution = LazyServiceProvider.LazyGetRequiredService<MyERP.Core.DomainServices.TermsResolutionService>();
+        var effectiveTermsInput = MyERP.Core.DomainServices.TermsResolutionService.ClearStaleTerms(
+            order.TermsAndConditionsId, order.Terms, input.TermsAndConditionsId, input.Terms);
         var (updBuyingTermsId, updBuyingTerms) = await updateTermsResolution.ResolveBuyingTermsAsync(
-            order.Status, order.CompanyId, input.TermsAndConditionsId, input.Terms);
+            order.Status, order.CompanyId, input.TermsAndConditionsId, effectiveTermsInput);
         order.TermsAndConditionsId = updBuyingTermsId;
         order.Terms = updBuyingTerms;
         order.Notes = input.Notes;

@@ -104,7 +104,7 @@ export class AssetShiftAllocationFormComponent implements OnInit {
     this.isLoadingSchedule.set(true);
     this.allocationService.getUnbookedSchedule(this.selectedAssetId, undefined).subscribe({
       next: r => { this.schedule.set(r.items ?? []); this.isLoadingSchedule.set(false); },
-      error: () => this.isLoadingSchedule.set(false),
+      error: (err: any) => { this.isLoadingSchedule.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

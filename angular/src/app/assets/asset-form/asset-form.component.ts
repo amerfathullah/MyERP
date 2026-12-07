@@ -234,12 +234,12 @@ export class AssetFormComponent implements OnInit {
     if (docType === 'PurchaseReceipt') {
       this.purchaseReceiptService.getList({ companyId, skipCount: 0, maxResultCount: 100 } as any).subscribe({
         next: res => this.purchaseDocs.set((res.items ?? []).filter(d => !!d.id).map(d => ({ id: d.id!, number: d.receiptNumber ?? d.id! }))),
-        error: () => this.purchaseDocs.set([]),
+        error: (err: any) => { this.purchaseDocs.set([]); this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed')); },
       });
     } else {
       this.purchaseInvoiceService.getList({ companyId, skipCount: 0, maxResultCount: 100 } as any).subscribe({
         next: res => this.purchaseDocs.set((res.items ?? []).filter(d => !!d.id).map(d => ({ id: d.id!, number: d.invoiceNumber ?? d.id! }))),
-        error: () => this.purchaseDocs.set([]),
+        error: (err: any) => { this.purchaseDocs.set([]); this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed')); },
       });
     }
   }
@@ -291,12 +291,12 @@ export class AssetFormComponent implements OnInit {
     if (this.isEdit() && this.assetId()) {
       this.assetService.update(this.assetId()!, rawValue as any).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/assets', this.assetId()]); },
-        error: () => { /* handled by global error interceptor */ },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed')),
       });
     } else {
       this.assetService.create(rawValue as any).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/assets']); },
-        error: () => { /* handled by global error interceptor */ },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed')),
       });
     }
   }
