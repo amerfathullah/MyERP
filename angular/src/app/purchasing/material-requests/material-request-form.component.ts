@@ -43,6 +43,7 @@ export class MaterialRequestFormComponent implements OnInit {
   form!: FormGroup;
   companies = signal<CompanyDto[]>([]);
   warehouses = signal<any[]>([]);
+  private allWarehouses: any[] = [];
   availableItems = signal<any[]>([]);
   salesOrders = signal<any[]>([]);
   isLoadingSoItems = signal(false);
@@ -51,6 +52,15 @@ export class MaterialRequestFormComponent implements OnInit {
 
   get isMaterialTransfer(): boolean {
     return Number(this.form?.get('requestType')?.value) === 1;
+  }
+
+  private applyCompanyWarehouseFilter(): void {
+    const companyId = this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || '';
+    if (!companyId) {
+      this.warehouses.set(this.allWarehouses);
+      return;
+    }
+    this.warehouses.set(this.allWarehouses.filter((w: any) => !w.companyId || w.companyId === companyId));
   }
 
   get items(): FormArray {
@@ -84,7 +94,13 @@ export class MaterialRequestFormComponent implements OnInit {
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe((res) => this.companies.set(res.items ?? []));
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' })
-      .subscribe((res) => this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup)));
+      .subscribe((res) => {
+        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
+        this.applyCompanyWarehouseFilter();
+      });
+    this.form.get('companyId')?.valueChanges.subscribe(() => {
+      this.applyCompanyWarehouseFilter();
+    });
     this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' })
       .subscribe((res) => this.availableItems.set(res.items ?? []));
 

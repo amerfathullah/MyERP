@@ -94,14 +94,20 @@ public class PaymentTermsStatusForSalesOrderAppService : ApplicationService, IPa
             .ToList();
 
         // Map (Invoice, SalesOrder) -> net amount
+        // Per ERPNext PR #71007: order invoices and per-order groups deterministically so FIFO
+        // allocation and rounding residual assignment match MariaDB on PostgreSQL.
+        var orderNumberById = orders.ToDictionary(o => o.Id, o => o.OrderNumber ?? string.Empty);
         var invoiceOrderRows = new List<InvoiceOrderLine>();
-        foreach (var inv in submittedInvoices)
+        foreach (var inv in submittedInvoices
+            .OrderBy(i => i.IssueDate)
+            .ThenBy(i => i.InvoiceNumber ?? string.Empty, StringComparer.Ordinal))
         {
             var matchingLines = inv.Items.Where(it => it.SalesOrderItemId.HasValue && allSoItemIds.Contains(it.SalesOrderItemId.Value)).ToList();
             if (matchingLines.Count == 0) continue;
 
             var groups = matchingLines
                 .GroupBy(it => orders.First(o => o.Items.Any(oi => oi.Id == it.SalesOrderItemId!.Value)).Id)
+                .OrderBy(g => orderNumberById.GetValueOrDefault(g.Key, string.Empty), StringComparer.Ordinal)
                 .ToList();
 
             var totalNet = inv.Items.Sum(it => it.LineTotal);

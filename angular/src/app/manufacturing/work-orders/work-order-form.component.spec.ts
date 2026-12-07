@@ -340,5 +340,41 @@ describe('WorkOrderFormComponent', () => {
       expect(toasterMock.success).toHaveBeenCalledWith('::SuccessfullyUpdated');
       expect(routerMock.navigate).toHaveBeenCalledWith(['/manufacturing/work-orders', 'wo-1']);
     });
+
+    it('excludes group warehouses and scopes warehouses to the current work order company (PR #70992)', () => {
+      const mfgMock = {
+        getBomList: vi.fn().mockReturnValue(of({ items: [] })),
+        getWorkOrder: vi.fn().mockReturnValue(of({})),
+      };
+      const warehouseMock = {
+        getList: vi.fn().mockReturnValue(of({
+          items: [
+            { id: 'wh-1', name: 'Comp 1 WH', companyId: 'comp-1', isGroup: false },
+            { id: 'wh-2', name: 'Comp 2 WH', companyId: 'comp-2', isGroup: false },
+            { id: 'wh-grp', name: 'Comp 1 Group', companyId: 'comp-1', isGroup: true },
+          ],
+        })),
+      };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: {} } } },
+          { provide: ManufacturingService, useValue: mfgMock },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: WarehouseService, useValue: warehouseMock },
+          { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new WorkOrderFormComponent());
+      comp.ngOnInit();
+      expect(comp.warehouses().map(w => w.id)).toEqual(['wh-1']);
+
+      comp.form.patchValue({ companyId: 'comp-2' });
+      expect(comp.warehouses().map(w => w.id)).toEqual(['wh-2']);
+    });
   });
 });

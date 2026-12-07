@@ -84,9 +84,17 @@ public class SalesPaymentSummaryAppService : ApplicationService, ISalesPaymentSu
                       && pe.AgainstOrderId.HasValue
                       && invoiceIds.Contains(pe.AgainstOrderId.Value))
             .ToList();
+        // Per ERPNext PR #71007: order payment entries deterministically before picking mode of payment
+        // so PostgreSQL matches MariaDB's grouped order (blank mode first, oldest payment first).
         var paymentModeLookup = paymentEntries
             .GroupBy(pe => pe.AgainstOrderId!.Value)
-            .ToDictionary(g => g.Key, g => g.First().ModeOfPayment);
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(pe => pe.PostingDate)
+                      .ThenBy(pe => pe.CreationTime)
+                      .ThenBy(pe => !string.IsNullOrEmpty(pe.ModeOfPayment))
+                      .ThenBy(pe => pe.ModeOfPayment ?? string.Empty, StringComparer.Ordinal)
+                      .First().ModeOfPayment);
 
         // Group POS invoices by (PostingDate, WarehouseId, CreatorId)
         // Per ERPNext PR #59130 (commit 2aab7f4f72):
@@ -137,7 +145,13 @@ public class SalesPaymentSummaryAppService : ApplicationService, ISalesPaymentSu
 
         return new SalesPaymentSummaryReportDto
         {
-            Rows = rows.OrderBy(r => r.PostingDate).ThenBy(r => r.WarehouseName).ToList(),
+            // Per ERPNext PR #71007: deterministic order with blank/default warehouse first on PostgreSQL
+            Rows = rows
+                .OrderBy(r => r.PostingDate)
+                .ThenBy(r => r.WarehouseId != Guid.Empty)
+                .ThenBy(r => r.WarehouseName, StringComparer.Ordinal)
+                .ThenBy(r => r.Cashier, StringComparer.Ordinal)
+                .ToList(),
             TotalNet = Math.Round(rows.Sum(r => r.NetTotal), 2),
             TotalTaxes = Math.Round(rows.Sum(r => r.TotalTaxes), 2),
             TotalPaid = Math.Round(rows.Sum(r => r.PaidAmount), 2),

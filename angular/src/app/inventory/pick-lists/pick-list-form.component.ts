@@ -145,6 +145,7 @@ export class PickListFormComponent implements OnInit {
   salesOrders = signal<any[]>([]);
   availableItems = signal<any[]>([]);
   warehouses = signal<any[]>([]);
+  private allWarehouses: any[] = [];
 
   form = this.fb.group({
     companyId: ['', Validators.required],
@@ -174,8 +175,14 @@ export class PickListFormComponent implements OnInit {
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
-      next: (res: any) => this.warehouses.set(this.filterPickableWarehouses(res.items || [])),
+      next: (res: any) => {
+        this.allWarehouses = res.items || [];
+        this.warehouses.set(this.filterPickableWarehouses(this.allWarehouses));
+      },
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
+    this.form.get('companyId')?.valueChanges.subscribe(() => {
+      this.warehouses.set(this.filterPickableWarehouses(this.allWarehouses));
     });
     this.salesOrderProxyService.getList({ skipCount: 0, maxResultCount: 100 } as any).subscribe({
       next: (res: any) => this.salesOrders.set(this.filterEligibleSalesOrders(res.items || [])),
@@ -245,8 +252,15 @@ export class PickListFormComponent implements OnInit {
    * (ERPNext commits 784d9cbe09, 9f33bb012e, 6bfba876ac, f303513d06).
    */
   filterPickableWarehouses(warehouses: any[]): any[] {
+    const companyId = this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || '';
     return (warehouses ?? []).filter((w: any) =>
-      w && !w.isGroup && w.isActive !== false && !w.isRejectedWarehouse && w.warehouseType !== 2 && w.warehouseType !== 'Rejected'
+      w
+      && !w.isGroup
+      && w.isActive !== false
+      && !w.isRejectedWarehouse
+      && w.warehouseType !== 2
+      && w.warehouseType !== 'Rejected'
+      && (!companyId || !w.companyId || w.companyId === companyId)
     );
   }
 
