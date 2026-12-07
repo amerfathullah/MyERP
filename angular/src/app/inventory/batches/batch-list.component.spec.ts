@@ -65,4 +65,31 @@ describe('BatchListComponent', () => {
     expect(toaster.error).toHaveBeenCalledWith('Batches load failed');
     expect(toaster.error).toHaveBeenCalledWith('Availability failed');
   });
+
+  it('scopes availability warehouses to non-group warehouses of current company', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: BatchService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        {
+          provide: WarehouseService,
+          useValue: {
+            getList: vi.fn().mockReturnValue(of({
+              items: [
+                { id: 'wh-c1-leaf', name: 'C1 Leaf', companyId: 'comp-1', isGroup: false },
+                { id: 'wh-c1-group', name: 'C1 Group', companyId: 'comp-1', isGroup: true },
+                { id: 'wh-c2-leaf', name: 'C2 Leaf', companyId: 'comp-2', isGroup: false },
+              ],
+            })),
+          },
+        },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new BatchListComponent());
+    comp.ngOnInit();
+
+    expect(comp.warehouses().map((w: any) => w.id)).toEqual(['wh-c1-leaf']);
+  });
 });

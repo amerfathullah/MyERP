@@ -155,9 +155,12 @@ export class TransitTransferListComponent implements OnInit {
   }
 
   private loadWarehouses(): void {
+    const cid = this.companyContext.currentCompanyId();
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: (res: any) => this.warehouses.set(
-        (res.items ?? []).filter((w: any) => !w.isGroup).map((w: any) => ({ id: w.id, name: w.warehouseName ?? w.name ?? w.id }))
+        (res.items ?? [])
+          .filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))
+          .map((w: any) => ({ id: w.id, name: w.warehouseName ?? w.name ?? w.id }))
       ),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });

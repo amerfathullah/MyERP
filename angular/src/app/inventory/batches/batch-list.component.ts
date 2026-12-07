@@ -179,8 +179,11 @@ export class BatchListComponent implements OnInit {
       list.forEach((i: any) => { map[i.id] = i.itemCode || i.itemName || i.id; });
       this.itemNames.set(map);
     });
+    const cid = this.companyContext.currentCompanyId();
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe(r => {
-      this.warehouses.set((r.items ?? []).filter((w: any) => !w.isGroup));
+      this.warehouses.set(
+        (r.items ?? []).filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))
+      );
     });
   }
 

@@ -1956,7 +1956,64 @@ public class SerialBatchBundleValidationService : DomainService
 
         return 0m;
     }
+
+    /// <summary>
+    /// Aggregates un-consolidated POS Invoice batch reservations in stock UOM per
+    /// ERPNext PR #70644 (commit 9ced1803dd, <c>get_reserved_batches_for_pos</c>):
+    /// - Rows linked to a <c>SerialAndBatchBundleId</c> are resolved through their bundle ledger entries
+    ///   (regardless of <c>UseSerialBatchFields</c>).
+    /// - Legacy rows without a bundle aggregate <c>-StockQty</c> (stock UOM, never transaction <c>Qty</c>)
+    ///   keyed by <c>(BatchNo, WarehouseId)</c>.
+    /// </summary>
+    public static (List<Guid> BundleIdsToQuery, Dictionary<(string BatchNo, Guid WarehouseId), decimal> ReservedBatchQtyInStockUom)
+        AggregatePosReservedBatchesInStockUom(
+            IEnumerable<PosBatchReservationRow>? posInvoiceRows,
+            IReadOnlySet<string>? batchNoFilter = null)
+    {
+        var bundleIds = new List<Guid>();
+        var reserved = new Dictionary<(string BatchNo, Guid WarehouseId), decimal>();
+
+        if (posInvoiceRows == null)
+        {
+            return (bundleIds, reserved);
+        }
+
+        foreach (var row in posInvoiceRows)
+        {
+            if (row.SerialAndBatchBundleId.HasValue && row.SerialAndBatchBundleId.Value != Guid.Empty)
+            {
+                bundleIds.Add(row.SerialAndBatchBundleId.Value);
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(row.BatchNo) || !row.WarehouseId.HasValue || row.WarehouseId.Value == Guid.Empty)
+            {
+                continue;
+            }
+
+            var batchNo = row.BatchNo.Trim();
+            if (batchNoFilter != null && batchNoFilter.Count > 0 && !batchNoFilter.Contains(batchNo))
+            {
+                continue;
+            }
+
+            var key = (batchNo, row.WarehouseId.Value);
+            var delta = row.StockQty * -1m;
+            reserved[key] = reserved.TryGetValue(key, out var existing) ? existing + delta : delta;
+        }
+
+        return (bundleIds, reserved);
+    }
 }
+
+/// <summary>Un-consolidated POS Invoice item row for stock-UOM batch reservation aggregation (ERPNext PR #70644).</summary>
+public readonly record struct PosBatchReservationRow(
+    string? BatchNo,
+    decimal Qty,
+    decimal StockQty,
+    Guid? WarehouseId,
+    Guid? SerialAndBatchBundleId,
+    bool IsReturn = false);
 
 /// <summary>Historical Serial and Batch Entry row used for empty-batch last-rate valuation fallback (ERPNext PR #70408).</summary>
 public readonly record struct BatchValuationLedgerRow(

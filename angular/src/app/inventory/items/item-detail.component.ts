@@ -687,6 +687,7 @@ export class ItemDetailComponent implements OnInit {
   // Quick Transfer
   showTransferForm = signal(false);
   transferWarehouses = signal<any[]>([]);
+  private allTransferWarehouses: any[] = [];
   transferSourceWarehouse = '';
   transferTargetWarehouse = '';
   transferQty = 1;
@@ -740,6 +741,7 @@ export class ItemDetailComponent implements OnInit {
       next: (data: any) => {
         this.entity.set(data);
         this.loading.set(false);
+        this.refreshTransferWarehouses();
         // Load variants if this is a template item
         if (data?.hasVariants) {
           this.loadVariants();
@@ -809,9 +811,21 @@ export class ItemDetailComponent implements OnInit {
 
   private loadWarehouses() {
     this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
-      next: (data: any) => this.transferWarehouses.set((data?.items ?? []).filter((w: any) => !w.isGroup)),
+      next: (data: any) => {
+        this.allTransferWarehouses = data?.items ?? [];
+        this.refreshTransferWarehouses();
+      },
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
+  }
+
+  private refreshTransferWarehouses(): void {
+    const cid = (this.entity() as any)?.companyId || '';
+    this.transferWarehouses.set(
+      this.allTransferWarehouses.filter(
+        (w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid)
+      )
+    );
   }
 
   getWarehouseQty(warehouseId: string): number {

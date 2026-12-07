@@ -715,6 +715,44 @@ public class ProductionPlanMaterialPlanningService : DomainService
     }
 
     /// <summary>
+    /// Ensures duplicated unsaved Production Plan rows do not steal an earlier row's sub-assemblies
+    /// per ERPNext PR #70785 (commit f29fa78bd3, <c>reset_shared_temporary_names</c>):
+    /// any row sharing an earlier row's non-empty <c>temporary_name</c> receives a fresh 10-char key
+    /// so sub-assemblies remain linked to the original row.
+    /// </summary>
+    public static List<string?> ResetSharedTemporaryNames(IEnumerable<string?>? temporaryNames)
+    {
+        var result = new List<string?>();
+        if (temporaryNames == null)
+        {
+            return result;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in temporaryNames)
+        {
+            var current = string.IsNullOrWhiteSpace(raw) ? raw : raw.Trim();
+            if (!string.IsNullOrWhiteSpace(current))
+            {
+                if (!seen.Add(current))
+                {
+                    string fresh;
+                    do
+                    {
+                        fresh = Guid.NewGuid().ToString("N")[..10];
+                    } while (!seen.Add(fresh));
+
+                    current = fresh;
+                }
+            }
+
+            result.Add(current);
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Groups BOM subitems for Production Plan raw material calculation by <c>(ItemId, DoNotExplode)</c>,
     /// taking planned and requested sub-assemblies into account per ERPNext PR #67396:
     /// - A sub-assembly in <paramref name="requestedSubAssemblies"/> is skipped (already requested).

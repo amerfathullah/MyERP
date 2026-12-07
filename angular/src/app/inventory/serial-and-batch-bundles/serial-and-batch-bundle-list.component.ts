@@ -248,6 +248,7 @@ export class SerialAndBatchBundleListComponent implements OnInit {
   companies = signal<CompanyDto[]>([]);
   items = signal<ItemDto[]>([]);
   warehouses = signal<WarehouseDto[]>([]);
+  private allWarehouses: WarehouseDto[] = [];
   bundles = signal<SerialAndBatchBundleDto[]>([]);
   selectedBundle = signal<SerialAndBatchBundleDto | null>(null);
   loading = signal(false);
@@ -263,7 +264,10 @@ export class SerialAndBatchBundleListComponent implements OnInit {
   ngOnInit(): void {
     this.companyContext.load();
     this.warehouseService.getList({ maxResultCount: 200 }).subscribe({
-      next: res => this.warehouses.set(res.items ?? []),
+      next: res => {
+        this.allWarehouses = res.items ?? [];
+        this.refreshWarehouses();
+      },
     });
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
@@ -271,6 +275,7 @@ export class SerialAndBatchBundleListComponent implements OnInit {
         const list = res.items ?? [];
         this.companies.set(list);
         this.companyId = this.companyContext.currentCompanyId() || list[0]?.id || '';
+        this.refreshWarehouses();
         this.loadItems();
         this.load();
       },
@@ -279,9 +284,18 @@ export class SerialAndBatchBundleListComponent implements OnInit {
 
   onCompanyChange(): void {
     this.itemId = '';
+    this.warehouseId = '';
+    this.refreshWarehouses();
     this.selectedBundle.set(null);
     this.loadItems();
     this.load();
+  }
+
+  private refreshWarehouses(): void {
+    const cid = this.companyId || this.companyContext.currentCompanyId() || '';
+    this.warehouses.set(
+      this.allWarehouses.filter((w: any) => !cid || !w.companyId || w.companyId === cid)
+    );
   }
 
   loadItems(): void {

@@ -42,6 +42,13 @@ public class Timesheet : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public string? Note { get; set; }
 
     /// <summary>
+    /// Optional Customer owning this timesheet (ERPNext PR #69655 / commit 38fbd75b57).
+    /// When set, only Sales Invoices for this Customer may fetch or bill this timesheet.
+    /// </summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public Guid? CustomerId { get; set; }
+
+    /// <summary>
     /// Transaction currency for this timesheet (ERPNext PR #68311).
     /// </summary>
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
@@ -82,6 +89,35 @@ public class Timesheet : FullAuditedAggregateRoot<Guid>, IMultiTenant
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         _details.Clear();
         RecalculateTotals();
+    }
+
+    /// <summary>
+    /// Returns true if a timesheet with <paramref name="timesheetCustomerId"/> is eligible to be
+    /// fetched or billed on a Sales Invoice for <paramref name="invoiceCustomerId"/> per
+    /// ERPNext PR #69655 (commit 38fbd75b57): matches when unassigned or matching the invoice's customer.
+    /// </summary>
+    public static bool IsBillableForCustomer(Guid? timesheetCustomerId, Guid invoiceCustomerId)
+    {
+        return !timesheetCustomerId.HasValue
+            || timesheetCustomerId.Value == Guid.Empty
+            || timesheetCustomerId.Value == invoiceCustomerId;
+    }
+
+    /// <summary>
+    /// Validates that a timesheet row linked to a Sales Invoice does not belong to another customer
+    /// per ERPNext PR #69655 (<c>TimesheetBillingService.validate_time_sheets_are_submitted</c>).
+    /// </summary>
+    public static void ValidateCustomerForBilling(
+        Guid? timesheetCustomerId,
+        Guid invoiceCustomerId,
+        string timesheetLabel,
+        int rowIndex)
+    {
+        if (!IsBillableForCustomer(timesheetCustomerId, invoiceCustomerId))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Row {rowIndex}: Timesheet {timesheetLabel} belongs to Customer {timesheetCustomerId}");
+        }
     }
 
     /// <summary>

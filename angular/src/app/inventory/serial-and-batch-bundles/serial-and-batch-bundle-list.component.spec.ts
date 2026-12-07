@@ -1,5 +1,13 @@
-import { describe, it, expect } from 'vitest';
-import { filterBundlesBySearch } from './serial-and-batch-bundle-list.component';
+import { describe, it, expect, vi } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { of } from 'rxjs';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { filterBundlesBySearch, SerialAndBatchBundleListComponent } from './serial-and-batch-bundle-list.component';
+import { SerialAndBatchBundleService } from '../../proxy/inventory/serial-and-batch-bundle.service';
+import { ItemService } from '../../proxy/inventory/item.service';
+import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { CompanyService } from '../../proxy/core/company.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { SerialAndBatchBundleDto } from '../../proxy/inventory/models';
 
 describe('SerialAndBatchBundleListComponent', () => {
@@ -28,5 +36,38 @@ describe('SerialAndBatchBundleListComponent', () => {
     expect(filterBundlesBySearch(sampleBundles, '')).toHaveLength(2);
     expect(filterBundlesBySearch(sampleBundles, 'pump')).toHaveLength(1);
     expect(filterBundlesBySearch(sampleBundles, 'delivery note')[0].id).toBe('b-2');
+  });
+
+  it('scopes filter warehouses to selected company and clears warehouseId on company switch', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: SerialAndBatchBundleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        {
+          provide: WarehouseService,
+          useValue: {
+            getList: vi.fn().mockReturnValue(of({
+              items: [
+                { id: 'wh-c1', name: 'Co1 WH', companyId: 'co-1' },
+                { id: 'wh-c2', name: 'Co2 WH', companyId: 'co-2' },
+              ],
+            })),
+          },
+        },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'co-1' }, { id: 'co-2' }] })) } },
+        { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => 'co-1' } },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SerialAndBatchBundleListComponent());
+    comp.ngOnInit();
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1']);
+
+    comp.warehouseId = 'wh-c1';
+    comp.companyId = 'co-2';
+    comp.onCompanyChange();
+    expect(comp.warehouseId).toBe('');
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c2']);
   });
 });

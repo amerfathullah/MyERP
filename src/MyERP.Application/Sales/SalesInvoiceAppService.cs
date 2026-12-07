@@ -1049,7 +1049,8 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         invoice.ProjectId = input.ProjectId;
 
         // Timesheet-in-SI auto-fetch: when project is set, populate unbilled timesheet entries
-        // Per ERPNext Projects Settings.fetch_timesheet_in_sales_invoice
+        // Per ERPNext Projects Settings.fetch_timesheet_in_sales_invoice & PR #69655 (38fbd75b57):
+        // never fetch or bill timesheets belonging to another customer.
         if (input.ProjectId.HasValue && !invoice.IsReturn)
         {
             var tsRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Projects.Entities.Timesheet, Guid>>();
@@ -1057,6 +1058,8 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             var timesheets = tsQuery
                 .Where(t => t.CompanyId == input.CompanyId
                     && t.Status == MyERP.Projects.TimesheetStatus.Submitted)
+                .ToList()
+                .Where(t => MyERP.Projects.Entities.Timesheet.IsBillableForCustomer(t.CustomerId, input.CustomerId))
                 .ToList();
 
             var unbilledDetails = timesheets

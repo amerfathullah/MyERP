@@ -126,7 +126,209 @@ public class SubcontractingReceipt : FullAuditedAggregateRoot<Guid>, IMultiTenan
             }
         }
     }
+
+    /// <summary>
+    /// Links rebuilt secondary rows of a Subcontracting Receipt return to their rows on the returned
+    /// receipt and drops any secondary row that the original receipt did not receive, per
+    /// ERPNext PR #70708 (commit 85dafdb5ee, <c>link_returned_secondary_items</c>).
+    /// </summary>
+    public static List<ReturnSecondaryItemLink> LinkReturnedSecondaryItems(
+        IReadOnlyList<ReturnReceiptRowSpec> returnRows,
+        IReadOnlyDictionary<Guid, OriginalReceiptRowSpec> originalRows,
+        Func<Guid, (decimal BomQuantity, IReadOnlyList<BomSecondaryRowSpec> SecondaryItems)>? getBomSecondaryItems = null)
+    {
+        if (returnRows == null || returnRows.Count == 0 || originalRows == null || originalRows.Count == 0)
+        {
+            return new List<ReturnSecondaryItemLink>();
+        }
+
+        var secondaryByFgAndBomRow = new Dictionary<(Guid OriginalFgRowId, Guid BomSecondaryItemId), Guid>();
+        var legacyByOriginalFgRow = new Dictionary<Guid, List<OriginalReceiptRowSpec>>();
+
+        foreach (var orig in originalRows.Values)
+        {
+            if (orig.ReferenceFinishedGoodRowId.HasValue && orig.BomSecondaryItemId.HasValue)
+            {
+                secondaryByFgAndBomRow[(orig.ReferenceFinishedGoodRowId.Value, orig.BomSecondaryItemId.Value)] = orig.RowId;
+            }
+            else if (orig.ReferenceFinishedGoodRowId.HasValue)
+            {
+                if (!legacyByOriginalFgRow.TryGetValue(orig.ReferenceFinishedGoodRowId.Value, out var list))
+                {
+                    list = new List<OriginalReceiptRowSpec>();
+                    legacyByOriginalFgRow[orig.ReferenceFinishedGoodRowId.Value] = list;
+                }
+                list.Add(orig);
+            }
+        }
+
+        if (getBomSecondaryItems != null)
+        {
+            foreach (var fgRow in returnRows.Where(r => r.BomId.HasValue && r.OriginalReceiptRowId.HasValue))
+            {
+                var origFgId = fgRow.OriginalReceiptRowId!.Value;
+                if (legacyByOriginalFgRow.TryGetValue(origFgId, out var legacyRows)
+                    && originalRows.TryGetValue(origFgId, out var origFg))
+                {
+                    var (bomQty, bomSecondaries) = getBomSecondaryItems(fgRow.BomId!.Value);
+                    var paired = PairLegacySecondaryRows(origFgId, origFg.Qty, bomQty, bomSecondaries, legacyRows);
+                    foreach (var kv in paired)
+                    {
+                        secondaryByFgAndBomRow[kv.Key] = kv.Value;
+                    }
+                }
+            }
+        }
+
+        var returnedFgToOrigFg = returnRows
+            .Where(r => r.BomId.HasValue && r.OriginalReceiptRowId.HasValue)
+            .ToDictionary(r => r.RowId, r => r.OriginalReceiptRowId!.Value);
+
+        var linked = new List<ReturnSecondaryItemLink>();
+        foreach (var row in returnRows)
+        {
+            if (!row.BomSecondaryItemId.HasValue)
+            {
+                continue;
+            }
+
+            if (row.ReferenceFinishedGoodRowId.HasValue
+                && returnedFgToOrigFg.TryGetValue(row.ReferenceFinishedGoodRowId.Value, out var origFgId)
+                && secondaryByFgAndBomRow.TryGetValue((origFgId, row.BomSecondaryItemId.Value), out var matchedOrigSecId))
+            {
+                linked.Add(new ReturnSecondaryItemLink(row.RowId, row.BomSecondaryItemId.Value, matchedOrigSecId));
+            }
+            // Rows with no matching original receipt row are dropped (never received by the original receipt)
+        }
+
+        return linked;
+    }
+
+    /// <summary>
+    /// Pairs legacy receipt secondary rows (without <c>BomSecondaryItemId</c>) with BOM secondary rows
+    /// of the same item by choosing the combination of BOM rows whose scaled quantities best match the
+    /// received quantities, skipping BOM rows the receipt never received per ERPNext PR #70708.
+    /// </summary>
+    public static Dictionary<(Guid OriginalFgRowId, Guid BomSecondaryItemId), Guid> PairLegacySecondaryRows(
+        Guid originalFgRowId,
+        decimal originalFgQty,
+        decimal bomQuantity,
+        IReadOnlyList<BomSecondaryRowSpec> bomSecondaryItems,
+        IReadOnlyList<OriginalReceiptRowSpec> receiptRows)
+    {
+        var pairs = new Dictionary<(Guid, Guid), Guid>();
+        if (receiptRows == null || receiptRows.Count == 0 || bomSecondaryItems == null || bomSecondaryItems.Count == 0)
+        {
+            return pairs;
+        }
+
+        var safeBomQty = bomQuantity > 0m ? bomQuantity : 1m;
+        foreach (var itemId in receiptRows.Select(r => r.ItemId).Distinct())
+        {
+            var byQty = receiptRows.Where(r => r.ItemId == itemId).OrderBy(r => r.Qty).ToList();
+            var bomByQty = bomSecondaryItems.Where(b => b.ItemId == itemId).OrderBy(b => b.StockQty).ToList();
+            if (bomByQty.Count == 0)
+            {
+                continue;
+            }
+
+            IReadOnlyList<BomSecondaryRowSpec> bestSubset = bomByQty;
+            if (byQty.Count <= bomByQty.Count)
+            {
+                var bestError = decimal.MaxValue;
+                foreach (var combo in Combinations(bomByQty, byQty.Count))
+                {
+                    var error = 0m;
+                    for (var i = 0; i < byQty.Count; i++)
+                    {
+                        error += Math.Abs(originalFgQty * combo[i].StockQty / safeBomQty - byQty[i].Qty);
+                    }
+
+                    if (error < bestError)
+                    {
+                        bestError = error;
+                        bestSubset = combo;
+                    }
+                }
+            }
+
+            var count = Math.Min(byQty.Count, bestSubset.Count);
+            for (var i = 0; i < count; i++)
+            {
+                pairs[(originalFgRowId, bestSubset[i].BomSecondaryItemId)] = byQty[i].RowId;
+            }
+        }
+
+        return pairs;
+    }
+
+    private static IEnumerable<List<T>> Combinations<T>(IReadOnlyList<T> source, int k)
+    {
+        if (k == 0)
+        {
+            yield return new List<T>();
+            yield break;
+        }
+
+        if (k > source.Count)
+        {
+            yield break;
+        }
+
+        var indices = Enumerable.Range(0, k).ToArray();
+        while (true)
+        {
+            var combo = new List<T>(k);
+            for (var i = 0; i < k; i++)
+            {
+                combo.Add(source[indices[i]]);
+            }
+            yield return combo;
+
+            var pos = k - 1;
+            while (pos >= 0 && indices[pos] == source.Count - k + pos)
+            {
+                pos--;
+            }
+
+            if (pos < 0)
+            {
+                yield break;
+            }
+
+            indices[pos]++;
+            for (var j = pos + 1; j < k; j++)
+            {
+                indices[j] = indices[j - 1] + 1;
+            }
+        }
+    }
 }
+
+public sealed record ReturnReceiptRowSpec(
+    Guid RowId,
+    Guid ItemId,
+    Guid? BomId,
+    Guid? OriginalReceiptRowId,
+    Guid? ReferenceFinishedGoodRowId,
+    Guid? BomSecondaryItemId);
+
+public sealed record OriginalReceiptRowSpec(
+    Guid RowId,
+    Guid ItemId,
+    decimal Qty,
+    Guid? ReferenceFinishedGoodRowId,
+    Guid? BomSecondaryItemId);
+
+public sealed record BomSecondaryRowSpec(
+    Guid BomSecondaryItemId,
+    Guid ItemId,
+    decimal StockQty);
+
+public sealed record ReturnSecondaryItemLink(
+    Guid ReturnRowId,
+    Guid BomSecondaryItemId,
+    Guid OriginalReceiptRowId);
 
 public class SubcontractingReceiptItem : Entity<Guid>
 {
