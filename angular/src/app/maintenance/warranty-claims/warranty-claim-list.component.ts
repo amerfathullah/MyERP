@@ -180,7 +180,7 @@ export class WarrantyClaimListComponent implements OnInit {
     if (this.statusFilter) params.status = this.statusFilter;
     this.claimService.getList(params as any).subscribe({
       next: (res: any) => { this.claims = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
     });
   }
 

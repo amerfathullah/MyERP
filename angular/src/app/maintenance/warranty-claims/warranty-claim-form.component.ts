@@ -172,7 +172,7 @@ export class WarrantyClaimFormComponent implements OnInit {
 
     this.serialNoService.getList({ maxResultCount: 100, skipCount: 0, itemId } as any).subscribe({
       next: (res: any) => this.serialNumbers.set(res.items || []),
-      error: () => this.serialNumbers.set([])
+      error: (err: any) => { this.serialNumbers.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
     });
   }
 

@@ -772,7 +772,8 @@ public class ProjectAppService : ApplicationService, IProjectAppService
 
         var asOfDate = (input.AsOfDate ?? DateTime.UtcNow).Date;
         var fromDate = input.FromDate?.Date;
-        var toDate = input.ToDate?.Date;
+        // Per ERPNext PR #68194: compare ExpectedStartDate against next-day midnight so all times on ToDate match
+        var toDateExclusive = input.ToDate?.Date.AddDays(1);
 
         var projQuery = await _projectRepository.GetQueryableAsync();
         var projects = projQuery
@@ -792,8 +793,8 @@ public class ProjectAppService : ApplicationService, IProjectAppService
                 && t.Status != ProjectTaskStatus.Cancelled
                 && (!input.Priority.HasValue || t.Priority == input.Priority.Value)
                 && (!input.Status.HasValue || t.Status == input.Status.Value)
-                && (!fromDate.HasValue || (t.ExpectedEndDate.HasValue && t.ExpectedEndDate.Value.Date >= fromDate.Value))
-                && (!toDate.HasValue || (t.ExpectedStartDate.HasValue && t.ExpectedStartDate.Value.Date <= toDate.Value)))
+                && (!fromDate.HasValue || (t.ExpectedEndDate.HasValue && t.ExpectedEndDate.Value >= fromDate.Value))
+                && (!toDateExclusive.HasValue || (t.ExpectedStartDate.HasValue && t.ExpectedStartDate.Value < toDateExclusive.Value)))
             .ToList();
 
         var rows = new System.Collections.Generic.List<DelayedTaskSummaryRowDto>(tasks.Count);

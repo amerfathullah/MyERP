@@ -136,7 +136,7 @@ export class EmailDigestComponent implements OnInit {
         this.lastSentAt.set(s.lastSentAt ?? null);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

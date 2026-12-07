@@ -4,6 +4,7 @@ import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { TimesheetService } from '../../proxy/projects/timesheet.service';
 import type { TimesheetDto } from '../../proxy/projects/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
@@ -65,6 +66,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 })
 export class TimesheetListComponent implements OnInit {
   private service = inject(TimesheetService);
+  private toaster = inject(ToasterService);
   items = signal<TimesheetDto[]>([]);
   isLoading = signal(false);
   searchTerm = '';
@@ -80,7 +82,7 @@ export class TimesheetListComponent implements OnInit {
     if (this.searchTerm) params.filter = this.searchTerm;
     this.service.getList(params).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount = r.totalCount ?? 0; this.isLoading.set(false); },
-      error: () => this.isLoading.set(false),
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 

@@ -317,6 +317,7 @@ public class ProductionPlanningReportAppService : ApplicationService, IProductio
         {
             foreach (var soItem in so.Items.OrderBy(i => i.Id))
             {
+                if (soItem.IsClosed) continue;
                 var prodItem = itemMap.TryGetValue(soItem.ItemId, out var pi) ? pi : null;
                 var prodItemCode = prodItem?.ItemCode ?? string.Empty;
                 var prodItemName = prodItem?.ItemName ?? soItem.Description;
@@ -739,7 +740,7 @@ public class ProductionPlanningReportAppService : ApplicationService, IProductio
     {
         var matchingItems = openPOs
             .SelectMany(po => po.Items.Select(item => new { PO = po, Item = item }))
-            .Where(x => x.Item.ItemId == itemId && x.Item.PendingReceiptQty > 0)
+            .Where(x => !x.Item.IsClosed && x.Item.ItemId == itemId && x.Item.PendingReceiptQty > 0)
             .Where(x => !warehouseId.HasValue || !x.Item.WarehouseId.HasValue || x.Item.WarehouseId.Value == warehouseId.Value)
             .ToList();
 

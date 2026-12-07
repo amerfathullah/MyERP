@@ -129,7 +129,7 @@ export class EmailTemplateListComponent implements OnInit {
     this.isLoading = true;
     this.emailTemplateService.getList().subscribe({
       next: res => { this.templates = res ?? []; this.isLoading = false; },
-      error: () => { this.isLoading = false; }
+      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
     });
   }
 
@@ -183,7 +183,10 @@ export class EmailTemplateListComponent implements OnInit {
   deleteTemplate(id: string) {
     this.confirmation.warn('::DeleteConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.emailTemplateService.delete(id).subscribe({ next: () => this.loadData() });
+      this.emailTemplateService.delete(id).subscribe({
+        next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
     });
   }
 }

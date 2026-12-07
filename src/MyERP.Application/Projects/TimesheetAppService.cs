@@ -42,6 +42,17 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
     /// separate timesheets, double-counting both billable revenue and the Project cost/billing
     /// rollup this session already wired up (round-96).
     /// </summary>
+    private static void NormalizeMissingFromTimes(IEnumerable<CreateTimesheetDetailDto> details)
+    {
+        foreach (var d in details)
+        {
+            if (d.FromTime == default && d.ToTime != default && d.Hours > 0m)
+            {
+                d.FromTime = d.ToTime.AddHours(-(double)d.Hours);
+            }
+        }
+    }
+
     private async Task ValidateCrossDocumentOverlapAsync(
         Guid employeeId, IEnumerable<(DateTime FromTime, DateTime ToTime, string ActivityType)> newDetails, Guid? excludeTimesheetId)
     {
@@ -114,6 +125,9 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems);
         }
+
+        // Per ERPNext PR #70031: derive missing FromTime from ToTime - Hours before date/overlap checks
+        NormalizeMissingFromTimes(input.Details);
 
         if (input.Details.Any(d => d.ToTime < d.FromTime))
         {
@@ -252,6 +266,9 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems);
         }
+
+        // Per ERPNext PR #70031: derive missing FromTime from ToTime - Hours before date/overlap checks
+        NormalizeMissingFromTimes(input.Details);
 
         if (input.Details.Any(d => d.ToTime < d.FromTime))
         {
@@ -430,6 +447,11 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
     public async Task<TimesheetDto> SubmitAsync(Guid id)
     {
         var ts = await _repository.GetAsync(id, includeDetails: true);
+        if (ts.Details.Any(d => d.FromTime == default || d.ToTime == default))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "From Time and To Time are mandatory on all timesheet rows before submission.");
+        }
         ts.Submit();
         await _repository.UpdateAsync(ts);
         await RollupToProjectsAsync(ts, reverse: false);

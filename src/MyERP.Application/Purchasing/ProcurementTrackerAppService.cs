@@ -272,7 +272,7 @@ public class ProcurementTrackerAppService : ApplicationService, IProcurementTrac
                 estimatedCost = totalOrdered > 0 ? (totalMrAmount * (poItem.Quantity / totalOrdered)) : totalMrAmount;
             }
 
-            // Actual Cost: Invoiced amount, or PO line amount while order can still be billed (0 if Closed)
+            // Actual Cost: Invoiced amount, or PO line amount while order/row can still be billed (0 if Closed per PR #70624)
             decimal actualCost;
             if (piInvoicedCosts.TryGetValue(poItem.Id, out var invoiced))
             {
@@ -280,7 +280,7 @@ public class ProcurementTrackerAppService : ApplicationService, IProcurementTrac
             }
             else
             {
-                actualCost = po.Status == DocumentStatus.Closed ? 0m : poItem.LineTotal;
+                actualCost = (po.Status == DocumentStatus.Closed || poItem.IsClosed) ? 0m : poItem.LineTotal;
             }
 
             var actualDeliveryDate = prDeliveryDates.GetValueOrDefault(poItem.Id);

@@ -149,7 +149,7 @@ export class BuyingSettingsComponent implements OnInit {
   ngOnInit() {
     this.service.getGroup('Buying').subscribe({
       next: (data) => { this.settings = data; this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
     });
   }
 
