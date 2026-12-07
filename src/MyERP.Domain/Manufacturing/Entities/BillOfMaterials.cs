@@ -732,7 +732,53 @@ public class BillOfMaterials : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return savedOperations.SequenceEqual(currentOperations);
     }
+
+    /// <summary>
+    /// Computes the good output quantity of a BOM after deducting its process loss percentage
+    /// (ERPNext PR #70626 / <c>costing.py: get_exploded_good_qty</c>).
+    /// </summary>
+    public static decimal ComputeExplodedGoodQty(decimal bomQty, decimal processLossPercentage)
+    {
+        if (bomQty <= 0m)
+        {
+            return 0m;
+        }
+
+        if (processLossPercentage <= 0m || processLossPercentage >= 100m)
+        {
+            return bomQty;
+        }
+
+        return bomQty * (1m - processLossPercentage / 100m);
+    }
+
+    /// <summary>
+    /// Scales a sub-assembly BOM's operation quantity and BOM batch multiplier by its process loss
+    /// (ERPNext PR #70626 / <c>bom.py: BOMTree</c> and <c>work_order/services/operations.py</c>):
+    /// root BOM uses <paramref name="bomQty"/> directly, while sub-assemblies divide by
+    /// <see cref="ComputeExplodedGoodQty"/> so extra production covering process loss scales operation time.
+    /// </summary>
+    public static SubAssemblyOperationScale ComputeSubAssemblyOperationScale(
+        decimal bomQty,
+        decimal processLossPercentage,
+        decimal explodedQty,
+        bool isRoot = false)
+    {
+        var goodQty = isRoot ? bomQty : ComputeExplodedGoodQty(bomQty, processLossPercentage);
+        if (goodQty <= 0m)
+        {
+            return new SubAssemblyOperationScale(0m, 0m, 0m);
+        }
+
+        var operationQty = explodedQty / goodQty;
+        return new SubAssemblyOperationScale(goodQty, operationQty, operationQty * bomQty);
+    }
 }
+
+public readonly record struct SubAssemblyOperationScale(
+    decimal GoodQty,
+    decimal OperationQty,
+    decimal ScaledBomBatchQty);
 
 /// <summary>Caller-set BOM operation snapshot (excluding computed OperatingCost) for routing-change comparison (ERPNext PR #70603).</summary>
 public readonly record struct BomRoutingOperationSnapshot(

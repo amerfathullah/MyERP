@@ -103,4 +103,18 @@ public class AssetValueAdjustment : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         Status = DocumentStatus.Cancelled;
     }
+
+    /// <summary>
+    /// Validates that the target Asset is submitted (not Draft or Cancelled) before creating or
+    /// submitting a value adjustment (ERPNext PR #70525 / <c>asset_value_adjustment.py: validate_asset_submitted</c>).
+    /// </summary>
+    public static void ValidateAssetSubmitted(AssetStatus assetStatus, string assetNumber)
+    {
+        if (assetStatus is AssetStatus.Draft or AssetStatus.Cancelled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("assetNumber", assetNumber)
+                .WithData("detail", $"Asset {assetNumber} must be submitted.");
+        }
+    }
 }

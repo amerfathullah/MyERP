@@ -219,4 +219,25 @@ public class AssetRepair : FullAuditedAggregateRoot<Guid>, IMultiTenant
         return itemId.HasValue && itemId.Value != Guid.Empty
             && warehouseId.HasValue && warehouseId.Value != Guid.Empty;
     }
+
+    /// <summary>
+    /// Validates that the linked Asset is submitted and not disposed before saving/completing a repair
+    /// (ERPNext PR #70525 / <c>asset_repair.py: validate_asset</c>).
+    /// </summary>
+    public static void ValidateAssetEligibleForRepair(AssetStatus assetStatus, string assetNumber)
+    {
+        if (assetStatus is AssetStatus.Draft or AssetStatus.Cancelled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("assetNumber", assetNumber)
+                .WithData("detail", $"Asset {assetNumber} must be submitted.");
+        }
+
+        if (assetStatus is AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Capitalized)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("assetNumber", assetNumber)
+                .WithData("detail", $"Asset {assetNumber} is in {assetStatus} status and cannot be repaired.");
+        }
+    }
 }

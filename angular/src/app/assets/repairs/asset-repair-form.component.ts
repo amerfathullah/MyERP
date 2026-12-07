@@ -324,8 +324,10 @@ export class AssetRepairFormComponent implements OnInit {
         (r.items ?? []).filter((cc: any) => !cc.isGroup && (!cid || !cc.companyId || cc.companyId === cid))
       );
     });
-    this.projectService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe(r => {
-      this.projects.set(r.items ?? []);
+    this.projectService.getList({ companyId: cid ?? undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe(r => {
+      this.projects.set(
+        (r.items ?? []).filter((p: any) => !cid || !p.companyId || p.companyId === cid)
+      );
     });
     this.itemService.getList({ companyId: cid ?? undefined, skipCount: 0, maxResultCount: 500 } as any).subscribe(r => {
       this.items.set((r.items ?? []).filter(i => i.maintainStock !== false));

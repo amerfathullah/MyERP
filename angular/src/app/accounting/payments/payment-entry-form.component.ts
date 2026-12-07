@@ -81,6 +81,7 @@ export class PaymentEntryFormComponent implements OnInit {
   private allAccounts: AccountDto[] = [];
   private allCostCenters: any[] = [];
   private allBankAccounts: any[] = [];
+  private allProjects: any[] = [];
   private refreshCompanyAccounts(companyId?: string | null): void {
     const cid = companyId || this.companyContext.currentCompanyId() || '';
     this.accounts.set(
@@ -99,6 +100,14 @@ export class PaymentEntryFormComponent implements OnInit {
     const cid = companyId || this.companyContext.currentCompanyId() || '';
     this.bankAccounts.set(
       this.allBankAccounts.filter((ba: any) => !ba.isDisabled && (!cid || !ba.companyId || ba.companyId === cid))
+    );
+  }
+  private refreshCompanyProjects(companyId?: string | null): void {
+    const cid = companyId || this.companyContext.currentCompanyId() || '';
+    this.projects.set(
+      this.allProjects
+        .filter((p: any) => !cid || !p.companyId || p.companyId === cid)
+        .map((p: any) => ({ id: p.id, name: p.projectName ?? p.name }))
     );
   }
   bankCashAccounts = computed(() =>
@@ -213,6 +222,7 @@ export class PaymentEntryFormComponent implements OnInit {
       this.refreshCompanyAccounts(companyId);
       this.refreshCompanyCostCenters(companyId);
       this.refreshCompanyBankAccounts(companyId);
+      this.refreshCompanyProjects(companyId);
     });
 
     this.bankAccountService.getList({ skipCount: 0, maxResultCount: 500 } as any)
@@ -230,7 +240,10 @@ export class PaymentEntryFormComponent implements OnInit {
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.projectService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
-      next: (res) => this.projects.set((res.items ?? []).map((p: any) => ({ id: p.id, name: p.projectName ?? p.name }))),
+      next: (res) => {
+        this.allProjects = res.items ?? [];
+        this.refreshCompanyProjects(this.form.get('companyId')?.value);
+      },
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
 

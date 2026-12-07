@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ProjectUpdateService } from '../../proxy/projects/project-update.service';
 import { ProjectService } from '../../proxy/projects/project.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-project-update-form',
@@ -71,6 +72,7 @@ export class ProjectUpdateFormComponent implements OnInit {
   private fb = inject(FormBuilder);
   private service = inject(ProjectUpdateService);
   private projectService = inject(ProjectService);
+  private companyContext = inject(CompanyContextService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
@@ -93,8 +95,11 @@ export class ProjectUpdateFormComponent implements OnInit {
   }
 
   ngOnInit() {
-    this.projectService.getList({ maxResultCount: 1000 } as any).subscribe(res => {
-      this.projectsList = res.items ?? [];
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.projectService.getList({ companyId: cid || undefined, maxResultCount: 1000 } as any).subscribe(res => {
+      this.projectsList = (res.items ?? []).filter(
+        (p: any) => !cid || !p.companyId || p.companyId === cid
+      );
     });
 
     this.id = this.route.snapshot.paramMap.get('id');

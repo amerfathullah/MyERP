@@ -147,13 +147,21 @@ describe('AssetRepairFormComponent consumed stock items & FIFO rate lookup', () 
     ]);
   });
 
-  it('scopes cost centers to non-group entries of the active company', () => {
+  it('scopes cost centers and projects to the active company', () => {
     const ccServiceMock = {
       getList: vi.fn().mockReturnValue(of({
         items: [
           { id: 'cc-c1-leaf', name: 'Ops - C1', companyId: 'co-1', isGroup: false },
           { id: 'cc-c1-group', name: 'Root - C1', companyId: 'co-1', isGroup: true },
           { id: 'cc-c2-leaf', name: 'Ops - C2', companyId: 'co-2', isGroup: false },
+        ],
+      })),
+    };
+    const projectServiceMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'proj-c1', projectName: 'Alpha', companyId: 'co-1' },
+          { id: 'proj-c2', projectName: 'Beta', companyId: 'co-2' },
         ],
       })),
     };
@@ -165,7 +173,7 @@ describe('AssetRepairFormComponent consumed stock items & FIFO rate lookup', () 
         { provide: CostCenterService, useValue: ccServiceMock },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-        { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ProjectService, useValue: projectServiceMock },
         { provide: PurchaseInvoiceService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
@@ -179,5 +187,7 @@ describe('AssetRepairFormComponent consumed stock items & FIFO rate lookup', () 
 
     expect(ccServiceMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
     expect(comp.costCenters().map((cc: any) => cc.id)).toEqual(['cc-c1-leaf']);
+    expect(projectServiceMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
+    expect(comp.projects().map((p: any) => p.id)).toEqual(['proj-c1']);
   });
 });

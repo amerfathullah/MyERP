@@ -194,8 +194,12 @@ export class LandedCostFormComponent implements OnInit {
       ),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
-    this.projectService.getList({ maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
-      next: (r) => this.projects.set((r.items ?? []).map((p: any) => ({ id: p.id, projectName: p.projectName }))),
+    this.projectService.getList({ companyId: cid || undefined, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
+      next: (r) => this.projects.set(
+        (r.items ?? [])
+          .filter((p: any) => !cid || !p.companyId || p.companyId === cid)
+          .map((p: any) => ({ id: p.id, projectName: p.projectName }))
+      ),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }

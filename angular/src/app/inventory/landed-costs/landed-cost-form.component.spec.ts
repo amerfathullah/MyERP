@@ -104,7 +104,7 @@ describe('LandedCostFormComponent Distribution Preview', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('Charges mismatch');
   });
 
-  it('scopes expense accounts and cost centers to non-group entries of the active company', () => {
+  it('scopes expense accounts, cost centers, and projects to the active company', () => {
     const accountMock = {
       getList: vi.fn().mockReturnValue(of({
         items: [
@@ -123,6 +123,14 @@ describe('LandedCostFormComponent Distribution Preview', () => {
         ],
       })),
     };
+    const projectMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'proj-c1', projectName: 'Import Batch 1', companyId: 'comp-1' },
+          { id: 'proj-c2', projectName: 'Other Co Import', companyId: 'comp-2' },
+        ],
+      })),
+    };
     const injector = Injector.create({
       providers: [
         { provide: LandedCostVoucherService, useValue: { getEligibleReceipts: vi.fn().mockReturnValue(of([])) } },
@@ -131,7 +139,7 @@ describe('LandedCostFormComponent Distribution Preview', () => {
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: AccountService, useValue: accountMock },
         { provide: CostCenterService, useValue: costCenterMock },
-        { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ProjectService, useValue: projectMock },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
       ],
@@ -144,5 +152,7 @@ describe('LandedCostFormComponent Distribution Preview', () => {
     expect(comp.accounts().map(a => a.id)).toEqual(['acc-c1-leaf']);
     expect(costCenterMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     expect(comp.costCenters().map(cc => cc.id)).toEqual(['cc-c1-leaf']);
+    expect(projectMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+    expect(comp.projects().map(p => p.id)).toEqual(['proj-c1']);
   });
 });

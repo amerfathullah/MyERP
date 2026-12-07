@@ -870,4 +870,60 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
         DepreciationSchedule.Clear();
         GenerateDepreciationSchedule();
     }
+
+    /// <summary>
+    /// Synchronizes a finance book row's salvage value percentage and expected value after useful life
+    /// on save when only one changed (ERPNext PR #70525 / <c>asset.py: sync_salvage_values</c>).
+    /// Skips split assets, non-depreciable assets, zero net purchase amount, or when both fields changed.
+    /// </summary>
+    public static SalvageValueSyncResult SyncSalvageValueOnSave(
+        bool isSplitAsset,
+        bool calculateDepreciation,
+        decimal netPurchaseAmount,
+        bool purchaseAmountChanged,
+        decimal currentExpectedValue,
+        decimal currentSalvagePercentage,
+        decimal? previousExpectedValue = null,
+        decimal? previousSalvagePercentage = null,
+        int amountPrecision = 2,
+        int percentagePrecision = 2)
+    {
+        if (isSplitAsset || !calculateDepreciation || netPurchaseAmount <= 0m)
+        {
+            return new SalvageValueSyncResult(currentExpectedValue, currentSalvagePercentage);
+        }
+
+        var valueChanged = (previousExpectedValue ?? 0m) != currentExpectedValue;
+        var percentageChanged = (previousSalvagePercentage ?? 0m) != currentSalvagePercentage;
+        if (valueChanged && percentageChanged)
+        {
+            return new SalvageValueSyncResult(currentExpectedValue, currentSalvagePercentage);
+        }
+
+        var valueFromPercentage = Math.Round(
+            netPurchaseAmount * (currentSalvagePercentage / 100m),
+            amountPrecision,
+            MidpointRounding.AwayFromZero);
+
+        if (valueChanged
+            && Math.Round(currentExpectedValue, amountPrecision, MidpointRounding.AwayFromZero) != valueFromPercentage)
+        {
+            var derivedPercentage = Math.Round(
+                currentExpectedValue * 100m / netPurchaseAmount,
+                percentagePrecision,
+                MidpointRounding.AwayFromZero);
+            return new SalvageValueSyncResult(currentExpectedValue, derivedPercentage);
+        }
+
+        if (percentageChanged || (purchaseAmountChanged && currentSalvagePercentage != 0m))
+        {
+            return new SalvageValueSyncResult(valueFromPercentage, currentSalvagePercentage);
+        }
+
+        return new SalvageValueSyncResult(currentExpectedValue, currentSalvagePercentage);
+    }
 }
+
+public readonly record struct SalvageValueSyncResult(
+    decimal ExpectedValueAfterUsefulLife,
+    decimal SalvageValuePercentage);

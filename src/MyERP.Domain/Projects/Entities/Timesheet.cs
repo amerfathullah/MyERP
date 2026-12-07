@@ -334,6 +334,44 @@ public class Timesheet : FullAuditedAggregateRoot<Guid>, IMultiTenant
         return (billingRate, costingRate);
     }
 
+    /// <summary>
+    /// Back-calculates a missing <c>FromTime</c> as <c>ToTime - Hours</c> on save when <c>ToTime</c>
+    /// and positive <c>Hours</c> are provided (ERPNext PR #70031 / <c>timesheet.py: set_missing_from_time</c>).
+    /// </summary>
+    public static DateTime? ResolveMissingFromTime(DateTime? fromTime, DateTime? toTime, decimal hours)
+    {
+        if (fromTime.HasValue)
+        {
+            return fromTime;
+        }
+
+        if (toTime.HasValue && hours > 0m)
+        {
+            return toTime.Value.AddHours(-(double)hours);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Validates mandatory time-log timestamps (ERPNext PR #70031 / <c>timesheet.py: validate_mandatory_fields</c>):
+    /// on submit (<paramref name="requireFromTime"/> == <c>true</c>), <c>FromTime</c> is mandatory;
+    /// on later saves of legacy rows, either <c>FromTime</c> or <c>ToTime</c> suffices.
+    /// </summary>
+    public static void ValidateTimeLogMandatoryFields(
+        int rowIndex,
+        DateTime? fromTime,
+        DateTime? toTime,
+        bool requireFromTime = false)
+    {
+        if (!fromTime.HasValue && (requireFromTime || !toTime.HasValue))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("rowIndex", rowIndex)
+                .WithData("detail", $"Row {rowIndex}: From Time and To Time is mandatory.");
+        }
+    }
+
     private void RecalculateTotals()
     {
         TotalHours = _details.Sum(d => d.Hours);
