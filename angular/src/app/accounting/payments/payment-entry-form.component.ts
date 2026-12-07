@@ -79,10 +79,19 @@ export class PaymentEntryFormComponent implements OnInit {
 
   // Filtered account lists by sub-type (per ERPNext PE account resolution)
   private allAccounts: AccountDto[] = [];
+  private allCostCenters: any[] = [];
   private refreshCompanyAccounts(companyId?: string | null): void {
     const cid = companyId || this.companyContext.currentCompanyId() || '';
     this.accounts.set(
       this.allAccounts.filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+    );
+  }
+  private refreshCompanyCostCenters(companyId?: string | null): void {
+    const cid = companyId || this.companyContext.currentCompanyId() || '';
+    this.costCenters.set(
+      this.allCostCenters
+        .filter((cc: any) => !cc.isGroup && (!cid || !cc.companyId || cc.companyId === cid))
+        .map((cc: any) => ({ id: cc.id, name: cc.name }))
     );
   }
   bankCashAccounts = computed(() =>
@@ -195,6 +204,7 @@ export class PaymentEntryFormComponent implements OnInit {
 
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
       this.refreshCompanyAccounts(companyId);
+      this.refreshCompanyCostCenters(companyId);
     });
 
     this.bankAccountService.getList({ skipCount: 0, maxResultCount: 500 } as any)
@@ -204,7 +214,10 @@ export class PaymentEntryFormComponent implements OnInit {
 
     // Load cost centers and projects for dimension selectors
     this.costCenterService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
-      next: (res) => this.costCenters.set((res.items ?? []).map((cc: any) => ({ id: cc.id, name: cc.name }))),
+      next: (res) => {
+        this.allCostCenters = res.items ?? [];
+        this.refreshCompanyCostCenters(this.form.get('companyId')?.value);
+      },
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.projectService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({

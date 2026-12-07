@@ -48,4 +48,31 @@ describe('CostCenterAllocationListComponent', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('Overlapping allocation');
     expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
+
+  it('scopes cost centers to non-group entries of the active company', () => {
+    const ccServiceMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'cc-leaf', name: 'Main - C1', companyId: 'comp-1', isGroup: false },
+          { id: 'cc-group', name: 'Root - C1', companyId: 'comp-1', isGroup: true },
+          { id: 'cc-other', name: 'Main - C2', companyId: 'comp-2', isGroup: false },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: CostCenterService, useValue: ccServiceMock },
+        { provide: CostCenterAllocationService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new CostCenterAllocationListComponent());
+    comp.ngOnInit();
+
+    expect(ccServiceMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+    expect(comp.costCenters().map(cc => cc.id)).toEqual(['cc-leaf']);
+  });
 });

@@ -104,13 +104,22 @@ describe('LandedCostFormComponent Distribution Preview', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('Charges mismatch');
   });
 
-  it('scopes expense accounts to non-group accounts of the active company', () => {
+  it('scopes expense accounts and cost centers to non-group entries of the active company', () => {
     const accountMock = {
       getList: vi.fn().mockReturnValue(of({
         items: [
           { id: 'acc-c1-leaf', accountCode: '5100', accountName: 'Freight', companyId: 'comp-1', isGroup: false },
           { id: 'acc-c1-group', accountCode: '5000', accountName: 'Expenses', companyId: 'comp-1', isGroup: true },
           { id: 'acc-c2-leaf', accountCode: '5100', accountName: 'Other Co Freight', companyId: 'comp-2', isGroup: false },
+        ],
+      })),
+    };
+    const costCenterMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'cc-c1-leaf', name: 'Main - C1', companyId: 'comp-1', isGroup: false },
+          { id: 'cc-c1-group', name: 'Root - C1', companyId: 'comp-1', isGroup: true },
+          { id: 'cc-c2-leaf', name: 'Main - C2', companyId: 'comp-2', isGroup: false },
         ],
       })),
     };
@@ -121,7 +130,7 @@ describe('LandedCostFormComponent Distribution Preview', () => {
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: AccountService, useValue: accountMock },
-        { provide: CostCenterService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CostCenterService, useValue: costCenterMock },
         { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
@@ -133,5 +142,7 @@ describe('LandedCostFormComponent Distribution Preview', () => {
 
     expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     expect(comp.accounts().map(a => a.id)).toEqual(['acc-c1-leaf']);
+    expect(costCenterMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+    expect(comp.costCenters().map(cc => cc.id)).toEqual(['cc-c1-leaf']);
   });
 });

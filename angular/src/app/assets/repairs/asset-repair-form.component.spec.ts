@@ -146,4 +146,38 @@ describe('AssetRepairFormComponent consumed stock items & FIFO rate lookup', () 
       },
     ]);
   });
+
+  it('scopes cost centers to non-group entries of the active company', () => {
+    const ccServiceMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'cc-c1-leaf', name: 'Ops - C1', companyId: 'co-1', isGroup: false },
+          { id: 'cc-c1-group', name: 'Root - C1', companyId: 'co-1', isGroup: true },
+          { id: 'cc-c2-leaf', name: 'Ops - C2', companyId: 'co-2', isGroup: false },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        FormBuilder,
+        { provide: AssetRepairService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+        { provide: AssetService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CostCenterService, useValue: ccServiceMock },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PurchaseInvoiceService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new AssetRepairFormComponent());
+    comp.ngOnInit();
+
+    expect(ccServiceMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
+    expect(comp.costCenters().map((cc: any) => cc.id)).toEqual(['cc-c1-leaf']);
+  });
 });

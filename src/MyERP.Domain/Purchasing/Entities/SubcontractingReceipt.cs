@@ -303,6 +303,40 @@ public class SubcontractingReceipt : FullAuditedAggregateRoot<Guid>, IMultiTenan
             }
         }
     }
+
+    /// <summary>
+    /// Determines whether a newly inserted Subcontracting Receipt should auto-populate secondary items
+    /// (co-products/by-products/scrap). Per ERPNext PR #70601 (<c>subcontracting_receipt.py</c>),
+    /// receipts inserted directly as submitted (<c>_action == "submit"</c>) must populate secondary
+    /// items just like <c>_action == "save"</c>.
+    /// </summary>
+    public static bool ShouldAutoPopulateSecondaryItemsOnInsert(
+        bool isNew,
+        string? action,
+        bool isTestEnvironment = false)
+    {
+        if (!isNew || isTestEnvironment || string.IsNullOrWhiteSpace(action))
+        {
+            return false;
+        }
+
+        return string.Equals(action, "save", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(action, "submit", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Returns <c>true</c> when secondary items were auto-populated on insert and therefore require
+    /// re-running item accounting defaults and item validation afterward (ERPNext PR #70601).
+    /// </summary>
+    public static bool RequiresPostSecondaryItemDefaultsAndValidation(
+        bool isNew,
+        string? action,
+        int addedSecondaryItemCount,
+        bool isTestEnvironment = false)
+    {
+        return addedSecondaryItemCount > 0
+            && ShouldAutoPopulateSecondaryItemsOnInsert(isNew, action, isTestEnvironment);
+    }
 }
 
 public sealed record ReturnReceiptRowSpec(

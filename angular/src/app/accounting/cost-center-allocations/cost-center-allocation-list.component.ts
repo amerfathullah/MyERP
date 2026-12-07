@@ -192,7 +192,11 @@ export class CostCenterAllocationListComponent implements OnInit {
   loadCostCenters() {
     const companyId = this.companyContext.currentCompanyId();
     this.costCenterService.getList({ companyId, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe(res => {
-      this.costCenters.set((res.items ?? []) as CostCenter[]);
+      this.costCenters.set(
+        ((res.items ?? []) as any[]).filter(
+          cc => !cc.isGroup && (!companyId || !cc.companyId || cc.companyId === companyId)
+        ) as CostCenter[]
+      );
     });
   }
 

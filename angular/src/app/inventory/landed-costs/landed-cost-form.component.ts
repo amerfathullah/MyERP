@@ -186,8 +186,12 @@ export class LandedCostFormComponent implements OnInit {
     this.loadEligibleReceipts('PurchaseReceipt');
     this.loadEligibleReceipts('PurchaseInvoice');
     this.loadEligibleReceipts('StockEntry');
-    this.costCenterService.getList({ maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
-      next: (r) => this.costCenters.set((r.items ?? []).map((cc: any) => ({ id: cc.id, name: cc.name }))),
+    this.costCenterService.getList({ companyId: cid || undefined, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
+      next: (r) => this.costCenters.set(
+        (r.items ?? [])
+          .filter((cc: any) => !cc.isGroup && (!cid || !cc.companyId || cc.companyId === cid))
+          .map((cc: any) => ({ id: cc.id, name: cc.name }))
+      ),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.projectService.getList({ maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({

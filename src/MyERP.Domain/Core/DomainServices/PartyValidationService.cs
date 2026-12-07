@@ -361,4 +361,165 @@ public class PartyValidationService : DomainService
                 .WithData("detail", "Default Advance Account does not belong to the specified Company.");
         }
     }
+
+    /// <summary>
+    /// Determines whether a transaction field was explicitly sent by the caller on save/insert
+    /// (ERPNext PR #70605 / <c>transaction_base.py:is_value_sent</c>):
+    /// on update a field is sent iff it changed from <paramref name="previousValue"/>;
+    /// on insert a field is sent iff it is non-empty and differs from <paramref name="defaultValue"/>.
+    /// </summary>
+    public static bool IsValueSentOnSave(
+        bool isNew,
+        string? currentValue,
+        string? previousValue,
+        string? defaultValue = null)
+    {
+        if (!isNew)
+        {
+            return !string.Equals(currentValue ?? string.Empty, previousValue ?? string.Empty, StringComparison.Ordinal);
+        }
+
+        return !string.IsNullOrWhiteSpace(currentValue)
+            && !string.Equals(currentValue, defaultValue ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Returns the party's default address unless the caller lacks read permission and
+    /// <paramref name="ignorePermissions"/> is <c>false</c>
+    /// (ERPNext PR #70605 / <c>transaction_base.py:get_readable_default_address</c>).
+    /// </summary>
+    public static string? ResolveReadableDefaultAddress(
+        string? defaultAddress,
+        bool hasReadPermission,
+        bool ignorePermissions = false)
+    {
+        if (string.IsNullOrWhiteSpace(defaultAddress))
+        {
+            return null;
+        }
+
+        return ignorePermissions || hasReadPermission ? defaultAddress : null;
+    }
+
+    /// <summary>
+    /// Resolves party default address, rendered address display, default contact person, and
+    /// contact display/email/mobile on save/insert without overwriting caller-sent values
+    /// (ERPNext PR #70605 / <c>transaction_base.py:set_party_address_and_contact</c>).
+    /// </summary>
+    public static PartyAddressContactSaveResult ResolvePartyAddressAndContactOnSave(
+        PartyAddressContactSaveContext context)
+    {
+        Check.NotNull(context, nameof(context));
+
+        var resolvedAddress = context.CurrentAddress;
+        var resolvedAddressDisplay = context.CurrentAddressDisplay;
+        var resolvedContactPerson = context.CurrentContactPerson;
+        var resolvedContactDisplay = context.CurrentContactDisplay;
+        var resolvedContactEmail = context.CurrentContactEmail;
+        var resolvedContactMobile = context.CurrentContactMobile;
+
+        var partyChanged = !string.IsNullOrWhiteSpace(context.CurrentParty)
+            && !string.Equals(context.CurrentParty, context.PreviousParty ?? string.Empty, StringComparison.Ordinal);
+
+        if (partyChanged)
+        {
+            if (!IsValueSentOnSave(context.IsNew, resolvedAddress, context.PreviousAddress, context.DefaultAddressFieldValue))
+            {
+                resolvedAddress = ResolveReadableDefaultAddress(
+                    context.PartyDefaultAddress,
+                    context.CanReadPartyDefaultAddress,
+                    context.IgnorePermissions);
+            }
+
+            if (!IsValueSentOnSave(context.IsNew, resolvedContactPerson, context.PreviousContactPerson, context.DefaultContactPersonFieldValue))
+            {
+                resolvedContactPerson = context.PartyDefaultContactPerson;
+            }
+        }
+
+        var addressChanged = partyChanged
+            || !string.Equals(resolvedAddress ?? string.Empty, context.PreviousAddress ?? string.Empty, StringComparison.Ordinal);
+
+        if (addressChanged
+            && !IsValueSentOnSave(context.IsNew, resolvedAddressDisplay, context.PreviousAddressDisplay, context.DefaultAddressDisplayFieldValue))
+        {
+            resolvedAddressDisplay = string.IsNullOrWhiteSpace(resolvedAddress)
+                ? null
+                : context.RenderAddress?.Invoke(resolvedAddress, !context.IgnorePermissions);
+        }
+
+        var contactChanged = !string.Equals(
+            resolvedContactPerson ?? string.Empty,
+            context.PreviousContactPerson ?? string.Empty,
+            StringComparison.Ordinal);
+
+        if (contactChanged)
+        {
+            var fetched = string.IsNullOrWhiteSpace(resolvedContactPerson)
+                ? new ContactDetailsSnapshot(null, null, null)
+                : (context.FetchContactDetails?.Invoke(resolvedContactPerson) ?? new ContactDetailsSnapshot(null, null, null));
+
+            if (!IsValueSentOnSave(context.IsNew, resolvedContactDisplay, context.PreviousContactDisplay, context.DefaultContactDisplayFieldValue))
+            {
+                resolvedContactDisplay = fetched.Display;
+            }
+
+            if (!IsValueSentOnSave(context.IsNew, resolvedContactEmail, context.PreviousContactEmail, context.DefaultContactEmailFieldValue))
+            {
+                resolvedContactEmail = fetched.Email;
+            }
+
+            if (!IsValueSentOnSave(context.IsNew, resolvedContactMobile, context.PreviousContactMobile, context.DefaultContactMobileFieldValue))
+            {
+                resolvedContactMobile = fetched.Mobile;
+            }
+        }
+
+        return new PartyAddressContactSaveResult(
+            resolvedAddress,
+            resolvedAddressDisplay,
+            resolvedContactPerson,
+            resolvedContactDisplay,
+            resolvedContactEmail,
+            resolvedContactMobile);
+    }
 }
+
+public sealed record ContactDetailsSnapshot(string? Display, string? Email, string? Mobile);
+
+public sealed record PartyAddressContactSaveContext(
+    bool IsNew,
+    string? CurrentParty,
+    string? PreviousParty,
+    string? CurrentAddress,
+    string? PreviousAddress,
+    string? CurrentAddressDisplay,
+    string? PreviousAddressDisplay,
+    string? CurrentContactPerson,
+    string? PreviousContactPerson,
+    string? CurrentContactDisplay,
+    string? PreviousContactDisplay,
+    string? CurrentContactEmail,
+    string? PreviousContactEmail,
+    string? CurrentContactMobile,
+    string? PreviousContactMobile,
+    string? PartyDefaultAddress,
+    bool CanReadPartyDefaultAddress,
+    string? PartyDefaultContactPerson,
+    bool IgnorePermissions = false,
+    string? DefaultAddressFieldValue = null,
+    string? DefaultAddressDisplayFieldValue = null,
+    string? DefaultContactPersonFieldValue = null,
+    string? DefaultContactDisplayFieldValue = null,
+    string? DefaultContactEmailFieldValue = null,
+    string? DefaultContactMobileFieldValue = null,
+    Func<string, bool, string?>? RenderAddress = null,
+    Func<string, ContactDetailsSnapshot>? FetchContactDetails = null);
+
+public sealed record PartyAddressContactSaveResult(
+    string? Address,
+    string? AddressDisplay,
+    string? ContactPerson,
+    string? ContactDisplay,
+    string? ContactEmail,
+    string? ContactMobile);

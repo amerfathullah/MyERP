@@ -315,16 +315,18 @@ export class AssetRepairFormComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    const cid = this.companyContext.currentCompanyId();
     this.assetService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe(r => {
       this.assets.set((r.items ?? []).filter(a => a.status !== AssetStatus.Sold && a.status !== AssetStatus.Scrapped));
     });
-    this.costCenterService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe(r => {
-      this.costCenters.set(r.items ?? []);
+    this.costCenterService.getList({ companyId: cid ?? undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe(r => {
+      this.costCenters.set(
+        (r.items ?? []).filter((cc: any) => !cc.isGroup && (!cid || !cc.companyId || cc.companyId === cid))
+      );
     });
     this.projectService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe(r => {
       this.projects.set(r.items ?? []);
     });
-    const cid = this.companyContext.currentCompanyId();
     this.itemService.getList({ companyId: cid ?? undefined, skipCount: 0, maxResultCount: 500 } as any).subscribe(r => {
       this.items.set((r.items ?? []).filter(i => i.maintainStock !== false));
     });
