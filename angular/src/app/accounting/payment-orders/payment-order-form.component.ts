@@ -216,9 +216,12 @@ export class PaymentOrderFormComponent implements OnInit {
         next: (r) => this.suppliers.set(r.items ?? []),
         error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
-    this.bankAccountService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any)
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.bankAccountService.getList({ companyId: cid || undefined, isCompanyAccount: true, skipCount: 0, maxResultCount: 200, sorting: '' } as any)
       .subscribe({
-        next: (r) => this.bankAccounts.set(r.items ?? []),
+        next: (r) => this.bankAccounts.set(
+          (r.items ?? []).filter((ba: any) => !ba.isDisabled && ba.isCompanyAccount !== false && (!cid || !ba.companyId || ba.companyId === cid))
+        ),
         error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
 

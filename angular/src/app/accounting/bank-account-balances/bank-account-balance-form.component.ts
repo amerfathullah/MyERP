@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { BankAccountBalanceService } from '../../proxy/accounting/bank-account-balance.service';
 import { BankAccountService } from '../../proxy/accounting/bank-account.service';
 import { BankAccountDto } from '../../proxy/accounting/models';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-bank-account-balance-form',
@@ -53,6 +54,7 @@ export class BankAccountBalanceFormComponent implements OnInit {
   private fb = inject(FormBuilder);
   private service = inject(BankAccountBalanceService);
   private bankAccountService = inject(BankAccountService);
+  private companyContext = inject(CompanyContextService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
@@ -71,8 +73,11 @@ export class BankAccountBalanceFormComponent implements OnInit {
   }
 
   ngOnInit() {
-    this.bankAccountService.getList({ maxResultCount: 200, skipCount: 0 } as any).subscribe(res => {
-      this.bankAccounts = res.items ?? [];
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.bankAccountService.getList({ companyId: cid || undefined, maxResultCount: 200, skipCount: 0 } as any).subscribe(res => {
+      this.bankAccounts = (res.items ?? []).filter(
+        ba => !ba.isDisabled && (!cid || !ba.companyId || ba.companyId === cid)
+      );
     });
 
     this.id = this.route.snapshot.paramMap.get('id');

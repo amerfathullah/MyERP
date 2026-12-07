@@ -72,4 +72,27 @@ public class Warehouse : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         Name = Check.NotNullOrWhiteSpace(name, nameof(name), WarehouseConsts.MaxNameLength);
     }
+
+    /// <summary>
+    /// Blocks changing a Warehouse's linked customer once non-cancelled Stock Ledger Entries exist
+    /// (ERPNext PR #70519 / <c>warehouse.py: validate_customer_change</c>).
+    /// </summary>
+    public void ValidateCustomerChange(
+        bool isNew,
+        Guid? previousCustomerId,
+        Guid? currentCustomerId,
+        bool hasNonCancelledStockLedgerEntries)
+    {
+        if (isNew || previousCustomerId == currentCustomerId)
+        {
+            return;
+        }
+
+        if (previousCustomerId.HasValue && hasNonCancelledStockLedgerEntries)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("warehouseName", Name)
+                .WithData("detail", $"Customer cannot be changed for Warehouse {Name} as it has stock transactions.");
+        }
+    }
 }

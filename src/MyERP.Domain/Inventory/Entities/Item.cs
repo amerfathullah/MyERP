@@ -629,7 +629,46 @@ public class Item : FullAuditedAggregateRoot<Guid>, IMultiTenant
                     $"Cannot merge Item '{ItemCode}' into '{target.ItemCode}' because Maintain Stock, Has Serial No, and Has Batch No must match.");
         }
     }
+
+    /// <summary>
+    /// Validates that stock-critical fields cannot be altered after stock transactions exist for the item
+    /// (ERPNext PR #70519 / <c>item.py: cant_change</c>, adding <c>is_customer_provided_item</c>).
+    /// </summary>
+    public static void ValidateRestrictedStockFieldsOnExistingTransactions(
+        string itemCode,
+        bool hasStockTransactions,
+        ItemRestrictedFieldSnapshot previous,
+        ItemRestrictedFieldSnapshot current)
+    {
+        if (!hasStockTransactions)
+        {
+            return;
+        }
+
+        var changed = new List<string>();
+        if (previous.HasSerialNo != current.HasSerialNo) changed.Add("Has Serial No");
+        if (previous.MaintainStock != current.MaintainStock) changed.Add("Maintain Stock");
+        if (previous.IsCustomerProvidedItem != current.IsCustomerProvidedItem) changed.Add("Is Customer Provided Item");
+        if (previous.ValuationMethod != current.ValuationMethod) changed.Add("Valuation Method");
+        if (previous.HasBatchNo != current.HasBatchNo) changed.Add("Has Batch No");
+
+        if (changed.Count > 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("itemCode", itemCode)
+                .WithData("fields", string.Join(", ", changed))
+                .WithData("detail",
+                    $"As there are existing stock transactions for Item '{itemCode}', you can not change the values for {string.Join(", ", changed)}.");
+        }
+    }
 }
+
+public readonly record struct ItemRestrictedFieldSnapshot(
+    bool MaintainStock,
+    bool HasSerialNo,
+    bool HasBatchNo,
+    bool IsCustomerProvidedItem,
+    ValuationMethod ValuationMethod);
 
 public sealed record LastPurchaseVoucherCandidate(
     string DocType,

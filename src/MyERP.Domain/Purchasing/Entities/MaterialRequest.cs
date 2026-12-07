@@ -221,4 +221,16 @@ public class MaterialRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
             && buyingPriceListId.Value != Guid.Empty
             && hasBuyingPriceListChanged;
     }
+
+    /// <summary>
+    /// Recomputes each item row's <c>Amount = round(Quantity * Rate, precision)</c> on save/validate
+    /// (ERPNext PR #70519 / <c>material_request.py: set_item_amounts</c>).
+    /// </summary>
+    public void RecalculateItemAmounts(int precision = 2)
+    {
+        foreach (var item in _items)
+        {
+            item.Amount = Math.Round(item.Quantity * item.Rate, precision, MidpointRounding.AwayFromZero);
+        }
+    }
 }

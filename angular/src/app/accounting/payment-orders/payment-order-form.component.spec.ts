@@ -90,4 +90,42 @@ describe('PaymentOrderFormComponent', () => {
     expect(component.references.at(0).get('referenceType')?.value).toBe('PaymentEntry');
     expect(component.references.at(0).get('referenceId')?.value).toBe('');
   });
+
+  it('scopes company bank accounts to active company accounts of the active company', () => {
+    const bankAccountMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'ba-c1-active', accountName: 'Maybank C1', companyId: 'comp-1', isCompanyAccount: true, isDisabled: false },
+          { id: 'ba-c1-disabled', accountName: 'Closed C1', companyId: 'comp-1', isCompanyAccount: true, isDisabled: true },
+          { id: 'ba-c1-party', accountName: 'Supplier Bank', companyId: 'comp-1', isCompanyAccount: false, isDisabled: false },
+          { id: 'ba-c2-active', accountName: 'Maybank C2', companyId: 'comp-2', isCompanyAccount: true, isDisabled: false },
+        ],
+      })),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        {
+          provide: PaymentOrderService,
+          useValue: {
+            getCandidatePaymentRequests: vi.fn().mockReturnValue(of([])),
+            getCandidatePaymentEntries: vi.fn().mockReturnValue(of([])),
+            create: vi.fn().mockReturnValue(of({ id: 'po-1' })),
+          },
+        },
+        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: BankAccountService, useValue: bankAccountMock },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+
+    const component = runInInjectionContext(injector, () => new PaymentOrderFormComponent());
+    component.ngOnInit();
+
+    expect(bankAccountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1', isCompanyAccount: true }));
+    expect(component.bankAccounts().map(b => b.id)).toEqual(['ba-c1-active']);
+  });
 });

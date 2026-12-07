@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { BankAccountBalanceService } from '../../proxy/accounting/bank-account-balance.service';
 import { BankAccountService } from '../../proxy/accounting/bank-account.service';
 import { BankAccountBalanceDto, BankAccountDto } from '../../proxy/accounting/models';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-bank-account-balance-list',
@@ -71,6 +72,7 @@ import { BankAccountBalanceDto, BankAccountDto } from '../../proxy/accounting/mo
 export class BankAccountBalanceListComponent implements OnInit {
   private service = inject(BankAccountBalanceService);
   private bankAccountService = inject(BankAccountService);
+  private companyContext = inject(CompanyContextService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
 
@@ -79,8 +81,11 @@ export class BankAccountBalanceListComponent implements OnInit {
   bankAccountId?: string;
 
   ngOnInit() {
-    this.bankAccountService.getList({ maxResultCount: 200, skipCount: 0 } as any).subscribe(res => {
-      this.bankAccounts = res.items ?? [];
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.bankAccountService.getList({ companyId: cid || undefined, maxResultCount: 200, skipCount: 0 } as any).subscribe(res => {
+      this.bankAccounts = (res.items ?? []).filter(
+        ba => !cid || !ba.companyId || ba.companyId === cid
+      );
     });
     this.load();
   }

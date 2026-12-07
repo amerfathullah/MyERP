@@ -1886,7 +1886,108 @@ public class PurchaseReceiptManager : DomainService
             DeliveryNoteItemId: sourceDeliveryNoteItemId,
             DeliveryNotePackedItemId: sourceDeliveryNotePackedItemId);
     }
+
+    /// <summary>
+    /// Identifies a non-stock Purchase Invoice return row referencing an original invoice row
+    /// (a rate-difference debit note) per ERPNext PR #70713 (<c>billing_status.py: is_invoice_debit_note</c>).
+    /// </summary>
+    public static bool IsInvoiceDebitNote(
+        bool isReturn,
+        bool updateStock,
+        Guid? purchaseInvoiceItemId)
+    {
+        return isReturn
+            && !updateStock
+            && purchaseInvoiceItemId.HasValue
+            && purchaseInvoiceItemId.Value != Guid.Empty;
+    }
+
+    /// <summary>
+    /// Computes how much returned receipt quantity remains unbilled on return receipts and can therefore
+    /// be covered by invoice debit notes per ERPNext PR #70713
+    /// (<c>billing_status.py: get_returned_qty_left_for_invoice_debit_notes</c>).
+    /// </summary>
+    public static Dictionary<Guid, decimal> ComputeReturnedQtyLeftForInvoiceDebitNotes(
+        IReadOnlyDictionary<Guid, decimal> returnedQtyByPrItem,
+        IReadOnlyDictionary<Guid, decimal>? billedOnReturnsByPrItem = null)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        if (returnedQtyByPrItem == null)
+        {
+            return result;
+        }
+
+        foreach (var (prItemId, returnedQty) in returnedQtyByPrItem)
+        {
+            var billedOnReturns = billedOnReturnsByPrItem != null && billedOnReturnsByPrItem.TryGetValue(prItemId, out var billed)
+                ? billed
+                : 0m;
+            result[prItemId] = Math.Max(returnedQty - billedOnReturns, 0m);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Computes billed amount and billed qty per Purchase Receipt row so rate-only invoice debit notes
+    /// reduce billed amount (lowering receipt incoming rate) without reducing billed qty, except up to
+    /// any remaining unbilled returned receipt quantity
+    /// (ERPNext PR #70713 / <c>billing_status.py: get_billed_qty_amount_against_purchase_receipt</c>).
+    /// </summary>
+    public static Dictionary<Guid, PurchaseReceiptBilledQtyAmount> ComputeBilledQtyAndAmountForPurchaseReceiptRows(
+        IEnumerable<PurchaseInvoiceReceiptRowSnapshot> invoiceRows,
+        IReadOnlyDictionary<Guid, decimal>? returnedQtyLeftForDebitNotes = null)
+    {
+        var result = new Dictionary<Guid, PurchaseReceiptBilledQtyAmount>();
+        if (invoiceRows == null)
+        {
+            return result;
+        }
+
+        foreach (var group in invoiceRows.GroupBy(r => r.PurchaseReceiptItemId))
+        {
+            var amount = 0m;
+            var qty = 0m;
+            var debitNoteQty = 0m;
+
+            foreach (var row in group)
+            {
+                amount += row.BaseNetAmount;
+                if (IsInvoiceDebitNote(row.IsReturn, row.UpdateStock, row.PurchaseInvoiceItemId))
+                {
+                    debitNoteQty += -row.Qty;
+                }
+                else
+                {
+                    qty += row.Qty;
+                }
+            }
+
+            if (debitNoteQty > 0m && returnedQtyLeftForDebitNotes != null
+                && returnedQtyLeftForDebitNotes.TryGetValue(group.Key, out var returnedLeft)
+                && returnedLeft > 0m)
+            {
+                qty -= Math.Min(debitNoteQty, returnedLeft);
+            }
+
+            result[group.Key] = new PurchaseReceiptBilledQtyAmount(amount, qty);
+        }
+
+        return result;
+    }
 }
+
+public readonly record struct PurchaseInvoiceReceiptRowSnapshot(
+    Guid PurchaseReceiptItemId,
+    decimal BaseNetAmount,
+    decimal Qty,
+    bool IsReturn,
+    bool UpdateStock,
+    Guid? PurchaseInvoiceItemId);
+
+public readonly record struct PurchaseReceiptBilledQtyAmount(
+    decimal Amount,
+    decimal Qty);
 
 public readonly record struct PurchaseReceiptReturnRowLinks(
     Guid? PurchaseOrderItemId,

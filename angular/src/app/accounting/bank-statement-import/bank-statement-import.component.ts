@@ -59,7 +59,9 @@ export class BankStatementImportComponent implements OnInit {
         maxResultCount: 100,
       } as any).subscribe({
         next: (res: any) => {
-          const accounts = res?.items ?? [];
+          const accounts = (res?.items ?? []).filter(
+            (ba: any) => !ba.isDisabled && ba.isCompanyAccount !== false && (!companyId || !ba.companyId || ba.companyId === companyId)
+          );
           this.bankAccounts.set(accounts);
           if (accounts.length > 0) {
             this.bankAccountId.set(accounts[0].id);

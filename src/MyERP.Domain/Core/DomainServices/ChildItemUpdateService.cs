@@ -454,7 +454,57 @@ public class ChildItemUpdateService : DomainService
             rowIds,
             requestItems.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<Guid>)kv.Value));
     }
+
+    /// <summary>
+    /// Validates that newly added rows during post-submit Update Items satisfy the order's item-type rule
+    /// (ERPNext PR #70555 / <c>child_item_update.py:_validate_new_item_types</c>):
+    /// added rows on Sales Order / Quotation must have <c>IsSalesItem == true</c>, while added rows
+    /// on Purchase Order / Supplier Quotation must have <c>IsPurchaseItem == true</c>.
+    /// Existing rows (with a non-empty <c>ExistingRowId</c>) are untouched.
+    /// </summary>
+    public static void ValidateNewItemTypes(
+        string parentDocType,
+        IEnumerable<UpdateItemRowTypeInput> rows)
+    {
+        Check.NotNullOrWhiteSpace(parentDocType, nameof(parentDocType));
+        if (rows == null)
+        {
+            return;
+        }
+
+        var isSelling = string.Equals(parentDocType, "Sales Order", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(parentDocType, "SalesOrder", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(parentDocType, "Quotation", StringComparison.OrdinalIgnoreCase);
+
+        foreach (var row in rows)
+        {
+            if (row.ExistingRowId.HasValue && row.ExistingRowId.Value != Guid.Empty)
+            {
+                continue;
+            }
+
+            if (isSelling && !row.IsSalesItem)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("itemCode", row.ItemCode)
+                    .WithData("detail", $"Item {row.ItemCode} must be a sales item.");
+            }
+
+            if (!isSelling && !row.IsPurchaseItem)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("itemCode", row.ItemCode)
+                    .WithData("detail", $"Item {row.ItemCode} must be a purchase item.");
+            }
+        }
+    }
 }
+
+public readonly record struct UpdateItemRowTypeInput(
+    Guid? ExistingRowId,
+    string ItemCode,
+    bool IsSalesItem,
+    bool IsPurchaseItem);
 
 public readonly record struct DeletedOrderItemBinInput(
     Guid RowId,
