@@ -103,4 +103,35 @@ describe('LandedCostFormComponent Distribution Preview', () => {
     expect(comp.saving).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Charges mismatch');
   });
+
+  it('scopes expense accounts to non-group accounts of the active company', () => {
+    const accountMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'acc-c1-leaf', accountCode: '5100', accountName: 'Freight', companyId: 'comp-1', isGroup: false },
+          { id: 'acc-c1-group', accountCode: '5000', accountName: 'Expenses', companyId: 'comp-1', isGroup: true },
+          { id: 'acc-c2-leaf', accountCode: '5100', accountName: 'Other Co Freight', companyId: 'comp-2', isGroup: false },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: LandedCostVoucherService, useValue: { getEligibleReceipts: vi.fn().mockReturnValue(of([])) } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: AccountService, useValue: accountMock },
+        { provide: CostCenterService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new LandedCostFormComponent());
+    comp.ngOnInit();
+
+    expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+    expect(comp.accounts().map(a => a.id)).toEqual(['acc-c1-leaf']);
+  });
 });

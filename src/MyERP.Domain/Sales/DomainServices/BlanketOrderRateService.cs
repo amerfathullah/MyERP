@@ -229,7 +229,37 @@ public class BlanketOrderRateService : DomainService
             .Select(bo => (bo.Id, bo.OrderNumber))
             .ToList();
     }
+
+    /// <summary>
+    /// Clears <c>BlanketOrderId</c> and <c>BlanketOrderRate</c> on order rows where
+    /// <c>AgainstBlanketOrder</c> is unticked per ERPNext PR #70551 (commit e3fb3bebed,
+    /// <c>clear_unticked_blanket_orders</c> on Purchase Order, Sales Order, and Quotation).
+    /// </summary>
+    public static List<BlanketOrderRowLink> ClearUntickedBlanketOrders(
+        IEnumerable<BlanketOrderRowLink>? rows)
+    {
+        var result = new List<BlanketOrderRowLink>();
+        if (rows == null)
+        {
+            return result;
+        }
+
+        foreach (var row in rows)
+        {
+            result.Add(row.AgainstBlanketOrder
+                ? row
+                : row with { BlanketOrderId = null, BlanketOrderRate = 0m });
+        }
+
+        return result;
+    }
 }
+
+public readonly record struct BlanketOrderRowLink(
+    Guid RowId,
+    bool AgainstBlanketOrder,
+    Guid? BlanketOrderId,
+    decimal BlanketOrderRate);
 
 /// <summary>Result when a blanket order rate is found for an item.</summary>
 public record BlanketOrderRateResult(

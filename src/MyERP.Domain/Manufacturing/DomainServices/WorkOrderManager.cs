@@ -1840,6 +1840,44 @@ public class WorkOrderManager : DomainService
         var scaled = Math.Round(bomOperationBatchSize / unitsPerFinishedGood, 9, MidpointRounding.AwayFromZero);
         return scaled == Math.Truncate(scaled) ? scaled : bomOperationBatchSize;
     }
+
+    /// <summary>
+    /// Returns true when a Job Card consumes raw materials directly from the source warehouse
+    /// (skips material transfer and does NOT backflush from WIP warehouse) per ERPNext PR #70946
+    /// (commit a7ed47b4d0, <c>takes_from_source</c>).
+    /// </summary>
+    public static bool TakesMaterialFromSourceWarehouse(bool skipMaterialTransfer, bool backflushFromWipWarehouse)
+    {
+        return skipMaterialTransfer && !backflushFromWipWarehouse;
+    }
+
+    /// <summary>
+    /// Computes material quantity passed through a plant stage per ERPNext PR #70946
+    /// (<c>PlantFlow.get_passed_qty</c>): includes <paramref name="consumedQty"/> when the card
+    /// consumes directly from the source warehouse instead of relying on WIP transfers.
+    /// </summary>
+    public static decimal ComputePlantStagePassedQty(
+        decimal transferredQty,
+        decimal consumedQty,
+        bool skipMaterialTransfer,
+        bool backflushFromWipWarehouse)
+    {
+        return transferredQty + (TakesMaterialFromSourceWarehouse(skipMaterialTransfer, backflushFromWipWarehouse) ? consumedQty : 0m);
+    }
+
+    /// <summary>
+    /// Determines whether a plant builder stage can start per ERPNext PR #70946 (<c>PlantFlow.can_start</c>):
+    /// requires an open card AND either stage input (waiting for earlier stages when applicable) OR a submitted
+    /// pending lot (> 0.001), rather than bypassing stage order whenever <c>skip_material_transfer</c> is set.
+    /// </summary>
+    public static bool CanStartPlantStage(
+        bool hasOpenCard,
+        bool hasStageInput,
+        decimal maxSubmittedPendingQty)
+    {
+        const decimal epsilon = 0.001m;
+        return hasOpenCard && (hasStageInput || maxSubmittedPendingQty > epsilon);
+    }
 }
 
 public sealed record WorkOrderOperationCostInput(

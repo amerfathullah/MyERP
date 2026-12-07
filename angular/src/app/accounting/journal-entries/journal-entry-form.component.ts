@@ -255,9 +255,16 @@ export class JournalEntryFormComponent implements OnInit {
     this.lines.removeAt(index);
   }
 
-  accountSearchFn = (filter: string): Observable<AccountDto[]> =>
-    this.accountService.getList({ filter, skipCount: 0, maxResultCount: 20, sorting: '' } as any)
-      .pipe(map(res => res.items ?? []));
+  accountSearchFn = (filter: string): Observable<AccountDto[]> => {
+    const cid = this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || '';
+    return this.accountService
+      .getList({ filter, companyId: cid || undefined, skipCount: 0, maxResultCount: 20, sorting: '' } as any)
+      .pipe(
+        map(res =>
+          (res.items ?? []).filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+        )
+      );
+  };
   accountGetByIdFn = (id: string) => this.accountService.get(id);
   accountDisplayFn = (a: AccountDto | null) => a ? `${a.accountCode} — ${a.accountName}` : '';
 

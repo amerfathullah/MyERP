@@ -442,5 +442,40 @@ describe('JournalEntry form logic', () => {
       comp.onPostingDateChange();
       expect(getAccountDetailsSpy).not.toHaveBeenCalled();
     });
+
+    it('scopes accountSearchFn to non-group accounts of the selected company (PR #70992)', () => {
+      const getListSpy = vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'acc-c1-leaf', accountCode: '1100', accountName: 'Cash C1', companyId: 'comp-1', isGroup: false },
+          { id: 'acc-c1-group', accountCode: '1000', accountName: 'Assets Group', companyId: 'comp-1', isGroup: true },
+          { id: 'acc-c2-leaf', accountCode: '1100', accountName: 'Cash C2', companyId: 'comp-2', isGroup: false },
+        ],
+      }));
+
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: AccountService, useValue: { getList: getListSpy } },
+          { provide: JournalEntryService, useValue: {} },
+          { provide: JournalEntryTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: FiscalYearService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn(), detectChanges: vi.fn() } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new JournalEntryFormComponent());
+      comp.form.patchValue({ companyId: 'comp-1' });
+
+      let results: any[] = [];
+      comp.accountSearchFn('Cash').subscribe(r => { results = r; });
+
+      expect(getListSpy).toHaveBeenCalledWith(expect.objectContaining({ filter: 'Cash', companyId: 'comp-1' }));
+      expect(results.map(a => a.id)).toEqual(['acc-c1-leaf']);
+    });
   });
 });

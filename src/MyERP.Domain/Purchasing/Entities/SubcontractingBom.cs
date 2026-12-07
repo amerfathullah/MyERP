@@ -60,4 +60,77 @@ public class SubcontractingBom : FullAuditedAggregateRoot<Guid>, IMultiTenant
             throw new BusinessException(MyERPDomainErrorCodes.SubcontractingBomInvalidQty);
         ConversionFactor = ServiceItemQty / FinishedGoodQty;
     }
+
+    /// <summary>
+    /// Keeps an order row's service quantity and finished-good quantity in step with this Subcontracting BOM's
+    /// ratio on save per ERPNext PR #70583 (commit 7b32df879a, <c>sync_service_and_finished_good_qty</c>):
+    /// - Defaults an empty row UOM to <see cref="ServiceItemUom"/> when service qty was omitted.
+    /// - Only syncs when the row's UOM matches <see cref="ServiceItemUom"/> (or both are empty).
+    /// - Whichever of service qty or finished-good qty changed since the last save drives the other;
+    ///   when BOTH changed in the same save, both values are preserved as sent.
+    /// </summary>
+    public (decimal ServiceQty, decimal FinishedGoodQty, string? Uom) SyncOrderRowQuantities(
+        Guid rowServiceItemId,
+        Guid rowFinishedGoodId,
+        decimal? rowServiceQty,
+        decimal rowFinishedGoodQty,
+        string? rowUom,
+        SubcontractingOrderRowQtySnapshot? savedRow = null,
+        int precision = 4)
+    {
+        var effectiveUom = rowUom;
+        var qtySent = rowServiceQty.HasValue;
+        var qty = Math.Round(rowServiceQty ?? 0m, precision, MidpointRounding.AwayFromZero);
+        var fgQty = Math.Round(rowFinishedGoodQty, precision, MidpointRounding.AwayFromZero);
+
+        if (rowServiceItemId != ServiceItemId || rowFinishedGoodId != FinishedGoodId)
+        {
+            return (qty, fgQty, effectiveUom);
+        }
+
+        if (string.IsNullOrWhiteSpace(effectiveUom) && !qtySent)
+        {
+            effectiveUom = ServiceItemUom;
+        }
+
+        var uomsMatch = string.IsNullOrWhiteSpace(ServiceItemUom)
+            ? string.IsNullOrWhiteSpace(effectiveUom)
+            : string.Equals(effectiveUom?.Trim(), ServiceItemUom.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        if (!uomsMatch || FinishedGoodQty <= 0m || ServiceItemQty <= 0m)
+        {
+            return (qty, fgQty, effectiveUom);
+        }
+
+        bool qtyChanged;
+        bool fgChanged;
+        if (savedRow.HasValue)
+        {
+            var prevQty = Math.Round(savedRow.Value.ServiceQty, precision, MidpointRounding.AwayFromZero);
+            var prevFgQty = Math.Round(savedRow.Value.FinishedGoodQty, precision, MidpointRounding.AwayFromZero);
+            qtyChanged = qty != prevQty;
+            fgChanged = fgQty != prevFgQty || (savedRow.Value.FinishedGoodId != rowFinishedGoodId && !qtyChanged);
+        }
+        else
+        {
+            qtyChanged = qtySent;
+            fgChanged = fgQty != 0m;
+        }
+
+        if (fgChanged && !qtyChanged)
+        {
+            qty = Math.Round(fgQty * ServiceItemQty / FinishedGoodQty, precision, MidpointRounding.AwayFromZero);
+        }
+        else if (qtyChanged && !fgChanged)
+        {
+            fgQty = Math.Round(qty * FinishedGoodQty / ServiceItemQty, precision, MidpointRounding.AwayFromZero);
+        }
+
+        return (qty, fgQty, effectiveUom);
+    }
 }
+
+public readonly record struct SubcontractingOrderRowQtySnapshot(
+    Guid FinishedGoodId,
+    decimal ServiceQty,
+    decimal FinishedGoodQty);

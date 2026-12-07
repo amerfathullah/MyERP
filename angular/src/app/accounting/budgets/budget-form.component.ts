@@ -99,8 +99,13 @@ export class BudgetFormComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    this.accountService.getList({ maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe(r =>
-      this.accounts.set((r.items ?? []).map((a: any) => ({ id: a.id, accountCode: a.accountCode, accountName: a.accountName })))
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.accountService.getList({ companyId: cid || undefined, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe(r =>
+      this.accounts.set(
+        (r.items ?? [])
+          .filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+          .map((a: any) => ({ id: a.id, accountCode: a.accountCode, accountName: a.accountName }))
+      )
     );
     this.fiscalYearService.getList({ maxResultCount: 50, skipCount: 0, sorting: '' } as any).subscribe(r =>
       this.fiscalYears.set((r.items ?? []).map((fy: any) => ({ id: fy.id, name: fy.name ?? fy.fiscalYearName })))

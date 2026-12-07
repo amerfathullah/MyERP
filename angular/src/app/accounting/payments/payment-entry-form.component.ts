@@ -78,6 +78,13 @@ export class PaymentEntryFormComponent implements OnInit {
   );
 
   // Filtered account lists by sub-type (per ERPNext PE account resolution)
+  private allAccounts: AccountDto[] = [];
+  private refreshCompanyAccounts(companyId?: string | null): void {
+    const cid = companyId || this.companyContext.currentCompanyId() || '';
+    this.accounts.set(
+      this.allAccounts.filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+    );
+  }
   bankCashAccounts = computed(() =>
     this.accounts().filter(a => a.accountSubType === AccountSubType.BankAccount || a.accountSubType === AccountSubType.CashAccount)
   );
@@ -178,12 +185,17 @@ export class PaymentEntryFormComponent implements OnInit {
       if (cid && !this.form.get('companyId')?.value) this.form.patchValue({ companyId: cid });
     }
 
+    // Auto-resolve accounts once list is loaded (only for new entries)
     this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' })
       .subscribe({ next: (res) => {
-        this.accounts.set(res.items ?? []);
-        // Auto-resolve accounts once list is loaded (only for new entries)
+        this.allAccounts = res.items ?? [];
+        this.refreshCompanyAccounts(this.form.get('companyId')?.value);
         if (!this.isEditMode) { this.resolveAccounts(); }
       }, error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
+
+    this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
+      this.refreshCompanyAccounts(companyId);
+    });
 
     this.bankAccountService.getList({ skipCount: 0, maxResultCount: 500 } as any)
       .subscribe({ next: (res) => {
