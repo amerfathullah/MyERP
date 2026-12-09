@@ -56,9 +56,13 @@ export class StockLedgerComponent implements OnInit {
           this.filters.patchValue({ companyId: defaultId });
         }
         if (this.filters.get('companyId')?.value) {
+          this.loadWarehouses();
           this.loadReport();
         }
       });
+    this.filters.get('companyId')?.valueChanges.subscribe(() => {
+      this.loadWarehouses();
+    });
     this.loadItems();
     this.loadWarehouses();
   }
@@ -71,8 +75,18 @@ export class StockLedgerComponent implements OnInit {
   }
 
   private loadWarehouses(): void {
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
-      next: (res) => this.warehouses.set((res.items ?? []).map((w: any) => ({ id: w.id, name: w.name }))),
+    const companyId = this.filters.get('companyId')?.value || this.companyContext.currentCompanyId() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+      next: (res) => {
+        const scoped = (res.items ?? [])
+          .filter((w: any) => !companyId || !w.companyId || w.companyId === companyId)
+          .map((w: any) => ({ id: w.id, name: w.name }));
+        this.warehouses.set(scoped);
+        const selectedWh = this.filters.get('warehouseId')?.value;
+        if (selectedWh && !scoped.some(w => w.id === selectedWh)) {
+          this.filters.patchValue({ warehouseId: '' });
+        }
+      },
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }

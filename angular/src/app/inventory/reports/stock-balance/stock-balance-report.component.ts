@@ -395,9 +395,14 @@ export class StockBalanceReportComponent implements OnInit {
   }
 
   loadWarehouses(): void {
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any)
+    const companyId = this.companyContext.currentCompanyId() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 500, sorting: '' } as any)
       .subscribe({
-        next: res => this.warehouses.set((res.items ?? []).map((w: any) => ({ id: w.id, name: w.name }))),
+        next: res => this.warehouses.set(
+          (res.items ?? [])
+            .filter((w: any) => !companyId || !w.companyId || w.companyId === companyId)
+            .map((w: any) => ({ id: w.id, name: w.name }))
+        ),
         error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
   }

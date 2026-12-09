@@ -290,7 +290,68 @@ public class PaymentLedgerService : DomainService
 
         return query.OrderBy(p => p.CreationTime).ToList();
     }
+
+    /// <summary>
+    /// Resolves the voucher filter list for outstanding reference document lookup per ERPNext PR #70520
+    /// (<c>payment_entry.py: _get_outstanding_reference_documents</c>): when explicit
+    /// <paramref name="voucherType"/> and <paramref name="voucherNo"/> are supplied, wraps them as a
+    /// single-item voucher filter overriding any broader list.
+    /// </summary>
+    public static IReadOnlyList<OutstandingVoucherKey>? ResolveOutstandingVoucherFilter(
+        string? voucherType,
+        string? voucherNo,
+        IReadOnlyList<OutstandingVoucherKey>? existingVouchers = null)
+    {
+        if (!string.IsNullOrWhiteSpace(voucherType) && !string.IsNullOrWhiteSpace(voucherNo))
+        {
+            return new[] { new OutstandingVoucherKey(voucherType.Trim(), voucherNo.Trim()) };
+        }
+
+        return existingVouchers is { Count: > 0 } ? existingVouchers : null;
+    }
+
+    /// <summary>
+    /// Filters negative outstanding invoices (credit/debit notes) by optional <paramref name="voucherType"/>
+    /// and <paramref name="voucherNo"/> per ERPNext PR #70520
+    /// (<c>payment_entry.py: get_negative_outstanding_invoices</c>):
+    /// returns empty for non-Customer/Supplier party types or when <paramref name="voucherType"/> does not
+    /// match the party's invoice type, and restricts results to the exact <paramref name="voucherNo"/> when supplied.
+    /// </summary>
+    public static List<NegativeOutstandingInvoiceRow> FilterNegativeOutstandingInvoicesByVoucher(
+        string? partyType,
+        IEnumerable<NegativeOutstandingInvoiceRow>? candidates,
+        string? voucherType = null,
+        string? voucherNo = null)
+    {
+        var expectedInvoiceType = string.Equals(partyType, "Customer", StringComparison.OrdinalIgnoreCase)
+            ? "Sales Invoice"
+            : string.Equals(partyType, "Supplier", StringComparison.OrdinalIgnoreCase)
+                ? "Purchase Invoice"
+                : null;
+
+        if (expectedInvoiceType == null || candidates == null)
+        {
+            return new List<NegativeOutstandingInvoiceRow>();
+        }
+
+        var hasVoucherFilter = !string.IsNullOrWhiteSpace(voucherType) && !string.IsNullOrWhiteSpace(voucherNo);
+        if (hasVoucherFilter
+            && !string.Equals(voucherType!.Trim(), expectedInvoiceType, StringComparison.OrdinalIgnoreCase))
+        {
+            return new List<NegativeOutstandingInvoiceRow>();
+        }
+
+        return candidates
+            .Where(row =>
+                string.Equals(row.VoucherType, expectedInvoiceType, StringComparison.OrdinalIgnoreCase)
+                && (!hasVoucherFilter || string.Equals(row.VoucherNo, voucherNo!.Trim(), StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+    }
 }
+
+public readonly record struct OutstandingVoucherKey(string VoucherType, string VoucherNo);
+
+public readonly record struct NegativeOutstandingInvoiceRow(string VoucherType, string VoucherNo, decimal OutstandingAmount);
 
 /// <summary>Summary of outstanding amount for a voucher.</summary>
 public class OutstandingVoucher

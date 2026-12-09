@@ -75,10 +75,21 @@ export class GeneralLedgerComponent implements OnInit {
   onCompanyChange(): void {
     const companyId = this.filters.get('companyId')?.value;
     if (companyId) {
-      this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' })
-        .subscribe(res => this.accounts.set(res.items ?? []));
+      this.accountService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any)
+        .subscribe(res => {
+          const scoped = (res.items ?? []).filter((a: any) => !a.companyId || a.companyId === companyId);
+          this.accounts.set(scoped);
+          const selectedAccountId = this.filters.get('accountId')?.value;
+          if (selectedAccountId && !scoped.some(a => a.id === selectedAccountId)) {
+            this.filters.patchValue({ accountId: '' });
+          }
+          this.onAccountChange();
+        });
+    } else {
+      this.accounts.set([]);
+      this.filters.patchValue({ accountId: '' });
+      this.onAccountChange();
     }
-    this.onAccountChange();
   }
 
   onAccountChange(): void {

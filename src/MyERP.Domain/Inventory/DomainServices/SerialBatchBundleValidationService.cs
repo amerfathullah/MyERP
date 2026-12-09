@@ -2004,7 +2004,62 @@ public class SerialBatchBundleValidationService : DomainService
 
         return (bundleIds, reserved);
     }
+
+    /// <summary>
+    /// Determines whether a source transaction row's legacy serial/batch fields are complete enough
+    /// to copy directly onto a return row (ERPNext PR #70645 / <c>sales_and_purchase_return.py: has_complete_serial_batch_fields</c>):
+    /// returns <c>true</c> if <paramref name="serialNo"/> is present, <c>false</c> if <paramref name="batchNo"/>
+    /// is also missing, and <c>!itemHasSerialNo</c> when only <paramref name="batchNo"/> is present.
+    /// </summary>
+    public static bool HasCompleteSerialBatchFields(
+        string? serialNo,
+        string? batchNo,
+        bool itemHasSerialNo)
+    {
+        if (!string.IsNullOrWhiteSpace(serialNo))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(batchNo))
+        {
+            return false;
+        }
+
+        return !itemHasSerialNo;
+    }
+
+    /// <summary>
+    /// Resolves whether a return row created from a bundled source row should keep legacy
+    /// <c>UseSerialBatchFields</c> or clear legacy fields and fall back to bundle-based return
+    /// so delivered serial numbers of a serial-and-batch item are not dropped (ERPNext PR #70645).
+    /// </summary>
+    public static ReturnSerialBatchModeResult ResolveReturnSerialBatchMode(
+        Guid? sourceSerialAndBatchBundleId,
+        bool sourceUseSerialBatchFields,
+        string? sourceSerialNo,
+        string? sourceBatchNo,
+        bool itemHasSerialNo)
+    {
+        var hasBundle = sourceSerialAndBatchBundleId.HasValue && sourceSerialAndBatchBundleId.Value != Guid.Empty;
+        if (hasBundle
+            && sourceUseSerialBatchFields
+            && !HasCompleteSerialBatchFields(sourceSerialNo, sourceBatchNo, itemHasSerialNo))
+        {
+            return new ReturnSerialBatchModeResult(UseSerialBatchFields: false, SerialNo: null, BatchNo: null);
+        }
+
+        return new ReturnSerialBatchModeResult(
+            UseSerialBatchFields: sourceUseSerialBatchFields,
+            SerialNo: sourceSerialNo,
+            BatchNo: sourceBatchNo);
+    }
 }
+
+public readonly record struct ReturnSerialBatchModeResult(
+    bool UseSerialBatchFields,
+    string? SerialNo,
+    string? BatchNo);
 
 /// <summary>Un-consolidated POS Invoice item row for stock-UOM batch reservation aggregation (ERPNext PR #70644).</summary>
 public readonly record struct PosBatchReservationRow(

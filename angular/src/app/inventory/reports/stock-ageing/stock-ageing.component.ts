@@ -246,8 +246,13 @@ export class StockAgeingComponent implements OnInit {
   asOfDate = new Date().toISOString().substring(0, 10);
 
   ngOnInit() {
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
-      next: res => this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup).map((w: any) => ({ id: w.id, name: w.warehouseName ?? w.name ?? w.id })))
+    const companyId = this.companyContext.currentCompanyId() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: res => this.warehouses.set(
+        (res.items ?? [])
+          .filter((w: any) => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId))
+          .map((w: any) => ({ id: w.id, name: w.warehouseName ?? w.name ?? w.id }))
+      )
     });
     this.itemGroupService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: res => this.itemGroups.set((res.items ?? []).map((g: any) => ({ id: g.id, name: g.name ?? g.id })))

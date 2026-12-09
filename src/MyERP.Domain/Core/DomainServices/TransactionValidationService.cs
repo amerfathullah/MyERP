@@ -1193,4 +1193,55 @@ public class TransactionValidationService : DomainService
                     $"Guest endpoint rate limit exceeded ({requestsInWindow}/{maxRequestsPerWindow} requests per window).");
         }
     }
+
+    /// <summary>
+    /// Resolves <c>plc_conversion_rate</c> alongside <c>conversion_rate</c> per ERPNext PR #70521
+    /// (<c>accounts_controller.py: set_price_list_currency</c>):
+    /// - Sets <c>plc_conversion_rate = 1</c> when <paramref name="priceListCurrency"/> matches <paramref name="companyCurrency"/>.
+    /// - Fetches the price-list exchange rate only when <paramref name="priceListCurrency"/> differs from
+    ///   <paramref name="documentCurrency"/> and either the rate is missing/zero or the price-list currency changed.
+    /// - Always keeps <c>plc_conversion_rate == conversion_rate</c> whenever <paramref name="priceListCurrency"/>
+    ///   equals <paramref name="documentCurrency"/>.
+    /// </summary>
+    public static (decimal ConversionRate, decimal PlcConversionRate) ResolvePriceListConversionRate(
+        string companyCurrency,
+        string? documentCurrency,
+        decimal currentConversionRate,
+        string? priceListCurrency,
+        decimal currentPlcConversionRate,
+        string? previousPriceListCurrency,
+        Func<string, string, decimal> fetchExchangeRate)
+    {
+        var docCurr = string.IsNullOrWhiteSpace(documentCurrency) ? companyCurrency : documentCurrency.Trim();
+        var plcCurr = string.IsNullOrWhiteSpace(priceListCurrency) ? docCurr : priceListCurrency.Trim();
+        var compCurr = companyCurrency.Trim();
+
+        var conversionRate = string.Equals(docCurr, compCurr, StringComparison.OrdinalIgnoreCase)
+            ? 1m
+            : (currentConversionRate > 0m ? currentConversionRate : fetchExchangeRate(docCurr, compCurr));
+
+        decimal plcRate;
+        if (string.Equals(plcCurr, compCurr, StringComparison.OrdinalIgnoreCase))
+        {
+            plcRate = 1m;
+        }
+        else if (!string.Equals(plcCurr, docCurr, StringComparison.OrdinalIgnoreCase)
+            && (currentPlcConversionRate <= 0m
+                || (!string.IsNullOrWhiteSpace(previousPriceListCurrency)
+                    && !string.Equals(previousPriceListCurrency.Trim(), plcCurr, StringComparison.OrdinalIgnoreCase))))
+        {
+            plcRate = fetchExchangeRate(plcCurr, compCurr);
+        }
+        else
+        {
+            plcRate = currentPlcConversionRate;
+        }
+
+        if (string.Equals(plcCurr, docCurr, StringComparison.OrdinalIgnoreCase))
+        {
+            plcRate = conversionRate;
+        }
+
+        return (conversionRate, plcRate);
+    }
 }
