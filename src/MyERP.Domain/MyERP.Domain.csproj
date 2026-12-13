@@ -30,7 +30,10 @@
     <PackageReference Include="Volo.Abp.OpenIddict.Domain" Version="10.7.1" />
     <PackageReference Include="Volo.Abp.Identity.Domain" Version="10.7.1" />
     <PackageReference Include="Volo.Abp.TenantManagement.Domain" Version="10.7.1" />
-    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
