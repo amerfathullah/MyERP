@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { StockBalanceService } from '../../proxy/inventory/stock-balance.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { StockBalanceDto } from '../../proxy/inventory/models';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
@@ -22,6 +23,7 @@ import { exportToCsv } from '../../shared/utils/csv-export';
 export class StockBalanceComponent implements OnInit {
   private service = inject(StockBalanceService);
   private warehouseService = inject(WarehouseService);
+  private companyContext = inject(CompanyContextService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
 
@@ -37,8 +39,11 @@ export class StockBalanceComponent implements OnInit {
   currentPage = 0;
 
   ngOnInit(): void {
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe(
-      res => this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup)));
+    const companyId = this.companyContext.selectedCompanyId() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe(
+      res => this.warehouses.set(
+        (res.items ?? []).filter((w: any) => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId))
+      ));
     this.load();
   }
 

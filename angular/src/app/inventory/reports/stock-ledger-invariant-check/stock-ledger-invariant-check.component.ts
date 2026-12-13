@@ -429,8 +429,8 @@ export class StockLedgerInvariantCheckComponent implements OnInit {
   }
 
   loadDropdowns(): void {
-    const companyId = this.companyContext.selectedCompanyId();
-    this.warehouseService.getList({ maxResultCount: 1000 }).subscribe({
+    const companyId = this.companyContext.selectedCompanyId() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, maxResultCount: 1000 } as any).subscribe({
       next: res => {
         let list = res.items || [];
         if (companyId) {

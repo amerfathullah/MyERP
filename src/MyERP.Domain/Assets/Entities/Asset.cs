@@ -973,6 +973,28 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return null;
     }
+
+    /// <summary>
+    /// Determines whether cancelling an Asset may bypass Asset Movement cancel permissions for a
+    /// linked movement (ERPNext PR #70033: <c>Asset.delete_asset_movements</c>).
+    /// Only auto-created single-asset <c>Receipt</c> movements referencing solely <paramref name="assetId"/>
+    /// qualify; shared or non-Receipt movements still enforce explicit permissions.
+    /// </summary>
+    public static bool ShouldIgnorePermissionsOnCancelMovement(
+        string? movementPurpose,
+        IEnumerable<Guid>? movementAssetIds,
+        Guid assetId)
+    {
+        if (assetId == Guid.Empty
+            || !string.Equals(movementPurpose?.Trim(), "Receipt", StringComparison.OrdinalIgnoreCase)
+            || movementAssetIds == null)
+        {
+            return false;
+        }
+
+        var distinctAssets = movementAssetIds.Where(id => id != Guid.Empty).ToHashSet();
+        return distinctAssets.Count == 1 && distinctAssets.Contains(assetId);
+    }
 }
 
 public readonly record struct SalvageValueSyncResult(

@@ -159,6 +159,70 @@ public class SerialNoValidationService : DomainService
             }
         }
     }
+
+    public const int DefaultMaxSerialNoRangeCount = 100_000;
+
+    /// <summary>
+    /// Expands a numeric-suffix serial number range into individual serial numbers
+    /// (ERPNext PR #71337: <c>utils.js:create_serial_nos_from_range</c>).
+    /// Returns an empty list for inverted (<c>end &lt; start</c>) or non-numeric endpoints,
+    /// and throws when the range exceeds <paramref name="maxSerialNos"/> (default 100,000).
+    /// </summary>
+    public static IReadOnlyList<string> ExpandSerialNoRange(
+        string? startSerialNo,
+        string? endSerialNo,
+        int maxSerialNos = DefaultMaxSerialNoRangeCount)
+    {
+        if (string.IsNullOrWhiteSpace(startSerialNo) || string.IsNullOrWhiteSpace(endSerialNo))
+            return Array.Empty<string>();
+
+        var startStr = startSerialNo.Trim();
+        var endStr = endSerialNo.Trim();
+
+        // Extract trailing numeric suffix of endStr and matching tail of startStr
+        var endDigitsStart = endStr.Length;
+        while (endDigitsStart > 0 && char.IsDigit(endStr[endDigitsStart - 1]))
+            endDigitsStart--;
+        if (endDigitsStart == endStr.Length)
+            return Array.Empty<string>();
+
+        var startDigitsStart = startStr.Length;
+        while (startDigitsStart > 0 && char.IsDigit(startStr[startDigitsStart - 1]))
+            startDigitsStart--;
+        if (startDigitsStart == startStr.Length)
+            return Array.Empty<string>();
+
+        var prefix = startStr[..startDigitsStart];
+        var endPrefix = endStr[..endDigitsStart];
+        if (!string.Equals(prefix, endPrefix, StringComparison.Ordinal))
+            return Array.Empty<string>();
+
+        var startNumStr = startStr[startDigitsStart..];
+        var endNumStr = endStr[endDigitsStart..];
+        if (!long.TryParse(startNumStr, out var startInt) || !long.TryParse(endNumStr, out var endInt))
+            return Array.Empty<string>();
+
+        if (endInt < startInt)
+            return Array.Empty<string>();
+
+        var count = endInt - startInt + 1;
+        if (count > maxSerialNos)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("maxSerialNos", maxSerialNos)
+                .WithData("detail", $"A Serial No Range cannot have more than {maxSerialNos} Serial Nos");
+        }
+
+        var padWidth = startNumStr.Length;
+        var result = new List<string>((int)count);
+        for (var i = 0L; i < count; i++)
+        {
+            var numStr = (startInt + i).ToString().PadLeft(padWidth, '0');
+            result.Add(prefix + numStr);
+        }
+
+        return result;
+    }
 }
 
 /// <summary>

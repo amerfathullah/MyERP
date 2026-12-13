@@ -5,6 +5,7 @@ import { of, throwError } from 'rxjs';
 import { StockBalanceComponent } from './stock-balance.component';
 import { StockBalanceService } from '../../proxy/inventory/stock-balance.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('StockBalanceComponent', () => {
   let serviceMock: any;
@@ -17,6 +18,7 @@ describe('StockBalanceComponent', () => {
       providers: [
         { provide: StockBalanceService, useValue: serviceMock },
         { provide: WarehouseService, useValue: warehouseMock },
+        { provide: CompanyContextService, useValue: { selectedCompanyId: () => 'co-1' } },
         { provide: ConfirmationService, useValue: confirmationMock },
         { provide: ToasterService, useValue: toasterMock },
       ],
@@ -68,5 +70,21 @@ describe('StockBalanceComponent', () => {
 
     expect(comp.recalculatingKey()).toBeNull();
     expect(toasterMock.error).toHaveBeenCalledWith('Ledger lock timeout');
+  });
+
+  it('scopes warehouses to non-group entries of the active company on init', () => {
+    warehouseMock.getList.mockReturnValue(of({
+      items: [
+        { id: 'wh-c1-leaf', name: 'Main - C1', companyId: 'co-1', isGroup: false },
+        { id: 'wh-c1-group', name: 'All - C1', companyId: 'co-1', isGroup: true },
+        { id: 'wh-c2-leaf', name: 'Main - C2', companyId: 'co-2', isGroup: false },
+      ],
+    }));
+
+    const comp = createComponent();
+    comp.ngOnInit();
+
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
+    expect(comp.warehouses().map((w: any) => w.id)).toEqual(['wh-c1-leaf']);
   });
 });

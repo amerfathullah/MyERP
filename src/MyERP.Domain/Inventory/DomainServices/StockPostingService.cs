@@ -684,6 +684,24 @@ public class StockPostingService : DomainService
 
         return updated;
     }
+
+    /// <summary>
+    /// Determines whether a voucher type should surface the StockController zero-rate warning
+    /// (ERPNext PR #71360: <c>StockController.check_zero_rate</c>).
+    /// Applies to Purchase Invoice, Sales Invoice, Delivery Note, and Purchase Receipt,
+    /// explicitly excluding POS Invoice.
+    /// </summary>
+    public static bool ShouldWarnZeroRateForVoucherType(string? voucherType)
+    {
+        if (string.IsNullOrWhiteSpace(voucherType))
+            return false;
+
+        var normalized = voucherType.Trim().Replace(" ", string.Empty);
+        return string.Equals(normalized, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "SalesInvoice", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "DeliveryNote", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "PurchaseReceipt", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 public enum HeaderWarehouseFieldType

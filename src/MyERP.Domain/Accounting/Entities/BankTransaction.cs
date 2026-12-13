@@ -169,4 +169,28 @@ public class BankTransaction : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("bankAccountCurrency", bankAccountCurrency);
         }
     }
+
+    /// <summary>
+    /// Validates that a payment voucher linked to a Bank Transaction is not over-allocated
+    /// (ERPNext PR #71366: <c>BankTransaction.validate_payment_entries</c>), throwing with both
+    /// the voucher reference and the formatted over-allocated amount.
+    /// </summary>
+    public static void ValidateVoucherNotOverAllocated(
+        string voucherRef,
+        decimal allocableAmount,
+        string? currencyCode = null)
+    {
+        if (allocableAmount >= 0m)
+            return;
+
+        var overAmount = Math.Abs(allocableAmount);
+        var formattedAmount = string.IsNullOrWhiteSpace(currencyCode)
+            ? overAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+            : $"{currencyCode.Trim()} {overAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}";
+
+        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.OverAllocation)
+            .WithData("voucher", voucherRef)
+            .WithData("overAllocatedAmount", overAmount)
+            .WithData("detail", $"Voucher {voucherRef} is over-allocated by {formattedAmount}");
+    }
 }
