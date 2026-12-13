@@ -194,7 +194,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
     this.isNew = !this.processId || this.processId === 'new';
 
     this.form.get('companyId')?.valueChanges.subscribe((companyId: string | null) => {
-      this.refreshAccounts(companyId);
+      this.loadAccounts(companyId);
     });
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100 } as any).subscribe(res => {
@@ -204,10 +204,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
       }
     });
 
-    this.accountService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe(res => {
-      this.allAccounts = res.items || [];
-      this.refreshAccounts(this.form.get('companyId')?.value);
-    });
+    this.loadAccounts(this.form.get('companyId')?.value);
 
     if (!this.isNew && this.processId) {
       this.service.get(this.processId).subscribe(res => {
@@ -226,6 +223,14 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
         }
       });
     }
+  }
+
+  private loadAccounts(companyId?: string | null): void {
+    const cid = companyId || this.form.get('companyId')?.value || undefined;
+    this.accountService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500 } as any).subscribe(res => {
+      this.allAccounts = res.items || [];
+      this.refreshAccounts(cid);
+    });
   }
 
   private refreshAccounts(companyId?: string | null): void {

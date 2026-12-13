@@ -1961,6 +1961,28 @@ public class WorkOrderManager : DomainService
             FgWarehouseId: currentFgWarehouseId ?? bomOrItemDefaultFgWarehouseId ?? companyDefaultFgWarehouseId,
             ScrapWarehouseId: currentScrapWarehouseId ?? companyDefaultScrapWarehouseId);
     }
+
+    /// <summary>
+    /// Resolves the quantity allowance percentage for a Work Order stock entry prompt
+    /// per ERPNext PR #67352 (<c>work_order.js: get_allowance_percentage</c>):
+    /// <c>Material Transfer for Manufacture</c> uses <paramref name="transferExtraMaterialsPercentage"/>
+    /// when positive and falls back to <paramref name="overproductionPercentage"/>; other purposes
+    /// use <paramref name="overproductionPercentage"/>.
+    /// </summary>
+    public static decimal ResolveWorkOrderAllowancePercentage(
+        string? stockEntryPurpose,
+        decimal transferExtraMaterialsPercentage,
+        decimal overproductionPercentage)
+    {
+        var normalized = stockEntryPurpose?.Replace(" ", string.Empty, StringComparison.Ordinal).Trim() ?? string.Empty;
+        if (normalized.Equals("MaterialTransferForManufacture", StringComparison.OrdinalIgnoreCase)
+            && transferExtraMaterialsPercentage > 0m)
+        {
+            return transferExtraMaterialsPercentage;
+        }
+
+        return overproductionPercentage;
+    }
 }
 
 public sealed record WorkOrderOperationCostInput(

@@ -159,6 +159,70 @@ public class MasterProductionSchedule : FullAuditedAggregateRoot<Guid>, IMultiTe
         var roundedLeadDays = (int)Math.Ceiling(Math.Max(0m, leadTimeDays));
         return deliveryDate.Date.AddDays(-roundedLeadDays);
     }
+
+    /// <summary>
+    /// Computes cumulative lead time across a multi-level BOM per ERPNext PR #67494
+    /// (<c>master_production_schedule.py: get_cumulative_lead_time</c>):
+    /// - Purchased leaf items (<paramref name="bomId"/> is null) return supplier-aware purchase lead days.
+    /// - Manufactured items sum their own manufacturing lead days plus the maximum cumulative lead time
+    ///   of their BOM components (guarded against cycles).
+    /// </summary>
+    public static decimal ComputeCumulativeLeadTimeDays(
+        Guid itemId,
+        Guid? bomId,
+        decimal qty,
+        Func<Guid, decimal> getPurchaseLeadDays,
+        Func<Guid, decimal, decimal> getManufactureOwnLeadDays,
+        Func<Guid, IReadOnlyList<(Guid ComponentItemId, Guid? ComponentBomId, decimal QtyPerUnit)>> getBomComponents)
+    {
+        return ComputeCumulativeLeadTimeRecursive(
+            itemId, bomId, qty, getPurchaseLeadDays, getManufactureOwnLeadDays, getBomComponents, new HashSet<Guid>());
+    }
+
+    private static decimal ComputeCumulativeLeadTimeRecursive(
+        Guid itemId,
+        Guid? bomId,
+        decimal qty,
+        Func<Guid, decimal> getPurchaseLeadDays,
+        Func<Guid, decimal, decimal> getManufactureOwnLeadDays,
+        Func<Guid, IReadOnlyList<(Guid ComponentItemId, Guid? ComponentBomId, decimal QtyPerUnit)>> getBomComponents,
+        HashSet<Guid> activeBoms)
+    {
+        if (!bomId.HasValue || bomId.Value == Guid.Empty)
+        {
+            return getPurchaseLeadDays(itemId);
+        }
+
+        var ownTime = getManufactureOwnLeadDays(itemId, qty);
+        if (!activeBoms.Add(bomId.Value))
+        {
+            return ownTime;
+        }
+
+        decimal maxChild = 0m;
+        var components = getBomComponents(bomId.Value);
+        if (components != null)
+        {
+            foreach (var comp in components)
+            {
+                var childTime = ComputeCumulativeLeadTimeRecursive(
+                    comp.ComponentItemId,
+                    comp.ComponentBomId,
+                    qty * comp.QtyPerUnit,
+                    getPurchaseLeadDays,
+                    getManufactureOwnLeadDays,
+                    getBomComponents,
+                    activeBoms);
+                if (childTime > maxChild)
+                {
+                    maxChild = childTime;
+                }
+            }
+        }
+
+        activeBoms.Remove(bomId.Value);
+        return ownTime + maxChild;
+    }
 }
 
 /// <summary>Staged reference to an open Sales Order pulled in for demand aggregation.</summary>

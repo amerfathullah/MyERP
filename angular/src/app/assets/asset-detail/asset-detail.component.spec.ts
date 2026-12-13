@@ -241,6 +241,15 @@ describe('AssetDetailComponent Logic', () => {
     });
 
     it('scopes settlement accounts to non-group accounts of the asset company', () => {
+      const accountMock = {
+        getList: vi.fn().mockReturnValue(of({
+          items: [
+            { id: 'acc-c1-leaf', accountCode: '1110', accountName: 'Bank C1', companyId: 'co-1', isGroup: false },
+            { id: 'acc-c1-group', accountCode: '1100', accountName: 'Bank Group', companyId: 'co-1', isGroup: true },
+            { id: 'acc-c2-leaf', accountCode: '1110', accountName: 'Bank C2', companyId: 'co-2', isGroup: false },
+          ],
+        })),
+      };
       const injector = Injector.create({
         providers: [
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'asset-1' } } } },
@@ -249,18 +258,7 @@ describe('AssetDetailComponent Logic', () => {
           { provide: AssetActivityService, useValue: { getListByAsset: vi.fn().mockReturnValue(of([])) } },
           { provide: AssetMaintenanceService, useValue: { getByAsset: vi.fn().mockReturnValue(of(null)) } },
           { provide: AssetMaintenanceLogService, useValue: { getLogsByAsset: vi.fn().mockReturnValue(of([])) } },
-          {
-            provide: AccountService,
-            useValue: {
-              getList: vi.fn().mockReturnValue(of({
-                items: [
-                  { id: 'acc-c1-leaf', accountCode: '1110', accountName: 'Bank C1', companyId: 'co-1', isGroup: false },
-                  { id: 'acc-c1-group', accountCode: '1100', accountName: 'Bank Group', companyId: 'co-1', isGroup: true },
-                  { id: 'acc-c2-leaf', accountCode: '1110', accountName: 'Bank C2', companyId: 'co-2', isGroup: false },
-                ],
-              })),
-            },
-          },
+          { provide: AccountService, useValue: accountMock },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
         ],
@@ -269,6 +267,7 @@ describe('AssetDetailComponent Logic', () => {
       const comp = runInInjectionContext(injector, () => new AssetDetailComponent());
       comp.ngOnInit();
 
+      expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
       expect(comp.accounts.map(a => a.id)).toEqual(['acc-c1-leaf']);
     });
   });

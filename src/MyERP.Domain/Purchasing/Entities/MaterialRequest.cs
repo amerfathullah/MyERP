@@ -299,4 +299,27 @@ public class MaterialRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return stockQty;
     }
+
+    /// <summary>
+    /// Resolves the source warehouse ID passed to bin stock lookup during <c>get_item_details</c>
+    /// for a Material Transfer Material Request per ERPNext PR #68731
+    /// (<c>get_item_details.py: update_bin_details</c>):
+    /// Source Warehouse ignores User Permissions on the Link field itself, so rather than failing
+    /// the request with a permission error, hide bin stock by returning <c>null</c> whenever the
+    /// user is not permitted to see <paramref name="fromWarehouseId"/>.
+    /// </summary>
+    public static Guid? ResolveTransferSourceWarehouseForStockLookup(
+        MaterialRequestType requestType,
+        Guid? fromWarehouseId,
+        bool isFromWarehousePermitted)
+    {
+        if (requestType != MaterialRequestType.MaterialTransfer
+            || !fromWarehouseId.HasValue
+            || fromWarehouseId.Value == Guid.Empty)
+        {
+            return null;
+        }
+
+        return isFromWarehousePermitted ? fromWarehouseId.Value : null;
+    }
 }

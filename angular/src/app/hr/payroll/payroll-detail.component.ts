@@ -7,6 +7,7 @@ import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/componen
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { PayrollService } from '../../proxy/human-resources/payroll.service';
 import { AccountService } from '../../proxy/accounting/account.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { PayrollEntryDto } from '../../proxy/human-resources/models';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 
@@ -27,6 +28,7 @@ export class PayrollDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private service = inject(PayrollService);
   private accountService = inject(AccountService);
+  private companyContext = inject(CompanyContextService, { optional: true });
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
 
@@ -65,7 +67,8 @@ export class PayrollDetailComponent implements OnInit {
     });
 
     // Load bank accounts for the bank entry dialog
-    this.accountService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
+    const cid = (this.entry as any)?.companyId || this.companyContext?.currentCompanyId?.() || undefined;
+    this.accountService.getList({ companyId: cid, skipCount: 0, maxResultCount: 100, sorting: '' } as any)
       .subscribe({
         next: res => {
           this.allBankAccounts = (res.items ?? []).filter((a: any) =>

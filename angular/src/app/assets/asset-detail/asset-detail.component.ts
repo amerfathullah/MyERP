@@ -16,6 +16,7 @@ import { AssetMaintenanceLogService } from '../../proxy/assets/asset-maintenance
 import { AssetActivityType, assetActivityTypeOptions } from '../../proxy/assets/asset-activity-type.enum';
 import { AccountService } from '../../proxy/accounting/account.service';
 import type { AccountDto } from '../../proxy/accounting/models';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 
 @Component({
@@ -300,6 +301,7 @@ export class AssetDetailComponent implements OnInit {
   private assetMaintenanceService = inject(AssetMaintenanceService);
   private assetMaintenanceLogService = inject(AssetMaintenanceLogService);
   private accountService = inject(AccountService);
+  private companyContext = inject(CompanyContextService, { optional: true });
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
 
@@ -335,7 +337,8 @@ export class AssetDetailComponent implements OnInit {
       this.loadActivities(id);
       this.loadMaintenance(id);
     }
-    this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
+    const cid = this.asset()?.companyId || this.companyContext?.currentCompanyId?.() || undefined;
+    this.accountService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => {
         this.allAccounts = res.items ?? [];
         this.refreshAccounts();

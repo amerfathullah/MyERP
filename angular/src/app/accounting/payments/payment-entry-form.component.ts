@@ -201,6 +201,37 @@ export class PaymentEntryFormComponent implements OnInit {
     return amount * rate;
   });
 
+  private loadCompanyLookups(companyId?: string | null, resolveOnLoad = false): void {
+    const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.accountService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any)
+      .subscribe({ next: (res) => {
+        this.allAccounts = res.items ?? [];
+        this.refreshCompanyAccounts(cid);
+        if (resolveOnLoad) { this.resolveAccounts(); }
+      }, error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
+
+    this.bankAccountService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500 } as any)
+      .subscribe({ next: (res) => {
+        this.allBankAccounts = res.items ?? [];
+        this.refreshCompanyBankAccounts(cid);
+      }, error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
+
+    this.costCenterService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+      next: (res) => {
+        this.allCostCenters = res.items ?? [];
+        this.refreshCompanyCostCenters(cid);
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
+    this.projectService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+      next: (res) => {
+        this.allProjects = res.items ?? [];
+        this.refreshCompanyProjects(cid);
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
+  }
+
   ngOnInit(): void {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
@@ -211,40 +242,10 @@ export class PaymentEntryFormComponent implements OnInit {
     }
 
     // Auto-resolve accounts once list is loaded (only for new entries)
-    this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' })
-      .subscribe({ next: (res) => {
-        this.allAccounts = res.items ?? [];
-        this.refreshCompanyAccounts(this.form.get('companyId')?.value);
-        if (!this.isEditMode) { this.resolveAccounts(); }
-      }, error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
+    this.loadCompanyLookups(this.form.get('companyId')?.value, !this.isEditMode);
 
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
-      this.refreshCompanyAccounts(companyId);
-      this.refreshCompanyCostCenters(companyId);
-      this.refreshCompanyBankAccounts(companyId);
-      this.refreshCompanyProjects(companyId);
-    });
-
-    this.bankAccountService.getList({ skipCount: 0, maxResultCount: 500 } as any)
-      .subscribe({ next: (res) => {
-        this.allBankAccounts = res.items ?? [];
-        this.refreshCompanyBankAccounts(this.form.get('companyId')?.value);
-      }, error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
-
-    // Load cost centers and projects for dimension selectors
-    this.costCenterService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
-      next: (res) => {
-        this.allCostCenters = res.items ?? [];
-        this.refreshCompanyCostCenters(this.form.get('companyId')?.value);
-      },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
-    });
-    this.projectService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
-      next: (res) => {
-        this.allProjects = res.items ?? [];
-        this.refreshCompanyProjects(this.form.get('companyId')?.value);
-      },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      this.loadCompanyLookups(companyId, false);
     });
 
     // Load parties based on initial party type

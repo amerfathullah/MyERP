@@ -1421,4 +1421,31 @@ public class TransactionValidationService : DomainService
 
         return (imported, skipped);
     }
+
+    /// <summary>
+    /// Determines whether <c>Maintain Same Rate</c> / <c>Maintain Same Sales Rate</c> applies
+    /// per ERPNext PR #67150 (<c>get_item_details.py: maintain_same_rate_enabled</c> /
+    /// <c>transaction_base.py: validate_rate_with_reference_doc</c>):
+    /// - Skips return documents and true same-company internal transfers
+    ///   (<paramref name="isInternalParty"/> &amp;&amp; <paramref name="companyId"/> == <paramref name="representsCompanyId"/>).
+    /// - Inter-company transactions between distinct companies STILL enforce same-rate validation.
+    /// </summary>
+    public static bool ShouldEnforceMaintainSameRate(
+        bool maintainSameRateSetting,
+        bool isReturn,
+        bool isInternalParty,
+        Guid? companyId,
+        Guid? representsCompanyId)
+    {
+        if (!maintainSameRateSetting || isReturn)
+            return false;
+
+        var isSameCompanyTransfer = isInternalParty
+            && companyId.HasValue
+            && companyId.Value != Guid.Empty
+            && representsCompanyId.HasValue
+            && companyId.Value == representsCompanyId.Value;
+
+        return !isSameCompanyTransfer;
+    }
 }
