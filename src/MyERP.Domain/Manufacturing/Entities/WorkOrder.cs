@@ -712,4 +712,99 @@ public class WorkOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
             Math.Round(requiredQty - subcontractedQty - coveredQty, precision, MidpointRounding.AwayFromZero),
             0m);
     }
+
+    /// <summary>
+    /// Resolves whether a Work Order completes strictly on manufactured good quantity
+    /// (allowing lost units to be remade) per ERPNext PR #71092 (<c>set_complete_work_order_based_on</c>):
+    /// Work Orders with operations always fall back to <c>Manufactured Qty + Process Loss Qty</c> (<c>false</c>).
+    /// </summary>
+    public static bool ResolveCompleteWorkOrderBasedOnManufacturedQty(
+        bool completeBasedOnManufacturedQtySetting,
+        bool hasOperations) =>
+        !hasOperations && completeBasedOnManufacturedQtySetting;
+
+    /// <summary>
+    /// Computes the Work Order's effective <c>target_qty</c> per ERPNext PR #71092 (<c>work_order.py: target_qty</c>):
+    /// when completing strictly on <c>Manufactured Qty</c>, process loss must be remade so
+    /// <c>target_qty = qty + process_loss_qty</c>; otherwise <c>target_qty = qty</c>.
+    /// </summary>
+    public static decimal CalculateTargetQty(
+        decimal qty,
+        decimal processLossQty,
+        bool completeBasedOnManufacturedQty) =>
+        completeBasedOnManufacturedQty ? qty + processLossQty : qty;
+
+    /// <summary>
+    /// Scales a component's required quantity to cover the Work Order's <paramref name="targetQty"/>
+    /// per ERPNext PR #71092 (<c>work_order.py: get_required_qty_for_target</c>).
+    /// </summary>
+    public static decimal CalculateRequiredQtyForTarget(
+        decimal requiredQty,
+        decimal woQty,
+        decimal targetQty)
+    {
+        if (woQty <= 0m)
+        {
+            return requiredQty;
+        }
+
+        var extraQty = targetQty - woQty;
+        return requiredQty + (requiredQty * extraQty / woQty);
+    }
+
+    /// <summary>
+    /// Computes the maximum allowed material transfer quantity for a required item row, including
+    /// both target-qty remake allowance and <c>transfer_extra_materials_percentage</c>,
+    /// per ERPNext PR #71092 (<c>required_items.py: get_allowed_transfer_qty</c>).
+    /// </summary>
+    public static decimal CalculateAllowedTransferQtyForTarget(
+        decimal requiredQty,
+        decimal woQty,
+        decimal targetQty,
+        decimal transferExtraMaterialsPct = 0m) =>
+        CalculateRequiredQtyForTarget(requiredQty, woQty, targetQty)
+        + (requiredQty * transferExtraMaterialsPct / 100m);
+
+    /// <summary>
+    /// Returns the process loss quantity that reduces planned/open Work Order output
+    /// per ERPNext PR #71092 (<c>status.py: counted_process_loss_qty</c>):
+    /// returns <c>0</c> when the Work Order completes on <c>Manufactured Qty</c> (because lost units will be remade).
+    /// </summary>
+    public static decimal CalculateCountedProcessLossQty(
+        decimal processLossQty,
+        bool completeBasedOnManufacturedQty) =>
+        completeBasedOnManufacturedQty ? 0m : processLossQty;
+
+    /// <summary>
+    /// Computes pending Manufacture finished-good quantity using <paramref name="targetQty"/>
+    /// per ERPNext PR #71092 (<c>stock_entry.py: get_pending_fg_qty</c>).
+    /// </summary>
+    public static decimal CalculatePendingManufactureQtyForTarget(
+        decimal targetQty,
+        decimal materialTransferredQty,
+        decimal producedQty,
+        decimal processLossQty,
+        bool skipTransfer,
+        int precision = 4)
+    {
+        var transferred = skipTransfer ? 0m : materialTransferredQty;
+        var plannedQty = Math.Min(transferred > 0m ? transferred : targetQty, targetQty);
+        return Math.Round(plannedQty - producedQty - processLossQty, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Evaluates whether a Work Order has reached Completed status against its <paramref name="targetQty"/>
+    /// per ERPNext PR #71092 (<c>status.py</c>).
+    /// </summary>
+    public static bool IsWorkOrderCompletedForTarget(
+        decimal producedQty,
+        decimal processLossQty,
+        decimal targetQty,
+        int precision = 4)
+    {
+        var totalQty = Math.Round(producedQty, precision, MidpointRounding.AwayFromZero)
+            + Math.Round(processLossQty, precision, MidpointRounding.AwayFromZero);
+        return Math.Round(totalQty, precision, MidpointRounding.AwayFromZero)
+            >= Math.Round(targetQty, precision, MidpointRounding.AwayFromZero);
+    }
 }

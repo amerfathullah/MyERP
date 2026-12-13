@@ -322,4 +322,76 @@ public class MaterialRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return isFromWarehousePermitted ? fromWarehouseId.Value : null;
     }
+
+    /// <summary>
+    /// Resolves the list-view indicator status of a Material Request per ERPNext PR #71128
+    /// (<c>material_request_list.js: get_indicator</c>):
+    /// - Checks <c>status == "Received"</c> BEFORE <c>per_ordered == 0</c>, so Material Requests
+    ///   received directly via Purchase Receipt (without a Purchase Order) display <c>Received</c>
+    ///   instead of <c>Pending</c>.
+    /// - When <c>per_ordered == 100</c> and <paramref name="status"/> is <c>Partially Ordered</c> or
+    ///   <c>Partially Received</c>, preserves <paramref name="status"/> instead of collapsing to <c>Ordered</c>.
+    /// </summary>
+    public static string ResolveListIndicatorStatus(
+        bool isSubmitted,
+        string? status,
+        decimal perOrdered,
+        MaterialRequestType requestType,
+        int precision = 4)
+    {
+        var normalizedStatus = status?.Trim() ?? string.Empty;
+
+        if (string.Equals(normalizedStatus, "Stopped", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Stopped";
+        }
+
+        if (string.Equals(normalizedStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Cancelled";
+        }
+
+        if (string.Equals(normalizedStatus, "Received", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Received";
+        }
+
+        if (!isSubmitted)
+        {
+            return "Draft";
+        }
+
+        var roundedPerOrdered = Math.Round(perOrdered, precision, MidpointRounding.AwayFromZero);
+
+        if (roundedPerOrdered == 0m)
+        {
+            return "Pending";
+        }
+
+        if (roundedPerOrdered < 100m)
+        {
+            return "Partially Ordered";
+        }
+
+        if (string.Equals(normalizedStatus, "Partially Ordered", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Partially Ordered";
+        }
+
+        if (string.Equals(normalizedStatus, "Partially Received", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Partially Received";
+        }
+
+        return requestType switch
+        {
+            MaterialRequestType.Purchase
+                or MaterialRequestType.Manufacture
+                or MaterialRequestType.Subcontracting => "Ordered",
+            MaterialRequestType.MaterialTransfer => "Transferred",
+            MaterialRequestType.MaterialIssue => "Issued",
+            MaterialRequestType.CustomerProvided => "Received",
+            _ => "Ordered"
+        };
+    }
 }

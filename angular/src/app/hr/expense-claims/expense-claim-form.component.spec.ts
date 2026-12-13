@@ -209,5 +209,23 @@ describe('ExpenseClaimFormComponent', () => {
       expect(comp.saving).toBe(false);
       expect(toasterMock.error).toHaveBeenCalledWith('Exceeds travel limit');
     });
+
+    it('scopes employee lookup to active company on init', () => {
+      const employeeMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
+      const injector = Injector.create({
+        providers: [
+          { provide: ExpenseClaimService, useValue: { create: vi.fn() } },
+          { provide: EmployeeService, useValue: employeeMock },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new ExpenseClaimFormComponent());
+      comp.ngOnInit();
+
+      expect(employeeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+    });
   });
 });

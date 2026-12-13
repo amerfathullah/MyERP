@@ -1,5 +1,20 @@
-import { describe, it, expect } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { describe, it, expect, vi } from 'vitest';
 import { FormBuilder, Validators } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { of } from 'rxjs';
+import { SupplierFormComponent } from './supplier-form.component';
+import { SupplierService } from '../proxy/purchasing/supplier.service';
+import { CompanyService } from '../proxy/core/company.service';
+import { PaymentReconciliationService } from '../proxy/accounting/payment-reconciliation.service';
+import { HierarchyMasterDataService } from '../proxy/core/hierarchy-master-data.service';
+import { MasterDataService } from '../proxy/core/master-data.service';
+import { AccountService } from '../proxy/accounting/account.service';
+import { EInvoiceService } from '../proxy/einvoice/einvoice.service';
+import { TaxWithholdingCategoryService } from '../proxy/tax/tax-withholding-category.service';
+import { PriceListService } from '../proxy/inventory/price-list.service';
+import { CompanyContextService } from '../shared/services/company-context.service';
 
 /**
  * Tests for Supplier form validation and DTO mapping.
@@ -146,6 +161,38 @@ describe('Supplier form logic', () => {
       };
 
       expect(searchDto.supplierId).toBeUndefined();
+    });
+  });
+
+  describe('SupplierFormComponent company scoping', () => {
+    it('scopes account lookup to active company and reloads when companyId changes', () => {
+      const accountMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
+          { provide: SupplierService, useValue: {} },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: PaymentReconciliationService, useValue: { getOutstandingInvoices: vi.fn().mockReturnValue(of([])) } },
+          { provide: HierarchyMasterDataService, useValue: { getSupplierGroups: vi.fn().mockReturnValue(of([])) } },
+          { provide: MasterDataService, useValue: { getPaymentTerms: vi.fn().mockReturnValue(of([])) } },
+          { provide: AccountService, useValue: accountMock },
+          { provide: EInvoiceService, useValue: {} },
+          { provide: TaxWithholdingCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new SupplierFormComponent());
+      comp.ngOnInit();
+
+      expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+
+      comp.form.patchValue({ companyId: 'comp-2' });
+      expect(accountMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
     });
   });
 });

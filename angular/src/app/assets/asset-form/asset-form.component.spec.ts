@@ -48,6 +48,8 @@ describe('AssetFormComponent Purchase Doc Fetch', () => {
       getAccountForCompany: vi.fn().mockReturnValue(of({ fixedAssetAccountId: 'acc-fa-1' })),
     };
 
+    const employeeMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
+
     const injector = Injector.create({
       providers: [
         { provide: FormBuilder, useValue: new FormBuilder() },
@@ -59,7 +61,7 @@ describe('AssetFormComponent Purchase Doc Fetch', () => {
         { provide: LocationService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
-        { provide: EmployeeService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: EmployeeService, useValue: employeeMock },
         { provide: PurchaseReceiptService, useValue: prServiceMock },
         { provide: PurchaseInvoiceService, useValue: piServiceMock },
         { provide: ToasterService, useValue: toasterMock },
@@ -69,7 +71,7 @@ describe('AssetFormComponent Purchase Doc Fetch', () => {
 
     const comp = runInInjectionContext(injector, () => new AssetFormComponent());
     comp.ngOnInit();
-    return { comp, assetServiceMock, categoryMock, prServiceMock, piServiceMock, toasterMock };
+    return { comp, assetServiceMock, categoryMock, employeeMock, prServiceMock, piServiceMock, toasterMock };
   }
 
   it('auto-fetches purchase doc values when queryParams provide purchaseDocType and purchaseDocId', () => {
@@ -151,5 +153,14 @@ describe('AssetFormComponent Purchase Doc Fetch', () => {
     const sentPayload = assetServiceMock.create.mock.calls[0][0];
     expect(sentPayload.expectedValueAfterUsefulLife).toBe(1500);
     expect(sentPayload.salvageValuePercentage).toBeUndefined();
+  });
+
+  it('scopes custodian employee lookup to active company and reloads when companyId changes', () => {
+    const { comp, employeeMock } = createComponent();
+
+    expect(employeeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+
+    comp.form.patchValue({ companyId: 'comp-2' });
+    expect(employeeMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
   });
 });

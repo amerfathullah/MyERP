@@ -14,6 +14,7 @@ import { EInvoiceService } from '../proxy/einvoice/einvoice.service';
 import { TaxWithholdingCategoryService } from '../proxy/tax/tax-withholding-category.service';
 import { PriceListService } from '../proxy/inventory/price-list.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { CompanyContextService } from '../shared/services/company-context.service';
 import type { HierarchyNodeDto, PaymentTermsLookupDto } from '../proxy/core/models';
 import type { AccountDto } from '../proxy/accounting/models';
 import type { TaxWithholdingCategoryDto } from '../proxy/tax/models';
@@ -45,6 +46,7 @@ export class SupplierFormComponent implements OnInit {
   private taxWithholdingCategoryService = inject(TaxWithholdingCategoryService);
   private toaster = inject(ToasterService);
   private priceListService = inject(PriceListService);
+  private companyContext = inject(CompanyContextService, { optional: true });
 
   outstandingInvoices = signal<any[]>([]);
   totalOutstanding = signal(0);
@@ -150,8 +152,12 @@ export class SupplierFormComponent implements OnInit {
     this.masterDataService.getPaymentTerms()
       .subscribe({ next: terms => this.paymentTerms.set(terms ?? []), error: onLookupError });
 
-    this.accountService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' })
-      .subscribe({ next: res => this.accounts.set(res.items ?? []), error: onLookupError });
+    const initialCompanyId = this.form.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.loadAccounts(initialCompanyId, onLookupError);
+
+    this.form.get('companyId')?.valueChanges.subscribe(companyId => {
+      this.loadAccounts(companyId || undefined, onLookupError);
+    });
 
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
       .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isBuying && p.isActive)), error: onLookupError });
@@ -173,6 +179,11 @@ export class SupplierFormComponent implements OnInit {
         error: onLookupError,
       });
     }
+  }
+
+  private loadAccounts(companyId?: string, onError?: (err: any) => void): void {
+    this.accountService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 200, sorting: '' })
+      .subscribe({ next: res => this.accounts.set(res.items ?? []), error: onError });
   }
 
   save(): void {

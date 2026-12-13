@@ -94,7 +94,8 @@ export class ExpenseClaimFormComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    this.employeeService.getList({ maxResultCount: 200 } as any).subscribe(r =>
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeService.getList({ companyId, maxResultCount: 200 } as any).subscribe(r =>
       this.employees.set((r.items ?? []).map((e: any) => ({ id: e.id, name: `${e.firstName} ${e.lastName}`.trim() })))
     );
   }

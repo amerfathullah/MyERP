@@ -13,6 +13,7 @@ import { AccountService } from '../proxy/accounting/account.service';
 import { EInvoiceService } from '../proxy/einvoice/einvoice.service';
 import { PriceListService } from '../proxy/inventory/price-list.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { CompanyContextService } from '../shared/services/company-context.service';
 import type { HierarchyNodeDto, PaymentTermsLookupDto } from '../proxy/core/models';
 import type { AccountDto } from '../proxy/accounting/models';
 
@@ -42,6 +43,7 @@ export class CustomerFormComponent implements OnInit {
   private service = inject(CustomerService);
   private toaster = inject(ToasterService);
   private priceListService = inject(PriceListService);
+  private companyContext = inject(CompanyContextService, { optional: true });
 
   outstandingInvoices = signal<any[]>([]);
   totalOutstanding = signal(0);
@@ -153,8 +155,12 @@ export class CustomerFormComponent implements OnInit {
     this.masterDataService.getPaymentTerms()
       .subscribe({ next: terms => this.paymentTerms.set(terms ?? []), error: onLookupError });
 
-    this.accountService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' })
-      .subscribe({ next: res => this.accounts.set(res.items ?? []), error: onLookupError });
+    const initialCompanyId = this.form.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.loadAccounts(initialCompanyId, onLookupError);
+
+    this.form.get('companyId')?.valueChanges.subscribe(companyId => {
+      this.loadAccounts(companyId || undefined, onLookupError);
+    });
 
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
       .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: onLookupError });
@@ -181,6 +187,11 @@ export class CustomerFormComponent implements OnInit {
           error: onLookupError,
         });
     }
+  }
+
+  private loadAccounts(companyId?: string, onError?: (err: any) => void): void {
+    this.accountService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 200, sorting: '' })
+      .subscribe({ next: res => this.accounts.set(res.items ?? []), error: onError });
   }
 
   save(): void {

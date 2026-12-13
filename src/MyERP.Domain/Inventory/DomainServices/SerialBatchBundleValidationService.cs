@@ -2054,7 +2054,95 @@ public class SerialBatchBundleValidationService : DomainService
             SerialNo: sourceSerialNo,
             BatchNo: sourceBatchNo);
     }
+
+    /// <summary>
+    /// Resolves the effective creation timestamp of a Serial and Batch Bundle row for ledger ordering
+    /// per ERPNext PR #71067 (<c>batch_stock.py: set_ledger_creation</c>):
+    /// a bundle saved in draft predates its posted Stock Ledger Entry, so use the SLE's creation time
+    /// whenever an active SLE exists for that bundle.
+    /// </summary>
+    public static DateTime ResolveBundleLedgerCreationTime(
+        Guid bundleId,
+        DateTime bundleCreationTime,
+        IReadOnlyDictionary<Guid, DateTime>? sleCreationByBundleId)
+    {
+        if (sleCreationByBundleId != null && sleCreationByBundleId.TryGetValue(bundleId, out var sleCreation))
+        {
+            return sleCreation;
+        }
+
+        return bundleCreationTime;
+    }
+
+    /// <summary>
+    /// Validates that cancelling a backdated <c>Inward</c> Serial and Batch Bundle does not leave
+    /// any subsequent batch transaction with a negative running balance per ERPNext PR #71067
+    /// (<c>batch_stock.py: on_cancel -> validate_future_batch_quantity</c>).
+    /// Remaining ledger rows are ordered by <c>(PostingDateTime, EffectiveCreationTime, BundleId)</c>
+    /// using SLE creation timestamps via <see cref="ResolveBundleLedgerCreationTime"/>.
+    /// </summary>
+    public static void ValidateInwardBundleCancellationFutureBatchBalance(
+        Guid cancellingBundleId,
+        DateTime cancellingPostingDateTime,
+        IEnumerable<InwardBatchCancellationEntry>? entries,
+        IReadOnlyDictionary<Guid, DateTime>? sleCreationByBundleId = null,
+        int precision = 4)
+    {
+        if (entries == null)
+        {
+            return;
+        }
+
+        var allEntries = entries.ToList();
+        var affectedKeys = allEntries
+            .Where(e => e.BundleId == cancellingBundleId && e.Qty > 0m)
+            .Select(e => (e.BatchId, e.WarehouseId))
+            .ToHashSet();
+
+        if (affectedKeys.Count == 0)
+        {
+            return;
+        }
+
+        var remaining = allEntries
+            .Where(e => e.BundleId != cancellingBundleId && affectedKeys.Contains((e.BatchId, e.WarehouseId)))
+            .GroupBy(e => (e.BatchId, e.WarehouseId));
+
+        foreach (var group in remaining)
+        {
+            var ordered = group
+                .OrderBy(e => e.PostingDateTime)
+                .ThenBy(e => ResolveBundleLedgerCreationTime(e.BundleId, e.BundleCreationTime, sleCreationByBundleId))
+                .ThenBy(e => e.BundleId)
+                .ToList();
+
+            decimal runningQty = 0m;
+            foreach (var row in ordered)
+            {
+                runningQty += row.Qty;
+                if (row.PostingDateTime >= cancellingPostingDateTime
+                    && Math.Round(runningQty, precision, MidpointRounding.AwayFromZero) < 0m)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.InsufficientStock)
+                        .WithData("batchId", group.Key.BatchId)
+                        .WithData("warehouseId", group.Key.WarehouseId)
+                        .WithData("postingDateTime", row.PostingDateTime)
+                        .WithData("shortageQty", Math.Abs(Math.Round(runningQty, precision, MidpointRounding.AwayFromZero)))
+                        .WithData("detail", $"Cancelling inward bundle {cancellingBundleId} would cause negative stock for batch {group.Key.BatchId} in warehouse {group.Key.WarehouseId} on {row.PostingDateTime:O}.");
+                }
+            }
+        }
+    }
 }
+
+/// <summary>Batch ledger row used to simulate future batch balance when cancelling an Inward bundle (ERPNext PR #71067).</summary>
+public readonly record struct InwardBatchCancellationEntry(
+    Guid BundleId,
+    Guid BatchId,
+    Guid WarehouseId,
+    decimal Qty,
+    DateTime PostingDateTime,
+    DateTime BundleCreationTime);
 
 public readonly record struct ReturnSerialBatchModeResult(
     bool UseSerialBatchFields,

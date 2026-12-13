@@ -187,7 +187,39 @@ public class ExchangeRateRevaluationService : DomainService
 
         return (balanceInAccountCurrency, balanceInCompanyCurrency);
     }
+
+    /// <summary>
+    /// Selects the latest non-cancelled GL entry to derive the current exchange rate
+    /// per ERPNext PR #71157 (<c>exchange_rate_revaluation.py: calculate_exchange_rate_using_last_gle</c>):
+    /// orders by <c>(PostingDate DESC, CreationTime DESC, Id DESC)</c> so same-day entries resolve
+    /// deterministically to the most recently created ledger entry rather than arbitrary ID ordering.
+    /// </summary>
+    public static GlEntryExchangeRateCandidate? SelectLastGlEntryForExchangeRate(
+        IEnumerable<GlEntryExchangeRateCandidate>? entries)
+    {
+        if (entries == null)
+        {
+            return null;
+        }
+
+        return entries
+            .Where(e => !e.IsCancelled)
+            .OrderByDescending(e => e.PostingDate)
+            .ThenByDescending(e => e.CreationTime)
+            .ThenByDescending(e => e.Id)
+            .FirstOrDefault();
+    }
 }
+
+/// <summary>GL entry candidate used to determine latest exchange rate for revaluation (ERPNext PR #71157).</summary>
+public readonly record struct GlEntryExchangeRateCandidate(
+    Guid Id,
+    DateTime PostingDate,
+    DateTime CreationTime,
+    string VoucherType,
+    Guid VoucherId,
+    decimal ExchangeRate,
+    bool IsCancelled = false);
 
 /// <summary>
 /// Represents an account eligible for exchange rate revaluation with calculated gain/loss.

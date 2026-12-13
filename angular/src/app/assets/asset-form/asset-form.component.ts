@@ -125,12 +125,11 @@ export class AssetFormComponent implements OnInit {
     this.locationService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' })
       .subscribe((res) => this.locations.set(res.items ?? []));
 
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' })
-      .subscribe((res) => this.employees.set(res.items ?? []));
-
     // Auto-fill companyId from context for new documents
     const cid = this.companyContext.currentCompanyId();
     if (cid) this.form.patchValue({ companyId: cid });
+
+    this.loadEmployees(cid || undefined);
 
     // Category selection defaults auto-population
     this.form.get('assetCategoryId')?.valueChanges.subscribe((catId) => {
@@ -156,6 +155,7 @@ export class AssetFormComponent implements OnInit {
 
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
       this.loadCategoryAccount(this.form.get('assetCategoryId')?.value, companyId);
+      this.loadEmployees(companyId || undefined);
     });
 
     const id = this.route.snapshot.paramMap.get('id');
@@ -203,6 +203,11 @@ export class AssetFormComponent implements OnInit {
         this.fetchFromPurchaseDoc(qp['purchaseDocType'], qp['purchaseDocId'], qp['itemId']);
       }
     }
+  }
+
+  private loadEmployees(companyId?: string): void {
+    this.employeeService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 1000, sorting: '' })
+      .subscribe((res) => this.employees.set(res.items ?? []));
   }
 
   loadCategoryAccount(categoryId: string | null | undefined, companyId: string | null | undefined): void {
