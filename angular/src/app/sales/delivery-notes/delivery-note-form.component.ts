@@ -83,20 +83,25 @@ export class DeliveryNoteFormComponent implements OnInit {
     this.warehouses.set(this.allWarehouses.filter((w: any) => !w.companyId || w.companyId === companyId));
   }
 
+  private loadWarehouses(companyId?: string | null): void {
+    const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe(
+      res => {
+        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
+        this.applyCompanyWarehouseFilter();
+      }
+    );
+  }
+
   get items(): FormArray { return this.form.get('items') as FormArray; }
 
   ngOnInit(): void {
     this.customerService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe(
       res => this.customers.set(res.items ?? [])
     );
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe(
-      res => {
-        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
-        this.applyCompanyWarehouseFilter();
-      }
-    );
-    this.form.get('companyId')?.valueChanges.subscribe(() => {
-      this.applyCompanyWarehouseFilter();
+    this.loadWarehouses(this.form.get('companyId')?.value);
+    this.form.get('companyId')?.valueChanges.subscribe((cid) => {
+      this.loadWarehouses(cid);
     });
     this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(
       res => this.availableItems.set(res.items ?? [])

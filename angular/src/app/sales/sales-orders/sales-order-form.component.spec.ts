@@ -1,5 +1,21 @@
-import { describe, it, expect } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder, FormArray, Validators } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { of } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
+import { SalesOrderFormComponent } from './sales-order-form.component';
+import { TaxCalculationService } from '../../shared/services/tax-calculation.service';
+import { SalesOrderService } from '../../proxy/sales/sales-order.service';
+import { CustomerService } from '../../proxy/sales/customer.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
+import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { PaymentTermsTemplateService } from '../../proxy/accounting/payment-terms-template.service';
+import { TaxCategoryService } from '../../proxy/tax/tax-category.service';
+import { TaxRuleService } from '../../proxy/tax/tax-rule.service';
+import { PriceListService } from '../../proxy/inventory/price-list.service';
+import { PartyDetailsService } from '../../proxy/core/party-details.service';
+import { SupplierService } from '../../proxy/purchasing/supplier.service';
 
 /**
  * Tests for the Sales Order form DTO mapping and validation.
@@ -168,5 +184,40 @@ describe('SalesOrder edit mode detection', () => {
     expect(validateCommissionRate(12.5)).toBe(true);
     expect(calculateRowMarginAmount(200, 'Percentage', null)).toBe(0);
     expect(calculateRowMarginAmount(200, 'Percentage', 15)).toBe(30);
+  });
+});
+
+describe('SalesOrderFormComponent warehouse scoping', () => {
+  it('passes companyId to warehouseService.getList on init and reloads on company change', () => {
+    const warehouseMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [{ id: 'wh-1', name: 'Main', companyId: 'comp-1', isGroup: false }] })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: {} } } },
+        { provide: TaxCalculationService, useValue: { calculate: vi.fn().mockReturnValue({ netTotal: 0, taxLines: [], totalTax: 0, grandTotal: 0 }) } },
+        { provide: SalesOrderService, useValue: { get: vi.fn() } },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: WarehouseService, useValue: warehouseMock },
+        { provide: PaymentTermsTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: TaxCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: TaxRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PartyDetailsService, useValue: {} },
+        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SalesOrderFormComponent());
+    comp.ngOnInit();
+
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+
+    comp.form.patchValue({ companyId: 'comp-2' });
+    expect(warehouseMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
   });
 });

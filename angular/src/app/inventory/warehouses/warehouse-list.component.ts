@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { BranchService } from '../../proxy/core/branch.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import type { WarehouseDto } from '../../proxy/inventory/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -22,6 +23,7 @@ export class WarehouseListComponent implements OnInit {
   private warehouseService = inject(WarehouseService);
   private router = inject(Router);
   private branchService = inject(BranchService);
+  private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
   warehouses: WarehouseDto[] = [];
@@ -45,7 +47,8 @@ export class WarehouseListComponent implements OnInit {
 
   loadWarehouses(skipCount: number, maxResultCount: number): void {
     this.isLoading = true;
-    this.warehouseService.getList({ skipCount, maxResultCount, sorting: '' }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.warehouseService.getList({ companyId, skipCount, maxResultCount, sorting: '' } as any).subscribe({
       next: (res) => {
         this.warehouses = res.items ?? [];
         this.totalCount = res.totalCount ?? 0;

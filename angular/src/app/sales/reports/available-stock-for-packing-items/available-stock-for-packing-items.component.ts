@@ -268,7 +268,8 @@ export class AvailableStockForPackingItemsComponent implements OnInit {
       error: () => this.toaster.error('::FailedToLoadData'),
     });
 
-    this.warehouseService.getList({ maxResultCount: 200, skipCount: 0 }).subscribe({
+    const companyId = this.companyContext.selectedCompanyId() || undefined;
+    this.warehouseService.getList({ companyId, maxResultCount: 200, skipCount: 0 } as any).subscribe({
       next: res => {
         this.warehouses.set(res.items || []);
       },

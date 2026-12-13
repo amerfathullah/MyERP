@@ -244,4 +244,23 @@ public class MaterialRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
         MaterialRequestType requestType,
         bool isSubcontracted) =>
         requestType == MaterialRequestType.Purchase && !isSubcontracted;
+
+    /// <summary>
+    /// Determines whether a submitted Material Request can be stopped per ERPNext PR #71129
+    /// (<c>material_request.js</c>): allowed while not already <c>Stopped</c> and either
+    /// <paramref name="perReceived"/> &lt; 100 or <paramref name="perOrdered"/> &lt; 100.
+    /// </summary>
+    public static bool CanStopSubmittedMaterialRequest(
+        bool isSubmitted,
+        string? status,
+        decimal perReceived,
+        decimal perOrdered,
+        int precision = 4)
+    {
+        if (!isSubmitted || string.Equals(status?.Trim(), "Stopped", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        return Math.Round(perReceived, precision, MidpointRounding.AwayFromZero) < 100m
+            || Math.Round(perOrdered, precision, MidpointRounding.AwayFromZero) < 100m;
+    }
 }

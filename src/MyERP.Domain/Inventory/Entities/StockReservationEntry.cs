@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using MyERP.Core;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
@@ -183,5 +184,106 @@ public class StockReservationEntry : FullAuditedAggregateRoot<Guid>, IMultiTenan
             return "Reserved";
 
         return "Partially Reserved";
+    }
+
+    /// <summary>
+    /// Returns true when a reservation's <c>FromVoucherType</c> limits its voucher quantity to the
+    /// source row itself (<c>Stock Entry</c> or <c>Production Plan</c>) per ERPNext PR #71071.
+    /// </summary>
+    public static bool IsSourceRowLimitedFromVoucherType(string? fromVoucherType)
+    {
+        if (string.IsNullOrWhiteSpace(fromVoucherType))
+            return false;
+
+        var normalized = fromVoucherType.Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        return normalized.Equals("StockEntry", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("ProductionPlan", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Computes remaining pending stock qty of a Sales Order row available for reservation
+    /// per ERPNext PR #71071 (<c>get_sales_order_row_pending_qty</c>): converts <paramref name="deliveredQty"/>
+    /// by <paramref name="conversionFactor"/> before subtracting from <paramref name="stockQty"/>.
+    /// </summary>
+    public static decimal ComputeSalesOrderRowPendingQty(
+        decimal stockQty,
+        decimal deliveredQty,
+        decimal conversionFactor,
+        decimal otherReservedQty,
+        int precision = 4)
+    {
+        var factor = conversionFactor > 0m ? conversionFactor : 1m;
+        return Math.Round(stockQty - (deliveredQty * factor) - otherReservedQty, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Computes maximum allowed reservation quantity per ERPNext PR #71071
+    /// (<c>StockReservationEntry.validate_qty_to_be_reserved</c>):
+    /// for Sales Order reservations sourced from <c>Stock Entry</c> or <c>Production Plan</c>, does NOT
+    /// deduct SO deliveries from the source row's <paramref name="voucherQty"/> and instead caps by
+    /// <paramref name="salesOrderRowPendingQty"/>.
+    /// </summary>
+    public static decimal ComputeAllowedReservationQty(
+        decimal availableQty,
+        decimal voucherQty,
+        decimal voucherDeliveredQty,
+        decimal totalReservedQty,
+        bool isSalesOrder,
+        string? fromVoucherType,
+        decimal? salesOrderRowPendingQty = null,
+        int precision = 4)
+    {
+        var isSourceRowLimited = isSalesOrder && IsSourceRowLimitedFromVoucherType(fromVoucherType);
+        var effectiveDelivered = isSourceRowLimited ? 0m : voucherDeliveredQty;
+        var allowed = Math.Min(availableQty, voucherQty - effectiveDelivered - totalReservedQty);
+        if (isSourceRowLimited && salesOrderRowPendingQty.HasValue)
+        {
+            allowed = Math.Min(allowed, salesOrderRowPendingQty.Value);
+        }
+
+        return Math.Round(allowed, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Splits Serial and Batch Bundle entries sequentially across multiple Stock Reservation Entries
+    /// per ERPNext PR #71071 (<c>StockReservation.set_serial_batch</c>), tracking already-picked qty
+    /// per bundle entry so consecutive SREs consume remaining quantities without double-picking.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<(Guid EntryId, string? SerialNo, Guid? BatchId, decimal AllocatedQty)>>
+        AllocateBundleEntriesAcrossReservations(
+            IReadOnlyList<(Guid EntryId, string? SerialNo, Guid? BatchId, decimal Qty)> bundleEntries,
+            IReadOnlyList<decimal> requestedReservationQtys,
+            int precision = 4)
+    {
+        var result = new List<IReadOnlyList<(Guid, string?, Guid?, decimal)>>();
+        if (bundleEntries == null || requestedReservationQtys == null)
+            return result;
+
+        var pickedByEntry = new Dictionary<Guid, decimal>();
+        foreach (var requested in requestedReservationQtys)
+        {
+            var allocated = new List<(Guid, string?, Guid?, decimal)>();
+            var remaining = requested;
+
+            foreach (var entry in bundleEntries)
+            {
+                if (remaining <= 0m)
+                    break;
+
+                var alreadyPicked = pickedByEntry.GetValueOrDefault(entry.EntryId, 0m);
+                var available = Math.Abs(entry.Qty) - alreadyPicked;
+                var take = Math.Round(Math.Min(available, remaining), precision, MidpointRounding.AwayFromZero);
+                if (take <= 0m)
+                    continue;
+
+                pickedByEntry[entry.EntryId] = alreadyPicked + take;
+                remaining = Math.Round(remaining - take, precision, MidpointRounding.AwayFromZero);
+                allocated.Add((entry.EntryId, entry.SerialNo, entry.BatchId, take));
+            }
+
+            result.Add(allocated);
+        }
+
+        return result;
     }
 }

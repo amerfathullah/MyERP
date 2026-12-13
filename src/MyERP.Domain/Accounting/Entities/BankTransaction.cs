@@ -193,4 +193,63 @@ public class BankTransaction : FullAuditedAggregateRoot<Guid>, IMultiTenant
             .WithData("overAllocatedAmount", overAmount)
             .WithData("detail", $"Voucher {voucherRef} is over-allocated by {formattedAmount}");
     }
+
+    /// <summary>
+    /// Validates inputs and computes balanced foreign-currency Journal Entry amounts &amp; effective
+    /// exchange rate for a Bank Reconciliation Journal Entry per ERPNext PR #71199 and PR #71099
+    /// (<c>bank_reconciliation_tool.py: create_journal_entry_bts</c>):
+    /// - Requires <paramref name="secondAccountId"/>.
+    /// - When <paramref name="secondAccountCurrency"/> differs from <paramref name="companyDefaultCurrency"/>,
+    ///   requires a positive exchange rate (throwing an actionable Currency Exchange message when live
+    ///   rates are disabled).
+    /// - Rounds credit/debit in account currency to <paramref name="precision"/> and derives
+    ///   <c>EffectiveExchangeRate = (deposit + withdrawal) / (credit + debit)</c> so the Journal Entry
+    ///   recalculates back to the exact bank transaction company-currency amount without rounding drift.
+    /// </summary>
+    public static (decimal EffectiveExchangeRate, decimal CreditInAccountCurrency, decimal DebitInAccountCurrency)
+        ResolveForeignCurrencyBankJournalAmounts(
+            Guid? secondAccountId,
+            string? secondAccountCurrency,
+            string? companyDefaultCurrency,
+            decimal depositInCompanyCurrency,
+            decimal withdrawalInCompanyCurrency,
+            decimal? exchangeRate,
+            bool liveCurrencyExchangeDisabled,
+            DateTime postingDate,
+            int precision = 2)
+    {
+        if (!secondAccountId.HasValue || secondAccountId.Value == Guid.Empty)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Please select an Account");
+        }
+
+        if (string.IsNullOrWhiteSpace(secondAccountCurrency)
+            || string.IsNullOrWhiteSpace(companyDefaultCurrency)
+            || string.Equals(secondAccountCurrency.Trim(), companyDefaultCurrency.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return (1m, depositInCompanyCurrency, withdrawalInCompanyCurrency);
+        }
+
+        if (!exchangeRate.HasValue || exchangeRate.Value <= 0m)
+        {
+            var detail = liveCurrencyExchangeDisabled
+                ? $"No exchange rate found for {secondAccountCurrency.Trim()} to {companyDefaultCurrency.Trim()} on {postingDate:yyyy-MM-dd}. Create a Currency Exchange record, or enable live rates in Currency Exchange Settings."
+                : $"No exchange rate found for {secondAccountCurrency.Trim()} to {companyDefaultCurrency.Trim()} on {postingDate:yyyy-MM-dd}.";
+
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("fromCurrency", secondAccountCurrency.Trim())
+                .WithData("toCurrency", companyDefaultCurrency.Trim())
+                .WithData("detail", detail);
+        }
+
+        var rate = exchangeRate.Value;
+        var credit = Math.Round(depositInCompanyCurrency / rate, precision, MidpointRounding.AwayFromZero);
+        var debit = Math.Round(withdrawalInCompanyCurrency / rate, precision, MidpointRounding.AwayFromZero);
+        var effectiveRate = (credit + debit) != 0m
+            ? (depositInCompanyCurrency + withdrawalInCompanyCurrency) / (credit + debit)
+            : rate;
+
+        return (effectiveRate, credit, debit);
+    }
 }

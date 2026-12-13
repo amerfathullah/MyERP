@@ -1427,6 +1427,27 @@ public class StockValuationService : DomainService
     {
         return sourceAllowZeroValuationRate;
     }
+
+    /// <summary>
+    /// Determines whether a selling document row's <c>IncomingRate</c> should be recomputed from
+    /// stock valuation per ERPNext PR #71155 (<c>selling_controller.py: set_incoming_rate</c>):
+    /// includes submitted documents (<paramref name="isSubmitted"/>) alongside new documents when not a
+    /// standalone return so a Delivery Note saved before stock arrival picks up the true valuation rate on submit.
+    /// </summary>
+    public static bool ShouldRecalculateSellingIncomingRate(
+        decimal currentIncomingRate,
+        bool isNew,
+        bool isSubmitted,
+        bool isStandaloneReturn,
+        bool isInternalTransfer,
+        bool isMovingAverage,
+        bool isReturn)
+    {
+        return currentIncomingRate == 0m
+            || ((isNew || isSubmitted) && !isStandaloneReturn)
+            || isInternalTransfer
+            || (isMovingAverage && !isReturn);
+    }
 }
 
 public record StockBalance(decimal Quantity, decimal Value)

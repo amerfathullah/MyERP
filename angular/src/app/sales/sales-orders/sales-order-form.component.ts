@@ -78,6 +78,15 @@ export class SalesOrderFormComponent implements OnInit {
 
   calcResult: TaxCalculationResult = { netTotal: 0, taxLines: [], totalTax: 0, grandTotal: 0 };
 
+  private loadWarehouses(companyId?: string | null): void {
+    const cid = companyId || this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
+    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any)
+      .subscribe(res => {
+        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
+        this.applyCompanyWarehouseFilter();
+      });
+  }
+
   ngOnInit(): void {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
@@ -87,13 +96,9 @@ export class SalesOrderFormComponent implements OnInit {
       if (cid && !this.form.get('companyId')?.value) this.form.patchValue({ companyId: cid });
     }
 
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' })
-      .subscribe(res => {
-        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
-        this.applyCompanyWarehouseFilter();
-      });
-    this.form.get('companyId')?.valueChanges.pipe(distinctUntilChanged()).subscribe(() => {
-      this.applyCompanyWarehouseFilter();
+    this.loadWarehouses(this.form.get('companyId')?.value);
+    this.form.get('companyId')?.valueChanges.pipe(distinctUntilChanged()).subscribe((cid) => {
+      this.loadWarehouses(cid);
     });
 
     this.supplierService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any)
