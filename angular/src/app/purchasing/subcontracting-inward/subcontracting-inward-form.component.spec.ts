@@ -16,6 +16,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 describe('SubcontractingInwardFormComponent', () => {
   let inwardMock: any;
   let toasterMock: any;
+  let warehouseMock: any;
 
   function createComponent(): SubcontractingInwardFormComponent {
     const injector = Injector.create({
@@ -26,7 +27,7 @@ describe('SubcontractingInwardFormComponent', () => {
         { provide: SubcontractingService, useValue: { getOrderList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: warehouseMock },
         { provide: SalesOrderService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: CompanyContextService, useValue: { selectedCompanyId: signal('comp-1') } },
         { provide: ToasterService, useValue: toasterMock },
@@ -36,6 +37,7 @@ describe('SubcontractingInwardFormComponent', () => {
   }
 
   beforeEach(() => {
+    warehouseMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
     inwardMock = {
       mapFromSalesOrder: vi.fn().mockReturnValue(of({
         currencyCode: 'USD',
@@ -52,6 +54,7 @@ describe('SubcontractingInwardFormComponent', () => {
   it('populates currency and items from Sales Order via mapFromSalesOrder', () => {
     const comp = createComponent();
     comp.ngOnInit();
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     comp.form.patchValue({ supplierId: 'sup-1', salesOrderId: 'so-1' });
 
     comp.mapFromSalesOrder();

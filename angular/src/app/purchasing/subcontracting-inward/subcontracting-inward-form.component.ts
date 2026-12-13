@@ -218,7 +218,7 @@ export class SubcontractingInwardFormComponent implements OnInit {
       next: (res: any) => this.items.set(res.items || [])
     });
 
-    this.warehouseService.getList({ maxResultCount: 1000, skipCount: 0 } as any).subscribe({
+    this.warehouseService.getList({ companyId, maxResultCount: 1000, skipCount: 0 } as any).subscribe({
       next: (res: any) => {
         const activeCompanyId = this.form?.get('companyId')?.value || companyId;
         this.warehouses.set(

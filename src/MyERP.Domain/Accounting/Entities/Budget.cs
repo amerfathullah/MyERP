@@ -112,4 +112,62 @@ public class Budget : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (level2Active && !level3Active)
             throw new BusinessException(MyERPDomainErrorCodes.BudgetLevel2RequiresLevel3);
     }
+
+    /// <summary>
+    /// Returns true when at least one enabled budget category has a <see cref="BudgetAction.Stop"/> action
+    /// per ERPNext PR #67390 (<c>budget.py: has_stop_action / CATEGORY_ACTION_FIELDS</c>).
+    /// Hidden Stop actions on disabled categories are ignored so they do not acquire unnecessary row locks.
+    /// </summary>
+    public static bool HasApplicableStopAction(
+        bool applicableOnMr,
+        BudgetAction mrAnnualAction,
+        BudgetAction mrMonthlyAction,
+        bool applicableOnPo,
+        BudgetAction poAnnualAction,
+        BudgetAction poMonthlyAction,
+        bool applicableOnActual,
+        BudgetAction actualAnnualAction,
+        BudgetAction actualMonthlyAction,
+        bool applicableOnCumulative = false,
+        BudgetAction cumulativeAnnualAction = BudgetAction.Ignore,
+        BudgetAction cumulativeMonthlyAction = BudgetAction.Ignore)
+    {
+        return (applicableOnMr && (mrAnnualAction == BudgetAction.Stop || mrMonthlyAction == BudgetAction.Stop))
+            || (applicableOnPo && (poAnnualAction == BudgetAction.Stop || poMonthlyAction == BudgetAction.Stop))
+            || (applicableOnActual && (actualAnnualAction == BudgetAction.Stop || actualMonthlyAction == BudgetAction.Stop))
+            || (applicableOnCumulative && (cumulativeAnnualAction == BudgetAction.Stop || cumulativeMonthlyAction == BudgetAction.Stop));
+    }
+
+    /// <summary>
+    /// Verifies optimistic <c>CommitmentVersion</c> snapshots against row-locked versions during
+    /// concurrent budget validation per ERPNext PR #67390 (<c>budget.py: claim_budgets</c>).
+    /// Throws if any budget row's commitment version changed between snapshot read and row lock,
+    /// and otherwise returns the incremented versions to persist.
+    /// </summary>
+    public static IReadOnlyDictionary<Guid, int> ValidateAndBumpCommitmentVersions(
+        IReadOnlyDictionary<Guid, int> snapshotVersions,
+        IReadOnlyDictionary<Guid, int> lockedVersions)
+    {
+        if (snapshotVersions == null || snapshotVersions.Count == 0)
+            return new Dictionary<Guid, int>();
+
+        var changed = new List<Guid>();
+        foreach (var (budgetId, snapshotVersion) in snapshotVersions)
+        {
+            if (!lockedVersions.TryGetValue(budgetId, out var lockedVersion) || lockedVersion != snapshotVersion)
+            {
+                changed.Add(budgetId);
+            }
+        }
+
+        if (changed.Count > 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("budgetIds", string.Join(", ", changed))
+                .WithData("detail",
+                    $"Another transaction changed the committed amount of Budget {string.Join(", ", changed)}. Please try again.");
+        }
+
+        return lockedVersions.ToDictionary(kv => kv.Key, kv => kv.Value + 1);
+    }
 }

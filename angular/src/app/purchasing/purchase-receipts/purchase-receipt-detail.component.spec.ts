@@ -10,6 +10,7 @@ import { PurchaseReceiptStore } from '../store/purchase-receipt.store';
 import { CompanyService } from '../../proxy/core/company.service';
 import { QualityInspectionService } from '../../proxy/inventory/quality-inspection.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 // PurchaseReceiptDetailComponent — workflow actions + navigation tests
 
@@ -212,6 +213,7 @@ describe('PurchaseReceiptDetailComponent', () => {
           { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
           { provide: QualityInspectionService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
           { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         ],
       });
 
@@ -228,6 +230,7 @@ describe('PurchaseReceiptDetailComponent', () => {
     });
 
     it('hides Return Rejected Qty once all rejected qty is returned and hides return buttons on return receipts (PR #67404)', () => {
+      const warehouseMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
       const injector = Injector.create({
         providers: [
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pr-1' } } } },
@@ -239,11 +242,14 @@ describe('PurchaseReceiptDetailComponent', () => {
           { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
           { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
           { provide: QualityInspectionService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-          { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: WarehouseService, useValue: warehouseMock },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         ],
       });
 
       const comp = runInInjectionContext(injector, () => new PurchaseReceiptDetailComponent());
+      comp.ngOnInit();
+      expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
 
       // Rejected qty still left -> button shown
       comp.receipt = {

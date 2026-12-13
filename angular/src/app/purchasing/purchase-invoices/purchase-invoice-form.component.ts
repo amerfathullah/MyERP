@@ -135,12 +135,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
     this.supplierService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe(
       res => this.suppliers.set(res.items ?? [])
     );
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' }).subscribe(
-      res => {
-        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
-        this.applyCompanyWarehouseFilter();
-      }
-    );
+    this.loadWarehouses(this.form.get('companyId')?.value);
     const onLookupError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
 
     this.paymentTermsService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
@@ -156,7 +151,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
     // Load purchase tax templates for initial company and refresh whenever invoice company changes (PR #70992)
     this.loadTaxTemplates();
     this.form.get('companyId')?.valueChanges.pipe(distinctUntilChanged()).subscribe((companyId) => {
-      this.applyCompanyWarehouseFilter();
+      this.loadWarehouses(companyId);
       const effectiveCompanyId = companyId || this.companyContext?.currentCompanyId?.() || '';
       if (effectiveCompanyId && effectiveCompanyId !== this.lastTaxTemplateCompanyId) {
         this.loadTaxTemplates();
@@ -448,6 +443,16 @@ export class PurchaseInvoiceFormComponent implements OnInit {
   private isReturnAgainst(): boolean {
     return (!!this.form?.get('isReturn')?.value && !!this.form?.get('returnAgainstId')?.value)
       || !!this.route.snapshot.queryParams['returnAgainst'];
+  }
+
+  private loadWarehouses(companyId?: string | null): void {
+    const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any).subscribe(
+      res => {
+        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
+        this.applyCompanyWarehouseFilter();
+      }
+    );
   }
 
   private applyCompanyWarehouseFilter(): void {

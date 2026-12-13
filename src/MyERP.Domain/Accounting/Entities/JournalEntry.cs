@@ -483,6 +483,56 @@ public class JournalEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return fetchedExchangeRate;
     }
+
+    /// <summary>
+    /// Resolves a Journal Entry row's exchange rate when <c>PostingDate</c> changes per ERPNext PR #70447
+    /// (<c>journal_entry.py: get_exchange_rate</c> + <c>journal_entry.js: update_exchange_rates</c>):
+    /// - Returns <c>1m</c> for company-currency rows or non-multi-currency journals.
+    /// - Preserves <paramref name="currentExchangeRate"/> on Exchange Gain Or Loss, Reversal, or Exchange Rate Revaluation entries.
+    /// - Replaces <paramref name="currentExchangeRate"/> with <paramref name="newPostingDateRate"/> when the rate is empty/1
+    ///   OR when it matches <paramref name="previousPostingDateRate"/> (rounded to 9 decimals), keeping a user-typed rate
+    ///   and falling back to <paramref name="currentExchangeRate"/> if no rate exists for the new date.
+    /// </summary>
+    public static decimal ResolveRowExchangeRateOnPostingDateChange(
+        decimal currentExchangeRate,
+        string? accountCurrency,
+        string? companyCurrency,
+        bool isMultiCurrency,
+        bool isExchangeGainOrLoss,
+        bool isReversalOrRevaluation,
+        decimal? previousPostingDateRate,
+        decimal? newPostingDateRate)
+    {
+        if (!isMultiCurrency
+            || string.IsNullOrWhiteSpace(accountCurrency)
+            || string.Equals(accountCurrency.Trim(), companyCurrency?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return 1m;
+        }
+
+        if (isExchangeGainOrLoss || isReversalOrRevaluation)
+        {
+            return currentExchangeRate;
+        }
+
+        if (currentExchangeRate == 0m || currentExchangeRate == 1m)
+        {
+            return newPostingDateRate.HasValue && newPostingDateRate.Value > 0m
+                ? newPostingDateRate.Value
+                : currentExchangeRate;
+        }
+
+        if (previousPostingDateRate.HasValue
+            && Math.Round(currentExchangeRate, 9, MidpointRounding.AwayFromZero)
+               == Math.Round(previousPostingDateRate.Value, 9, MidpointRounding.AwayFromZero))
+        {
+            return newPostingDateRate.HasValue && newPostingDateRate.Value > 0m
+                ? newPostingDateRate.Value
+                : currentExchangeRate;
+        }
+
+        return currentExchangeRate;
+    }
 }
 
 // Domain Events

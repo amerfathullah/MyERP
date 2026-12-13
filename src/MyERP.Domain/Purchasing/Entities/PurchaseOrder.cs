@@ -399,6 +399,40 @@ public class PurchaseOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmen
         item.IsClosed = false;
         UpdateFulfillmentStatus();
     }
+
+    /// <summary>
+    /// Determines whether an order item row should be included in pending billing reports
+    /// per ERPNext PR #70584 (<c>non_billed_report.py: get_ordered_to_be_billed_data</c>):
+    /// excludes individually closed child rows (<c>child_doctype.closed == 1</c>) as well as closed/unsubmitted parents.
+    /// </summary>
+    public static bool ShouldIncludeRowInPendingBillingReport(
+        bool isParentSubmitted,
+        bool isParentClosed,
+        bool isRowClosed)
+    {
+        return isParentSubmitted && !isParentClosed && !isRowClosed;
+    }
+
+    /// <summary>
+    /// Zeroes pending quantity, qty-to-bill, and pending amount on Purchase/Sales Order Analysis rows
+    /// when either the parent order OR the individual child row is closed per ERPNext PR #70584
+    /// (<c>purchase_order_analysis.py: prepare_data</c>).
+    /// </summary>
+    public static (decimal PendingQty, decimal QtyToBill, decimal PendingAmount)
+        ResolveOrderAnalysisRowPendingValues(
+            bool isParentClosed,
+            bool isRowClosed,
+            decimal pendingQty,
+            decimal qtyToBill,
+            decimal pendingAmount)
+    {
+        if (isParentClosed || isRowClosed)
+        {
+            return (0m, 0m, 0m);
+        }
+
+        return (pendingQty, qtyToBill, pendingAmount);
+    }
 }
 
 public class PurchaseOrderItem : CreationAuditedEntity<Guid>, IMultiTenant

@@ -18,6 +18,7 @@ import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/v
 import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { PurchaseReceiptPrintLayoutComponent } from '../../shared/components/pr-print-layout/pr-print-layout.component';
 import { CompanyService } from '../../proxy/core/company.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 
 @Component({
@@ -40,6 +41,7 @@ export class PurchaseReceiptDetailComponent implements OnInit {
   private companyService = inject(CompanyService);
   private qiService = inject(QualityInspectionService);
   private warehouseService = inject(WarehouseService);
+  private companyContext = inject(CompanyContextService);
 
   receipt: PurchaseReceiptDto | null = null;
   companyData = { name: '', tin: '', sst: '', address: '' };
@@ -94,7 +96,8 @@ export class PurchaseReceiptDetailComponent implements OnInit {
       error: (err: any) => this.handleError(err),
     });
     this.loadCompanyData();
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
+    const cid = this.receipt?.companyId || this.companyContext.currentCompanyId() || undefined;
+    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => (res.items ?? []).forEach((w: any) => this.warehouseNames[w.id] = w.name),
       error: (err: any) => this.handleError(err),
     });

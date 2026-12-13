@@ -1325,4 +1325,24 @@ public class TransactionValidationService : DomainService
                 .WithData("detail", $"Not permitted to access report data for Company {requestedCompanyId.Value}.");
         }
     }
+
+    /// <summary>
+    /// Rounds a regional whole-unit tax amount using the configured midpoint rounding mode
+    /// per ERPNext PR #70473 (<c>taxes_and_totals.py: round_off_totals / round_off_base_values</c>):
+    /// replaces hardcoded banker's rounding with Frappe's <c>rounded()</c> (commercial half-away-from-zero
+    /// by default, or banker's half-to-even when configured), then rounds to currency precision.
+    /// </summary>
+    public static decimal RoundRegionalTaxAmount(
+        decimal taxAmount,
+        bool isRoundOffApplicableAccount,
+        int precision = 2,
+        bool useCommercialRounding = true)
+    {
+        var mode = useCommercialRounding ? MidpointRounding.AwayFromZero : MidpointRounding.ToEven;
+        var effective = isRoundOffApplicableAccount
+            ? Math.Round(taxAmount, 0, mode)
+            : taxAmount;
+
+        return Math.Round(effective, Math.Max(0, precision), mode);
+    }
 }
