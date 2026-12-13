@@ -91,6 +91,15 @@ describe('ProductionPlanFormComponent', () => {
   });
 
   it('excludes group warehouses and scopes warehouses to the plan company on init (PR #70992)', () => {
+    const warehouseMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'wh-1', name: 'Comp 1 WH', companyId: 'comp-1', isGroup: false },
+          { id: 'wh-2', name: 'Comp 2 WH', companyId: 'comp-2', isGroup: false },
+          { id: 'wh-grp', name: 'Group WH', companyId: 'comp-1', isGroup: true },
+        ],
+      })),
+    };
     const injector = Injector.create({
       providers: [
         { provide: FormBuilder, useValue: new FormBuilder() },
@@ -101,23 +110,13 @@ describe('ProductionPlanFormComponent', () => {
         { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-1') } },
         { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-        {
-          provide: WarehouseService,
-          useValue: {
-            getList: vi.fn().mockReturnValue(of({
-              items: [
-                { id: 'wh-1', name: 'Comp 1 WH', companyId: 'comp-1', isGroup: false },
-                { id: 'wh-2', name: 'Comp 2 WH', companyId: 'comp-2', isGroup: false },
-                { id: 'wh-grp', name: 'Group WH', companyId: 'comp-1', isGroup: true },
-              ],
-            })),
-          },
-        },
+        { provide: WarehouseService, useValue: warehouseMock },
         { provide: ManufacturingService, useValue: { getBomList: vi.fn().mockReturnValue(of({ items: [] })) } },
       ],
     });
     const comp = runInInjectionContext(injector, () => new ProductionPlanFormComponent());
     comp.ngOnInit();
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     expect(comp.warehouses().map((w: any) => w.id)).toEqual(['wh-1']);
   });
 });

@@ -217,4 +217,35 @@ public class SubscriptionPlan : FullAuditedEntity<Guid>
         Rate = rate;
         ItemName = itemName;
     }
+
+    /// <summary>
+    /// Enforces server-side conditional mandatory rules for Subscription Plan pricing per ERPNext PR #70522
+    /// (<c>subscription_plan.json: mandatory_depends_on</c>):
+    /// - <c>"Fixed Rate"</c> or <c>"Monthly Rate"</c> requires <paramref name="cost"/>.
+    /// - <c>"Based On Price List"</c> requires <paramref name="priceListId"/>.
+    /// </summary>
+    public static void ValidatePriceDeterminationRequirements(
+        string? priceDetermination,
+        decimal? cost,
+        Guid? priceListId)
+    {
+        var mode = priceDetermination?.Trim() ?? string.Empty;
+        if (string.Equals(mode, "Fixed Rate", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(mode, "Monthly Rate", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!cost.HasValue || cost.Value < 0m)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Cost is mandatory when Price Determination is {mode}.");
+            }
+        }
+        else if (string.Equals(mode, "Based On Price List", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!priceListId.HasValue || priceListId.Value == Guid.Empty)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Price List is mandatory when Price Determination is Based On Price List.");
+            }
+        }
+    }
 }

@@ -66,6 +66,15 @@ export class WorkOrderFormComponent implements OnInit {
     this.warehouses.set(this.allWarehouses.filter((w: any) => !w.companyId || w.companyId === companyId));
   }
 
+  private loadWarehouses(companyId?: string | null): void {
+    const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: 'name asc' } as any)
+      .subscribe(res => {
+        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
+        this.applyCompanyWarehouseFilter();
+      });
+  }
+
   ngOnInit(): void {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
@@ -84,13 +93,9 @@ export class WorkOrderFormComponent implements OnInit {
       });
 
     // Load non-group warehouses scoped to current work order company (PR #70992)
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'name asc' } as any)
-      .subscribe(res => {
-        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
-        this.applyCompanyWarehouseFilter();
-      });
-    this.form.get('companyId')?.valueChanges.subscribe(() => {
-      this.applyCompanyWarehouseFilter();
+    this.loadWarehouses(this.form.get('companyId')?.value);
+    this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
+      this.loadWarehouses(companyId);
     });
 
     if (this.isEditMode && this.entityId) {

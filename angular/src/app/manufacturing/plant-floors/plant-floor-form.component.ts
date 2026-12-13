@@ -98,7 +98,7 @@ export class PlantFloorFormComponent implements OnInit {
 
   ngOnInit() {
     this.form.get('companyId')?.valueChanges.subscribe((companyId: string | null) => {
-      this.refreshWarehouses(companyId);
+      this.loadWarehouses(companyId);
     });
     this.loadLookups();
     this.id = this.route.snapshot.paramMap.get('id');
@@ -118,9 +118,14 @@ export class PlantFloorFormComponent implements OnInit {
       }
     });
 
-    this.warehouseService.getList({ maxResultCount: 200, skipCount: 0 } as any).subscribe(res => {
+    this.loadWarehouses(this.form.get('companyId')?.value);
+  }
+
+  private loadWarehouses(companyId?: string | null) {
+    const cid = companyId || this.form.get('companyId')?.value || undefined;
+    this.warehouseService.getList({ companyId: cid, maxResultCount: 200, skipCount: 0 } as any).subscribe(res => {
       this.allWarehouses = res.items ?? [];
-      this.refreshWarehouses(this.form.get('companyId')?.value);
+      this.refreshWarehouses(cid);
     });
   }
 

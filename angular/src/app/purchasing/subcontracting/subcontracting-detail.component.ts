@@ -13,6 +13,7 @@ import { SubcontractingService } from '../../proxy/purchasing/subcontracting.ser
 import type { SubcontractingOrderDto, SubcontractingOrderSummaryDto, SubcontractingReceiptSummaryDto } from '../../proxy/purchasing/models';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { StockReservationService } from '../../proxy/inventory/stock-reservation.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { StockReservationEntryDto } from '../../proxy/inventory/models';
 
 @Component({
@@ -306,6 +307,7 @@ export class SubcontractingDetailComponent implements OnInit {
   private toaster = inject(ToasterService);
   private warehouseService = inject(WarehouseService);
   private stockReservationService = inject(StockReservationService, { optional: true });
+  private companyContext = inject(CompanyContextService, { optional: true });
   order = signal<SubcontractingOrderDto | null>(null);
   orderSummary = signal<SubcontractingOrderSummaryDto | null>(null);
   stockReservations = signal<StockReservationEntryDto[]>([]);
@@ -339,7 +341,8 @@ export class SubcontractingDetailComponent implements OnInit {
       this.loadReceipts(id);
       this.loadStockReservations(id);
     }
-    this.warehouseService.getList({ maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
+    const cid = (this.order() as any)?.companyId || this.companyContext?.currentCompanyId?.() || undefined;
+    this.warehouseService.getList({ companyId: cid, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
       next: (r: any) => {
         this.allWarehouses = r.items ?? [];
         this.refreshWarehouses();

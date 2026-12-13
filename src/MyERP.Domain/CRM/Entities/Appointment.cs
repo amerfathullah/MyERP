@@ -208,4 +208,28 @@ public class Appointment : FullAuditedAggregateRoot<Guid>, IMultiTenant
             ? freeAgentUserId.Value
             : null;
     }
+
+    /// <summary>
+    /// Selects the default available time slot (first non-unavailable slot) and checks whether
+    /// an async slot response is still the latest active request per ERPNext PR #70570
+    /// (<c>book_appointment/index.js: set_default_timeslot / update_time_slots</c>).
+    /// </summary>
+    public static string? ResolveDefaultAvailableTimeSlot(
+        IEnumerable<(string SlotId, bool IsAvailable)> slots,
+        long requestId,
+        long latestRequestId)
+    {
+        if (requestId != latestRequestId || slots == null)
+            return null;
+
+        foreach (var slot in slots)
+        {
+            if (slot.IsAvailable && !string.IsNullOrWhiteSpace(slot.SlotId))
+            {
+                return slot.SlotId;
+            }
+        }
+
+        return null;
+    }
 }

@@ -1345,4 +1345,80 @@ public class TransactionValidationService : DomainService
 
         return Math.Round(effective, Math.Max(0, precision), mode);
     }
+
+    /// <summary>
+    /// Validates candidate DocTypes for a Transaction Deletion Record per ERPNext PR #70514
+    /// (<c>transaction_deletion_record.py: validate_doctypes_to_delete</c>):
+    /// rejects any DocType in <paramref name="protectedDocTypes"/> OR in <paramref name="excludedDocTypes"/>
+    /// (<c>doctypes_to_be_ignored</c>) on the server side.
+    /// </summary>
+    public static void ValidateTransactionDeletionDocTypes(
+        IEnumerable<string> docTypesToDelete,
+        IReadOnlySet<string> protectedDocTypes,
+        IReadOnlySet<string> excludedDocTypes)
+    {
+        if (docTypesToDelete == null)
+            return;
+
+        foreach (var docType in docTypesToDelete)
+        {
+            if (string.IsNullOrWhiteSpace(docType))
+                continue;
+
+            var name = docType.Trim();
+            if (protectedDocTypes != null && protectedDocTypes.Contains(name))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("docType", name)
+                    .WithData("detail", $"Cannot delete {name}, it is a protected DocType.");
+            }
+
+            if (excludedDocTypes != null && excludedDocTypes.Contains(name))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("docType", name)
+                    .WithData("detail", $"Cannot delete {name}, it is in the Excluded DocTypes list.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Filters CSV-imported DocTypes for a Transaction Deletion Record per ERPNext PR #70514,
+    /// skipping both protected and excluded DocTypes with clear diagnostic reasons.
+    /// </summary>
+    public static (IReadOnlyList<string> Imported, IReadOnlyList<string> Skipped)
+        FilterTransactionDeletionCsvImport(
+            IEnumerable<string> csvDocTypes,
+            IReadOnlySet<string> protectedDocTypes,
+            IReadOnlySet<string> excludedDocTypes)
+    {
+        var imported = new List<string>();
+        var skipped = new List<string>();
+
+        if (csvDocTypes == null)
+            return (imported, skipped);
+
+        foreach (var raw in csvDocTypes)
+        {
+            var name = raw?.Trim();
+            if (string.IsNullOrWhiteSpace(name))
+                continue;
+
+            if (protectedDocTypes != null && protectedDocTypes.Contains(name))
+            {
+                skipped.Add($"{name}: Protected DocType");
+                continue;
+            }
+
+            if (excludedDocTypes != null && excludedDocTypes.Contains(name))
+            {
+                skipped.Add($"{name}: Excluded DocType");
+                continue;
+            }
+
+            imported.Add(name);
+        }
+
+        return (imported, skipped);
+    }
 }

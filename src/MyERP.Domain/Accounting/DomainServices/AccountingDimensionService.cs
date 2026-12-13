@@ -280,4 +280,34 @@ public class AccountingDimensionService : DomainService
             || string.Equals(normalized, "Accounts User", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalized, "System Manager", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Deduplicates SELECT field names when building filtered dimension Link queries
+    /// per ERPNext PR #70245 (<c>queries.py: get_filtered_dimensions</c>) so search fields that
+    /// repeat an already-selected column (e.g. <c>name</c>) do not emit duplicate SQL columns.
+    /// </summary>
+    public static IReadOnlyList<string> BuildDeduplicatedDimensionQueryFields(
+        IEnumerable<string> initialFields,
+        IEnumerable<string> searchFields)
+    {
+        var fields = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddRange(IEnumerable<string>? source)
+        {
+            if (source == null) return;
+            foreach (var raw in source)
+            {
+                var f = raw?.Trim();
+                if (!string.IsNullOrWhiteSpace(f) && seen.Add(f))
+                {
+                    fields.Add(f);
+                }
+            }
+        }
+
+        AddRange(initialFields);
+        AddRange(searchFields);
+        return fields;
+    }
 }

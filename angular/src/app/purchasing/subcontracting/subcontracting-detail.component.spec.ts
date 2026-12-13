@@ -126,6 +126,15 @@ describe('SubcontractingDetailComponent Order Summary', () => {
   });
 
   it('scopes receipt warehouses to non-group warehouses of the subcontracting order company', () => {
+    const warehouseMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'wh-c1-leaf', name: 'Co1 Leaf', companyId: 'co-1', isGroup: false },
+          { id: 'wh-c1-group', name: 'Co1 Group', companyId: 'co-1', isGroup: true },
+          { id: 'wh-c2-leaf', name: 'Co2 Leaf', companyId: 'co-2', isGroup: false },
+        ],
+      })),
+    };
     const injector = Injector.create({
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'sub-1' } } } },
@@ -140,24 +149,14 @@ describe('SubcontractingDetailComponent Order Summary', () => {
         },
         { provide: ConfirmationService, useValue: {} },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
-        {
-          provide: WarehouseService,
-          useValue: {
-            getList: vi.fn().mockReturnValue(of({
-              items: [
-                { id: 'wh-c1-leaf', name: 'Co1 Leaf', companyId: 'co-1', isGroup: false },
-                { id: 'wh-c1-group', name: 'Co1 Group', companyId: 'co-1', isGroup: true },
-                { id: 'wh-c2-leaf', name: 'Co2 Leaf', companyId: 'co-2', isGroup: false },
-              ],
-            })),
-          },
-        },
+        { provide: WarehouseService, useValue: warehouseMock },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new SubcontractingDetailComponent());
     comp.ngOnInit();
 
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
     expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1-leaf']);
   });
 });
