@@ -196,9 +196,10 @@ public class StockValuationService : DomainService
             }
         }
 
-        // Negative stock validation: block stock-out that would go negative
-        // unless the item explicitly allows it, or the global Stock Settings toggle does
-        if (quantityChange < 0 && newBalanceQty < -0.0001m
+        // Negative stock validation (ERPNext PR #71555): block any stock-out whose precision-rounded
+        // balance falls below zero (no 0.0001 tolerance that lets a 1-unit shortfall slip through),
+        // unless the item explicitly allows negative stock or the global Stock Settings toggle does.
+        if (quantityChange < 0 && IsNegativeWithPrecision(newBalanceQty)
             && !item.AllowNegativeStock
             && !await _settingProvider.IsTrueAsync(MyERPSettings.Stock.AllowNegativeStock))
         {
@@ -1321,6 +1322,17 @@ public class StockValuationService : DomainService
         }
 
         return tables;
+    }
+
+    /// <summary>
+    /// Precision-rounded negative-stock check (ERPNext PR #71555: <c>is_negative_with_precision</c>,
+    /// <c>validate_reserved_stock</c>, <c>update_entries_after.validate_negative_qty</c>).
+    /// Rounds <paramref name="quantity"/> to <paramref name="precision"/> decimal places and treats
+    /// any rounded balance &lt; 0 as a real shortfall without a 0.0001 tolerance band.
+    /// </summary>
+    public static bool IsNegativeWithPrecision(decimal quantity, int precision = 4)
+    {
+        return Math.Round(quantity, Math.Max(0, precision), MidpointRounding.AwayFromZero) < 0m;
     }
 }
 

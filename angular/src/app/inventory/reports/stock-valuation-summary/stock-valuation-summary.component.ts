@@ -149,12 +149,9 @@ export class StockValuationSummaryComponent implements OnInit {
   filteredRows = computed(() => filterValuationRows(this.summary()?.rows ?? [], this.searchTerm()));
 
   ngOnInit(): void {
-    this.warehouseService.getList({ maxResultCount: 100 } as any).subscribe({
-      next: res => this.warehouses.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
-    });
-
     const ctxId = this.companyContext.currentCompanyId() ?? '';
+    this.loadWarehouses(ctxId);
+
     if (ctxId) {
       this.companyId = ctxId;
       this.loadData();
@@ -162,11 +159,26 @@ export class StockValuationSummaryComponent implements OnInit {
       this.companyService.getList({ skipCount: 0, maxResultCount: 10, sorting: '' }).subscribe({
         next: res => {
           this.companyId = res.items?.[0]?.id ?? '';
-          if (this.companyId) this.loadData();
+          if (this.companyId) {
+            this.loadWarehouses(this.companyId);
+            this.loadData();
+          }
         },
         error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     }
+  }
+
+  private loadWarehouses(companyId: string): void {
+    this.warehouseService.getList({ companyId: companyId || undefined, maxResultCount: 100 } as any).subscribe({
+      next: res =>
+        this.warehouses.set(
+          (res.items ?? []).filter(
+            (w: any) => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId)
+          )
+        ),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   loadData(): void {

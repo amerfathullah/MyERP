@@ -245,6 +245,7 @@ public class PricingRuleApplicationTests
                 Rate = 100m,
                 DiscountPercentage = 10m,
                 DiscountAmount = 10m,
+                HasLastPurchaseDiscount = true,
                 Doctype = "Purchase Order"
             }
         };

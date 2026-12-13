@@ -330,9 +330,14 @@ public class PricingRuleApplicationService : DomainService
                 break;
 
             case PricingRuleType.Rate:
+                // Per ERPNext PR #71334: always clear discount_percentage; only clear discount_amount
+                // when it was carried from the last purchase, preserving a manual discount typed by the user.
                 item.DiscountPercentage = 0m;
-                item.DiscountAmount = 0m;
-                item.DiscountedRate = rule.Rate;
+                if (item.HasLastPurchaseDiscount)
+                {
+                    item.DiscountAmount = 0m;
+                }
+                item.DiscountedRate = Math.Max(0m, rule.Rate - item.DiscountAmount);
                 break;
 
             case PricingRuleType.FreeItem:
@@ -379,6 +384,8 @@ public class PricingRuleContext
     public string? UtmCampaign { get; set; }
     public decimal ConversionFactor { get; set; } = 1m;
     public bool SameTransactionUom { get; set; }
+    /// <summary>True when DiscountAmount was carried from the last purchase price list rate (ERPNext PR #71334).</summary>
+    public bool HasLastPurchaseDiscount { get; set; }
 
     // Outputs (set by rule application)
     public decimal DiscountPercentage { get; set; }

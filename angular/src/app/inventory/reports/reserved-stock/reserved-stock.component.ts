@@ -290,9 +290,13 @@ export class ReservedStockComponent implements OnInit {
   }
 
   loadWarehouses(): void {
-    this.warehouseService.getList({ maxResultCount: 100 } as any).subscribe({
+    const companyId = this.companyContextService.selectedCompanyId() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, maxResultCount: 100 } as any).subscribe({
       next: res => {
-        this.warehouses.set(res.items || []);
+        const items = (res.items || []).filter(
+          (w: any) => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId)
+        );
+        this.warehouses.set(items);
       },
     });
   }

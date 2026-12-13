@@ -259,12 +259,12 @@ export class StockProjectedQtyComponent implements OnInit {
   }
 
   private loadWarehouses(): void {
-    const companyId = this.companyContext.selectedCompanyId();
-    this.warehouseService.getList({ maxResultCount: 200 }).subscribe({
+    const companyId = this.companyContext.selectedCompanyId() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, maxResultCount: 200 } as any).subscribe({
       next: res => {
         const items = res.items || [];
         this.warehouses.set(
-          companyId ? items.filter(w => w.companyId === companyId) : items
+          items.filter((w: any) => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId))
         );
       },
       error: () => this.warehouses.set([]),

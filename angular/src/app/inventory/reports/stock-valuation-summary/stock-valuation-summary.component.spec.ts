@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { throwError } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { filterValuationRows, StockValuationSummaryComponent } from './stock-valuation-summary.component';
 import { StockValuationSummaryService } from '../../../proxy/inventory/stock-valuation-summary.service';
@@ -36,5 +36,32 @@ describe('StockValuationSummaryComponent logic', () => {
 
     expect(toaster.error).toHaveBeenCalledWith('Warehouses failed');
     expect(toaster.error).toHaveBeenCalledWith('Companies failed');
+  });
+
+  it('scopes warehouses to non-group entries of the active company', () => {
+    const warehouseMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'wh-c1-leaf', name: 'Main - C1', companyId: 'co-1', isGroup: false },
+          { id: 'wh-c1-group', name: 'All - C1', companyId: 'co-1', isGroup: true },
+          { id: 'wh-c2-leaf', name: 'Main - C2', companyId: 'co-2', isGroup: false },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: StockValuationSummaryService, useValue: { getSummary: vi.fn().mockReturnValue(of({ rows: [] })) } },
+        { provide: WarehouseService, useValue: warehouseMock },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new StockValuationSummaryComponent());
+    comp.ngOnInit();
+
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1-leaf']);
   });
 });

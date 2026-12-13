@@ -34,4 +34,32 @@ describe('StockProjectedQtyComponent', () => {
     expect(comp.data()).toBeNull();
     expect(toasterMock.error).toHaveBeenCalledWith('Projected qty query failed');
   });
+
+  it('scopes warehouses to non-group entries of the active company', () => {
+    const warehouseMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'wh-c1-leaf', name: 'Main - C1', companyId: 'comp-1', isGroup: false },
+          { id: 'wh-c1-group', name: 'All - C1', companyId: 'comp-1', isGroup: true },
+          { id: 'wh-c2-leaf', name: 'Main - C2', companyId: 'comp-2', isGroup: false },
+        ],
+      })),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: StockProjectedQtyService, useValue: { getReport: vi.fn().mockReturnValue(of({ rows: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: warehouseMock },
+        { provide: CompanyContextService, useValue: { selectedCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: { error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new StockProjectedQtyComponent());
+    comp.ngOnInit();
+
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1-leaf']);
+  });
 });

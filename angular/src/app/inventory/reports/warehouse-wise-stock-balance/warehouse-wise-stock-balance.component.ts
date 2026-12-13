@@ -261,9 +261,12 @@ export class WarehouseWiseStockBalanceComponent implements OnInit {
   }
 
   loadWarehouses() {
-    this.warehouseService.getList({ maxResultCount: 200 } as any).subscribe({
+    const companyId = this.companyContext.selectedCompanyId() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, maxResultCount: 200 } as any).subscribe({
       next: res => {
-        this.warehouses.set(res.items || []);
+        this.warehouses.set(
+          (res.items || []).filter((w: any) => !companyId || !w.companyId || w.companyId === companyId)
+        );
       },
       error: () => {
         this.warehouses.set([]);

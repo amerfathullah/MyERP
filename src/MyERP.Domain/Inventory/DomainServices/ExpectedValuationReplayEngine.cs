@@ -203,7 +203,8 @@ public static class ExpectedValuationReplayEngine
         public QueuePool(bool isLifo) => _isLifo = isLifo;
 
         public decimal Qty => _layers.Sum(l => l.Qty);
-        public decimal Value => _layers.Sum(l => l.Qty * l.Rate);
+        // Added sequentially in queue order to match the ledger's queue (ERPNext PR #71549).
+        public decimal Value => _layers.Aggregate(0m, (acc, l) => acc + (l.Qty * l.Rate));
         public decimal LastRate { get; private set; }
 
         public void Receive(decimal qty, decimal rate)
@@ -501,7 +502,7 @@ public static class ExpectedValuationReplayEngine
 
         if (Math.Abs(stock.Qty) < context.QtyTolerance)
         {
-            if (Math.Abs(stock.CarriedValue + stock.Value - valueBefore) >= context.ValueTolerance)
+            if (Math.Abs(stock.CarriedValue + (stock.Value - valueBefore)) >= context.ValueTolerance)
             {
                 basis = basis == BasisWriteOff ? basis : $"{basis}, {BasisWriteOff}";
             }
@@ -517,7 +518,7 @@ public static class ExpectedValuationReplayEngine
         else
         {
             stock.CarriedValue = Math.Round(
-                stock.CarriedValue + stock.Value - valueBefore,
+                stock.CarriedValue + (stock.Value - valueBefore),
                 context.CurrencyPrecision,
                 MidpointRounding.AwayFromZero);
         }

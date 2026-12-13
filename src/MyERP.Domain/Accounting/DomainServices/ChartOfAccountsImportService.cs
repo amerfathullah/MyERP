@@ -200,6 +200,38 @@ public class ChartOfAccountsImportService : DomainService
             createdAccounts.Add(account);
         }
 
+        // Per ERPNext PR #71467 (company.py create_round_off_account): add a Round Off leaf account
+        // under the Expense root when the imported chart has none so GL round-off never lacks an account.
+        var hasRoundOffAccount = createdAccounts.Any(a =>
+            !a.IsGroup && a.AccountName.Contains("Round Off", StringComparison.OrdinalIgnoreCase));
+        if (!hasRoundOffAccount)
+        {
+            var expenseRoot = createdAccounts.FirstOrDefault(a =>
+                a.AccountType == AccountType.Expense && a.IsGroup && !a.ParentAccountId.HasValue);
+            if (expenseRoot != null)
+            {
+                var roundOffCode = GenerateUniqueRoundOffCode(codeToIdMap);
+                var roundOffId = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+                var roundOffAccount = new Account(
+                    roundOffId,
+                    companyId,
+                    roundOffCode,
+                    "Round Off",
+                    AccountType.Expense,
+                    tenantId)
+                {
+                    ParentAccountId = expenseRoot.Id,
+                    IsGroup = false,
+                    AccountSubType = AccountSubType.OperatingExpense,
+                    Currency = company?.CurrencyCode ?? "MYR"
+                };
+
+                await _accountRepository.InsertAsync(roundOffAccount);
+                codeToIdMap[roundOffCode] = roundOffAccount.Id;
+                createdAccounts.Add(roundOffAccount);
+            }
+        }
+
         // Auto-assign default accounts on company based on created accounts (per ERPNext set_default_accounts)
         if (company != null && _companyRepository != null)
         {
@@ -457,6 +489,17 @@ public class ChartOfAccountsImportService : DomainService
             Visit(row);
 
         return result;
+    }
+
+    private static string GenerateUniqueRoundOffCode(Dictionary<string, Guid> existingCodes)
+    {
+        if (!existingCodes.ContainsKey("5800"))
+            return "5800";
+
+        var suffix = 1;
+        while (existingCodes.ContainsKey($"5800-{suffix}"))
+            suffix++;
+        return $"5800-{suffix}";
     }
 }
 
