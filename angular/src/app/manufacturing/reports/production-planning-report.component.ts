@@ -285,7 +285,8 @@ export class ProductionPlanningReportComponent implements OnInit {
   }
 
   loadLookups() {
-    this.warehouseService.getList({ maxResultCount: 500 }).subscribe(res => {
+    const companyId = this.companyContext.selectedCompanyId() || undefined;
+    this.warehouseService.getList({ companyId, maxResultCount: 500 } as any).subscribe(res => {
       this.warehouses.set(res.items ?? []);
     });
 

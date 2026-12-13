@@ -122,6 +122,43 @@ public class MasterProductionSchedule : FullAuditedAggregateRoot<Guid>, IMultiTe
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = DocumentStatus.Cancelled;
     }
+
+    /// <summary>
+    /// Returns false because Master Production Schedule submission no longer auto-enqueues background
+    /// MRP Log creation per ERPNext PR #67991 (<c>master_production_schedule.py</c> removed
+    /// <c>on_submit -> enqueue_mrp_creation</c>).
+    /// </summary>
+    public static bool ShouldAutoEnqueueMrpOnSubmit() => false;
+
+    /// <summary>
+    /// Computes MRP bucket capacity from an item's <c>CapacityPerDay</c> and reporting bucket size
+    /// per ERPNext PR #68091 (<c>material_requirements_planning_report.py: get_capacity</c>):
+    /// <c>Daily = 1</c>, <c>Weekly = 7</c>, default/Monthly = <c>30</c> days.
+    /// </summary>
+    public static decimal ComputeMrpBucketCapacity(decimal? capacityPerDay, string? bucketSize)
+    {
+        if (!capacityPerDay.HasValue || capacityPerDay.Value <= 0m)
+            return 0m;
+
+        var days = bucketSize?.Trim() switch
+        {
+            "Daily" => 1,
+            "Weekly" => 7,
+            _ => 30
+        };
+
+        return Math.Ceiling(Math.Truncate(capacityPerDay.Value) * days);
+    }
+
+    /// <summary>
+    /// Computes MRP release date by subtracting <c>ceil(leadTimeDays)</c> from <paramref name="deliveryDate"/>
+    /// per ERPNext PR #68091 (<c>material_requirements_planning_report.py: set_lead_time</c>).
+    /// </summary>
+    public static DateTime ComputeMrpReleaseDate(DateTime deliveryDate, decimal leadTimeDays)
+    {
+        var roundedLeadDays = (int)Math.Ceiling(Math.Max(0m, leadTimeDays));
+        return deliveryDate.Date.AddDays(-roundedLeadDays);
+    }
 }
 
 /// <summary>Staged reference to an open Sales Order pulled in for demand aggregation.</summary>

@@ -555,6 +555,17 @@ public class Project : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return (updated, anyChanged);
     }
+
+    /// <summary>
+    /// Determines whether the <c>HolidayList</c> field should be visible on a Project form
+    /// per ERPNext PR #69395 (<c>project.json</c>): visible when <paramref name="collectProgress"/> is
+    /// enabled OR when a <paramref name="projectTemplateId"/> is selected so template task schedules
+    /// can honor project holidays.
+    /// </summary>
+    public static bool ShouldDisplayHolidayListField(bool collectProgress, Guid? projectTemplateId)
+    {
+        return collectProgress || (projectTemplateId.HasValue && projectTemplateId.Value != Guid.Empty);
+    }
 }
 
 public sealed record ProjectRolePermissionRule(

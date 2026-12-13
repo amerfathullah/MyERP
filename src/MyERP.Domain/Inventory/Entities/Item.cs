@@ -661,6 +661,19 @@ public class Item : FullAuditedAggregateRoot<Guid>, IMultiTenant
                     $"As there are existing stock transactions for Item '{itemCode}', you can not change the values for {string.Join(", ", changed)}.");
         }
     }
+
+    /// <summary>
+    /// Determines whether an Item's linked <c>ItemLeadTime</c> record must be renamed to keep
+    /// matching its parent Item code after an Item rename per ERPNext PR #68027
+    /// (<c>item.py: after_rename / rename_lead_time</c>).
+    /// </summary>
+    public static bool ShouldRenameItemLeadTime(string? existingLeadTimeName, string newItemCode)
+    {
+        if (string.IsNullOrWhiteSpace(existingLeadTimeName) || string.IsNullOrWhiteSpace(newItemCode))
+            return false;
+
+        return !string.Equals(existingLeadTimeName.Trim(), newItemCode.Trim(), StringComparison.Ordinal);
+    }
 }
 
 public readonly record struct ItemRestrictedFieldSnapshot(

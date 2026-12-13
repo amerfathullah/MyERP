@@ -16,13 +16,14 @@ describe('MasterProductionScheduleFormComponent', () => {
       cancel: vi.fn().mockReturnValue(of({})),
     };
     const confirmationMock = { warn: vi.fn().mockReturnValue(of(Confirmation.Status.reject)) };
+    const warehouseMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
 
     const injector = Injector.create({
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'mps-1' } } } },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: MasterProductionScheduleService, useValue: serviceMock },
-        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: warehouseMock },
         { provide: ManufacturingService, useValue: { getBomList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
         { provide: ConfirmationService, useValue: confirmationMock },
@@ -32,6 +33,7 @@ describe('MasterProductionScheduleFormComponent', () => {
 
     const comp = runInInjectionContext(injector, () => new MasterProductionScheduleFormComponent());
     comp.ngOnInit();
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
     comp.cancelSchedule();
     expect(serviceMock.cancel).not.toHaveBeenCalled();
 
