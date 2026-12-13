@@ -263,12 +263,7 @@ export class SerialAndBatchBundleListComponent implements OnInit {
 
   ngOnInit(): void {
     this.companyContext.load();
-    this.warehouseService.getList({ maxResultCount: 200 }).subscribe({
-      next: res => {
-        this.allWarehouses = res.items ?? [];
-        this.refreshWarehouses();
-      },
-    });
+    this.loadWarehouses(this.companyContext.currentCompanyId());
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => {
@@ -282,10 +277,20 @@ export class SerialAndBatchBundleListComponent implements OnInit {
     });
   }
 
+  private loadWarehouses(companyId?: string | null): void {
+    const cid = companyId || this.companyId || this.companyContext.currentCompanyId() || undefined;
+    this.warehouseService.getList({ companyId: cid, maxResultCount: 200 } as any).subscribe({
+      next: res => {
+        this.allWarehouses = res.items ?? [];
+        this.refreshWarehouses();
+      },
+    });
+  }
+
   onCompanyChange(): void {
     this.itemId = '';
     this.warehouseId = '';
-    this.refreshWarehouses();
+    this.loadWarehouses(this.companyId);
     this.selectedBundle.set(null);
     this.loadItems();
     this.load();

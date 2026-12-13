@@ -266,6 +266,17 @@ public class LoyaltyPointService : DomainService
         var program = await _programRepository.GetAsync(loyaltyProgramId);
         return totalPoints * program.ConversionFactor;
     }
+
+    /// <summary>
+    /// Determines whether <c>set_loyalty_program</c> should update the Customer's loyalty program
+    /// per ERPNext PR #70931 (<c>sales_invoice/services/loyalty.py: set_loyalty_program</c>):
+    /// silently skips updating the Customer when the caller lacks Customer write permission instead
+    /// of failing invoice submission/save.
+    /// </summary>
+    public static bool ShouldSilentlyUpdateCustomerLoyaltyProgram(bool hasCustomerWritePermission)
+    {
+        return hasCustomerWritePermission;
+    }
 }
 
 /// <summary>

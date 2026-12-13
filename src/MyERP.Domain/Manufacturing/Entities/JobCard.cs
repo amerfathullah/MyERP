@@ -512,6 +512,43 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = JobCardStatus.Cancelled;
     }
+
+    /// <summary>
+    /// Determines whether any material on this Job Card is short-transferred per ERPNext PR #71141
+    /// (<c>job_card.py: has_short_transferred_material</c>):
+    /// an item blocks submission ONLY when it is below BOTH the card's Work Order share
+    /// (<paramref name="itemsShortOfWorkOrderShare"/>) AND its card row's editable <c>RequiredQty</c>.
+    /// Items in <paramref name="itemsShortOfWorkOrderShare"/> with no card row default to short.
+    /// </summary>
+    public static bool HasShortTransferredMaterial(
+        IEnumerable<(Guid ItemId, decimal TransferredQty, decimal RequiredQty)> cardItems,
+        IReadOnlySet<Guid> itemsShortOfWorkOrderShare,
+        int precision = 4)
+    {
+        if (itemsShortOfWorkOrderShare == null || itemsShortOfWorkOrderShare.Count == 0)
+            return false;
+
+        var shortRows = new Dictionary<Guid, bool>();
+        if (cardItems != null)
+        {
+            foreach (var row in cardItems)
+            {
+                var isShort = Math.Round(row.TransferredQty, precision, MidpointRounding.AwayFromZero)
+                    < Math.Round(row.RequiredQty, precision, MidpointRounding.AwayFromZero);
+                shortRows[row.ItemId] = shortRows.GetValueOrDefault(row.ItemId, false) || isShort;
+            }
+        }
+
+        foreach (var itemId in itemsShortOfWorkOrderShare)
+        {
+            if (shortRows.GetValueOrDefault(itemId, true))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>

@@ -39,21 +39,19 @@ describe('SerialAndBatchBundleListComponent', () => {
   });
 
   it('scopes filter warehouses to selected company and clears warehouseId on company switch', () => {
+    const warehouseMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'wh-c1', name: 'Co1 WH', companyId: 'co-1' },
+          { id: 'wh-c2', name: 'Co2 WH', companyId: 'co-2' },
+        ],
+      })),
+    };
     const injector = Injector.create({
       providers: [
         { provide: SerialAndBatchBundleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-        {
-          provide: WarehouseService,
-          useValue: {
-            getList: vi.fn().mockReturnValue(of({
-              items: [
-                { id: 'wh-c1', name: 'Co1 WH', companyId: 'co-1' },
-                { id: 'wh-c2', name: 'Co2 WH', companyId: 'co-2' },
-              ],
-            })),
-          },
-        },
+        { provide: WarehouseService, useValue: warehouseMock },
         { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'co-1' }, { id: 'co-2' }] })) } },
         { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => 'co-1' } },
         { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
@@ -62,11 +60,13 @@ describe('SerialAndBatchBundleListComponent', () => {
 
     const comp = runInInjectionContext(injector, () => new SerialAndBatchBundleListComponent());
     comp.ngOnInit();
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
     expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1']);
 
     comp.warehouseId = 'wh-c1';
     comp.companyId = 'co-2';
     comp.onCompanyChange();
+    expect(warehouseMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'co-2' }));
     expect(comp.warehouseId).toBe('');
     expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c2']);
   });

@@ -1040,6 +1040,27 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", "Submit permission on Journal Entry is required.");
         }
     }
+
+    /// <summary>
+    /// Returns true when <paramref name="docType"/> is exempted from generic linked-document
+    /// auto-cancellation per ERPNext PR #70728 (<c>hooks.py: auto_cancel_exempted_doctypes</c>),
+    /// which adds <c>Asset Depreciation Schedule</c> alongside ledger and payment entries so
+    /// Asset lifecycle handles schedule cancellation explicitly.
+    /// </summary>
+    public static bool IsAutoCancelExemptedDocType(string? docType)
+    {
+        if (string.IsNullOrWhiteSpace(docType))
+            return false;
+
+        var normalized = docType.Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        return normalized.Equals("PaymentEntry", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("GLEntry", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("StockLedgerEntry", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("PaymentLedgerEntry", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("AdvancePaymentLedgerEntry", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("AccountClosingBalance", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("AssetDepreciationSchedule", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 public readonly record struct SalvageValueSyncResult(

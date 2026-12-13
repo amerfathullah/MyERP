@@ -1270,4 +1270,59 @@ public class TransactionValidationService : DomainService
             .WithData("detail",
                 $"Row {rowIdx}: {accountLabel} is a {partyAccountType} account and cannot be used as {ctx}Account. Please select a different account.");
     }
+
+    /// <summary>
+    /// Validates user company permission on report filter inputs per ERPNext PR #71175
+    /// (<c>trial_balance.py: validate_company_permission</c>):
+    /// - Only <c>null</c> or empty string (<c>""</c>) bypasses the check (falsy strings like <c>"0"</c>
+    ///   or <c>"false"</c> are still checked rather than silently bypassing SQL filters).
+    /// - When <paramref name="allowedCompanies"/> is non-empty, rejects any company not in the allowed set.
+    /// </summary>
+    public static void ValidateReportCompanyPermission(
+        string? companyFilter,
+        IReadOnlyCollection<string>? allowedCompanies)
+    {
+        if (companyFilter == null || companyFilter.Length == 0)
+        {
+            return;
+        }
+
+        if (allowedCompanies == null || allowedCompanies.Count == 0)
+        {
+            return;
+        }
+
+        if (!allowedCompanies.Contains(companyFilter, StringComparer.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("company", companyFilter)
+                .WithData("detail", $"Not permitted to access report data for Company {companyFilter}.");
+        }
+    }
+
+    /// <summary>
+    /// Strongly-typed GUID overload of <see cref="ValidateReportCompanyPermission(string?, IReadOnlyCollection{string}?)"/>
+    /// per ERPNext PR #71175.
+    /// </summary>
+    public static void ValidateReportCompanyPermission(
+        Guid? requestedCompanyId,
+        IReadOnlyCollection<Guid>? allowedCompanyIds)
+    {
+        if (!requestedCompanyId.HasValue || requestedCompanyId.Value == Guid.Empty)
+        {
+            return;
+        }
+
+        if (allowedCompanyIds == null || allowedCompanyIds.Count == 0)
+        {
+            return;
+        }
+
+        if (!allowedCompanyIds.Contains(requestedCompanyId.Value))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("companyId", requestedCompanyId.Value)
+                .WithData("detail", $"Not permitted to access report data for Company {requestedCompanyId.Value}.");
+        }
+    }
 }

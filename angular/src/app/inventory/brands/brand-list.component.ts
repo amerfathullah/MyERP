@@ -190,7 +190,7 @@ export class BrandListComponent implements OnInit {
 
   loadWarehouses(): void {
     const cid = this.companyContext.currentCompanyId();
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+    this.warehouseService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: res => this.warehouses.set(
         (res.items ?? []).filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))
       ),
@@ -200,7 +200,7 @@ export class BrandListComponent implements OnInit {
 
   loadAccounts(): void {
     const cid = this.companyContext.currentCompanyId();
-    this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
+    this.accountService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set(
         (res.items ?? []).filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
       ),

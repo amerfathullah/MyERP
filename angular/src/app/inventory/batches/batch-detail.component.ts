@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
 import { BatchService } from '../../proxy/inventory/batch.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
@@ -251,6 +252,7 @@ export class BatchDetailComponent implements OnInit {
   private confirmation = inject(ConfirmationService);
   private batchService = inject(BatchService);
   private warehouseService = inject(WarehouseService);
+  private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
   private router = inject(Router);
 
@@ -284,7 +286,8 @@ export class BatchDetailComponent implements OnInit {
       },
       error: () => this.router.navigate(['/inventory/batches'])
     });
-    this.warehouseService.getList({ maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
+    const cid = (this.batch() as any)?.companyId || this.companyContext.currentCompanyId() || undefined;
+    this.warehouseService.getList({ companyId: cid, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
       next: (r: any) => {
         this.allWarehouses = r.items ?? [];
         this.refreshWarehouses();
