@@ -177,7 +177,59 @@ public class StockRepostGuardService : DomainService
 
         return new RepostPreviewPartition(toRepost, pending, blocked);
     }
+
+    /// <summary>
+    /// Collects submitted Sales Invoice IDs billed against <paramref name="deliveryNoteIds"/> via the
+    /// deduplicated union of direct <c>DeliveryNoteId</c> links and indirect <c>DeliveryNoteItemId</c> links
+    /// (ERPNext PR #71545: <c>_update_post_delivery_billed_vouchers</c>), excluding invoices already present
+    /// in <paramref name="existingInvoiceIds"/>.
+    /// </summary>
+    public static IReadOnlyList<Guid> CollectPostDeliveryBilledInvoiceIds(
+        ISet<Guid>? deliveryNoteIds,
+        IEnumerable<PostDeliveryBilledItemLink>? invoiceItems,
+        IReadOnlyDictionary<Guid, Guid>? deliveryNoteItemToParentDnId,
+        ISet<Guid>? existingInvoiceIds = null)
+    {
+        if (deliveryNoteIds == null || deliveryNoteIds.Count == 0 || invoiceItems == null)
+            return Array.Empty<Guid>();
+
+        var directMatched = new HashSet<Guid>();
+        var itemMatched = new HashSet<Guid>();
+
+        foreach (var row in invoiceItems)
+        {
+            if (!row.IsSubmitted || row.SalesInvoiceId == Guid.Empty)
+                continue;
+
+            if (row.DeliveryNoteId.HasValue && deliveryNoteIds.Contains(row.DeliveryNoteId.Value))
+            {
+                directMatched.Add(row.SalesInvoiceId);
+            }
+
+            if (row.DeliveryNoteItemId.HasValue
+                && deliveryNoteItemToParentDnId != null
+                && deliveryNoteItemToParentDnId.TryGetValue(row.DeliveryNoteItemId.Value, out var parentDnId)
+                && deliveryNoteIds.Contains(parentDnId))
+            {
+                itemMatched.Add(row.SalesInvoiceId);
+            }
+        }
+
+        directMatched.UnionWith(itemMatched);
+        if (existingInvoiceIds != null && existingInvoiceIds.Count > 0)
+        {
+            directMatched.ExceptWith(existingInvoiceIds);
+        }
+
+        return directMatched.ToList();
+    }
 }
+
+public sealed record PostDeliveryBilledItemLink(
+    Guid SalesInvoiceId,
+    Guid? DeliveryNoteId,
+    Guid? DeliveryNoteItemId,
+    bool IsSubmitted);
 
 public sealed record RepostPreviewCandidate(
     Guid ItemId,

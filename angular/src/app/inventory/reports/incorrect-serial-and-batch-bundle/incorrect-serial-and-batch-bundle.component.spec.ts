@@ -66,4 +66,33 @@ describe('IncorrectSerialAndBatchBundleComponent', () => {
 
     expect(svcMock.fixIncorrectSerialAndBatchBundles).toHaveBeenCalledWith({ bundleIds: ['b1'] });
   });
+
+  it('scopes warehouses to non-group entries of the active company', () => {
+    const warehouseMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'wh-c1-leaf', name: 'Main - C1', companyId: 'c1', isGroup: false },
+          { id: 'wh-c1-group', name: 'All - C1', companyId: 'c1', isGroup: true },
+          { id: 'wh-c2-leaf', name: 'Main - C2', companyId: 'c2', isGroup: false },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: StockDiagnosticsService, useValue: { getIncorrectSerialAndBatchBundles: vi.fn().mockReturnValue(of({ rows: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: warehouseMock },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'c1', name: 'Main Co' }] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'c1' } },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new IncorrectSerialAndBatchBundleComponent());
+    comp.ngOnInit();
+
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'c1' }));
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1-leaf']);
+  });
 });

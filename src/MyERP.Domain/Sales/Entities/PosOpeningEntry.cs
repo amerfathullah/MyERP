@@ -103,6 +103,22 @@ public class PosOpeningEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Instance helper delegating to <see cref="IsOutdatedForSystemDate"/>.</summary>
     public bool IsOutdated(DateTime currentSystemDateTime) =>
         IsOutdatedForSystemDate(OpeningTime, currentSystemDateTime);
+
+    /// <summary>
+    /// Validates before creating a POS Opening Entry that the user holds create permission on the
+    /// configured POS invoice type (ERPNext PR #71587: <c>pos_controller.js:get_invoice_doctype</c>),
+    /// throwing a clear message instead of failing after opening entry creation.
+    /// </summary>
+    public static void ValidateCanCreatePosInvoiceType(string invoiceDocType, bool canCreateInvoiceType)
+    {
+        if (canCreateInvoiceType)
+            return;
+
+        var label = string.IsNullOrWhiteSpace(invoiceDocType) ? "POS Invoice" : invoiceDocType.Trim();
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("invoiceDocType", label)
+            .WithData("detail", $"You do not have permission to create {label}.");
+    }
 }
 
 public class PosOpeningPayment : CreationAuditedEntity<Guid>

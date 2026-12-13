@@ -203,6 +203,21 @@ public class PosProfile : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", "Not permitted to query items for the specified POS Profile.");
         }
     }
+
+    /// <summary>
+    /// Returns whether <paramref name="docType"/> is a permitted Print Format target for a POS Profile
+    /// (ERPNext PR #67126: <c>pos_profile.js</c>). Both <c>POS Invoice</c> and <c>Sales Invoice</c>
+    /// print formats are allowed because POS Settings can switch between either invoice type.
+    /// </summary>
+    public static bool IsAllowedPrintFormatDocType(string? docType)
+    {
+        if (string.IsNullOrWhiteSpace(docType))
+            return false;
+
+        var normalized = docType.Trim().Replace(" ", string.Empty);
+        return string.Equals(normalized, "POSInvoice", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "SalesInvoice", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 /// <summary>

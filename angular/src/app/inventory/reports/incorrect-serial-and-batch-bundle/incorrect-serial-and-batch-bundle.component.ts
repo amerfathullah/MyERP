@@ -82,9 +82,11 @@ export class IncorrectSerialAndBatchBundleComponent implements OnInit {
 
   loadLookups(): void {
     const companyId = this.filters.get('companyId')?.value || undefined;
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'name' }).subscribe(res => {
+    this.warehouseService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 500, sorting: 'name' } as any).subscribe(res => {
       const list = res.items ?? [];
-      this.warehouses.set(companyId ? list.filter(w => w.companyId === companyId) : list);
+      this.warehouses.set(
+        list.filter((w: any) => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId))
+      );
     });
     this.itemService
       .getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: 'itemCode' })

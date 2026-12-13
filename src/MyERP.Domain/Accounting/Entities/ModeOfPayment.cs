@@ -35,4 +35,30 @@ public class ModeOfPayment : FullAuditedAggregateRoot<Guid>, IMultiTenant
         Type = type;
         TenantId = tenantId;
     }
+
+    /// <summary>
+    /// Enforces both Mode of Payment and resolved Bank/Cash Account select permissions when resolving
+    /// a payment mode's default account (ERPNext PR #70638: <c>check_mode_of_payment_permission</c>
+    /// + <c>get_bank_cash_account</c>).
+    /// </summary>
+    public static void ValidateBankCashAccountLookupPermissions(
+        string modeOfPaymentName,
+        bool canSelectModeOfPayment,
+        string? resolvedAccountName,
+        bool canSelectAccount)
+    {
+        if (!canSelectModeOfPayment)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("modeOfPayment", modeOfPaymentName)
+                .WithData("detail", $"You do not have permission to select Mode of Payment {modeOfPaymentName}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(resolvedAccountName) && !canSelectAccount)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("account", resolvedAccountName)
+                .WithData("detail", $"You do not have permission to select Account {resolvedAccountName}");
+        }
+    }
 }
