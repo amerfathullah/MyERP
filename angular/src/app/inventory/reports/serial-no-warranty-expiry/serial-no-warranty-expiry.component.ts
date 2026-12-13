@@ -329,8 +329,13 @@ export class SerialNoWarrantyExpiryComponent implements OnInit {
   }
 
   loadLookups(): void {
-    this.warehouseService.getList({ maxResultCount: 200 } as any).subscribe(res => {
-      this.warehouses.set(res.items || []);
+    const companyId = this.companyContext.selectedCompanyId() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, maxResultCount: 200 } as any).subscribe(res => {
+      this.warehouses.set(
+        (res.items || []).filter(
+          (w: any) => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId)
+        )
+      );
     });
 
     this.itemService.getList({ maxResultCount: 500 } as any).subscribe(res => {

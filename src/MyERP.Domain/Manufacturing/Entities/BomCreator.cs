@@ -196,7 +196,71 @@ public class BomCreator : FullAuditedAggregateRoot<Guid>, IMultiTenant
             StockQty: qty * factor,
             BomId: bomId);
     }
+
+    /// <summary>
+    /// Validates before submit that every intermediate semi-finished good produced by a non-final
+    /// operation stage is consumed by at least one operation material or stage input
+    /// (ERPNext PR #71349: <c>OperationPlan.validate_semi_finished_goods_are_used</c>).
+    /// </summary>
+    public static void ValidateSemiFinishedGoodsAreUsed(
+        bool producesItemAtEachOperation,
+        IReadOnlyList<BomCreatorOperationStage> operations,
+        IEnumerable<(Guid ItemId, Guid? OperationId)> materials,
+        IEnumerable<Guid>? stageInputItemIds = null)
+    {
+        if (!producesItemAtEachOperation || operations == null || operations.Count <= 1)
+            return;
+
+        var used = new HashSet<Guid>();
+        if (materials != null)
+        {
+            foreach (var mat in materials)
+            {
+                if (mat.OperationId.HasValue && mat.OperationId.Value != Guid.Empty && mat.ItemId != Guid.Empty)
+                {
+                    used.Add(mat.ItemId);
+                }
+            }
+        }
+
+        if (stageInputItemIds != null)
+        {
+            foreach (var inputId in stageInputItemIds)
+            {
+                if (inputId != Guid.Empty)
+                    used.Add(inputId);
+            }
+        }
+
+        var problems = new List<string>();
+        // Every non-final operation stage's semi-finished output must be consumed by a later operation.
+        for (int i = 0; i < operations.Count - 1; i++)
+        {
+            var stage = operations[i];
+            if (stage.OutputItemId.HasValue
+                && stage.OutputItemId.Value != Guid.Empty
+                && !used.Contains(stage.OutputItemId.Value))
+            {
+                var outputLabel = string.IsNullOrWhiteSpace(stage.OutputItemCode)
+                    ? stage.OutputItemId.Value.ToString()
+                    : stage.OutputItemCode;
+                problems.Add(
+                    $"The operation {stage.OperationName} makes {outputLabel}, but no later operation uses it. Add {outputLabel} as a material to at least one operation after {stage.OperationName}, or clear its Semi-finished Good.");
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", string.Join(" ", problems));
+        }
+    }
 }
+
+public sealed record BomCreatorOperationStage(
+    string OperationName,
+    Guid? OutputItemId,
+    string? OutputItemCode = null);
 
 public readonly record struct BomCreatorSavedPartSnapshot(
     Guid ItemId,

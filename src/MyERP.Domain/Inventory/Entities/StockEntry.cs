@@ -286,4 +286,16 @@ public class StockEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccount
             FgCompletedQty = 0;
         }
     }
+
+    /// <summary>
+    /// Returns true when a stock row should skip expense-to-stock GL pairing because it is an opening
+    /// entry (ERPNext PR #71367: <c>BaseStockGLComposer</c>). Opening stock was not purchased in the
+    /// current period and therefore adds no period expense to stock.
+    /// </summary>
+    public static bool ShouldSkipStockExpensePairGl(bool documentIsOpening, bool itemIsOpening = false) =>
+        documentIsOpening || itemIsOpening;
+
+    /// <summary>Instance helper delegating to <see cref="ShouldSkipStockExpensePairGl"/>.</summary>
+    public bool ShouldSkipExpensePairGl(bool itemIsOpening = false) =>
+        ShouldSkipStockExpensePairGl(IsOpening, itemIsOpening);
 }

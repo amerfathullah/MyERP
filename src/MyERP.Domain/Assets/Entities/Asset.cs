@@ -934,6 +934,45 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
             or AssetStatus.PartiallyDepreciated
             or AssetStatus.FullyDepreciated
             or AssetStatus.InMaintenance;
+
+    /// <summary>
+    /// Links a manually submitted depreciation Journal Entry to the first matching unbooked schedule row
+    /// (ERPNext PR #70282: <c>AssetService.update_depreciation_schedule_for_manual_je</c>).
+    /// Compares schedule date by calendar date (ignoring time-of-day) and amount rounded to precision,
+    /// and stops after linking the first matching row so duplicate rows on the same date stay unlinked.
+    /// </summary>
+    public DepreciationScheduleEntry? LinkManualDepreciationJournalEntry(
+        DateTime postingDate,
+        decimal debitAmount,
+        Guid journalEntryId,
+        Guid? financeBookId = null,
+        int precision = 2)
+    {
+        if (journalEntryId == Guid.Empty || DepreciationSchedule == null || DepreciationSchedule.Count == 0)
+            return null;
+
+        var targetDate = postingDate.Date;
+        var roundedDebit = Math.Round(debitAmount, precision, MidpointRounding.AwayFromZero);
+
+        foreach (var row in DepreciationSchedule)
+        {
+            if (row.IsBooked || row.JournalEntryId.HasValue)
+                continue;
+
+            if (financeBookId.HasValue && row.FinanceBookId != financeBookId)
+                continue;
+
+            if (row.ScheduleDate.Date == targetDate
+                && Math.Round(row.DepreciationAmount, precision, MidpointRounding.AwayFromZero) == roundedDebit)
+            {
+                row.JournalEntryId = journalEntryId;
+                row.IsBooked = true;
+                return row;
+            }
+        }
+
+        return null;
+    }
 }
 
 public readonly record struct SalvageValueSyncResult(

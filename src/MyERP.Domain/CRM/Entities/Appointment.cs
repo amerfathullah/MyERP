@@ -176,4 +176,36 @@ public class Appointment : FullAuditedAggregateRoot<Guid>, IMultiTenant
         throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
             .WithData("detail", "Calendar Event is set by the appointment and cannot be set by hand.");
     }
+
+    /// <summary>
+    /// Determines whether a rescheduled appointment must be reassigned to a free agent using the
+    /// persisted assigned-agent set rather than a transient form payload
+    /// (ERPNext PR #70168: <c>Appointment.reassign_if_agent_busy</c> + <c>get_assigned_agents</c>).
+    /// </summary>
+    public static bool ShouldReassignOnReschedule(
+        bool scheduledTimeChanged,
+        IEnumerable<Guid>? persistedAssignedAgents,
+        ISet<Guid>? busyAgents)
+    {
+        if (!scheduledTimeChanged || persistedAssignedAgents == null || busyAgents == null || busyAgents.Count == 0)
+            return false;
+
+        return persistedAssignedAgents.Any(agentId => agentId != Guid.Empty && busyAgents.Contains(agentId));
+    }
+
+    /// <summary>
+    /// Resolves the agent to auto-assign, skipping auto-assignment whenever persisted assigned agents
+    /// already exist (ERPNext PR #70168: <c>Appointment.auto_assign</c>).
+    /// </summary>
+    public static Guid? ResolveAutoAssignCandidate(
+        IEnumerable<Guid>? persistedAssignedAgents,
+        Guid? freeAgentUserId)
+    {
+        if (persistedAssignedAgents != null && persistedAssignedAgents.Any(a => a != Guid.Empty))
+            return null;
+
+        return freeAgentUserId.HasValue && freeAgentUserId.Value != Guid.Empty
+            ? freeAgentUserId.Value
+            : null;
+    }
 }
