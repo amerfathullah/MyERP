@@ -91,6 +91,18 @@ public class PosOpeningEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     /// <summary>Total opening float across all payment modes.</summary>
     public decimal TotalOpeningAmount => _payments.Sum(p => p.OpeningAmount);
+
+    /// <summary>
+    /// Determines whether an opening entry is outdated relative to <paramref name="currentSystemDateTime"/>
+    /// in the system timezone (ERPNext PR #71586: <c>pos_controller.js:check_outdated_pos_opening_entry</c>).
+    /// Comparing calendar dates in the system timezone avoids false positives across user/server timezone offsets.
+    /// </summary>
+    public static bool IsOutdatedForSystemDate(DateTime periodStartDate, DateTime currentSystemDateTime) =>
+        periodStartDate.Date != currentSystemDateTime.Date;
+
+    /// <summary>Instance helper delegating to <see cref="IsOutdatedForSystemDate"/>.</summary>
+    public bool IsOutdated(DateTime currentSystemDateTime) =>
+        IsOutdatedForSystemDate(OpeningTime, currentSystemDateTime);
 }
 
 public class PosOpeningPayment : CreationAuditedEntity<Guid>

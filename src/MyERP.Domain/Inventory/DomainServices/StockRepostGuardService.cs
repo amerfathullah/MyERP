@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Inventory.Entities;
@@ -139,4 +140,53 @@ public class StockRepostGuardService : DomainService
             targets.Contains((s.ItemId, s.WarehouseId))
             && IsLaterStockLedgerEntry(s.PostingDate, s.CreationTime, postingDate, voucherFirstCreation));
     }
+
+    /// <summary>
+    /// Partitions stock valuation comparison repost-preview rows into actionable <c>ToRepost</c>,
+    /// already-queued <c>Pending</c>, and refused <c>Blocked</c> lists
+    /// (ERPNext PR #71340: <c>stock_valuation_comparison.py:get_repost_preview</c>).
+    /// Entries with a non-empty <c>BlockedReason</c> (e.g., closed accounting period) or an existing
+    /// <c>PendingRepostId</c> are excluded from <c>ToRepost</c>.
+    /// </summary>
+    public static RepostPreviewPartition PartitionRepostPreviewEntries(
+        IReadOnlyList<RepostPreviewCandidate>? candidates)
+    {
+        if (candidates == null || candidates.Count == 0)
+        {
+            return new RepostPreviewPartition(
+                Array.Empty<RepostPreviewCandidate>(),
+                Array.Empty<RepostPreviewCandidate>(),
+                Array.Empty<RepostPreviewCandidate>());
+        }
+
+        var toRepost = new List<RepostPreviewCandidate>();
+        var pending = new List<RepostPreviewCandidate>();
+        var blocked = new List<RepostPreviewCandidate>();
+
+        foreach (var row in candidates)
+        {
+            var hasPending = !string.IsNullOrWhiteSpace(row.PendingRepostRef);
+            var hasBlocked = !string.IsNullOrWhiteSpace(row.BlockedReason);
+            if (hasPending)
+                pending.Add(row);
+            if (hasBlocked)
+                blocked.Add(row);
+            if (!hasPending && !hasBlocked)
+                toRepost.Add(row);
+        }
+
+        return new RepostPreviewPartition(toRepost, pending, blocked);
+    }
 }
+
+public sealed record RepostPreviewCandidate(
+    Guid ItemId,
+    Guid WarehouseId,
+    DateTime PostingDate,
+    string? PendingRepostRef = null,
+    string? BlockedReason = null);
+
+public sealed record RepostPreviewPartition(
+    IReadOnlyList<RepostPreviewCandidate> ToRepost,
+    IReadOnlyList<RepostPreviewCandidate> Pending,
+    IReadOnlyList<RepostPreviewCandidate> Blocked);

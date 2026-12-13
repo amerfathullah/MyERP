@@ -211,8 +211,8 @@ export class StockQtyVsBatchQtyComponent implements OnInit {
 
   ngOnInit(): void {
     const companyId = this.companyContext.currentCompanyId() ?? undefined;
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200 }).subscribe({
-      next: res => this.warehouses.set((res.items ?? []).filter(w => !w.isGroup && (!companyId || w.companyId === companyId))),
+    this.warehouseService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 200 } as any).subscribe({
+      next: res => this.warehouses.set((res.items ?? []).filter(w => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId))),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     this.itemService.getList({ skipCount: 0, maxResultCount: 500, companyId, hasBatchNo: true }).subscribe({

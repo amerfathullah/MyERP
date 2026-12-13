@@ -25,4 +25,30 @@ describe('TotalStockSummaryComponent', () => {
     expect(comp.isLoading()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Total stock failed');
   });
+
+  it('scopes warehouses to non-group entries of the active company', () => {
+    const warehouseMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'wh-c1-leaf', name: 'Main - C1', companyId: 'co-1', isGroup: false },
+          { id: 'wh-c1-group', name: 'All - C1', companyId: 'co-1', isGroup: true },
+          { id: 'wh-c2-leaf', name: 'Main - C2', companyId: 'co-2', isGroup: false },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: TotalStockSummaryService, useValue: { getReport: vi.fn().mockReturnValue(of({ rows: [] })) } },
+        { provide: WarehouseService, useValue: warehouseMock },
+        { provide: CompanyContextService, useValue: { selectedCompanyId: () => 'co-1', currentCompanyId: () => 'co-1' } },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new TotalStockSummaryComponent());
+    comp.ngOnInit();
+
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1-leaf']);
+  });
 });

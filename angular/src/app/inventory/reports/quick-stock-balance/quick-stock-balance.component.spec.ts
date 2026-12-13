@@ -95,4 +95,34 @@ describe('QuickStockBalanceComponent', () => {
       queryParams: { itemId: 'item-1', warehouseId: 'wh-1' },
     });
   });
+
+  it('scopes warehouses to non-group entries of the active company on init', () => {
+    const warehouseMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'wh-c1-leaf', name: 'Main - C1', companyId: 'co-1', isGroup: false },
+          { id: 'wh-c1-group', name: 'All - C1', companyId: 'co-1', isGroup: true },
+          { id: 'wh-c2-leaf', name: 'Main - C2', companyId: 'co-2', isGroup: false },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        FormBuilder,
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: StockBalanceService, useValue: { getQuickStockBalance: vi.fn() } },
+        { provide: ItemService, useValue: { getList: () => of({ items: [] }) } },
+        { provide: WarehouseService, useValue: warehouseMock },
+        { provide: CompanyService, useValue: { getList: () => of({ items: [{ id: 'co-1', name: 'Co 1' }] }) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+        { provide: ToasterService, useValue: { warn: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new QuickStockBalanceComponent());
+    comp.ngOnInit();
+
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1-leaf']);
+  });
 });

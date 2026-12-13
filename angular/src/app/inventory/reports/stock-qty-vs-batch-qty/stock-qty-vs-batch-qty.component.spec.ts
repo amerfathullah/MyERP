@@ -67,4 +67,31 @@ describe('StockQtyVsBatchQtyComponent', () => {
     expect(csv[0]['Batch Qty']).toBe('10.0000');
     expect(csv[0]['Difference']).toBe('-3.0000');
   });
+
+  it('scopes warehouses to non-group entries of the active company', () => {
+    const warehouseMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'wh-c1-leaf', name: 'Main - C1', companyId: 'c1', isGroup: false },
+          { id: 'wh-c1-group', name: 'All - C1', companyId: 'c1', isGroup: true },
+          { id: 'wh-c2-leaf', name: 'Main - C2', companyId: 'c2', isGroup: false },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: StockDiagnosticsService, useValue: { getStockQtyVsBatchQty: vi.fn().mockReturnValue(of({ rows: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: warehouseMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'c1' } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new StockQtyVsBatchQtyComponent());
+    comp.ngOnInit();
+
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'c1' }));
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1-leaf']);
+  });
 });

@@ -173,7 +173,39 @@ public class GrossProfitService : DomainService
         var buyingAmount = Math.Round(lookupItemBuyingAmount(), currencyPrecision, MidpointRounding.AwayFromZero);
         return (buyingAmount, rowBaseAmount, true);
     }
+
+    /// <summary>
+    /// Computes the buying amount of a Sales Invoice bundle row delivered by Delivery Notes linked
+    /// through the Sales Order (ERPNext PR #65284: <c>GrossProfitGenerator.get_buying_amount_from_so_delivered_bundles</c>).
+    /// Sums delivered stock qty and packed-item cost across matching deliveries; if net delivered qty
+    /// cancels to 0 (e.g. full return), falls back to positive-qty deliveries to derive the unit bundle rate.
+    /// </summary>
+    public static decimal CalculateBuyingAmountFromSoDeliveredBundles(
+        decimal billedStockQty,
+        IReadOnlyList<SoDeliveredBundleRow>? deliveries,
+        int currencyPrecision = 2)
+    {
+        if (billedStockQty == 0m || deliveries == null || deliveries.Count == 0)
+            return 0m;
+
+        var activeDeliveries = deliveries;
+        var deliveredQty = activeDeliveries.Sum(d => d.DeliveredStockQty);
+        if (deliveredQty == 0m)
+        {
+            activeDeliveries = deliveries.Where(d => d.DeliveredStockQty > 0m).ToList();
+            deliveredQty = activeDeliveries.Sum(d => d.DeliveredStockQty);
+        }
+
+        if (deliveredQty == 0m)
+            return 0m;
+
+        var totalDeliveredCost = activeDeliveries.Sum(d => d.DeliveredBundleCost);
+        var unitRate = totalDeliveredCost / deliveredQty;
+        return Math.Round(unitRate * billedStockQty, currencyPrecision, MidpointRounding.AwayFromZero);
+    }
 }
+
+public sealed record SoDeliveredBundleRow(decimal DeliveredStockQty, decimal DeliveredBundleCost);
 
 public class GrossProfitResult
 {

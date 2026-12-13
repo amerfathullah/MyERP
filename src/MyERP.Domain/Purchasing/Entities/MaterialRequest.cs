@@ -233,4 +233,15 @@ public class MaterialRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
             item.Amount = Math.Round(item.Quantity * item.Rate, precision, MidpointRounding.AwayFromZero);
         }
     }
+
+    /// <summary>
+    /// Determines whether a Material Request Item's expense account applies and should be mapped onto
+    /// a generated Purchase Order (ERPNext PR #71433: <c>material_request/mapper.py</c> +
+    /// <c>material_request_item.json</c>). Expense Account is only applicable for Purchase MRs and
+    /// is skipped when mapping to a subcontracted Purchase Order.
+    /// </summary>
+    public static bool ShouldMapExpenseAccountToPurchaseOrder(
+        MaterialRequestType requestType,
+        bool isSubcontracted) =>
+        requestType == MaterialRequestType.Purchase && !isSubcontracted;
 }
