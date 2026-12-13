@@ -143,4 +143,44 @@ public class ProductBundleBalanceReportTests
 
         result.Rows.ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task GetProductBundleBalanceAsync_ConvertsComponentUomToStockUom_PR71216()
+    {
+        // Per ERPNext PR #71216: component qty in bundle UOM (0.1 Box * 12 Nos/Box = 1.2 Nos)
+        // must convert to stock UOM and emit stock UOM on the child row.
+        var bundle = new ProductBundle(Guid.NewGuid(), _parentItemId)
+        {
+            ItemName = "Office Stationery Kit",
+            IsActive = true,
+            IsDisabled = false
+        };
+        bundle.AddItem(_childAId, 0.1m, "Notebook", "Box");
+
+        _bundleRepo.WithDetailsAsync().Returns(Task.FromResult(new List<ProductBundle> { bundle }.AsQueryable()));
+        var binA = new Bin(Guid.NewGuid(), _childAId, _warehouseId) { ActualQty = 3.6m };
+        var appService = CreateAppService(new List<Bin> { binA });
+
+        var uomService = Substitute.For<MyERP.Inventory.DomainServices.UomConversionService>(
+            Substitute.For<IRepository<UomConversion, Guid>>());
+        uomService.GetConversionFactorAsync(_childAId, "Box", "Nos", null)
+            .Returns(Task.FromResult(12m));
+
+        var lazyProvider = Substitute.For<Volo.Abp.DependencyInjection.IAbpLazyServiceProvider>();
+        lazyProvider.LazyGetService<MyERP.Inventory.DomainServices.UomConversionService>().Returns(uomService);
+        appService.LazyServiceProvider = lazyProvider;
+
+        var result = await appService.GetProductBundleBalanceAsync(new GetProductBundleBalanceRequestDto
+        {
+            CompanyId = _companyId,
+            WarehouseId = _warehouseId,
+            ParentItemId = _parentItemId
+        });
+
+        result.Rows.Count.ShouldBe(2);
+        result.Rows[0].BundleQty.ShouldBe(3m);
+        result.Rows[1].Uom.ShouldBe("Nos");
+        result.Rows[1].MinimumQty.ShouldBe(1.2m);
+        result.Rows[1].BundleQty.ShouldBe(3m);
+    }
 }

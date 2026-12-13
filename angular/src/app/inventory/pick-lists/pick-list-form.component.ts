@@ -158,6 +158,17 @@ export class PickListFormComponent implements OnInit {
 
   get itemsArray() { return this.form.get('items') as FormArray; }
 
+  private loadWarehouses(companyId?: string | null) {
+    const cid = companyId || this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
+    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 100, sorting: '' } as any).subscribe({
+      next: (res: any) => {
+        this.allWarehouses = res.items || [];
+        this.warehouses.set(this.filterPickableWarehouses(this.allWarehouses));
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
+  }
+
   ngOnInit() {
     const cid = this.companyContext.currentCompanyId();
     if (cid) this.form.patchValue({ companyId: cid });
@@ -174,15 +185,9 @@ export class PickListFormComponent implements OnInit {
       next: (res: any) => this.availableItems.set(res.items || []),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
-      next: (res: any) => {
-        this.allWarehouses = res.items || [];
-        this.warehouses.set(this.filterPickableWarehouses(this.allWarehouses));
-      },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
-    });
-    this.form.get('companyId')?.valueChanges.subscribe(() => {
-      this.warehouses.set(this.filterPickableWarehouses(this.allWarehouses));
+    this.loadWarehouses(this.form.get('companyId')?.value);
+    this.form.get('companyId')?.valueChanges.subscribe(cid => {
+      this.loadWarehouses(cid);
     });
     this.salesOrderProxyService.getList({ skipCount: 0, maxResultCount: 100 } as any).subscribe({
       next: (res: any) => this.salesOrders.set(this.filterEligibleSalesOrders(res.items || [])),

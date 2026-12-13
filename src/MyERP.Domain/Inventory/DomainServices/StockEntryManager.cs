@@ -3682,6 +3682,20 @@ public class StockEntryManager : DomainService
 
         return currentBomId;
     }
+
+    /// <summary>
+    /// Determines whether zero valuation rate is allowed when rating a Stock Entry item row
+    /// per ERPNext PR #71133 (<c>stock_entry.py: set_basic_rate</c>):
+    /// a mapped row (e.g. from Job Card material transfer) is rated before validation copies
+    /// <c>IsCustomerProvidedItem</c> onto <c>AllowZeroValuationRate</c>, so customer-provided
+    /// items must also allow zero valuation during rating.
+    /// </summary>
+    public static bool ShouldAllowZeroValuationForStockEntryItem(
+        bool allowZeroValuationRate,
+        bool isCustomerProvidedItem)
+    {
+        return allowZeroValuationRate || isCustomerProvidedItem;
+    }
 }
 
 public sealed record OverflowReservedBatchRowResult(

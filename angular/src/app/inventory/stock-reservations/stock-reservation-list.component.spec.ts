@@ -11,11 +11,12 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 describe('StockReservationListComponent', () => {
   it('surfaces toaster error and clears loading when fetching reservations fails', () => {
     const toaster = { error: vi.fn(), success: vi.fn() };
+    const warehouseMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
     const injector = Injector.create({
       providers: [
         { provide: StockReservationService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Reservations failed' } } }))) } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: warehouseMock },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
         { provide: ConfirmationService, useValue: { warn: vi.fn() } },
         { provide: ToasterService, useValue: toaster },
@@ -27,5 +28,6 @@ describe('StockReservationListComponent', () => {
 
     expect(comp.isLoading()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Reservations failed');
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
   });
 });

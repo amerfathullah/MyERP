@@ -1,5 +1,16 @@
-import { describe, it, expect } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder, FormArray, Validators } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { of } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
+import { StockEntryFormComponent } from './stock-entry-form.component';
+import { StockEntryService } from '../../proxy/inventory/stock-entry.service';
+import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { CompanyService } from '../../proxy/core/company.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
+import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
+import { StockBalanceService } from '../../proxy/inventory/stock-balance.service';
 
 /**
  * Tests for the Stock Entry form DTO mapping and validation logic.
@@ -326,6 +337,36 @@ describe('ERPNext PR #60751: recalculate stock entry row amounts when qty change
     expect(shouldPreserve('MaterialReceipt', 0, false)).toBe(false);
     expect(shouldPreserve('MaterialTransfer', 42.5, false)).toBe(false);
     expect(shouldPreserve('MaterialTransfer', 42.5, true)).toBe(true);
+  });
+});
+
+describe('StockEntryFormComponent warehouse scoping', () => {
+  it('passes companyId to warehouseService.getList on init and reloads on company change', () => {
+    const warehouseMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [{ id: 'wh-1', name: 'Main', companyId: 'comp-1', isGroup: false }] })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: {} } } },
+        { provide: StockEntryService, useValue: { get: vi.fn(), create: vi.fn(), update: vi.fn() } },
+        { provide: WarehouseService, useValue: warehouseMock },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ManufacturingService, useValue: { getWorkOrderList: vi.fn().mockReturnValue(of({ items: [] })), getBomList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: StockBalanceService, useValue: { getItemsAvailability: vi.fn().mockReturnValue(of([])) } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new StockEntryFormComponent());
+    comp.ngOnInit();
+
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+
+    comp.form.patchValue({ companyId: 'comp-2' });
+    expect(warehouseMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
   });
 });
 

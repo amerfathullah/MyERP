@@ -1401,6 +1401,32 @@ public class StockValuationService : DomainService
 
         return totalQty == 0m ? null : totalAmount / totalQty;
     }
+
+    /// <summary>
+    /// Determines whether a stand-alone return row should keep <c>IncomingRate = 0</c> instead of
+    /// falling back to warehouse valuation rate per ERPNext PR #71173
+    /// (<c>selling_controller.py: update_stock_ledger</c>):
+    /// when a return has no <c>ReturnAgainstId</c>, <c>AllowZeroValuationRate</c> is checked, and
+    /// <c>IncomingRate</c> is zero, zero valuation is intentional and must be preserved.
+    /// </summary>
+    public static bool ShouldPreserveZeroIncomingRateForStandaloneReturn(
+        bool isReturn,
+        Guid? returnAgainstId,
+        bool allowZeroValuationRate,
+        decimal incomingRate)
+    {
+        var isStandalone = isReturn && (!returnAgainstId.HasValue || returnAgainstId.Value == Guid.Empty);
+        return isStandalone && allowZeroValuationRate && incomingRate == 0m;
+    }
+
+    /// <summary>
+    /// Preserves <c>AllowZeroValuationRate</c> when mapping source document item rows into a return
+    /// document per ERPNext PR #71173 (<c>sales_and_purchase_return.py: make_return_doc</c>).
+    /// </summary>
+    public static bool ResolveMappedReturnAllowZeroValuationRate(bool sourceAllowZeroValuationRate)
+    {
+        return sourceAllowZeroValuationRate;
+    }
 }
 
 public record StockBalance(decimal Quantity, decimal Value)

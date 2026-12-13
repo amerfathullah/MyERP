@@ -275,4 +275,58 @@ public class EmployeeLifecycleManager : DomainService
 
         return (IgnoreRolePermissions: false, IgnoreUserPermissions: ignoreUserPerms);
     }
+
+    /// <summary>
+    /// Maps an Employee's Preferred Contact Email option to its backing field name
+    /// per ERPNext PR #70640 (<c>employee.py: PREFERRED_EMAIL_FIELDS</c>).
+    /// Accepts both the updated <c>"User Email"</c> label and legacy <c>"User ID"</c>.
+    /// </summary>
+    public static string? ResolvePreferredEmailField(string? preferredContactEmail)
+    {
+        if (string.IsNullOrWhiteSpace(preferredContactEmail))
+        {
+            return null;
+        }
+
+        return preferredContactEmail.Trim() switch
+        {
+            "Company Email" => "CompanyEmail",
+            "Personal Email" => "PersonalEmail",
+            "User Email" or "User ID" => "UserId",
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// Resolves the Employee's effective preferred email address from the selected option
+    /// per ERPNext PR #70640 (<c>employee.py: set_preferred_email</c>).
+    /// When <c>"User Email"</c> (or legacy <c>"User ID"</c>) is chosen, resolves the linked User's email.
+    /// </summary>
+    public static string? ResolvePreferredEmail(
+        string? preferredContactEmail,
+        string? companyEmail,
+        string? personalEmail,
+        string? userEmail)
+    {
+        return ResolvePreferredEmailField(preferredContactEmail) switch
+        {
+            "CompanyEmail" => string.IsNullOrWhiteSpace(companyEmail) ? null : companyEmail.Trim(),
+            "PersonalEmail" => string.IsNullOrWhiteSpace(personalEmail) ? null : personalEmail.Trim(),
+            "UserId" => string.IsNullOrWhiteSpace(userEmail) ? null : userEmail.Trim(),
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// Returns true when a linked User's email update should synchronize onto the Employee's
+    /// preferred email per ERPNext PR #70640 (<c>employee.py: update_preferred_email</c>):
+    /// only when the User's email actually changed and the Employee uses <c>"User Email"</c>
+    /// (or legacy <c>"User ID"</c>).
+    /// </summary>
+    public static bool ShouldSyncUserEmailToEmployee(
+        string? preferredContactEmail,
+        bool userEmailChanged)
+    {
+        return userEmailChanged && ResolvePreferredEmailField(preferredContactEmail) == "UserId";
+    }
 }

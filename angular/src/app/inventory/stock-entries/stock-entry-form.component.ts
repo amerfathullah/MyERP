@@ -117,6 +117,15 @@ export class StockEntryFormComponent implements OnInit {
     this.warehouses.set(this.allWarehouses.filter((w: any) => !w.companyId || w.companyId === companyId));
   }
 
+  private loadWarehouses(companyId?: string | null): void {
+    const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe(
+      res => {
+        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
+        this.applyCompanyWarehouseFilter();
+      });
+  }
+
   ngOnInit(): void {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
@@ -129,15 +138,11 @@ export class StockEntryFormComponent implements OnInit {
     this.selectedCompanyId.set(this.form.get('companyId')?.value ?? '');
     this.form.get('companyId')?.valueChanges.subscribe(cid => {
       this.selectedCompanyId.set(cid ?? '');
-      this.applyCompanyWarehouseFilter();
+      this.loadWarehouses(cid);
     });
 
     // Load warehouses, companies, and items for dropdown selectors
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe(
-      res => {
-        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
-        this.applyCompanyWarehouseFilter();
-      });
+    this.loadWarehouses(this.form.get('companyId')?.value);
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe(
       res => this.companies.set(res.items ?? []));
     // Load active work orders and BOMs for manufacture/consumption BOM loading

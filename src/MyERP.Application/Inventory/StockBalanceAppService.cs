@@ -746,6 +746,7 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
         binQuery = binQuery.Where(b => componentItemIds.Contains(b.ItemId) && warehouseIds.Contains(b.WarehouseId));
         var bins = binQuery.ToList();
 
+        var uomService = LazyServiceProvider?.LazyGetService<DomainServices.UomConversionService>();
         var rows = new List<ProductBundleBalanceRowDto>();
 
         foreach (var bundle in bundles)
@@ -775,7 +776,19 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
                     items.TryGetValue(child.ComponentItemId, out var childItem);
                     var childBin = bins.FirstOrDefault(b => b.ItemId == child.ComponentItemId && b.WarehouseId == wh.Id);
                     var actualQty = childBin?.ActualQty ?? 0m;
-                    var minimumQty = child.Qty;
+                    // Per ERPNext PR #71216: convert bundle component qty from bundle row UOM to stock UOM
+                    var conversionFactor = 1m;
+                    if (uomService != null
+                        && childItem != null
+                        && !string.IsNullOrWhiteSpace(child.Uom)
+                        && !string.IsNullOrWhiteSpace(childItem.Uom)
+                        && !string.Equals(child.Uom, childItem.Uom, StringComparison.OrdinalIgnoreCase))
+                    {
+                        conversionFactor = await uomService.GetConversionFactorAsync(
+                            childItem.Id, child.Uom, childItem.Uom, childItem.VariantOfId);
+                    }
+
+                    var minimumQty = Math.Round(child.Qty * conversionFactor, 9);
                     // Never negative per ERPNext PR #60627 (max(0, actual_qty // minimum_qty))
                     var childBundleQty = Math.Max(0m, Math.Floor(minimumQty > 0 ? actualQty / minimumQty : 0m));
 
@@ -790,7 +803,7 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
                         WarehouseId = wh.Id,
                         WarehouseName = wh.Name,
                         CompanyId = wh.CompanyId,
-                        Uom = child.Uom ?? childItem?.Uom,
+                        Uom = childItem?.Uom ?? child.Uom,
                         ActualQty = actualQty,
                         MinimumQty = minimumQty,
                         BundleQty = childBundleQty

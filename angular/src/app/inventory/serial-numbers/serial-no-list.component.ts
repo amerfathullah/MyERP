@@ -7,6 +7,7 @@ import { LoadingOverlayComponent } from '../../shared/components/loading-overlay
 import { SerialNoService } from '../../proxy/inventory/serial-no.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { SerialNoDto } from '../../proxy/inventory/models';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -58,6 +59,7 @@ export class SerialNoListComponent implements OnInit {
   private service = inject(SerialNoService);
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
+  private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
   itemNames = signal<Record<string, string>>({});
   warehouseNames = signal<Record<string, string>>({});
@@ -75,7 +77,8 @@ export class SerialNoListComponent implements OnInit {
       (r.items ?? []).forEach((i: any) => { map[i.id] = i.itemCode || i.itemName || i.id; });
       this.itemNames.set(map);
     });
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' }).subscribe(r => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.warehouseService.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any).subscribe(r => {
       const map: Record<string, string> = {};
       (r.items ?? []).forEach((w: any) => { map[w.id] = w.name || w.id; });
       this.warehouseNames.set(map);
