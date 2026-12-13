@@ -383,6 +383,55 @@ public class SerialAndBatchBundle : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", "Cannot modify rates, quantities, or totals on a submitted or cancelled Serial and Batch Bundle.");
         }
     }
+
+    /// <summary>
+    /// Collects bundle IDs and unbundled batch reservations for unconsolidated POS Invoices
+    /// per ERPNext PR #70644 (<c>reservations.py: get_reserved_batches_for_pos</c>):
+    /// - Collects every row's <c>SerialAndBatchBundleId</c> regardless of <c>UseSerialBatchFields</c>.
+    /// - For legacy rows without a bundle, accumulates <c>StockQty * -1</c> (in stock UOM, not transaction UOM)
+    ///   per <c>(BatchId, WarehouseId)</c>, skipping any row that already references a bundle.
+    /// </summary>
+    public static (IReadOnlyList<Guid> BundleIds, IReadOnlyDictionary<(Guid BatchId, Guid WarehouseId), decimal> UnbundledReservedQuantities)
+        AggregateUnconsolidatedPosReservedBatches(
+            IEnumerable<(Guid? BatchId, Guid WarehouseId, decimal StockQty, Guid? SerialAndBatchBundleId)> posRows,
+            IReadOnlySet<Guid>? filterBatchIds = null)
+    {
+        var bundleIds = new List<Guid>();
+        var bundleIdSet = new HashSet<Guid>();
+        var unbundled = new Dictionary<(Guid BatchId, Guid WarehouseId), decimal>();
+
+        if (posRows == null)
+        {
+            return (bundleIds, unbundled);
+        }
+
+        foreach (var row in posRows)
+        {
+            if (row.SerialAndBatchBundleId.HasValue && row.SerialAndBatchBundleId.Value != Guid.Empty)
+            {
+                if (bundleIdSet.Add(row.SerialAndBatchBundleId.Value))
+                {
+                    bundleIds.Add(row.SerialAndBatchBundleId.Value);
+                }
+                continue;
+            }
+
+            if (!row.BatchId.HasValue || row.BatchId.Value == Guid.Empty)
+            {
+                continue;
+            }
+
+            if (filterBatchIds != null && filterBatchIds.Count > 0 && !filterBatchIds.Contains(row.BatchId.Value))
+            {
+                continue;
+            }
+
+            var key = (row.BatchId.Value, row.WarehouseId);
+            unbundled[key] = unbundled.GetValueOrDefault(key, 0m) + (row.StockQty * -1m);
+        }
+
+        return (bundleIds, unbundled);
+    }
 }
 
 /// <summary>

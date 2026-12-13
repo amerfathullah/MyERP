@@ -13,6 +13,7 @@ import { StockBalanceService } from '../../proxy/inventory/stock-balance.service
 import { StockEntryService } from '../../proxy/inventory/stock-entry.service';
 import { StockLedgerService } from '../../proxy/inventory/stock-ledger.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('ItemDetailComponent Alternatives & Manufacturers', () => {
   function createComponent() {
@@ -46,6 +47,7 @@ describe('ItemDetailComponent Alternatives & Manufacturers', () => {
       })),
     };
 
+    const warehouseMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
     const injector = Injector.create({
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { params: { id: 'item-1' } } } },
@@ -56,7 +58,8 @@ describe('ItemDetailComponent Alternatives & Manufacturers', () => {
         { provide: StockBalanceService, useValue: { getItemStock: vi.fn().mockReturnValue(of([])) } },
         { provide: StockEntryService, useValue: {} },
         { provide: StockLedgerService, useValue: stockLedgerMock },
-        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: warehouseMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
       ],
@@ -64,11 +67,12 @@ describe('ItemDetailComponent Alternatives & Manufacturers', () => {
 
     const comp = runInInjectionContext(injector, () => new ItemDetailComponent());
     comp.ngOnInit();
-    return { comp, altMock, mfrMock, leadTimeMock, stockLedgerMock };
+    return { comp, altMock, mfrMock, leadTimeMock, stockLedgerMock, warehouseMock };
   }
 
   it('loads item alternatives and manufacturers and resolves two-way target labels', () => {
-    const { comp, altMock, mfrMock, leadTimeMock, stockLedgerMock } = createComponent();
+    const { comp, altMock, mfrMock, leadTimeMock, stockLedgerMock, warehouseMock } = createComponent();
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     expect(altMock.getAlternatives).toHaveBeenCalledWith('item-1');
     expect(mfrMock.getListByItem).toHaveBeenCalledWith('item-1');
     expect(leadTimeMock.getByItemId).toHaveBeenCalledWith('item-1');

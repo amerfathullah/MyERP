@@ -995,6 +995,51 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
         var distinctAssets = movementAssetIds.Where(id => id != Guid.Empty).ToHashSet();
         return distinctAssets.Count == 1 && distinctAssets.Contains(assetId);
     }
+
+    /// <summary>
+    /// Validates that <c>AvailableForUseDate</c> is provided on save whenever depreciation is enabled
+    /// per ERPNext PR #70038 (<c>asset.py: validate_asset_values</c>).
+    /// </summary>
+    public static void ValidateAvailableForUseDateRequiredForDepreciation(
+        bool calculateDepreciation,
+        DateTime? availableForUseDate)
+    {
+        if (calculateDepreciation && !availableForUseDate.HasValue)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Available for use date is required");
+        }
+    }
+
+    /// <summary>
+    /// Validates permissions required before creating a manual depreciation entry
+    /// per ERPNext PR #71377 (<c>depreciation.py: make_depreciation_entry</c>):
+    /// requires write permission on Asset Depreciation Schedule and Asset, plus <c>submit</c>
+    /// permission on Journal Entry (not merely read/create).
+    /// </summary>
+    public static void ValidateManualDepreciationEntryPermissions(
+        bool canWriteDepreciationSchedule,
+        bool canWriteAsset,
+        bool canSubmitJournalEntry)
+    {
+        if (!canWriteDepreciationSchedule)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Write permission on Asset Depreciation Schedule is required.");
+        }
+
+        if (!canWriteAsset)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Write permission on Asset is required.");
+        }
+
+        if (!canSubmitJournalEntry)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Submit permission on Journal Entry is required.");
+        }
+    }
 }
 
 public readonly record struct SalvageValueSyncResult(

@@ -121,9 +121,9 @@ export class TransitTransferNewComponent implements OnInit {
   lines: TransferLine[] = [{ itemId: '', quantity: 0, valuationRate: null }];
 
   ngOnInit(): void {
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
+    const companyId = this.companyContext?.currentCompanyId?.() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: (res: any) => {
-        const companyId = this.companyContext?.currentCompanyId?.() || '';
         this.warehouses.set(
           (res.items ?? [])
             .filter((w: any) => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId))

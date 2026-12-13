@@ -17,6 +17,7 @@ import { ItemStore } from '../store/item.store';
 import { ToasterService } from '@abp/ng.theme.shared';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
 import { CompanyRestrictionComponent } from '../../shared/components/company-restriction/company-restriction.component';
 import { LHDN_CLASSIFICATION_CODES } from '../../shared/constants/lhdn-classification-codes';
@@ -39,6 +40,7 @@ export class ItemFormComponent implements OnInit {
   private supplierService = inject(SupplierService);
   private customerService = inject(CustomerService);
   private warehouseService = inject(WarehouseService);
+  private companyContext = inject(CompanyContextService);
   private store = inject(ItemStore);
   private service = inject(ItemService);
   private toaster = inject(ToasterService);
@@ -159,6 +161,15 @@ export class ItemFormComponent implements OnInit {
     this.reordersArray.removeAt(index);
   }
 
+  private loadWarehouses(companyId?: string | null): void {
+    const cid = companyId || this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
+    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 1000, sorting: '' } as any).subscribe(
+      res => {
+        this.allWarehouses = res.items ?? [];
+        this.refreshWarehouses(cid ?? this.form.get('companyId')?.value);
+      });
+  }
+
   ngOnInit(): void {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
@@ -167,7 +178,7 @@ export class ItemFormComponent implements OnInit {
       res => this.companies.set(res.items ?? []));
 
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
-      this.refreshWarehouses(companyId);
+      this.loadWarehouses(companyId);
       // New items default to the selected company's configured valuation method (per
       // stock-ledger-engine's documented fallback chain). Existing items keep whatever
       // is already patched onto them below — never overwritten by a company change.
@@ -182,11 +193,7 @@ export class ItemFormComponent implements OnInit {
       res => this.suppliers.set(res.items ?? []));
     this.customerService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' }).subscribe(
       res => this.customers.set(res.items ?? []));
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' }).subscribe(
-      res => {
-        this.allWarehouses = res.items ?? [];
-        this.refreshWarehouses(this.form.get('companyId')?.value);
-      });
+    this.loadWarehouses(this.form.get('companyId')?.value);
 
     if (this.isEditMode) {
       this.service.get(this.entityId!).subscribe((item) => {

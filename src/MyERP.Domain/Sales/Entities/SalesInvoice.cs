@@ -824,6 +824,24 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     public static bool CanCreateDeliveryNoteFromInvoice(bool isSubmitted, bool updateStock, bool isDebitNote) =>
         isSubmitted && !updateStock && !isDebitNote;
 
+    /// <summary>
+    /// Rejects drop-shipping items on Sales Invoices and POS Invoices that update stock
+    /// per ERPNext PR #70641 (<c>POSInvoice.validate</c> calling <c>SalesInvoice.validate_dropship_item</c>):
+    /// when <paramref name="updateStock"/> or <paramref name="isPos"/> is true, drop-ship items are forbidden.
+    /// </summary>
+    public static void ValidateDropshipItemsNotUpdatingStock(
+        bool updateStock,
+        bool isPos,
+        bool hasDropshipItems)
+    {
+        if ((updateStock || isPos) && hasDropshipItems)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail",
+                    "Stock cannot be updated because the invoice contains a drop shipping item. Please disable 'Update Stock' or remove the drop shipping item.");
+        }
+    }
+
     private void RecalculateTotals()
     {
         NetTotal = _items.Sum(i => i.LineTotal);

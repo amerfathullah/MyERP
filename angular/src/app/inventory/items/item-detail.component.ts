@@ -15,6 +15,7 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { CreateVariantDialogComponent } from './create-variant-dialog.component';
 
 @Component({
@@ -660,6 +661,7 @@ export class ItemDetailComponent implements OnInit {
   private stockEntryService = inject(StockEntryService);
   private stockLedgerService = inject(StockLedgerService);
   private warehouseService = inject(WarehouseService);
+  private companyContext = inject(CompanyContextService);
 
   private toaster = inject(ToasterService);
   private l = inject(LocalizationService);
@@ -809,8 +811,9 @@ export class ItemDetailComponent implements OnInit {
     });
   }
 
-  private loadWarehouses() {
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
+  private loadWarehouses(companyId?: string | null) {
+    const cid = companyId || (this.entity() as any)?.companyId || this.companyContext.currentCompanyId() || undefined;
+    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: (data: any) => {
         this.allTransferWarehouses = data?.items ?? [];
         this.refreshTransferWarehouses();

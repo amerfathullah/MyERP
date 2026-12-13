@@ -156,7 +156,7 @@ export class TransitTransferListComponent implements OnInit {
 
   private loadWarehouses(): void {
     const cid = this.companyContext.currentCompanyId();
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
+    this.warehouseService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: (res: any) => this.warehouses.set(
         (res.items ?? [])
           .filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))

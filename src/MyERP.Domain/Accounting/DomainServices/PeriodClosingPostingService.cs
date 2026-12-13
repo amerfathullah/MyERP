@@ -373,6 +373,23 @@ public class PeriodClosingPostingService : DomainService
         await _closingBalanceService.RebuildAsync(
             pcv.CompanyId, pcv.TransactionDate, period, pcv.TenantId);
     }
+
+    /// <summary>
+    /// Determines whether a balance-sheet account row must be carried forward as a closing entry
+    /// per ERPNext PR #70630 (<c>period_closing_voucher.py: has_balance</c> /
+    /// <c>process_period_closing_voucher.py: get_bs_closing_entries</c>):
+    /// keeps the row when either company-currency balance OR account-currency balance is non-zero
+    /// so foreign-currency balances whose company-currency net happens to be zero are not dropped.
+    /// </summary>
+    public static bool HasClosingBalance(
+        decimal debit,
+        decimal credit,
+        decimal debitInAccountCurrency,
+        decimal creditInAccountCurrency)
+    {
+        return (debit - credit) != 0m
+            || (debitInAccountCurrency - creditInAccountCurrency) != 0m;
+    }
 }
 
 /// <summary>Result of PCV closing calculation.</summary>
