@@ -105,6 +105,15 @@ export class PurchaseOrderFormComponent implements OnInit {
   supplierGetByIdFn = (id: string) => this.supplierService.get(id);
   supplierDisplayFn = (s: SupplierDto | null) => s?.name ?? '';
 
+  private loadWarehouses(companyId?: string | null): void {
+    const cid = companyId || this.form?.get?.('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
+    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any)
+      .subscribe(r => {
+        this.allWarehouses = (r.items ?? []).filter((w: any) => !w.isGroup);
+        this.applyCompanyWarehouseFilter();
+      });
+  }
+
   ngOnInit(): void {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
@@ -117,13 +126,9 @@ export class PurchaseOrderFormComponent implements OnInit {
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe(r => this.companies.set(r.items ?? []));
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' })
-      .subscribe(r => {
-        this.allWarehouses = (r.items ?? []).filter((w: any) => !w.isGroup);
-        this.applyCompanyWarehouseFilter();
-      });
-    this.form.get('companyId')?.valueChanges.pipe(distinctUntilChanged()).subscribe(() => {
-      this.applyCompanyWarehouseFilter();
+    this.loadWarehouses(this.form.get('companyId')?.value);
+    this.form.get('companyId')?.valueChanges.pipe(distinctUntilChanged()).subscribe((companyId) => {
+      this.loadWarehouses(companyId);
     });
     const onLookupError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
 

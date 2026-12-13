@@ -177,24 +177,29 @@ export class SalesPaymentSummaryComponent implements OnInit {
   filteredRows = computed(() => filterPaymentSummaryRows(this.report()?.rows ?? [], this.searchTerm()));
 
   ngOnInit(): void {
-    this.warehouseService.getList({ maxResultCount: 100 } as any).subscribe({
-      next: res => this.warehouses.set(res.items ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
-    });
-
     const ctxId = this.companyContext.currentCompanyId() ?? '';
     if (ctxId) {
       this.companyId = ctxId;
+      this.loadWarehouses(ctxId);
       this.loadReport();
     } else {
       this.companyService.getList({ skipCount: 0, maxResultCount: 10, sorting: '' }).subscribe({
         next: res => {
           this.companyId = res.items?.[0]?.id ?? '';
+          this.loadWarehouses(this.companyId);
           if (this.companyId) this.loadReport();
         },
         error: () => this.toaster.error('::FailedToLoadData'),
       });
     }
+  }
+
+  private loadWarehouses(companyId?: string | null): void {
+    const cid = companyId || this.companyContext.currentCompanyId() || this.companyId || undefined;
+    this.warehouseService.getList({ companyId: cid, maxResultCount: 100 } as any).subscribe({
+      next: res => this.warehouses.set(res.items ?? []),
+      error: () => this.toaster.error('::FailedToLoadData'),
+    });
   }
 
   loadReport(): void {

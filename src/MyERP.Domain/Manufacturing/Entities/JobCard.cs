@@ -549,6 +549,25 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return false;
     }
+
+    /// <summary>
+    /// Computes precision-rounded completion dialog quantities per ERPNext PR #71079
+    /// (<c>job_card.js: complete_job_card</c>) so floating/decimal subtraction noise never falsely
+    /// flags completed, pending, or process-loss quantities as exceeding <paramref name="forQuantity"/>.
+    /// </summary>
+    public static (decimal RemainingAfterCompletedAndLoss, decimal MaxCompletedQty, decimal DerivedProcessLossQty)
+        ComputeRoundedCompletionQuantities(
+            decimal forQuantity,
+            decimal completedQty,
+            decimal pendingQty,
+            decimal processLossQty,
+            int precision = 4)
+    {
+        var remaining = Math.Round(forQuantity - completedQty - processLossQty, precision, MidpointRounding.AwayFromZero);
+        var maxCompleted = Math.Round(forQuantity - processLossQty, precision, MidpointRounding.AwayFromZero);
+        var derivedLoss = Math.Round(forQuantity - completedQty - pendingQty, precision, MidpointRounding.AwayFromZero);
+        return (remaining, maxCompleted, derivedLoss);
+    }
 }
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>

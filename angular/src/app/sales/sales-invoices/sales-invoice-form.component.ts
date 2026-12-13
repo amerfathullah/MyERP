@@ -202,14 +202,7 @@ export class SalesInvoiceFormComponent implements OnInit {
       .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: () => this.toaster.error('::FailedToLoadData') });
 
     // Load warehouses for UpdateStock option (filtered by current invoice company)
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' })
-      .subscribe({
-        next: res => {
-          this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
-          this.applyCompanyWarehouseFilter();
-        },
-        error: () => this.toaster.error('::FailedToLoadData'),
-      });
+    this.loadWarehouses(this.form.get('companyId')?.value);
 
     // Load payment terms templates
     this.paymentTermsService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
@@ -231,7 +224,7 @@ export class SalesInvoiceFormComponent implements OnInit {
     // Load tax charges templates (selling type) and refresh when invoice company changes (PR #70992)
     this.loadTaxTemplates();
     this.form.get('companyId')?.valueChanges.pipe(distinctUntilChanged()).subscribe((companyId) => {
-      this.applyCompanyWarehouseFilter();
+      this.loadWarehouses(companyId);
       const effectiveCompanyId = companyId || this.companyContext?.currentCompanyId?.() || '';
       if (effectiveCompanyId && effectiveCompanyId !== this.lastTaxTemplateCompanyId) {
         this.loadTaxTemplates();
@@ -456,6 +449,18 @@ export class SalesInvoiceFormComponent implements OnInit {
   private isReturnAgainst(): boolean {
     return (!!this.form?.get('isReturn')?.value && !!this.form?.get('returnAgainstId')?.value)
       || !!this.route.snapshot.queryParams['returnAgainst'];
+  }
+
+  private loadWarehouses(companyId?: string | null): void {
+    const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any)
+      .subscribe({
+        next: res => {
+          this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
+          this.applyCompanyWarehouseFilter();
+        },
+        error: () => this.toaster.error('::FailedToLoadData'),
+      });
   }
 
   private applyCompanyWarehouseFilter(): void {

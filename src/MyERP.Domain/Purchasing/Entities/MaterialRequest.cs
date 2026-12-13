@@ -263,4 +263,40 @@ public class MaterialRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
         return Math.Round(perReceived, precision, MidpointRounding.AwayFromZero) < 100m
             || Math.Round(perOrdered, precision, MidpointRounding.AwayFromZero) < 100m;
     }
+
+    /// <summary>
+    /// Computes the ordered stock quantity contributed by a Purchase Order Item toward its linked
+    /// Material Request Item per ERPNext PR #71132
+    /// (<c>recalculate_ordered_qty_of_material_requests_ordered_by_old_subcontracting_flow.py</c>):
+    /// - Uses <paramref name="fgItemQty"/> ONLY when <paramref name="isSubcontracted"/> is true AND
+    ///   <paramref name="fgItemId"/> is set (old subcontracting flow rows without an FG item must not
+    ///   sum their unused default <c>fg_item_qty = 1</c>).
+    /// - Otherwise uses <c>qty * conversionFactor</c> (rounded when <paramref name="precision"/> is set)
+    ///   if stock qty is editable, or <paramref name="stockQty"/> directly.
+    /// </summary>
+    public static decimal ResolvePurchaseOrderRowOrderedQtyForMaterialRequest(
+        bool isSubcontracted,
+        Guid? fgItemId,
+        decimal fgItemQty,
+        decimal stockQty,
+        decimal qty,
+        decimal conversionFactor,
+        bool isStockQtyEditable,
+        int? precision = null)
+    {
+        if (isSubcontracted && fgItemId.HasValue && fgItemId.Value != Guid.Empty)
+        {
+            return fgItemQty;
+        }
+
+        if (isStockQtyEditable)
+        {
+            var computed = qty * (conversionFactor > 0m ? conversionFactor : 1m);
+            return precision.HasValue
+                ? Math.Round(computed, precision.Value, MidpointRounding.AwayFromZero)
+                : computed;
+        }
+
+        return stockQty;
+    }
 }

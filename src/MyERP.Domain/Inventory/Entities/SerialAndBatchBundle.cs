@@ -432,6 +432,50 @@ public class SerialAndBatchBundle : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return (bundleIds, unbundled);
     }
+
+    /// <summary>
+    /// Determines whether serial-number auto-picking for a single-batch outward bundle should
+    /// include expired batches per ERPNext PR #70969 (<c>creation.py: SerialBatchCreation</c> /
+    /// <c>serial_nos.py: set_batch_filter</c>): enabled only for <c>Stock Entry</c>, which
+    /// validates batch expiry by purpose.
+    /// </summary>
+    public static bool ShouldIncludeExpiredBatchesForSerialAutoPick(string? voucherType)
+    {
+        if (string.IsNullOrWhiteSpace(voucherType))
+            return false;
+
+        var normalized = voucherType.Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        return normalized.Equals("StockEntry", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Subtracts batch quantities already received out of transit by prior internal receipts
+    /// (net of returns) from a delivered row's batch map before building accepted/rejected
+    /// receipt bundles per ERPNext PR #71139 (<c>buying_controller.py: get_received_batch_qty</c>).
+    /// </summary>
+    public static IReadOnlyDictionary<Guid, decimal> SubtractPriorInternalReceiptBatchQuantities(
+        IReadOnlyDictionary<Guid, decimal> deliveredBatchQuantities,
+        IReadOnlyDictionary<Guid, decimal>? priorReceivedBatchQuantities,
+        int precision = 4)
+    {
+        var remaining = new Dictionary<Guid, decimal>();
+        if (deliveredBatchQuantities == null)
+            return remaining;
+
+        foreach (var (batchId, deliveredQty) in deliveredBatchQuantities)
+        {
+            var received = priorReceivedBatchQuantities != null && priorReceivedBatchQuantities.TryGetValue(batchId, out var r)
+                ? r
+                : 0m;
+            var net = Math.Round(deliveredQty - received, precision, MidpointRounding.AwayFromZero);
+            if (net > 0m)
+            {
+                remaining[batchId] = net;
+            }
+        }
+
+        return remaining;
+    }
 }
 
 /// <summary>

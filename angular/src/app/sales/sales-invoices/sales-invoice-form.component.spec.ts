@@ -586,6 +586,7 @@ describe('SalesInvoice form calculations', () => {
       const comp = runInInjectionContext(injector, () => new SalesInvoiceFormComponent());
       comp.ngOnInit();
 
+      expect(warehouseMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
       expect(comp.warehouses().map(w => w.id)).toEqual(['wh-2']);
       expect(taxTemplateMock.getActiveTemplates).toHaveBeenCalledWith('comp-2', expect.anything());
     });

@@ -224,6 +224,7 @@ describe('MaterialRequestFormComponent', () => {
   describe('Material Transfer source warehouse stock resolution (PR #67502)', () => {
     it('passes fromWarehouseId and isMaterialTransfer to ItemDetailsService and clears sourceWarehouseId when leaving MaterialTransfer', () => {
       const getItemDetailsMock = vi.fn().mockReturnValue(of({ actualQty: 0 }));
+      const warehouseMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
       const injector = Injector.create({
         providers: [
           { provide: FormBuilder, useValue: new FormBuilder() },
@@ -232,7 +233,7 @@ describe('MaterialRequestFormComponent', () => {
           { provide: MaterialRequestService, useValue: { create: vi.fn() } },
           { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
           { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
-          { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: WarehouseService, useValue: warehouseMock },
           { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'item-1', itemName: 'Steel', uom: 'Kg' }] })) } },
           { provide: ItemDetailsService, useValue: { getItemDetails: getItemDetailsMock } },
           { provide: SalesOrderService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
@@ -243,6 +244,7 @@ describe('MaterialRequestFormComponent', () => {
 
       const comp = runInInjectionContext(injector, () => new MaterialRequestFormComponent());
       comp.ngOnInit();
+      expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
       comp.form.patchValue({ companyId: 'comp-1', requestType: 1, sourceWarehouseId: 'wh-other-co', targetWarehouseId: 'wh-target' });
       expect(comp.isMaterialTransfer).toBe(true);
 

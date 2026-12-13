@@ -1,5 +1,12 @@
-import { describe, it, expect } from 'vitest';
-import { filterPaymentSummaryRows } from './sales-payment-summary.component';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { of } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
+import { filterPaymentSummaryRows, SalesPaymentSummaryComponent } from './sales-payment-summary.component';
+import { SalesPaymentSummaryService } from '../../../proxy/sales/sales-payment-summary.service';
+import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
+import { CompanyService } from '../../../proxy/core/company.service';
+import { CompanyContextService } from '../../../shared/services/company-context.service';
 
 describe('SalesPaymentSummaryComponent logic', () => {
   it('should filter rows by cashier, warehouse, mode of payment, or cost center', () => {
@@ -10,5 +17,24 @@ describe('SalesPaymentSummaryComponent logic', () => {
     expect(filterPaymentSummaryRows(rows, '').length).toBe(2);
     expect(filterPaymentSummaryRows(rows, 'card').length).toBe(1);
     expect(filterPaymentSummaryRows(rows, 'ali')[0].paidAmount).toBe(100);
+  });
+
+  it('scopes warehouse lookup to active company on init', () => {
+    const warehouseMock = { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'wh-1', name: 'POS Store' }] })) };
+    const injector = Injector.create({
+      providers: [
+        { provide: SalesPaymentSummaryService, useValue: { getReport: vi.fn().mockReturnValue(of({ rows: [] })) } },
+        { provide: WarehouseService, useValue: warehouseMock },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SalesPaymentSummaryComponent());
+    comp.ngOnInit();
+
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+    expect(comp.warehouses().map(w => w.id)).toEqual(['wh-1']);
   });
 });

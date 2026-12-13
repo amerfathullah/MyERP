@@ -131,4 +131,22 @@ public class Batch : FullAuditedAggregateRoot<Guid>, IMultiTenant
             UseBatchwiseValuation = true;
         }
     }
+
+    /// <summary>
+    /// Resolves Batch dashboard stock-level lookup and action visibility per ERPNext PR #70969
+    /// (<c>batch.js</c>):
+    /// - Checks expiry against <paramref name="siteToday"/> (server date, not browser date).
+    /// - Requests <c>ForStockLevels = true</c> only when disabled or expired (preserving POS
+    ///   reservation deductions for active batches).
+    /// - Disables Move when disabled, and disables Split when disabled or expired.
+    /// </summary>
+    public static (bool IsExpired, bool ForStockLevels, bool CanMove, bool CanSplit)
+        ResolveDashboardActions(bool isDisabled, DateTime? expiryDate, DateTime siteToday)
+    {
+        var isExpired = expiryDate.HasValue && expiryDate.Value.Date < siteToday.Date;
+        var forStockLevels = isDisabled || isExpired;
+        var canMove = !isDisabled;
+        var canSplit = !isDisabled && !isExpired;
+        return (isExpired, forStockLevels, canMove, canSplit);
+    }
 }

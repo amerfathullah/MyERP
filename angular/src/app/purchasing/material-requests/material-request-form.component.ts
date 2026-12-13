@@ -93,13 +93,9 @@ export class MaterialRequestFormComponent implements OnInit {
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe((res) => this.companies.set(res.items ?? []));
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' })
-      .subscribe((res) => {
-        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
-        this.applyCompanyWarehouseFilter();
-      });
-    this.form.get('companyId')?.valueChanges.subscribe(() => {
-      this.applyCompanyWarehouseFilter();
+    this.loadWarehouses(this.form.get('companyId')?.value);
+    this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
+      this.loadWarehouses(companyId);
     });
     this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' })
       .subscribe((res) => this.availableItems.set(res.items ?? []));
@@ -109,6 +105,15 @@ export class MaterialRequestFormComponent implements OnInit {
       .subscribe({
         next: res => this.salesOrders.set(res.items ?? []),
         error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
+  }
+
+  private loadWarehouses(companyId?: string | null): void {
+    const cid = companyId || this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
+    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any)
+      .subscribe((res) => {
+        this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
+        this.applyCompanyWarehouseFilter();
       });
   }
 

@@ -328,9 +328,11 @@ describe('PurchaseOrder form item calculations', () => {
 
       const comp = runInInjectionContext(injector, () => new PurchaseOrderFormComponent());
       comp.ngOnInit();
+      expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
       expect(comp.warehouses().map(w => w.id)).toEqual(['wh-1']);
 
       comp.form.patchValue({ companyId: 'comp-2' });
+      expect(warehouseMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
       expect(comp.warehouses().map(w => w.id)).toEqual(['wh-2']);
     });
   });
