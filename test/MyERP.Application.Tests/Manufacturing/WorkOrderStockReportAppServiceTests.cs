@@ -248,4 +248,73 @@ public class WorkOrderStockReportAppServiceTests
         result.TotalWorkOrders.ShouldBe(1);
         result.Rows.First().WorkOrderNumber.ShouldBe("WO-ACTIVE");
     }
+
+    [Fact]
+    public async Task GetReportAsync_ExpandsGroupSourceWarehouseAndClampsNegativeStockAgainstWip()
+    {
+        // Per ERPNext PR #71436: expand group source warehouse to descendant leaves, and clamp
+        // net negative warehouse stock to 0 so it never subtracts from stock already in WIP.
+        var fgItemId = Guid.NewGuid();
+        var rmItemId = Guid.NewGuid();
+        var bomId = Guid.NewGuid();
+        var groupWhId = Guid.NewGuid();
+        var childWh1Id = Guid.NewGuid();
+        var childWh2Id = Guid.NewGuid();
+
+        var groupWh = new Warehouse(groupWhId, _companyId, "All Stores") { IsGroup = true };
+        var childWh1 = new Warehouse(childWh1Id, _companyId, "Store A") { ParentWarehouseId = groupWhId };
+        var childWh2 = new Warehouse(childWh2Id, _companyId, "Store B") { ParentWarehouseId = groupWhId };
+
+        var fgItem = new Item(fgItemId, _companyId, "FG-GRP", "Finished Good", ItemType.Goods);
+        var rmItem = new Item(rmItemId, _companyId, "RM-GRP", "Raw Material", ItemType.Goods);
+
+        var wo = new WorkOrder(Guid.NewGuid(), _companyId, "WO-GRP-01", fgItemId, bomId, 5m)
+        {
+            SourceWarehouseId = groupWhId,
+            CreationTime = DateTime.UtcNow,
+        };
+        wo.Submit();
+        wo.RequiredItems.Add(new WorkOrderItem(Guid.NewGuid(), wo.Id, rmItemId, "Raw Material", 5m)
+        {
+            SourceWarehouseId = groupWhId,
+            TransferredQuantity = 3m, // 3 units already transferred to WIP
+        });
+
+        // Case: childWh1 has -4, childWh2 has +2 -> net warehouse = -2 -> clamped to 0 + 3 WIP = 3 available.
+        var bin1 = new Bin(Guid.NewGuid(), rmItemId, childWh1Id) { ActualQty = -4m };
+        var bin2 = new Bin(Guid.NewGuid(), rmItemId, childWh2Id) { ActualQty = 2m };
+
+        _woRepo.WithDetailsAsync(Arg.Any<System.Linq.Expressions.Expression<Func<WorkOrder, object>>[]>())
+            .Returns(Task.FromResult(new List<WorkOrder> { wo }.AsQueryable()));
+        _bomRepo.WithDetailsAsync(Arg.Any<System.Linq.Expressions.Expression<Func<BillOfMaterials, object>>[]>())
+            .Returns(Task.FromResult(new List<BillOfMaterials>().AsQueryable()));
+        _warehouseRepo.GetQueryableAsync()
+            .Returns(Task.FromResult(new List<Warehouse> { groupWh, childWh1, childWh2 }.AsQueryable()));
+        _itemRepo.GetQueryableAsync()
+            .Returns(Task.FromResult(new List<Item> { fgItem, rmItem }.AsQueryable()));
+        _binRepo.GetQueryableAsync()
+            .Returns(Task.FromResult(new List<Bin> { bin1, bin2 }.AsQueryable()));
+
+        var result = await _appService.GetReportAsync(new WorkOrderStockReportRequestDto
+        {
+            CompanyId = _companyId,
+            WarehouseId = groupWhId,
+        });
+
+        result.TotalWorkOrders.ShouldBe(1);
+        var detail = result.Rows[0].ComponentDetails.Single();
+        detail.AvailableQty.ShouldBe(3m);
+        detail.BuildableQty.ShouldBe(3m);
+        detail.IsInStock.ShouldBeFalse();
+
+        // Also test positive group sum across both leaves (4 + 2 = 6 >= 5 -> ReadyToBuild)
+        bin1.ActualQty = 4m;
+        var positiveResult = await _appService.GetReportAsync(new WorkOrderStockReportRequestDto
+        {
+            CompanyId = _companyId,
+            WarehouseId = groupWhId,
+        });
+        positiveResult.Rows[0].ReadyToBuild.ShouldBeTrue();
+        positiveResult.Rows[0].ComponentDetails.Single().AvailableQty.ShouldBe(9m); // 6 + 3 WIP
+    }
 }

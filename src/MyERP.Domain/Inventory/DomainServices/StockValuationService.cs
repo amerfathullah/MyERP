@@ -505,7 +505,7 @@ public class StockValuationService : DomainService
     /// FIFO/LIFO consumes from the cost queue at the posting moment, so outgoing rate reflects
     /// the actual FIFO/LIFO layers that will be consumed rather than the latest incoming rate.
     /// </summary>
-    public async Task<decimal> GetOutgoingValuationRateAsync(
+    public Task<decimal> GetOutgoingValuationRateAsync(
         Guid itemId,
         Guid warehouseId,
         decimal qty,
@@ -513,6 +513,25 @@ public class StockValuationService : DomainService
         Guid? batchId = null,
         Guid? serialAndBatchBundleId = null,
         Guid? excludeVoucherId = null)
+    {
+        return GetOutgoingValuationRateAsync(
+            itemId, warehouseId, qty, postingDate, batchId, serialAndBatchBundleId, excludeVoucherId, useValuationRate: false);
+    }
+
+    /// <summary>
+    /// Overload supporting <paramref name="useValuationRate"/> (ERPNext PR #71492: <c>_get_incoming_rate</c>):
+    /// when true (external stand-alone return), values a FIFO/LIFO item at the warehouse's valuation rate
+    /// rather than consuming from its queue.
+    /// </summary>
+    public async Task<decimal> GetOutgoingValuationRateAsync(
+        Guid itemId,
+        Guid warehouseId,
+        decimal qty,
+        DateTime? postingDate,
+        Guid? batchId,
+        Guid? serialAndBatchBundleId,
+        Guid? excludeVoucherId,
+        bool useValuationRate)
     {
         var item = await _itemRepository.FindAsync(itemId);
         if (item == null)
@@ -543,7 +562,7 @@ public class StockValuationService : DomainService
         var previousSle = await GetPreviousSleAsync(itemId, warehouseId, asOf, excludeVoucherId: excludeVoucherId);
         var effectiveQty = Math.Abs(qty);
 
-        if (item.ValuationMethod == ValuationMethod.FIFO || item.ValuationMethod == ValuationMethod.LIFO)
+        if ((item.ValuationMethod == ValuationMethod.FIFO || item.ValuationMethod == ValuationMethod.LIFO) && !useValuationRate)
         {
             if (previousSle != null && !string.IsNullOrWhiteSpace(previousSle.StockQueue))
             {
@@ -1359,6 +1378,28 @@ public class StockValuationService : DomainService
 
         return string.Equals(voucherType, "StockEntry", StringComparison.OrdinalIgnoreCase)
             || string.Equals(voucherType, "Stock Entry", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Computes the qty-weighted incoming rate across packed rows of a stand-alone return's bundle component
+    /// (ERPNext PR #71492: <c>sales_and_purchase_return.py:get_incoming_rate_of_return_row</c>).
+    /// Returns <c>null</c> when no packed rows match or total quantity is zero.
+    /// </summary>
+    public static decimal? ComputeStandaloneBundleComponentIncomingRate(
+        IEnumerable<(decimal Qty, decimal IncomingRate)> packedRows)
+    {
+        if (packedRows == null)
+            return null;
+
+        decimal totalQty = 0m;
+        decimal totalAmount = 0m;
+        foreach (var row in packedRows)
+        {
+            totalQty += row.Qty;
+            totalAmount += row.Qty * row.IncomingRate;
+        }
+
+        return totalQty == 0m ? null : totalAmount / totalQty;
     }
 }
 

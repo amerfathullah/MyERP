@@ -367,6 +367,75 @@ public class PricingRuleApplicationService : DomainService
             AppliedToItemId = item.ItemId,
         };
     }
+
+    /// <summary>
+    /// Resolves the matching UOM on a Pricing Rule for a transaction row
+    /// (ERPNext PR #70591: <c>pricing_rule.py:update_pricing_rule_uom</c>):
+    /// matches against the item (or its template <paramref name="variantOfItemId"/>),
+    /// item group (or any ancestor in <paramref name="itemGroupAncestorIds"/>), or brand,
+    /// and returns <paramref name="itemUom"/> only when a matching target row specifies that exact UOM.
+    /// </summary>
+    public static string? ResolvePricingRuleUom(
+        PricingRuleApplyOn applyOn,
+        string? itemUom,
+        IEnumerable<(Guid TargetId, string? Uom)> ruleTargets,
+        Guid? itemId = null,
+        Guid? variantOfItemId = null,
+        Guid? itemGroupId = null,
+        IEnumerable<Guid>? itemGroupAncestorIds = null,
+        Guid? brandId = null)
+    {
+        if (string.IsNullOrWhiteSpace(itemUom) || ruleTargets == null)
+            return null;
+
+        var candidateIds = new HashSet<Guid>();
+        switch (applyOn)
+        {
+            case PricingRuleApplyOn.ItemCode:
+                if (itemId.HasValue && itemId.Value != Guid.Empty)
+                    candidateIds.Add(itemId.Value);
+                if (variantOfItemId.HasValue && variantOfItemId.Value != Guid.Empty)
+                    candidateIds.Add(variantOfItemId.Value);
+                break;
+
+            case PricingRuleApplyOn.ItemGroup:
+                if (itemGroupId.HasValue && itemGroupId.Value != Guid.Empty)
+                    candidateIds.Add(itemGroupId.Value);
+                if (itemGroupAncestorIds != null)
+                {
+                    foreach (var ancestorId in itemGroupAncestorIds)
+                    {
+                        if (ancestorId != Guid.Empty)
+                            candidateIds.Add(ancestorId);
+                    }
+                }
+                break;
+
+            case PricingRuleApplyOn.Brand:
+                if (brandId.HasValue && brandId.Value != Guid.Empty)
+                    candidateIds.Add(brandId.Value);
+                break;
+
+            default:
+                return null;
+        }
+
+        if (candidateIds.Count == 0)
+            return null;
+
+        var normalizedUom = itemUom.Trim();
+        foreach (var row in ruleTargets)
+        {
+            if (candidateIds.Contains(row.TargetId)
+                && !string.IsNullOrWhiteSpace(row.Uom)
+                && string.Equals(row.Uom.Trim(), normalizedUom, StringComparison.OrdinalIgnoreCase))
+            {
+                return row.Uom.Trim();
+            }
+        }
+
+        return null;
+    }
 }
 
 /// <summary>Input context for pricing rule evaluation per item.</summary>

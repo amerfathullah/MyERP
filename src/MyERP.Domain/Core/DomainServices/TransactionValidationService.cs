@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using MyERP.Accounting;
 using MyERP.Core.Entities;
 using MyERP.Inventory.Entities;
 using MyERP.Projects.Entities;
@@ -1243,5 +1244,30 @@ public class TransactionValidationService : DomainService
         }
 
         return (conversionRate, plcRate);
+    }
+
+    /// <summary>
+    /// Rejects Receivable/Payable party accounts used as Income, Expense, or Tax &amp; Charges account
+    /// (ERPNext PR #66608: <c>taxes.py:validate_account_is_not_party_account</c>).
+    /// </summary>
+    public static void ValidateAccountIsNotPartyAccount(
+        int rowIdx,
+        string accountLabel,
+        AccountSubType? accountSubType,
+        string? context = null)
+    {
+        if (accountSubType is not (AccountSubType.AccountsReceivable or AccountSubType.AccountsPayable))
+        {
+            return;
+        }
+
+        var partyAccountType = accountSubType == AccountSubType.AccountsReceivable ? "Receivable" : "Payable";
+        var ctx = string.IsNullOrWhiteSpace(context) ? string.Empty : $"{context.Trim()} ";
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("row", rowIdx)
+            .WithData("account", accountLabel)
+            .WithData("accountType", partyAccountType)
+            .WithData("detail",
+                $"Row {rowIdx}: {accountLabel} is a {partyAccountType} account and cannot be used as {ctx}Account. Please select a different account.");
     }
 }

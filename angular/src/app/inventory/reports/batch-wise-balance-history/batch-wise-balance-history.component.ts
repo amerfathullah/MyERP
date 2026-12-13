@@ -303,12 +303,11 @@ export class BatchWiseBalanceHistoryComponent implements OnInit {
       next: res => this.items.set(res.items || []),
     });
 
-    this.warehouseService.getList({ maxResultCount: 500 }).subscribe({
+    this.warehouseService.getList({ companyId: companyId || undefined, maxResultCount: 500 } as any).subscribe({
       next: res => {
-        let whs = res.items || [];
-        if (companyId) {
-          whs = whs.filter(w => w.companyId === companyId);
-        }
+        const whs = (res.items || []).filter(
+          (w: any) => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId)
+        );
         this.warehouses.set(whs);
       },
     });

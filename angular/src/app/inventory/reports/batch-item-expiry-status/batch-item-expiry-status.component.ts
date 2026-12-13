@@ -283,10 +283,11 @@ export class BatchItemExpiryStatusComponent implements OnInit {
   }
 
   loadWarehouses(): void {
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: (res) => {
         const list = (res.items ?? [])
-          .filter((w: any) => !w.isGroup)
+          .filter((w: any) => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId))
           .map((w: any) => ({
             id: w.id,
             name: w.warehouseName ?? w.name ?? w.id,
