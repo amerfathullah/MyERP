@@ -483,6 +483,74 @@ public class PartyValidationService : DomainService
             resolvedContactEmail,
             resolvedContactMobile);
     }
+
+    /// <summary>
+    /// Computes the allowed currencies for a Customer or Supplier default advance account row
+    /// (ERPNext PR #71351: <c>queries.py:get_party_advance_accounts</c>):
+    /// party billing currency or company default currency, intersected with the row's primary
+    /// receivable/payable account currency once one is set.
+    /// </summary>
+    public static IReadOnlyList<string> ResolveAllowedPartyAdvanceAccountCurrencies(
+        string? partyCurrency,
+        string? companyDefaultCurrency,
+        string? rowAccountCurrency = null)
+    {
+        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(partyCurrency))
+            allowed.Add(partyCurrency.Trim());
+        if (!string.IsNullOrWhiteSpace(companyDefaultCurrency))
+            allowed.Add(companyDefaultCurrency.Trim());
+
+        if (!string.IsNullOrWhiteSpace(rowAccountCurrency))
+        {
+            var rowCurrency = rowAccountCurrency.Trim();
+            allowed.IntersectWith(new[] { rowCurrency });
+        }
+
+        return allowed.OrderBy(c => c, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>
+    /// Filters candidate accounts to valid default advance accounts for a Customer or Supplier row
+    /// (ERPNext PR #71351: <c>queries.py:get_party_advance_accounts</c>).
+    /// Customers require active non-group Liability/Receivable accounts; Suppliers require
+    /// active non-group Asset/Payable accounts in one of the allowed currencies for the company.
+    /// </summary>
+    public static IReadOnlyList<PartyAdvanceAccountCandidate> FilterPartyAdvanceAccounts(
+        string partyType,
+        Guid companyId,
+        string? partyCurrency,
+        string? companyDefaultCurrency,
+        string? rowAccountCurrency,
+        IEnumerable<PartyAdvanceAccountCandidate> candidates)
+    {
+        var isCustomer = string.Equals(partyType, "Customer", StringComparison.OrdinalIgnoreCase);
+        var isSupplier = string.Equals(partyType, "Supplier", StringComparison.OrdinalIgnoreCase);
+        if (!isCustomer && !isSupplier)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Party Type must be Customer or Supplier");
+        }
+
+        var currencies = new HashSet<string>(
+            ResolveAllowedPartyAdvanceAccountCurrencies(partyCurrency, companyDefaultCurrency, rowAccountCurrency),
+            StringComparer.OrdinalIgnoreCase);
+        if (currencies.Count == 0 || candidates == null)
+            return Array.Empty<PartyAdvanceAccountCandidate>();
+
+        var expectedRootType = isCustomer ? AccountType.Liability : AccountType.Asset;
+        var expectedSubType = isCustomer ? AccountSubType.AccountsReceivable : AccountSubType.AccountsPayable;
+
+        return candidates
+            .Where(a => a.CompanyId == companyId
+                && a.IsActive
+                && !a.IsGroup
+                && a.RootType == expectedRootType
+                && a.AccountSubType == expectedSubType
+                && !string.IsNullOrWhiteSpace(a.Currency)
+                && currencies.Contains(a.Currency.Trim()))
+            .ToList();
+    }
 }
 
 public sealed record ContactDetailsSnapshot(string? Display, string? Email, string? Mobile);
@@ -523,3 +591,12 @@ public sealed record PartyAddressContactSaveResult(
     string? ContactDisplay,
     string? ContactEmail,
     string? ContactMobile);
+
+public sealed record PartyAdvanceAccountCandidate(
+    Guid Id,
+    Guid CompanyId,
+    AccountType RootType,
+    AccountSubType? AccountSubType,
+    bool IsGroup,
+    bool IsActive,
+    string? Currency);

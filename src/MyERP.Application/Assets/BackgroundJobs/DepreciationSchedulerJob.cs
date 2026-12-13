@@ -92,12 +92,15 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
         // elsewhere this session) — so unbookedEntries below was always empty and this job posted
         // literally nothing for any asset, ever, despite correctly identifying candidates.
         var assetQuery = await _assetRepository.WithDetailsAsync(a => a.DepreciationSchedule, a => a.DepreciationDetails);
+        // Per ERPNext PR #70286: include FullyDepreciated assets because asset status follows only the
+        // default finance book, while other finance books may still have unbooked schedule entries.
         var assets = assetQuery
             .Where(a => a.CompanyId == args.CompanyId
                 && a.CalculateDepreciation
-                && a.Status != AssetStatus.Draft
-                && a.Status != AssetStatus.FullyDepreciated
-                && a.Status != AssetStatus.Cancelled
+                && (a.Status == AssetStatus.Submitted
+                    || a.Status == AssetStatus.PartiallyDepreciated
+                    || a.Status == AssetStatus.FullyDepreciated
+                    || a.Status == AssetStatus.InMaintenance)
                 && a.DepreciationSchedule.Any(d => !d.IsBooked && d.ScheduleDate <= today))
             .ToList();
 

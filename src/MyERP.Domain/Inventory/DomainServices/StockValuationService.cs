@@ -1061,8 +1061,13 @@ public class StockValuationService : DomainService
             }
             else
             {
+                if (ShouldClearStaleStockEntryOutgoingRate(entry.VoucherType, entry.QuantityChange))
+                {
+                    entry.OutgoingRate = 0m;
+                }
                 var consumed = queue.RemoveStock(Math.Abs(entry.QuantityChange), entry.ValuationRate);
                 entry.ValuationRate = FifoValuation.GetOutgoingRate(consumed);
+                entry.OutgoingRate = entry.ValuationRate;
                 entry.StockValue = entry.QuantityChange * entry.ValuationRate;
             }
 
@@ -1133,6 +1138,10 @@ public class StockValuationService : DomainService
             }
             else
             {
+                if (ShouldClearStaleStockEntryOutgoingRate(entry.VoucherType, entry.QuantityChange))
+                {
+                    entry.OutgoingRate = 0m;
+                }
                 var avgRate = runningQty > 0 ? runningValue / runningQty : entry.ValuationRate;
                 entry.StockValue = entry.QuantityChange * avgRate;
                 runningQty += entry.QuantityChange;
@@ -1143,6 +1152,7 @@ public class StockValuationService : DomainService
                     avgRate = Math.Round(runningValue, 2) / runningQty;
                 }
                 entry.ValuationRate = Math.Round(avgRate, 4);
+                entry.OutgoingRate = entry.ValuationRate;
             }
 
             // ERPNext PR #58899: clear stock value for zero-quantity balances
@@ -1333,6 +1343,22 @@ public class StockValuationService : DomainService
     public static bool IsNegativeWithPrecision(decimal quantity, int precision = 4)
     {
         return Math.Round(quantity, Math.Max(0, precision), MidpointRounding.AwayFromZero) < 0m;
+    }
+
+    /// <summary>
+    /// Returns true when a reposting SLE is an outgoing Stock Entry whose stored <c>OutgoingRate</c>
+    /// must be cleared before revaluation so the ledger values it fresh instead of reusing a stale rate
+    /// left over from an earlier repost (ERPNext PR #71345: <c>get_dynamic_incoming_outgoing_rate</c>).
+    /// </summary>
+    public static bool ShouldClearStaleStockEntryOutgoingRate(string? voucherType, decimal quantityChange)
+    {
+        if (quantityChange >= 0m || string.IsNullOrWhiteSpace(voucherType))
+        {
+            return false;
+        }
+
+        return string.Equals(voucherType, "StockEntry", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(voucherType, "Stock Entry", StringComparison.OrdinalIgnoreCase);
     }
 }
 

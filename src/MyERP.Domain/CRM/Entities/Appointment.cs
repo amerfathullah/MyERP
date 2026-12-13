@@ -151,4 +151,29 @@ public class Appointment : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         return $"Dear {CustomerName}, your appointment scheduled for {ScheduledTime:yyyy-MM-dd HH:mm} has been confirmed.";
     }
+
+    /// <summary>
+    /// Guards the appointment's calendar event link against manual assignment
+    /// (ERPNext PR #71616: <c>Appointment.validate_calendar_event</c>).
+    /// Clearing the link, keeping the previously linked event, or saving the event created by the
+    /// appointment itself is permitted; any other value throws a validation error.
+    /// </summary>
+    public static void ValidateCalendarEventLink(
+        string? calendarEvent,
+        string? previousCalendarEvent,
+        string? createdCalendarEvent = null)
+    {
+        if (string.IsNullOrWhiteSpace(calendarEvent))
+            return;
+
+        if (string.Equals(calendarEvent, previousCalendarEvent, StringComparison.Ordinal))
+            return;
+
+        if (!string.IsNullOrWhiteSpace(createdCalendarEvent)
+            && string.Equals(calendarEvent, createdCalendarEvent, StringComparison.Ordinal))
+            return;
+
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("detail", "Calendar Event is set by the appointment and cannot be set by hand.");
+    }
 }

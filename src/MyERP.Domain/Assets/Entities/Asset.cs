@@ -922,6 +922,18 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return new SalvageValueSyncResult(currentExpectedValue, currentSalvagePercentage);
     }
+
+    /// <summary>
+    /// Returns whether an asset in <paramref name="status"/> is eligible for scheduled depreciation posting
+    /// (ERPNext PR #70286: <c>depreciation.py:get_depreciable_assets_data</c>).
+    /// Asset status tracks only the default finance book, so a <see cref="AssetStatus.FullyDepreciated"/>
+    /// asset can still have unbooked depreciation schedules on other finance books.
+    /// </summary>
+    public static bool IsDepreciableStatus(AssetStatus status) =>
+        status is AssetStatus.Submitted
+            or AssetStatus.PartiallyDepreciated
+            or AssetStatus.FullyDepreciated
+            or AssetStatus.InMaintenance;
 }
 
 public readonly record struct SalvageValueSyncResult(
