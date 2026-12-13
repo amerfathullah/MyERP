@@ -163,7 +163,38 @@ public class StockReconciliation : FullAuditedAggregateRoot<Guid>, IMultiTenant
             Amount: amount,
             ResetSerialNo: resetSerialNo);
     }
+
+    /// <summary>
+    /// Filters Stock Ledger Entries that block an Opening Stock Reconciliation
+    /// (ERPNext PR #71498: <c>StockReconciliation.get_existing_ledger_entries</c>).
+    /// Excludes cancelled SLEs, SLEs belonging to the current reconciliation, future SLEs,
+    /// and prior dimension-less Opening Stock Reconciliation SLEs so a second opening entry can proceed.
+    /// </summary>
+    public static IReadOnlyList<OpeningLedgerEntryCandidate> FilterBlockingExistingLedgerEntries(
+        IEnumerable<OpeningLedgerEntryCandidate> entries,
+        Guid currentReconciliationId,
+        DateTime postingDateTime)
+    {
+        if (entries == null)
+            return Array.Empty<OpeningLedgerEntryCandidate>();
+
+        return entries
+            .Where(e => !e.IsCancelled
+                && e.VoucherId != currentReconciliationId
+                && e.PostingDateTime <= postingDateTime
+                && (!e.IsOpeningStockReconciliation || e.HasInventoryDimension))
+            .ToList();
+    }
 }
+
+public sealed record OpeningLedgerEntryCandidate(
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid VoucherId,
+    DateTime PostingDateTime,
+    bool IsCancelled,
+    bool IsOpeningStockReconciliation,
+    bool HasInventoryDimension = false);
 
 public readonly record struct StockReconciliationPostingTimeRefreshResult(
     decimal Qty,

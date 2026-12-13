@@ -754,6 +754,60 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         return Math.Round(totalAmountToPay - loyaltyAmount, precision, MidpointRounding.AwayFromZero);
     }
 
+    /// <summary>
+    /// Computes POS payment GL posting amounts and whether separate change GL entries must be posted
+    /// (ERPNext PR #71548: <c>SalesInvoiceGLComposer.make_pos_gl_entries</c> + <c>get_payment_to_net_change_from</c>).
+    /// When <paramref name="postChangeGlEntries"/> is false, nets <paramref name="baseChangeAmount"/> off
+    /// the first payment whose account equals <paramref name="accountForChangeAmountId"/> without mutating
+    /// the input payment row; if no payment matches that account, falls back to emitting separate change GL entries.
+    /// </summary>
+    public static PosPaymentGlNettingResult ResolvePosPaymentGlNetting(
+        IReadOnlyList<PosPaymentGlRowInput> payments,
+        Guid? accountForChangeAmountId,
+        decimal baseChangeAmount,
+        bool postChangeGlEntries)
+    {
+        if (payments == null || payments.Count == 0)
+        {
+            return new PosPaymentGlNettingResult(
+                Array.Empty<PosPaymentGlPostedRow>(),
+                EmitSeparateChangeGlEntries: baseChangeAmount != 0m);
+        }
+
+        int changePaymentIndex = -1;
+        if (!postChangeGlEntries && accountForChangeAmountId.HasValue)
+        {
+            for (int i = 0; i < payments.Count; i++)
+            {
+                if (payments[i].AccountId == accountForChangeAmountId.Value)
+                {
+                    changePaymentIndex = i;
+                    break;
+                }
+            }
+        }
+
+        var posted = new List<PosPaymentGlPostedRow>(payments.Count);
+        for (int i = 0; i < payments.Count; i++)
+        {
+            var payment = payments[i];
+            var effectiveBaseAmount = i == changePaymentIndex
+                ? payment.BaseAmount - baseChangeAmount
+                : payment.BaseAmount;
+
+            if (effectiveBaseAmount != 0m)
+            {
+                posted.Add(new PosPaymentGlPostedRow(
+                    payment.AccountId,
+                    effectiveBaseAmount,
+                    payment.TransactionAmount));
+            }
+        }
+
+        var emitSeparateChangeGl = changePaymentIndex < 0 && baseChangeAmount != 0m;
+        return new PosPaymentGlNettingResult(posted, emitSeparateChangeGl);
+    }
+
     private void RecalculateTotals()
     {
         NetTotal = _items.Sum(i => i.LineTotal);
@@ -764,6 +818,14 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         BaseGrandTotal = GrandTotal * ExchangeRate;
     }
 }
+
+public sealed record PosPaymentGlRowInput(Guid AccountId, decimal BaseAmount, decimal TransactionAmount);
+
+public sealed record PosPaymentGlPostedRow(Guid AccountId, decimal EffectiveBaseAmount, decimal TransactionAmount);
+
+public sealed record PosPaymentGlNettingResult(
+    IReadOnlyList<PosPaymentGlPostedRow> PaymentEntries,
+    bool EmitSeparateChangeGlEntries);
 
 // Domain Events
 public record SalesInvoiceSubmittedEvent(SalesInvoice Invoice);

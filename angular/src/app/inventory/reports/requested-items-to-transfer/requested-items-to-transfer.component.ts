@@ -266,12 +266,12 @@ export class RequestedItemsToTransferComponent implements OnInit {
     const companyId = this.companyContext.selectedCompanyId();
     if (!companyId) return;
 
-    this.warehouseService.getList({ maxResultCount: 100 } as any).subscribe({
+    this.warehouseService.getList({ companyId, maxResultCount: 100 } as any).subscribe({
       next: (res) => {
         const list = res.items || [];
         this.warehouses.set(
           list
-            .filter((w: any) => !w.companyId || w.companyId === companyId)
+            .filter((w: any) => !w.isGroup && (!w.companyId || w.companyId === companyId))
             .map((w: any) => ({ id: w.id, name: w.warehouseName || w.name }))
         );
       },

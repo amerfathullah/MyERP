@@ -236,6 +236,7 @@ public class PosConsolidationService : DomainService
         var grandTotal = orderedInvoices.Sum(i => i.GrandTotal);
         var netTotal = orderedInvoices.Sum(i => i.NetTotal);
         var taxAmount = orderedInvoices.Sum(i => i.TaxAmount);
+        var writeOffAmount = orderedInvoices.Sum(i => i.WriteOffAmount);
 
         var isReturn = orderedInvoices.All(i => i.IsReturn);
         var returnAgainstId = orderedInvoices.FirstOrDefault(i => i.ReturnAgainstId.HasValue)?.ReturnAgainstId;
@@ -254,6 +255,10 @@ public class PosConsolidationService : DomainService
             GrandTotal = grandTotal,
             NetTotal = netTotal,
             TaxAmount = taxAmount,
+            WriteOffAmount = writeOffAmount,
+            // Per ERPNext PR #70419: per-invoice write-offs are summed above; leaving automatic
+            // write-off enabled from the last merged invoice would wipe out all unpaid balances.
+            WriteOffOutstandingAmountAutomatically = false,
             SourceInvoiceCount = orderedInvoices.Count,
             SourceInvoiceIds = orderedInvoices.Select(i => i.Id).ToList(),
             IsReturn = isReturn,
@@ -277,6 +282,9 @@ public class ConsolidationResult
     public decimal GrandTotal { get; set; }
     public decimal NetTotal { get; set; }
     public decimal TaxAmount { get; set; }
+    public decimal WriteOffAmount { get; set; }
+    /// <summary>Always false on consolidated POS invoices per ERPNext PR #70419.</summary>
+    public bool WriteOffOutstandingAmountAutomatically { get; set; }
     public int SourceInvoiceCount { get; set; }
     public List<Guid> SourceInvoiceIds { get; set; } = new();
     public List<ConsolidatedItem> Items { get; set; } = new();

@@ -298,6 +298,59 @@ public class BillOfMaterials : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
+    /// Maps each intermediate semi-finished good item produced by this BOM's operations to the
+    /// earliest 1-based operation index that produces it (ERPNext PR #71416: <c>BOMCostingService.get_semi_finished_goods</c>).
+    /// Returns an empty map when <see cref="TrackSemiFinishedGoods"/> is disabled.
+    /// </summary>
+    public Dictionary<Guid, int> GetSemiFinishedGoodsFirstOperationIndex()
+    {
+        var madeBy = new Dictionary<Guid, int>();
+        if (!TrackSemiFinishedGoods || Operations == null || Operations.Count == 0)
+            return madeBy;
+
+        var ordered = Operations.OrderBy(o => o.SequenceId).ToList();
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            var op = ordered[i];
+            if (op.FinishedGoodItemId.HasValue
+                && op.FinishedGoodItemId.Value != Guid.Empty
+                && !op.IsFinalFinishedGood)
+            {
+                madeBy.TryAdd(op.FinishedGoodItemId.Value, i + 1);
+            }
+        }
+
+        return madeBy;
+    }
+
+    /// <summary>
+    /// Sums raw material cost while excluding intermediate semi-finished goods consumed by a later
+    /// operation than the one that produced them (ERPNext PR #71416: <c>BOMCostingService.calculate_rm_cost</c>),
+    /// avoiding double-counting because the producing operation's materials already carry that cost.
+    /// </summary>
+    public decimal CalculateRawMaterialCostExcludingProducedSemiFinished(
+        IEnumerable<(Guid ItemId, decimal Amount, int OperationRowIndex)> items)
+    {
+        if (items == null)
+            return 0m;
+
+        var madeBy = GetSemiFinishedGoodsFirstOperationIndex();
+        decimal total = 0m;
+        foreach (var item in items)
+        {
+            if (madeBy.TryGetValue(item.ItemId, out var producedAtOpIndex)
+                && producedAtOpIndex < item.OperationRowIndex)
+            {
+                continue;
+            }
+
+            total += item.Amount;
+        }
+
+        return total;
+    }
+
+    /// <summary>
     /// Add an operation to this BOM. Validates monotonically non-decreasing sequence.
     /// Per ERPNext: same sequence_id = parallel operations (allowed).
     /// Per DO-NOT: "Allow routing sequence_id to decrease between rows"

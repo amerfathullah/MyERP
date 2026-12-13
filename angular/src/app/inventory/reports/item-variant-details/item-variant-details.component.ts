@@ -12,6 +12,7 @@ import type {
 } from '../../../proxy/inventory/models';
 import { ItemService } from '../../../proxy/inventory/item.service';
 import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
+import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 
 @Component({
@@ -228,6 +229,7 @@ export class ItemVariantDetailsComponent implements OnInit {
   private itemVariantDetailsService = inject(ItemVariantDetailsService);
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
+  private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
   templateItems = signal<ItemDto[]>([]);
@@ -279,9 +281,14 @@ export class ItemVariantDetailsComponent implements OnInit {
     });
 
     // Fetch active warehouses
-    this.warehouseService.getList({ maxResultCount: 500 } as any).subscribe({
+    const companyId = this.companyContext.selectedCompanyId() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, maxResultCount: 500 } as any).subscribe({
       next: res => {
-        this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup && w.isActive));
+        this.warehouses.set(
+          (res.items ?? []).filter(
+            (w: any) => !w.isGroup && w.isActive && (!companyId || !w.companyId || w.companyId === companyId)
+          )
+        );
       },
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });

@@ -232,9 +232,14 @@ export class NegativeBatchComponent implements OnInit {
     });
 
     // Fetch active warehouses
-    this.warehouseService.getList({ maxResultCount: 500 } as any).subscribe({
+    const companyId = this.companyContext.selectedCompanyId() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, maxResultCount: 500 } as any).subscribe({
       next: res => {
-        this.warehouses.set((res.items ?? []).filter((w: any) => !w.isGroup && w.isActive));
+        this.warehouses.set(
+          (res.items ?? []).filter(
+            (w: any) => !w.isGroup && w.isActive && (!companyId || !w.companyId || w.companyId === companyId)
+          )
+        );
       },
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
