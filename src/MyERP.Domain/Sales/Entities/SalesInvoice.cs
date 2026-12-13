@@ -808,6 +808,22 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         return new PosPaymentGlNettingResult(posted, emitSeparateChangeGl);
     }
 
+    /// <summary>
+    /// Returns true when a Sales Invoice is a rate-adjustment Debit Note whose SO/DN item links must
+    /// be cleared on validate so it does not re-bill linked orders or delivery notes
+    /// (ERPNext PR #71241: <c>SalesInvoice.unlink_rate_adjustment_from_orders</c>).
+    /// </summary>
+    public static bool ShouldUnlinkRateAdjustmentFromOrders(bool isDebitNote, bool isReturn) =>
+        isDebitNote && !isReturn;
+
+    /// <summary>
+    /// Returns whether a Delivery Note may be generated from a Sales Invoice
+    /// (ERPNext PR #71241: <c>sales_invoice/mapper.py:make_delivery_note</c>):
+    /// requires a submitted invoice with <c>UpdateStock == false</c> and <c>IsDebitNote == false</c>.
+    /// </summary>
+    public static bool CanCreateDeliveryNoteFromInvoice(bool isSubmitted, bool updateStock, bool isDebitNote) =>
+        isSubmitted && !updateStock && !isDebitNote;
+
     private void RecalculateTotals()
     {
         NetTotal = _items.Sum(i => i.LineTotal);

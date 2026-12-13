@@ -180,7 +180,7 @@ export class BatchListComponent implements OnInit {
       this.itemNames.set(map);
     });
     const cid = this.companyContext.currentCompanyId();
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe(r => {
+    this.warehouseService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe(r => {
       this.warehouses.set(
         (r.items ?? []).filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))
       );

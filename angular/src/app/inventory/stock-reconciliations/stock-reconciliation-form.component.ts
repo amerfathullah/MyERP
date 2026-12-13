@@ -204,8 +204,8 @@ export class StockReconciliationFormComponent implements OnInit {
     this.itemService.getList({ maxResultCount: 500 } as any).subscribe(r =>
       this.availableItems.set((r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName })))
     );
-    this.warehouseService.getList({ maxResultCount: 200 } as any).subscribe(r => {
-      const companyId = this.companyContext?.currentCompanyId?.() || '';
+    const companyId = this.companyContext?.currentCompanyId?.() || '';
+    this.warehouseService.getList({ companyId: companyId || undefined, maxResultCount: 200 } as any).subscribe(r => {
       const filtered = (r.items ?? []).filter((w: any) =>
         !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId)
       );

@@ -129,6 +129,20 @@ public class PosClosingEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     /// <summary>Total variance across all payment modes.</summary>
     public decimal TotalDifference => _payments.Sum(p => p.Difference);
+
+    /// <summary>
+    /// Returns true when a submitted POS Closing Entry is stuck in queue (background merge worker
+    /// stopped before finishing consolidation) per ERPNext PR #71106 (<c>pos_closing_entry.py</c>).
+    /// </summary>
+    public bool IsStuckInQueue(bool isMergeJobRunning, bool hasCompletedConsolidation) =>
+        Status == PosClosingStatus.Submitted && !isMergeJobRunning && !hasCompletedConsolidation;
+
+    /// <summary>
+    /// Returns true when the closing entry may be retried: either in <see cref="PosClosingStatus.Failed"/>
+    /// or submitted and stuck in queue (<see cref="IsStuckInQueue"/>) per ERPNext PR #71106.
+    /// </summary>
+    public bool CanRetry(bool isMergeJobRunning, bool hasCompletedConsolidation) =>
+        Status == PosClosingStatus.Failed || IsStuckInQueue(isMergeJobRunning, hasCompletedConsolidation);
 }
 
 public class PosClosingPayment : CreationAuditedEntity<Guid>

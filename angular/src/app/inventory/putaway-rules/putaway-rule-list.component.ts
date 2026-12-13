@@ -139,7 +139,7 @@ export class PutawayRuleListComponent implements OnInit {
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
     const cid = this.companyContext.currentCompanyId();
-    this.warehouseService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
+    this.warehouseService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: (res: any) => {
         const all = res.items ?? [];
         all.forEach((w: any) => this.whMap[w.id] = w.name);

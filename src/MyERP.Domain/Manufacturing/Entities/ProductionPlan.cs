@@ -282,4 +282,27 @@ public class ProductionPlan : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", $"Row #{closedRow.RowNumber} ({closedRow.ItemCode}) of Sales Order {closedRow.SalesOrderNumber} is closed, so it cannot be planned.");
         }
     }
+
+    /// <summary>
+    /// Resolves the Sales Order grouping key for Production Plan Material Request collection
+    /// (ERPNext PR #71195: <c>material_request.py:_collect_item_details</c>):
+    /// a consolidated plan (<paramref name="combineItems"/> == true) merges raw materials across all
+    /// orders and therefore clears the per-order key.
+    /// </summary>
+    public static Guid? ResolveMaterialRequestGroupingSalesOrderId(bool combineItems, Guid? salesOrderId) =>
+        combineItems ? null : salesOrderId;
+
+    /// <summary>
+    /// Determines whether a combined Production Plan item row should clear its direct <c>SalesOrderId</c>
+    /// and emit <c>ProductionPlanItemReference</c> rows (ERPNext PR #71195: <c>SalesOrderSourcingService._apply_combined_refs</c>):
+    /// only rows combining more than one distinct Sales Order line clear <c>SalesOrderId</c>; single-line
+    /// rows keep their direct Sales Order link.
+    /// </summary>
+    public static bool ShouldClearDirectSalesOrderOnCombinedRow(IEnumerable<Guid>? distinctSalesOrderItemIds)
+    {
+        if (distinctSalesOrderItemIds == null)
+            return false;
+
+        return distinctSalesOrderItemIds.Where(id => id != Guid.Empty).Distinct().Count() > 1;
+    }
 }

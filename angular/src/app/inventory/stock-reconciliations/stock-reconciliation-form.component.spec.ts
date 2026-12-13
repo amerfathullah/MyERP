@@ -150,30 +150,29 @@ describe('StockReconciliationFormComponent', () => {
   });
 
   it('excludes group warehouses and scopes warehouses to the active company on init (PR #70992)', () => {
+    const warehouseMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'wh-1', warehouseName: 'Comp 1 WH', companyId: 'comp-1', isGroup: false },
+          { id: 'wh-2', warehouseName: 'Comp 2 WH', companyId: 'comp-2', isGroup: false },
+          { id: 'wh-grp', warehouseName: 'Group WH', companyId: 'comp-1', isGroup: true },
+        ],
+      })),
+    };
     const injector = Injector.create({
       providers: [
         { provide: StockReconciliationService, useValue: {} },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-        {
-          provide: WarehouseService,
-          useValue: {
-            getList: vi.fn().mockReturnValue(of({
-              items: [
-                { id: 'wh-1', warehouseName: 'Comp 1 WH', companyId: 'comp-1', isGroup: false },
-                { id: 'wh-2', warehouseName: 'Comp 2 WH', companyId: 'comp-2', isGroup: false },
-                { id: 'wh-grp', warehouseName: 'Group WH', companyId: 'comp-1', isGroup: true },
-              ],
-            })),
-          },
-        },
+        { provide: WarehouseService, useValue: warehouseMock },
         { provide: ToasterService, useValue: { error: vi.fn() } },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new StockReconciliationFormComponent());
     comp.ngOnInit();
+    expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     expect(comp.warehouses().map(w => w.id)).toEqual(['wh-1']);
   });
 });

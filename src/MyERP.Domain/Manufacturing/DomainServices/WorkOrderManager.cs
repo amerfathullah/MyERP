@@ -1880,6 +1880,39 @@ public class WorkOrderManager : DomainService
     }
 
     /// <summary>
+    /// Computes unconsumed material quantity for a plant run pending lot
+    /// (ERPNext PR #71105: <c>plant_run/actions.py:get_unconsumed_qty</c>):
+    /// uses <paramref name="requiredQty"/> when <paramref name="skipMaterialTransfer"/> is set,
+    /// otherwise <paramref name="transferredQty"/>, minus <paramref name="consumedQty"/>.
+    /// </summary>
+    public static decimal ComputePlantPendingLotUnconsumedQty(
+        bool skipMaterialTransfer,
+        decimal requiredQty,
+        decimal transferredQty,
+        decimal consumedQty)
+    {
+        var heldQty = skipMaterialTransfer ? requiredQty : transferredQty;
+        return heldQty - consumedQty;
+    }
+
+    /// <summary>
+    /// Resolves <c>SkipMaterialTransfer</c> and <c>BackflushFromWipWarehouse</c> flags on a newly
+    /// spawned pending lot Job Card (ERPNext PR #71105: <c>PlantRun.make_pending_lot</c>):
+    /// source-consuming cards stay <c>SkipMaterialTransfer = true, BackflushFromWipWarehouse = false</c>
+    /// even when unconsumed material exists.
+    /// </summary>
+    public static (bool SkipMaterialTransfer, bool BackflushFromWipWarehouse) ResolvePlantPendingLotTransferFlags(
+        bool parentSkipMaterialTransfer,
+        bool parentBackflushFromWipWarehouse,
+        bool hasLeftoverMaterial)
+    {
+        var fromSource = TakesMaterialFromSourceWarehouse(parentSkipMaterialTransfer, parentBackflushFromWipWarehouse);
+        return (
+            SkipMaterialTransfer: fromSource || hasLeftoverMaterial,
+            BackflushFromWipWarehouse: hasLeftoverMaterial && !fromSource);
+    }
+
+    /// <summary>
     /// Resolves a Work Order operation's hour rate on save per ERPNext PR #70517 (commit bbd1039222,
     /// <c>OperationsService._set_operation_cost</c> + <c>_has_stale_hour_rate</c>):
     /// refetches the workstation's hour rate when the rate is zero/unset OR when the workstation
