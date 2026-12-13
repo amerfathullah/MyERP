@@ -105,7 +105,8 @@ export class DriverFormComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    this.employeeService.getList({ maxResultCount: 500 } as any).subscribe(r =>
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r =>
       this.employees.set((r.items ?? []).map((e: any) => ({ id: e.id!, fullName: e.fullName ?? e.firstName ?? '' }))));
     this.supplierService.getList({ maxResultCount: 500 } as any).subscribe(r =>
       this.suppliers.set((r.items ?? []).map((s: any) => ({ id: s.id!, supplierName: s.name ?? '' }))));

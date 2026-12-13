@@ -498,7 +498,37 @@ public class ChildItemUpdateService : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Resolves <c>Rate</c> and <c>PriceListRate</c> for a newly added order child item during
+    /// post-submit Update Items per ERPNext PR #70564 (<c>child_item_update.py: set_order_defaults</c>):
+    /// when the caller omits <paramref name="providedRate"/> (<c>null</c>), prices the row from
+    /// <paramref name="fetchedPriceListRate"/> (rounded to <paramref name="precision"/>) for both
+    /// <c>PriceListRate</c> and <c>Rate</c>; when <paramref name="providedRate"/> is supplied
+    /// (including <c>0</c>), preserves the caller's values.
+    /// </summary>
+    public static ResolvedOrderChildItemRates ResolveNewOrderChildItemRates(
+        decimal? providedRate,
+        decimal? providedPriceListRate,
+        decimal fetchedPriceListRate,
+        int precision = 2)
+    {
+        if (!providedRate.HasValue)
+        {
+            var rounded = Math.Round(fetchedPriceListRate, precision, MidpointRounding.AwayFromZero);
+            return new ResolvedOrderChildItemRates(Rate: rounded, PriceListRate: rounded);
+        }
+
+        return new ResolvedOrderChildItemRates(
+            Rate: providedRate.Value,
+            PriceListRate: providedPriceListRate ?? 0m);
+    }
 }
+
+/// <summary>Resolved rate pair for a newly added order child item (ERPNext PR #70564).</summary>
+public readonly record struct ResolvedOrderChildItemRates(
+    decimal Rate,
+    decimal PriceListRate);
 
 public readonly record struct UpdateItemRowTypeInput(
     Guid? ExistingRowId,

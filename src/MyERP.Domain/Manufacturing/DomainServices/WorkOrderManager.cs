@@ -1983,6 +1983,32 @@ public class WorkOrderManager : DomainService
 
         return overproductionPercentage;
     }
+
+    /// <summary>
+    /// Determines whether a Work Order should populate operations from its BOM during validation
+    /// per ERPNext PR #70527 (<c>work_order/services/operations.py: sync_operations_with_bom</c>):
+    /// - On a newly created Work Order (<paramref name="isNewWorkOrder"/> is <c>true</c>), populates
+    ///   operations from the BOM ONLY when BOTH <c>operations</c> and <c>required_items</c> are empty
+    ///   (covering API/report creations while respecting UI forms that filled <c>required_items</c>
+    ///   and deliberately cleared <c>operations</c>).
+    /// - On an existing Work Order, re-syncs whenever <c>BomId</c> or <c>UseMultiLevelBom</c> changed.
+    /// </summary>
+    public static bool ShouldPopulateOperationsFromBom(
+        bool isNewWorkOrder,
+        bool hasExistingOperations,
+        bool hasExistingRequiredItems,
+        Guid? previousBomId,
+        Guid? currentBomId,
+        bool previousUseMultiLevelBom,
+        bool currentUseMultiLevelBom)
+    {
+        if (isNewWorkOrder)
+        {
+            return !hasExistingOperations && !hasExistingRequiredItems;
+        }
+
+        return previousBomId != currentBomId || previousUseMultiLevelBom != currentUseMultiLevelBom;
+    }
 }
 
 public sealed record WorkOrderOperationCostInput(

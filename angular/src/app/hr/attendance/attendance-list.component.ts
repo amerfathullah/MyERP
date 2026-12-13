@@ -137,7 +137,8 @@ export class AttendanceListComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadRecords();
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeService.getList({ companyId, skipCount: 0, maxResultCount: 1000, sorting: '' } as any).subscribe({
       next: (r: any) => this.employees.set(r.items ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
         this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),

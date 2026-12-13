@@ -76,7 +76,8 @@ export class AssetMaintenanceTeamFormComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    this.employeeService.getList({ maxResultCount: 500 } as any).subscribe(r =>
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r =>
       this.employees.set((r.items ?? []).map(e => ({ id: e.id!, fullName: e.fullName ?? e.firstName ?? '' }))));
 
     const id = this.route.snapshot.paramMap.get('id');

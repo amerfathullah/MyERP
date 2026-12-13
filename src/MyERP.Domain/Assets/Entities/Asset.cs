@@ -1061,6 +1061,23 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
             || normalized.Equals("AccountClosingBalance", StringComparison.OrdinalIgnoreCase)
             || normalized.Equals("AssetDepreciationSchedule", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Enforces Asset <c>read</c> permission before mapping an Asset into a Sales Invoice
+    /// per ERPNext PR #71093 (<c>assets/doctype/asset/mapper.py: make_sales_invoice</c>).
+    /// </summary>
+    public static void ValidateAssetReadPermissionForSalesInvoice(
+        Guid assetId,
+        bool hasAssetReadPermission)
+    {
+        if (!hasAssetReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("assetId", assetId)
+                .WithData("permission", "Asset.Read")
+                .WithData("detail", $"Read permission on Asset {assetId} is required to create a Sales Invoice.");
+        }
+    }
 }
 
 public readonly record struct SalvageValueSyncResult(

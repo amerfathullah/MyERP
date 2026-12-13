@@ -131,8 +131,11 @@ export class EmployeeGroupFormComponent implements OnInit {
       this.companies.set(r.items ?? []);
     });
 
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe(r => {
-      this.employees.set(r.items ?? []);
+    const initialCompanyId = this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
+    this.loadEmployees(initialCompanyId);
+
+    this.form.get('companyId')?.valueChanges.subscribe(companyId => {
+      this.loadEmployees(companyId || undefined);
     });
 
     this.id = this.route.snapshot.paramMap.get('id');
@@ -160,6 +163,12 @@ export class EmployeeGroupFormComponent implements OnInit {
       const cid = this.companyContext.currentCompanyId();
       if (cid) this.form.patchValue({ companyId: cid });
     }
+  }
+
+  private loadEmployees(companyId?: string) {
+    this.employeeService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 500 } as any).subscribe(r => {
+      this.employees.set(r.items ?? []);
+    });
   }
 
   addMember() {

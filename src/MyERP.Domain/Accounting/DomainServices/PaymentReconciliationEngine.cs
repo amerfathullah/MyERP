@@ -737,7 +737,70 @@ public class PaymentReconciliationEngine : DomainService
 
         return resolved;
     }
+
+    /// <summary>
+    /// Computes auto-allocated advance entries for an invoice per ERPNext PR #70629
+    /// (<c>accounts/services/advances.py: set_advances</c>):
+    /// clears existing advances and returns immediately with an empty list whenever
+    /// <paramref name="isReturn"/> is true (credit/debit notes must never auto-allocate advances).
+    /// </summary>
+    public static IReadOnlyList<AutoAllocatedAdvanceRow> ResolveAutoAllocatedAdvancesForInvoice(
+        bool isReturn,
+        decimal invoiceGrandTotal,
+        IEnumerable<OpenAdvanceAllocationCandidate>? openAdvances,
+        int precision = 2)
+    {
+        if (isReturn || invoiceGrandTotal <= 0m || openAdvances == null)
+        {
+            return Array.Empty<AutoAllocatedAdvanceRow>();
+        }
+
+        var allocations = new List<AutoAllocatedAdvanceRow>();
+        decimal remaining = Math.Round(invoiceGrandTotal, precision, MidpointRounding.AwayFromZero);
+
+        foreach (var advance in openAdvances)
+        {
+            if (remaining <= 0m)
+            {
+                break;
+            }
+
+            if (advance.AvailableAmount <= 0m)
+            {
+                continue;
+            }
+
+            var toAllocate = Math.Round(
+                Math.Min(advance.AvailableAmount, remaining),
+                precision,
+                MidpointRounding.AwayFromZero);
+            if (toAllocate <= 0m)
+            {
+                continue;
+            }
+
+            allocations.Add(new AutoAllocatedAdvanceRow(
+                advance.ReferenceType,
+                advance.ReferenceId,
+                toAllocate));
+            remaining = Math.Round(remaining - toAllocate, precision, MidpointRounding.AwayFromZero);
+        }
+
+        return allocations;
+    }
 }
+
+/// <summary>Open advance payment available for automatic invoice allocation (ERPNext PR #70629).</summary>
+public readonly record struct OpenAdvanceAllocationCandidate(
+    string ReferenceType,
+    Guid ReferenceId,
+    decimal AvailableAmount);
+
+/// <summary>Auto-allocated advance row populated onto an invoice (ERPNext PR #70629).</summary>
+public readonly record struct AutoAllocatedAdvanceRow(
+    string ReferenceType,
+    Guid ReferenceId,
+    decimal AllocatedAmount);
 
 public sealed record UnreconcileLedgerAllocation(
     string ReferenceDoctype,
