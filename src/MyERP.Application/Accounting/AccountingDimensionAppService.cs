@@ -152,6 +152,32 @@ public class AccountingDimensionAppService : ApplicationService, IAccountingDime
     [Authorize(MyERPPermissions.Accounts.Create)]
     public async Task<AccountingDimensionFilterDto> CreateFilterAsync(CreateDimensionFilterDto input)
     {
+        if (input.AccountId != Guid.Empty && LazyServiceProvider != null)
+        {
+            var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Account, Guid>>();
+            if (accountRepo != null)
+            {
+                var account = await accountRepo.FindAsync(input.AccountId)
+                    ?? (await accountRepo.GetQueryableAsync())?.FirstOrDefault(a => a.Id == input.AccountId);
+                if (account != null)
+                {
+                    if (input.CompanyId != Guid.Empty && account.CompanyId != Guid.Empty && account.CompanyId != input.CompanyId)
+                    {
+                        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("accountCompany", account.CompanyId)
+                            .WithData("documentCompany", input.CompanyId);
+                    }
+
+                    if (account.IsGroup)
+                    {
+                        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                            .WithData("accountCode", account.AccountCode)
+                            .WithData("accountName", account.AccountName);
+                    }
+                }
+            }
+        }
+
         var filter = new AccountingDimensionFilter(
             GuidGenerator.Create(),
             input.AccountingDimensionId,

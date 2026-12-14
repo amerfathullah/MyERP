@@ -421,6 +421,12 @@ public class BatchAppService : ApplicationService, IBatchAppService
         }
 
         var warehouse = await _warehouseRepository.GetAsync(input.WarehouseId);
+        if (warehouse.IsGroup)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.GroupWarehouseCannotReceiveStock)
+                .WithData("warehouseName", warehouse.Name)
+                .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be used in stock transactions.");
+        }
 
         // Verify available stock in the specified warehouse
         var sleQuery = await _sleRepository.GetQueryableAsync();
@@ -523,6 +529,20 @@ public class BatchAppService : ApplicationService, IBatchAppService
 
         var sourceWarehouse = await _warehouseRepository.GetAsync(input.SourceWarehouseId);
         var targetWarehouse = await _warehouseRepository.GetAsync(input.TargetWarehouseId);
+
+        if (sourceWarehouse.IsGroup)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.GroupWarehouseCannotReceiveStock)
+                .WithData("warehouseName", sourceWarehouse.Name)
+                .WithData("detail", $"Group warehouse '{sourceWarehouse.Name}' cannot be used in stock transactions.");
+        }
+
+        if (targetWarehouse.IsGroup)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.GroupWarehouseCannotReceiveStock)
+                .WithData("warehouseName", targetWarehouse.Name)
+                .WithData("detail", $"Group warehouse '{targetWarehouse.Name}' cannot be used in stock transactions.");
+        }
 
         if (sourceWarehouse.CompanyId != targetWarehouse.CompanyId)
         {

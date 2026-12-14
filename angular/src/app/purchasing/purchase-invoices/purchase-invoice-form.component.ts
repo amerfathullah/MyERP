@@ -273,7 +273,8 @@ export class PurchaseInvoiceFormComponent implements OnInit {
           originalInvoiceUuid: invoice.originalInvoiceUuid ?? '',
           updateBilledAmountInPurchaseOrder: invoice.updateBilledAmountInPurchaseOrder ?? true,
         });
-        if (invoice.currencyCode && invoice.currencyCode !== 'MYR') {
+        const baseCurrency = this.companyContext.currentCurrency?.() || 'MYR';
+        if (invoice.currencyCode && invoice.currencyCode !== baseCurrency) {
           this.isMultiCurrency.set(true);
         }
         invoice.items?.forEach((item: any) => this.addItemRow(item));
@@ -339,10 +340,10 @@ export class PurchaseInvoiceFormComponent implements OnInit {
     }
   }
 
-  /** Fetches exchange rate from backend when currency changes from MYR. Per ERPNext: foreign purchases auto-resolve rate. */
+  /** Fetches exchange rate from backend when currency differs from active company currency. */
   onCurrencyChanged(): void {
     const currency = this.form.get('currencyCode')?.value;
-    const baseCurrency = 'MYR';
+    const baseCurrency = this.companyContext.currentCurrency?.() || 'MYR';
     if (!currency || currency === baseCurrency) {
       this.isMultiCurrency.set(false);
       this.form.patchValue({ exchangeRate: 1 });

@@ -175,7 +175,7 @@
             </div>
             <div class="text-end">
               <div class="fs-4 fw-bold font-monospace" [class.text-danger]="(vat.netVatPayable ?? 0) > 0" [class.text-success]="(vat.netVatPayable ?? 0) <= 0">
-                {{ vat.netVatPayable | number:'1.2-2' }} MYR
+                {{ vat.netVatPayable | number:'1.2-2' }} {{ companyCurrency() }}
               </div>
               <small class="text-muted">{{ ((vat.netVatPayable ?? 0) >= 0 ? '::VatPayable' : '::VatClaimable') | abpLocalization }}</small>
             </div>

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using MyERP.EInvoice.Services;
 using MyERP.Permissions;
@@ -45,7 +46,7 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
 
         var isConnected = !string.IsNullOrEmpty(accessToken);
         DateTime? expiresAt = null;
-        if (DateTime.TryParse(tokenExpiry, out var parsed))
+        if (DateTime.TryParse(tokenExpiry, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed))
             expiresAt = parsed;
 
         var isTokenExpired = expiresAt.HasValue && expiresAt.Value < DateTime.UtcNow;
@@ -149,42 +150,119 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
     /// <summary>
     /// Search for taxpayer TIN using ID type and value.
     /// Useful for validating customer/supplier TIN before invoice submission.
+    /// Per myinvois search_taxpayer.py: validates inputs, refreshes expired tokens, and retries once on HTTP 401/500.
     /// </summary>
     public async Task<TaxpayerSearchResultDto> SearchTaxpayerAsync(string idType, string idValue)
     {
+        if (string.IsNullOrWhiteSpace(idType) || string.IsNullOrWhiteSpace(idValue))
+        {
+            return new TaxpayerSearchResultDto
+            {
+                IsSuccess = false,
+                IdType = idType,
+                IdValue = idValue,
+                ErrorMessage = "ID Type and ID Value are required to search taxpayer TIN.",
+            };
+        }
+
+        var normalizedIdType = idType.Trim();
+        var normalizedIdValue = idValue.Trim();
+        var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
+
         var accessToken = await _settingProvider.GetOrNullAsync("EInvoice.AccessToken");
+        var tokenExpiry = await _settingProvider.GetOrNullAsync("EInvoice.TokenExpiresAt");
+        var isTokenExpired = DateTime.TryParse(tokenExpiry, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsedExpiry)
+            && parsedExpiry < DateTime.UtcNow;
+
+        if (string.IsNullOrEmpty(accessToken) || isTokenExpired)
+        {
+            var refreshed = await TryRefreshAccessTokenAsync(environment);
+            if (!string.IsNullOrEmpty(refreshed))
+            {
+                accessToken = refreshed;
+            }
+        }
+
         if (string.IsNullOrEmpty(accessToken))
         {
             return new TaxpayerSearchResultDto
             {
                 IsSuccess = false,
+                IdType = normalizedIdType,
+                IdValue = normalizedIdValue,
                 ErrorMessage = "Not connected to LHDN. Please authenticate first.",
             };
         }
 
-        var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
-
         try
         {
-            var response = await _lhdnApiClient.SearchTaxpayerAsync(accessToken, idType, idValue, environment);
+            var response = await _lhdnApiClient.SearchTaxpayerAsync(accessToken, normalizedIdType, normalizedIdValue, environment);
+
+            // Per myinvois search_taxpayer.py lines 60-65 & 138-143: retry once with refreshed token on HTTP 401/500
+            if (!response.IsFound && (response.StatusCode == 401 || response.StatusCode == 500))
+            {
+                var refreshed = await TryRefreshAccessTokenAsync(environment);
+                if (!string.IsNullOrEmpty(refreshed))
+                {
+                    response = await _lhdnApiClient.SearchTaxpayerAsync(refreshed, normalizedIdType, normalizedIdValue, environment);
+                }
+            }
+
             return new TaxpayerSearchResultDto
             {
                 IsSuccess = response.IsFound,
                 Tin = response.Tin,
                 Name = response.TaxpayerName,
-                IdType = idType,
-                IdValue = idValue,
+                IdType = normalizedIdType,
+                IdValue = normalizedIdValue,
                 ErrorMessage = response.IsFound ? null : $"Status code: {response.StatusCode}. As per LHDN, either type or value or taxpayer data is wrong",
             };
         }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "LHDN taxpayer search failed for {IdType}:{IdValue}", idType, idValue);
+            if (LazyServiceProvider != null)
+            {
+                Logger.LogWarning(ex, "LHDN taxpayer search failed for {IdType}:{IdValue}", normalizedIdType, normalizedIdValue);
+            }
             return new TaxpayerSearchResultDto
             {
                 IsSuccess = false,
+                IdType = normalizedIdType,
+                IdValue = normalizedIdValue,
                 ErrorMessage = ex.Message,
             };
+        }
+    }
+
+    private async Task<string?> TryRefreshAccessTokenAsync(LhdnEnvironment environment)
+    {
+        var clientId = await _settingProvider.GetOrNullAsync("EInvoice.ClientId");
+        var clientSecret = await _settingProvider.GetOrNullAsync("EInvoice.ClientSecret");
+        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
+        {
+            return null;
+        }
+
+        try
+        {
+            var accessToken = await _lhdnApiClient.GetAccessTokenAsync(clientId, clientSecret, environment);
+            if (string.IsNullOrWhiteSpace(accessToken))
+            {
+                return null;
+            }
+
+            var expiresAt = DateTime.UtcNow.AddMinutes(55);
+            await _settingManager.SetGlobalAsync("EInvoice.AccessToken", accessToken);
+            await _settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", expiresAt.ToString("O"));
+            return accessToken;
+        }
+        catch (Exception ex)
+        {
+            if (LazyServiceProvider != null)
+            {
+                Logger.LogWarning(ex, "LHDN token refresh failed during taxpayer search");
+            }
+            return null;
         }
     }
 }

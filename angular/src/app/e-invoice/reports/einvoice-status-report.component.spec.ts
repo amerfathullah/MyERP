@@ -1,35 +1,53 @@
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('@angular/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular/core')>();
+  return {
+    ...actual,
+    effect: vi.fn(),
+  };
+});
+
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { of } from 'rxjs';
-import { describe, it, expect, vi } from 'vitest';
 import { EinvoiceStatusReportComponent } from './einvoice-status-report.component';
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('EinvoiceStatusReportComponent', () => {
-  function createComponent(companyId = 'comp-1') {
+  function createComponent(companyId = 'comp-1', currency = 'SGD') {
     const einvoiceServiceMock = {
       getSalesStatusReport: vi.fn().mockReturnValue(of([])),
       getPurchaseStatusReport: vi.fn().mockReturnValue(of([])),
       getVatReport: vi.fn().mockReturnValue(of({ totalOutputTax: 0, totalInputTax: 0 })),
     };
+    const toasterMock = { error: vi.fn() };
 
     const injector = Injector.create({
       providers: [
         { provide: EInvoiceService, useValue: einvoiceServiceMock },
-        { provide: CompanyContextService, useValue: { currentCompanyId: () => companyId } },
+        {
+          provide: CompanyContextService,
+          useValue: {
+            currentCompanyId: () => companyId,
+            currentCurrency: () => currency,
+          },
+        },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },
-        { provide: ToasterService, useValue: { error: vi.fn() } },
+        { provide: ToasterService, useValue: toasterMock },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new EinvoiceStatusReportComponent());
-    return { comp, einvoiceServiceMock };
+    return { comp, einvoiceServiceMock, toasterMock };
   }
 
   it('passes active companyId to sales, purchase, and VAT report queries', () => {
-    const { comp, einvoiceServiceMock } = createComponent('comp-42');
+    const { comp, einvoiceServiceMock } = createComponent('comp-42', 'USD');
+
+    expect(comp.companyCurrency()).toBe('USD');
 
     comp.generate();
     expect(einvoiceServiceMock.getSalesStatusReport).toHaveBeenCalledWith(
@@ -47,5 +65,15 @@ describe('EinvoiceStatusReportComponent', () => {
     expect(einvoiceServiceMock.getVatReport).toHaveBeenCalledWith(
       expect.objectContaining({ companyId: 'comp-42' })
     );
+  });
+
+  it('blocks inverted date ranges before calling backend', () => {
+    const { comp, einvoiceServiceMock, toasterMock } = createComponent('comp-42');
+    comp.filters.patchValue({ fromDate: '2026-08-15', toDate: '2026-08-01' });
+
+    comp.generate();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('::MyERP:00011');
+    expect(einvoiceServiceMock.getSalesStatusReport).not.toHaveBeenCalled();
   });
 });

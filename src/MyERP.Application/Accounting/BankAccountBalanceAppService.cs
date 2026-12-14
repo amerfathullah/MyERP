@@ -39,6 +39,12 @@ public class BankAccountBalanceAppService : MyERPAppService, IBankAccountBalance
 
     public async Task<PagedResultDto<BankAccountBalanceDto>> GetListAsync(GetBankAccountBalanceListDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid)
+                .WithData("detail", "From Date cannot be greater than To Date.");
+        }
+
         var query = await _repository.GetQueryableAsync();
         if (input.BankAccountId.HasValue)
             query = query.Where(x => x.BankAccountId == input.BankAccountId.Value);

@@ -403,9 +403,22 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         // input.BankAccountId may be either the BankAccount entity Id (e.g. from UI) or the bank GL Account Id.
         var bankAccountEntity = await _bankAccountRepository.FindAsync(input.BankAccountId)
             ?? await _bankAccountRepository.FindAsync(tx.BankAccountId);
+        if (bankAccountEntity != null
+            && input.CompanyId != Guid.Empty
+            && bankAccountEntity.CompanyId != Guid.Empty
+            && bankAccountEntity.CompanyId != input.CompanyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("bankAccountCompany", bankAccountEntity.CompanyId)
+                .WithData("documentCompany", input.CompanyId);
+        }
+
         var bankGlAccountId = bankAccountEntity != null && input.BankAccountId == bankAccountEntity.Id
             ? bankAccountEntity.AccountId
             : input.BankAccountId;
+
+        await ValidateAccountForCompanyAsync(input.CompanyId, bankGlAccountId);
+        await ValidateAccountForCompanyAsync(input.CompanyId, input.PartyAccountId);
 
         // Positive amount / deposit = money received → Receive type
         // Negative amount / withdrawal = money paid → Pay type
@@ -728,6 +741,15 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         }
 
         var sourceBankAccount = await _bankAccountRepository.GetAsync(tx.BankAccountId);
+        if (input.CompanyId != Guid.Empty
+            && sourceBankAccount.CompanyId != Guid.Empty
+            && sourceBankAccount.CompanyId != input.CompanyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("bankAccountCompany", sourceBankAccount.CompanyId)
+                .WithData("documentCompany", input.CompanyId);
+        }
+
         var bankGlAccountId = sourceBankAccount.AccountId;
 
         var isDeposit = tx.Deposit > 0 || tx.Amount > 0;
@@ -738,6 +760,11 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             throw new Volo.Abp.BusinessException("MyERP:02001")
                 .WithData("reason", "Amount must be greater than zero.");
         }
+
+        // Validate bank account, second account, and cost center against company & leaf-node invariants
+        await ValidateAccountForCompanyAsync(input.CompanyId, bankGlAccountId);
+        await ValidateAccountForCompanyAsync(input.CompanyId, input.SecondAccountId);
+        await ValidateCostCenterForCompanyAsync(input.CompanyId, input.CostCenterId);
 
         // Validate party if second account is Receivable or Payable
         var accountRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Account, Guid>>();
@@ -1216,6 +1243,63 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         catch (Volo.Abp.BusinessException ex) when (ex.Code == MyERPDomainErrorCodes.DocumentSeriesNotConfigured)
         {
             return $"PE-IT-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+        }
+    }
+
+    private async Task ValidateAccountForCompanyAsync(Guid companyId, Guid accountId)
+    {
+        if (accountId == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Account, Guid>>();
+        if (accountRepo == null)
+            return;
+
+        var account = await accountRepo.FindAsync(accountId)
+            ?? (await accountRepo.GetQueryableAsync())?.FirstOrDefault(a => a.Id == accountId);
+        if (account == null)
+            return;
+
+        if (companyId != Guid.Empty && account.CompanyId != Guid.Empty && account.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("accountCompany", account.CompanyId)
+                .WithData("documentCompany", companyId);
+        }
+
+        if (account.IsGroup)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                .WithData("accountCode", account.AccountCode)
+                .WithData("accountName", account.AccountName);
+        }
+    }
+
+    private async Task ValidateCostCenterForCompanyAsync(Guid companyId, Guid? costCenterId)
+    {
+        if (!costCenterId.HasValue || costCenterId.Value == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var ccRepo = LazyServiceProvider.LazyGetService<IRepository<CostCenter, Guid>>();
+        if (ccRepo == null)
+            return;
+
+        var cc = await ccRepo.FindAsync(costCenterId.Value)
+            ?? (await ccRepo.GetQueryableAsync())?.FirstOrDefault(c => c.Id == costCenterId.Value);
+        if (cc == null)
+            return;
+
+        if (companyId != Guid.Empty && cc.CompanyId != Guid.Empty && cc.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("costCenterCompany", cc.CompanyId)
+                .WithData("documentCompany", companyId);
+        }
+
+        if (cc.IsGroup)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Cost Center '{cc.Name}' cannot be a group.");
         }
     }
 }

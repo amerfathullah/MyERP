@@ -760,10 +760,10 @@ export class SalesInvoiceFormComponent implements OnInit {
     return this.form.dirty;
   }
 
-  /** Fetches exchange rate when currency changes from base (MYR) */
+  /** Fetches exchange rate when currency differs from active company base currency */
   onCurrencyChanged(): void {
     const currency = this.form.get('currencyCode')?.value;
-    const baseCurrency = 'MYR'; // Company base currency
+    const baseCurrency = this.companyContext.currentCurrency?.() || 'MYR';
     if (!currency || currency === baseCurrency) {
       this.isMultiCurrency.set(false);
       this.form.patchValue({ exchangeRate: 1 });

@@ -348,10 +348,10 @@ export class PurchaseOrderFormComponent implements OnInit {
     });
   }
 
-  /** Fetches exchange rate when currency changes from MYR. Per ERPNext: foreign POs auto-resolve rate. */
+  /** Fetches exchange rate when currency differs from active company currency. */
   onCurrencyChanged(): void {
     const currency = this.form.get('currencyCode')?.value;
-    const baseCurrency = 'MYR';
+    const baseCurrency = this.companyContext.currentCurrency?.() || 'MYR';
     if (!currency || currency === baseCurrency) {
       this.isMultiCurrency.set(false);
       this.form.patchValue({ exchangeRate: 1 });

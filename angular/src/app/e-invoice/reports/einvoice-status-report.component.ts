@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, computed, effect, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -24,6 +24,9 @@ export class EinvoiceStatusReportComponent implements OnInit {
   private companyContext = inject(CompanyContextService, { optional: true });
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService, { optional: true });
+  private initialized = false;
+
+  companyCurrency = computed(() => this.companyContext?.currentCurrency?.() || 'MYR');
 
   filters = this.fb.group({
     fromDate: [new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0]],
@@ -36,7 +39,17 @@ export class EinvoiceStatusReportComponent implements OnInit {
   vatReportData = signal<LhdnVatReportDto | null>(null);
   isLoading = signal(false);
 
+  constructor() {
+    effect(() => {
+      this.companyContext?.currentCompanyId?.();
+      if (this.initialized) {
+        this.generate();
+      }
+    });
+  }
+
   ngOnInit(): void {
+    this.initialized = true;
     const status = this.route.snapshot.queryParamMap.get('status');
     if (status) {
       this.filters.patchValue({ status });
@@ -45,9 +58,14 @@ export class EinvoiceStatusReportComponent implements OnInit {
   }
 
   generate(): void {
-    this.isLoading.set(true);
     const { fromDate, toDate, status, reportType } = this.filters.getRawValue();
-    const companyId = this.companyContext?.currentCompanyId() || null;
+    if (fromDate && toDate && fromDate > toDate) {
+      this.toaster?.error('::MyERP:00011');
+      return;
+    }
+
+    this.isLoading.set(true);
+    const companyId = this.companyContext?.currentCompanyId?.() || null;
 
     if (reportType === 'vat') {
       this.statusReportData.set([]);

@@ -421,7 +421,7 @@ export class BomComparisonToolComponent implements OnInit {
       .getBomList({ skipCount: 0, maxResultCount: 1000, sorting: 'bomNumber', companyId } as any)
       .subscribe({
         next: (res) => this.boms.set(res.items ?? []),
-        error: (err) => this.toaster.error(err?.message || '::DefaultErrorMessage'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || err?.error?.message || err?.message || '::DefaultErrorMessage'),
       });
   }
 
@@ -458,9 +458,9 @@ export class BomComparisonToolComponent implements OnInit {
           this.isSubmitting.set(false);
           this.diffResult.set(res);
         },
-        error: (err) => {
+        error: (err: any) => {
           this.isSubmitting.set(false);
-          this.toaster.error(err?.error?.message || err?.message || '::DefaultErrorMessage');
+          this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || err?.error?.message || err?.message || '::DefaultErrorMessage');
         },
       });
   }

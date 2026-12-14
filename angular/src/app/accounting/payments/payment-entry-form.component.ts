@@ -282,7 +282,8 @@ export class PaymentEntryFormComponent implements OnInit {
 
     // Auto-fetch exchange rate when currency changes
     this.form.get('currency')?.valueChanges.subscribe((currency) => {
-      if (!currency || currency === 'MYR') {
+      const baseCurrency = this.companyContext.currentCurrency?.() || 'MYR';
+      if (!currency || currency === baseCurrency) {
         this.form.patchValue({ exchangeRate: 1 });
       } else {
         this.fetchExchangeRate(currency);
@@ -333,7 +334,7 @@ export class PaymentEntryFormComponent implements OnInit {
             partyType: tpl.partyType ?? 'Customer',
             partyId: tpl.partyId ?? '',
             costCenterId: tpl.costCenterId ?? '',
-            currency: tpl.paymentCurrency ?? 'MYR',
+            currency: tpl.paymentCurrency ?? (this.companyContext.currentCurrency?.() || 'MYR'),
             exchangeRate: tpl.exchangeRate ?? 1,
           }, { emitEvent: false });
           if (tpl.paidFromAccountCurrency) {
@@ -375,7 +376,7 @@ export class PaymentEntryFormComponent implements OnInit {
     if (params['companyId']) {
       this.form.patchValue({ companyId: params['companyId'] });
     }
-    if (params['currency'] && params['currency'] !== 'MYR') {
+    if (params['currency'] && params['currency'] !== (this.companyContext.currentCurrency?.() || 'MYR')) {
       this.form.patchValue({ currency: params['currency'] });
     }
     if (params['againstInvoiceId']) {
