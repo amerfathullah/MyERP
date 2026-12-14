@@ -4,6 +4,7 @@ using MyERP.Core.Entities;
 using MyERP.Inventory;
 using MyERP.Inventory.Entities;
 using MyERP.Manufacturing.Entities;
+using MyERP.Purchasing.Entities;
 using Shouldly;
 using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
@@ -92,6 +93,65 @@ public abstract class DeleteBomActiveWorkOrderGuardTests<TStartupModule> : MyERP
             wo.Submit();
             wo.Cancel();
             await woRepository.InsertAsync(wo, autoSave: true);
+
+            await manufacturingAppService.DeleteBomAsync(bom.Id);
+
+            (await bomRepository.FindAsync(bom.Id)).ShouldBeNull();
+        });
+    }
+
+    [Fact]
+    public async Task DeleteBomAsync_ActiveSubcontractingBomReferencesIt_Throws_PR67359()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepository = GetRequiredService<IRepository<Company, Guid>>();
+            var itemRepository = GetRequiredService<IRepository<Item, Guid>>();
+            var bomRepository = GetRequiredService<IRepository<BillOfMaterials, Guid>>();
+            var subcontractingBomRepository = GetRequiredService<IRepository<SubcontractingBom, Guid>>();
+            var manufacturingAppService = GetRequiredService<IManufacturingAppService>();
+
+            var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "Delete Bom SubCo 1"), autoSave: true);
+            var fgItem = await itemRepository.InsertAsync(
+                new Item(Guid.NewGuid(), company.Id, "FG-SUBBOM1", "Subcontracted Widget", ItemType.Goods), autoSave: true);
+            var svcItem = await itemRepository.InsertAsync(
+                new Item(Guid.NewGuid(), company.Id, "SVC-SUBBOM1", "Assembly Service", ItemType.Service), autoSave: true);
+            var bom = await bomRepository.InsertAsync(
+                new BillOfMaterials(Guid.NewGuid(), company.Id, "BOM-SUBBOM1", fgItem.Id), autoSave: true);
+
+            await subcontractingBomRepository.InsertAsync(
+                new SubcontractingBom(Guid.NewGuid(), fgItem.Id, 1m, bom.Id, svcItem.Id, 1m), autoSave: true);
+
+            var ex = await Should.ThrowAsync<BusinessException>(
+                () => manufacturingAppService.DeleteBomAsync(bom.Id));
+            (ex.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("active Subcontracting BOM");
+
+            (await bomRepository.FindAsync(bom.Id)).ShouldNotBeNull();
+        });
+    }
+
+    [Fact]
+    public async Task DeleteBomAsync_InactiveSubcontractingBomReferencesIt_Succeeds_PR67359()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepository = GetRequiredService<IRepository<Company, Guid>>();
+            var itemRepository = GetRequiredService<IRepository<Item, Guid>>();
+            var bomRepository = GetRequiredService<IRepository<BillOfMaterials, Guid>>();
+            var subcontractingBomRepository = GetRequiredService<IRepository<SubcontractingBom, Guid>>();
+            var manufacturingAppService = GetRequiredService<IManufacturingAppService>();
+
+            var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "Delete Bom SubCo 2"), autoSave: true);
+            var fgItem = await itemRepository.InsertAsync(
+                new Item(Guid.NewGuid(), company.Id, "FG-SUBBOM2", "Subcontracted Widget 2", ItemType.Goods), autoSave: true);
+            var svcItem = await itemRepository.InsertAsync(
+                new Item(Guid.NewGuid(), company.Id, "SVC-SUBBOM2", "Assembly Service 2", ItemType.Service), autoSave: true);
+            var bom = await bomRepository.InsertAsync(
+                new BillOfMaterials(Guid.NewGuid(), company.Id, "BOM-SUBBOM2", fgItem.Id), autoSave: true);
+
+            var subBom = new SubcontractingBom(Guid.NewGuid(), fgItem.Id, 1m, bom.Id, svcItem.Id, 1m);
+            subBom.IsActive = false;
+            await subcontractingBomRepository.InsertAsync(subBom, autoSave: true);
 
             await manufacturingAppService.DeleteBomAsync(bom.Id);
 

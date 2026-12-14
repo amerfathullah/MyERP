@@ -126,6 +126,18 @@ export class StockEntryFormComponent implements OnInit {
       });
   }
 
+  private loadManufacturingRefs(companyId?: string | null): void {
+    const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.mfgService.getWorkOrderList({ companyId: cid, maxResultCount: 100, skipCount: 0, sorting: '' } as any).subscribe({
+      next: (res: any) => this.workOrders.set(res.items ?? []),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
+    this.mfgService.getBomList({ companyId: cid, maxResultCount: 100, skipCount: 0, sorting: '' } as any).subscribe({
+      next: (res: any) => this.boms.set(res.items ?? []),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
+  }
+
   ngOnInit(): void {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
@@ -139,21 +151,15 @@ export class StockEntryFormComponent implements OnInit {
     this.form.get('companyId')?.valueChanges.subscribe(cid => {
       this.selectedCompanyId.set(cid ?? '');
       this.loadWarehouses(cid);
+      this.loadManufacturingRefs(cid);
     });
 
-    // Load warehouses, companies, and items for dropdown selectors
-    this.loadWarehouses(this.form.get('companyId')?.value);
+    // Load warehouses, companies, and manufacturing references for dropdown selectors
+    const initialCompanyId = this.form.get('companyId')?.value;
+    this.loadWarehouses(initialCompanyId);
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe(
       res => this.companies.set(res.items ?? []));
-    // Load active work orders and BOMs for manufacture/consumption BOM loading
-    this.mfgService.getWorkOrderList({ maxResultCount: 100, skipCount: 0, sorting: '' } as any).subscribe({
-      next: (res: any) => this.workOrders.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
-    });
-    this.mfgService.getBomList({ maxResultCount: 100, skipCount: 0, sorting: '' } as any).subscribe({
-      next: (res: any) => this.boms.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
-    });
+    this.loadManufacturingRefs(initialCompanyId);
 
     if (this.isEditMode) {
       this.service.get(this.entityId!).subscribe(se => {

@@ -7,13 +7,14 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
 import type { PricingRuleDto } from '../../proxy/sales/models';
+import { CompanyCurrencyPipe } from '../../shared/pipes/company-currency.pipe';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 
 @Component({
   selector: 'app-pricing-rule-list',
   standalone: true,
-  imports: [PaginationComponent, CommonModule, RouterModule, PageModule, LocalizationPipe, LoadingOverlayComponent],
+  imports: [PaginationComponent, CommonModule, RouterModule, PageModule, LocalizationPipe, LoadingOverlayComponent, CompanyCurrencyPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::PricingRules' | abpLocalization">
@@ -46,8 +47,18 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
                   <td><span class="badge bg-info">{{ ['Discount','Rate','Free Item'][r.ruleType ?? 0] }}</span></td>
                   <td>{{ ['Item','Group','Brand','Total'][r.applyOn ?? 0] }}: {{ r.applyOnName ?? '—' }}</td>
                   <td>{{ r.priority }}</td>
-                  <td>{{ r.discountPercentage ? r.discountPercentage + '%' : (r.rate ? 'RM' + r.rate : '—') }}</td>
-                  <td><span class="badge" [class]="r.isDisabled ? 'bg-secondary' : 'bg-success'">{{ r.isDisabled ? 'Disabled' : 'Active' }}</span></td>
+                  <td>
+                    @if ((r.discountPercentage ?? 0) > 0) {
+                      {{ r.discountPercentage }}%
+                    } @else if ((r.discountAmount ?? 0) > 0) {
+                      {{ r.discountAmount | companyCurrency }}
+                    } @else if ((r.rate ?? 0) > 0) {
+                      {{ r.rate | companyCurrency }}
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td><span class="badge" [class]="r.isDisabled ? 'bg-secondary' : 'bg-success'">{{ (r.isDisabled ? '::Disabled' : '::Active') | abpLocalization }}</span></td>
                 </tr>
               }
             </tbody>

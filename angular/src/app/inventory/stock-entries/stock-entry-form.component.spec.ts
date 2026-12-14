@@ -341,9 +341,13 @@ describe('ERPNext PR #60751: recalculate stock entry row amounts when qty change
 });
 
 describe('StockEntryFormComponent warehouse scoping', () => {
-  it('passes companyId to warehouseService.getList on init and reloads on company change', () => {
+  it('passes companyId to warehouse, work order, and BOM lookups on init and reloads on company change', () => {
     const warehouseMock = {
       getList: vi.fn().mockReturnValue(of({ items: [{ id: 'wh-1', name: 'Main', companyId: 'comp-1', isGroup: false }] })),
+    };
+    const mfgMock = {
+      getWorkOrderList: vi.fn().mockReturnValue(of({ items: [] })),
+      getBomList: vi.fn().mockReturnValue(of({ items: [] })),
     };
     const injector = Injector.create({
       providers: [
@@ -355,7 +359,7 @@ describe('StockEntryFormComponent warehouse scoping', () => {
         { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
-        { provide: ManufacturingService, useValue: { getWorkOrderList: vi.fn().mockReturnValue(of({ items: [] })), getBomList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ManufacturingService, useValue: mfgMock },
         { provide: StockBalanceService, useValue: { getItemsAvailability: vi.fn().mockReturnValue(of([])) } },
       ],
     });
@@ -364,9 +368,13 @@ describe('StockEntryFormComponent warehouse scoping', () => {
     comp.ngOnInit();
 
     expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+    expect(mfgMock.getWorkOrderList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+    expect(mfgMock.getBomList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
 
     comp.form.patchValue({ companyId: 'comp-2' });
     expect(warehouseMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
+    expect(mfgMock.getWorkOrderList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
+    expect(mfgMock.getBomList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
   });
 });
 

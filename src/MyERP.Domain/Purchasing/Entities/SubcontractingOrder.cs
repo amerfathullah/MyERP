@@ -184,7 +184,83 @@ public class SubcontractingOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         return Math.Max(0m, requiredQty - Math.Max(transferredQty, consumedQty));
     }
+
+    /// <summary>
+    /// Pairs a Subcontracting Order finished-good item row with its service row by <c>PurchaseOrderItemId</c>
+    /// (instead of positional row index) and updates the matched service row's quantity to
+    /// <c>finishedGoodQty * conversionFactor</c> per ERPNext PR #67366 (<c>subcontracting_order.js: get_service_item</c>).
+    /// Unmatched rows are left untouched.
+    /// </summary>
+    public static IReadOnlyList<SubcontractingServiceRowSpec> SyncServiceItemQuantityByPurchaseOrderItem(
+        IReadOnlyList<SubcontractingServiceRowSpec>? serviceRows,
+        Guid purchaseOrderItemId,
+        decimal finishedGoodQty,
+        int precision = 4)
+    {
+        if (serviceRows == null || serviceRows.Count == 0)
+        {
+            return Array.Empty<SubcontractingServiceRowSpec>();
+        }
+
+        var updated = new List<SubcontractingServiceRowSpec>(serviceRows.Count);
+        var matchedOnce = false;
+        foreach (var row in serviceRows)
+        {
+            if (!matchedOnce && purchaseOrderItemId != Guid.Empty && row.PurchaseOrderItemId == purchaseOrderItemId)
+            {
+                matchedOnce = true;
+                var syncedQty = Math.Round(finishedGoodQty * row.ConversionFactor, precision, MidpointRounding.AwayFromZero);
+                updated.Add(row with { Qty = syncedQty });
+            }
+            else
+            {
+                updated.Add(row);
+            }
+        }
+
+        return updated;
+    }
+
+    /// <summary>
+    /// Removes the service row paired to a deleted Subcontracting Order item row by <c>PurchaseOrderItemId</c>
+    /// (instead of positional row index) per ERPNext PR #67366 (<c>before_items_remove</c>).
+    /// When no matching service row exists, returns the original rows unchanged.
+    /// </summary>
+    public static IReadOnlyList<SubcontractingServiceRowSpec> RemoveServiceItemByPurchaseOrderItem(
+        IReadOnlyList<SubcontractingServiceRowSpec>? serviceRows,
+        Guid purchaseOrderItemId)
+    {
+        if (serviceRows == null || serviceRows.Count == 0)
+        {
+            return Array.Empty<SubcontractingServiceRowSpec>();
+        }
+
+        if (purchaseOrderItemId == Guid.Empty)
+        {
+            return serviceRows.ToList();
+        }
+
+        var remaining = new List<SubcontractingServiceRowSpec>(serviceRows.Count);
+        var removedOnce = false;
+        foreach (var row in serviceRows)
+        {
+            if (!removedOnce && row.PurchaseOrderItemId == purchaseOrderItemId)
+            {
+                removedOnce = true;
+                continue;
+            }
+            remaining.Add(row);
+        }
+
+        return remaining;
+    }
 }
+
+public sealed record SubcontractingServiceRowSpec(
+    Guid RowId,
+    Guid PurchaseOrderItemId,
+    decimal Qty,
+    decimal ConversionFactor);
 
 /// <summary>Finished good item to be manufactured by subcontractor.</summary>
 public class SubcontractingOrderItem : Entity<Guid>

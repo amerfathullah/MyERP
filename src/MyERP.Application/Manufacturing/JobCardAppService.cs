@@ -340,6 +340,24 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
             }
         }
 
+        // Per ERPNext PR #62432 (commit 1a1d836258): unstarted draft Job Cards without time logs
+        // or process loss can be edited before prior operations begin; cards with time logs or
+        // process loss enforce operation sequence order on save.
+        if (JobCardManager.ShouldValidateSequenceOnSave(
+            isSubmitted: false,
+            isMakeTimeLogAction: false,
+            hasTimeLogs: jc.TimeLogs.Any(),
+            processLossQty: jc.ProcessLossQty))
+        {
+            var jobCardManager = LazyServiceProvider?.LazyGetService<JobCardManager>();
+            if (jobCardManager != null)
+            {
+                await jobCardManager.ValidatePreviousOperationManufacturedAsync(
+                    jc,
+                    jc.CompletedQty > 0 ? jc.CompletedQty : jc.ForQuantity);
+            }
+        }
+
         await _repository.UpdateAsync(jc);
         return ObjectMapper.Map<JobCard, JobCardDto>(jc);
     }
@@ -410,6 +428,18 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
         var jobCardManager = LazyServiceProvider.LazyGetRequiredService<JobCardManager>();
         var woRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<WorkOrder, Guid>>();
         await jobCardManager.ValidateWorkOrderNotClosedAsync(jc, woRepo);
+
+        // Per ERPNext PR #62432 (commit 1a1d836258): adding a time log always enforces sequence order.
+        if (JobCardManager.ShouldValidateSequenceOnSave(
+            isSubmitted: false,
+            isMakeTimeLogAction: true,
+            hasTimeLogs: jc.TimeLogs.Any(),
+            processLossQty: jc.ProcessLossQty))
+        {
+            await jobCardManager.ValidatePreviousOperationManufacturedAsync(
+                jc,
+                input.CompletedQty > 0 ? input.CompletedQty : jc.ForQuantity);
+        }
 
         if (jc.WorkstationId.HasValue)
         {

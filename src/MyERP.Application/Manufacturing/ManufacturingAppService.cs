@@ -541,6 +541,15 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
                 .WithData("reason", "BOM is referenced as a sub-assembly by another active BOM.");
         }
 
+        // Guard: cannot delete/deactivate BOM used by an active Subcontracting BOM (ERPNext PR #67359)
+        var subcontractingBomRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Purchasing.Entities.SubcontractingBom, Guid>>();
+        if (subcontractingBomRepo != null)
+        {
+            var subBomQuery = await subcontractingBomRepo.GetQueryableAsync();
+            var activeSubBom = subBomQuery.FirstOrDefault(sb => sb.IsActive && sb.FinishedGoodBomId == id);
+            BillOfMaterials.ValidateNotUsedByActiveSubcontractingBom(activeSubBom?.Id.ToString());
+        }
+
         await _bomRepository.DeleteAsync(id);
     }
 

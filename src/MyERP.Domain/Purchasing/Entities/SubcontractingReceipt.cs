@@ -337,6 +337,67 @@ public class SubcontractingReceipt : FullAuditedAggregateRoot<Guid>, IMultiTenan
         return addedSecondaryItemCount > 0
             && ShouldAutoPopulateSecondaryItemsOnInsert(isNew, action, isTestEnvironment);
     }
+
+    /// <summary>
+    /// Computes the percentage returned (<c>per_returned</c>) for a Subcontracting Receipt against its
+    /// returnable quantity (<c>ReceivedQty - ProcessLossQty</c>) per ERPNext PR #67692
+    /// (<c>subcontracting_receipt.py: update_prevdoc_status</c>): a return sends back no process loss,
+    /// so returning the full returnable quantity reaches 100% and marks the receipt Returned.
+    /// </summary>
+    public static decimal CalculatePerReturned(
+        IEnumerable<(decimal ReceivedQty, decimal ProcessLossQty, decimal ReturnedQty)>? rows,
+        int precision = 4)
+    {
+        if (rows == null)
+        {
+            return 0m;
+        }
+
+        decimal totalReturnable = 0m;
+        decimal totalReturned = 0m;
+        foreach (var row in rows)
+        {
+            var returnable = Math.Max(0m, row.ReceivedQty - row.ProcessLossQty);
+            totalReturnable += returnable;
+            totalReturned += Math.Max(0m, row.ReturnedQty);
+        }
+
+        if (totalReturnable <= 0m)
+        {
+            return 0m;
+        }
+
+        var percentage = Math.Round((totalReturned / totalReturnable) * 100m, precision, MidpointRounding.AwayFromZero);
+        return Math.Min(100m, percentage);
+    }
+
+    /// <summary>
+    /// Returns <c>true</c> once the receipt's returnable quantity (<c>ReceivedQty - ProcessLossQty</c>)
+    /// has been completely returned per ERPNext PR #67692.
+    /// </summary>
+    public static bool IsFullyReturned(
+        IEnumerable<(decimal ReceivedQty, decimal ProcessLossQty, decimal ReturnedQty)>? rows,
+        int precision = 4) =>
+        CalculatePerReturned(rows, precision) >= 100m;
+
+    /// <summary>
+    /// Computes the percentage returned across this receipt's finished-good rows (excluding secondary items),
+    /// using <see cref="SubcontractingReceiptItem.ReturnableQty"/> (<c>(Qty + RejectedQty) - ProcessLossQty</c>)
+    /// per ERPNext PR #67692.
+    /// </summary>
+    public decimal CalculatePerReturned(int precision = 4)
+    {
+        var fgRows = _items
+            .Where(i => string.IsNullOrWhiteSpace(i.SecondaryItemType) && !i.ValuationType.HasValue)
+            .Select(i => (ReceivedQty: i.Qty + i.RejectedQty, i.ProcessLossQty, i.ReturnedQty));
+        return CalculatePerReturned(fgRows, precision);
+    }
+
+    /// <summary>
+    /// Returns <c>true</c> when all finished-good returnable quantity on this receipt has been returned
+    /// per ERPNext PR #67692.
+    /// </summary>
+    public bool IsFullyReturned(int precision = 4) => CalculatePerReturned(precision) >= 100m;
 }
 
 public sealed record ReturnReceiptRowSpec(

@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
 import type { PricingRuleDto } from '../../proxy/sales/models';
+import { CompanyCurrencyPipe } from '../../shared/pipes/company-currency.pipe';
 
 const APPLY_ON_LABELS: Record<number, string> = {
   0: 'Item Code',
@@ -24,7 +25,7 @@ const RULE_TYPE_LABELS: Record<number, string> = {
 @Component({
   selector: 'app-pricing-rule-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, BreadcrumbComponent, LocalizationPipe],
+  imports: [CommonModule, RouterModule, PageModule, BreadcrumbComponent, LocalizationPipe, CompanyCurrencyPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -50,9 +51,9 @@ const RULE_TYPE_LABELS: Record<number, string> = {
               <div class="text-muted small">{{ '::DiscountOrRate' | abpLocalization }}</div>
               <div class="fs-4 fw-bold text-primary">
                 @if (rule.ruleType === 0) {
-                  {{ (rule.discountPercentage ?? 0) > 0 ? (rule.discountPercentage + '%') : (rule.discountAmount | number:'1.2-2') }}
+                  {{ (rule.discountPercentage ?? 0) > 0 ? (rule.discountPercentage + '%') : (rule.discountAmount | companyCurrency) }}
                 } @else if (rule.ruleType === 1) {
-                  {{ rule.rate | number:'1.2-2' }}
+                  {{ rule.rate | companyCurrency }}
                 } @else {
                   {{ '::FreeItem' | abpLocalization }}
                 }
@@ -79,8 +80,8 @@ const RULE_TYPE_LABELS: Record<number, string> = {
                   <dd>{{ rule.applicableFor ?? ('::Both' | abpLocalization) }}</dd>
                   @if ((rule.minQty ?? 0) > 0) { <dt>{{ '::MinQty' | abpLocalization }}</dt><dd>{{ rule.minQty }}</dd> }
                   @if ((rule.maxQty ?? 0) > 0) { <dt>{{ '::MaxQty' | abpLocalization }}</dt><dd>{{ rule.maxQty }}</dd> }
-                  @if ((rule.minAmount ?? 0) > 0) { <dt>{{ '::MinAmount' | abpLocalization }}</dt><dd>{{ rule.minAmount | number:'1.2-2' }}</dd> }
-                  @if ((rule.maxAmount ?? 0) > 0) { <dt>{{ '::MaxAmount' | abpLocalization }}</dt><dd>{{ rule.maxAmount | number:'1.2-2' }}</dd> }
+                  @if ((rule.minAmount ?? 0) > 0) { <dt>{{ '::MinAmount' | abpLocalization }}</dt><dd>{{ rule.minAmount | companyCurrency }}</dd> }
+                  @if ((rule.maxAmount ?? 0) > 0) { <dt>{{ '::MaxAmount' | abpLocalization }}</dt><dd>{{ rule.maxAmount | companyCurrency }}</dd> }
                 </dl>
               </div>
               <div class="col-md-6">

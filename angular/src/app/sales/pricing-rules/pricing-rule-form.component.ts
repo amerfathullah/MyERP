@@ -37,22 +37,33 @@ import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
           <div class="col-md-3">
             <label class="form-label">{{ '::RuleType' | abpLocalization }}</label>
             <select class="form-select" (ngModelChange)="isDirty=true" [(ngModel)]="form.ruleType">
-              <option [ngValue]="0">Discount</option>
-              <option [ngValue]="1">Rate</option>
+              <option [ngValue]="0">{{ '::Discount' | abpLocalization }}</option>
+              <option [ngValue]="1">{{ '::Rate' | abpLocalization }}</option>
               <option [ngValue]="2">{{ '::FreeItem' | abpLocalization }}</option>
             </select>
           </div>
-          <div class="col-md-3">
-            <label class="form-label">{{ '::Discount' | abpLocalization }} %</label>
-            <input type="number" class="form-control" (ngModelChange)="isDirty=true" [(ngModel)]="form.discountPercentage" />
-          </div>
+          @if (form.ruleType === 0) {
+            <div class="col-md-3">
+              <label class="form-label">{{ '::Discount' | abpLocalization }} %</label>
+              <input type="number" class="form-control" min="0" max="100" step="0.01" (ngModelChange)="isDirty=true" [(ngModel)]="form.discountPercentage" />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">{{ '::DiscountAmount' | abpLocalization }}</label>
+              <input type="number" class="form-control" min="0" step="0.01" (ngModelChange)="isDirty=true" [(ngModel)]="form.discountAmount" />
+            </div>
+          } @else if (form.ruleType === 1) {
+            <div class="col-md-3">
+              <label class="form-label">{{ '::Rate' | abpLocalization }}</label>
+              <input type="number" class="form-control" min="0" step="0.01" (ngModelChange)="isDirty=true" [(ngModel)]="form.rate" />
+            </div>
+          }
           <div class="col-md-3">
             <label class="form-label">{{ '::MinQty' | abpLocalization }}</label>
-            <input type="number" class="form-control" (ngModelChange)="isDirty=true" [(ngModel)]="form.minQty" />
+            <input type="number" class="form-control" min="0" (ngModelChange)="isDirty=true" [(ngModel)]="form.minQty" />
           </div>
           <div class="col-md-3">
             <label class="form-label">{{ '::MaxQty' | abpLocalization }}</label>
-            <input type="number" class="form-control" (ngModelChange)="isDirty=true" [(ngModel)]="form.maxQty" />
+            <input type="number" class="form-control" min="0" (ngModelChange)="isDirty=true" [(ngModel)]="form.maxQty" />
           </div>
         </div>
         <div class="row mb-3">
@@ -67,9 +78,9 @@ import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
           <div class="col-md-3">
             <label class="form-label">{{ '::For' | abpLocalization }}</label>
             <select class="form-select" (ngModelChange)="isDirty=true" [(ngModel)]="form.applicableFor">
-              <option>{{ '::Selling' | abpLocalization }}</option>
-              <option>{{ '::Buying' | abpLocalization }}</option>
-              <option>{{ '::Both' | abpLocalization }}</option>
+              <option value="Selling">{{ '::Selling' | abpLocalization }}</option>
+              <option value="Buying">{{ '::Buying' | abpLocalization }}</option>
+              <option value="Both">{{ '::Both' | abpLocalization }}</option>
             </select>
           </div>
         </div>
@@ -88,9 +99,14 @@ export class PricingRuleFormComponent {
   private toaster = inject(ToasterService);
   saving = false;
   isDirty = false;
-  form: any = { title: '', applyOn: 0, ruleType: 0, priority: 1, discountPercentage: 0, minQty: 0, maxQty: 0, applicableFor: 'Selling' };
+  form: any = { title: '', applyOn: 0, ruleType: 0, priority: 1, discountPercentage: 0, discountAmount: 0, rate: 0, minQty: 0, maxQty: 0, applicableFor: 'Selling' };
 
   save() {
+    const pct = Number(this.form.discountPercentage ?? 0);
+    if (this.form.ruleType === 0 && (pct < 0 || pct > 100)) {
+      this.toaster.error('::FailedToSavePricingRule');
+      return;
+    }
     this.saving = true;
     this.service.create(this.form)
       .subscribe({
