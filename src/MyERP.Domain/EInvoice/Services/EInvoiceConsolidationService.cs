@@ -113,8 +113,8 @@ public class EInvoiceConsolidationService : DomainService
             .Where(c => customerIds.Contains(c.Id))
             .ToDictionary(c => c.Id, c => c.Tin);
         var b2bInvoices = invoices
-            .Where(i => !string.IsNullOrWhiteSpace(i.BuyerTin)
-                     || (customerTins.TryGetValue(i.CustomerId, out var tin) && !string.IsNullOrWhiteSpace(tin)))
+            .Where(i => IsRealB2BTin(i.BuyerTin)
+                     || (customerTins.TryGetValue(i.CustomerId, out var tin) && IsRealB2BTin(tin)))
             .ToList();
         if (b2bInvoices.Count > 0)
         {
@@ -242,6 +242,20 @@ public class EInvoiceConsolidationService : DomainService
         }
 
         return createdInvoiceIds;
+    }
+
+    /// <summary>
+    /// Returns true only when <paramref name="tin"/> is a real registered buyer TIN,
+    /// treating blank values and LHDN generic consumer B2C TINs (EI00000000020 / EI00000000030) as B2C.
+    /// </summary>
+    public static bool IsRealB2BTin(string? tin)
+    {
+        if (string.IsNullOrWhiteSpace(tin))
+            return false;
+
+        var normalized = tin.Trim();
+        return !string.Equals(normalized, EInvoiceConsts.GenericBuyerTin, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(normalized, "EI00000000030", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void AddCopiedItem(SalesInvoice target, SalesInvoiceItem source, string? classificationCode)

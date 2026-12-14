@@ -267,8 +267,10 @@ public class DefaultDataSeeder : IDataSeedContributor, ITransientDependency
         var companies = await _companyRepository.GetListAsync();
         foreach (var company in companies)
         {
+            var tenantId = company.TenantId;
+
             // Seed Chart of Accounts
-            await _coaSeeder.SeedAsync(company.Id);
+            await _coaSeeder.SeedAsync(company.Id, tenantId);
 
             // Assign default accounts from seeded CoA
             await AssignDefaultAccountsAsync(company);
@@ -281,17 +283,18 @@ public class DefaultDataSeeder : IDataSeedContributor, ITransientDependency
                     _guidGenerator.Create(), company.Id,
                     $"FY {currentYear}-{currentYear + 1}",
                     new DateTime(currentYear, 1, 1),
-                    new DateTime(currentYear, 12, 31));
+                    new DateTime(currentYear, 12, 31),
+                    tenantId: tenantId);
                 await _fiscalYearRepository.InsertAsync(fy, autoSave: true);
             }
 
             // Seed Default Cost Center
             if (!await _costCenterRepository.AnyAsync(c => c.CompanyId == company.Id))
             {
-                var root = new CostCenter(_guidGenerator.Create(), company.Id, company.Name, isGroup: true);
+                var root = new CostCenter(_guidGenerator.Create(), company.Id, company.Name, isGroup: true, tenantId: tenantId);
                 await _costCenterRepository.InsertAsync(root, autoSave: true);
 
-                var main = new CostCenter(_guidGenerator.Create(), company.Id, "Main", parentId: root.Id);
+                var main = new CostCenter(_guidGenerator.Create(), company.Id, "Main", parentId: root.Id, tenantId: tenantId);
                 await _costCenterRepository.InsertAsync(main, autoSave: true);
             }
 
@@ -300,21 +303,21 @@ public class DefaultDataSeeder : IDataSeedContributor, ITransientDependency
             {
                 // Root group warehouse (parent of all others)
                 var allWarehouses = new Warehouse(
-                    _guidGenerator.Create(), company.Id, "All Warehouses") { IsGroup = true, IsActive = true };
+                    _guidGenerator.Create(), company.Id, "All Warehouses", tenantId: tenantId) { IsGroup = true, IsActive = true };
                 await _warehouseRepository.InsertAsync(allWarehouses, autoSave: true);
 
                 // Child warehouses under root
                 var stores = await _warehouseRepository.InsertAsync(new Warehouse(
-                    _guidGenerator.Create(), company.Id, "Stores")
+                    _guidGenerator.Create(), company.Id, "Stores", tenantId: tenantId)
                     { ParentWarehouseId = allWarehouses.Id, IsActive = true }, autoSave: true);
                 var fgWarehouse = await _warehouseRepository.InsertAsync(new Warehouse(
-                    _guidGenerator.Create(), company.Id, "Finished Goods")
+                    _guidGenerator.Create(), company.Id, "Finished Goods", tenantId: tenantId)
                     { ParentWarehouseId = allWarehouses.Id, IsActive = true }, autoSave: true);
                 var wipWarehouse = await _warehouseRepository.InsertAsync(new Warehouse(
-                    _guidGenerator.Create(), company.Id, "Work In Progress")
+                    _guidGenerator.Create(), company.Id, "Work In Progress", tenantId: tenantId)
                     { ParentWarehouseId = allWarehouses.Id, IsActive = true }, autoSave: true);
                 await _warehouseRepository.InsertAsync(new Warehouse(
-                    _guidGenerator.Create(), company.Id, "Goods In Transit")
+                    _guidGenerator.Create(), company.Id, "Goods In Transit", tenantId: tenantId)
                     { ParentWarehouseId = allWarehouses.Id, IsActive = true,
                       WarehouseType = WarehouseType.Transit }, autoSave: true);
 
@@ -329,7 +332,7 @@ public class DefaultDataSeeder : IDataSeedContributor, ITransientDependency
             {
                 await _mfgSettingsRepository.InsertAsync(
                     new Manufacturing.Entities.ManufacturingSettings(
-                        _guidGenerator.Create(), company.Id), autoSave: true);
+                        _guidGenerator.Create(), company.Id, tenantId: tenantId), autoSave: true);
             }
         }
     }

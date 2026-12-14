@@ -226,7 +226,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
       if ((result as any).companyId) {
         this.companyService.get((result as any).companyId).subscribe({
           next: (company) => this.companyData.set(company),
-          error: () => this.toaster.error('::FailedToLoadData'),
+          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
         });
       }
     });
@@ -492,7 +492,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
     if (this.modesOfPayment().length === 0) {
       this.masterDataService.getModesOfPayment().subscribe({
         next: (res: any) => this.modesOfPayment.set(res.items ?? res ?? []),
-        error: () => this.toaster.error('::FailedToLoadData'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
       });
     }
   }
@@ -626,14 +626,14 @@ export class SalesInvoiceDetailComponent implements OnInit {
         this.invoice = result;
         this.loadLinkedPayments(id);
       },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
   }
 
   private loadLinkedPayments(invoiceId: string): void {
     this.service.getPayments(invoiceId).subscribe({
       next: (payments: any) => this.linkedPayments.set(payments ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
   }
 
@@ -646,7 +646,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(this.invoice!.id!).subscribe({
         next: () => this.router.navigate(['/sales/invoices']),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
       });
     });
   }
@@ -722,7 +722,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
     if (this.salesPersons().length === 0) {
       this.salesPersonService.getList({ maxResultCount: 200 }).subscribe({
         next: res => this.salesPersons.set(res.items ?? []),
-        error: () => this.toaster.error('::FailedToLoadData'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
       });
     }
     this.editingSalesTeam.set(true);

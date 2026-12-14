@@ -124,7 +124,8 @@ export class DeliveryNoteDetailComponent implements OnInit {
           this.toaster.error('::OperationFailed');
         }
       },
-      error: () => this.toaster.error('::OperationFailed'),
+      error: (err: any) => this.toaster.error(
+        err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

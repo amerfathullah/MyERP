@@ -187,7 +187,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
       if (result.supplierId) {
         this.supplierProxyService.get(result.supplierId).subscribe({
           next: (s: any) => this.supplierHoldType.set(s?.holdType > 0 ? this.getHoldLabel(s.holdType) : null),
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
         });
       }
       // Load 3-way matching data for posted invoices with PO-linked items
@@ -200,7 +200,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
       if (result.companyId) {
         this.companyService.get(result.companyId).subscribe({
           next: (company) => this.companyData.set(company),
-          error: () => this.toaster.error('::FailedToLoadData'),
+          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
         });
       }
     });
@@ -210,7 +210,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
   private loadThreeWayMatching(invoiceId: string): void {
     this.service.getThreeWayMatching(invoiceId).subscribe({
       next: (data: any) => this.matchingData.set(data ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

@@ -434,7 +434,7 @@ public class CompanyAppService :
         var hasAccounts = (await accountRepo.GetQueryableAsync()).Any(a => a.CompanyId == companyId);
         if (!hasAccounts)
         {
-            await coaSeeder.SeedAsync(companyId);
+            await coaSeeder.SeedAsync(companyId, tenantId);
             // Assign default accounts from seeded CoA
             var accounts = (await accountRepo.GetQueryableAsync())
                 .Where(a => a.CompanyId == companyId).ToList();
@@ -570,7 +570,7 @@ public class CompanyAppService :
                 if (payableAccount != null)
                 {
                     srbnbAccount = new Account(GuidGenerator.Create(), companyId, "2115",
-                        "Stock Received But Not Billed", Accounting.AccountType.Liability, CurrentTenant.Id)
+                        "Stock Received But Not Billed", Accounting.AccountType.Liability, company.TenantId ?? CurrentTenant.Id)
                     {
                         AccountSubType = Accounting.AccountSubType.CurrentLiability,
                         ParentAccountId = payableAccount.ParentAccountId,
