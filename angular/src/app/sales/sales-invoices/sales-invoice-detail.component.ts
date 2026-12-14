@@ -377,8 +377,8 @@ export class SalesInvoiceDetailComponent implements OnInit {
         this.toaster.success('::LhdnSubmissionSuccessful');
         this.reloadAfterAction();
       },
-      error: (err) => {
-        this.toaster.error(err?.error?.error?.message ?? '::LhdnSubmissionFailed');
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::LhdnSubmissionFailed');
       },
     });
   }
@@ -390,7 +390,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
         this.toaster.success('::LhdnStatusRefreshed');
         this.reloadAfterAction();
       },
-      error: () => this.toaster.error('::LhdnRefreshFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::LhdnRefreshFailed'),
     });
   }
 
@@ -409,7 +409,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
           this.toaster.warn(res.errorMessage || '::TinLookupNotFound');
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::ErrorWhileFetchingTin'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::ErrorWhileFetchingTin'),
     });
   }
 
@@ -434,8 +434,8 @@ export class SalesInvoiceDetailComponent implements OnInit {
             this.toaster.success('::LhdnInvoiceCancelled');
             this.reloadAfterAction();
           },
-          error: (err) => {
-            this.toaster.error(err?.error?.error?.message || '::LhdnCancelFailed');
+          error: (err: any) => {
+            this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::LhdnCancelFailed');
           },
         });
       }
@@ -462,7 +462,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
             this.toaster.error('::OperationFailed');
           }
         },
-        error: () => this.toaster.error('::OperationFailed'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
       });
   }
 

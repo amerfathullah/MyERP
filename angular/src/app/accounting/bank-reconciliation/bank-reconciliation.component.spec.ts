@@ -67,4 +67,17 @@ describe('BankReconciliationComponent Opening Balance', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('Mirror lookup failed');
   });
+
+  it('extracts nested ABP error detail when loadTransactions fails', () => {
+    const { comp, recServiceMock, toasterMock } = createComponent();
+    recServiceMock.getTransactions.mockReturnValue(throwError(() => ({
+      error: { error: { data: { detail: 'From Date cannot be greater than To Date.' }, message: 'Date range invalid' } },
+    })));
+    comp.bankAccountId = 'bank-1';
+
+    comp.loadTransactions(0, 20);
+
+    expect(toasterMock.error).toHaveBeenCalledWith('From Date cannot be greater than To Date.');
+    expect(comp.isLoading()).toBe(false);
+  });
 });

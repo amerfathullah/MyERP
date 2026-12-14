@@ -3,7 +3,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService, PermissionService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { SalesInvoiceDetailComponent } from './sales-invoice-detail.component';
 import { CompanyService } from '../../proxy/core/company.service';
 import { SalesInvoiceService } from '../../proxy/sales/sales-invoice.service';
@@ -388,6 +388,42 @@ describe('SalesInvoiceDetailComponent Logic', () => {
       expect(siServiceMock.updateSalesTeam).toHaveBeenCalledWith('si-1', [{ salesPersonId: 'sp-1', allocatedPercentage: 100, commissionRate: 5 }]);
       expect(comp.editingSalesTeam()).toBe(false);
       expect(comp.invoice?.totalCommission).toBe(5);
+    });
+
+    it('surfaces ABP error detail when refreshing LHDN status fails', () => {
+      const eInvoiceMock = {
+        getStatus: vi.fn().mockReturnValue(throwError(() => ({
+          error: { error: { data: { detail: 'LHDN submission UUID missing.' }, message: 'Failed' } },
+        }))),
+      };
+      const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() };
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'si-1' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: SalesInvoiceService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: EInvoiceService, useValue: eInvoiceMock },
+          { provide: DunningService, useValue: {} },
+          { provide: DocumentConversionService, useValue: {} },
+          { provide: SalesInvoiceStore, useValue: {} },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: ToasterService, useValue: toasterMock },
+          { provide: DocumentPrintService, useValue: {} },
+          { provide: MasterDataService, useValue: { getModesOfPayment: vi.fn().mockReturnValue(of([])) } },
+          { provide: PaymentEntryService, useValue: {} },
+          { provide: DocumentEmailService, useValue: {} },
+          { provide: SalesPersonService, useValue: {} },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: PermissionService, useValue: { getGrantedPolicy: () => true } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new SalesInvoiceDetailComponent());
+      comp.invoice = { id: 'si-1', lhdnSubmissionId: 'sub-1', status: 'Posted' } as any;
+      comp.onWorkflowAction('refreshLhdn');
+
+      expect(toasterMock.error).toHaveBeenCalledWith('LHDN submission UUID missing.');
     });
 
     it('rejects negative or over-100 commissionRate in saveSalesTeam and clamps to valid bounds (ERPNext #67436)', () => {

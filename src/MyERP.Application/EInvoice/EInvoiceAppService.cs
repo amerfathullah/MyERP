@@ -92,6 +92,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         if (input.SourceDocumentType == "SalesInvoice")
         {
             var invoice = await _salesInvoiceRepository.GetAsync(input.SourceDocumentId, includeDetails: true);
+            if (input.CompanyId != Guid.Empty && invoice.CompanyId != Guid.Empty && invoice.CompanyId != input.CompanyId)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("invoiceCompany", invoice.CompanyId)
+                    .WithData("requestedCompany", input.CompanyId);
+            }
             if (!EInvoiceValidationService.ShouldProceedWithLhdnSubmission(
                 company.EnableLhdnInvoice,
                 invoice.IsSubmitToLhdn,
@@ -105,6 +111,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         else if (input.SourceDocumentType == "PurchaseInvoice")
         {
             var invoice = await _purchaseInvoiceRepository.GetAsync(input.SourceDocumentId, includeDetails: true);
+            if (input.CompanyId != Guid.Empty && invoice.CompanyId != Guid.Empty && invoice.CompanyId != input.CompanyId)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("invoiceCompany", invoice.CompanyId)
+                    .WithData("requestedCompany", input.CompanyId);
+            }
             if (!EInvoiceValidationService.ShouldProceedWithLhdnSubmission(
                 company.EnableLhdnInvoice,
                 invoice.IsSubmitToLhdn,
@@ -515,6 +527,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 {
                     var si = await _salesInvoiceRepository.FindAsync(docId);
                     if (si == null) { result.SkippedCount++; continue; }
+                    if (input.CompanyId != Guid.Empty && si.CompanyId != Guid.Empty && si.CompanyId != input.CompanyId)
+                    {
+                        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("invoiceCompany", si.CompanyId)
+                            .WithData("requestedCompany", input.CompanyId);
+                    }
                     if (TrySkipBatchItem(result, docId, si.InvoiceNumber, si.IsSubmitToLhdn, si.EInvoiceStatus,
                         si.ConsolidatedSalesInvoiceId.HasValue))
                     {
@@ -526,6 +544,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 {
                     var pi = await _purchaseInvoiceRepository.FindAsync(docId);
                     if (pi == null) { result.SkippedCount++; continue; }
+                    if (input.CompanyId != Guid.Empty && pi.CompanyId != Guid.Empty && pi.CompanyId != input.CompanyId)
+                    {
+                        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("invoiceCompany", pi.CompanyId)
+                            .WithData("requestedCompany", input.CompanyId);
+                    }
                     if (TrySkipBatchItem(result, docId, pi.InvoiceNumber, pi.IsSubmitToLhdn, pi.EInvoiceStatus,
                         isConsolidated: false))
                     {
@@ -774,6 +798,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     public async Task<EInvoiceSubmissionDto> SubmitConsolidatedAsync(SubmitEInvoiceDto input)
     {
         var invoice = await _salesInvoiceRepository.GetAsync(input.SourceDocumentId, includeDetails: true);
+        if (input.CompanyId != Guid.Empty && invoice.CompanyId != Guid.Empty && invoice.CompanyId != input.CompanyId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("invoiceCompany", invoice.CompanyId)
+                .WithData("requestedCompany", input.CompanyId);
+        }
 
         // Build document with generic buyer for walk-in POS customers
         var company = await _companyRepository.GetAsync(input.CompanyId);

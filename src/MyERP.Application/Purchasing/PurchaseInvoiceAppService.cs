@@ -347,6 +347,12 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
 
     public async Task<PagedResultDto<PurchaseInvoiceDto>> GetListAsync(CompanyFilteredPagedRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid)
+                .WithData("detail", "From Date cannot be greater than To Date.");
+        }
+
         var query = await _repository.GetQueryableAsync();
 
         if (input.CompanyId.HasValue)
@@ -599,6 +605,13 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                 throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                     .WithData("accountCompany", mismatch.CompanyId)
                     .WithData("invoiceCompany", input.CompanyId);
+            }
+            var groupDeferred = accounts.FirstOrDefault(a => a.IsGroup);
+            if (groupDeferred != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", groupDeferred.AccountCode)
+                    .WithData("accountName", groupDeferred.AccountName);
             }
         }
 

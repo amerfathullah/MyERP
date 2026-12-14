@@ -146,9 +146,9 @@ export class BankReconciliationComponent implements OnInit {
         this.totalCount.set(result.totalCount ?? 0);
         this.isLoading.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error('::FailedToLoadTransactions');
+        this.toaster.error(this.extractError(err, '::FailedToLoadTransactions'));
       },
     });
   }
@@ -171,7 +171,7 @@ export class BankReconciliationComponent implements OnInit {
 
     this.service.getMatchCandidates(transactionId, companyId).subscribe({
       next: (candidates) => this.matchCandidates.set(candidates),
-      error: () => this.toaster.error('::FailedToLoadMatchCandidates'),
+      error: (err: any) => this.toaster.error(this.extractError(err, '::FailedToLoadMatchCandidates')),
     });
   }
 
@@ -191,7 +191,7 @@ export class BankReconciliationComponent implements OnInit {
         this.toaster.success('::SuccessfullyReconciled');
         this.loadSummary();
       },
-      error: () => this.toaster.error('::ReconcileFailed'),
+      error: (err: any) => this.toaster.error(this.extractError(err, '::ReconcileFailed')),
     });
   }
 
@@ -207,7 +207,7 @@ export class BankReconciliationComponent implements OnInit {
         this.toaster.success('::SuccessfullyUnreconciled');
         this.loadSummary();
       },
-      error: () => this.toaster.error('::UnreconcileFailed'),
+      error: (err: any) => this.toaster.error(this.extractError(err, '::UnreconcileFailed')),
     });
   }
 
@@ -237,9 +237,9 @@ export class BankReconciliationComponent implements OnInit {
           this.toaster.info('::NoNewMatchesFound');
         }
       },
-      error: () => {
+      error: (err: any) => {
         this.isMatching.set(false);
-        this.toaster.error('::AutoMatchFailed');
+        this.toaster.error(this.extractError(err, '::AutoMatchFailed'));
       },
     });
   }
@@ -277,7 +277,7 @@ export class BankReconciliationComponent implements OnInit {
         this.loadTransactions(0, 20);
         this.loadSummary();
       },
-      error: () => this.toaster.error('::FailedToCreateTransfer'),
+      error: (err: any) => this.toaster.error(this.extractError(err, '::FailedToCreateTransfer')),
     });
   }
 
@@ -466,14 +466,18 @@ export class BankReconciliationComponent implements OnInit {
         this.loadTransactions(0, 20);
         this.loadSummary();
       },
-      error: () => {
+      error: (err: any) => {
         this.isAddingTransaction.set(false);
-        this.toaster.error('::FailedToCreateTransfer');
+        this.toaster.error(this.extractError(err, '::FailedToCreateTransfer'));
       },
     });
   }
 
   closeAddTransactionPanel(): void {
     this.showAddTransactionPanel.set(false);
+  }
+
+  private extractError(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail || err?.error?.error?.message || err?.error?.message || fallback;
   }
 }
