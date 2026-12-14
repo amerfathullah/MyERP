@@ -272,8 +272,9 @@ export class ItemVariantDetailsComponent implements OnInit {
   }
 
   loadDropdowns(): void {
+    const companyId = this.companyContext.selectedCompanyId() || '';
     // Fetch template items (hasVariants = true)
-    this.itemService.getList({ hasVariants: true, maxResultCount: 500 } as any).subscribe({
+    this.itemService.getList({ companyId: companyId || undefined, hasVariants: true, maxResultCount: 500 } as any).subscribe({
       next: res => {
         this.templateItems.set(res.items ?? []);
       },
@@ -281,7 +282,6 @@ export class ItemVariantDetailsComponent implements OnInit {
     });
 
     // Fetch active warehouses
-    const companyId = this.companyContext.selectedCompanyId() || '';
     this.warehouseService.getList({ companyId: companyId || undefined, maxResultCount: 500 } as any).subscribe({
       next: res => {
         this.warehouses.set(

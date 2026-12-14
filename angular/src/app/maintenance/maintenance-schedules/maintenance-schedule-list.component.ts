@@ -41,7 +41,8 @@ export class MaintenanceScheduleListComponent implements OnInit {
   }
 
   private loadLookups() {
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe({
       next: (res) => {
         const map: Record<string, string> = {};
         (res.items ?? []).forEach((i: any) => { map[i.id] = i.itemCode || i.itemName || i.id; });

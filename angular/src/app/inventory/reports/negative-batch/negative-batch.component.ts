@@ -223,8 +223,9 @@ export class NegativeBatchComponent implements OnInit {
   }
 
   loadDropdowns(): void {
+    const companyId = this.companyContext.selectedCompanyId() || '';
     // Fetch batch-tracked items
-    this.itemService.getList({ hasBatchNo: true, maxResultCount: 500 } as any).subscribe({
+    this.itemService.getList({ companyId: companyId || undefined, hasBatchNo: true, maxResultCount: 500 } as any).subscribe({
       next: res => {
         this.batchItems.set(res.items ?? []);
       },
@@ -232,7 +233,6 @@ export class NegativeBatchComponent implements OnInit {
     });
 
     // Fetch active warehouses
-    const companyId = this.companyContext.selectedCompanyId() || '';
     this.warehouseService.getList({ companyId: companyId || undefined, maxResultCount: 500 } as any).subscribe({
       next: res => {
         this.warehouses.set(

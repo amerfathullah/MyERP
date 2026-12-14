@@ -41,6 +41,11 @@ public class TerritoryWiseSalesAppService : ApplicationService, ITerritoryWiseSa
 
     public async Task<TerritoryWiseSalesReportDto> GetReportAsync(GetTerritoryWiseSalesInput input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var company = await _companyRepository.FindAsync(input.CompanyId);
         var currency = company?.CurrencyCode ?? "MYR";
 

@@ -310,7 +310,7 @@ export class ExponentialSmoothingForecastingComponent implements OnInit {
       this.warehouses.set(res.items ?? []);
     });
 
-    this.itemService.getList({ maxResultCount: 500 }).subscribe(res => {
+    this.itemService.getList({ companyId, maxResultCount: 500 }).subscribe(res => {
       this.items.set(res.items ?? []);
     });
   }

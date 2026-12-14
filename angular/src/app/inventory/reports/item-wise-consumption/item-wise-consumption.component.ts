@@ -244,7 +244,8 @@ export class ItemWiseConsumptionComponent implements OnInit {
   }
 
   loadItems(): void {
-    this.itemService.getList({ skipCount: 0, maxResultCount: 300, sorting: '' }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 300, sorting: '' }).subscribe({
       next: (res) => {
         const list = (res.items ?? []).map((i: any) => ({
           id: i.id,

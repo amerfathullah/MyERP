@@ -40,6 +40,11 @@ public class PurchaseInvoiceTrendsAppService : ApplicationService, IPurchaseInvo
 
     public async Task<PurchaseInvoiceTrendsReportDto> GetReportAsync(PurchaseInvoiceTrendsRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var company = await _companyRepo.FindAsync(input.CompanyId);
         var companyCurrency = company?.CurrencyCode ?? "MYR";
 

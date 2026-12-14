@@ -27,6 +27,11 @@ public class AgingReportAppService : ApplicationService, IAgingReportAppService
 
     public async Task<AgingReportDto> GetReceivablesAgingAsync(AgingReportRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var calculateAgeingWith = string.Equals(input.CalculateAgeingWith, "Today Date", StringComparison.OrdinalIgnoreCase)
             ? "Today Date"
             : "Report Date";
@@ -52,6 +57,11 @@ public class AgingReportAppService : ApplicationService, IAgingReportAppService
 
     public async Task<AgingReportDto> GetPayablesAgingAsync(AgingReportRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var calculateAgeingWith = string.Equals(input.CalculateAgeingWith, "Today Date", StringComparison.OrdinalIgnoreCase)
             ? "Today Date"
             : "Report Date";

@@ -279,7 +279,8 @@ export class RequestedItemsToTransferComponent implements OnInit {
   }
 
   loadItems(): void {
-    this.itemService.getList({ maxResultCount: 200 } as any).subscribe({
+    const companyId = this.companyContext.selectedCompanyId() || undefined;
+    this.itemService.getList({ companyId, maxResultCount: 200 } as any).subscribe({
       next: (res) => {
         const list = res.items || [];
         this.items.set(

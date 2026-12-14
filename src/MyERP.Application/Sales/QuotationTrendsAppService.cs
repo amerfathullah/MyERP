@@ -40,6 +40,11 @@ public class QuotationTrendsAppService : ApplicationService, IQuotationTrendsApp
 
     public async Task<QuotationTrendsReportDto> GetReportAsync(QuotationTrendsRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var company = await _companyRepo.FindAsync(input.CompanyId);
         var companyCurrency = company?.CurrencyCode ?? "MYR";
 
