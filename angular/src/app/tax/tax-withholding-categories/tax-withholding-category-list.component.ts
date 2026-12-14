@@ -293,7 +293,8 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
   }
 
   loadAccounts(): void {
-    this.accountService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.accountService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set((res.items ?? []).filter((a: any) => !a.isGroup)),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });

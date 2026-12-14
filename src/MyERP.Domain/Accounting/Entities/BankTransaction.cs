@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
 
@@ -251,5 +253,31 @@ public class BankTransaction : FullAuditedAggregateRoot<Guid>, IMultiTenant
             : rate;
 
         return (effectiveRate, credit, debit);
+    }
+
+    /// <summary>
+    /// Removes every allocated voucher from a Bank Transaction during unreconciliation by iterating
+    /// over a snapshot of <paramref name="allocatedVouchers"/> per ERPNext PR #71196
+    /// (<c>BankTransaction.remove_payment_entries</c>), preventing skipped entries when
+    /// <paramref name="removeSingle"/> mutates the underlying collection.
+    /// </summary>
+    public static int RemoveAllAllocatedVouchers<TVoucher>(
+        IList<TVoucher>? allocatedVouchers,
+        Action<TVoucher> removeSingle)
+    {
+        if (allocatedVouchers == null || allocatedVouchers.Count == 0)
+        {
+            return 0;
+        }
+
+        var snapshot = allocatedVouchers.ToList();
+        var removedCount = 0;
+        foreach (var entry in snapshot)
+        {
+            removeSingle(entry);
+            removedCount++;
+        }
+
+        return removedCount;
     }
 }

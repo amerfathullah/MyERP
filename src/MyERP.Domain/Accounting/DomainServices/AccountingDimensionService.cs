@@ -346,6 +346,19 @@ public class AccountingDimensionService : DomainService
         columns.Add(new GeneralLedgerDimensionColumn("cost_center", "Cost Center", "Link", "Cost Center", 100));
         return columns;
     }
+
+    /// <summary>
+    /// Determines whether an accounting dimension's child-row propagation handler must chain to
+    /// the standard field's pre-existing trigger per ERPNext PR #70157 (<c>transaction.js</c>):
+    /// when a dimension reuses a non-custom standard fieldname (e.g. <c>customer</c>), its original
+    /// handler must be preserved and invoked after copying the value to child rows.
+    /// </summary>
+    public static bool ShouldPreserveStandardFieldTriggerForDimension(
+        string? dimensionFieldName,
+        bool isCustomField)
+    {
+        return !string.IsNullOrWhiteSpace(dimensionFieldName) && !isCustomField;
+    }
 }
 
 public readonly record struct GeneralLedgerDimensionColumn(

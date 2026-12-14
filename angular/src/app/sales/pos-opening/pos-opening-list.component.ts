@@ -174,8 +174,8 @@ export class PosOpeningListComponent implements OnInit {
   }
 
   loadProfiles() {
-    const companyId = this.companyContext.currentCompanyId();
-    this.posProfileService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.posProfileService.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: (res) => {
         const items = (res.items ?? []) as PosProfileDto[];
         this.profiles.set(companyId ? items.filter(p => p.companyId === companyId) : items);

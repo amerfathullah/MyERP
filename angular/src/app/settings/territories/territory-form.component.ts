@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { TerritoryService } from '../../proxy/core/territory.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { FiscalYearService } from '../../proxy/accounting/fiscal-year.service';
 import { ItemGroupService } from '../../proxy/inventory/item-group.service';
 import type { TerritoryDto, TerritoryTargetDto } from '../../proxy/core/models';
@@ -150,6 +151,7 @@ export class TerritoryFormComponent implements OnInit {
   private fb = inject(FormBuilder);
   private service = inject(TerritoryService);
   private employeeService = inject(EmployeeService);
+  private companyContext = inject(CompanyContextService);
   private fiscalYearService = inject(FiscalYearService);
   private itemGroupService = inject(ItemGroupService);
   private router = inject(Router);
@@ -181,7 +183,8 @@ export class TerritoryFormComponent implements OnInit {
       this.territories.set(r.items ?? []);
     });
 
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe(r => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeService.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe(r => {
       this.employees.set(r.items ?? []);
     });
 

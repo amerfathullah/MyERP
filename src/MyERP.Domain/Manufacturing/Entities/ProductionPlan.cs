@@ -305,4 +305,39 @@ public class ProductionPlan : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return distinctSalesOrderItemIds.Where(id => id != Guid.Empty).Distinct().Count() > 1;
     }
+
+    /// <summary>
+    /// Resolves <c>item_name</c> on a Production Plan Sub Assembly Item from <c>production_item.item_name</c>
+    /// only when empty (<c>fetch_if_empty = true</c>) per ERPNext PR #70510
+    /// (<c>production_plan_sub_assembly_item.json</c>).
+    /// </summary>
+    public static string ResolveSubAssemblyItemName(string? existingItemName, string? productionItemName)
+    {
+        if (!string.IsNullOrWhiteSpace(existingItemName))
+        {
+            return existingItemName;
+        }
+
+        return productionItemName ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Determines whether a fetched title field describes the given link field value
+    /// per ERPNext PR #70510 (<c>utils.js: is_title_fetched_from_another_link</c>):
+    /// returns false when the title field has a <c>fetch_from</c> source link whose value differs from
+    /// <paramref name="linkValue"/> (e.g. <c>employee_name</c> fetched from <c>employee</c> does not
+    /// describe <c>reports_to</c>).
+    /// </summary>
+    public static bool ShouldDisplayFetchedLinkTitle(
+        string? linkValue,
+        string? fetchFromExpression,
+        string? sourceLinkFieldValue)
+    {
+        if (string.IsNullOrWhiteSpace(fetchFromExpression))
+        {
+            return true;
+        }
+
+        return string.Equals(sourceLinkFieldValue, linkValue, StringComparison.Ordinal);
+    }
 }

@@ -436,7 +436,41 @@ public class PricingRuleApplicationService : DomainService
 
         return null;
     }
+
+    /// <summary>
+    /// Builds per-row pricing rule evaluation items preserving each row's own margin fields
+    /// without mutating row 0 with a later row's margin
+    /// per ERPNext PR #70548 (<c>transaction.js: _get_args</c>).
+    /// </summary>
+    public static IReadOnlyList<PricingRuleRequestRow> BuildPricingRuleRequestItems(
+        IEnumerable<PricingRuleRequestRow>? rows)
+    {
+        if (rows == null)
+        {
+            return Array.Empty<PricingRuleRequestRow>();
+        }
+
+        return rows
+            .Select(r => new PricingRuleRequestRow(
+                r.ItemId,
+                r.Qty,
+                r.Rate,
+                r.DiscountPercentage,
+                r.DiscountAmount,
+                r.MarginType,
+                r.MarginRateOrAmount))
+            .ToList();
+    }
 }
+
+public readonly record struct PricingRuleRequestRow(
+    Guid ItemId,
+    decimal Qty,
+    decimal Rate,
+    decimal DiscountPercentage = 0m,
+    decimal DiscountAmount = 0m,
+    string? MarginType = null,
+    decimal MarginRateOrAmount = 0m);
 
 /// <summary>Input context for pricing rule evaluation per item.</summary>
 public class PricingRuleContext
