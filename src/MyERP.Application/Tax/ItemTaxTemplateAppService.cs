@@ -137,6 +137,12 @@ public class ItemTaxTemplateAppService : ApplicationService, IItemTaxTemplateApp
         {
             if (accountsById.TryGetValue(taxAccountIds[i], out var account))
             {
+                if (account.IsGroup)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                        .WithData("accountCode", account.AccountCode)
+                        .WithData("accountName", account.AccountName);
+                }
                 Core.DomainServices.TransactionValidationService.ValidateAccountIsNotPartyAccount(
                     i + 1,
                     account.AccountName,

@@ -3,15 +3,17 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { ProcessDeferredAccountingService } from '../../proxy/accounting/process-deferred-accounting.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { DeferredAccountingType } from '../../proxy/accounting/deferred-accounting-type.enum';
 import type { ProcessDeferredAccountingDto } from '../../proxy/accounting/models';
+import { PageEvent, PaginationComponent } from '../../shared/components/pagination/pagination.component';
 
 @Component({
   selector: 'app-process-deferred-accounting-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, LocalizationPipe],
+  imports: [CommonModule, RouterModule, FormsModule, LocalizationPipe, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="card">
@@ -25,17 +27,17 @@ import type { ProcessDeferredAccountingDto } from '../../proxy/accounting/models
         <div class="row g-2 mb-3">
           <div class="col-md-4">
             <input type="text" class="form-control form-control-sm" [placeholder]="'::Placeholder:SearchByNumber' | abpLocalization"
-              [(ngModel)]="filterText" (ngModelChange)="loadList()">
+              [(ngModel)]="filterText" (ngModelChange)="onFilterChange()">
           </div>
           <div class="col-md-3">
-            <select class="form-select form-select-sm" [(ngModel)]="selectedType" (ngModelChange)="loadList()">
+            <select class="form-select form-select-sm" [(ngModel)]="selectedType" (ngModelChange)="onFilterChange()">
               <option [ngValue]="null">{{ '::AllTypes' | abpLocalization }}</option>
               <option [ngValue]="DeferredAccountingType.Income">{{ '::IncomeRevenue' | abpLocalization }}</option>
               <option [ngValue]="DeferredAccountingType.Expense">{{ '::Expense' | abpLocalization }}</option>
             </select>
           </div>
           <div class="col-md-3">
-            <input type="date" class="form-control form-control-sm" [(ngModel)]="fromDate" (ngModelChange)="loadList()">
+            <input type="date" class="form-control form-control-sm" [(ngModel)]="fromDate" (ngModelChange)="onFilterChange()">
           </div>
           <div class="col-md-2">
             <button class="btn btn-outline-secondary btn-sm w-100" (click)="resetFilters()">{{ '::Reset' | abpLocalization }}</button>
@@ -94,6 +96,12 @@ import type { ProcessDeferredAccountingDto } from '../../proxy/accounting/models
             </tbody>
           </table>
         </div>
+        <app-pagination
+          [totalCount]="totalCount"
+          [pageSize]="pageSize"
+          [currentPage]="currentPage"
+          (pageChange)="onPageChange($event)">
+        </app-pagination>
       </div>
     </div>
   `
@@ -101,14 +109,29 @@ import type { ProcessDeferredAccountingDto } from '../../proxy/accounting/models
 export class ProcessDeferredAccountingListComponent implements OnInit {
   private service = inject(ProcessDeferredAccountingService);
   private companyContext = inject(CompanyContextService);
+  private toaster = inject(ToasterService);
 
   DeferredAccountingType = DeferredAccountingType;
   items: ProcessDeferredAccountingDto[] = [];
+  totalCount = 0;
+  pageSize = 20;
+  currentPage = 0;
   filterText = '';
   selectedType: DeferredAccountingType | null = null;
   fromDate: string | null = null;
 
   ngOnInit() {
+    this.loadList();
+  }
+
+  onFilterChange() {
+    this.currentPage = 0;
+    this.loadList();
+  }
+
+  onPageChange(event: PageEvent) {
+    this.currentPage = event.pageIndex;
+    this.pageSize = event.pageSize;
     this.loadList();
   }
 
@@ -119,10 +142,14 @@ export class ProcessDeferredAccountingListComponent implements OnInit {
       filter: this.filterText,
       type: this.selectedType,
       fromDate: this.fromDate,
-      skipCount: 0,
-      maxResultCount: 50,
-    }).subscribe(res => {
-      this.items = res.items || [];
+      skipCount: this.currentPage * this.pageSize,
+      maxResultCount: this.pageSize,
+    }).subscribe({
+      next: res => {
+        this.items = res.items || [];
+        this.totalCount = res.totalCount ?? 0;
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -130,6 +157,7 @@ export class ProcessDeferredAccountingListComponent implements OnInit {
     this.filterText = '';
     this.selectedType = null;
     this.fromDate = null;
+    this.currentPage = 0;
     this.loadList();
   }
 }

@@ -6,11 +6,12 @@ import { FinanceBookService } from '../../proxy/accounting/finance-book.service'
 import { FinanceBookDto } from '../../proxy/accounting/models';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { PageEvent, PaginationComponent } from '../../shared/components/pagination/pagination.component';
 
 @Component({
   selector: 'app-finance-book-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, LocalizationPipe],
+  imports: [CommonModule, FormsModule, LocalizationPipe, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="container-fluid py-3">
@@ -89,6 +90,14 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
                 }
               </tbody>
             </table>
+            <div class="px-3 pb-3">
+              <app-pagination
+                [totalCount]="totalCount()"
+                [pageSize]="pageSize"
+                [currentPage]="currentPage"
+                (pageChange)="onPageChange($event)">
+              </app-pagination>
+            </div>
           }
         </div>
       </div>
@@ -102,6 +111,9 @@ export class FinanceBookListComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
 
   books = signal<FinanceBookDto[]>([]);
+  totalCount = signal(0);
+  pageSize = 20;
+  currentPage = 0;
   showForm = false;
   newBook = { name: '', description: '', isDefault: false };
 
@@ -109,13 +121,25 @@ export class FinanceBookListComponent implements OnInit {
     this.load();
   }
 
-  load() {
-    const companyId = this.companyContext.currentCompanyId();
-    const params: any = { maxResultCount: 100 };
-    if (companyId) params.companyId = companyId;
+  onPageChange(event: PageEvent) {
+    this.currentPage = event.pageIndex;
+    this.pageSize = event.pageSize;
+    this.load();
+  }
 
-    this.financeBookService.getList({ maxResultCount: 100, skipCount: 0, sorting: '', companyId: companyId || undefined } as any).subscribe(res => {
-      this.books.set(res.items ?? []);
+  load() {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.financeBookService.getList({
+      maxResultCount: this.pageSize,
+      skipCount: this.currentPage * this.pageSize,
+      sorting: '',
+      companyId,
+    } as any).subscribe({
+      next: res => {
+        this.books.set(res.items ?? []);
+        this.totalCount.set(res.totalCount ?? 0);
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -134,7 +158,8 @@ export class FinanceBookListComponent implements OnInit {
         this.newBook = { name: '', description: '', isDefault: false };
         this.showForm = false;
         this.load();
-      }
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -143,7 +168,8 @@ export class FinanceBookListComponent implements OnInit {
       next: () => {
         this.toaster.success('::SuccessfullyUpdated');
         this.load();
-      }
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -154,7 +180,8 @@ export class FinanceBookListComponent implements OnInit {
         next: () => {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
-        }
+        },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
     });
   }

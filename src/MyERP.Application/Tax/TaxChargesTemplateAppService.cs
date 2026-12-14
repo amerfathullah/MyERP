@@ -124,7 +124,7 @@ public class TaxChargesTemplateAppService : ApplicationService, ITaxChargesTempl
         }
 
         template.Validate();
-        await ValidateTaxRowAccountsAsync(input.Rows);
+        await ValidateTaxRowAccountsAsync(template.CompanyId, input.Rows);
 
         // Enforce unique default per (company, template_type, tax_category)
         if (template.IsDefault)
@@ -172,7 +172,7 @@ public class TaxChargesTemplateAppService : ApplicationService, ITaxChargesTempl
         }
 
         template.Validate();
-        await ValidateTaxRowAccountsAsync(input.Rows);
+        await ValidateTaxRowAccountsAsync(template.CompanyId, input.Rows);
 
         if (template.IsDefault)
             await ClearOtherDefaultsAsync(template);
@@ -197,10 +197,10 @@ public class TaxChargesTemplateAppService : ApplicationService, ITaxChargesTempl
     }
 
     /// <summary>
-    /// Rejects Receivable/Payable party accounts used as Tax &amp; Charges account
-    /// (ERPNext PR #66608: sales_taxes_and_charges_template.py / taxes.py).
+    /// Rejects group accounts, foreign-company accounts, and Receivable/Payable party accounts
+    /// used as Tax &amp; Charges account (ERPNext PR #66608: sales_taxes_and_charges_template.py / taxes.py).
     /// </summary>
-    private async Task ValidateTaxRowAccountsAsync(IReadOnlyList<CreateTaxChargesTemplateRowDto> rows)
+    private async Task ValidateTaxRowAccountsAsync(Guid companyId, IReadOnlyList<CreateTaxChargesTemplateRowDto> rows)
     {
         var accountRepo = LazyServiceProvider?.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>();
         if (accountRepo == null) return;
@@ -220,6 +220,18 @@ public class TaxChargesTemplateAppService : ApplicationService, ITaxChargesTempl
             var accountId = rows[i].AccountId;
             if (accountId.HasValue && accountsById.TryGetValue(accountId.Value, out var account))
             {
+                if (companyId != Guid.Empty && account.CompanyId != Guid.Empty && account.CompanyId != companyId)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("accountCompany", account.CompanyId)
+                        .WithData("templateCompany", companyId);
+                }
+                if (account.IsGroup)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                        .WithData("accountCode", account.AccountCode)
+                        .WithData("accountName", account.AccountName);
+                }
                 Core.DomainServices.TransactionValidationService.ValidateAccountIsNotPartyAccount(
                     i + 1,
                     account.AccountName,

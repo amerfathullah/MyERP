@@ -69,7 +69,10 @@ export class MonthlyDistributionListComponent implements OnInit {
   ngOnInit(): void { this.load(); }
 
   load(): void {
-    this.service.getList().subscribe(r => this.distributions = r.items ?? []);
+    this.service.getList().subscribe({
+      next: r => this.distributions = r.items ?? [],
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   total(d: MonthlyDistributionDto): number {
@@ -79,7 +82,10 @@ export class MonthlyDistributionListComponent implements OnInit {
   remove(d: MonthlyDistributionDto): void {
     this.confirmation.warn('::AreYouSure', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(d.id!).subscribe(() => { this.toaster.success('::SuccessfullyDeleted'); this.load(); });
+      this.service.delete(d.id!).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
     });
   }
 }

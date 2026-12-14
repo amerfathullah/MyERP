@@ -47,6 +47,7 @@ public class TaxWithholdingCategoryAppService : ApplicationService, ITaxWithhold
             DisableCumulativeThreshold = input.DisableCumulativeThreshold,
             DisableTransactionThreshold = input.DisableTransactionThreshold,
         };
+        await ValidateWithholdingAccountsAsync(input);
         ApplyRatesAndAccounts(t, input);
         await _repository.InsertAsync(t);
 
@@ -64,6 +65,7 @@ public class TaxWithholdingCategoryAppService : ApplicationService, ITaxWithhold
     public async Task<TaxWithholdingCategoryDto> UpdateAsync(Guid id, UpdateTaxWithholdingCategoryDto input)
     {
         ValidateInput(input);
+        await ValidateWithholdingAccountsAsync(input);
 
         var t = (await _repository.WithDetailsAsync()).First(x => x.Id == id);
         t.Rename(input.CategoryName);
@@ -113,5 +115,42 @@ public class TaxWithholdingCategoryAppService : ApplicationService, ITaxWithhold
             t.AddRate(r.FromDate, r.ToDate, r.Rate, r.SingleThreshold, r.CumulativeThreshold, r.Group);
         foreach (var a in input.Accounts)
             t.AddAccount(a.CompanyId, a.AccountId);
+    }
+
+    private async Task ValidateWithholdingAccountsAsync(CreateTaxWithholdingCategoryDto input)
+    {
+        if (input.Accounts == null || input.Accounts.Length == 0 || LazyServiceProvider == null)
+            return;
+
+        var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>();
+        if (accountRepo == null)
+            return;
+
+        IQueryable<Accounting.Entities.Account>? queryable = null;
+        foreach (var row in input.Accounts)
+        {
+            if (row.AccountId == Guid.Empty) continue;
+
+            var account = await accountRepo.FindAsync(row.AccountId);
+            if (account == null)
+            {
+                queryable ??= await accountRepo.GetQueryableAsync();
+                account = queryable?.FirstOrDefault(a => a.Id == row.AccountId);
+            }
+            if (account == null) continue;
+
+            if (row.CompanyId != Guid.Empty && account.CompanyId != Guid.Empty && account.CompanyId != row.CompanyId)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("accountCompany", account.CompanyId)
+                    .WithData("rowCompany", row.CompanyId);
+            }
+            if (account.IsGroup)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", account.AccountCode)
+                    .WithData("accountName", account.AccountName);
+            }
+        }
     }
 }

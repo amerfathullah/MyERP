@@ -51,6 +51,8 @@ public class AssetCategoryAppService : ApplicationService, IAssetCategoryAppServ
     [Authorize(MyERPPermissions.AssetCategories.Create)]
     public async Task<AssetCategoryDto> CreateAsync(CreateUpdateAssetCategoryDto input)
     {
+        await ValidateCategoryAccountsAsync(input);
+
         var category = new AssetCategory(GuidGenerator.Create(), input.CategoryName, CurrentTenant.Id)
         {
             IsDepreciable = input.IsDepreciable,
@@ -99,6 +101,8 @@ public class AssetCategoryAppService : ApplicationService, IAssetCategoryAppServ
 
         if (category == null)
             throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound);
+
+        await ValidateCategoryAccountsAsync(input);
 
         category.CategoryName = input.CategoryName;
         category.IsDepreciable = input.IsDepreciable;
@@ -204,5 +208,77 @@ public class AssetCategoryAppService : ApplicationService, IAssetCategoryAppServ
             DepreciationExpenseAccountId = account.DepreciationExpenseAccountId,
             CapitalWorkInProgressAccountId = account.CapitalWorkInProgressAccountId,
         };
+    }
+
+    private async Task ValidateCategoryAccountsAsync(CreateUpdateAssetCategoryDto input)
+    {
+        if (LazyServiceProvider == null)
+            return;
+
+        var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>();
+        if (accountRepo == null)
+            return;
+
+        IQueryable<Accounting.Entities.Account>? queryable = null;
+
+        async Task<Accounting.Entities.Account?> ResolveAccountAsync(Guid accountId)
+        {
+            var acc = await accountRepo.FindAsync(accountId);
+            if (acc == null)
+            {
+                queryable ??= await accountRepo.GetQueryableAsync();
+                acc = queryable?.FirstOrDefault(a => a.Id == accountId);
+            }
+            return acc;
+        }
+
+        // Top-level default accounts must be leaf accounts
+        foreach (var accountId in new[]
+        {
+            input.AssetAccountId ?? Guid.Empty,
+            input.DepreciationAccountId ?? Guid.Empty,
+            input.AccumulatedDepreciationAccountId ?? Guid.Empty,
+        }.Where(id => id != Guid.Empty).Distinct())
+        {
+            var acc = await ResolveAccountAsync(accountId);
+            if (acc?.IsGroup == true)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", acc.AccountCode)
+                    .WithData("accountName", acc.AccountName);
+            }
+        }
+
+        // Company-scoped category account rows must be leaf accounts belonging to that row's company
+        if (input.Accounts == null)
+            return;
+
+        foreach (var row in input.Accounts)
+        {
+            foreach (var accountId in new[]
+            {
+                row.FixedAssetAccountId,
+                row.AccumulatedDepreciationAccountId ?? Guid.Empty,
+                row.DepreciationExpenseAccountId ?? Guid.Empty,
+                row.CapitalWorkInProgressAccountId ?? Guid.Empty,
+            }.Where(id => id != Guid.Empty).Distinct())
+            {
+                var acc = await ResolveAccountAsync(accountId);
+                if (acc == null) continue;
+
+                if (row.CompanyId != Guid.Empty && acc.CompanyId != Guid.Empty && acc.CompanyId != row.CompanyId)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("accountCompany", acc.CompanyId)
+                        .WithData("rowCompany", row.CompanyId);
+                }
+                if (acc.IsGroup)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                        .WithData("accountCode", acc.AccountCode)
+                        .WithData("accountName", acc.AccountName);
+                }
+            }
+        }
     }
 }

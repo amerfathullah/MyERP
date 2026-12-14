@@ -70,14 +70,23 @@ public class ShippingRuleAppService : ApplicationService, IShippingRuleAppServic
             rule.AddCountry(country);
         }
 
-        // Per ERPNext PR #59142: validate shipping rule account company
-        if (input.CompanyId != Guid.Empty && input.AccountId != Guid.Empty)
+        // Per ERPNext PR #59142: validate shipping rule account company and leaf status
+        if (input.AccountId != Guid.Empty)
         {
             var accountRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.Account, Guid>>();
             var account = await accountRepo.FindAsync(input.AccountId);
             if (account != null)
             {
-                rule.ValidateAccountCompany(account);
+                if (input.CompanyId != Guid.Empty)
+                {
+                    rule.ValidateAccountCompany(account);
+                }
+                if (account.IsGroup)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                        .WithData("accountCode", account.AccountCode)
+                        .WithData("accountName", account.AccountName);
+                }
             }
         }
 

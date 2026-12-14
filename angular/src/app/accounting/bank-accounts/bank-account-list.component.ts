@@ -29,7 +29,7 @@ import { ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
         <div class="row mb-3">
           <div class="col-md-4">
             <input type="text" class="form-control form-control-sm"
-              [(ngModel)]="searchTerm" (keyup.enter)="loadData()"
+              [(ngModel)]="searchTerm" (keyup.enter)="onSearch()"
               [placeholder]="'MyERP::Search' | abpLocalization" />
           </div>
         </div>
@@ -130,6 +130,11 @@ export class BankAccountListComponent implements OnInit {
     this.loadData();
   }
 
+  onSearch() {
+    this.currentPage = 0;
+    this.loadData();
+  }
+
   loadData() {
     this.service.getList({
       skipCount: this.currentPage * this.pageSize,
@@ -141,6 +146,7 @@ export class BankAccountListComponent implements OnInit {
         this.accounts.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
       },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -150,6 +156,7 @@ export class BankAccountListComponent implements OnInit {
         this.toaster.success('MyERP::SuccessfullyUpdated');
         this.loadData();
       },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -161,6 +168,7 @@ export class BankAccountListComponent implements OnInit {
             this.toaster.success('MyERP::SuccessfullyUpdated');
             this.loadData();
           },
+          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
         });
       }
     });

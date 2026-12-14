@@ -3,13 +3,15 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { CashierClosingService } from '../../proxy/accounting/cashier-closing.service';
 import type { CashierClosingDto } from '../../proxy/accounting/models';
+import { PageEvent, PaginationComponent } from '../../shared/components/pagination/pagination.component';
 
 @Component({
   selector: 'app-cashier-closing-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, LocalizationPipe],
+  imports: [CommonModule, RouterModule, FormsModule, LocalizationPipe, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="card">
@@ -23,13 +25,13 @@ import type { CashierClosingDto } from '../../proxy/accounting/models';
         <div class="row g-2 mb-3">
           <div class="col-md-4">
             <input type="text" class="form-control form-control-sm" [placeholder]="'::Placeholder:SearchByNumberOrUser' | abpLocalization"
-              [(ngModel)]="filterText" (ngModelChange)="loadList()">
+              [(ngModel)]="filterText" (ngModelChange)="onFilterChange()">
           </div>
           <div class="col-md-3">
-            <input type="date" class="form-control form-control-sm" [(ngModel)]="fromDate" (ngModelChange)="loadList()">
+            <input type="date" class="form-control form-control-sm" [(ngModel)]="fromDate" (ngModelChange)="onFilterChange()">
           </div>
           <div class="col-md-3">
-            <input type="date" class="form-control form-control-sm" [(ngModel)]="toDate" (ngModelChange)="loadList()">
+            <input type="date" class="form-control form-control-sm" [(ngModel)]="toDate" (ngModelChange)="onFilterChange()">
           </div>
           <div class="col-md-2">
             <button class="btn btn-outline-secondary btn-sm w-100" (click)="resetFilters()">{{ '::Reset' | abpLocalization }}</button>
@@ -84,14 +86,24 @@ import type { CashierClosingDto } from '../../proxy/accounting/models';
             </tbody>
           </table>
         </div>
+        <app-pagination
+          [totalCount]="totalCount"
+          [pageSize]="pageSize"
+          [currentPage]="currentPage"
+          (pageChange)="onPageChange($event)">
+        </app-pagination>
       </div>
     </div>
   `
 })
 export class CashierClosingListComponent implements OnInit {
   private service = inject(CashierClosingService);
+  private toaster = inject(ToasterService);
 
   items: CashierClosingDto[] = [];
+  totalCount = 0;
+  pageSize = 20;
+  currentPage = 0;
   filterText = '';
   fromDate: string | null = null;
   toDate: string | null = null;
@@ -100,15 +112,30 @@ export class CashierClosingListComponent implements OnInit {
     this.loadList();
   }
 
+  onFilterChange() {
+    this.currentPage = 0;
+    this.loadList();
+  }
+
+  onPageChange(event: PageEvent) {
+    this.currentPage = event.pageIndex;
+    this.pageSize = event.pageSize;
+    this.loadList();
+  }
+
   loadList() {
     this.service.getList({
       filter: this.filterText,
       fromDate: this.fromDate,
       toDate: this.toDate,
-      skipCount: 0,
-      maxResultCount: 50,
-    }).subscribe(res => {
-      this.items = res.items || [];
+      skipCount: this.currentPage * this.pageSize,
+      maxResultCount: this.pageSize,
+    }).subscribe({
+      next: res => {
+        this.items = res.items || [];
+        this.totalCount = res.totalCount ?? 0;
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -116,6 +143,7 @@ export class CashierClosingListComponent implements OnInit {
     this.filterText = '';
     this.fromDate = null;
     this.toDate = null;
+    this.currentPage = 0;
     this.loadList();
   }
 }
