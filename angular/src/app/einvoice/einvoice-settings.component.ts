@@ -194,10 +194,17 @@ export class EInvoiceSettingsComponent implements OnInit {
   loadStatus(): void {
     this.statusLoading.set(true);
     this.settingsService.getConnectionStatus().subscribe({
-      next: s => { this.status.set(s); this.statusLoading.set(false); },
+      next: s => {
+        this.status.set(s);
+        this.credForm.patchValue({
+          clientId: s?.clientId ?? this.credForm.get('clientId')?.value ?? '',
+          environment: s?.environment || 'Sandbox',
+        });
+        this.statusLoading.set(false);
+      },
       error: (err: any) => {
         this.statusLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractError(err, '::OperationFailed'));
       },
     });
   }
@@ -215,7 +222,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.connecting.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::ConnectionFailed');
+        this.toaster.error(this.extractError(err, '::ConnectionFailed'));
         this.connecting.set(false);
       },
     });
@@ -225,9 +232,18 @@ export class EInvoiceSettingsComponent implements OnInit {
     if (this.credForm.invalid) return;
     this.savingCreds.set(true);
     const val = this.credForm.getRawValue() as any;
-    this.settingsService.saveCredentials(val).subscribe({
-      next: () => { this.toaster.success('::CredentialsSaved'); this.savingCreds.set(false); },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); this.savingCreds.set(false); },
+    this.settingsService.saveCredentials({
+      clientId: (val.clientId || '').trim(),
+      clientSecret: val.clientSecret || '',
+      environment: val.environment || 'Sandbox',
+    } as any).subscribe({
+      next: () => {
+        this.toaster.success('::CredentialsSaved');
+        this.credForm.patchValue({ clientSecret: '' });
+        this.savingCreds.set(false);
+        this.loadStatus();
+      },
+      error: (err: any) => { this.toaster.error(this.extractError(err, '::SaveFailed')); this.savingCreds.set(false); },
     });
   }
 
@@ -236,21 +252,31 @@ export class EInvoiceSettingsComponent implements OnInit {
     this.savingCert.set(true);
     const val = this.certForm.getRawValue() as any;
     this.settingsService.saveCertificate(val).subscribe({
-      next: () => { this.toaster.success('::CertificateUploaded'); this.savingCert.set(false); this.loadStatus(); },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message ?? '::UploadFailed'); this.savingCert.set(false); },
+      next: () => {
+        this.toaster.success('::CertificateUploaded');
+        this.certForm.reset({ certificateBase64: '', certificatePassword: '' });
+        this.savingCert.set(false);
+        this.loadStatus();
+      },
+      error: (err: any) => { this.toaster.error(this.extractError(err, '::UploadFailed')); this.savingCert.set(false); },
     });
   }
 
   lookupTin(): void {
-    if (!this.tinIdValue) return;
+    const trimmed = this.tinIdValue.trim();
+    if (!trimmed) return;
     this.tinSearching.set(true);
     this.tinResult.set(null);
-    this.settingsService.searchTaxpayer(this.tinIdType, this.tinIdValue).subscribe({
+    this.settingsService.searchTaxpayer(this.tinIdType, trimmed).subscribe({
       next: r => { this.tinResult.set(r); this.tinSearching.set(false); },
       error: (err: any) => {
-        this.tinResult.set({ isSuccess: false, errorMessage: err?.error?.error?.message ?? this.localization.instant('::LookupFailed') });
+        this.tinResult.set({ isSuccess: false, errorMessage: this.extractError(err, this.localization.instant('::LookupFailed')) });
         this.tinSearching.set(false);
       },
     });
+  }
+
+  private extractError(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail || err?.error?.error?.message || err?.error?.message || fallback;
   }
 }

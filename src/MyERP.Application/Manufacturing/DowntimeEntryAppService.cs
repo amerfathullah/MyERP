@@ -20,6 +20,12 @@ public class DowntimeEntryAppService : ApplicationService, IDowntimeEntryAppServ
 
     public async Task<PagedResultDto<DowntimeEntryDto>> GetListAsync(CompanyFilteredPagedRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid)
+                .WithData("detail", "From Date cannot be greater than To Date.");
+        }
+
         var query = await _repository.GetQueryableAsync();
         if (input.CompanyId.HasValue)
             query = query.Where(d => d.CompanyId == input.CompanyId.Value);

@@ -129,7 +129,7 @@
                 <th style="min-width: 150px;">{{ '::Supplier' | abpLocalization }}</th>
                 <th>
                   <app-sortable-header field="grandTotal" [currentField]="sortField" [currentDirection]="sortDirection" (sort)="onSort($event)">
-                    {{ '::Total' | abpLocalization }} (MYR)
+                    {{ '::Total' | abpLocalization }} ({{ companyCurrency() }})
                   </app-sortable-header>
                 </th>
                 <th class="text-end" style="width: 130px;">{{ '::Outstanding' | abpLocalization }}</th>

@@ -126,10 +126,10 @@
           @if (isMultiCurrency()) {
             <div class="col-12 col-md-4 mb-3">
               <label class="form-label">{{ '::ExchangeRate' | abpLocalization }}
-                <small class="text-muted">({{ form.get('currency')?.value }} → MYR)</small>
+                <small class="text-muted">({{ form.get('currency')?.value }} → {{ companyCurrency() }})</small>
               </label>
               <input type="number" class="form-control" formControlName="exchangeRate" step="0.0001" />
-              <small class="text-muted">{{ '::BaseAmount' | abpLocalization }}: {{ baseAmount() | number:'1.2-2' }} MYR</small>
+              <small class="text-muted">{{ '::BaseAmount' | abpLocalization }}: {{ baseAmount() | number:'1.2-2' }} {{ companyCurrency() }}</small>
             </div>
           }
           <div class="col-12 col-md-4 mb-3">

@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -28,6 +28,7 @@ export class LeadFormComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
+  companyCurrency = computed(() => this.companyContext.currentCurrency?.() || 'MYR');
   form!: FormGroup;
   isEditMode = false;
   entityId: string | null = null;

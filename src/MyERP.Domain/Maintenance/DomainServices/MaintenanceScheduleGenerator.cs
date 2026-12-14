@@ -34,6 +34,12 @@ public class MaintenanceScheduleGenerator : DomainService
     /// </summary>
     public async Task<int> GenerateAsync(MaintenanceSchedule schedule)
     {
+        if (schedule.EndDate.Date < schedule.StartDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidDateRange)
+                .WithData("detail", "Maintenance Schedule End Date cannot be before Start Date.");
+        }
+
         schedule.ClearDetails();
 
         var dateDiff = (schedule.EndDate - schedule.StartDate).Days;

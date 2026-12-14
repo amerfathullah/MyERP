@@ -46,6 +46,12 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
 
     public async Task<PagedResultDto<ProcessDeferredAccountingDto>> GetListAsync(ProcessDeferredAccountingGetListInput input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid)
+                .WithData("detail", "From Date cannot be greater than To Date.");
+        }
+
         var queryable = await _repository.GetQueryableAsync();
 
         if (!string.IsNullOrWhiteSpace(input.Filter))

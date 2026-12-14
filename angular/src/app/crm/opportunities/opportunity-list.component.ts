@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
@@ -9,6 +9,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-opportunity-list',
@@ -21,6 +22,9 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 export class OpportunityListComponent implements OnInit {
   readonly store = inject(OpportunityStore);
   private confirmation = inject(ConfirmationService);
+  private companyContext = inject(CompanyContextService, { optional: true });
+
+  companyCurrency = computed(() => this.companyContext?.currentCurrency?.() || 'MYR');
 
   searchTerm = '';
 

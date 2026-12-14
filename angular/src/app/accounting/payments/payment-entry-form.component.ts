@@ -60,6 +60,7 @@ export class PaymentEntryFormComponent implements OnInit {
   totalOrderPending = signal(0);
   isEditMode = false;
   entityId: string | null = null;
+  companyCurrency = computed(() => this.companyContext.currentCurrency?.() || 'MYR');
   paidFromAccountCurrency = signal<string>(this.companyContext.currentCurrency?.() || 'MYR');
   paidToAccountCurrency = signal<string>(this.companyContext.currentCurrency?.() || 'MYR');
 

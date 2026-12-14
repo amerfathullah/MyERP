@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { throwError } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { EInvoiceSettingsComponent } from './einvoice-settings.component';
 import { EInvoiceSettingsService } from '../../proxy/einvoice/einvoice-settings.service';
@@ -38,5 +38,42 @@ describe('Settings EInvoiceSettingsComponent', () => {
     expect(toaster.error).toHaveBeenCalledWith('LHDN unreachable');
     expect(toaster.error).toHaveBeenCalledWith('Bad PFX password');
     expect(toaster.error).toHaveBeenCalledWith('TIN API timeout');
+  });
+
+  it('clears clientSecret after saveCredentials, trims TIN search input, and prefers ABP detail message', () => {
+    const service = {
+      getConnectionStatus: vi.fn().mockReturnValue(of({ isConnected: false, environment: 'Production', clientId: 'cid-1' })),
+      saveCredentials: vi.fn().mockReturnValue(of(void 0)),
+      searchTaxpayer: vi.fn().mockReturnValue(throwError(() => ({
+        error: { error: { data: { detail: 'LHDN Client ID is required.' }, message: 'Validation failed' } },
+      }))),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceSettingsService, useValue: service },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EInvoiceSettingsComponent());
+    comp.credentials = { clientId: ' cid-1 ', clientSecret: 'top-secret', environment: 'Production' };
+    comp.saveCredentials();
+
+    expect(service.saveCredentials).toHaveBeenCalledWith({
+      clientId: 'cid-1',
+      clientSecret: 'top-secret',
+      environment: 'Production',
+    });
+    expect(comp.credentials.clientSecret).toBe('');
+    expect(service.getConnectionStatus).toHaveBeenCalled();
+
+    comp.searchIdType = 'BRN';
+    comp.searchIdValue = ' 202001001234 ';
+    comp.searchTaxpayer();
+
+    expect(service.searchTaxpayer).toHaveBeenCalledWith('BRN', '202001001234');
+    expect(toaster.error).toHaveBeenCalledWith('LHDN Client ID is required.');
   });
 });

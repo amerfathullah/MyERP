@@ -65,19 +65,43 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
 
     /// <summary>
     /// Save LHDN API credentials. Does NOT authenticate — call ConnectAsync after saving.
+    /// Clears cached bearer token whenever Environment or ClientId changes so stale Sandbox tokens are never sent to Production.
     /// </summary>
     [Authorize(MyERPPermissions.EInvoice.Submit)]
     public async Task SaveCredentialsAsync(SaveEInvoiceCredentialsDto input)
     {
-        await _settingManager.SetGlobalAsync("EInvoice.ClientId", input.ClientId);
-        await _settingManager.SetGlobalAsync("EInvoice.Environment", input.Environment);
-
-        if (!string.IsNullOrEmpty(input.ClientSecret))
+        if (string.IsNullOrWhiteSpace(input.ClientId))
         {
-            await _settingManager.SetGlobalAsync("EInvoice.ClientSecret", input.ClientSecret);
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "LHDN Client ID is required.");
         }
 
-        Logger.LogInformation("LHDN e-Invoice credentials saved for environment: {Env}", input.Environment);
+        var normalizedEnv = NormalizeEnvironment(input.Environment);
+        var trimmedClientId = input.ClientId.Trim();
+
+        var existingClientId = await _settingProvider.GetOrNullAsync("EInvoice.ClientId");
+        var existingEnv = await _settingProvider.GetOrNullAsync("EInvoice.Environment");
+        var credentialsChanged = !string.Equals(existingClientId?.Trim(), trimmedClientId, StringComparison.Ordinal)
+            || !string.Equals(existingEnv?.Trim(), normalizedEnv, StringComparison.OrdinalIgnoreCase);
+
+        await _settingManager.SetGlobalAsync("EInvoice.ClientId", trimmedClientId);
+        await _settingManager.SetGlobalAsync("EInvoice.Environment", normalizedEnv);
+
+        if (!string.IsNullOrWhiteSpace(input.ClientSecret))
+        {
+            await _settingManager.SetGlobalAsync("EInvoice.ClientSecret", input.ClientSecret.Trim());
+        }
+
+        if (credentialsChanged)
+        {
+            await _settingManager.SetGlobalAsync("EInvoice.AccessToken", string.Empty);
+            await _settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", string.Empty);
+        }
+
+        if (LazyServiceProvider != null)
+        {
+            Logger.LogInformation("LHDN e-Invoice credentials saved for environment: {Env}", normalizedEnv);
+        }
     }
 
     /// <summary>
@@ -137,14 +161,47 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
     [Authorize(MyERPPermissions.EInvoice.Submit)]
     public async Task SaveCertificateAsync(SaveEInvoiceCertificateDto input)
     {
-        await _settingManager.SetGlobalAsync("EInvoice.CertificatePfxBase64", input.CertificateBase64);
+        if (string.IsNullOrWhiteSpace(input.CertificateBase64))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Digital certificate content (Base64 PFX/P12) is required.");
+        }
+
+        var trimmedBase64 = input.CertificateBase64.Trim();
+        var buffer = new Span<byte>(new byte[trimmedBase64.Length]);
+        if (!Convert.TryFromBase64String(trimmedBase64, buffer, out var bytesWritten) || bytesWritten == 0)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Digital certificate must be valid Base64-encoded PFX/P12 data.");
+        }
+
+        await _settingManager.SetGlobalAsync("EInvoice.CertificatePfxBase64", trimmedBase64);
 
         if (!string.IsNullOrEmpty(input.CertificatePassword))
         {
             await _settingManager.SetGlobalAsync("EInvoice.CertificatePassword", input.CertificatePassword);
         }
 
-        Logger.LogInformation("LHDN digital signing certificate saved");
+        if (LazyServiceProvider != null)
+        {
+            Logger.LogInformation("LHDN digital signing certificate saved");
+        }
+    }
+
+    private static string NormalizeEnvironment(string? environment)
+    {
+        if (string.IsNullOrWhiteSpace(environment) || string.Equals(environment.Trim(), "Sandbox", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Sandbox";
+        }
+
+        if (string.Equals(environment.Trim(), "Production", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Production";
+        }
+
+        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("detail", $"Invalid LHDN environment '{environment}'. Must be 'Sandbox' or 'Production'.");
     }
 
     /// <summary>

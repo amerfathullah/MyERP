@@ -131,7 +131,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
               <input type="text" class="form-control" [(ngModel)]="searchIdValue" [placeholder]="'::Placeholder:TinExample' | abpLocalization">
             </div>
             <div class="col-md-2 d-flex align-items-end">
-              <button class="btn btn-outline-primary w-100" (click)="searchTaxpayer()" [disabled]="!searchIdValue || isSearching()">
+              <button class="btn btn-outline-primary w-100" (click)="searchTaxpayer()" [disabled]="!searchIdValue.trim() || isSearching()">
                 <i class="fa fa-search me-1"></i>{{ '::SearchButton' | abpLocalization }}
               </button>
             </div>
@@ -184,19 +184,24 @@ export class EInvoiceSettingsComponent implements OnInit {
         if (res.environment) this.credentials.environment = res.environment;
         this.isLoading.set(false);
       },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(this.extractError(err, '::OperationFailed')); },
     });
   }
 
   saveCredentials() {
     this.isSaving.set(true);
-    this.einvoiceService.saveCredentials(this.credentials as any).subscribe({
+    this.einvoiceService.saveCredentials({
+      clientId: this.credentials.clientId.trim(),
+      clientSecret: this.credentials.clientSecret,
+      environment: this.credentials.environment,
+    } as any).subscribe({
       next: () => {
         this.toaster.success('::SuccessfullySaved');
+        this.credentials.clientSecret = '';
         this.isSaving.set(false);
         this.loadStatus();
       },
-      error: (err: any) => { this.isSaving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
+      error: (err: any) => { this.isSaving.set(false); this.toaster.error(this.extractError(err, '::SaveFailed')); },
     });
   }
 
@@ -212,7 +217,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.isConnecting.set(false);
         this.loadStatus();
       },
-      error: (err: any) => { this.isConnecting.set(false); this.toaster.error(err?.error?.error?.message ?? '::ConnectionFailed'); },
+      error: (err: any) => { this.isConnecting.set(false); this.toaster.error(this.extractError(err, '::ConnectionFailed')); },
     });
   }
 
@@ -241,16 +246,20 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.certPassword = '';
         this.loadStatus();
       },
-      error: (err: any) => { this.isUploading.set(false); this.toaster.error(err?.error?.error?.message ?? '::UploadFailed'); },
+      error: (err: any) => { this.isUploading.set(false); this.toaster.error(this.extractError(err, '::UploadFailed')); },
     });
   }
 
   searchTaxpayer() {
     this.isSearching.set(true);
     this.searchResult.set(null);
-    this.einvoiceService.searchTaxpayer(this.searchIdType, this.searchIdValue).subscribe({
+    this.einvoiceService.searchTaxpayer(this.searchIdType, this.searchIdValue.trim()).subscribe({
       next: (res) => { this.searchResult.set(res); this.isSearching.set(false); },
-      error: (err: any) => { this.isSearching.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      error: (err: any) => { this.isSearching.set(false); this.toaster.error(this.extractError(err, '::OperationFailed')); },
     });
+  }
+
+  private extractError(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail || err?.error?.error?.message || err?.error?.message || fallback;
   }
 }

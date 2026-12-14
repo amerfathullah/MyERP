@@ -44,6 +44,12 @@ public class MaintenanceAppService : ApplicationService, IMaintenanceAppService
     [Authorize(MyERPPermissions.Assets.Create)]
     public async Task<MaintenanceScheduleDto> CreateScheduleAsync(CreateMaintenanceScheduleDto input)
     {
+        if (input.EndDate.Date < input.StartDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidDateRange)
+                .WithData("detail", "End Date cannot be before Start Date.");
+        }
+
         if (input.CustomerId.HasValue)
         {
             var customerRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.Customer, Guid>>();
