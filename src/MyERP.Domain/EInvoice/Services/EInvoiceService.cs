@@ -183,7 +183,8 @@ public class EInvoiceService : DomainService
             submission.CancelledAt = DateTime.UtcNow;
 
         if ((string.Equals(normalizedStatus, "Invalid", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(normalizedStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+                || string.Equals(normalizedStatus, "Rejected", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalizedStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
             && !string.IsNullOrWhiteSpace(response.ErrorMessage))
         {
             submission.Reason = response.ErrorMessage;
@@ -227,10 +228,12 @@ public class EInvoiceService : DomainService
         if (!string.Equals(submission.Status, "Valid", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(submission.Status, "Submitted", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(submission.Status, "Accepted", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(submission.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(submission.Status, "Pending", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(submission.Status, "InProgress", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(submission.Status, "In Progress", StringComparison.OrdinalIgnoreCase))
         {
             throw new BusinessException(MyERPDomainErrorCodes.EInvoiceCancellationFailed)
-                .WithData("reason", $"Cannot cancel e-Invoice with status '{submission.Status}'. Only submitted, accepted, pending, or valid documents can be cancelled.");
+                .WithData("reason", $"Cannot cancel e-Invoice with status '{submission.Status}'. Only submitted, accepted, pending, in-progress, or valid documents can be cancelled.");
         }
 
         if (!submission.SubmittedAt.HasValue)

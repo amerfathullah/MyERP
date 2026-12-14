@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Core.Entities;
 using MyERP.Permissions;
+using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 
@@ -46,6 +47,16 @@ public class HierarchyMasterDataAppService : ApplicationService, IHierarchyMaste
     [Authorize(MyERPPermissions.Customers.Create)]
     public async Task<HierarchyNodeDto> CreateTerritoryAsync(CreateHierarchyNodeDto input)
     {
+        if (input.ParentId.HasValue && input.ParentId.Value != Guid.Empty)
+        {
+            var query = await _territoryRepository.GetQueryableAsync();
+            var parent = query.FirstOrDefault(t => t.Id == input.ParentId.Value) ?? await _territoryRepository.FindAsync(input.ParentId.Value);
+            if (parent == null)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed).WithData("reason", "Parent territory not found.");
+            if (!parent.IsGroup)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed).WithData("reason", $"Parent territory '{parent.Name}' must be a group.");
+        }
+
         var territory = new Territory(GuidGenerator.Create(), input.Name, input.ParentId, input.IsGroup, CurrentTenant.Id);
         territory.TerritoryManagerId = input.ManagerId;
         await _territoryRepository.InsertAsync(territory);
@@ -61,7 +72,14 @@ public class HierarchyMasterDataAppService : ApplicationService, IHierarchyMaste
     }
 
     [Authorize(MyERPPermissions.Customers.Delete)]
-    public async Task DeleteTerritoryAsync(Guid id) => await _territoryRepository.DeleteAsync(id);
+    public async Task DeleteTerritoryAsync(Guid id)
+    {
+        var query = await _territoryRepository.GetQueryableAsync();
+        if (query.Any(t => t.ParentId == id))
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed).WithData("reason", "Cannot delete a territory that has child territories.");
+
+        await _territoryRepository.DeleteAsync(id);
+    }
 
     // === Customer Group ===
 
@@ -77,6 +95,16 @@ public class HierarchyMasterDataAppService : ApplicationService, IHierarchyMaste
     [Authorize(MyERPPermissions.Customers.Create)]
     public async Task<HierarchyNodeDto> CreateCustomerGroupAsync(CreateHierarchyNodeDto input)
     {
+        if (input.ParentId.HasValue && input.ParentId.Value != Guid.Empty)
+        {
+            var query = await _customerGroupRepository.GetQueryableAsync();
+            var parent = query.FirstOrDefault(g => g.Id == input.ParentId.Value) ?? await _customerGroupRepository.FindAsync(input.ParentId.Value);
+            if (parent == null)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed).WithData("reason", "Parent customer group not found.");
+            if (!parent.IsGroup)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed).WithData("reason", $"Parent customer group '{parent.Name}' must be a group.");
+        }
+
         var group = new CustomerGroup(GuidGenerator.Create(), input.Name, input.ParentId, input.IsGroup, CurrentTenant.Id);
         await _customerGroupRepository.InsertAsync(group);
 
@@ -91,7 +119,14 @@ public class HierarchyMasterDataAppService : ApplicationService, IHierarchyMaste
     }
 
     [Authorize(MyERPPermissions.Customers.Delete)]
-    public async Task DeleteCustomerGroupAsync(Guid id) => await _customerGroupRepository.DeleteAsync(id);
+    public async Task DeleteCustomerGroupAsync(Guid id)
+    {
+        var query = await _customerGroupRepository.GetQueryableAsync();
+        if (query.Any(g => g.ParentId == id))
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed).WithData("reason", "Cannot delete a customer group that has child groups.");
+
+        await _customerGroupRepository.DeleteAsync(id);
+    }
 
     // === Supplier Group ===
 
@@ -107,6 +142,16 @@ public class HierarchyMasterDataAppService : ApplicationService, IHierarchyMaste
     [Authorize(MyERPPermissions.Suppliers.Create)]
     public async Task<HierarchyNodeDto> CreateSupplierGroupAsync(CreateHierarchyNodeDto input)
     {
+        if (input.ParentId.HasValue && input.ParentId.Value != Guid.Empty)
+        {
+            var query = await _supplierGroupRepository.GetQueryableAsync();
+            var parent = query.FirstOrDefault(g => g.Id == input.ParentId.Value) ?? await _supplierGroupRepository.FindAsync(input.ParentId.Value);
+            if (parent == null)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed).WithData("reason", "Parent supplier group not found.");
+            if (!parent.IsGroup)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed).WithData("reason", $"Parent supplier group '{parent.Name}' must be a group.");
+        }
+
         var group = new SupplierGroup(GuidGenerator.Create(), input.Name, input.ParentId, input.IsGroup, CurrentTenant.Id);
         await _supplierGroupRepository.InsertAsync(group);
 
@@ -121,5 +166,12 @@ public class HierarchyMasterDataAppService : ApplicationService, IHierarchyMaste
     }
 
     [Authorize(MyERPPermissions.Suppliers.Delete)]
-    public async Task DeleteSupplierGroupAsync(Guid id) => await _supplierGroupRepository.DeleteAsync(id);
+    public async Task DeleteSupplierGroupAsync(Guid id)
+    {
+        var query = await _supplierGroupRepository.GetQueryableAsync();
+        if (query.Any(g => g.ParentId == id))
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed).WithData("reason", "Cannot delete a supplier group that has child groups.");
+
+        await _supplierGroupRepository.DeleteAsync(id);
+    }
 }

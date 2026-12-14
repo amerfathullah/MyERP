@@ -64,7 +64,8 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
         var query = await _submissionRepository.GetQueryableAsync();
         var pendingSubmissions = query
             .Where(s => s.CompanyId == args.CompanyId &&
-                        (s.Status == "Pending" || s.Status == "Submitted" || s.Status == "Accepted") &&
+                        (s.Status == "Pending" || s.Status == "Submitted" || s.Status == "Accepted" ||
+                         s.Status == "InProgress" || s.Status == "In Progress") &&
                         !string.IsNullOrEmpty(s.SubmissionUid))
             .ToList();
 

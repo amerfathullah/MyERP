@@ -206,9 +206,9 @@ export class FinancialReportTemplateListComponent implements OnInit {
           this.toaster.warn('::ValidationErrors');
         }
       },
-      error: () => {
+      error: (err: any) => {
         this.validatingId.set(null);
-        this.toaster.error('::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -223,7 +223,7 @@ export class FinancialReportTemplateListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.templateService.delete(t.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -231,6 +231,13 @@ export class FinancialReportTemplateListComponent implements OnInit {
   onPageChange(event: any) {
     this.currentPage = event.pageIndex;
     this.load();
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   getReportTypeName(type: number | undefined): string {

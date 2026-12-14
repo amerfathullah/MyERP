@@ -306,6 +306,7 @@ public class UpstreamBatch176ParityTests
         foreignEx.Code.ShouldBe(MyERPDomainErrorCodes.CompanyMismatch);
     }
 
+    [Volo.Abp.DependencyInjection.DisableConventionalRegistration]
     private sealed class TestPosProfileAppService : PosProfileAppService
     {
         public TestPosProfileAppService(IRepository<PosProfile, Guid> repository)

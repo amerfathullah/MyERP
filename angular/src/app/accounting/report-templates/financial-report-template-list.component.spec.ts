@@ -80,4 +80,14 @@ describe('FinancialReportTemplateListComponent', () => {
     expect(comp.validatingId()).toBeNull();
     expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
+
+  it('surfaces nested ABP error detail when validate fails', () => {
+    serviceMock.validate.mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Formula cycle detected' } } } })));
+    const comp = createComponent();
+
+    comp.validateTemplate({ id: 't4', name: 'Cyclic' } as any);
+
+    expect(comp.validatingId()).toBeNull();
+    expect(toasterMock.error).toHaveBeenCalledWith('Formula cycle detected');
+  });
 });

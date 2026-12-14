@@ -38,6 +38,7 @@ namespace MyERP.Domain.Tests;
 /// </summary>
 public class UpstreamBatch184ParityTests
 {
+    [DisableConventionalRegistration]
     private sealed class TestableItemAppService : ItemAppService
     {
         public TestableItemAppService(IRepository<Item, Guid> repository) : base(repository) { }

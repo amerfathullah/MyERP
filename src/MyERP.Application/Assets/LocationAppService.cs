@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -66,7 +67,10 @@ public class LocationAppService : ApplicationService, ILocationAppService
     [Authorize(MyERPPermissions.Locations.Create)]
     public async Task<LocationDto> CreateAsync(CreateUpdateLocationDto input)
     {
-        var location = new Location(GuidGenerator.Create(), input.LocationName, input.ParentLocationId, CurrentTenant.Id)
+        var newId = GuidGenerator.Create();
+        await ValidateParentAsync(newId, input.ParentLocationId);
+
+        var location = new Location(newId, input.LocationName, input.ParentLocationId, CurrentTenant.Id)
         {
             IsContainer = input.IsContainer,
             IsGroup = input.IsGroup,
@@ -94,6 +98,18 @@ public class LocationAppService : ApplicationService, ILocationAppService
         if (input.ParentLocationId == id)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition).WithData("reason", "A location cannot be its own parent.");
 
+        await ValidateParentAsync(id, input.ParentLocationId);
+
+        if (location.IsGroup && !input.IsGroup)
+        {
+            var query = await _repository.GetQueryableAsync();
+            if (query.Any(l => l.ParentLocationId == id))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("reason", "Cannot convert a group location with child locations to a leaf.");
+            }
+        }
+
         location.SetName(input.LocationName);
         location.ParentLocationId = input.ParentLocationId;
         location.IsContainer = input.IsContainer;
@@ -111,6 +127,46 @@ public class LocationAppService : ApplicationService, ILocationAppService
             $"Location '{location.LocationName}' updated", CurrentTenant.Id));
 
         return _mapper.Map(location);
+    }
+
+    private async Task ValidateParentAsync(Guid currentId, Guid? parentId)
+    {
+        if (!parentId.HasValue || parentId.Value == Guid.Empty)
+            return;
+
+        if (parentId.Value == currentId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("reason", "A location cannot be its own parent.");
+        }
+
+        var query = await _repository.GetQueryableAsync();
+        var parent = query.FirstOrDefault(l => l.Id == parentId.Value) ?? await _repository.FindAsync(parentId.Value);
+        if (parent == null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "Parent location not found.");
+        }
+
+        if (!parent.IsGroup)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", $"Parent location '{parent.LocationName}' must be a group.");
+        }
+
+        var visited = new HashSet<Guid> { currentId, parent.Id };
+        var cursor = parent.ParentLocationId;
+        while (cursor.HasValue && cursor.Value != Guid.Empty)
+        {
+            if (!visited.Add(cursor.Value))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("reason", "Circular parent location hierarchy is not allowed.");
+            }
+
+            var ancestor = query.FirstOrDefault(l => l.Id == cursor.Value) ?? await _repository.FindAsync(cursor.Value);
+            cursor = ancestor?.ParentLocationId;
+        }
     }
 
     [Authorize(MyERPPermissions.Locations.Delete)]

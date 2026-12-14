@@ -45,11 +45,18 @@ export class MonthlyProfitLossComponent implements OnInit {
         this.report.set(data);
         this.isLoading.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error('::FailedToGenerateReport');
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToGenerateReport'));
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   getNetProfitClass(amount: number): string {

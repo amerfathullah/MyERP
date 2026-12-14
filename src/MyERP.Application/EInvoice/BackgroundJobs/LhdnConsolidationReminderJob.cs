@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using MyERP.Core;
 using MyERP.Core.Entities;
 using MyERP.EInvoice.Entities;
+using MyERP.EInvoice.Services;
 using MyERP.Sales;
 using MyERP.Sales.Entities;
 using Volo.Abp.BackgroundJobs;
@@ -90,8 +91,8 @@ public class LhdnConsolidationReminderJob : AsyncBackgroundJob<LhdnConsolidation
             .Where(c => candidateCustomerIds.Contains(c.Id))
             .ToDictionary(c => c.Id, c => c.Tin);
         var b2cInvoices = candidateInvoices
-            .Where(i => string.IsNullOrWhiteSpace(i.BuyerTin)
-                     && (!candidateCustomerTins.TryGetValue(i.CustomerId, out var tin) || string.IsNullOrWhiteSpace(tin)))
+            .Where(i => !EInvoiceConsolidationService.IsRealB2BTin(i.BuyerTin)
+                     && (!candidateCustomerTins.TryGetValue(i.CustomerId, out var tin) || !EInvoiceConsolidationService.IsRealB2BTin(tin)))
             .ToList();
 
         if (!b2cInvoices.Any())

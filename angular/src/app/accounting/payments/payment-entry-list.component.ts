@@ -139,9 +139,9 @@ export class PaymentEntryListComponent implements OnInit {
         }
         this.loadData();
       },
-      error: () => {
+      error: (err: any) => {
         this.isBulkProcessing = false;
-        this.toaster.error('::BulkOperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::BulkOperationFailed'));
       },
     });
   }
@@ -165,10 +165,17 @@ export class PaymentEntryListComponent implements OnInit {
         }
         this.loadData();
       },
-      error: () => {
+      error: (err: any) => {
         this.isBulkProcessing = false;
-        this.toaster.error('::BulkOperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::BulkOperationFailed'));
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }
