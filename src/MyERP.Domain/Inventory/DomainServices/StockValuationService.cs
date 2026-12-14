@@ -1448,6 +1448,67 @@ public class StockValuationService : DomainService
             || isInternalTransfer
             || (isMovingAverage && !isReturn);
     }
+
+    /// <summary>
+    /// Computes moving-average <c>valuation_rate</c> and <c>stock_value</c> after an outflow posted at an
+    /// explicit outgoing rate (e.g. a purchase return) per ERPNext PR #67440 (<c>stock_ledger.py</c>):
+    /// clamps remaining stock value at <c>0</c> (<c>max(newStockValue, 0) / newStockQty</c>) so an outflow
+    /// at a set rate takes out at most the existing stock value and never produces a negative valuation rate.
+    /// </summary>
+    public static (decimal ValuationRate, decimal NewStockQty, decimal NewStockValue)
+        CalculateMovingAverageOutflowAtSetRate(
+            decimal previousStockQty,
+            decimal previousStockValue,
+            decimal actualQty,
+            decimal outgoingRate)
+    {
+        var newStockQty = previousStockQty + actualQty;
+        if (newStockQty <= 0m)
+        {
+            return (outgoingRate, newStockQty, newStockQty < 0m ? newStockQty * outgoingRate : 0m);
+        }
+
+        var rawNewStockValue = previousStockValue + (actualQty * outgoingRate);
+        var clampedStockValue = Math.Max(rawNewStockValue, 0m);
+        var valuationRate = clampedStockValue / newStockQty;
+        return (valuationRate, newStockQty, clampedStockValue);
+    }
+
+    /// <summary>
+    /// Accumulates carried stock value across Valuation Adjustment rows keeping each row's valuation rate
+    /// unrounded and rounding carried value per row (or total for Standard Cost) per ERPNext PR #67698
+    /// (<c>expected_valuation.py: value_adjustment_entry</c>).
+    /// </summary>
+    public static decimal AccumulateAdjustmentCarriedValue(
+        IEnumerable<(decimal Qty, decimal UnroundedValuationRate)>? rows,
+        bool isStandardCost,
+        int currencyPrecision = 2)
+    {
+        if (rows == null)
+        {
+            return 0m;
+        }
+
+        var runningValue = 0m;
+        var carriedValue = 0m;
+
+        foreach (var (qty, rate) in rows)
+        {
+            var valueBefore = runningValue;
+            runningValue += qty * rate;
+
+            if (isStandardCost)
+            {
+                carriedValue = Math.Round(runningValue, currencyPrecision, MidpointRounding.AwayFromZero);
+            }
+            else
+            {
+                carriedValue = Math.Round(carriedValue + (runningValue - valueBefore), currencyPrecision, MidpointRounding.AwayFromZero);
+            }
+        }
+
+        return carriedValue;
+    }
 }
 
 public record StockBalance(decimal Quantity, decimal Value)

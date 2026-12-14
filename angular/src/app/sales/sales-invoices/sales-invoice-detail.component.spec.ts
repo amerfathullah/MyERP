@@ -390,6 +390,22 @@ describe('SalesInvoiceDetailComponent Logic', () => {
       expect(comp.invoice?.totalCommission).toBe(5);
     });
 
+    it('rejects negative or over-100 commissionRate in saveSalesTeam and clamps to valid bounds (ERPNext #67436)', () => {
+      const { comp, siServiceMock, toasterMock } = createComponent();
+      comp.invoice = { id: 'si-1', status: 'Posted' } as any;
+
+      comp.salesTeamDraft.set([{ salesPersonId: 'sp-1', allocatedPercentage: 100, commissionRate: -5 }]);
+      comp.saveSalesTeam();
+      expect(toasterMock.warn).toHaveBeenCalledWith('::CommissionRateMustBeBetween0And100');
+      expect(comp.salesTeamDraft()[0].commissionRate).toBe(0);
+      expect(siServiceMock.updateSalesTeam).not.toHaveBeenCalled();
+
+      comp.salesTeamDraft.set([{ salesPersonId: 'sp-1', allocatedPercentage: 100, commissionRate: 120 }]);
+      comp.saveSalesTeam();
+      expect(comp.salesTeamDraft()[0].commissionRate).toBe(100);
+      expect(siServiceMock.updateSalesTeam).not.toHaveBeenCalled();
+    });
+
     it('shows createPurchaseInvoice for internal customer without link and creates PI via SalesInvoiceService', () => {
       const { comp, siServiceMock, routerMock, toasterMock } = createComponent();
       comp.invoice = { id: 'si-1', status: 'Posted', isInternalCustomer: true, interCompanyPurchaseInvoiceId: null } as any;

@@ -185,6 +185,24 @@ public class StockReconciliation : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 && (!e.IsOpeningStockReconciliation || e.HasInventoryDimension))
             .ToList();
     }
+
+    /// <summary>
+    /// Computes precision-rounded <c>quantity_difference</c> and <c>amount_difference</c> on Stock
+    /// Reconciliation and Valuation Adjustment rows per ERPNext PR #67694
+    /// (<c>stock_reconciliation.py</c> &amp; <c>valuation_adjustment.py</c>).
+    /// </summary>
+    public static (decimal QuantityDifference, decimal AmountDifference) CalculateRoundedReconciliationDifferences(
+        decimal qty,
+        decimal currentQty,
+        decimal amount,
+        decimal currentAmount,
+        int qtyPrecision = 4,
+        int amountPrecision = 2)
+    {
+        return (
+            Math.Round(qty - currentQty, qtyPrecision, MidpointRounding.AwayFromZero),
+            Math.Round(amount - currentAmount, amountPrecision, MidpointRounding.AwayFromZero));
+    }
 }
 
 public sealed record OpeningLedgerEntryCandidate(

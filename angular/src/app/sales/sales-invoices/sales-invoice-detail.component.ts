@@ -747,6 +747,15 @@ export class SalesInvoiceDetailComponent implements OnInit {
   saveSalesTeam(): void {
     if (!this.invoice?.id) return;
     const validRows = this.salesTeamDraft().filter(r => r.salesPersonId);
+    // Per ERPNext PR #67436: refuse negative or >100 commission rates and clamp out-of-range values
+    const invalidCommissionRow = validRows.find(
+      r => r.commissionRate != null && (r.commissionRate < 0 || r.commissionRate > 100),
+    );
+    if (invalidCommissionRow) {
+      invalidCommissionRow.commissionRate = invalidCommissionRow.commissionRate! < 0 ? 0 : 100;
+      this.toaster.warn('::CommissionRateMustBeBetween0And100');
+      return;
+    }
     if (validRows.length > 0 && Math.abs(this.salesTeamDraftTotal() - 100) > 0.01) {
       this.toaster.warn('::SalesTeamMustEqual100');
       return;

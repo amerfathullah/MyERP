@@ -6385,6 +6385,7 @@
     "AllowedCompanies": "Allowed Companies",
     "EditSalesTeam": "Edit Sales Team",
     "SalesTeamMustEqual100": "Total allocated percentage must equal 100%",
+    "CommissionRateMustBeBetween0And100": "Commission Rate must be between 0 and 100",
     "CheckBin": "Check Bin",
     "Published": "Published",
     "Scorecard": "Supplier Scorecard",

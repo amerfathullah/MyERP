@@ -1020,4 +1020,71 @@ public class PurchaseInvoiceManager : DomainService
 
         return rate;
     }
+
+    /// <summary>
+    /// Computes Purchase Invoice Debit Note quantities converted into the original invoice row's UOM
+    /// per ERPNext PR #67696 (<c>purchase_invoice/mapper.py</c> &amp; <c>billed_items_to_be_received.py</c>):
+    /// sums <c>-qty * conversionFactor</c> across submitted debit notes and divides once by
+    /// <paramref name="originalInvoiceRowConversionFactor"/>, breaking out stock-updating vs billing-only returns.
+    /// </summary>
+    public static PurchaseInvoiceDebitNoteUomSummary CalculateDebitNoteReturnedQtyInInvoiceUom(
+        decimal originalInvoiceRowConversionFactor,
+        IEnumerable<PurchaseInvoiceDebitNoteRow>? debitNoteRows,
+        decimal pendingQtyBeforeDebitNotes = 0m,
+        int qtyPrecision = 4)
+    {
+        var origFactor = originalInvoiceRowConversionFactor > 0m ? originalInvoiceRowConversionFactor : 1m;
+        var totalStockQty = 0m;
+        var stockReturnedStockQty = 0m;
+        var billingOnlyStockQty = 0m;
+
+        if (debitNoteRows != null)
+        {
+            foreach (var row in debitNoteRows)
+            {
+                if (!row.IsSubmitted || !row.IsReturn)
+                {
+                    continue;
+                }
+
+                var cf = row.ConversionFactor > 0m ? row.ConversionFactor : 1m;
+                var rowQtyInStock = -row.Qty * cf;
+                totalStockQty += rowQtyInStock;
+
+                if (row.UpdateStock)
+                {
+                    stockReturnedStockQty += -row.ReceivedQty * cf;
+                }
+                else
+                {
+                    billingOnlyStockQty += rowQtyInStock;
+                }
+            }
+        }
+
+        var returnedQty = totalStockQty / origFactor;
+        var stockReturnedQty = stockReturnedStockQty / origFactor;
+        var billingOnlyQty = billingOnlyStockQty / origFactor;
+        var mappedReceiptQty = Math.Round(pendingQtyBeforeDebitNotes - returnedQty, qtyPrecision, MidpointRounding.AwayFromZero);
+
+        return new PurchaseInvoiceDebitNoteUomSummary(
+            returnedQty,
+            stockReturnedQty,
+            billingOnlyQty,
+            mappedReceiptQty);
+    }
 }
+
+public readonly record struct PurchaseInvoiceDebitNoteRow(
+    decimal Qty,
+    decimal ReceivedQty,
+    decimal ConversionFactor,
+    bool UpdateStock,
+    bool IsReturn = true,
+    bool IsSubmitted = true);
+
+public readonly record struct PurchaseInvoiceDebitNoteUomSummary(
+    decimal ReturnedQtyInInvoiceUom,
+    decimal StockReturnedQtyInInvoiceUom,
+    decimal BillingOnlyQtyInInvoiceUom,
+    decimal MappedPurchaseReceiptQty);
