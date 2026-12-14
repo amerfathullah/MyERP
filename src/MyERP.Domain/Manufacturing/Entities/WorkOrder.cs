@@ -807,4 +807,38 @@ public class WorkOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
         return Math.Round(totalQty, precision, MidpointRounding.AwayFromZero)
             >= Math.Round(targetQty, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Computes rounded <c>corrective_operation_cost</c> from submitted corrective Job Cards and
+    /// rounded <c>total_operating_cost</c> per ERPNext PR #67898
+    /// (<c>job_card.py: update_corrective_in_work_order</c> &amp; <c>work_order/services/operations.py</c>).
+    /// </summary>
+    public static (decimal CorrectiveOperationCost, decimal TotalOperatingCost) CalculateCorrectiveAndTotalOperatingCost(
+        IEnumerable<(decimal TotalTimeInMins, decimal HourRate, bool IsCorrective, bool IsSubmitted)>? jobCards,
+        decimal plannedOperatingCost,
+        decimal actualOperatingCost,
+        decimal additionalOperatingCost,
+        int currencyPrecision = 2)
+    {
+        var rawCorrective = 0m;
+        if (jobCards != null)
+        {
+            foreach (var jc in jobCards)
+            {
+                if (jc.IsCorrective && jc.IsSubmitted)
+                {
+                    rawCorrective += (jc.TotalTimeInMins / 60m) * jc.HourRate;
+                }
+            }
+        }
+
+        var correctiveCost = Math.Round(rawCorrective, currencyPrecision, MidpointRounding.AwayFromZero);
+        var variableCost = actualOperatingCost != 0m ? actualOperatingCost : plannedOperatingCost;
+        var totalCost = Math.Round(
+            additionalOperatingCost + variableCost + correctiveCost,
+            currencyPrecision,
+            MidpointRounding.AwayFromZero);
+
+        return (correctiveCost, totalCost);
+    }
 }

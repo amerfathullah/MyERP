@@ -3696,6 +3696,34 @@ public class StockEntryManager : DomainService
     {
         return allowZeroValuationRate || isCustomerProvidedItem;
     }
+
+    /// <summary>
+    /// Resolves source and target warehouses when adding a Stock Entry child row
+    /// per ERPNext PR #68435 (<c>stock_entry.js</c>):
+    /// checks whether <paramref name="rowStockUom"/> is unset (a brand-new row where user defaults may
+    /// have pre-populated <c>item_code</c> or a warehouse) and applies header warehouses, while a
+    /// duplicated row (which already carries <paramref name="rowStockUom"/>) keeps its own warehouses.
+    /// </summary>
+    public static (Guid? SourceWarehouseId, Guid? TargetWarehouseId) ResolveNewStockEntryRowWarehouses(
+        string? rowStockUom,
+        Guid? existingSourceWarehouseId,
+        Guid? existingTargetWarehouseId,
+        Guid? headerFromWarehouseId,
+        Guid? headerToWarehouseId)
+    {
+        if (!string.IsNullOrWhiteSpace(rowStockUom))
+        {
+            return (existingSourceWarehouseId, existingTargetWarehouseId);
+        }
+
+        return (
+            headerFromWarehouseId.HasValue && headerFromWarehouseId.Value != Guid.Empty
+                ? headerFromWarehouseId
+                : existingSourceWarehouseId,
+            headerToWarehouseId.HasValue && headerToWarehouseId.Value != Guid.Empty
+                ? headerToWarehouseId
+                : existingTargetWarehouseId);
+    }
 }
 
 public sealed record OverflowReservedBatchRowResult(

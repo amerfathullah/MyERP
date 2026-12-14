@@ -177,7 +177,7 @@ export class AssetMaintenanceFormComponent implements OnInit {
     const companyId = this.companyContext.selectedCompanyId();
     this.form.patchValue({ companyId });
 
-    this.assetService.getList({ maxResultCount: 100 }).subscribe((res) => {
+    this.assetService.getList({ companyId: companyId || undefined, maxResultCount: 100 }).subscribe((res) => {
       this.assets.set(res.items || []);
     });
     this.teamService.getList({ maxResultCount: 200 }).subscribe((res) => {

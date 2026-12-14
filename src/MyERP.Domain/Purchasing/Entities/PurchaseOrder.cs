@@ -308,6 +308,15 @@ public class PurchaseOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmen
     }
 
     /// <summary>
+    /// Determines whether a Purchase Order status change should cascade to linked Subcontracting Orders
+    /// per ERPNext PR #67365 (<c>purchase_order/services/status.py</c>):
+    /// closing a PO closes linked submitted Subcontracting Orders, while reopening a PO leaves them
+    /// closed because a user may have closed them intentionally.
+    /// </summary>
+    public static bool ShouldCascadeCloseToSubcontractingOrders(DocumentStatus targetStatus) =>
+        targetStatus == DocumentStatus.Closed;
+
+    /// <summary>
     /// Recalculates fulfillment status based on received/billed quantities.
     /// Called after Purchase Receipt or Purchase Invoice submission.
     /// </summary>

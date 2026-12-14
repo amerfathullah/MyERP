@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { AssetShiftAllocationService } from '../../proxy/assets/asset-shift-allocation.service';
 import { AssetShiftFactorService } from '../../proxy/assets/asset-shift-factor.service';
 import { AssetService } from '../../proxy/assets/asset.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AssetDto, AssetShiftFactorDto, DepreciationScheduleDto } from '../../proxy/assets/models';
 
 @Component({
@@ -79,6 +80,7 @@ export class AssetShiftAllocationFormComponent implements OnInit {
   private allocationService = inject(AssetShiftAllocationService);
   private shiftFactorService = inject(AssetShiftFactorService);
   private assetService = inject(AssetService);
+  private companyContext = inject(CompanyContextService);
   private router = inject(Router);
   private toaster = inject(ToasterService);
 
@@ -92,7 +94,8 @@ export class AssetShiftAllocationFormComponent implements OnInit {
   assignments: Record<string, string | null> = {};
 
   ngOnInit(): void {
-    this.assetService.getList({ maxResultCount: 1000 } as any).subscribe(r => this.assets.set(r.items ?? []));
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.assetService.getList({ companyId, maxResultCount: 1000 } as any).subscribe(r => this.assets.set(r.items ?? []));
     this.shiftFactorService.getList({ maxResultCount: 200 } as any).subscribe(r => this.shiftFactors.set(r.items ?? []));
   }
 

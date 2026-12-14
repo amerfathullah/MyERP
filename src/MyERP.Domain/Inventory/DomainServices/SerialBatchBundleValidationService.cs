@@ -2312,6 +2312,26 @@ public class SerialBatchBundleValidationService : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Resolves a <c>Packed Item</c> row's <c>incoming_rate</c> from the Serial and Batch Bundle
+    /// picked on submit per ERPNext PR #68170 (<c>packed_item.py: set_incoming_rate_from_bundle</c>):
+    /// uses <c>Round(bundleAvgRate, precision)</c> unless serial-no-wise valuation is disabled
+    /// (pooled serial numbers carry no individual rate of their own).
+    /// </summary>
+    public static decimal ResolvePackedItemIncomingRateFromBundle(
+        decimal bundleAvgRate,
+        bool serialNoWiseValuationDisabled,
+        decimal existingIncomingRate,
+        int precision = 4)
+    {
+        if (serialNoWiseValuationDisabled)
+        {
+            return existingIncomingRate;
+        }
+
+        return Math.Round(bundleAvgRate, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 /// <summary>Submitted bundle entry used to identify net-outward (Batch, Warehouse) keys (ERPNext PR #71611/#71612).</summary>

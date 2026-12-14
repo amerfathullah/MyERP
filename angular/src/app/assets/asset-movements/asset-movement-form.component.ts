@@ -100,7 +100,8 @@ export class AssetMovementFormComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.assetService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe(r => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.assetService.getList({ companyId, skipCount: 0, maxResultCount: 200 } as any).subscribe(r => {
       this.assets.set(r.items ?? []);
     });
     this.locationService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' }).subscribe(r => {
