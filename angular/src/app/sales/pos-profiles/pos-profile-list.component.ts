@@ -116,12 +116,14 @@ export class PosProfileListComponent implements OnInit {
         this.profiles.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
       },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   enable(id: string) {
     this.service.enable(id).subscribe({
       next: () => { this.toaster.success('MyERP::SuccessfullyUpdated'); this.loadData(); },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -130,6 +132,7 @@ export class PosProfileListComponent implements OnInit {
       if (status === Confirmation.Status.confirm) {
         this.service.disable(id).subscribe({
           next: () => { this.toaster.success('MyERP::SuccessfullyUpdated'); this.loadData(); },
+          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
         });
       }
     });
@@ -137,6 +140,7 @@ export class PosProfileListComponent implements OnInit {
 
   onPageChange(event: PageEvent) {
     this.currentPage = event.pageIndex;
+    this.pageSize = event.pageSize;
     this.loadData();
   }
 }

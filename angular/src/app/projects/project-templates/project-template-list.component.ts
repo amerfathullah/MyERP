@@ -75,13 +75,19 @@ export class ProjectTemplateListComponent implements OnInit {
   ngOnInit(): void { this.load(); }
 
   load(): void {
-    this.service.getList().subscribe(r => this.templates = r.items ?? []);
+    this.service.getList().subscribe({
+      next: r => this.templates = r.items ?? [],
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   remove(t: ProjectTemplateDto): void {
     this.confirmation.warn('::AreYouSure', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(t.id!).subscribe(() => { this.toaster.success('::SuccessfullyDeleted'); this.load(); });
+      this.service.delete(t.id!).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
     });
   }
 }

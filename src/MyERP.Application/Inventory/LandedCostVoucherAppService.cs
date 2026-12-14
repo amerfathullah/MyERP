@@ -242,6 +242,12 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
                     .WithData("accountCompany", account.CompanyId)
                     .WithData("voucherCompany", input.CompanyId);
             }
+            if (account.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", account.AccountCode)
+                    .WithData("accountName", account.AccountName);
+            }
         }
         for (int i = 0; i < input.Charges.Length; i++)
         {

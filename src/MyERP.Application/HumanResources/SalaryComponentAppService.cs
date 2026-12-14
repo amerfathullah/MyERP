@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using MyERP.HumanResources.Entities;
 using MyERP.Permissions;
 using Microsoft.AspNetCore.Authorization;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
@@ -34,6 +35,8 @@ public class SalaryComponentAppService : ApplicationService, ISalaryComponentApp
     [Authorize(MyERPPermissions.Payroll.Create)]
     public async Task<SalaryComponentDto> CreateAsync(CreateUpdateSalaryComponentDto input)
     {
+        await ValidateDefaultAccountNotGroupAsync(input.DefaultAccountId);
+
         var component = new SalaryComponent(
             GuidGenerator.Create(), input.Name,
             (SalaryComponentType)input.ComponentType, CurrentTenant.Id)
@@ -60,6 +63,8 @@ public class SalaryComponentAppService : ApplicationService, ISalaryComponentApp
     [Authorize(MyERPPermissions.Payroll.Create)]
     public async Task<SalaryComponentDto> UpdateAsync(Guid id, CreateUpdateSalaryComponentDto input)
     {
+        await ValidateDefaultAccountNotGroupAsync(input.DefaultAccountId);
+
         var component = await _repository.GetAsync(id);
         component.Name = input.Name;
         component.Abbreviation = input.Abbreviation ?? component.Abbreviation;
@@ -81,4 +86,23 @@ public class SalaryComponentAppService : ApplicationService, ISalaryComponentApp
 
     [Authorize(MyERPPermissions.Payroll.Create)]
     public async Task DeleteAsync(Guid id) => await _repository.DeleteAsync(id);
+
+    private async Task ValidateDefaultAccountNotGroupAsync(Guid? accountId)
+    {
+        if (!accountId.HasValue || accountId.Value == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>();
+        if (accountRepo == null)
+            return;
+
+        var account = await accountRepo.FindAsync(accountId.Value)
+            ?? (await accountRepo.GetQueryableAsync())?.FirstOrDefault(a => a.Id == accountId.Value);
+        if (account?.IsGroup == true)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                .WithData("accountCode", account.AccountCode)
+                .WithData("accountName", account.AccountName);
+        }
+    }
 }

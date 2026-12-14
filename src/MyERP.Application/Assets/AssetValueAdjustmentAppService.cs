@@ -63,6 +63,7 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
         var asset = await GetAssetWithDepreciationDetailsAsync(input.AssetId);
         ValidateAssetForAdjustment(asset, input.CompanyId);
         ValidateFinanceBook(asset, input.FinanceBookId);
+        await ValidateDifferenceAccountAsync(input.CompanyId, input.DifferenceAccountId);
 
         var currentVal = input.CurrentAssetValue > 0
             ? input.CurrentAssetValue
@@ -99,6 +100,7 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
         var asset = await GetAssetWithDepreciationDetailsAsync(input.AssetId);
         ValidateAssetForAdjustment(asset, adj.CompanyId);
         ValidateFinanceBook(asset, input.FinanceBookId);
+        await ValidateDifferenceAccountAsync(adj.CompanyId, input.DifferenceAccountId);
 
         adj.Date = input.Date;
         adj.UpdateValues(input.CurrentAssetValue, input.NewAssetValue);
@@ -263,6 +265,34 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", "Please select a Finance Book, as the Asset only has named finance books.");
+        }
+    }
+
+    private async Task ValidateDifferenceAccountAsync(Guid companyId, Guid? differenceAccountId)
+    {
+        if (!differenceAccountId.HasValue || differenceAccountId.Value == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>();
+        if (accountRepo == null)
+            return;
+
+        var account = await accountRepo.FindAsync(differenceAccountId.Value)
+            ?? (await accountRepo.GetQueryableAsync())?.FirstOrDefault(a => a.Id == differenceAccountId.Value);
+        if (account == null)
+            return;
+
+        if (companyId != Guid.Empty && account.CompanyId != Guid.Empty && account.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("accountCompany", account.CompanyId)
+                .WithData("documentCompany", companyId);
+        }
+        if (account.IsGroup)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                .WithData("accountCode", account.AccountCode)
+                .WithData("accountName", account.AccountName);
         }
     }
 }

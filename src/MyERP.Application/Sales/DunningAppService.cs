@@ -237,6 +237,8 @@ public class DunningAppService : ApplicationService, IDunningAppService
             }
         }
 
+        await ValidateDunningIncomeAccountAsync(input.CompanyId, incomeAccountId);
+
         // Calculate interest if rate provided but amount not explicitly set
         var interestAmount = input.InterestAmount;
         if (interestAmount == 0 && interestRatePerAnnum > 0 && input.OverduePayments.Length > 0)
@@ -887,6 +889,34 @@ public class DunningAppService : ApplicationService, IDunningAppService
         }
 
         return result;
+    }
+
+    private async Task ValidateDunningIncomeAccountAsync(Guid companyId, Guid? incomeAccountId)
+    {
+        if (!incomeAccountId.HasValue || incomeAccountId.Value == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>();
+        if (accountRepo == null)
+            return;
+
+        var account = await accountRepo.FindAsync(incomeAccountId.Value)
+            ?? (await accountRepo.GetQueryableAsync())?.FirstOrDefault(a => a.Id == incomeAccountId.Value);
+        if (account == null)
+            return;
+
+        if (companyId != Guid.Empty && account.CompanyId != Guid.Empty && account.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("accountCompany", account.CompanyId)
+                .WithData("dunningCompany", companyId);
+        }
+        if (account.IsGroup)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                .WithData("accountCode", account.AccountCode)
+                .WithData("accountName", account.AccountName);
+        }
     }
 }
 

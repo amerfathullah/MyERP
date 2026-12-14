@@ -75,6 +75,7 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
 
         program.ExpenseAccountId = input.ExpenseAccountId;
         program.CostCenterId = input.CostCenterId;
+        await ValidateExpenseAccountAsync(program.CompanyId, program.ExpenseAccountId);
 
         foreach (var tier in input.Tiers)
         {
@@ -117,6 +118,7 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
         program.IsEnabled = input.IsEnabled;
         program.ExpenseAccountId = input.ExpenseAccountId;
         program.CostCenterId = input.CostCenterId;
+        await ValidateExpenseAccountAsync(program.CompanyId, program.ExpenseAccountId);
         await _repository.UpdateAsync(program);
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
@@ -195,6 +197,34 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
         var result = await _loyaltyPointService.RedeemPointsAsync(
             programId, customerId, pointsToRedeem, DateTime.UtcNow, companyId);
         return result.RedemptionValue;
+    }
+
+    private async Task ValidateExpenseAccountAsync(Guid companyId, Guid? expenseAccountId)
+    {
+        if (!expenseAccountId.HasValue || expenseAccountId.Value == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>();
+        if (accountRepo == null)
+            return;
+
+        var account = await accountRepo.FindAsync(expenseAccountId.Value)
+            ?? (await accountRepo.GetQueryableAsync())?.FirstOrDefault(a => a.Id == expenseAccountId.Value);
+        if (account == null)
+            return;
+
+        if (companyId != Guid.Empty && account.CompanyId != Guid.Empty && account.CompanyId != companyId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("accountCompany", account.CompanyId)
+                .WithData("programCompany", companyId);
+        }
+        if (account.IsGroup)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                .WithData("accountCode", account.AccountCode)
+                .WithData("accountName", account.AccountName);
+        }
     }
 }
 

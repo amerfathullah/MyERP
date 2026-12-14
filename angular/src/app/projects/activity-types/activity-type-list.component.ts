@@ -145,12 +145,18 @@ export class ActivityTypeListComponent implements OnInit {
   ngOnInit(): void {
     this.load();
     const companyId = this.companyContext.currentCompanyId() || undefined;
-    this.employeeService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r =>
-      this.employees.set((r.items ?? []).map((e: any) => ({ id: e.id, fullName: e.fullName ?? e.firstName ?? '' }))));
+    this.employeeService.getList({ companyId, maxResultCount: 500 } as any).subscribe({
+      next: r =>
+        this.employees.set((r.items ?? []).map((e: any) => ({ id: e.id, fullName: e.fullName ?? e.firstName ?? '' }))),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   load(): void {
-    this.service.getList().subscribe(r => this.types = r ?? []);
+    this.service.getList().subscribe({
+      next: r => this.types = r ?? [],
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   employeeName(id: string | undefined): string {
@@ -158,25 +164,32 @@ export class ActivityTypeListComponent implements OnInit {
   }
 
   add(): void {
-    this.service.create({ name: this.newName, defaultBillingRate: this.newBillingRate, defaultCostingRate: this.newCostingRate }).subscribe(() => {
-      this.toaster.success('::SuccessfullySaved');
-      this.newName = '';
-      this.newBillingRate = 0;
-      this.newCostingRate = 0;
-      this.load();
+    this.service.create({ name: this.newName, defaultBillingRate: this.newBillingRate, defaultCostingRate: this.newCostingRate }).subscribe({
+      next: () => {
+        this.toaster.success('::SuccessfullySaved');
+        this.newName = '';
+        this.newBillingRate = 0;
+        this.newCostingRate = 0;
+        this.load();
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   save(t: ActivityTypeDto): void {
-    this.service.update(t.id!, { defaultBillingRate: t.defaultBillingRate!, defaultCostingRate: t.defaultCostingRate!, isEnabled: t.isEnabled! }).subscribe(() => {
-      this.toaster.success('::SuccessfullyUpdated');
+    this.service.update(t.id!, { defaultBillingRate: t.defaultBillingRate!, defaultCostingRate: t.defaultCostingRate!, isEnabled: t.isEnabled! }).subscribe({
+      next: () => this.toaster.success('::SuccessfullyUpdated'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   remove(t: ActivityTypeDto): void {
     this.confirmation.warn('::AreYouSure', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(t.id!).subscribe(() => { this.toaster.success('::SuccessfullyDeleted'); this.load(); });
+      this.service.delete(t.id!).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
     });
   }
 
@@ -191,7 +204,10 @@ export class ActivityTypeListComponent implements OnInit {
   }
 
   private loadCosts(activityTypeId: string): void {
-    this.service.getCostsForActivity(activityTypeId).subscribe(r => this.costs = r ?? []);
+    this.service.getCostsForActivity(activityTypeId).subscribe({
+      next: r => this.costs = r ?? [],
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   addCost(t: ActivityTypeDto): void {
@@ -200,19 +216,25 @@ export class ActivityTypeListComponent implements OnInit {
       activityTypeId: t.id!,
       billingRate: this.newCostBillingRate,
       costingRate: this.newCostCostingRate,
-    }).subscribe(() => {
-      this.toaster.success('::SuccessfullySaved');
-      this.newCostEmployeeId = '';
-      this.newCostBillingRate = 0;
-      this.newCostCostingRate = 0;
-      this.loadCosts(t.id!);
+    }).subscribe({
+      next: () => {
+        this.toaster.success('::SuccessfullySaved');
+        this.newCostEmployeeId = '';
+        this.newCostBillingRate = 0;
+        this.newCostCostingRate = 0;
+        this.loadCosts(t.id!);
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   removeCost(c: ActivityCostDto, t: ActivityTypeDto): void {
     this.confirmation.warn('::AreYouSure', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.deleteCost(c.id!).subscribe(() => { this.toaster.success('::SuccessfullyDeleted'); this.loadCosts(t.id!); });
+      this.service.deleteCost(c.id!).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadCosts(t.id!); },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
     });
   }
 }

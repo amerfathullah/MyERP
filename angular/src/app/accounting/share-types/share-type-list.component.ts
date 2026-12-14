@@ -61,22 +61,31 @@ export class ShareTypeListComponent implements OnInit {
   ngOnInit(): void { this.load(); }
 
   load(): void {
-    this.service.getList().subscribe(r => this.types = r.items ?? []);
+    this.service.getList().subscribe({
+      next: r => this.types = r.items ?? [],
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   add(): void {
-    this.service.create({ title: this.newTitle, description: this.newDescription || null }).subscribe(() => {
-      this.toaster.success('::SuccessfullySaved');
-      this.newTitle = '';
-      this.newDescription = '';
-      this.load();
+    this.service.create({ title: this.newTitle, description: this.newDescription || null }).subscribe({
+      next: () => {
+        this.toaster.success('::SuccessfullySaved');
+        this.newTitle = '';
+        this.newDescription = '';
+        this.load();
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   remove(t: ShareTypeDto): void {
     this.confirmation.warn('::AreYouSure', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(t.id!).subscribe(() => { this.toaster.success('::SuccessfullyDeleted'); this.load(); });
+      this.service.delete(t.id!).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
     });
   }
 }
