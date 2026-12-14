@@ -1073,6 +1073,80 @@ public class PurchaseInvoiceManager : DomainService
             billingOnlyQty,
             mappedReceiptQty);
     }
+
+    /// <summary>
+    /// Values an internal transfer receipt row at the rounded stock quantity that leaves the in-transit
+    /// warehouse per ERPNext PR #66943 (commit aa6aa4b971, <c>buying_controller.py: get_transit_amount</c>):
+    /// <c>Round(qty * conversionFactor, stockQtyPrecision) * salesIncomingRate / conversionFactor</c>.
+    /// </summary>
+    public static decimal CalculateInternalTransferTransitAmount(
+        decimal qty,
+        decimal conversionFactor,
+        decimal salesIncomingRate,
+        int stockQtyPrecision = 4)
+    {
+        var factor = conversionFactor > 0m ? conversionFactor : 1m;
+        var stockQty = Math.Round(qty * factor, stockQtyPrecision, MidpointRounding.AwayFromZero);
+        return stockQty * salesIncomingRate / factor;
+    }
+
+    /// <summary>
+    /// Computes the combined accepted + rejected transit valuation for an internal transfer return
+    /// per ERPNext PR #66943 (<c>gl_composer.py: make_stock_adjustment_entry</c>).
+    /// </summary>
+    public static decimal CalculateInternalTransferReturnTransitNetRate(
+        decimal acceptedQty,
+        decimal rejectedQty,
+        decimal conversionFactor,
+        decimal salesIncomingRate,
+        int stockQtyPrecision = 4)
+    {
+        return CalculateInternalTransferTransitAmount(acceptedQty, conversionFactor, salesIncomingRate, stockQtyPrecision)
+             + CalculateInternalTransferTransitAmount(rejectedQty, conversionFactor, salesIncomingRate, stockQtyPrecision);
+    }
+
+    /// <summary>
+    /// Returns the stock value that an internal transfer Purchase Invoice took out of the in-transit
+    /// warehouse (positive for receipts, negative for returns) per ERPNext PR #66843 (commit 071a96ab14,
+    /// <c>gl_composer.py: get_transit_stock_value</c>).
+    /// Returns <c>null</c> when not an internal transfer, when <paramref name="fromWarehouseId"/> is missing,
+    /// when <paramref name="rejectedWarehouseId"/> equals <paramref name="fromWarehouseId"/> (rejected stock
+    /// stays in transit so its value cannot be isolated), or when no transit SLE value exists.
+    /// </summary>
+    public static decimal? ResolveInternalTransferTransitStockValue(
+        bool isInternalTransfer,
+        Guid? fromWarehouseId,
+        Guid? rejectedWarehouseId,
+        decimal? fromWarehouseStockValueDifference)
+    {
+        if (!isInternalTransfer
+            || !fromWarehouseId.HasValue
+            || fromWarehouseId.Value == Guid.Empty
+            || (rejectedWarehouseId.HasValue && rejectedWarehouseId.Value == fromWarehouseId.Value)
+            || !fromWarehouseStockValueDifference.HasValue)
+        {
+            return null;
+        }
+
+        return -fromWarehouseStockValueDifference.Value;
+    }
+
+    /// <summary>
+    /// Computes the balanced accepted-warehouse debit amount for an internal transfer Purchase Invoice
+    /// from the stock value leaving transit, minus the rounded rejected-warehouse stock value, plus
+    /// landed cost voucher charges, rounded at <paramref name="precision"/> per ERPNext PR #66843
+    /// (<c>gl_composer.py: make_stock_adjustment_entry</c>).
+    /// </summary>
+    public static decimal CalculateInternalTransferWarehouseDebitAmount(
+        decimal transitStockValue,
+        decimal? rejectedStockValue,
+        decimal landedCostVoucherAmount,
+        int precision = 2)
+    {
+        var roundedTransit = Math.Round(transitStockValue, precision, MidpointRounding.AwayFromZero);
+        var roundedRejected = Math.Round(rejectedStockValue ?? 0m, precision, MidpointRounding.AwayFromZero);
+        return Math.Round(roundedTransit - roundedRejected + landedCostVoucherAmount, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public readonly record struct PurchaseInvoiceDebitNoteRow(

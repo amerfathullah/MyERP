@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
@@ -128,6 +129,7 @@ export class BomExplorerComponent implements OnInit {
   private mfgService = inject(ManufacturingService);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService, { optional: true });
 
   loading = signal(false);
   tree = signal<BomTreeNode | null>(null);
@@ -148,7 +150,8 @@ export class BomExplorerComponent implements OnInit {
   }
 
   loadBomList(): void {
-    this.mfgService.getBomList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
+    const companyId = this.companyContext?.currentCompanyId?.() || undefined;
+    this.mfgService.getBomList({ companyId, skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: (res: any) => this.availableBoms.set(res?.items ?? []),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });

@@ -2332,6 +2332,28 @@ public class SerialBatchBundleValidationService : DomainService
 
         return Math.Round(bundleAvgRate, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Computes the resized stock-UOM quantity for a single-entry Serial and Batch package on a draft
+    /// internal receipt when the row's quantity or UOM changes per ERPNext PR #66827 (commit c8f96d33d0,
+    /// <c>buying_controller.py: set_serial_and_batch_bundle</c>).
+    /// Returns <c>null</c> when the package does not have exactly one entry (multi-entry packages are
+    /// not auto-resized).
+    /// </summary>
+    public static decimal? CalculateDraftInternalReceiptSinglePackageStockQty(
+        decimal rowQty,
+        decimal conversionFactor,
+        int packageEntryCount,
+        int stockQtyPrecision = 4)
+    {
+        if (packageEntryCount != 1)
+        {
+            return null;
+        }
+
+        var factor = conversionFactor > 0m ? conversionFactor : 1m;
+        return Math.Round(rowQty * factor, stockQtyPrecision, MidpointRounding.AwayFromZero);
+    }
 }
 
 /// <summary>Submitted bundle entry used to identify net-outward (Batch, Warehouse) keys (ERPNext PR #71611/#71612).</summary>

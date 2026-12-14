@@ -204,7 +204,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
       this.warehouses.set(filtered.map((w: any) => ({ id: w.id, warehouseName: w.warehouseName ?? w.name })));
     });
 
-    this.mfgService.getBomList({ skipCount: 0, maxResultCount: 500, sorting: '' })
+    this.mfgService.getBomList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 500, sorting: '' } as any)
       .subscribe(r => this.allBoms.set(r.items ?? []));
 
     const id = this.route.snapshot.paramMap.get('id');

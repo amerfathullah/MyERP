@@ -75,6 +75,17 @@ export class WorkOrderFormComponent implements OnInit {
       });
   }
 
+  private loadBoms(companyId?: string | null): void {
+    const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.service.getBomList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: '' } as any)
+      .subscribe(res => {
+        this.boms.set(res.items ?? []);
+        if (this.isEditMode && this.form.get('bomId')?.value && this.bomMaterials().length === 0) {
+          this.onBomChanged();
+        }
+      });
+  }
+
   ngOnInit(): void {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
@@ -83,19 +94,14 @@ export class WorkOrderFormComponent implements OnInit {
     this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'itemCode asc' } as any)
       .subscribe(res => this.items.set(res.items ?? []));
 
-    // Load BOMs (all — filtered client-side when item changes)
-    this.service.getBomList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any)
-      .subscribe(res => {
-        this.boms.set(res.items ?? []);
-        if (this.isEditMode && this.form.get('bomId')?.value && this.bomMaterials().length === 0) {
-          this.onBomChanged();
-        }
-      });
+    // Load BOMs scoped to current work order company (filtered client-side when item changes)
+    this.loadBoms(this.form.get('companyId')?.value);
 
     // Load non-group warehouses scoped to current work order company (PR #70992)
     this.loadWarehouses(this.form.get('companyId')?.value);
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
       this.loadWarehouses(companyId);
+      this.loadBoms(companyId);
     });
 
     if (this.isEditMode && this.entityId) {

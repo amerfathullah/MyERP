@@ -3724,6 +3724,34 @@ public class StockEntryManager : DomainService
                 ? headerToWarehouseId
                 : existingTargetWarehouseId);
     }
+
+    /// <summary>
+    /// Determines whether a Stock Entry skips finished-good stock reservation on BOTH submit and cancel
+    /// per ERPNext PR #67191 (commit bb751b05d3, <c>stock_entry.py: skips_finished_good_reservation</c>):
+    /// skips only when the entry is <see cref="StockEntryType.Manufacture"/> AND has none of a Sales Order,
+    /// Job Card, Production Plan Sub-Assembly Item, or Subcontracting Inward Order link.
+    /// Sharing this guard across submit and cancel ensures cancelling a Manufacture entry for a Job Card
+    /// or Subcontracting Inward Order releases its finished-good reservation.
+    /// </summary>
+    public static bool SkipsFinishedGoodReservation(
+        StockEntryType entryType,
+        Guid? workOrderSalesOrderId,
+        Guid? jobCardId,
+        Guid? productionPlanSubAssemblyItemId,
+        Guid? subcontractingInwardOrderId)
+    {
+        if (entryType != StockEntryType.Manufacture)
+        {
+            return false;
+        }
+
+        var hasSalesOrder = workOrderSalesOrderId.HasValue && workOrderSalesOrderId.Value != Guid.Empty;
+        var hasJobCard = jobCardId.HasValue && jobCardId.Value != Guid.Empty;
+        var hasSubAssembly = productionPlanSubAssemblyItemId.HasValue && productionPlanSubAssemblyItemId.Value != Guid.Empty;
+        var hasScio = subcontractingInwardOrderId.HasValue && subcontractingInwardOrderId.Value != Guid.Empty;
+
+        return !(hasSalesOrder || hasJobCard || hasSubAssembly || hasScio);
+    }
 }
 
 public sealed record OverflowReservedBatchRowResult(

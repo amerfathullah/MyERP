@@ -90,6 +90,12 @@ export class ProductionPlanFormComponent implements OnInit {
       });
   }
 
+  private loadBoms(companyId?: string | null): void {
+    const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.mfgService.getBomList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: '' } as any)
+      .subscribe(res => this.allBoms.set(res.items ?? []));
+  }
+
   ngOnInit(): void {
     const cid = this.companyContext.currentCompanyId();
     if (cid) this.form.patchValue({ companyId: cid });
@@ -100,12 +106,11 @@ export class ProductionPlanFormComponent implements OnInit {
     this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' })
       .subscribe(res => this.availableItems.set(res.items ?? []));
 
-    this.mfgService.getBomList({ skipCount: 0, maxResultCount: 500, sorting: '' })
-      .subscribe(res => this.allBoms.set(res.items ?? []));
-
+    this.loadBoms(this.form.get('companyId')?.value);
     this.loadWarehouses(this.form.get('companyId')?.value);
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
       this.loadWarehouses(companyId);
+      this.loadBoms(companyId);
     });
 
     // Pre-fill from Sales Order query param (SO → Production Plan workflow)

@@ -23,9 +23,9 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
           <div class="col-md-4">
             <label class="form-label">{{ '::PayrollFrequency' | abpLocalization }}</label>
             <select class="form-select" (ngModelChange)="isDirty=true" [(ngModel)]="form.payrollFrequency">
-              <option>{{ '::Monthly' | abpLocalization }}</option>
-              <option>{{ '::Bimonthly' | abpLocalization }}</option>
-              <option>{{ '::Weekly' | abpLocalization }}</option>
+              <option value="Monthly">{{ '::Monthly' | abpLocalization }}</option>
+              <option value="Bimonthly">{{ '::Bimonthly' | abpLocalization }}</option>
+              <option value="Weekly">{{ '::Weekly' | abpLocalization }}</option>
             </select>
           </div>
           <div class="col-md-3">

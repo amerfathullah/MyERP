@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { SubcontractingBomService } from '../../proxy/purchasing/subcontracting-bom.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-subcontracting-bom-form', standalone: true,
@@ -76,6 +77,7 @@ export class SubcontractingBomFormComponent implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService, { optional: true });
 
   saving = signal(false);
   isEdit = signal(false);
@@ -129,7 +131,8 @@ export class SubcontractingBomFormComponent implements OnInit {
       applicableItemIds.push(selectedItem.variantOfId);
     }
 
-    this.manufacturingService.getBomList({ maxResultCount: 100, status: undefined } as any).subscribe(r => {
+    const companyId = this.companyContext?.currentCompanyId?.() || undefined;
+    this.manufacturingService.getBomList({ companyId, maxResultCount: 100, status: undefined } as any).subscribe(r => {
       this.finishedGoodBoms.set((r.items ?? [])
         .filter((bom: any) => applicableItemIds.includes(bom.itemId) && bom.isActive)
         .map((bom: any) => ({ id: bom.id, bomNumber: bom.bomNumber })));

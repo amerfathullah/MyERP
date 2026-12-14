@@ -5,6 +5,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { BomStockAnalysisService } from '../../proxy/manufacturing/bom-stock-analysis.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 
 @Component({
@@ -118,6 +119,7 @@ export class BomStockAnalysisComponent implements OnInit {
   private bomAnalysisService = inject(BomStockAnalysisService);
   private mfgService = inject(ManufacturingService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService, { optional: true });
 
   boms = signal<any[]>([]);
   result = signal<any>(null);
@@ -127,7 +129,8 @@ export class BomStockAnalysisComponent implements OnInit {
   requiredQty = 1;
 
   ngOnInit() {
-    this.mfgService.getBomList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
+    const companyId = this.companyContext?.currentCompanyId?.() || undefined;
+    this.mfgService.getBomList({ companyId, skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: (r) => {
         // Per ERPNext PR #58647 (commit a2071a6fdd): filter out cancelled/inactive BOMs
         const activeBoms = (r.items ?? []).filter((b: any) => b.isActive !== false && b.status !== 'Cancelled' && b.status !== 2);
