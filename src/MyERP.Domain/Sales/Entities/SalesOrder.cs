@@ -541,6 +541,50 @@ public class SalesOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmendab
                 .WithData("detail", "Commission Rate must be between 0 and 100.");
         }
     }
+
+    /// <summary>
+    /// Computes the remaining pending stock quantity for a Sales Order item row by converting
+    /// <paramref name="deliveredQty"/> from transaction UOM to stock UOM via
+    /// <paramref name="conversionFactor"/> per ERPNext PR #67453 (<c>sales_order.js</c>).
+    /// </summary>
+    public static decimal CalculatePendingStockQty(
+        decimal stockQty,
+        decimal deliveredQty,
+        decimal conversionFactor,
+        int stockQtyPrecision = 4)
+    {
+        var factor = conversionFactor > 0m ? conversionFactor : 1m;
+        return Math.Round(stockQty - (deliveredQty * factor), stockQtyPrecision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Resolves the stock availability indicator color (<c>"gray"</c>, <c>"yellow"</c>, <c>"green"</c>,
+    /// or <c>"orange"</c>) for a Sales Order item row by comparing pending stock quantity against
+    /// <paramref name="actualStockQty"/> per ERPNext PR #67453 (<c>sales_order.js</c>).
+    /// </summary>
+    public static string ResolveItemStockIndicator(
+        decimal rowQty,
+        decimal stockQty,
+        decimal deliveredQty,
+        decimal conversionFactor,
+        decimal actualStockQty,
+        bool isServiceOrCompleted,
+        bool hasUnitPriceItems = false,
+        int stockQtyPrecision = 4)
+    {
+        if (isServiceOrCompleted)
+        {
+            return "gray";
+        }
+
+        if (rowQty == 0m && hasUnitPriceItems)
+        {
+            return "yellow";
+        }
+
+        var pendingStockQty = CalculatePendingStockQty(stockQty, deliveredQty, conversionFactor, stockQtyPrecision);
+        return pendingStockQty <= actualStockQty ? "green" : "orange";
+    }
 }
 
 public class SalesOrderItem : CreationAuditedEntity<Guid>, IMultiTenant

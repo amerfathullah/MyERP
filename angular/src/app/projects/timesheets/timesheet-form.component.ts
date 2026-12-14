@@ -192,6 +192,14 @@ export class TimesheetFormComponent implements OnInit {
       .reduce((acc, row) => acc + ((Number(row.hours) || 0) * (Number(row.billingRate) || 0)), 0);
   }
 
+  private loadEmployees(companyId?: string | null): void {
+    const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.employeeService?.getList({ companyId: cid, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: res => this.employees.set(res.items ?? []),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
+  }
+
   ngOnInit(): void {
     const cid = this.companyContext.currentCompanyId();
     if (cid) this.form.patchValue({ companyId: cid });
@@ -199,9 +207,9 @@ export class TimesheetFormComponent implements OnInit {
       next: res => this.companies.set(res.items ?? []),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
-    this.employeeService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
-      next: res => this.employees.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    this.loadEmployees(this.form.get('companyId')?.value);
+    this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
+      this.loadEmployees(companyId);
     });
   }
 

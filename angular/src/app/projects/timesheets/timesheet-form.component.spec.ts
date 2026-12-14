@@ -11,7 +11,14 @@ import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('TimesheetFormComponent', () => {
-  it('resolves base currency labels from the selected Company currency (ERPNext PR #69400) and auto-fills employeeName on selection', () => {
+  it('resolves base currency labels from the selected Company currency (ERPNext PR #69400), scopes employee lookups by companyId, and auto-fills employeeName on selection', () => {
+    const employeeMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'emp-1', employeeId: 'EMP-001', fullName: 'Aina Rahman' },
+        ],
+      })),
+    };
     const injector = Injector.create({
       providers: [
         { provide: FormBuilder, useValue: new FormBuilder() },
@@ -30,13 +37,7 @@ describe('TimesheetFormComponent', () => {
         },
         {
           provide: EmployeeService,
-          useValue: {
-            getList: vi.fn().mockReturnValue(of({
-              items: [
-                { id: 'emp-1', employeeId: 'EMP-001', fullName: 'Aina Rahman' },
-              ],
-            })),
-          },
+          useValue: employeeMock,
         },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-sg' } },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
@@ -47,9 +48,11 @@ describe('TimesheetFormComponent', () => {
     comp.ngOnInit();
 
     expect(comp.companyCurrency).toBe('SGD');
+    expect(employeeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-sg' }));
 
     comp.form.patchValue({ companyId: 'comp-my' });
     expect(comp.companyCurrency).toBe('MYR');
+    expect(employeeMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-my' }));
 
     comp.form.patchValue({ employeeId: 'emp-1' });
     comp.onEmployeeSelected();

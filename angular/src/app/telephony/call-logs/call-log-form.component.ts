@@ -11,6 +11,7 @@ import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { TelephonyCallTypeDto } from '../../proxy/telephony/models';
 import type { CustomerDto } from '../../proxy/sales/models';
 import type { EmployeeDto } from '../../proxy/human-resources/models';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-call-log-form',
@@ -137,6 +138,7 @@ export class CallLogFormComponent implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService, { optional: true });
 
   form: FormGroup;
   isEdit = false;
@@ -167,7 +169,8 @@ export class CallLogFormComponent implements OnInit {
       next: res => this.customers.set(res.items ?? []),
       error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });
-    this.employeeService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+    const companyId = this.companyContext?.currentCompanyId?.() || undefined;
+    this.employeeService?.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.employees.set(res.items ?? []),
       error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });

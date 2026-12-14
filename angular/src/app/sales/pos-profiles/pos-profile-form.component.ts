@@ -241,11 +241,12 @@ export class PosProfileFormComponent implements OnInit {
       users: this.fb.array([]),
     });
 
-    this.warehouseService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+    const companyId = this.companyContext?.currentCompanyId?.() || undefined;
+    this.warehouseService?.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.warehouses.set(res.items ?? []),
       error: () => this.toaster.error('::FailedToLoadData'),
     });
-    this.projectService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+    this.projectService?.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.projects.set(res.items ?? []),
       error: () => this.toaster.error('::FailedToLoadData'),
     });
@@ -257,7 +258,7 @@ export class PosProfileFormComponent implements OnInit {
       next: res => this.modesOfPayment.set((res.items ?? []).filter(m => m.isActive !== false)),
       error: () => this.toaster.error('::FailedToLoadData'),
     });
-    this.accountService?.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
+    this.accountService?.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set((res.items ?? []).filter(a => !a.isGroup)),
       error: () => this.toaster.error('::FailedToLoadData'),
     });

@@ -64,6 +64,12 @@ public class AssetReportingAppService : ApplicationService, IAssetReportingAppSe
         var fromDate = input.FromDate.Date;
         var toDate = input.ToDate.Date;
 
+        // Per ERPNext PR #63602 (commit 73ebedaed4): validate report date range before querying.
+        if (fromDate > toDate)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         // Resolve effective finance book (user selection or company default)
         var bookQueryable = await _financeBookRepository.GetQueryableAsync();
         var defaultBook = bookQueryable.FirstOrDefault(fb => fb.CompanyId == input.CompanyId && fb.IsDefault);

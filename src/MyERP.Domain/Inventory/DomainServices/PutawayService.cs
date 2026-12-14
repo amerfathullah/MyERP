@@ -213,7 +213,109 @@ public class PutawayService : DomainService
 
         return rules;
     }
+
+    /// <summary>
+    /// Determines whether an existing Serial and Batch Bundle can be kept unchanged when putaway rules
+    /// run on a row per ERPNext PR #64272 (<c>putaway_rule.py: _split_bundles</c>):
+    /// reused only when the row was NOT split (<paramref name="splitRowCount"/> == 1), its allocated
+    /// quantity matches the bundle's total quantity at <paramref name="precision"/>, AND either the
+    /// transaction is Outward or the target warehouse still equals the bundle's warehouse.
+    /// </summary>
+    public static bool ShouldReuseOriginalBundleOnPutaway(
+        int splitRowCount,
+        decimal firstRowQty,
+        decimal bundleTotalQty,
+        bool isOutwardTransaction,
+        Guid? bundleWarehouseId,
+        Guid? targetWarehouseId,
+        int precision = 4)
+    {
+        if (splitRowCount != 1)
+        {
+            return false;
+        }
+
+        if (Math.Round(Math.Abs(firstRowQty) - Math.Abs(bundleTotalQty), precision, MidpointRounding.AwayFromZero) != 0m)
+        {
+            return false;
+        }
+
+        return isOutwardTransaction || bundleWarehouseId == targetWarehouseId;
+    }
+
+    /// <summary>
+    /// Resolves the warehouse for a putaway-copied/updated Serial and Batch Bundle per ERPNext PR #64272:
+    /// Inward bundles move to the putaway target warehouse; Outward bundles keep their source warehouse.
+    /// </summary>
+    public static Guid? ResolvePutawayBundleWarehouse(
+        bool isInwardTransaction,
+        Guid? existingBundleWarehouseId,
+        Guid? allocatedTargetWarehouseId)
+    {
+        return isInwardTransaction ? allocatedTargetWarehouseId : existingBundleWarehouseId;
+    }
+
+    /// <summary>
+    /// Cuts a Serial and Batch Bundle's entries into one slice per allocated putaway row quantity in
+    /// bundle order per ERPNext PR #64272 (<c>putaway_rule.py: _slice_entries</c>).
+    /// A batch entry may straddle two adjacent slices, decrementing remaining quantity at
+    /// <paramref name="precision"/>.
+    /// </summary>
+    public static List<List<PutawayBundleEntrySpec>> SliceSerialBatchEntriesForPutawaySplit(
+        IReadOnlyList<PutawayBundleEntrySpec>? entries,
+        IReadOnlyList<decimal>? targetQtys,
+        int precision = 4)
+    {
+        var slices = new List<List<PutawayBundleEntrySpec>>();
+        if (targetQtys == null || targetQtys.Count == 0)
+        {
+            return slices;
+        }
+
+        var source = entries ?? Array.Empty<PutawayBundleEntrySpec>();
+        var idx = 0;
+        var left = 0m;
+
+        foreach (var rawQty in targetQtys)
+        {
+            var share = new List<PutawayBundleEntrySpec>();
+            var need = Math.Round(Math.Abs(rawQty), precision, MidpointRounding.AwayFromZero);
+
+            while (need > 0m && idx < source.Count)
+            {
+                var entry = source[idx];
+                if (left == 0m)
+                {
+                    left = Math.Round(Math.Abs(entry.Qty), precision, MidpointRounding.AwayFromZero);
+                    if (left == 0m)
+                    {
+                        idx++;
+                        continue;
+                    }
+                }
+
+                var take = Math.Min(left, need);
+                share.Add(entry with { Qty = take });
+
+                left = Math.Round(left - take, precision, MidpointRounding.AwayFromZero);
+                need = Math.Round(need - take, precision, MidpointRounding.AwayFromZero);
+                if (left == 0m)
+                {
+                    idx++;
+                }
+            }
+
+            slices.Add(share);
+        }
+
+        return slices;
+    }
 }
+
+public sealed record PutawayBundleEntrySpec(
+    string? SerialNo,
+    Guid? BatchId,
+    decimal Qty);
 
 public class PutawayAllocation
 {

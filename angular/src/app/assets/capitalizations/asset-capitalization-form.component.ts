@@ -291,8 +291,9 @@ export class AssetCapitalizationFormComponent implements OnInit {
 
   ngOnInit(): void {
     const onError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    const companyId = this.companyContext?.currentCompanyId?.() || undefined;
 
-    this.assetService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+    this.assetService?.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.assets.set(res.items ?? []),
       error: onError,
     });
@@ -300,11 +301,11 @@ export class AssetCapitalizationFormComponent implements OnInit {
       next: res => this.items.set(res.items ?? []),
       error: onError,
     });
-    this.warehouseService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+    this.warehouseService?.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.warehouses.set(res.items ?? []),
       error: onError,
     });
-    this.accountService?.getList({ skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
+    this.accountService?.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set((res.items ?? []).filter(a => !a.isGroup)),
       error: onError,
     });
