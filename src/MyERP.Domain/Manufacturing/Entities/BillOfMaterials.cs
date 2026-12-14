@@ -870,7 +870,51 @@ public class BillOfMaterials : FullAuditedAggregateRoot<Guid>, IMultiTenant
         var operationQty = explodedQty / goodQty;
         return new SubAssemblyOperationScale(goodQty, operationQty, operationQty * bomQty);
     }
+
+    /// <summary>
+    /// Computes precision-rounded base-currency BOM cost totals and determines whether parent BOMs
+    /// must be updated per ERPNext PR #67893 (<c>bom/services/costing.py</c>):
+    /// rounds <c>BaseOperatingCost</c>, <c>BaseRawMaterialCost</c>, <c>BaseSecondaryItemsCost</c>,
+    /// and <c>BaseTotalCost</c> to <paramref name="currencyPrecision"/>, and propagates to parent BOMs
+    /// whenever either <c>TotalCost</c> or <c>BaseTotalCost</c> changed.
+    /// </summary>
+    public static BomRoundedCostSummary CalculateRoundedBomBaseCosts(
+        decimal operatingCost,
+        decimal rawMaterialCost,
+        decimal secondaryItemsCost,
+        decimal conversionRate,
+        decimal previousTotalCost,
+        decimal previousBaseTotalCost,
+        int currencyPrecision = 2)
+    {
+        var rate = conversionRate > 0m ? conversionRate : 1m;
+        var totalCost = operatingCost + rawMaterialCost - secondaryItemsCost;
+        var baseOperatingCost = Math.Round(operatingCost * rate, currencyPrecision, MidpointRounding.AwayFromZero);
+        var baseRawMaterialCost = Math.Round(rawMaterialCost * rate, currencyPrecision, MidpointRounding.AwayFromZero);
+        var baseSecondaryItemsCost = Math.Round(secondaryItemsCost * rate, currencyPrecision, MidpointRounding.AwayFromZero);
+        var baseTotalCost = Math.Round(
+            baseOperatingCost + baseRawMaterialCost - baseSecondaryItemsCost,
+            currencyPrecision,
+            MidpointRounding.AwayFromZero);
+
+        var shouldUpdateParentBoms = totalCost != previousTotalCost || baseTotalCost != previousBaseTotalCost;
+        return new BomRoundedCostSummary(
+            totalCost,
+            baseOperatingCost,
+            baseRawMaterialCost,
+            baseSecondaryItemsCost,
+            baseTotalCost,
+            shouldUpdateParentBoms);
+    }
 }
+
+public readonly record struct BomRoundedCostSummary(
+    decimal TotalCost,
+    decimal BaseOperatingCost,
+    decimal BaseRawMaterialCost,
+    decimal BaseSecondaryItemsCost,
+    decimal BaseTotalCost,
+    bool ShouldUpdateParentBoms);
 
 public readonly record struct SubAssemblyOperationScale(
     decimal GoodQty,

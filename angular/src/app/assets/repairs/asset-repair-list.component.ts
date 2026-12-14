@@ -109,7 +109,8 @@ export class AssetRepairListComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadData();
-    this.assetService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe(r => {
+    const cid = this.companyContext.currentCompanyId() || undefined;
+    this.assetService.getList({ companyId: cid, skipCount: 0, maxResultCount: 200 } as any).subscribe(r => {
       const map: Record<string, string> = {};
       (r.items ?? []).forEach((a: any) => { map[a.id] = a.assetName || a.assetCode || a.id; });
       this.assetNames.set(map);

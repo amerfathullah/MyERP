@@ -340,4 +340,31 @@ public class ProductionPlan : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return string.Equals(sourceLinkFieldValue, linkValue, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Computes pending quantity of a Sales Order item for Production Plan planning
+    /// per ERPNext PR #67897 (<c>production_plan/services/sales_order_planning.py</c>):
+    /// subtracts only stock reservations NOT originating from the item's own Work Orders
+    /// (<c>stockReservedQty - reservedWorkOrderOutputQty</c>), then compares <c>workOrderQty</c>
+    /// against <c>deliveredQty * conversionFactor + reservedWorkOrderOutputQty</c> so reserved
+    /// Work Order output is never double-counted.
+    /// </summary>
+    public static decimal CalculateSalesOrderPendingQtyForProductionPlan(
+        decimal stockQty,
+        decimal stockReservedQty,
+        decimal reservedWorkOrderOutputQty,
+        decimal workOrderQty,
+        decimal deliveredQty,
+        decimal conversionFactor,
+        decimal productionPlanQty,
+        int precision = 4)
+    {
+        var factor = conversionFactor > 0m ? conversionFactor : 1m;
+        var reservedFromStock = stockReservedQty - reservedWorkOrderOutputQty;
+        var qtyAfterStockReservation = stockQty - reservedFromStock;
+        var deliveredOrReservedOutput = (deliveredQty * factor) + reservedWorkOrderOutputQty;
+        var pending = qtyAfterStockReservation - Math.Max(Math.Max(workOrderQty, deliveredOrReservedOutput), 0m);
+        var capped = Math.Min(pending, stockQty - productionPlanQty);
+        return Math.Round(capped, precision, MidpointRounding.AwayFromZero);
+    }
 }

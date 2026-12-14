@@ -1416,6 +1416,24 @@ public class PickListManager : DomainService
             && locations.Any(row => (!row.SalesOrderId.HasValue || row.SalesOrderId.Value == Guid.Empty)
                                     && row.PickedQty > row.DeliveredQty);
     }
+
+    /// <summary>
+    /// Resolves the target document currency when creating a Delivery Note or Sales Invoice from a
+    /// Pick List without a Sales Order per ERPNext PR #67877 (<c>pick_list/mapper.py: create_delivery_wo_so</c>):
+    /// prefers the Customer's default currency, falling back to the Company's default currency (never a
+    /// global default currency).
+    /// </summary>
+    public static string ResolveCurrencyForPickListDeliveryWithoutSalesOrder(
+        string? customerDefaultCurrency,
+        string? companyDefaultCurrency)
+    {
+        if (!string.IsNullOrWhiteSpace(customerDefaultCurrency))
+        {
+            return customerDefaultCurrency.Trim();
+        }
+
+        return companyDefaultCurrency?.Trim() ?? string.Empty;
+    }
 }
 
 public sealed record RepackedPackedItemRow(

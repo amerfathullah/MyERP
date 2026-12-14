@@ -14,6 +14,7 @@ describe('AssetRepairListComponent', () => {
       complete: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Complete failed' } } }))),
       cancel: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Cancel failed' } } }))),
     };
+    const assetMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
     const toaster = { success: vi.fn(), error: vi.fn() };
     const confirmation = { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) };
 
@@ -21,14 +22,15 @@ describe('AssetRepairListComponent', () => {
       providers: [
         { provide: AssetRepairService, useValue: service },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
-        { provide: AssetService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: AssetService, useValue: assetMock },
         { provide: ConfirmationService, useValue: confirmation },
         { provide: ToasterService, useValue: toaster },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new AssetRepairListComponent());
-    comp.loadData();
+    comp.ngOnInit();
+    expect(assetMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
     expect(comp.isLoading()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Load repairs failed');
 

@@ -316,7 +316,7 @@ export class AssetRepairFormComponent implements OnInit {
 
   ngOnInit(): void {
     const cid = this.companyContext.currentCompanyId();
-    this.assetService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe(r => {
+    this.assetService.getList({ companyId: cid ?? undefined, skipCount: 0, maxResultCount: 200 } as any).subscribe(r => {
       this.assets.set((r.items ?? []).filter(a => a.status !== AssetStatus.Sold && a.status !== AssetStatus.Scrapped));
     });
     this.costCenterService.getList({ companyId: cid ?? undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe(r => {

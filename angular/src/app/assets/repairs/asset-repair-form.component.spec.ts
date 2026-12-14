@@ -23,6 +23,7 @@ function createForm(routeId: string | null = null, serviceOverrides: Record<stri
     getConsumedItemValuationRate: vi.fn().mockReturnValue(of(15)),
     ...serviceOverrides,
   };
+  const assetServiceMock = { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'ast-1', assetName: 'CNC', status: 1 }] })) };
   const routerMock = { navigate: vi.fn() };
   const toasterMock = { success: vi.fn(), error: vi.fn() };
 
@@ -30,7 +31,7 @@ function createForm(routeId: string | null = null, serviceOverrides: Record<stri
     providers: [
       FormBuilder,
       { provide: AssetRepairService, useValue: repairServiceMock },
-      { provide: AssetService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'ast-1', assetName: 'CNC', status: 1 }] })) } },
+      { provide: AssetService, useValue: assetServiceMock },
       { provide: CostCenterService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
       { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'item-1', itemCode: 'P-1', itemName: 'Bearing', maintainStock: true }] })) } },
       { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'wh-1', name: 'Main Store', isGroup: false }] })) } },
@@ -45,12 +46,13 @@ function createForm(routeId: string | null = null, serviceOverrides: Record<stri
 
   const comp = runInInjectionContext(injector, () => new AssetRepairFormComponent());
   comp.ngOnInit();
-  return { comp, repairServiceMock, routerMock, toasterMock };
+  return { comp, repairServiceMock, assetServiceMock, routerMock, toasterMock };
 }
 
 describe('AssetRepairFormComponent consumed stock items & FIFO rate lookup', () => {
   it('fetches outgoing valuation rate on item, warehouse, qty, and completionDate changes', () => {
-    const { comp, repairServiceMock } = createForm();
+    const { comp, repairServiceMock, assetServiceMock } = createForm();
+    expect(assetServiceMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
     comp.form.patchValue({ assetId: 'ast-1', completionDate: '2026-11-18' });
 
     comp.addStockItemRow();

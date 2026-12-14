@@ -568,6 +568,66 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
         var derivedLoss = Math.Round(forQuantity - completedQty - pendingQty, precision, MidpointRounding.AwayFromZero);
         return (remaining, maxCompleted, derivedLoss);
     }
+
+    /// <summary>
+    /// Clips Job Card time logs to <c>[rangeStart, rangeEnd]</c> and computes workstation minutes
+    /// using the union of overlapping intervals so parallel operators count once
+    /// per ERPNext PR #67887 (<c>cost_of_poor_quality_report.py: clip_to_date_range</c>).
+    /// </summary>
+    public static (decimal TotalMinutes, decimal OperatingCost) ClipTimeLogsAndCalculateWorkstationCost(
+        IEnumerable<(DateTime FromTime, DateTime ToTime)>? timeLogs,
+        decimal hourRate,
+        DateTime? rangeStart = null,
+        DateTime? rangeEnd = null)
+    {
+        if (timeLogs == null)
+        {
+            return (0m, 0m);
+        }
+
+        var clipped = new List<(DateTime Start, DateTime End)>();
+        foreach (var log in timeLogs)
+        {
+            var start = rangeStart.HasValue && rangeStart.Value > log.FromTime ? rangeStart.Value : log.FromTime;
+            var end = rangeEnd.HasValue && rangeEnd.Value < log.ToTime ? rangeEnd.Value : log.ToTime;
+            if (start < end)
+            {
+                clipped.Add((start, end));
+            }
+        }
+
+        if (clipped.Count == 0)
+        {
+            return (0m, 0m);
+        }
+
+        clipped.Sort((a, b) => a.Start.CompareTo(b.Start));
+        var mergedMinutes = 0m;
+        var curStart = clipped[0].Start;
+        var curEnd = clipped[0].End;
+
+        for (var i = 1; i < clipped.Count; i++)
+        {
+            if (clipped[i].Start <= curEnd)
+            {
+                if (clipped[i].End > curEnd)
+                {
+                    curEnd = clipped[i].End;
+                }
+            }
+            else
+            {
+                mergedMinutes += (decimal)(curEnd - curStart).TotalMinutes;
+                curStart = clipped[i].Start;
+                curEnd = clipped[i].End;
+            }
+        }
+
+        mergedMinutes += (decimal)(curEnd - curStart).TotalMinutes;
+        var roundedMinutes = Math.Round(mergedMinutes, 2, MidpointRounding.AwayFromZero);
+        var operatingCost = hourRate * mergedMinutes / 60m;
+        return (roundedMinutes, operatingCost);
+    }
 }
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>
