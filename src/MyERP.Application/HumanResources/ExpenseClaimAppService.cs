@@ -69,6 +69,17 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
                 .WithData("field", "Amount");
         }
 
+        if (input.CompanyId != Guid.Empty && input.EmployeeId != Guid.Empty)
+        {
+            var employee = await _employeeRepository.FindAsync(input.EmployeeId);
+            if (employee != null && employee.CompanyId != Guid.Empty && employee.CompanyId != input.CompanyId)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("employeeCompany", employee.CompanyId)
+                    .WithData("claimCompany", input.CompanyId);
+            }
+        }
+
         var ec = new ExpenseClaim(GuidGenerator.Create(), input.CompanyId, input.EmployeeId,
             input.PostingDate, CurrentTenant.Id)
         { EmployeeName = input.EmployeeName, ExpenseType = input.ExpenseType };

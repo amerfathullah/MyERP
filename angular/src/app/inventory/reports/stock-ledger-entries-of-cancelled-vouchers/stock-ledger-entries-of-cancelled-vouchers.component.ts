@@ -150,7 +150,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
             <div class="col-md-3 col-sm-6 col-12">
               <div class="card bg-primary-subtle border-0 shadow-sm p-3 text-center">
                 <span class="text-primary small fw-semibold">{{ '::DiscrepancyStockValue' | abpLocalization }}</span>
-                <span class="h4 mb-0 fw-bold text-primary">{{ report()!.totalDiscrepancyValue | currency: 'MYR' }}</span>
+                <span class="h4 mb-0 fw-bold text-primary">{{ report()!.totalDiscrepancyValue | currency: companyCurrency() }}</span>
               </div>
             </div>
           </div>
@@ -230,7 +230,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
                       [class.text-danger]="row.stockValueDifference < 0"
                       [class.text-success]="row.stockValueDifference > 0"
                     >
-                      {{ row.stockValueDifference | currency: 'MYR' }}
+                      {{ row.stockValueDifference | currency: companyCurrency() }}
                     </td>
                     <td>
                       @if (row.serialAndBatchBundleId) {
@@ -279,6 +279,7 @@ export class StockLedgerEntriesOfCancelledVouchersComponent implements OnInit {
   items = signal<ItemDto[]>([]);
   selectedVoucherKeys = signal<CancelledVoucherKeyDto[]>([]);
   repairMessages = signal<string[]>([]);
+  companyCurrency = computed<string>(() => this.companyContext.currentCurrency?.() || 'MYR');
 
   filteredRows = computed<StockLedgerEntryOfCancelledVoucherRowDto[]>(() => {
     const data = this.report();

@@ -444,8 +444,13 @@ export class PaymentEntryFormComponent implements OnInit {
   }
 
   fetchExchangeRate(fromCurrency: string): void {
+    const companyCurrency = this.companyContext.currentCurrency?.() || 'MYR';
+    if (!fromCurrency || fromCurrency === companyCurrency) {
+      this.form.patchValue({ exchangeRate: 1 });
+      return;
+    }
     const date = this.form.get('paymentDate')?.value || new Date().toISOString().split('T')[0];
-    this.currencyExchangeService.getRate(fromCurrency, 'MYR', date).subscribe({
+    this.currencyExchangeService.getRate(fromCurrency, companyCurrency, date).subscribe({
       next: (res: any) => {
         if (res?.rate) {
           this.form.patchValue({ exchangeRate: res.rate });

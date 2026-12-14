@@ -146,7 +146,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
             <div class="col-md-3 col-sm-6 col-12">
               <div class="card bg-primary-subtle border-0 shadow-sm p-3 text-center">
                 <span class="text-primary small fw-semibold">{{ '::TotalStockValue' | abpLocalization }}</span>
-                <span class="h5 mb-0 fw-bold text-primary">{{ report()!.totalStockValue | currency: 'MYR' }}</span>
+                <span class="h5 mb-0 fw-bold text-primary">{{ report()!.totalStockValue | currency: companyCurrency() }}</span>
               </div>
             </div>
           </div>
@@ -231,14 +231,14 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
                       {{ row.quantity | number: '1.2-2' }}
                     </td>
                     <td class="text-end small">
-                      {{ row.incomingRate | currency: 'MYR' }}
+                      {{ row.incomingRate | currency: companyCurrency() }}
                     </td>
                     <td
                       class="text-end small fw-semibold"
                       [class.text-success]="row.stockValueDifference > 0"
                       [class.text-danger]="row.stockValueDifference < 0"
                     >
-                      {{ row.stockValueDifference | currency: 'MYR' }}
+                      {{ row.stockValueDifference | currency: companyCurrency() }}
                     </td>
                     <td>
                       @if (row.isCancelled) {
@@ -278,6 +278,7 @@ export class SerialAndBatchSummaryComponent implements OnInit {
   report = signal<SerialAndBatchSummaryReportDto | null>(null);
   warehouses = signal<WarehouseDto[]>([]);
   items = signal<ItemDto[]>([]);
+  companyCurrency = computed<string>(() => this.companyContext.currentCurrency?.() || 'MYR');
 
   filteredRows = computed<SerialAndBatchSummaryRowDto[]>(() => {
     const data = this.report();

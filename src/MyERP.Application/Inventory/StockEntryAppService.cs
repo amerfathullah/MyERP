@@ -1891,6 +1891,13 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                     .WithData("costCenterCompany", ccMismatch.CompanyId)
                     .WithData("stockEntryCompany", companyId);
             }
+            var groupCc = costCenters.FirstOrDefault(c => c.IsGroup);
+            if (groupCc != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("costCenter", groupCc.Name)
+                    .WithData("detail", $"Cost Center {groupCc.Name} is a group cost center and cannot be used in a Stock Entry.");
+            }
         }
 
         var allProjectIds = input.Items
@@ -1933,6 +1940,13 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                     .WithData("accountCompany", acctMismatch.CompanyId)
                     .WithData("stockEntryCompany", companyId);
             }
+            var groupAcct = accounts.FirstOrDefault(a => a.IsGroup);
+            if (groupAcct != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", groupAcct.AccountCode)
+                    .WithData("accountName", groupAcct.AccountName);
+            }
         }
 
         var allWarehouseIds = input.Items
@@ -1952,6 +1966,12 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                 throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                     .WithData("warehouseCompany", whMismatch.CompanyId)
                     .WithData("stockEntryCompany", companyId);
+            }
+            var groupWh = warehouses.FirstOrDefault(w => w.IsGroup);
+            if (groupWh != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.GroupWarehouseCannotReceiveStock)
+                    .WithData("warehouse", groupWh.Name);
             }
         }
 

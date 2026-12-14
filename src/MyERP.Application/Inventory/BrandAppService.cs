@@ -32,6 +32,8 @@ public class BrandAppService : ApplicationService, IBrandAppService
     [Authorize(MyERPPermissions.Items.Create)]
     public async Task<BrandDto> CreateAsync(CreateUpdateBrandDto input)
     {
+        await ValidateBrandDefaultsAsync(input);
+
         var brand = new Brand(GuidGenerator.Create(), input.Name, CurrentTenant.Id)
         {
             Description = input.Description,
@@ -55,6 +57,8 @@ public class BrandAppService : ApplicationService, IBrandAppService
     [Authorize(MyERPPermissions.Items.Edit)]
     public async Task<BrandDto> UpdateAsync(Guid id, CreateUpdateBrandDto input)
     {
+        await ValidateBrandDefaultsAsync(input);
+
         var brand = await _repository.GetAsync(id);
         brand.Rename(input.Name);
         brand.Description = input.Description;
@@ -76,4 +80,55 @@ public class BrandAppService : ApplicationService, IBrandAppService
 
     [Authorize(MyERPPermissions.Items.Delete)]
     public async Task DeleteAsync(Guid id) => await _repository.DeleteAsync(id);
+
+    private async Task ValidateBrandDefaultsAsync(CreateUpdateBrandDto input)
+    {
+        if (LazyServiceProvider == null)
+            return;
+
+        if (input.DefaultWarehouseId.HasValue && input.DefaultWarehouseId.Value != Guid.Empty)
+        {
+            var whRepo = LazyServiceProvider.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                var wh = await whRepo.FindAsync(input.DefaultWarehouseId.Value)
+                    ?? (await whRepo.GetQueryableAsync())?.FirstOrDefault(w => w.Id == input.DefaultWarehouseId.Value);
+                if (wh?.IsGroup == true)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.GroupWarehouseCannotReceiveStock)
+                        .WithData("warehouse", wh.Name);
+                }
+            }
+        }
+
+        var accountIds = new[]
+        {
+            input.DefaultIncomeAccountId ?? Guid.Empty,
+            input.DefaultExpenseAccountId ?? Guid.Empty,
+        }.Where(id => id != Guid.Empty).Distinct().ToList();
+
+        if (accountIds.Count > 0)
+        {
+            var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>();
+            if (accountRepo != null)
+            {
+                IQueryable<Accounting.Entities.Account>? queryable = null;
+                foreach (var accountId in accountIds)
+                {
+                    var acc = await accountRepo.FindAsync(accountId);
+                    if (acc == null)
+                    {
+                        queryable ??= await accountRepo.GetQueryableAsync();
+                        acc = queryable?.FirstOrDefault(a => a.Id == accountId);
+                    }
+                    if (acc?.IsGroup == true)
+                    {
+                        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                            .WithData("accountCode", acc.AccountCode)
+                            .WithData("accountName", acc.AccountName);
+                    }
+                }
+            }
+        }
+    }
 }

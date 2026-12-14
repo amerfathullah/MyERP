@@ -45,6 +45,7 @@ public class ItemAppService :
     {
         await ValidateDefaultUomsAsync(Guid.Empty, input);
         await PopulateItemGroupDefaultsSnapshotOnCreateAsync(input);
+        await ValidateItemDefaultReferencesAsync(input);
         var created = await base.CreateAsync(input);
         await EnsureItemDefaultSnapshotFromGroupAsync(created.Id, input);
         if (input.StandardSellingPrice > 0)
@@ -147,6 +148,7 @@ public class ItemAppService :
     public override async Task<ItemDto> UpdateAsync(Guid id, CreateUpdateItemDto input)
     {
         await ValidateDefaultUomsAsync(id, input);
+        await ValidateItemDefaultReferencesAsync(input);
         var existing = await Repository.GetAsync(id);
 
         // If changing default Unit of Measure (Stock UOM), validate no transactions or active documents exist (ERPNext PR #60318 / commit 56d058f26c)
@@ -1283,6 +1285,75 @@ public class ItemAppService :
             .OrderByDescending(s => s.IsUnderstocked)
             .ThenBy(s => s.DaysOfStockRemaining)
             .ToList();
+    }
+
+    private async Task ValidateItemDefaultReferencesAsync(CreateUpdateItemDto input)
+    {
+        if (LazyServiceProvider == null)
+            return;
+
+        if (input.DefaultWarehouseId.HasValue && input.DefaultWarehouseId.Value != Guid.Empty)
+        {
+            var whRepo = LazyServiceProvider.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                var wh = await whRepo.FindAsync(input.DefaultWarehouseId.Value)
+                    ?? (await whRepo.GetQueryableAsync())?.FirstOrDefault(w => w.Id == input.DefaultWarehouseId.Value);
+                if (wh != null)
+                {
+                    if (input.CompanyId != Guid.Empty && wh.CompanyId != Guid.Empty && wh.CompanyId != input.CompanyId)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("warehouseCompany", wh.CompanyId)
+                            .WithData("itemCompany", input.CompanyId);
+                    }
+                    if (wh.IsGroup)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.GroupWarehouseCannotReceiveStock)
+                            .WithData("warehouse", wh.Name);
+                    }
+                }
+            }
+        }
+
+        var accountIds = new[]
+        {
+            input.DefaultIncomeAccountId ?? Guid.Empty,
+            input.DefaultExpenseAccountId ?? Guid.Empty,
+            input.DefaultInventoryAccountId ?? Guid.Empty,
+        }.Where(id => id != Guid.Empty).Distinct().ToList();
+
+        if (accountIds.Count > 0)
+        {
+            var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>();
+            if (accountRepo != null)
+            {
+                IQueryable<Accounting.Entities.Account>? queryable = null;
+                foreach (var accountId in accountIds)
+                {
+                    var acc = await accountRepo.FindAsync(accountId);
+                    if (acc == null)
+                    {
+                        queryable ??= await accountRepo.GetQueryableAsync();
+                        acc = queryable?.FirstOrDefault(a => a.Id == accountId);
+                    }
+                    if (acc == null) continue;
+
+                    if (input.CompanyId != Guid.Empty && acc.CompanyId != Guid.Empty && acc.CompanyId != input.CompanyId)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("accountCompany", acc.CompanyId)
+                            .WithData("itemCompany", input.CompanyId);
+                    }
+                    if (acc.IsGroup)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                            .WithData("accountCode", acc.AccountCode)
+                            .WithData("accountName", acc.AccountName);
+                    }
+                }
+            }
+        }
     }
 }
 

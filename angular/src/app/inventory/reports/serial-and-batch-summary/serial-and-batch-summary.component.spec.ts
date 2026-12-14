@@ -24,7 +24,7 @@ describe('SerialAndBatchSummaryComponent', () => {
         { provide: SerialAndBatchSummaryService, useValue: { getReport: vi.fn().mockReturnValue(of({ rows: [] })) } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: WarehouseService, useValue: warehouseMock },
-        { provide: CompanyContextService, useValue: { selectedCompanyId: () => 'co-1' } },
+        { provide: CompanyContextService, useValue: { selectedCompanyId: () => 'co-1', currentCurrency: () => 'USD' } },
         { provide: ToasterService, useValue: { error: vi.fn() } },
       ],
     });
@@ -34,5 +34,6 @@ describe('SerialAndBatchSummaryComponent', () => {
 
     expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
     expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1-leaf']);
+    expect(comp.companyCurrency()).toBe('USD');
   });
 });

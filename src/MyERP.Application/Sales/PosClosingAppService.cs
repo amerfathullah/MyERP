@@ -70,6 +70,8 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
     [Authorize(MyERPPermissions.SalesInvoices.Submit)]
     public async Task<PosClosingDto> CreateAsync(CreatePosClosingDto input)
     {
+        await ValidateClosingCompanyBoundariesAsync(input);
+
         var entry = new PosClosingEntry(
             GuidGenerator.Create(), input.CompanyId, input.PosProfileId,
             input.PosOpeningEntryId, input.UserId, CurrentTenant.Id,
@@ -576,6 +578,44 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
         }
 
         return amountByMode;
+    }
+
+    private async Task ValidateClosingCompanyBoundariesAsync(CreatePosClosingDto input)
+    {
+        if (input.CompanyId == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        if (input.PosProfileId != Guid.Empty)
+        {
+            var profileRepo = LazyServiceProvider.LazyGetService<IRepository<PosProfile, Guid>>();
+            if (profileRepo != null)
+            {
+                var profile = await profileRepo.FindAsync(input.PosProfileId)
+                    ?? (await profileRepo.GetQueryableAsync())?.FirstOrDefault(p => p.Id == input.PosProfileId);
+                if (profile != null && profile.CompanyId != Guid.Empty && profile.CompanyId != input.CompanyId)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("posProfileCompany", profile.CompanyId)
+                        .WithData("closingCompany", input.CompanyId);
+                }
+            }
+        }
+
+        if (input.PosOpeningEntryId != Guid.Empty)
+        {
+            var openingRepo = LazyServiceProvider.LazyGetService<IRepository<PosOpeningEntry, Guid>>();
+            if (openingRepo != null)
+            {
+                var opening = await openingRepo.FindAsync(input.PosOpeningEntryId)
+                    ?? (await openingRepo.GetQueryableAsync())?.FirstOrDefault(o => o.Id == input.PosOpeningEntryId);
+                if (opening != null && opening.CompanyId != Guid.Empty && opening.CompanyId != input.CompanyId)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("posOpeningCompany", opening.CompanyId)
+                        .WithData("closingCompany", input.CompanyId);
+                }
+            }
+        }
     }
 }
 

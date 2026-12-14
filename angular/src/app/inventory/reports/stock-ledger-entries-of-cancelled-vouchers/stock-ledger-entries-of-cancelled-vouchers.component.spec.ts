@@ -24,7 +24,7 @@ describe('StockLedgerEntriesOfCancelledVouchersComponent', () => {
         { provide: StockLedgerEntriesOfCancelledVouchersService, useValue: { getReport: vi.fn().mockReturnValue(of({ rows: [] })) } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: WarehouseService, useValue: warehouseMock },
-        { provide: CompanyContextService, useValue: { selectedCompanyId: () => 'co-1' } },
+        { provide: CompanyContextService, useValue: { selectedCompanyId: () => 'co-1', currentCurrency: () => 'SGD' } },
         { provide: ConfirmationService, useValue: { warn: vi.fn() } },
         { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
       ],
@@ -35,5 +35,6 @@ describe('StockLedgerEntriesOfCancelledVouchersComponent', () => {
 
     expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
     expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1-leaf']);
+    expect(comp.companyCurrency()).toBe('SGD');
   });
 });
