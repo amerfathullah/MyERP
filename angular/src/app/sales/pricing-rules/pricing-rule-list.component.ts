@@ -88,7 +88,10 @@ export class PricingRuleListComponent implements OnInit {
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
       .subscribe({
         next: (r) => { this.rules = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
-        error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
+        error: (err: any) => {
+          this.isLoading = false;
+          this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
+        },
       });
   }
 

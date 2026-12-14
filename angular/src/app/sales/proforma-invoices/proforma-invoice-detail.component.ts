@@ -184,9 +184,9 @@ export class ProformaInvoiceDetailComponent implements OnInit {
         this.emailMessage = content?.message ?? '';
         this.loadingEmailContent = false;
       },
-      error: () => {
+      error: (err: any) => {
         this.loadingEmailContent = false;
-        this.toaster.error('::FailedToLoadData');
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
       },
     });
   }
@@ -195,7 +195,10 @@ export class ProformaInvoiceDetailComponent implements OnInit {
     this.loading.set(true);
     this.proformaService.get(id).subscribe({
       next: (data) => { this.proforma.set(data); this.loading.set(false); },
-      error: () => { this.loading.set(false); this.toaster.error('::FailedToLoadData'); },
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
+      },
     });
   }
 
@@ -206,7 +209,8 @@ export class ProformaInvoiceDetailComponent implements OnInit {
         next: () => {
           this.toaster.success('::SuccessfullyCancelled');
           this.load(this.proforma()!.id);
-        }
+        },
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
       });
     });
   }

@@ -1647,8 +1647,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         var query = from si in salesQuery
                     join c in custQuery on si.CustomerId equals c.Id into custJoin
                     from c in custJoin.DefaultIfEmpty()
-                    where (si.BuyerTin == null || si.BuyerTin == "" || si.BuyerTin == EInvoiceConsts.GenericBuyerTin || si.BuyerTin == "EI00000000030")
-                       && (c == null || c.Tin == null || c.Tin == "" || c.Tin == EInvoiceConsts.GenericBuyerTin || c.Tin == "EI00000000030")
+                    where (si.BuyerTin == null || si.BuyerTin == "" || si.BuyerTin == "EI00000000010" || si.BuyerTin == EInvoiceConsts.GenericBuyerTin || si.BuyerTin == "EI00000000030")
+                       && (c == null || c.Tin == null || c.Tin == "" || c.Tin == "EI00000000010" || c.Tin == EInvoiceConsts.GenericBuyerTin || c.Tin == "EI00000000030")
                     orderby si.IssueDate descending, si.InvoiceNumber descending
                     select new ConsolidationCandidateDto
                     {

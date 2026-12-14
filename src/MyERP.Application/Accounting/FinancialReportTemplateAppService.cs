@@ -65,9 +65,19 @@ public class FinancialReportTemplateAppService : ApplicationService, IFinancialR
     [Authorize(MyERPPermissions.Accounts.Create)]
     public async Task<FinancialReportTemplateDto> CreateAsync(CreateFinancialReportTemplateDto input)
     {
-        var template = new FinancialReportTemplate(Guid.NewGuid(), input.Name, input.ReportType);
-        template.CompanyId = input.CompanyId;
-        template.Description = input.Description;
+        if (string.IsNullOrWhiteSpace(input.Name))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Financial report template name is required.");
+        }
+
+        var id = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+        var template = new FinancialReportTemplate(id, input.Name.Trim(), input.ReportType)
+        {
+            TenantId = LazyServiceProvider != null ? CurrentTenant.Id : null,
+            CompanyId = input.CompanyId,
+            Description = input.Description,
+        };
 
         foreach (var rowDto in input.Rows.OrderBy(r => r.SortOrder))
         {

@@ -151,6 +151,8 @@ public class AccountAppService :
 
     public override async Task<AccountDto> CreateAsync(CreateUpdateAccountDto input)
     {
+        await ValidateParentAccountAsync(input.CompanyId, null, input.ParentAccountId);
+
         if (string.IsNullOrWhiteSpace(input.Currency))
         {
             var companyRepo = CompanyRepository;
@@ -207,6 +209,17 @@ public class AccountAppService :
     public override async Task<AccountDto> UpdateAsync(Guid id, CreateUpdateAccountDto input)
     {
         var entity = await Repository.GetAsync(id);
+        await ValidateParentAccountAsync(entity.CompanyId, id, input.ParentAccountId);
+
+        if (entity.IsGroup && !input.IsGroup)
+        {
+            var childQuery = await Repository.GetQueryableAsync();
+            if (childQuery.Any(a => a.ParentAccountId == id))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Cannot convert Group Account '{entity.AccountName}' with existing child accounts into a ledger.");
+            }
+        }
 
         // Block changing account sub-type from Stock when stock transactions exist
         // Per ERPNext PR #57283
@@ -250,6 +263,50 @@ public class AccountAppService :
         }
 
         return await base.UpdateAsync(id, input);
+    }
+
+    private async Task ValidateParentAccountAsync(Guid companyId, Guid? currentId, Guid? parentAccountId)
+    {
+        if (!parentAccountId.HasValue || parentAccountId.Value == Guid.Empty) return;
+
+        if (currentId.HasValue && parentAccountId.Value == currentId.Value)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "An account cannot be its own parent.");
+        }
+
+        var parent = await Repository.FindAsync(parentAccountId.Value);
+        if (parent == null) return;
+
+        if (companyId != Guid.Empty && parent.CompanyId != Guid.Empty && parent.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("parentCompany", parent.CompanyId)
+                .WithData("accountCompany", companyId);
+        }
+
+        if (!parent.IsGroup)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Parent Account '{parent.AccountName}' must be a group account.");
+        }
+
+        if (currentId.HasValue)
+        {
+            var visited = new HashSet<Guid> { currentId.Value };
+            var cursor = parent.ParentAccountId;
+            while (cursor.HasValue)
+            {
+                if (!visited.Add(cursor.Value))
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", "Circular parent hierarchy detected in Chart of Accounts.");
+                }
+
+                var ancestor = await Repository.FindAsync(cursor.Value);
+                cursor = ancestor?.ParentAccountId;
+            }
+        }
     }
 
     private async Task ValidateNotCompanyDefaultAccountAsync(Account account, string action)

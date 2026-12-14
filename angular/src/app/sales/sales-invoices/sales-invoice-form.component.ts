@@ -194,19 +194,22 @@ export class SalesInvoiceFormComponent implements OnInit {
       }
     });
 
+    const onLookupError = (err: any) => this.toaster.error(
+      err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
+
     // Load customer list for dropdown
     this.customerService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' })
-      .subscribe({ next: res => this.customers.set(res.items ?? []), error: () => this.toaster.error('::FailedToLoadData') });
+      .subscribe({ next: res => this.customers.set(res.items ?? []), error: onLookupError });
 
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
-      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: () => this.toaster.error('::FailedToLoadData') });
+      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: onLookupError });
 
     // Load warehouses for UpdateStock option (filtered by current invoice company)
     this.loadWarehouses(this.form.get('companyId')?.value);
 
     // Load payment terms templates
     this.paymentTermsService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
-      .subscribe({ next: res => this.paymentTermsTemplates.set(res.items ?? []), error: () => this.toaster.error('::FailedToLoadData') });
+      .subscribe({ next: res => this.paymentTermsTemplates.set(res.items ?? []), error: onLookupError });
 
     // Load sales persons for commission split
     this.salesPersonService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any)
@@ -214,7 +217,7 @@ export class SalesInvoiceFormComponent implements OnInit {
         next: (res: any) => this.salesPersons.set((res.items ?? [])
           .filter((sp: any) => sp.isEnabled && !sp.isGroup)
           .map((sp: any) => ({ id: sp.id, name: sp.name, commissionRate: sp.commissionRate ?? 0 }))),
-        error: () => this.toaster.error('::FailedToLoadData'),
+        error: onLookupError,
       });
 
     // Load tax categories for tax template selector

@@ -246,7 +246,7 @@ public class EInvoiceConsolidationService : DomainService
 
     /// <summary>
     /// Returns true only when <paramref name="tin"/> is a real registered buyer TIN,
-    /// treating blank values and LHDN generic consumer B2C TINs (EI00000000020 / EI00000000030) as B2C.
+    /// treating blank values and LHDN generic consumer B2C TINs (EI00000000010 / EI00000000020 / EI00000000030) as B2C.
     /// </summary>
     public static bool IsRealB2BTin(string? tin)
     {
@@ -254,7 +254,8 @@ public class EInvoiceConsolidationService : DomainService
             return false;
 
         var normalized = tin.Trim();
-        return !string.Equals(normalized, EInvoiceConsts.GenericBuyerTin, StringComparison.OrdinalIgnoreCase)
+        return !string.Equals(normalized, "EI00000000010", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(normalized, EInvoiceConsts.GenericBuyerTin, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(normalized, "EI00000000030", StringComparison.OrdinalIgnoreCase);
     }
 
