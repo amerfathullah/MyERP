@@ -268,8 +268,9 @@ export class WarehouseWiseStockBalanceComponent implements OnInit {
           (res.items || []).filter((w: any) => !companyId || !w.companyId || w.companyId === companyId)
         );
       },
-      error: () => {
+      error: (err: any) => {
         this.warehouses.set([]);
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData'));
       },
     });
   }
@@ -294,9 +295,16 @@ export class WarehouseWiseStockBalanceComponent implements OnInit {
         error: (err: any) => {
           this.data.set(null);
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
         },
       });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   exportCsv() {

@@ -36,7 +36,10 @@ public class DunningStatusSyncJob : AsyncBackgroundJob<DunningStatusSyncJobArgs>
         _logger.LogInformation("DunningStatusSyncJob: Checking submitted dunning notices for company {CompanyId}",
             args.CompanyId);
 
-        var query = await _dunningRepository.GetQueryableAsync();
+        var detailsQuery = await _dunningRepository.WithDetailsAsync(d => d.OverduePayments);
+        var query = detailsQuery != null && detailsQuery.Any()
+            ? detailsQuery
+            : await _dunningRepository.GetQueryableAsync();
         var submittedDunnings = query
             .Where(d => d.CompanyId == args.CompanyId && d.Status == DocumentStatus.Submitted)
             .ToList();
@@ -51,18 +54,25 @@ public class DunningStatusSyncJob : AsyncBackgroundJob<DunningStatusSyncJobArgs>
             .ToList();
 
         var invQuery = await _salesInvoiceRepository.GetQueryableAsync();
-        var invoices = invQuery
-            .Where(i => invoiceIds.Contains(i.Id))
-            .ToList();
+        var invoices = invoiceIds.Count == 0
+            ? new System.Collections.Generic.List<SalesInvoice>()
+            : invQuery
+                .Where(i => invoiceIds.Contains(i.Id))
+                .ToList();
 
         var resolvedCount = 0;
         foreach (var dunning in submittedDunnings)
         {
+            // Never vacuously resolve a dunning notice whose overdue payment lines are empty/unloaded
+            // unless it carries a non-zero dunning fee that has been fully paid.
+            if (!dunning.OverduePayments.Any() && dunning.DunningAmount <= 0)
+                continue;
+
             var allPaid = true;
             foreach (var payment in dunning.OverduePayments)
             {
                 var inv = invoices.FirstOrDefault(i => i.Id == payment.SalesInvoiceId);
-                if (inv != null && inv.OutstandingAmount > 0)
+                if (inv == null || inv.OutstandingAmount > 0)
                 {
                     allPaid = false;
                     break;

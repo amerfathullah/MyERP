@@ -220,12 +220,12 @@ public class NightlyProcessingWorker : AsyncPeriodicBackgroundWorkerBase
 
                 // Enqueue opportunity auto-close (inactivity cleanup)
                 // Per ERPNext: crm/doctype/opportunity/opportunity.py auto_close_opportunity
+                // Leave InactiveDays unset (0) so OpportunityAutoCloseJob honors MyERPSettings.CRM.CloseOpportunityAfterDays.
                 await jobManager.EnqueueAsync(new CRM.BackgroundJobs.OpportunityAutoCloseJobArgs
                 {
                     CompanyId = company.Id,
                     TenantId = company.TenantId,
                     AsOfDate = DateTime.UtcNow.Date,
-                    InactiveDays = 30,
                 });
 
                 // Enqueue portal appointment expiry (unverified cleanup)

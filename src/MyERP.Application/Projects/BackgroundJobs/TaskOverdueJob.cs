@@ -38,7 +38,12 @@ public class TaskOverdueJob : AsyncBackgroundJob<TaskOverdueJobArgs>, ITransient
 
         var projectQuery = await _projectRepository.GetQueryableAsync();
         var companyProjectIds = args.ProjectId.HasValue
-            ? new HashSet<Guid> { args.ProjectId.Value }
+            ? (args.CompanyId != Guid.Empty
+                ? projectQuery
+                    .Where(p => p.CompanyId == args.CompanyId && p.Id == args.ProjectId.Value)
+                    .Select(p => p.Id)
+                    .ToHashSet()
+                : new HashSet<Guid> { args.ProjectId.Value })
             : projectQuery
                 .Where(p => p.CompanyId == args.CompanyId)
                 .Select(p => p.Id)
@@ -50,7 +55,9 @@ public class TaskOverdueJob : AsyncBackgroundJob<TaskOverdueJobArgs>, ITransient
         var taskQuery = await _taskRepository.GetQueryableAsync();
         var overdueTasks = taskQuery
             .Where(t => companyProjectIds.Contains(t.ProjectId) &&
-                        (t.Status == ProjectTaskStatus.Open || t.Status == ProjectTaskStatus.Working) &&
+                        (t.Status == ProjectTaskStatus.Open ||
+                         t.Status == ProjectTaskStatus.Working ||
+                         t.Status == ProjectTaskStatus.PendingReview) &&
                         t.ExpectedEndDate.HasValue &&
                         t.ExpectedEndDate.Value < asOfDate)
             .ToList();

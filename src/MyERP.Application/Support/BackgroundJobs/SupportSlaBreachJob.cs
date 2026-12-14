@@ -50,16 +50,17 @@ public class SupportSlaBreachJob : AsyncBackgroundJob<SupportSlaBreachJobArgs>, 
             return;
 
         var newlyBreached = 0;
-        var now = DateTime.UtcNow;
+        var now = args.AsOfDate ?? DateTime.UtcNow;
 
         foreach (var issue in openIssues)
         {
             var isBreached = false;
 
-            // 1. Check First Response SLA
-            if (issue.FirstResponseTime.HasValue && !issue.FirstRespondedOn.HasValue)
+            // 1. Check First Response SLA (both unresponded past target and responded late)
+            if (issue.FirstResponseTime.HasValue)
             {
-                var elapsedHours = (decimal)(now - issue.OpeningDate).TotalHours;
+                var responseAnchor = issue.FirstRespondedOn ?? now;
+                var elapsedHours = (decimal)(responseAnchor - issue.OpeningDate).TotalHours;
                 if (elapsedHours > issue.FirstResponseTime.Value)
                 {
                     isBreached = true;
@@ -119,4 +120,5 @@ public class SupportSlaBreachJobArgs
 {
     public Guid CompanyId { get; set; }
     public Guid? TenantId { get; set; }
+    public DateTime? AsOfDate { get; set; }
 }

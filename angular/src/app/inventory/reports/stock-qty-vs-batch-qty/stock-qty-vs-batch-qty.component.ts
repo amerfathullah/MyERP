@@ -238,8 +238,8 @@ export class StockQtyVsBatchQtyComponent implements OnInit {
           this.report.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
-          this.toaster.error('::FailedToLoadStockQtyVsBatchQtyReport');
+        error: (err: any) => {
+          this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadStockQtyVsBatchQtyReport'));
           this.isLoading.set(false);
         },
       });
@@ -273,11 +273,18 @@ export class StockQtyVsBatchQtyComponent implements OnInit {
         this.toaster.success(res.message || `Reconciled ${res.updatedCount ?? 0} bin(s).`);
         this.loadData();
       },
-      error: () => {
+      error: (err: any) => {
         this.isReconciling.set(false);
-        this.toaster.error('::FailedToReconcileBatchStockQuantities');
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToReconcileBatchStockQuantities'));
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   exportCsv(): void {

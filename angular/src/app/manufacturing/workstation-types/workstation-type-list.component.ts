@@ -202,7 +202,7 @@ export class WorkstationTypeListComponent implements OnInit {
         this.loadTypes();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
         this.saving = false;
       },
     });
@@ -217,8 +217,15 @@ export class WorkstationTypeListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadTypes(); },
-        error: () => this.toaster.error('::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

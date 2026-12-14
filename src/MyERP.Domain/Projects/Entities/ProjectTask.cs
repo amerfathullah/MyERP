@@ -173,7 +173,7 @@ public class ProjectTask : FullAuditedEntity<Guid>
 
     public void MarkOverdue()
     {
-        if (Status is ProjectTaskStatus.Open or ProjectTaskStatus.Working)
+        if (Status is ProjectTaskStatus.Open or ProjectTaskStatus.Working or ProjectTaskStatus.PendingReview)
             Status = ProjectTaskStatus.Overdue;
     }
 

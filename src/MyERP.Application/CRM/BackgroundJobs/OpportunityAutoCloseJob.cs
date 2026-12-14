@@ -64,5 +64,9 @@ public class OpportunityAutoCloseJobArgs
     public Guid CompanyId { get; set; }
     public Guid? TenantId { get; set; }
     public DateTime? AsOfDate { get; set; }
-    public int InactiveDays { get; set; } = 15;
+    /// <summary>
+    /// Optional explicit inactivity override in days. When &lt;= 0 (default), resolves from
+    /// <c>MyERPSettings.CRM.CloseOpportunityAfterDays</c> (falling back to 15 days).
+    /// </summary>
+    public int InactiveDays { get; set; }
 }

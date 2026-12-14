@@ -157,8 +157,8 @@ export class StockValuationComparisonComponent implements OnInit {
           this.report.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
-          this.toaster.error('::FailedToLoadStockValuationComparison');
+        error: (err: any) => {
+          this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadStockValuationComparison'));
           this.isLoading.set(false);
         },
       });
@@ -220,11 +220,18 @@ export class StockValuationComparisonComponent implements OnInit {
           this.toaster.success('::QueuedRepostsSkippedSummary', undefined, { messageLocalizationParams: [String(createdCount), String(skippedCount)] });
           this.generate();
         },
-        error: () => {
+        error: (err: any) => {
           this.isReposting.set(false);
-          this.toaster.error('::FailedToQueueRepostEntries');
+          this.toaster.error(this.extractErrorMessage(err, '::FailedToQueueRepostEntries'));
         },
       });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   hasNonZero(val: number | undefined | null): boolean {

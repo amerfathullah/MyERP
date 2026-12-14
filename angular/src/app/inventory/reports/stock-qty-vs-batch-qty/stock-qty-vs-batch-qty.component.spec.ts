@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { StockQtyVsBatchQtyComponent, buildStockQtyVsBatchCsvRows } from './stock-qty-vs-batch-qty.component';
 import { StockDiagnosticsService } from '../../../proxy/inventory/stock-diagnostics.service';
@@ -93,5 +93,24 @@ describe('StockQtyVsBatchQtyComponent', () => {
 
     expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'c1' }));
     expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1-leaf']);
+  });
+
+  it('surfaces nested ABP error detail when report load fails', () => {
+    const toaster = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: StockDiagnosticsService, useValue: { getStockQtyVsBatchQty: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Warehouse access denied' } } } }))) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'c1' } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new StockQtyVsBatchQtyComponent());
+    comp.loadData();
+
+    expect(comp.isLoading()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Warehouse access denied');
   });
 });

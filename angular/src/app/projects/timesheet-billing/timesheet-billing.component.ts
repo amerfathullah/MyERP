@@ -65,9 +65,9 @@ export class TimesheetBillingComponent implements OnInit {
         this.totalAmount.set(items.reduce((s, i) => s + (i.totalAmount ?? 0), 0));
         this.isLoading.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error('::FailedToLoad');
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoad'));
       },
     });
   }
@@ -92,10 +92,17 @@ export class TimesheetBillingComponent implements OnInit {
         });
         this.router.navigate(['/sales/invoices', result.invoiceId]);
       },
-      error: (err) => {
+      error: (err: any) => {
         this.isBilling.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToCreate');
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToCreate'));
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }
