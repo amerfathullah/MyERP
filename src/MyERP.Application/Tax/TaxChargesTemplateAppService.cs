@@ -125,6 +125,7 @@ public class TaxChargesTemplateAppService : ApplicationService, ITaxChargesTempl
 
         template.Validate();
         await ValidateTaxRowAccountsAsync(template.CompanyId, input.Rows);
+        await ValidateTaxRowCostCentersAsync(template.CompanyId, input.Rows);
 
         // Enforce unique default per (company, template_type, tax_category)
         if (template.IsDefault)
@@ -173,6 +174,7 @@ public class TaxChargesTemplateAppService : ApplicationService, ITaxChargesTempl
 
         template.Validate();
         await ValidateTaxRowAccountsAsync(template.CompanyId, input.Rows);
+        await ValidateTaxRowCostCentersAsync(template.CompanyId, input.Rows);
 
         if (template.IsDefault)
             await ClearOtherDefaultsAsync(template);
@@ -302,4 +304,40 @@ public class TaxChargesTemplateAppService : ApplicationService, ITaxChargesTempl
             CostCenterId = r.CostCenterId,
         }).ToList(),
     };
+
+    private async Task ValidateTaxRowCostCentersAsync(Guid companyId, IReadOnlyList<CreateTaxChargesTemplateRowDto> rows)
+    {
+        if (LazyServiceProvider == null)
+            return;
+
+        var ccRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Accounting.Entities.CostCenter, Guid>>();
+        if (ccRepo == null)
+            return;
+
+        var ccIds = rows
+            .Where(r => r.CostCenterId.HasValue && r.CostCenterId.Value != Guid.Empty)
+            .Select(r => r.CostCenterId!.Value)
+            .Distinct()
+            .ToList();
+
+        foreach (var ccId in ccIds)
+        {
+            var cc = await ccRepo.FindAsync(ccId)
+                ?? (await ccRepo.GetQueryableAsync())?.FirstOrDefault(c => c.Id == ccId);
+            if (cc == null)
+                continue;
+
+            if (companyId != Guid.Empty && cc.CompanyId != Guid.Empty && cc.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("costCenterCompany", cc.CompanyId)
+                    .WithData("templateCompany", companyId);
+            }
+            if (cc.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Cost Center '{cc.Name}' cannot be a group.");
+            }
+        }
+    }
 }

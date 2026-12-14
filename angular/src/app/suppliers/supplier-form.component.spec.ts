@@ -165,8 +165,15 @@ describe('Supplier form logic', () => {
   });
 
   describe('SupplierFormComponent company scoping', () => {
-    it('scopes account lookup to active company and reloads when companyId changes', () => {
-      const accountMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
+    it('scopes account lookup to active company, filters out group accounts, and reloads when companyId changes', () => {
+      const accountMock = {
+        getList: vi.fn().mockReturnValue(of({
+          items: [
+            { id: 'acc-leaf', accountCode: '2100', accountName: 'Creditors', isGroup: false },
+            { id: 'acc-grp', accountCode: '2000', accountName: 'Liabilities', isGroup: true },
+          ],
+        })),
+      };
       const injector = Injector.create({
         providers: [
           { provide: FormBuilder, useValue: new FormBuilder() },
@@ -190,6 +197,7 @@ describe('Supplier form logic', () => {
       comp.ngOnInit();
 
       expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+      expect(comp.accounts().map((a: any) => a.id)).toEqual(['acc-leaf']);
 
       comp.form.patchValue({ companyId: 'comp-2' });
       expect(accountMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));

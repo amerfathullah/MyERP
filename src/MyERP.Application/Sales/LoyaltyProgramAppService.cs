@@ -76,6 +76,7 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
         program.ExpenseAccountId = input.ExpenseAccountId;
         program.CostCenterId = input.CostCenterId;
         await ValidateExpenseAccountAsync(program.CompanyId, program.ExpenseAccountId);
+        await ValidateCostCenterAsync(program.CompanyId, program.CostCenterId);
 
         foreach (var tier in input.Tiers)
         {
@@ -119,6 +120,7 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
         program.ExpenseAccountId = input.ExpenseAccountId;
         program.CostCenterId = input.CostCenterId;
         await ValidateExpenseAccountAsync(program.CompanyId, program.ExpenseAccountId);
+        await ValidateCostCenterAsync(program.CompanyId, program.CostCenterId);
         await _repository.UpdateAsync(program);
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
@@ -224,6 +226,33 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
                 .WithData("accountCode", account.AccountCode)
                 .WithData("accountName", account.AccountName);
+        }
+    }
+
+    private async Task ValidateCostCenterAsync(Guid companyId, Guid? costCenterId)
+    {
+        if (!costCenterId.HasValue || costCenterId.Value == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var ccRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Accounting.Entities.CostCenter, Guid>>();
+        if (ccRepo == null)
+            return;
+
+        var cc = await ccRepo.FindAsync(costCenterId.Value)
+            ?? (await ccRepo.GetQueryableAsync())?.FirstOrDefault(c => c.Id == costCenterId.Value);
+        if (cc == null)
+            return;
+
+        if (companyId != Guid.Empty && cc.CompanyId != Guid.Empty && cc.CompanyId != companyId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("costCenterCompany", cc.CompanyId)
+                .WithData("programCompany", companyId);
+        }
+        if (cc.IsGroup)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Cost Center '{cc.Name}' cannot be a group.");
         }
     }
 }

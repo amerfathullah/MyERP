@@ -38,12 +38,13 @@ describe('SerialAndBatchBundleListComponent', () => {
     expect(filterBundlesBySearch(sampleBundles, 'delivery note')[0].id).toBe('b-2');
   });
 
-  it('scopes filter warehouses to selected company and clears warehouseId on company switch', () => {
+  it('scopes filter warehouses to selected company, excludes group warehouses, and clears warehouseId on company switch', () => {
     const warehouseMock = {
       getList: vi.fn().mockReturnValue(of({
         items: [
-          { id: 'wh-c1', name: 'Co1 WH', companyId: 'co-1' },
-          { id: 'wh-c2', name: 'Co2 WH', companyId: 'co-2' },
+          { id: 'wh-c1', name: 'Co1 WH', companyId: 'co-1', isGroup: false },
+          { id: 'wh-c1-grp', name: 'Co1 Group WH', companyId: 'co-1', isGroup: true },
+          { id: 'wh-c2', name: 'Co2 WH', companyId: 'co-2', isGroup: false },
         ],
       })),
     };

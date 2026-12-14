@@ -216,6 +216,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
         // Per ERPNext validate_purchase_invoice_status: every referenced invoice must be submitted
         // and belong to this company.
         await ValidateInvoiceRowsAsync(input);
+        await ValidateCostCenterAsync(input.CompanyId, input.CostCenterId);
 
         // Validate duplicate purchase invoice rows (per ERPNext PR #50804 / commit ff9b392024)
         if (input.Invoices != null && input.Invoices.Any())
@@ -369,6 +370,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
         // Per ERPNext validate_purchase_invoice_status: every referenced invoice must be submitted
         // and belong to this company.
         await ValidateInvoiceRowsAsync(input);
+        await ValidateCostCenterAsync(input.CompanyId, input.CostCenterId);
 
         // Validate duplicate purchase invoice rows (per ERPNext PR #50804 / commit ff9b392024)
         if (input.Invoices != null && input.Invoices.Any())
@@ -1000,5 +1002,32 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
                 UnallocatedAmount = Math.Round(glTotal - allocated, 2)
             };
         }).ToList();
+    }
+
+    private async Task ValidateCostCenterAsync(Guid companyId, Guid? costCenterId)
+    {
+        if (!costCenterId.HasValue || costCenterId.Value == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var ccRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Accounting.Entities.CostCenter, Guid>>();
+        if (ccRepo == null)
+            return;
+
+        var cc = await ccRepo.FindAsync(costCenterId.Value)
+            ?? (await ccRepo.GetQueryableAsync())?.FirstOrDefault(c => c.Id == costCenterId.Value);
+        if (cc == null)
+            return;
+
+        if (companyId != Guid.Empty && cc.CompanyId != Guid.Empty && cc.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("costCenterCompany", cc.CompanyId)
+                .WithData("documentCompany", companyId);
+        }
+        if (cc.IsGroup)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Cost Center '{cc.Name}' cannot be a group.");
+        }
     }
 }

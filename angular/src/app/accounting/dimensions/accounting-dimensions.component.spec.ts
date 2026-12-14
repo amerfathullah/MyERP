@@ -23,7 +23,12 @@ describe('AccountingDimensionsComponent Filters', () => {
       disable: vi.fn().mockReturnValue(of(void 0)),
     };
     const accountServiceMock = {
-      getList: vi.fn().mockReturnValue(of({ items: [{ id: 'acc-1', accountCode: '4000', accountName: 'Sales Revenue' }] })),
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'acc-1', accountCode: '4000', accountName: 'Sales Revenue', isGroup: false },
+          { id: 'acc-grp', accountCode: '4000-G', accountName: 'Income Group', isGroup: true },
+        ],
+      })),
     };
     const toasterMock = { success: vi.fn(), error: vi.fn() };
     const confirmationMock = { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) };
@@ -53,6 +58,7 @@ describe('AccountingDimensionsComponent Filters', () => {
 
     expect(dimensionServiceMock.getFilters).toHaveBeenCalledWith('dim-1', 'comp-1');
     expect(comp.filters()).toHaveLength(1);
+    expect(comp.accounts().map((a: any) => a.id)).toEqual(['acc-1']);
     expect(comp.getAccountLabel('acc-1')).toBe('4000 Sales Revenue');
   });
 

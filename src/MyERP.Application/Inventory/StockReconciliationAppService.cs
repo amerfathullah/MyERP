@@ -253,6 +253,7 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
         };
 
         await ValidateExpenseAccountAsync(sr);
+        await ValidateCostCenterAsync(sr.CompanyId, sr.CostCenterId);
 
         var itemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Item, Guid>>();
         var itemIds = input.Items.Select(i => i.ItemId).Distinct().ToList();
@@ -380,6 +381,7 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
         await ValidateSerialAndBatchBundlesAsync(sr);
         await ValidateNoActiveReservationsAsync(sr);
         await ValidateExpenseAccountAsync(sr);
+        await ValidateCostCenterAsync(sr.CompanyId, sr.CostCenterId);
 
         sr.Submit();
 
@@ -976,6 +978,33 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
                     }
                 }
             }
+        }
+    }
+
+    private async Task ValidateCostCenterAsync(Guid companyId, Guid? costCenterId)
+    {
+        if (!costCenterId.HasValue || costCenterId.Value == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var ccRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Accounting.Entities.CostCenter, Guid>>();
+        if (ccRepo == null)
+            return;
+
+        var cc = await ccRepo.FindAsync(costCenterId.Value)
+            ?? (await ccRepo.GetQueryableAsync())?.FirstOrDefault(c => c.Id == costCenterId.Value);
+        if (cc == null)
+            return;
+
+        if (companyId != Guid.Empty && cc.CompanyId != Guid.Empty && cc.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("costCenterCompany", cc.CompanyId)
+                .WithData("documentCompany", companyId);
+        }
+        if (cc.IsGroup)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Cost Center '{cc.Name}' cannot be a group.");
         }
     }
 }

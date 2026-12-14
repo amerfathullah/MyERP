@@ -260,7 +260,7 @@ export class AccountingDimensionsComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId();
     if (companyId) {
       this.accountService.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe({
-        next: res => this.accounts.set(res.items ?? []),
+        next: res => this.accounts.set((res.items ?? []).filter((a: any) => !a.isGroup)),
         error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
       });
     }

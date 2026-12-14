@@ -191,7 +191,7 @@ export class CustomerFormComponent implements OnInit {
 
   private loadAccounts(companyId?: string, onError?: (err: any) => void): void {
     this.accountService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 200, sorting: '' })
-      .subscribe({ next: res => this.accounts.set(res.items ?? []), error: onError });
+      .subscribe({ next: res => this.accounts.set((res.items ?? []).filter((a: any) => !a.isGroup)), error: onError });
   }
 
   save(): void {

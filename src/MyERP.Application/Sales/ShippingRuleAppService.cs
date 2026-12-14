@@ -90,6 +90,8 @@ public class ShippingRuleAppService : ApplicationService, IShippingRuleAppServic
             }
         }
 
+        await ValidateCostCenterAsync(input.CompanyId, input.CostCenterId);
+
         rule.Validate();
         await _repository.InsertAsync(rule);
 
@@ -137,5 +139,32 @@ public class ShippingRuleAppService : ApplicationService, IShippingRuleAppServic
             return 0;
 
         return rule.Calculate(value);
+    }
+
+    private async Task ValidateCostCenterAsync(Guid companyId, Guid? costCenterId)
+    {
+        if (!costCenterId.HasValue || costCenterId.Value == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var ccRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Accounting.Entities.CostCenter, Guid>>();
+        if (ccRepo == null)
+            return;
+
+        var cc = await ccRepo.FindAsync(costCenterId.Value)
+            ?? (await ccRepo.GetQueryableAsync())?.FirstOrDefault(c => c.Id == costCenterId.Value);
+        if (cc == null)
+            return;
+
+        if (companyId != Guid.Empty && cc.CompanyId != Guid.Empty && cc.CompanyId != companyId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("costCenterCompany", cc.CompanyId)
+                .WithData("documentCompany", companyId);
+        }
+        if (cc.IsGroup)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Cost Center '{cc.Name}' cannot be a group.");
+        }
     }
 }

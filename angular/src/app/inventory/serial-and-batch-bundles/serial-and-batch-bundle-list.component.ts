@@ -299,7 +299,7 @@ export class SerialAndBatchBundleListComponent implements OnInit {
   private refreshWarehouses(): void {
     const cid = this.companyId || this.companyContext.currentCompanyId() || '';
     this.warehouses.set(
-      this.allWarehouses.filter((w: any) => !cid || !w.companyId || w.companyId === cid)
+      this.allWarehouses.filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))
     );
   }
 
