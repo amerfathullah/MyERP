@@ -11,9 +11,12 @@ import { AssetMaintenanceTeamService } from '../../proxy/assets/asset-maintenanc
 import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('AssetMaintenanceFormComponent', () => {
-  it('scopes asset lookup to the selected company', () => {
+  it('scopes asset and maintenance team lookups to the selected company', () => {
     const assetMock = {
       getList: vi.fn().mockReturnValue(of({ items: [{ id: 'ast-1', assetName: 'CNC Mill' }] })),
+    };
+    const teamMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [{ id: 'team-1', name: 'Plant Maintenance' }] })),
     };
 
     const injector = Injector.create({
@@ -21,7 +24,7 @@ describe('AssetMaintenanceFormComponent', () => {
         { provide: FormBuilder, useValue: new FormBuilder() },
         { provide: AssetMaintenanceService, useValue: { get: vi.fn(), create: vi.fn(), update: vi.fn() } },
         { provide: AssetService, useValue: assetMock },
-        { provide: AssetMaintenanceTeamService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: AssetMaintenanceTeamService, useValue: teamMock },
         { provide: CompanyContextService, useValue: { selectedCompanyId: signal('comp-ast-1') } },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
         { provide: Router, useValue: { navigate: vi.fn() } },
@@ -33,6 +36,8 @@ describe('AssetMaintenanceFormComponent', () => {
     comp.ngOnInit();
 
     expect(assetMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-ast-1' }));
+    expect(teamMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-ast-1' }));
     expect(comp.assets()).toHaveLength(1);
+    expect(comp.teams()).toHaveLength(1);
   });
 });

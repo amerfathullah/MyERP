@@ -14,6 +14,7 @@ import { BrandService } from '../../proxy/inventory/brand.service';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 interface LookupOption {
   id: string;
@@ -151,6 +152,7 @@ export class PartySpecificItemListComponent implements OnInit {
   private fb = inject(FormBuilder);
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
+  private companyContext = inject(CompanyContextService);
 
   readonly PartyType = PartySpecificItemPartyType;
   readonly RestrictBasedOn = PartySpecificItemRestrictBasedOn;
@@ -237,10 +239,12 @@ export class PartySpecificItemListComponent implements OnInit {
     this.basedOnValueOptions.set([]);
 
     switch (restrictBasedOn) {
-      case PartySpecificItemRestrictBasedOn.Item:
-        this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'itemName asc' } as any).subscribe(res =>
+      case PartySpecificItemRestrictBasedOn.Item: {
+        const companyId = this.companyContext.currentCompanyId() || undefined;
+        this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: 'itemName asc' } as any).subscribe(res =>
           this.basedOnValueOptions.set((res.items ?? []).map(i => ({ id: i.id!, label: `${i.itemCode} - ${i.itemName}` }))));
         break;
+      }
       case PartySpecificItemRestrictBasedOn.ItemGroup:
         this.itemGroupService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'name asc' }).subscribe(res =>
           this.basedOnValueOptions.set((res.items ?? []).map(g => ({ id: g.id!, label: g.name || g.id! }))));

@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityInspectionTemplateService } from '../../proxy/inventory/quality-inspection-template.service';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { CreateQiTemplateDto } from '../../proxy/inventory/models';
 
 @Component({
@@ -94,6 +95,7 @@ export class QualityInspectionTemplateFormComponent implements OnInit {
   private itemService = inject(ItemService);
   private router = inject(Router);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   saving = false;
   availableItems = signal<{ id: string; itemCode: string; itemName: string }[]>([]);
@@ -105,7 +107,8 @@ export class QualityInspectionTemplateFormComponent implements OnInit {
   } = { name: '', parameters: [] };
 
   ngOnInit() {
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe((r) =>
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe((r) =>
       this.availableItems.set((r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName })))
     );
   }

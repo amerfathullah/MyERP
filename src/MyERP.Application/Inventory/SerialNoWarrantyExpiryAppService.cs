@@ -38,6 +38,11 @@ public class SerialNoWarrantyExpiryAppService : ApplicationService, ISerialNoWar
 
     public async Task<SerialNoWarrantyExpiryReportDto> GetReportAsync(SerialNoWarrantyExpiryFilterDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var asOfDate = DateTime.UtcNow;
 
         var snQuery = await _serialNoRepository.GetQueryableAsync();

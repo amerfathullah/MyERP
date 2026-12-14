@@ -9,6 +9,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 import { BomCreatorService } from '../../proxy/manufacturing/bom-creator.service';
 import type { BomCreatorDto } from '../../proxy/manufacturing/models';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-bom-creator-list',
@@ -88,6 +89,7 @@ export class BomCreatorListComponent implements OnInit {
   private itemService = inject(ItemService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   creators: BomCreatorDto[] = [];
   totalCount = 0;
@@ -98,14 +100,16 @@ export class BomCreatorListComponent implements OnInit {
   private items = new Map<string, string>();
 
   ngOnInit(): void {
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe(r =>
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r =>
       (r.items ?? []).forEach((i: any) => this.items.set(i.id, `${i.itemCode} — ${i.itemName}`)));
     this.load();
   }
 
   load(): void {
     this.isLoading = true;
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
       next: (result) => {
         this.creators = result.items ?? [];
         this.totalCount = result.totalCount ?? 0;

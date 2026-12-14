@@ -9,6 +9,7 @@ import { SubcontractingService } from '../../proxy/purchasing/subcontracting.ser
 import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('SubcontractingInwardDetailComponent Action Summary', () => {
   function createComponent() {
@@ -34,6 +35,7 @@ describe('SubcontractingInwardDetailComponent Action Summary', () => {
         { provide: SalesOrderService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
         { provide: SupplierService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
         { provide: ItemService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-scio-1' } },
       ],
     });
 
@@ -72,6 +74,7 @@ describe('SubcontractingInwardDetailComponent Action Summary', () => {
         { provide: SalesOrderService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
         { provide: SupplierService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
         { provide: ItemService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-scio-1' } },
       ],
     });
 
@@ -105,6 +108,7 @@ describe('SubcontractingInwardDetailComponent Action Summary', () => {
       })),
     };
 
+    const itemMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
     const injector = Injector.create({
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'scio-1' } } } },
@@ -115,7 +119,8 @@ describe('SubcontractingInwardDetailComponent Action Summary', () => {
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
         { provide: SalesOrderService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
         { provide: SupplierService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
-        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ItemService, useValue: itemMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-scio-1' } },
       ],
     });
 
@@ -123,6 +128,7 @@ describe('SubcontractingInwardDetailComponent Action Summary', () => {
     comp.ngOnInit();
     comp.openReceiptDialog();
 
+    expect(itemMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-scio-1' }));
     expect(comp.showReceiptDialog()).toBe(true);
     expect(comp.receiptItems()).toHaveLength(1);
     expect(comp.receiptItems()[0].itemId).toBe('item-1');

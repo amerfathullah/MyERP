@@ -68,6 +68,36 @@ public class PickListAppService : ApplicationService, IPickListAppService
         return new PagedResultDto<PickListDto>(totalCount, items.Select(x => ObjectMapper.Map<PickList, PickListDto>(x)).ToList());
     }
 
+    private async Task ValidateWarehousesForTransactionAsync(Guid companyId, IReadOnlyCollection<Guid> warehouseIds)
+    {
+        if (warehouseIds.Count == 0) return;
+
+        var whRepo = _warehouseRepository ?? LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+        if (whRepo == null) return;
+
+        foreach (var warehouseId in warehouseIds)
+        {
+            var warehouse = await whRepo.FindAsync(warehouseId)
+                ?? (await whRepo.GetQueryableAsync()).FirstOrDefault(w => w.Id == warehouseId);
+            if (warehouse == null) continue;
+
+            // Per ERPNext PR #65938: row warehouses must belong to the Pick List's company
+            if (companyId != Guid.Empty && warehouse.CompanyId != Guid.Empty && warehouse.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("warehouseCompany", warehouse.CompanyId)
+                    .WithData("pickListCompany", companyId);
+            }
+
+            // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+            if (warehouse.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be used in stock transactions.");
+            }
+        }
+    }
+
     public async Task<PickListDto> GetAsync(Guid id)
     {
         var pl = (await _repository.WithDetailsAsync()).First(p => p.Id == id);
@@ -85,12 +115,15 @@ public class PickListAppService : ApplicationService, IPickListAppService
         // Company-restriction check: every other transaction AppService referencing a
         // company-restricted master wires this in. Per ERPNext pick_list.py validate_warehouses:
         // each row's Warehouse must belong to the Pick List's own company.
+        var distinctWarehouseIds = input.Items.Select(i => i.WarehouseId).Distinct().ToArray();
         var companyRestriction = LazyServiceProvider.LazyGetRequiredService<CompanyRestrictionValidationService>();
         await companyRestriction.ValidateTransactionCompanyAsync(
             "PickList", input.CompanyId,
             itemIds: itemIds,
             customerIds: input.CustomerId.HasValue ? new[] { input.CustomerId.Value } : null,
-            warehouseIds: input.Items.Select(i => i.WarehouseId).Distinct().ToArray());
+            warehouseIds: distinctWarehouseIds);
+
+        await ValidateWarehousesForTransactionAsync(input.CompanyId, distinctWarehouseIds);
 
         // SRE conflict check per gotcha #3533
         if (input.SalesOrderId.HasValue)

@@ -177,6 +177,14 @@ export class PickListFormComponent implements OnInit {
     });
   }
 
+  private loadSalesOrders(companyId?: string | null) {
+    const cid = companyId || this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
+    this.salesOrderProxyService.getList({ companyId: cid, skipCount: 0, maxResultCount: 100 } as any).subscribe({
+      next: (res: any) => this.salesOrders.set(this.filterEligibleSalesOrders(res.items || [])),
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
+  }
+
   ngOnInit() {
     const cid = this.companyContext.currentCompanyId();
     if (cid) this.form.patchValue({ companyId: cid });
@@ -192,13 +200,11 @@ export class PickListFormComponent implements OnInit {
     const initialCompanyId = this.form.get('companyId')?.value;
     this.loadItems(initialCompanyId);
     this.loadWarehouses(initialCompanyId);
+    this.loadSalesOrders(initialCompanyId);
     this.form.get('companyId')?.valueChanges.subscribe(companyId => {
       this.loadWarehouses(companyId);
       this.loadItems(companyId);
-    });
-    this.salesOrderProxyService.getList({ skipCount: 0, maxResultCount: 100 } as any).subscribe({
-      next: (res: any) => this.salesOrders.set(this.filterEligibleSalesOrders(res.items || [])),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      this.loadSalesOrders(companyId);
     });
 
     if (params['salesOrderId']) {

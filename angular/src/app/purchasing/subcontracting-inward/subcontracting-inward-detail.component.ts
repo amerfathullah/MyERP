@@ -6,6 +6,7 @@ import { SubcontractingService } from '../../proxy/purchasing/subcontracting.ser
 import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
@@ -228,6 +229,7 @@ export class SubcontractingInwardDetailComponent implements OnInit {
   private salesOrderProxyService = inject(SalesOrderService);
   private supplierService = inject(SupplierService);
   private itemService = inject(ItemService);
+  private companyContext = inject(CompanyContextService);
 
   order = signal<any>(null);
   actionSummary = signal<SubcontractingInwardOrderActionSummaryDto | null>(null);
@@ -301,7 +303,8 @@ export class SubcontractingInwardDetailComponent implements OnInit {
     // Resolve item names
     const itemIds = (o.items || []).map((i: any) => i.itemId).filter((id: string) => !!id);
     if (itemIds.length) {
-      this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+      const companyId = o.companyId || this.companyContext.currentCompanyId() || undefined;
+      this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
         next: res => {
           const map: Record<string, string> = {};
           (res.items || []).forEach((item: any) => map[item.id] = item.itemName || item.itemCode || item.id);

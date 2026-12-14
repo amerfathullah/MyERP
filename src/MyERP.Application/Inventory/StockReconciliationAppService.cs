@@ -234,11 +234,14 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
 
         // Company-restriction check: every other transaction AppService referencing a
         // company-restricted master wires this in.
+        var distinctWarehouseIds = input.Items.Select(i => i.WarehouseId).Distinct().ToArray();
         var companyRestriction = LazyServiceProvider.LazyGetRequiredService<CompanyRestrictionValidationService>();
         await companyRestriction.ValidateTransactionCompanyAsync(
             "StockReconciliation", input.CompanyId,
             itemIds: input.Items.Select(i => i.ItemId).Distinct().ToArray(),
-            warehouseIds: input.Items.Select(i => i.WarehouseId).Distinct().ToArray());
+            warehouseIds: distinctWarehouseIds);
+
+        await ValidateWarehousesForTransactionAsync(input.CompanyId, distinctWarehouseIds);
 
         var sr = new StockReconciliation(GuidGenerator.Create(), input.CompanyId,
             input.PostingDate, CurrentTenant.Id)
@@ -283,6 +286,36 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
         await ValidateSerialAndBatchBundlesAsync(sr);
         await _repository.InsertAsync(sr);
         return ObjectMapper.Map<StockReconciliation, StockReconciliationDto>(sr);
+    }
+
+    private async Task ValidateWarehousesForTransactionAsync(Guid companyId, IReadOnlyCollection<Guid> warehouseIds)
+    {
+        if (warehouseIds.Count == 0) return;
+
+        var whRepo = LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+        if (whRepo == null) return;
+
+        foreach (var warehouseId in warehouseIds)
+        {
+            var warehouse = await whRepo.FindAsync(warehouseId)
+                ?? (await whRepo.GetQueryableAsync()).FirstOrDefault(w => w.Id == warehouseId);
+            if (warehouse == null) continue;
+
+            // Per ERPNext PR #65938: row warehouses must belong to the reconciliation's company
+            if (companyId != Guid.Empty && warehouse.CompanyId != Guid.Empty && warehouse.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("warehouseCompany", warehouse.CompanyId)
+                    .WithData("reconciliationCompany", companyId);
+            }
+
+            // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+            if (warehouse.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be used in stock transactions.");
+            }
+        }
     }
 
     private async Task ValidateSerialAndBatchBundlesAsync(StockReconciliation sr)

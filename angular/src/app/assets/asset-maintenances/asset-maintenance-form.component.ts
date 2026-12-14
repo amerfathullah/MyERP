@@ -180,7 +180,7 @@ export class AssetMaintenanceFormComponent implements OnInit {
     this.assetService.getList({ companyId: companyId || undefined, maxResultCount: 100 }).subscribe((res) => {
       this.assets.set(res.items || []);
     });
-    this.teamService.getList({ maxResultCount: 200 }).subscribe((res) => {
+    this.teamService.getList({ companyId: companyId || undefined, maxResultCount: 200 }).subscribe((res) => {
       this.teams.set(res.items || []);
     });
 

@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ItemLeadTimeService } from '../../proxy/inventory/item-lead-time.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-item-lead-time-form',
@@ -147,6 +148,7 @@ export class ItemLeadTimeFormComponent implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   form: FormGroup;
   isEdit = false;
@@ -177,7 +179,8 @@ export class ItemLeadTimeFormComponent implements OnInit {
   }
 
   ngOnInit() {
-    this.itemService.getList({ maxResultCount: 1000 } as any).subscribe(res => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, maxResultCount: 1000 } as any).subscribe(res => {
       this.itemsList = res.items ?? [];
     });
     this.supplierService.getList({ maxResultCount: 1000 } as any).subscribe(res => {

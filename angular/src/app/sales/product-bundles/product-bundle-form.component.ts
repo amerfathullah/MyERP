@@ -8,6 +8,7 @@ import { ProductBundleService } from '../../proxy/sales/product-bundle.service';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-product-bundle-form',
@@ -108,6 +109,7 @@ export class ProductBundleFormComponent implements OnInit {
   private service = inject(ProductBundleService);
   private toaster = inject(ToasterService);
   private itemService = inject(ItemService);
+  private companyContext = inject(CompanyContextService);
 
   saving = signal(false);
   availableItems = signal<any[]>([]);
@@ -121,7 +123,8 @@ export class ProductBundleFormComponent implements OnInit {
   get componentsArray() { return this.form.get('items') as FormArray; }
 
   ngOnInit() {
-    this.itemService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe({
       next: (res) => this.availableItems.set(res.items || []),
       error: () => this.toaster.error('::FailedToLoadData'),
     });

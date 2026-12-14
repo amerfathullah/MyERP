@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { StockReconciliationService } from '../../proxy/inventory/stock-reconciliation.service';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { StockReconciliationDto } from '../../proxy/dtos/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
@@ -57,6 +58,7 @@ export class StockReconciliationDetailComponent implements OnInit {
   private itemService = inject(ItemService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
   d: StockReconciliationDto | null = null;
   loading = signal(false);
   itemNames = signal<Record<string, string>>({});
@@ -67,7 +69,8 @@ export class StockReconciliationDetailComponent implements OnInit {
       next: (r) => this.d = r,
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe({ next: res => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe({ next: res => {
       const map: Record<string, string> = {};
       (res.items ?? []).forEach((i: any) => { map[i.id] = i.itemCode || i.itemName || i.id; });
       this.itemNames.set(map);

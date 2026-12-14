@@ -48,6 +48,11 @@ public class SalesPersonTargetVarianceAppService : ApplicationService, ISalesPer
 
     public async Task<SalesPersonTargetVarianceReportDto> GetReportAsync(GetSalesPersonTargetVarianceInput input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var company = await _companyRepo.FindAsync(input.CompanyId);
         var currency = company?.CurrencyCode ?? "MYR";
 

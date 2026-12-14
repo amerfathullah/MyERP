@@ -165,9 +165,10 @@ export class WarrantyClaimListComponent implements OnInit {
 
   ngOnInit() {
     this.loadData();
+    const companyId = this.companyContext.currentCompanyId() || undefined;
     this.customerService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe(
       (res: any) => this.customers.set(res.items ?? []));
-    this.itemServiceProxy.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe(
+    this.itemServiceProxy.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe(
       (res: any) => this.items.set(res.items ?? []));
   }
 

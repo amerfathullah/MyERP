@@ -48,6 +48,11 @@ public class TerritoryTargetVarianceAppService : ApplicationService, ITerritoryT
 
     public async Task<TerritoryTargetVarianceReportDto> GetReportAsync(GetTerritoryTargetVarianceInput input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var company = await _companyRepo.FindAsync(input.CompanyId);
         var currency = company?.CurrencyCode ?? "MYR";
 

@@ -13,9 +13,12 @@ import { CustomerService } from '../../proxy/sales/customer.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 
 describe('PickListFormComponent', () => {
-  it('scopes warehouse queries to active company and reloads when company changes', () => {
+  it('scopes warehouse and sales order queries to active company and reloads when company changes', () => {
     const warehouseMock = {
       getList: vi.fn().mockReturnValue(of({ items: [{ id: 'wh-1', name: 'Main', companyId: 'comp-1', isGroup: false }] })),
+    };
+    const salesOrderMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [] })),
     };
     const injector = Injector.create({
       providers: [
@@ -24,7 +27,7 @@ describe('PickListFormComponent', () => {
         { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
         { provide: PickListService, useValue: { create: vi.fn() } },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
-        { provide: SalesOrderService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: SalesOrderService, useValue: salesOrderMock },
         { provide: WarehouseService, useValue: warehouseMock },
         { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
@@ -36,8 +39,10 @@ describe('PickListFormComponent', () => {
     comp.ngOnInit();
 
     expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+    expect(salesOrderMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
 
     comp.form.patchValue({ companyId: 'comp-2' });
     expect(warehouseMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
+    expect(salesOrderMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
   });
 });
