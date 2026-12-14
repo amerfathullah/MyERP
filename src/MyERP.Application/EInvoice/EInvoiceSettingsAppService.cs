@@ -129,6 +129,14 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
         try
         {
             var accessToken = await _lhdnApiClient.GetAccessTokenAsync(clientId, clientSecret, environment);
+            if (string.IsNullOrWhiteSpace(accessToken))
+            {
+                return new EInvoiceConnectResultDto
+                {
+                    IsSuccess = false,
+                    ErrorMessage = "LHDN returned an empty access token. Please verify Client ID, Client Secret, and Environment.",
+                };
+            }
 
             // LHDN tokens typically expire in 1 hour
             var expiresAt = DateTime.UtcNow.AddMinutes(55); // 5-minute safety buffer
@@ -136,7 +144,10 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
             await _settingManager.SetGlobalAsync("EInvoice.AccessToken", accessToken);
             await _settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", expiresAt.ToString("O"));
 
-            Logger.LogInformation("LHDN authentication successful. Token expires at {ExpiresAt}", expiresAt);
+            if (LazyServiceProvider != null)
+            {
+                Logger.LogInformation("LHDN authentication successful. Token expires at {ExpiresAt}", expiresAt);
+            }
 
             return new EInvoiceConnectResultDto
             {
@@ -146,7 +157,10 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
         }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "LHDN authentication failed");
+            if (LazyServiceProvider != null)
+            {
+                Logger.LogWarning(ex, "LHDN authentication failed");
+            }
             return new EInvoiceConnectResultDto
             {
                 IsSuccess = false,

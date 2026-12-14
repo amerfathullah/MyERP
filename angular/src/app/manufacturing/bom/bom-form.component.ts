@@ -598,7 +598,8 @@ export class BomFormComponent implements OnInit {
       : this.manufacturingService.createBom(payload as any);
     req.subscribe({
       next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullySaved'); this.router.navigate(['/manufacturing/bom']); },
-      error: () => this.toaster.error('::SaveFailed'),
+      error: (err: any) => this.toaster.error(
+        err?.error?.error?.data?.detail || err?.error?.error?.message || '::SaveFailed'),
     });
   }
 

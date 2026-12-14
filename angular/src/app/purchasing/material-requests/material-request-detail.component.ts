@@ -243,7 +243,10 @@ export class MaterialRequestDetailComponent implements OnInit {
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/purchasing/orders', po.id]);
       },
-      error: () => { this.actionLoading.set(false); this.toaster.error('::ConversionFailed'); },
+      error: (err: any) => {
+        this.actionLoading.set(false);
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::ConversionFailed');
+      },
     });
   }
 

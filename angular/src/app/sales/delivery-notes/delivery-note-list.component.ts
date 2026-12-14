@@ -167,7 +167,10 @@ export class DeliveryNoteListComponent implements OnInit {
         if (result.failed > 0) this.toaster.warn(`${result.failed} ${this.l.instant('::OperationFailed')}`);
         this.loadData();
       },
-      error: () => { this.isSubmitting.set(false); this.toaster.error(this.l.instant('::BulkOperationFailed')); },
+      error: (err: any) => {
+        this.isSubmitting.set(false);
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::BulkOperationFailed'));
+      },
     });
   }
 
@@ -184,7 +187,7 @@ export class DeliveryNoteListComponent implements OnInit {
       companyId: this.companyContext.currentCompanyId(),
       customerId: firstDn.customerId,
       deliveryNoteIds: ids,
-      currencyCode: firstDn.currencyCode || 'MYR',
+      currencyCode: firstDn.currencyCode || this.companyContext.currentCurrency?.() || 'MYR',
     } as any).subscribe({
       next: (result) => {
         this.isCreatingInvoice.set(false);
@@ -194,7 +197,7 @@ export class DeliveryNoteListComponent implements OnInit {
       },
       error: (err) => {
         this.isCreatingInvoice.set(false);
-        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::OperationFailed'));
       },
     });
   }
@@ -209,7 +212,7 @@ export class DeliveryNoteListComponent implements OnInit {
       },
       error: (err) => {
         this.isRecalculatingBilling.set(false);
-        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::OperationFailed'));
       },
     });
   }

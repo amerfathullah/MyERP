@@ -150,7 +150,10 @@ export class PurchaseReceiptListComponent implements OnInit {
         if (result.failed > 0) this.toaster.warn(`${result.failed} ${this.l.instant('::OperationFailed')}`);
         this.loadData();
       },
-      error: () => { this.isSubmitting.set(false); this.toaster.error(this.l.instant('::BulkOperationFailed')); },
+      error: (err: any) => {
+        this.isSubmitting.set(false);
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::BulkOperationFailed'));
+      },
     });
   }
 
@@ -166,9 +169,9 @@ export class PurchaseReceiptListComponent implements OnInit {
         this.toaster.success(this.l.instant('::InvoiceCreatedSuccessfully'));
         this.router.navigate(['/purchasing/invoices', inv.id]);
       },
-      error: () => {
+      error: (err: any) => {
         this.isCreatingInvoice.set(false);
-        this.toaster.error(this.l.instant('::ConversionFailed'));
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::ConversionFailed'));
       },
     });
   }

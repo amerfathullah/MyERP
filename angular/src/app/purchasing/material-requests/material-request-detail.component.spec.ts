@@ -159,5 +159,36 @@ describe('MaterialRequestDetailComponent Logic', () => {
       comp.loadSuppliers();
       expect(toasterMock.error).toHaveBeenCalledWith('Supplier load failed');
     });
+
+    it('surfaces nested ABP error details when converting Material Request to PO fails', () => {
+      const toasterMock = { success: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const conversionMock = {
+        convertMaterialRequestToPurchaseOrder: vi.fn().mockReturnValue(
+          throwError(() => ({ error: { error: { data: { detail: 'Supplier belongs to another company' } } } }))
+        ),
+      };
+
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'mr-1' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: PurchaseConversionService, useValue: conversionMock },
+          { provide: MaterialRequestStore, useValue: {} },
+          { provide: MaterialRequestService, useValue: {} },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: SupplierService, useValue: {} },
+          { provide: ToasterService, useValue: toasterMock },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new MaterialRequestDetailComponent());
+      comp.entity = { id: 'mr-1' } as any;
+      comp.selectedSupplierId = 'supp-1';
+      comp.confirmConvertToPO();
+
+      expect(toasterMock.error).toHaveBeenCalledWith('Supplier belongs to another company');
+      expect(comp.actionLoading()).toBe(false);
+    });
   });
 });

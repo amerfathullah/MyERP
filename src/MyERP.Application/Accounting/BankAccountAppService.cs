@@ -85,15 +85,21 @@ public class BankAccountAppService : ApplicationService, IBankAccountAppService
     [Authorize(MyERPPermissions.Accounts.Edit)]
     public async Task<BankAccountDto> UpdateAsync(Guid id, CreateUpdateBankAccountDto input)
     {
-        await ValidateGlAccountAsync(input.CompanyId, input.AccountId);
-
         var ba = await _bankAccountRepo.GetAsync(id);
+        if (input.CompanyId != Guid.Empty && ba.CompanyId != Guid.Empty && input.CompanyId != ba.CompanyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("bankAccountCompany", ba.CompanyId)
+                .WithData("requestedCompany", input.CompanyId);
+        }
+
+        await ValidateGlAccountAsync(ba.CompanyId, input.AccountId);
 
         // Validate 1:1 if account changed
         if (ba.AccountId != input.AccountId)
         {
             var existing = (await _bankAccountRepo.GetQueryableAsync())
-                .FirstOrDefault(b => b.AccountId == input.AccountId && b.CompanyId == input.CompanyId && b.Id != id);
+                .FirstOrDefault(b => b.AccountId == input.AccountId && b.CompanyId == ba.CompanyId && b.Id != id);
             if (existing != null)
             {
                 throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
@@ -119,6 +125,9 @@ public class BankAccountAppService : ApplicationService, IBankAccountAppService
     {
         var ba = await _bankAccountRepo.GetAsync(id);
 
+        // Validate target account (e.g. not disabled) BEFORE clearing existing company defaults
+        ba.SetAsDefault();
+
         // Clear previous defaults for same company
         var previousDefaults = (await _bankAccountRepo.GetQueryableAsync())
             .Where(b => b.CompanyId == ba.CompanyId && b.IsDefault && b.Id != id).ToList();
@@ -128,7 +137,6 @@ public class BankAccountAppService : ApplicationService, IBankAccountAppService
             await _bankAccountRepo.UpdateAsync(prev);
         }
 
-        ba.SetAsDefault();
         await _bankAccountRepo.UpdateAsync(ba);
         return ObjectMapper.Map<BankAccount, BankAccountDto>(ba);
     }
@@ -145,6 +153,17 @@ public class BankAccountAppService : ApplicationService, IBankAccountAppService
     [Authorize(MyERPPermissions.Accounts.Delete)]
     public async Task DeleteAsync(Guid id)
     {
+        var btRepo = LazyServiceProvider?.LazyGetService<IRepository<BankTransaction, Guid>>();
+        if (btRepo != null)
+        {
+            var btQuery = await btRepo.GetQueryableAsync();
+            if (btQuery.Any(t => t.BankAccountId == id))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Cannot delete Bank Account with existing Bank Transactions. Disable it instead.");
+            }
+        }
+
         await _bankAccountRepo.DeleteAsync(id);
     }
 

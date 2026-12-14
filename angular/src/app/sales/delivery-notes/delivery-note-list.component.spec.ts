@@ -65,4 +65,44 @@ describe('DeliveryNoteListComponent', () => {
     expect(comp.isRecalculatingBilling()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Recalc failed');
   });
+
+  it('uses active company currency fallback and surfaces nested ABP error details on bulk submit and invoice creation', () => {
+    const salesInvoiceServiceMock = {
+      createFromDeliveryNotes: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { data: { detail: 'Delivery notes span multiple customers' } } } }))
+      ),
+    };
+    dnServiceMock.bulkSubmit = vi.fn().mockReturnValue(
+      throwError(() => ({ error: { error: { data: { detail: 'Insufficient stock in warehouse' } } } }))
+    );
+    storeMock.entities.set([{ id: 'dn-1', status: 'Draft', customerId: 'cust-1' }]);
+
+    const injector = Injector.create({
+      providers: [
+        { provide: DeliveryNoteStore, useValue: storeMock },
+        {
+          provide: CompanyContextService,
+          useValue: { currentCompanyId: signal('comp-1'), currentCurrency: signal('SGD') },
+        },
+        { provide: SalesInvoiceService, useValue: salesInvoiceServiceMock },
+        { provide: DeliveryNoteService, useValue: dnServiceMock },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new DeliveryNoteListComponent());
+    comp.selectedDnIds.set(new Set(['dn-1']));
+
+    comp.bulkSubmitSelected();
+    expect(toasterMock.error).toHaveBeenLastCalledWith('Insufficient stock in warehouse');
+    expect(comp.isSubmitting()).toBe(false);
+
+    comp.createInvoiceFromSelected();
+    expect(salesInvoiceServiceMock.createFromDeliveryNotes).toHaveBeenCalledWith(
+      expect.objectContaining({ currencyCode: 'SGD' })
+    );
+    expect(toasterMock.error).toHaveBeenLastCalledWith('Delivery notes span multiple customers');
+    expect(comp.isCreatingInvoice()).toBe(false);
+  });
 });

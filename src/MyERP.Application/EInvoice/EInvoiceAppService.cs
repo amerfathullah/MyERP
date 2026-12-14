@@ -747,6 +747,13 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     [Authorize(MyERPPermissions.EInvoice.Cancel)]
     public async Task<EInvoiceSubmissionDto> CancelAsync(CancelEInvoiceDto input)
     {
+        if (string.IsNullOrWhiteSpace(input.Reason))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Cancellation reason is required by LHDN.");
+        }
+
+        var normalizedReason = input.Reason.Trim();
         var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
         var accessToken = await ResolveAccessTokenAsync(environment);
 
@@ -755,7 +762,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
         var submission = await _eInvoiceService.CancelAsync(
             input.SubmissionId,
-            input.Reason,
+            normalizedReason,
             accessToken,
             environment,
             refreshTokenAsync: () => ForceRefreshAccessTokenAsync(environment));
@@ -770,7 +777,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 GuidGenerator.Create(), "EInvoiceSubmission", submission.Id,
                 "Cancelled", submission.CompanyId,
                 submission.DocumentUuid ?? submission.Id.ToString(), previousStatus, "Cancelled", CurrentUser.Id,
-                $"LHDN e-Invoice {submission.DocumentUuid} cancelled. Reason: {input.Reason}", CurrentTenant.Id));
+                $"LHDN e-Invoice {submission.DocumentUuid} cancelled. Reason: {normalizedReason}", CurrentTenant.Id));
         }
 
         return ObjectMapper.Map<EInvoiceSubmission, EInvoiceSubmissionDto>(submission);

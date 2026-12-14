@@ -121,10 +121,18 @@ public class WarehouseAccountAppService : ApplicationService, IWarehouseAccountA
     private async Task ValidateWarehouseCompanyAsync(Guid warehouseId, Guid companyId)
     {
         var warehouse = await _warehouseRepository.FindAsync(warehouseId);
-        if (warehouse != null && warehouse.CompanyId != companyId)
+        if (warehouse != null)
         {
-            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("detail", $"Warehouse '{warehouse.Name}' does not belong to Company.");
+            if (warehouse.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Warehouse '{warehouse.Name}' does not belong to Company.");
+            }
+            if (warehouse.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be assigned a warehouse account.");
+            }
         }
     }
 
