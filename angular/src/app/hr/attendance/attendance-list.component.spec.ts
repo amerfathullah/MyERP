@@ -12,12 +12,13 @@ describe('AttendanceListComponent', () => {
   it('shows error toasts when loading attendance records and employees fail', () => {
     const toaster = { error: vi.fn(), success: vi.fn() };
 
+    const attendanceMock = { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Attendance load failed' } } }))) };
     const employeeMock = { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Employees load failed' } } }))) };
 
     const injector = Injector.create({
       providers: [
         { provide: FormBuilder, useValue: new FormBuilder() },
-        { provide: AttendanceService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Attendance load failed' } } }))) } },
+        { provide: AttendanceService, useValue: attendanceMock },
         { provide: EmployeeService, useValue: employeeMock },
         { provide: ToasterService, useValue: toaster },
         { provide: ConfirmationService, useValue: { warn: vi.fn() } },
@@ -31,6 +32,7 @@ describe('AttendanceListComponent', () => {
     expect(comp.loading()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Attendance load failed');
     expect(toaster.error).toHaveBeenCalledWith('Employees load failed');
+    expect(attendanceMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     expect(employeeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
   });
 });

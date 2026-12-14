@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { ExpenseClaimService } from '../../proxy/human-resources/expense-claim.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ExpenseClaimDto } from '../../proxy/human-resources/models';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -61,6 +62,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 export class ExpenseClaimListComponent implements OnInit {
   private service = inject(ExpenseClaimService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
   items: ExpenseClaimDto[] = [];
   isLoading = false;
   totalCount = 0;
@@ -74,7 +76,8 @@ export class ExpenseClaimListComponent implements OnInit {
 
   load(): void {
     this.isLoading = true;
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
       next: (r) => { this.items = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
       error: (err: { error?: { error?: { message?: string } } }) => {
         this.isLoading = false;

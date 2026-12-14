@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { getDocumentStatusLabel, StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { SupplierQuotationService } from '../../proxy/purchasing/supplier-quotation.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { SupplierQuotationDto } from '../../proxy/purchasing/models';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -62,6 +63,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 export class SupplierQuotationListComponent implements OnInit {
   private service = inject(SupplierQuotationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
   quotations: SupplierQuotationDto[] = [];
   isLoading = false;
   totalCount = 0;
@@ -75,7 +77,8 @@ export class SupplierQuotationListComponent implements OnInit {
 
   load(): void {
     this.isLoading = true;
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
       .subscribe({ next: (r) => { this.quotations = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); } });
   }
 

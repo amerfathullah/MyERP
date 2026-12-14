@@ -79,7 +79,8 @@ export class LeaveAllocationListComponent implements OnInit {
 
   loadData() {
     this.isLoading.set(true);
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
       next: res => {
         this.items.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);

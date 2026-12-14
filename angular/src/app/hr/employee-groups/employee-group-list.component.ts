@@ -5,6 +5,7 @@ import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme
 import { LocalizationPipe } from '@abp/ng.core';
 import { EmployeeGroupService } from '../../proxy/human-resources/employee-group.service';
 import { EmployeeGroupDto } from '../../proxy/human-resources/models';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-employee-group-list',
@@ -65,6 +66,7 @@ export class EmployeeGroupListComponent implements OnInit {
   private service = inject(EmployeeGroupService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   items: EmployeeGroupDto[] = [];
 
@@ -73,7 +75,8 @@ export class EmployeeGroupListComponent implements OnInit {
   }
 
   load(): void {
-    this.service.getList({ maxResultCount: 100, skipCount: 0 } as any).subscribe(res => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, maxResultCount: 100, skipCount: 0 } as any).subscribe(res => {
       this.items = res.items ?? [];
     });
   }

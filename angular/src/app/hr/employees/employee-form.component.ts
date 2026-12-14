@@ -14,6 +14,7 @@ import type { EmployeeDto } from '../../proxy/human-resources/models';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
 import { LinkPickerComponent } from '../../shared/components/link-picker/link-picker.component';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { map, Observable } from 'rxjs';
 import { IdentityUserLookupService } from '@abp/ng.identity/proxy';
 import type { UserData } from '@abp/ng.identity/proxy';
@@ -36,6 +37,7 @@ export class EmployeeFormComponent implements OnInit {
   private companyService = inject(CompanyService);
   private toaster = inject(ToasterService);
   private userLookupService = inject(IdentityUserLookupService);
+  private companyContext = inject(CompanyContextService);
 
   companies = signal<CompanyDto[]>([]);
   isEditMode = false;
@@ -58,9 +60,11 @@ export class EmployeeFormComponent implements OnInit {
     userId: [null as string | null],
   });
 
-  reportsToSearchFn = (filter: string): Observable<EmployeeDto[]> =>
-    this.service.getList({ filter, skipCount: 0, maxResultCount: 20, sorting: '' } as any)
+  reportsToSearchFn = (filter: string): Observable<EmployeeDto[]> => {
+    const companyId = this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
+    return this.service.getList({ companyId, filter, skipCount: 0, maxResultCount: 20, sorting: '' } as any)
       .pipe(map(res => (res.items ?? []).filter(e => e.id !== this.entityId)));
+  };
   reportsToGetByIdFn = (id: string) => this.service.get(id);
   reportsToDisplayFn = (e: EmployeeDto | null) => e?.fullName ?? '';
 

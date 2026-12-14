@@ -148,6 +148,12 @@ public class SubcontractingInwardOrderAppService : ApplicationService, ISubcontr
                         .WithData("warehouseCompany", wh.CompanyId)
                         .WithData("orderCompany", input.CompanyId);
                 }
+                // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+                if (wh.IsGroup)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Group warehouse '{wh.Name}' cannot be used in stock transactions.");
+                }
             }
         }
 

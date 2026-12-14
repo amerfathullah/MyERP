@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LeaveAllocationService } from '../../proxy/human-resources/leave-allocation.service';
 import { LeaveService } from '../../proxy/human-resources/leave.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 interface LeaveBalanceRow {
   employeeId: string;
@@ -133,6 +134,7 @@ export class LeaveBalanceComponent implements OnInit {
   private leaveService = inject(LeaveService);
   private employeeService = inject(EmployeeService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   Math = Math;
   loading = signal(true);
@@ -164,7 +166,8 @@ export class LeaveBalanceComponent implements OnInit {
   loadBalances() {
     this.loading.set(true);
     // Load all allocations and compute balances
-    this.allocationService.getList({ skipCount: 0, maxResultCount: 1000 } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.allocationService.getList({ companyId, skipCount: 0, maxResultCount: 1000 } as any).subscribe({
       next: (result) => {
         const allocations = result.items ?? [];
         // Build balance rows from allocations

@@ -161,7 +161,8 @@ export class ShiftAssignmentListComponent implements OnInit {
 
   loadAssignments(): void {
     this.loading.set(true);
-    this.service.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.assignments.set(res.items ?? []); this.loading.set(false); },
       error: (err: any) => {
         this.loading.set(false);

@@ -4468,6 +4468,8 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         await companyRestriction.ValidateTransactionCompanyAsync(
             "BOM", companyId, itemIds: itemIds,
             warehouseIds: warehouseIds.Length > 0 ? warehouseIds : null);
+
+        await ValidateNonGroupWarehousesAsync(companyId, warehouseIds);
     }
 
     /// <summary>
@@ -4497,6 +4499,37 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         await companyRestriction.ValidateTransactionCompanyAsync(
             "WorkOrder", companyId, itemIds: itemIds,
             warehouseIds: warehouseIds.Length > 0 ? warehouseIds : null);
+
+        await ValidateNonGroupWarehousesAsync(companyId, warehouseIds);
+    }
+
+    private async Task ValidateNonGroupWarehousesAsync(Guid companyId, IReadOnlyCollection<Guid> warehouseIds)
+    {
+        if (warehouseIds.Count == 0) return;
+
+        var whRepo = LazyServiceProvider.LazyGetService<IRepository<Warehouse, Guid>>();
+        if (whRepo == null) return;
+
+        foreach (var warehouseId in warehouseIds)
+        {
+            var warehouse = await whRepo.FindAsync(warehouseId)
+                ?? (await whRepo.GetQueryableAsync()).FirstOrDefault(w => w.Id == warehouseId);
+            if (warehouse == null) continue;
+
+            if (companyId != Guid.Empty && warehouse.CompanyId != Guid.Empty && warehouse.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("warehouseCompany", warehouse.CompanyId)
+                    .WithData("manufacturingCompany", companyId);
+            }
+
+            // Per ERPNext PR #70547: group warehouses cannot be used on stock/manufacturing transactions
+            if (warehouse.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be used in stock transactions.");
+            }
+        }
     }
 
     /// <summary>

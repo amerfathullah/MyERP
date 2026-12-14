@@ -147,7 +147,8 @@ export class AttendanceListComponent implements OnInit {
 
   loadRecords(): void {
     this.loading.set(true);
-    this.service.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.records.set(res.items ?? []); this.loading.set(false); },
       error: (err: { error?: { error?: { message?: string } } }) => {
         this.loading.set(false);

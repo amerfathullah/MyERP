@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { LandedCostVoucherService } from '../../proxy/inventory/landed-cost-voucher.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { LandedCostVoucherDto } from '../../proxy/dtos/models';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -21,6 +22,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 export class LandedCostListComponent implements OnInit {
   private service = inject(LandedCostVoucherService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
   vouchers: LandedCostVoucherDto[] = [];
   totalCount = 0;
   isLoading = false;
@@ -34,7 +36,8 @@ export class LandedCostListComponent implements OnInit {
 
   load(): void {
     this.isLoading = true;
-    this.service.getList({ skipCount: 0, maxResultCount: 20 }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
       next: (result) => {
         this.vouchers = result.items ?? [];
         this.totalCount = result.totalCount ?? 0;
@@ -52,5 +55,5 @@ export class LandedCostListComponent implements OnInit {
     return ['By Quantity', 'By Amount', 'Manual'][method ?? 1] ?? 'By Amount';
   }
 
-  onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; /* reload handled by store */; }
+  onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.load(); }
 }

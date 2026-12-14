@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { StockReconciliationService } from '../../proxy/inventory/stock-reconciliation.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { StockReconciliationDto } from '../../proxy/dtos/models';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -21,6 +22,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 export class StockReconciliationListComponent implements OnInit {
   private service = inject(StockReconciliationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
   reconciliations: StockReconciliationDto[] = [];
   totalCount = 0;
   isLoading = false;
@@ -34,7 +36,8 @@ export class StockReconciliationListComponent implements OnInit {
 
   load(): void {
     this.isLoading = true;
-    this.service.getList({ skipCount: 0, maxResultCount: 20 }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
       next: (result) => {
         this.reconciliations = result.items ?? [];
         this.totalCount = result.totalCount ?? 0;
@@ -48,5 +51,5 @@ export class StockReconciliationListComponent implements OnInit {
     return ['Draft', 'Submitted', '', '', 'Cancelled'][status ?? 0] ?? 'Draft';
   }
 
-  onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; /* reload handled by store */; }
+  onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.load(); }
 }

@@ -33,6 +33,7 @@ describe('ShiftAssignmentListComponent', () => {
     const comp = runInInjectionContext(injector, () => new ShiftAssignmentListComponent());
     comp.ngOnInit();
     expect(comp.loading()).toBe(false);
+    expect(serviceMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
     expect(employeeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
     expect(toasterMock.error).toHaveBeenCalledWith('Assignments load failed');
 

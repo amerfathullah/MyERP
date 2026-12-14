@@ -286,6 +286,13 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
                     .WithData("warehouseCompany", mismatch.CompanyId)
                     .WithData("purchaseOrderCompany", input.CompanyId);
             }
+            // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+            var groupWarehouse = warehouses.FirstOrDefault(w => w.IsGroup);
+            if (groupWarehouse != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group warehouse '{groupWarehouse.Name}' cannot be used in stock transactions.");
+            }
         }
 
         var expenseAcctIds = input.Items
@@ -996,6 +1003,13 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
                 throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                     .WithData("warehouseCompany", mismatch.CompanyId)
                     .WithData("purchaseOrderCompany", order.CompanyId);
+            }
+            // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+            var groupWarehouse = warehouses.FirstOrDefault(w => w.IsGroup);
+            if (groupWarehouse != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group warehouse '{groupWarehouse.Name}' cannot be used in stock transactions.");
             }
         }
 

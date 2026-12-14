@@ -6,6 +6,7 @@ import { LeaveBalanceComponent } from './leave-balance.component';
 import { LeaveAllocationService } from '../../proxy/human-resources/leave-allocation.service';
 import { LeaveService } from '../../proxy/human-resources/leave.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('LeaveBalanceComponent', () => {
   it('surfaces error toast and clears loading when loading leave types or allocations fails', () => {
@@ -26,6 +27,7 @@ describe('LeaveBalanceComponent', () => {
         { provide: LeaveService, useValue: leaveServiceMock },
         { provide: EmployeeService, useValue: {} },
         { provide: ToasterService, useValue: toasterMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-lb-1' } },
       ],
     });
 
@@ -35,6 +37,7 @@ describe('LeaveBalanceComponent', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('Leave types load failed');
 
     comp.ngOnInit();
+    expect(allocationServiceMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-lb-1' }));
     expect(comp.loading()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Allocations load failed');
   });

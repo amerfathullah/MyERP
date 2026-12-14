@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { QualityInspectionService } from '../../proxy/inventory/quality-inspection.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { QualityInspectionDto } from '../../proxy/dtos/models';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -20,6 +21,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 export class QualityInspectionListComponent implements OnInit {
   private service = inject(QualityInspectionService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
   inspections: QualityInspectionDto[] = [];
   totalCount = 0;
   isLoading = false;
@@ -33,7 +35,8 @@ export class QualityInspectionListComponent implements OnInit {
 
   load(): void {
     this.isLoading = true;
-    this.service.getList({ skipCount: 0, maxResultCount: 20 }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
       next: (result) => {
         this.inspections = result.items ?? [];
         this.totalCount = result.totalCount ?? 0;
@@ -51,5 +54,5 @@ export class QualityInspectionListComponent implements OnInit {
     return ['Incoming', 'Outgoing', 'In Process'][type ?? 0] ?? 'Incoming';
   }
 
-  onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; /* reload handled by store */; }
+  onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.load(); }
 }

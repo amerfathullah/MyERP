@@ -9,6 +9,7 @@ import { EmployeeFormComponent } from './employee-form.component';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import { EmployeeStore } from '../store/employee.store';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('EmployeeFormComponent', () => {
   it('patches statutory fields and formatted dates in edit mode and normalizes blank dates on save', () => {
@@ -28,6 +29,7 @@ describe('EmployeeFormComponent', () => {
       })),
       update: vi.fn().mockReturnValue(of({})),
       create: vi.fn(),
+      getList: vi.fn().mockReturnValue(of({ items: [] })),
     };
     const routerMock = { navigate: vi.fn() };
 
@@ -41,11 +43,14 @@ describe('EmployeeFormComponent', () => {
         { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
         { provide: IdentityUserLookupService, useValue: { search: vi.fn().mockReturnValue(of({ items: [] })), findById: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new EmployeeFormComponent());
     comp.ngOnInit();
+    comp.reportsToSearchFn('Amina').subscribe();
+    expect(empMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1', filter: 'Amina' }));
 
     expect(comp.isEditMode).toBe(true);
     expect(comp.form.get('dateOfBirth')?.value).toBe('1992-04-15');
