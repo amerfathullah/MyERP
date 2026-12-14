@@ -30,6 +30,10 @@ public class SupplierDeliveryPerformanceAppService : ApplicationService, ISuppli
     {
         var from = input.FromDate ?? DateTime.UtcNow.AddMonths(-6).Date;
         var to = input.ToDate ?? DateTime.UtcNow.Date;
+        if (from.Date > to.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
         var today = DateTime.UtcNow.Date;
         var toExclusive = to.Date.AddDays(1);
 

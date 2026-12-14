@@ -90,6 +90,12 @@ export class ProductionPlanFormComponent implements OnInit {
       });
   }
 
+  private loadItems(companyId?: string | null): void {
+    const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.itemService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: '' })
+      .subscribe(res => this.availableItems.set(res.items ?? []));
+  }
+
   private loadBoms(companyId?: string | null): void {
     const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
     this.mfgService.getBomList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: '' } as any)
@@ -103,12 +109,12 @@ export class ProductionPlanFormComponent implements OnInit {
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe(res => this.companies.set(res.items ?? []));
 
-    this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' })
-      .subscribe(res => this.availableItems.set(res.items ?? []));
+    this.loadItems(this.form.get('companyId')?.value);
 
     this.loadBoms(this.form.get('companyId')?.value);
     this.loadWarehouses(this.form.get('companyId')?.value);
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
+      this.loadItems(companyId);
       this.loadWarehouses(companyId);
       this.loadBoms(companyId);
     });

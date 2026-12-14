@@ -33,6 +33,11 @@ public class PurchaseAnalyticsAppService : ApplicationService, IPurchaseAnalytic
 
     public async Task<PurchaseAnalyticsReportDto> GetReportAsync(PurchaseAnalyticsRequestDto input)
     {
+        if (input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var periods = GeneratePeriods(input.FromDate, input.ToDate, input.PeriodType);
         var useQty = string.Equals(input.ValueField, "Quantity", StringComparison.OrdinalIgnoreCase);
 

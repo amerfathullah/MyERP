@@ -274,7 +274,8 @@ export class OpeningBalanceComponent implements OnInit {
   }
 
   loadItems(): void {
-    this.itemService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'itemCode asc' } as any)
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: 'itemCode asc' } as any)
       .subscribe(result => this.items.set((result.items ?? []).map((i: any) => ({ id: i.id!, itemCode: i.itemCode ?? '', itemName: i.itemName ?? '' }))));
   }
 

@@ -75,6 +75,12 @@ export class WorkOrderFormComponent implements OnInit {
       });
   }
 
+  private loadItems(companyId?: string | null): void {
+    const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.itemService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: 'itemCode asc' } as any)
+      .subscribe(res => this.items.set(res.items ?? []));
+  }
+
   private loadBoms(companyId?: string | null): void {
     const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
     this.service.getBomList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: '' } as any)
@@ -90,9 +96,8 @@ export class WorkOrderFormComponent implements OnInit {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
 
-    // Load items for dropdown
-    this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'itemCode asc' } as any)
-      .subscribe(res => this.items.set(res.items ?? []));
+    // Load items scoped to current work order company
+    this.loadItems(this.form.get('companyId')?.value);
 
     // Load BOMs scoped to current work order company (filtered client-side when item changes)
     this.loadBoms(this.form.get('companyId')?.value);
@@ -100,6 +105,7 @@ export class WorkOrderFormComponent implements OnInit {
     // Load non-group warehouses scoped to current work order company (PR #70992)
     this.loadWarehouses(this.form.get('companyId')?.value);
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
+      this.loadItems(companyId);
       this.loadWarehouses(companyId);
       this.loadBoms(companyId);
     });

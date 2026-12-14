@@ -105,7 +105,7 @@ export class ItemAlternativeFormComponent implements OnInit {
       this.form.patchValue({ companyId: currentCompanyId });
     }
 
-    this.itemService.getList({ skipCount: 0, maxResultCount: 500 }).subscribe((result) => {
+    this.itemService.getList({ companyId: currentCompanyId || undefined, skipCount: 0, maxResultCount: 500 }).subscribe((result) => {
       this.items = result.items ?? [];
     });
 

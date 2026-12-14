@@ -46,6 +46,11 @@ public class CampaignEfficiencyAppService : ApplicationService, ICampaignEfficie
 
     public async Task<CampaignEfficiencyReportDto> GetReportAsync(CampaignEfficiencyFilterDto filter)
     {
+        if (filter.FromDate.HasValue && filter.ToDate.HasValue && filter.FromDate.Value.Date > filter.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var leadQuery = await _leadRepository.GetQueryableAsync();
 
         if (filter.CompanyId.HasValue)

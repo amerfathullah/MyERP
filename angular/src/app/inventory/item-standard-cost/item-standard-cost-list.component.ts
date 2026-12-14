@@ -155,7 +155,8 @@ export class ItemStandardCostListComponent implements OnInit {
   }
 
   loadItems() {
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe({
       next: res => this.items.set((res.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode ?? i.itemName })))
     });
   }
