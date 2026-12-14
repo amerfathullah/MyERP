@@ -157,4 +157,15 @@ describe('JobCardDetailComponent', () => {
     confirmed.action('cancel');
     expect(serviceMock.cancel).toHaveBeenCalledWith('jc-1');
   });
+
+  it('deducts processLossQty from remainingQty and hides start once fully accounted (ERPNext PR #64193)', () => {
+    const comp = createComponent();
+    comp.d = { id: 'jc-1', forQuantity: 10, completedQty: 7, processLossQty: 2, status: 1 } as any;
+    expect(comp.remainingQty()).toBe(1);
+    expect(comp.hasRemainingQty()).toBe(true);
+
+    comp.d = { id: 'jc-1', forQuantity: 10, completedQty: 7, processLossQty: 3, status: 1 } as any;
+    expect(comp.remainingQty()).toBe(0);
+    expect(comp.hasRemainingQty()).toBe(false);
+  });
 });

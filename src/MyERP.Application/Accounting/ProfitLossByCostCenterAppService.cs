@@ -42,6 +42,12 @@ public class ProfitLossByCostCenterAppService : ApplicationService, IProfitLossB
     public async Task<ProfitLossByCostCenterDto> GetReportAsync(
         Guid companyId, DateTime fromDate, DateTime toDate)
     {
+        // Per ERPNext PR #63602: validate report date range before querying.
+        if (fromDate.Date > toDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var jeQuery = await _jeRepository.GetQueryableAsync();
         var ccQuery = await _costCenterRepository.GetQueryableAsync();
         var accountQuery = await _accountRepository.GetQueryableAsync();

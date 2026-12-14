@@ -44,6 +44,12 @@ public class LandedCostReportAppService : ApplicationService, ILandedCostReportA
 
     public async Task<LandedCostReportDto> GetReportAsync(LandedCostReportFilterDto input)
     {
+        // Per ERPNext PR #63602: validate report date range before querying.
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var lcvQuery = await _lcvRepository.WithDetailsAsync();
         var lcvList = lcvQuery.ToList();
 

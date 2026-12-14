@@ -37,6 +37,12 @@ public class InventoryTurnoverAppService : ApplicationService, IInventoryTurnove
     public async Task<InventoryTurnoverReportDto> GetReportAsync(
         Guid companyId, DateTime fromDate, DateTime toDate, Guid? warehouseId = null)
     {
+        // Per ERPNext PR #63602: validate report date range before querying.
+        if (fromDate.Date > toDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var companyWarehouseIds = (await _warehouseRepo.GetQueryableAsync())
             .Where(w => w.CompanyId == companyId)
             .Select(w => w.Id)

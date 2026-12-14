@@ -42,6 +42,11 @@ public class GeneralLedgerAppService : ApplicationService, IGeneralLedgerAppServ
     {
         var from = input.FromDate ?? DateTime.UtcNow.AddMonths(-1).Date;
         var to = input.ToDate ?? DateTime.UtcNow.Date;
+        // Per ERPNext PR #63602: validate report date range before querying.
+        if (from.Date > to.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
         var toExclusive = to.Date.AddDays(1);
 
         var jeQuery = await _journalRepository.GetQueryableAsync();

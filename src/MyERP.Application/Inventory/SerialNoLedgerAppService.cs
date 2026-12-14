@@ -40,6 +40,12 @@ public class SerialNoLedgerAppService : ApplicationService, ISerialNoLedgerAppSe
 
     public async Task<SerialNoLedgerReportDto> GetReportAsync(SerialNoLedgerFilterDto input)
     {
+        // Per ERPNext PR #63602: validate report date range before querying.
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var toDate = input.ToDate?.Date ?? DateTime.UtcNow.Date;
         var toDateCutoff = toDate.AddDays(1).AddTicks(-1);
 

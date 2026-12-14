@@ -298,7 +298,8 @@ export class BatchItemExpiryStatusComponent implements OnInit {
   }
 
   loadItems(): void {
-    this.itemService.getList({ skipCount: 0, maxResultCount: 300, sorting: '' }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || '';
+    this.itemService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 300, sorting: '' }).subscribe({
       next: (res) => {
         const list = (res.items ?? [])
           .filter((i: any) => i.hasBatchNo)

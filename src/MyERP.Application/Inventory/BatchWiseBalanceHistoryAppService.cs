@@ -69,6 +69,12 @@ public class BatchWiseBalanceHistoryAppService : ApplicationService, IBatchWiseB
 
     public async Task<BatchWiseBalanceHistoryReportDto> GetReportAsync(BatchWiseBalanceHistoryFilterDto input)
     {
+        // Per ERPNext PR #63602: validate report date range before querying.
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var toDate = input.ToDate?.Date.AddDays(1).AddTicks(-1) ?? DateTime.UtcNow;
         var fromDate = input.FromDate?.Date;
 

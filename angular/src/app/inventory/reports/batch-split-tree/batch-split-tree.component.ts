@@ -10,6 +10,7 @@ import type {
   BatchDto,
 } from '../../../proxy/inventory/models';
 import { ItemService } from '../../../proxy/inventory/item.service';
+import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 
 interface FlatBatchNode extends BatchSplitTreeNodeDto {
@@ -180,6 +181,7 @@ export class BatchSplitTreeComponent implements OnInit {
   private batchService = inject(BatchService);
   private itemService = inject(ItemService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService, { optional: true });
 
   batchItems = signal<ItemDto[]>([]);
   treeData = signal<BatchSplitTreeNodeDto[]>([]);
@@ -213,7 +215,8 @@ export class BatchSplitTreeComponent implements OnInit {
   }
 
   loadDropdowns(): void {
-    this.itemService.getList({ hasBatchNo: true, maxResultCount: 500 } as any).subscribe({
+    const companyId = this.companyContext?.currentCompanyId?.() || undefined;
+    this.itemService.getList({ companyId, hasBatchNo: true, maxResultCount: 500 } as any).subscribe({
       next: res => {
         this.batchItems.set(res.items ?? []);
       },

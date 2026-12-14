@@ -204,8 +204,8 @@ export function rescaleJobCardRawMaterialsInPlace(
           <div class="card mb-3 border-success"><div class="card-body">
             <label class="form-label">{{ '::CompletedQtyThisRun' | abpLocalization }}</label>
             <input type="number" class="form-control form-control-sm w-auto d-inline-block mx-2"
-              [(ngModel)]="completionQtyInput" [min]="0" [max]="(d.forQuantity ?? 0) - (d.completedQty ?? 0)" step="1">
-            <small class="text-muted">/ {{ (d.forQuantity ?? 0) - (d.completedQty ?? 0) }} {{ '::Remaining' | abpLocalization }}</small>
+              [(ngModel)]="completionQtyInput" [min]="0" [max]="remainingQty()" step="1">
+            <small class="text-muted">/ {{ remainingQty() }} {{ '::Remaining' | abpLocalization }}</small>
             <div class="mt-2">
               <button class="btn btn-success btn-sm" [disabled]="!completionQtyInput || completionQtyInput <= 0" (click)="recordTimeLogAndComplete()">
                 <i class="fa fa-check me-1"></i>{{ '::Confirm' | abpLocalization }}
@@ -444,10 +444,15 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
   }
 
   /** True while completed + process loss quantity is still below quantity to manufacture (ERPNext commit de98c513af). */
-  hasRemainingQty(): boolean {
-    if (!this.d) return false;
+  /** Per ERPNext PR #64193: remaining qty accounts for both completedQty and processLossQty. */
+  remainingQty(): number {
+    if (!this.d) return 0;
     const accountedQty = Math.round(((this.d.completedQty ?? 0) + (this.d.processLossQty ?? 0)) * 10000) / 10000;
-    return (this.d.forQuantity ?? 0) > accountedQty;
+    return Math.max(0, Math.round(((this.d.forQuantity ?? 0) - accountedQty) * 10000) / 10000);
+  }
+
+  hasRemainingQty(): boolean {
+    return this.remainingQty() > 0;
   }
 
   /** Start the live timer (begins tracking elapsed time client-side) */

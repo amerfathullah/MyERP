@@ -299,7 +299,7 @@ export class BatchWiseBalanceHistoryComponent implements OnInit {
 
   loadMasters(): void {
     const companyId = this.companyContext.selectedCompanyId();
-    this.itemService.getList({ maxResultCount: 1000 }).subscribe({
+    this.itemService.getList({ companyId: companyId || undefined, maxResultCount: 1000 }).subscribe({
       next: res => this.items.set(res.items || []),
     });
 

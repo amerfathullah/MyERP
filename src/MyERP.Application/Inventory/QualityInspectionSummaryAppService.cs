@@ -31,6 +31,12 @@ public class QualityInspectionSummaryAppService : ApplicationService, IQualityIn
 
     public async Task<QualityInspectionSummaryReportDto> GetReportAsync(QualityInspectionSummaryRequestDto input)
     {
+        // Per ERPNext PR #63602: validate report date range before querying.
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var qiQuery = await _qiRepository.GetQueryableAsync();
 
         qiQuery = qiQuery.Where(q => q.CompanyId == input.CompanyId && q.DocStatus != DocumentStatus.Cancelled);

@@ -39,6 +39,12 @@ public class ItemWiseConsumptionAppService : ApplicationService, IItemWiseConsum
 
     public async Task<ItemWiseConsumptionReportDto> GetReportAsync(ItemWiseConsumptionRequestDto input)
     {
+        // Per ERPNext PR #63602: validate report date range before querying.
+        if (input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var fromDate = input.FromDate.Date;
         var toDateCutoff = input.ToDate.Date.AddDays(1).AddTicks(-1);
 
