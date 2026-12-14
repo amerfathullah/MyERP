@@ -41,6 +41,11 @@ public class ReservedStockReportAppService : ApplicationService, IReservedStockR
 
     public async Task<ReservedStockReportDto> GetReportAsync(ReservedStockFilterDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var fromDate = input.FromDate?.Date ?? DateTime.UtcNow.Date.AddMonths(-1);
         var toDate = input.ToDate?.Date ?? DateTime.UtcNow.Date;
         var toDateCutoff = toDate.AddDays(1).AddTicks(-1);

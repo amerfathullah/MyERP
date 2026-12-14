@@ -156,7 +156,7 @@ export class SalesForecastFormComponent implements OnInit {
       this.warehouses.set((r.items ?? [])
         .filter((w: any) => (w.isGroup === undefined || w.isGroup === true) && (!cid || !w.companyId || w.companyId === cid))
         .map((w: any) => ({ id: w.id, warehouseName: w.warehouseName ?? w.name }))));
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe(r =>
+    this.itemService.getList({ companyId: cid || undefined, maxResultCount: 500 } as any).subscribe(r =>
       this.items.set((r.items ?? [])
         .filter((i: any) => i.maintainStock !== false)
         .map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName }))));

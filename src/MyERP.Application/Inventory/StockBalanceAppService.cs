@@ -170,6 +170,11 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
     /// </summary>
     public async Task<BatchWiseBalanceReportDto> GetBatchWiseBalanceAsync(GetBatchWiseBalanceRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var sleQuery = await _sleRepository.GetQueryableAsync();
         sleQuery = sleQuery.Where(s => !s.IsCancelled && (s.BatchId != null || s.SerialNoId != null || s.SerialAndBatchBundleId != null));
 

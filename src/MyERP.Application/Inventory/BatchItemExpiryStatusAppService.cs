@@ -38,6 +38,11 @@ public class BatchItemExpiryStatusAppService : ApplicationService, IBatchItemExp
 
     public async Task<BatchItemExpiryStatusReportDto> GetReportAsync(BatchItemExpiryStatusRequestDto input)
     {
+        if (input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var fromDate = input.FromDate.Date;
         var toDateCutoff = input.ToDate.Date.AddDays(1).AddTicks(-1);
 

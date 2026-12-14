@@ -32,6 +32,11 @@ public class RequestedItemsToTransferAppService : ApplicationService, IRequested
 
     public async Task<RequestedItemsToTransferReportDto> GetReportAsync(RequestedItemsToTransferFilterDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var mrQuery = await _materialRequestRepository.WithDetailsAsync(x => x.Items);
 
         mrQuery = mrQuery.Where(mr =>

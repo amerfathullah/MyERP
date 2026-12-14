@@ -185,13 +185,13 @@ export class SubcontractingFormComponent implements OnInit {
   }
 
   ngOnInit() {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
     this.supplierService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe(res => {
       this.suppliers.set((res.items ?? []).map((s: any) => ({ id: s.id, name: s.name ?? s.supplierName ?? s.id })));
     });
-    this.itemService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe(res => {
+    this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe(res => {
       this.items.set((res.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode ?? '', itemName: i.itemName ?? '' })));
     });
-    const companyId = this.companyContext.currentCompanyId() || undefined;
     this.purchaseOrderService.getList({ skipCount: 0, maxResultCount: 200, companyId, sorting: '' }).subscribe({
       next: res => this.purchaseOrders.set(res.items ?? []),
     });

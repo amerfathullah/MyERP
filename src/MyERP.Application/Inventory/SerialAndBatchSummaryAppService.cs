@@ -52,6 +52,11 @@ public class SerialAndBatchSummaryAppService : ApplicationService, ISerialAndBat
 
     public async Task<SerialAndBatchSummaryReportDto> GetReportAsync(SerialAndBatchSummaryFilterDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var query = await _bundleRepository.WithDetailsAsync(b => b.Entries);
 
         if (!input.IncludeCancelled)

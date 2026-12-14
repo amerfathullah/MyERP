@@ -57,6 +57,11 @@ public class StockLedgerEntriesOfCancelledVouchersAppService : ApplicationServic
 
     public async Task<StockLedgerEntriesOfCancelledVouchersReportDto> GetReportAsync(StockLedgerEntriesOfCancelledVouchersFilterDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var sleQuery = await _sleRepository.GetQueryableAsync();
         sleQuery = sleQuery.Where(s => !s.IsCancelled && s.VoucherId.HasValue && !string.IsNullOrEmpty(s.VoucherType));
 

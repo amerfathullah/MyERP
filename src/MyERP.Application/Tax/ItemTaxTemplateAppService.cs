@@ -55,6 +55,7 @@ public class ItemTaxTemplateAppService : ApplicationService, IItemTaxTemplateApp
             "ItemTaxTemplate",
             input.CompanyId,
             accountIds: input.Details.Select(d => d.TaxAccountId).Distinct().ToArray());
+        await ValidateTaxDetailAccountsAsync(input.Details.Select(d => d.TaxAccountId).ToArray());
 
         var t = new ItemTaxTemplate(GuidGenerator.Create(), input.CompanyId, input.Title, CurrentTenant.Id);
         foreach (var d in input.Details)
@@ -96,6 +97,7 @@ public class ItemTaxTemplateAppService : ApplicationService, IItemTaxTemplateApp
             "ItemTaxTemplate",
             t.CompanyId,
             accountIds: input.Details.Select(d => d.TaxAccountId).Distinct().ToArray());
+        await ValidateTaxDetailAccountsAsync(input.Details.Select(d => d.TaxAccountId).ToArray());
 
         t.Rename(input.Title);
         t.SetDisabled(input.IsDisabled);
@@ -116,4 +118,31 @@ public class ItemTaxTemplateAppService : ApplicationService, IItemTaxTemplateApp
 
     [Authorize(MyERPPermissions.TaxCategories.Delete)]
     public async Task DeleteAsync(Guid id) => await _repository.DeleteAsync(id);
+
+    /// <summary>
+    /// Rejects Receivable/Payable party accounts used as Item Tax Template accounts (ERPNext PR #66608).
+    /// </summary>
+    private async Task ValidateTaxDetailAccountsAsync(Guid[] taxAccountIds)
+    {
+        var accountRepo = LazyServiceProvider?.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>();
+        if (accountRepo == null || taxAccountIds.Length == 0) return;
+
+        var distinctIds = taxAccountIds.Where(id => id != Guid.Empty).Distinct().ToList();
+        if (distinctIds.Count == 0) return;
+
+        var query = await accountRepo.GetQueryableAsync();
+        var accountsById = query.Where(a => distinctIds.Contains(a.Id)).ToDictionary(a => a.Id);
+
+        for (int i = 0; i < taxAccountIds.Length; i++)
+        {
+            if (accountsById.TryGetValue(taxAccountIds[i], out var account))
+            {
+                Core.DomainServices.TransactionValidationService.ValidateAccountIsNotPartyAccount(
+                    i + 1,
+                    account.AccountName,
+                    account.AccountSubType,
+                    "Tax");
+            }
+        }
+    }
 }

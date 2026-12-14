@@ -145,6 +145,11 @@ public class StockLedgerAppService : ApplicationService, IStockLedgerAppService
     public async Task<StockMovementSummaryDto> GetStockMovementSummaryAsync(
         Guid companyId, DateTime fromDate, DateTime toDate, Guid? warehouseId = null)
     {
+        if (fromDate.Date > toDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var query = await _ledgerRepository.GetQueryableAsync();
         var activeEntries = query.Where(e => !e.IsCancelled && e.CompanyId == companyId);
         var toDateExclusive = toDate.Date.AddDays(1);

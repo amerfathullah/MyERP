@@ -52,6 +52,11 @@ public class NegativeBatchReportAppService : ApplicationService, INegativeBatchR
 
     public async Task<NegativeBatchReportDto> GetReportAsync(NegativeBatchFilterDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var toDate = input.ToDate?.Date ?? DateTime.UtcNow.Date;
         var toDateCutoff = toDate.AddDays(1).AddTicks(-1);
 

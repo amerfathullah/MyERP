@@ -224,7 +224,8 @@ export class PromotionalSchemeFormComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe(r =>
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r =>
       this.availableItems.set((r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName }))));
     this.itemGroupService.getList({ maxResultCount: 500 } as any).subscribe(r =>
       this.itemGroups.set((r.items ?? []).map((g: any) => ({ id: g.id, name: g.itemGroupName ?? g.name }))));
