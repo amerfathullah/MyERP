@@ -192,6 +192,12 @@ public class EInvoiceService : DomainService
         LhdnEnvironment environment,
         Func<Task<string?>>? refreshTokenAsync = null)
     {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceCancellationFailed)
+                .WithData("reason", "Cancellation reason is required by LHDN MyInvois.");
+        }
+
         var submission = await _submissionRepository.GetAsync(submissionId);
 
         if (string.IsNullOrEmpty(submission.SubmissionUid) || string.IsNullOrEmpty(submission.DocumentUuid))

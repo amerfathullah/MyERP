@@ -378,7 +378,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
         this.reloadAfterAction();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::LhdnSubmissionFailed');
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::LhdnSubmissionFailed');
       },
     });
   }
@@ -390,7 +390,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
         this.toaster.success('::LhdnStatusRefreshed');
         this.reloadAfterAction();
       },
-      error: () => this.toaster.error('::LhdnRefreshFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::LhdnRefreshFailed'),
     });
   }
 
@@ -409,7 +409,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
           this.toaster.warn(res.errorMessage || '::TinLookupNotFound');
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::ErrorWhileFetchingTin'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::ErrorWhileFetchingTin'),
     });
   }
 
@@ -425,7 +425,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
             this.toaster.success('::LhdnInvoiceCancelled');
             this.reloadAfterAction();
           },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::LhdnCancelFailed'),
+          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::LhdnCancelFailed'),
         });
       }
     });

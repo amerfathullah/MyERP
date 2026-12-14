@@ -61,6 +61,12 @@ public class AssetAppService : ApplicationService, IAssetAppService
 
     public async Task<PagedResultDto<AssetDto>> GetListAsync(GetAssetListDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid)
+                .WithData("detail", "From Date cannot be greater than To Date.");
+        }
+
         var query = await _assetRepository.GetQueryableAsync();
 
         if (input.Status.HasValue)

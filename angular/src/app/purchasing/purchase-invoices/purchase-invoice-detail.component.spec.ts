@@ -343,5 +343,38 @@ describe('PurchaseInvoiceDetailComponent', () => {
       expect(comp.getLhdnVerificationUrl()).toBe('https://preprod.myinvois.hasil.gov.my/UUID-PI-123/share/LONG-PI-456');
       expect(comp.getLhdnQrCodeUrl()).toContain('api.qrserver.com/v1/create-qr-code/');
     });
+
+    it('surfaces nested ABP error detail when LHDN status refresh fails', () => {
+      const eInvoiceMock = {
+        getStatus: vi.fn().mockReturnValue(throwError(() => ({
+          error: { error: { data: { detail: 'LHDN submission not found.' }, message: 'Refresh failed' } },
+        }))),
+      };
+      const toasterMock = { success: vi.fn(), error: vi.fn() };
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pi-1' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: PurchaseInvoiceService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: PurchaseConversionService, useValue: {} },
+          { provide: PurchaseInvoiceStore, useValue: {} },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: ToasterService, useValue: toasterMock },
+          { provide: EInvoiceService, useValue: eInvoiceMock },
+          { provide: SupplierService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: MasterDataService, useValue: { getModesOfPayment: vi.fn().mockReturnValue(of([])) } },
+          { provide: PaymentEntryService, useValue: {} },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: PermissionService, useValue: { getGrantedPolicy: () => true } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PurchaseInvoiceDetailComponent());
+      comp.invoice = { id: 'pi-1', lhdnSubmissionId: 'sub-pi-1', status: 'Posted' } as any;
+      comp.onWorkflowAction('refreshLhdn');
+
+      expect(toasterMock.error).toHaveBeenCalledWith('LHDN submission not found.');
+    });
   });
 });

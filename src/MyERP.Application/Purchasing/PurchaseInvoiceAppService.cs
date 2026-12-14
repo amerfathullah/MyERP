@@ -1112,6 +1112,34 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             supplierIds: new[] { invoice.SupplierId },
             warehouseIds: updateWarehouseIds.Count > 0 ? updateWarehouseIds : null);
 
+        var updateDeferredAcctIds = input.Items
+            .Where(i => i.EnableDeferredExpense && i.DeferredExpenseAccountId.HasValue)
+            .Select(i => i.DeferredExpenseAccountId!.Value)
+            .Distinct()
+            .ToList();
+        if (updateDeferredAcctIds.Count > 0)
+        {
+            var acctRepo = LazyServiceProvider.LazyGetService<IRepository<Account, Guid>>();
+            if (acctRepo != null)
+            {
+                var accounts = await acctRepo.GetListAsync(a => updateDeferredAcctIds.Contains(a.Id));
+                var mismatch = accounts?.FirstOrDefault(a => a.CompanyId != invoice.CompanyId);
+                if (mismatch != null)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("accountCompany", mismatch.CompanyId)
+                        .WithData("invoiceCompany", invoice.CompanyId);
+                }
+                var groupDeferred = accounts?.FirstOrDefault(a => a.IsGroup);
+                if (groupDeferred != null)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                        .WithData("accountCode", groupDeferred.AccountCode)
+                        .WithData("accountName", groupDeferred.AccountName);
+                }
+            }
+        }
+
         invoice.IssueDate = input.IssueDate;
         invoice.DueDate = input.DueDate;
         invoice.PriceListId = input.PriceListId;

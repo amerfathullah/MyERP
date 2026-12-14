@@ -42,15 +42,23 @@ public class EInvoiceConsolidationService : DomainService
     /// </summary>
     public async Task<List<Guid>> ConsolidateInvoicesAsync(List<Guid> invoiceIds, Guid companyId, Guid? tenantId = null)
     {
-        if (invoiceIds == null || invoiceIds.Count < 2)
+        var distinctIds = invoiceIds?
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToList() ?? new List<Guid>();
+
+        if (distinctIds.Count < 2)
             throw new BusinessException(MyERPDomainErrorCodes.EInvoiceConsolidationAtLeastTwoInvoices, "Please select at least two Sales Invoices to merge.");
 
         var invoices = (await _salesInvoiceRepository.WithDetailsAsync(i => i.Items))
-            .Where(i => invoiceIds.Contains(i.Id) && i.CompanyId == companyId)
+            .Where(i => distinctIds.Contains(i.Id) && i.CompanyId == companyId)
             .ToList();
 
         if (invoices.Count == 0)
             throw new BusinessException(MyERPDomainErrorCodes.EInvoiceConsolidationNoValidInvoices, "No valid Sales Invoices found.");
+
+        if (invoices.Count < 2)
+            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceConsolidationAtLeastTwoInvoices, "At least two valid Sales Invoices belonging to the selected company are required for consolidation.");
 
         // Per LHDN MyInvois consolidation rules (consolidate_invoice.py):
         // reject Cancelled, already-consolidated parent/child invoices, Return/Credit/Debit Notes,
@@ -115,7 +123,7 @@ public class EInvoiceConsolidationService : DomainService
         }
 
         // Check if any already consolidated
-        var existingConsolidations = await _consolidationRepository.GetListAsync(c => invoiceIds.Contains(c.OriginalInvoiceId));
+        var existingConsolidations = await _consolidationRepository.GetListAsync(c => distinctIds.Contains(c.OriginalInvoiceId));
         if (existingConsolidations.Any())
         {
             var alreadyMergedIds = existingConsolidations.Select(c => c.OriginalInvoiceId).ToList();
