@@ -61,7 +61,11 @@ public class SupplierScorecardEvaluationJob : AsyncBackgroundJob<SupplierScoreca
         if (!scorecards.Any())
             return;
 
-        var poQuery = await _poRepository.GetQueryableAsync();
+        // Load POs with Items so PurchaseOrder.PerReceived reflects actual received quantities in EF Core.
+        var poDetailsQuery = await _poRepository.WithDetailsAsync(p => p.Items);
+        var poQuery = poDetailsQuery != null && poDetailsQuery.Any()
+            ? poDetailsQuery
+            : await _poRepository.GetQueryableAsync();
         // Keyed by id (not lookback-filtered) so receipts can look up their PO's promised/expected
         // delivery date even when the PO itself was raised before the lookback window.
         var poById = poQuery
@@ -96,6 +100,7 @@ public class SupplierScorecardEvaluationJob : AsyncBackgroundJob<SupplierScoreca
             {
                 scorecard.UpdateScore(100m); // Benefit of doubt
                 await _scorecardRepository.UpdateAsync(scorecard);
+                await SyncSupplierEnforcementFlagsAsync(scorecard);
                 continue;
             }
 
@@ -139,18 +144,7 @@ public class SupplierScorecardEvaluationJob : AsyncBackgroundJob<SupplierScoreca
             }
 
             await _scorecardRepository.UpdateAsync(scorecard);
-
-            // Sync enforcement flags to the Supplier entity — SupplierScorecardAppService's manual
-            // Create/UpdateScore/SubmitPeriod paths already do this; this automated nightly path
-            // never did, so a supplier's PO-blocking status could only ever change via manual action.
-            var (preventPos, preventRfqs, _, _) = scorecard.GetEnforcementFlags();
-            var supplierEntity = await _supplierRepository.GetAsync(scorecard.SupplierId);
-            if (supplierEntity.PreventPurchaseOrders != preventPos || supplierEntity.PreventRfqs != preventRfqs)
-            {
-                supplierEntity.PreventPurchaseOrders = preventPos;
-                supplierEntity.PreventRfqs = preventRfqs;
-                await _supplierRepository.UpdateAsync(supplierEntity);
-            }
+            await SyncSupplierEnforcementFlagsAsync(scorecard);
         }
 
         if (degradedScorecards > 0)
@@ -184,6 +178,19 @@ public class SupplierScorecardEvaluationJob : AsyncBackgroundJob<SupplierScoreca
 
         _logger.LogInformation("SupplierScorecardEvaluationJob: Evaluated {Total} supplier scorecards ({Degraded} warning/blocked) for company {CompanyId}",
             scorecards.Count, degradedScorecards, args.CompanyId);
+    }
+
+    private async Task SyncSupplierEnforcementFlagsAsync(SupplierScorecard scorecard)
+    {
+        var (preventPos, preventRfqs, _, _) = scorecard.GetEnforcementFlags();
+        var supplierEntity = await _supplierRepository.FindAsync(scorecard.SupplierId);
+        if (supplierEntity != null &&
+            (supplierEntity.PreventPurchaseOrders != preventPos || supplierEntity.PreventRfqs != preventRfqs))
+        {
+            supplierEntity.PreventPurchaseOrders = preventPos;
+            supplierEntity.PreventRfqs = preventRfqs;
+            await _supplierRepository.UpdateAsync(supplierEntity);
+        }
     }
 }
 

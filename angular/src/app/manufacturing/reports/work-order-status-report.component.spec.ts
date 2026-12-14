@@ -1,7 +1,7 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { CompanyService } from '../../proxy/core/company.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
@@ -63,5 +63,29 @@ describe('WorkOrderStatusReportComponent', () => {
     comp.switchMode('completed');
     expect(mfgMock.getCompletedWorkOrdersReport).toHaveBeenCalledWith('co-1');
     expect(comp.totalProduced()).toBe(10);
+  });
+
+  it('surfaces nested ABP error detail when loading work orders report fails', () => {
+    const toaster = { error: vi.fn() };
+    const mfgMock = {
+      getOpenWorkOrdersReport: vi.fn(() => throwError(() => ({ error: { error: { data: { detail: 'Company fiscal year closed' } } } }))),
+      getWorkOrdersInProgressReport: vi.fn(() => of([])),
+      getCompletedWorkOrdersReport: vi.fn(() => of([])),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { data: { reportMode: 'open' } } } },
+        { provide: ManufacturingService, useValue: mfgMock },
+        { provide: CompanyService, useValue: { getList: () => of({ items: [{ id: 'co-1' }] }) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new WorkOrderStatusReportComponent());
+    comp.ngOnInit();
+
+    expect(comp.isLoading()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Company fiscal year closed');
   });
 });

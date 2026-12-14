@@ -266,11 +266,18 @@ export class WorkOrderStatusReportComponent implements OnInit {
         this.rows.set(res);
         this.isLoading.set(false);
       },
-      error: () => {
-        this.toaster.error('::FailedToLoadWorkOrdersReport');
+      error: (err: any) => {
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadWorkOrdersReport'));
         this.isLoading.set(false);
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   exportCsv(): void {

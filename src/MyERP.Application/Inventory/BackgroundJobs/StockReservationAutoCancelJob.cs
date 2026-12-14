@@ -48,7 +48,10 @@ public class StockReservationAutoCancelJob : AsyncBackgroundJob<StockReservation
             return;
 
         var soIds = activeReservations.Select(r => r.VoucherId).Distinct().ToList();
-        var soQuery = await _salesOrderRepository.GetQueryableAsync();
+        var soDetailsQuery = await _salesOrderRepository.WithDetailsAsync(s => s.Items);
+        var soQuery = soDetailsQuery != null && soDetailsQuery.Any()
+            ? soDetailsQuery
+            : await _salesOrderRepository.GetQueryableAsync();
         var salesOrders = soQuery
             .Where(s => soIds.Contains(s.Id))
             .ToList();
@@ -58,9 +61,12 @@ public class StockReservationAutoCancelJob : AsyncBackgroundJob<StockReservation
         {
             var so = salesOrders.FirstOrDefault(s => s.Id == reservation.VoucherId);
 
-            // Cancel reservation if Sales Order is Cancelled, or 100% delivered, or has 0 available qty left
+            // Cancel reservation if Sales Order is missing, Cancelled, Closed, Completed, 100% delivered,
+            // or has 0 available qty left.
             if (so == null ||
                 so.Status == DocumentStatus.Cancelled ||
+                so.Status == DocumentStatus.Closed ||
+                so.Status == DocumentStatus.Completed ||
                 so.PerDelivered >= 100m ||
                 reservation.AvailableQty <= 0)
             {

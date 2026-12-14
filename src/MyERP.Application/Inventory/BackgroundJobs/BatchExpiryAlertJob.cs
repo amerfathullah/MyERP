@@ -73,13 +73,27 @@ public class BatchExpiryAlertJob : AsyncBackgroundJob<BatchExpiryAlertJobArgs>, 
             return;
         }
 
-        // Resolve item names for display
+        // Scope items to the requested company so multi-company tenants never leak another company's batches.
         var itemIds = expiringBatches.Select(b => b.ItemId).Distinct().ToList();
         var itemQueryable = await _itemRepository.GetQueryableAsync();
-        var itemNames = itemQueryable
-            .Where(i => itemIds.Contains(i.Id))
+        var scopedItemsQuery = itemQueryable.Where(i => itemIds.Contains(i.Id));
+        if (args.CompanyId != Guid.Empty)
+        {
+            scopedItemsQuery = scopedItemsQuery.Where(i => i.CompanyId == args.CompanyId);
+        }
+        var itemNames = scopedItemsQuery
             .Select(i => new { i.Id, i.ItemName })
             .ToDictionary(i => i.Id, i => i.ItemName ?? "Unknown");
+
+        if (args.CompanyId != Guid.Empty)
+        {
+            expiringBatches = expiringBatches.Where(b => itemNames.ContainsKey(b.ItemId)).ToList();
+            if (expiringBatches.Count == 0)
+            {
+                _logger.LogDebug("BatchExpiryAlertJob: No expiring batches for company {CompanyId}", args.CompanyId);
+                return;
+            }
+        }
 
         // Classify by urgency
         var expired = expiringBatches.Where(b => b.ExpiryDate!.Value.Date < today).ToList();
@@ -105,7 +119,7 @@ public class BatchExpiryAlertJob : AsyncBackgroundJob<BatchExpiryAlertJobArgs>, 
             foreach (var userId in targetUserIds)
             {
                 await _notificationRepository.InsertAsync(new AppNotification(
-                    Guid.NewGuid(), userId, subject)
+                    Guid.NewGuid(), userId, subject, args.TenantId)
                 {
                     Body = body,
                     Severity = NotificationSeverity.Error,
@@ -125,7 +139,7 @@ public class BatchExpiryAlertJob : AsyncBackgroundJob<BatchExpiryAlertJobArgs>, 
             foreach (var userId in targetUserIds)
             {
                 await _notificationRepository.InsertAsync(new AppNotification(
-                    Guid.NewGuid(), userId, subject)
+                    Guid.NewGuid(), userId, subject, args.TenantId)
                 {
                     Body = body,
                     Severity = NotificationSeverity.Warning,
@@ -145,7 +159,7 @@ public class BatchExpiryAlertJob : AsyncBackgroundJob<BatchExpiryAlertJobArgs>, 
             foreach (var userId in targetUserIds)
             {
                 await _notificationRepository.InsertAsync(new AppNotification(
-                    Guid.NewGuid(), userId, subject)
+                    Guid.NewGuid(), userId, subject, args.TenantId)
                 {
                     Body = body,
                     Severity = NotificationSeverity.Info,

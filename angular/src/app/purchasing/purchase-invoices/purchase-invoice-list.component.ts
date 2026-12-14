@@ -168,11 +168,18 @@ export class PurchaseInvoiceListComponent implements OnInit {
         }
         this.loadData();
       },
-      error: () => {
+      error: (err: any) => {
         this.isSubmittingLhdn = false;
-        this.toaster.error(this.l.instant('::LhdnBatchSubmitFailed'));
+        this.toaster.error(this.extractErrorMessage(err, this.l.instant('::LhdnBatchSubmitFailed')));
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   // ── Outstanding & Overdue Helpers ──

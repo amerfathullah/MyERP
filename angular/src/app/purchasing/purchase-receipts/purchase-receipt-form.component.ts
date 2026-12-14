@@ -161,11 +161,18 @@ export class PurchaseReceiptFormComponent implements OnInit {
         }
         this.isLoadingPOItems.set(false);
       },
-      error: () => {
-        this.toaster.error(this.l.instant('::FailedToLoad'));
+      error: (err: any) => {
+        this.toaster.error(this.extractErrorMessage(err, this.l.instant('::FailedToLoad')));
         this.isLoadingPOItems.set(false);
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   /**

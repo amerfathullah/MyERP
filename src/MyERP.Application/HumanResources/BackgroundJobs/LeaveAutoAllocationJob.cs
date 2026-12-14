@@ -82,6 +82,7 @@ public class LeaveAutoAllocationJob : AsyncBackgroundJob<LeaveAutoAllocationJobA
                     var prevYearEnd = endOfYear.AddYears(-1);
 
                     var prevAlloc = allocQuery.FirstOrDefault(a =>
+                        a.CompanyId == args.CompanyId &&
                         a.EmployeeId == emp.Id &&
                         a.LeaveTypeId == leaveType.Id &&
                         a.FromDate >= prevYearStart &&
@@ -89,7 +90,9 @@ public class LeaveAutoAllocationJob : AsyncBackgroundJob<LeaveAutoAllocationJobA
 
                     if (prevAlloc != null && prevAlloc.Balance > 0)
                     {
-                        carryForward = Math.Min(prevAlloc.Balance, leaveType.MaxCarryForwardDays);
+                        carryForward = leaveType.MaxCarryForwardDays > 0
+                            ? Math.Min(prevAlloc.Balance, leaveType.MaxCarryForwardDays)
+                            : prevAlloc.Balance;
                         if (leaveType.CarryForwardExpiryMonths > 0)
                         {
                             carryForwardExpiry = startOfYear.AddMonths(leaveType.CarryForwardExpiryMonths);
@@ -105,7 +108,7 @@ public class LeaveAutoAllocationJob : AsyncBackgroundJob<LeaveAutoAllocationJobA
                     startOfYear,
                     endOfYear,
                     leaveType.MaxDaysAllowed,
-                    args.TenantId)
+                    args.TenantId ?? emp.TenantId)
                 {
                     CarryForwardDays = carryForward,
                     CarryForwardExpiryDate = carryForwardExpiry,
