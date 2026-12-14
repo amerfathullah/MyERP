@@ -350,18 +350,39 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
             Narration = $"Salary payment for {entry.PeriodLabel}",
         };
 
-        // Find Salary Payable account (AccountSubType = AccountsPayable with "Salary" in name)
+        // Find Salary Payable account (non-group AccountSubType = AccountsPayable with "Salary" in name)
         var accountRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.Account, Guid>>();
         var accounts = await accountRepo.GetQueryableAsync();
 
+        var bankAccount = await accountRepo.FindAsync(input.BankAccountId)
+            ?? accounts.FirstOrDefault(a => a.Id == input.BankAccountId);
+        if (bankAccount != null)
+        {
+            if (entry.CompanyId != Guid.Empty && bankAccount.CompanyId != Guid.Empty && bankAccount.CompanyId != entry.CompanyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("accountCompany", bankAccount.CompanyId)
+                    .WithData("documentCompany", entry.CompanyId);
+            }
+
+            if (bankAccount.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", bankAccount.AccountCode)
+                    .WithData("accountName", bankAccount.AccountName);
+            }
+        }
+
         var salaryPayableAccount = accounts
             .FirstOrDefault(a => a.CompanyId == entry.CompanyId
+                && !a.IsGroup
                 && a.AccountSubType == Accounting.AccountSubType.AccountsPayable
                 && a.AccountName != null && a.AccountName.Contains("Salary"));
 
-        // Fallback: any AccountsPayable account
+        // Fallback: any non-group AccountsPayable account
         salaryPayableAccount ??= accounts
             .FirstOrDefault(a => a.CompanyId == entry.CompanyId
+                && !a.IsGroup
                 && a.AccountSubType == Accounting.AccountSubType.AccountsPayable);
 
         if (salaryPayableAccount == null)

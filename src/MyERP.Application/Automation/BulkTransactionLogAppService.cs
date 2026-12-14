@@ -29,6 +29,12 @@ public class BulkTransactionLogAppService : MyERPAppService, IBulkTransactionLog
 
     public async Task<PagedResultDto<BulkTransactionLogDto>> GetListAsync(GetBulkTransactionLogListDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid)
+                .WithData("detail", "From Date cannot be greater than To Date.");
+        }
+
         var query = await _repository.GetQueryableAsync();
 
         if (input.FromDate.HasValue)

@@ -49,7 +49,7 @@
           <div class="alert alert-info d-flex justify-content-between align-items-center py-2 mb-3">
             <div>
               <i class="fa fa-circle-check me-2"></i>
-              <strong>{{ selectedCandidateIds().length }}</strong> {{ '::InvoicesSelected' | abpLocalization }} &bull; {{ '::Total' | abpLocalization }}: <strong>RM {{ selectedTotal() | number:'1.2-2' }}</strong>
+              <strong>{{ selectedCandidateIds().length }}</strong> {{ '::InvoicesSelected' | abpLocalization }} &bull; {{ '::Total' | abpLocalization }}: <strong>{{ companyCurrency() }} {{ selectedTotal() | number:'1.2-2' }}</strong>
             </div>
             <button class="btn btn-primary btn-sm" (click)="consolidateSelected()" [disabled]="consolidating()">
               @if (consolidating()) { <i class="fa fa-spinner fa-spin me-1"></i> }
@@ -189,7 +189,7 @@
                 <span class="text-muted small">{{ '::TotalMerged' | abpLocalization }}:</span> <strong>{{ sel.originalInvoices?.length || 0 }}</strong>
               </div>
               <div>
-                <span class="text-muted small">{{ '::ConsolidatedTotal' | abpLocalization }}:</span> <strong class="text-primary">RM {{ sel.consolidatedGrandTotal | number:'1.2-2' }}</strong>
+                <span class="text-muted small">{{ '::ConsolidatedTotal' | abpLocalization }}:</span> <strong class="text-primary">{{ companyCurrency() }} {{ sel.consolidatedGrandTotal | number:'1.2-2' }}</strong>
               </div>
               <div>
                 <app-lhdn-status-badge [status]="sel.eInvoiceStatus || 'NotSubmitted'"></app-lhdn-status-badge>

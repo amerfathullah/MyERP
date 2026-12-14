@@ -44,6 +44,12 @@ public class AppointmentAppService : ApplicationService, IAppointmentAppService
 
     public async Task<PagedResultDto<AppointmentDto>> GetListAsync(GetAppointmentListDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid)
+                .WithData("detail", "From Date cannot be greater than To Date.");
+        }
+
         var query = await _repository.GetQueryableAsync();
         if (input.CompanyId.HasValue)
             query = query.Where(a => a.CompanyId == input.CompanyId.Value);

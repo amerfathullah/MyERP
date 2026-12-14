@@ -38,6 +38,12 @@ public class AttendanceAppService : ApplicationService, IAttendanceAppService
 
     public async Task<PagedResultDto<AttendanceDto>> GetListAsync(GetAttendanceListDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid)
+                .WithData("detail", "From Date cannot be greater than To Date.");
+        }
+
         var query = await _repository.GetQueryableAsync();
 
         if (input.CompanyId.HasValue)
@@ -71,6 +77,12 @@ public class AttendanceAppService : ApplicationService, IAttendanceAppService
     [Authorize(MyERPPermissions.Employees.Create)]
     public async Task<AttendanceDto> CreateAsync(CreateAttendanceDto input)
     {
+        if (input.InTime.HasValue && input.OutTime.HasValue && input.OutTime.Value < input.InTime.Value)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidDateRange)
+                .WithData("detail", "Out Time cannot be before In Time.");
+        }
+
         await ValidateEmployeeCompanyAsync(input.CompanyId, input.EmployeeId);
 
         var attendance = new Attendance(GuidGenerator.Create(), input.CompanyId, input.EmployeeId, input.Date, input.Status, CurrentTenant.Id)
@@ -86,6 +98,12 @@ public class AttendanceAppService : ApplicationService, IAttendanceAppService
     [Authorize(MyERPPermissions.Employees.Edit)]
     public async Task<AttendanceDto> UpdateAsync(Guid id, CreateAttendanceDto input)
     {
+        if (input.InTime.HasValue && input.OutTime.HasValue && input.OutTime.Value < input.InTime.Value)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidDateRange)
+                .WithData("detail", "Out Time cannot be before In Time.");
+        }
+
         var attendance = await _repository.GetAsync(id);
         await ValidateEmployeeCompanyAsync(attendance.CompanyId, input.EmployeeId);
 

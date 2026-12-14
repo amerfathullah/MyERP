@@ -5,6 +5,7 @@ import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { EInvoiceListComponent } from './einvoice-list.component';
 import { EInvoiceService } from '../proxy/einvoice/einvoice.service';
+import { CompanyContextService } from '../shared/services/company-context.service';
 
 describe('EInvoiceListComponent', () => {
   function createComponent(options?: { cancelError?: boolean }) {
@@ -87,5 +88,39 @@ describe('EInvoiceListComponent', () => {
 
     comp.openCancelModal({ id: '1', status: 'Valid', submittedAt: expiredAt } as any);
     expect(comp.cancelTarget()).toBeNull();
+  });
+
+  it('scopes submissions to active company and extracts ABP detail error on refreshStatus', () => {
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'sub-a', companyId: 'comp-a', status: 'Valid' },
+          { id: 'sub-b', companyId: 'comp-b', status: 'Invalid' },
+        ],
+        totalCount: 2,
+      })),
+      getStatus: vi.fn().mockReturnValue(throwError(() => ({
+        error: { error: { data: { detail: 'LHDN token expired' }, message: 'Failed' } },
+      }))),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: serviceMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-a' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EInvoiceListComponent());
+    comp.ngOnInit();
+
+    expect(comp.filtered().map(i => i.id)).toEqual(['sub-a']);
+    expect(comp.validCount()).toBe(1);
+    expect(comp.invalidCount()).toBe(0);
+
+    comp.refreshStatus({ id: 'sub-a' } as any);
+    expect(toasterMock.error).toHaveBeenCalledWith('LHDN token expired');
   });
 });

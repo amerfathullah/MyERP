@@ -52,6 +52,8 @@ export class EinvoiceConsolidationComponent implements OnInit {
   loadingHistory = signal<boolean>(false);
   selectedConsolidation = signal<EInvoiceConsolidationDto | null>(null);
 
+  companyCurrency = computed(() => this.companyContext?.currentCurrency?.() || 'MYR');
+
   selectedTotal = computed(() => {
     const selectedIds = new Set(this.selectedCandidateIds());
     return this.candidates()

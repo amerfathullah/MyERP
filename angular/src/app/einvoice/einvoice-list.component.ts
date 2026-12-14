@@ -194,6 +194,7 @@ export class EInvoiceListComponent implements OnInit {
   private service = inject(EInvoiceService);
   private l = inject(LocalizationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService, { optional: true });
 
   items = signal<EInvoiceSubmissionDto[]>([]);
   totalCount = signal(0);
@@ -208,15 +209,21 @@ export class EInvoiceListComponent implements OnInit {
   statuses = ['', 'Pending', 'Submitted', 'Valid', 'Invalid', 'Cancelled'];
   cancelPresets = ['Wrong buyer details', 'Incorrect invoice amount', 'Duplicate submission', 'Order cancelled'];
 
-  filtered = computed(() => {
-    const s = this.filterStatus();
-    if (!s) return this.items();
-    return this.items().filter(i => i.status === s);
+  companyItems = computed(() => {
+    const cid = this.companyContext?.currentCompanyId?.();
+    if (!cid) return this.items();
+    return this.items().filter(i => !i.companyId || i.companyId === cid);
   });
 
-  validCount = computed(() => this.items().filter(i => i.status === 'Valid').length);
-  invalidCount = computed(() => this.items().filter(i => i.status === 'Invalid').length);
-  cancelledCount = computed(() => this.items().filter(i => i.status === 'Cancelled').length);
+  filtered = computed(() => {
+    const s = this.filterStatus();
+    if (!s) return this.companyItems();
+    return this.companyItems().filter(i => i.status === s);
+  });
+
+  validCount = computed(() => this.companyItems().filter(i => i.status === 'Valid').length);
+  invalidCount = computed(() => this.companyItems().filter(i => i.status === 'Invalid').length);
+  cancelledCount = computed(() => this.companyItems().filter(i => i.status === 'Cancelled').length);
 
   ngOnInit(): void { this.loadData(); }
 
@@ -239,7 +246,9 @@ export class EInvoiceListComponent implements OnInit {
         this.items.update(list => list.map(i => i.id === updated.id ? updated : i));
         this.toaster.success(this.l.instant('::StatusRefreshed'));
       },
-      error: () => this.toaster.error(this.l.instant('::FailedToRefreshStatus')),
+      error: (err: any) => this.toaster.error(
+        err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::FailedToRefreshStatus')
+      ),
     });
   }
 
@@ -278,7 +287,9 @@ export class EInvoiceListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isCancelling.set(false);
-        this.toaster.error(err?.error?.error?.message ?? this.l.instant('::CancelFailed'));
+        this.toaster.error(
+          err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::CancelFailed')
+        );
       },
     });
   }

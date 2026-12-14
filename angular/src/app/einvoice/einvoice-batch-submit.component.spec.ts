@@ -113,4 +113,15 @@ describe('EInvoiceBatchSubmitComponent', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('Server unavailable');
     expect(comp.loadingInvoices()).toBe(false);
   });
+
+  it('blocks inverted date ranges before calling invoice list API', () => {
+    const { comp, siMock, toasterMock } = createComponent();
+    comp.fromDate = '2026-08-20';
+    comp.toDate = '2026-08-01';
+
+    comp.loadInvoices();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('::MyERP:00011');
+    expect(siMock.getList).not.toHaveBeenCalled();
+  });
 });

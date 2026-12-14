@@ -180,6 +180,11 @@ export class EInvoiceBatchSubmitComponent {
   }
 
   loadInvoices(): void {
+    if (this.fromDate && this.toDate && this.fromDate > this.toDate) {
+      this.toaster.error('::MyERP:00011');
+      return;
+    }
+
     this.loadingInvoices.set(true);
     this.invoices.set([]);
     this.selectedIds.set(new Set());
@@ -280,7 +285,7 @@ export class EInvoiceBatchSubmitComponent {
         }
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::BatchSubmitFailed');
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::BatchSubmitFailed');
         this.submitting.set(false);
       },
     });

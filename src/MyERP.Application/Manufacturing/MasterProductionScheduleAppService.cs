@@ -67,9 +67,25 @@ public class MasterProductionScheduleAppService : ApplicationService, IMasterPro
 
     public async Task<PagedResultDto<MasterProductionScheduleDto>> GetListAsync(MyERP.Shared.CompanyFilteredPagedRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid)
+                .WithData("detail", "From Date cannot be greater than To Date.");
+        }
+
         var query = await _repository.GetQueryableAsync();
         if (input.CompanyId.HasValue)
             query = query.Where(s => s.CompanyId == input.CompanyId.Value);
+        if (input.FromDate.HasValue)
+        {
+            var fromDate = DateRangeHelper.StartOfDay(input.FromDate.Value);
+            query = query.Where(s => s.PostingDate >= fromDate);
+        }
+        if (input.ToDate.HasValue)
+        {
+            var toDateExclusive = DateRangeHelper.ExclusiveNextDay(input.ToDate.Value);
+            query = query.Where(s => s.PostingDate < toDateExclusive);
+        }
 
         var totalCount = query.Count();
         var items = query.OrderByDescending(s => s.CreationTime).Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
@@ -79,6 +95,7 @@ public class MasterProductionScheduleAppService : ApplicationService, IMasterPro
     [Authorize(MyERPPermissions.MasterProductionSchedules.Create)]
     public async Task<MasterProductionScheduleDto> CreateAsync(CreateMasterProductionScheduleDto input)
     {
+        await ValidateWarehouseCompanyAsync(input.CompanyId, input.ParentWarehouseId, allowGroup: true);
         SalesForecast? linkedForecast = null;
         IRepository<SalesForecast, Guid>? forecastRepo = null;
         if (input.SalesForecastId.HasValue)
@@ -132,6 +149,12 @@ public class MasterProductionScheduleAppService : ApplicationService, IMasterPro
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("documentType", "MasterProductionSchedule")
                 .WithData("status", schedule.Status.ToString());
+        }
+
+        await ValidateWarehouseCompanyAsync(schedule.CompanyId, input.ParentWarehouseId, allowGroup: true);
+        foreach (var rowWhId in input.Items.Where(i => i.WarehouseId.HasValue).Select(i => i.WarehouseId!.Value).Distinct())
+        {
+            await ValidateWarehouseCompanyAsync(schedule.CompanyId, rowWhId, allowGroup: false);
         }
 
         var oldForecastId = schedule.SalesForecastId;
@@ -626,5 +649,34 @@ public class MasterProductionScheduleAppService : ApplicationService, IMasterPro
             SalesOrdersCount = schedule.SalesOrders.Count,
             MaterialRequestsCount = schedule.MaterialRequests.Count
         };
+    }
+
+    private async Task ValidateWarehouseCompanyAsync(Guid companyId, Guid? warehouseId, bool allowGroup)
+    {
+        if (!warehouseId.HasValue || warehouseId.Value == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var whRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Inventory.Entities.Warehouse, Guid>>();
+        if (whRepo == null)
+            return;
+
+        var wh = await whRepo.FindAsync(warehouseId.Value)
+            ?? (await whRepo.GetQueryableAsync())?.FirstOrDefault(w => w.Id == warehouseId.Value);
+        if (wh == null)
+            return;
+
+        if (companyId != Guid.Empty && wh.CompanyId != Guid.Empty && wh.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("warehouseCompany", wh.CompanyId)
+                .WithData("documentCompany", companyId);
+        }
+
+        if (!allowGroup && wh.IsGroup)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.GroupWarehouseCannotReceiveStock)
+                .WithData("warehouseName", wh.Name)
+                .WithData("detail", $"Group warehouse '{wh.Name}' cannot be used in stock transactions.");
+        }
     }
 }
