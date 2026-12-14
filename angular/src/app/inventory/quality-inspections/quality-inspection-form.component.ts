@@ -92,7 +92,8 @@ export class QualityInspectionFormComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe(r =>
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r =>
       this.availableItems.set((r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName })))
     );
   }

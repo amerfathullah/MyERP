@@ -131,7 +131,8 @@ export class PutawayRuleListComponent implements OnInit {
 
   ngOnInit() {
     this.load();
-    this.itemService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe({
       next: (res: any) => {
         this.availableItems.set(res.items ?? []);
         (res.items ?? []).forEach((i: any) => this.itemMap[i.id] = i.itemCode || i.itemName);

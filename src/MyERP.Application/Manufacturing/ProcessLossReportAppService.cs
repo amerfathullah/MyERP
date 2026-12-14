@@ -42,6 +42,11 @@ public class ProcessLossReportAppService : ApplicationService, IProcessLossRepor
 
     public async Task<ProcessLossReportDto> GetReportAsync(ProcessLossReportRequestDto input)
     {
+        if (input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var fromDate = DateRangeHelper.StartOfDay(input.FromDate);
         var toDateExclusive = DateRangeHelper.ExclusiveNextDay(input.ToDate);
         var seQuery = await _stockEntryRepository.WithDetailsAsync(se => se.Items);

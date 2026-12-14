@@ -236,7 +236,8 @@ export class ItemPriceListComponent implements OnInit {
   }
 
   private loadItems(): void {
-    this.itemService.getList({ maxResultCount: 500, skipCount: 0 }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, maxResultCount: 500, skipCount: 0 }).subscribe({
       next: (res) => this.items.set(res.items ?? []),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });

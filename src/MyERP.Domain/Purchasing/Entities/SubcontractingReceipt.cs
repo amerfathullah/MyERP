@@ -398,6 +398,25 @@ public class SubcontractingReceipt : FullAuditedAggregateRoot<Guid>, IMultiTenan
     /// per ERPNext PR #67692.
     /// </summary>
     public bool IsFullyReturned(int precision = 4) => CalculatePerReturned(precision) >= 100m;
+
+    /// <summary>
+    /// Resolves the <c>ServiceCostPerQty</c> for a Subcontracting Receipt return row per ERPNext PR #64197
+    /// (commit ff63399b6c, <c>subcontracting_receipt.py: calculate_items_qty_and_amount</c>):
+    /// rejected quantity is received without service cost, so returning rejected items books <c>0</c>
+    /// service cost while returning accepted items carries the original receipt row's service cost per qty.
+    /// </summary>
+    public static decimal ResolveReturnRowServiceCostPerQty(
+        bool isRejectedReturnRow,
+        decimal? originalReceiptRowServiceCostPerQty,
+        decimal fallbackServiceCostPerQty = 0m)
+    {
+        if (!originalReceiptRowServiceCostPerQty.HasValue)
+        {
+            return isRejectedReturnRow ? 0m : fallbackServiceCostPerQty;
+        }
+
+        return isRejectedReturnRow ? 0m : originalReceiptRowServiceCostPerQty.Value;
+    }
 }
 
 public sealed record ReturnReceiptRowSpec(

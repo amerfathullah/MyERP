@@ -45,6 +45,10 @@ public class WorkOrderSummaryAppService : ApplicationService, IWorkOrderSummaryA
     {
         var fromDate = input.FromDate.Date;
         var toDate = input.ToDate.Date;
+        if (fromDate > toDate)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
 
         var woQuery = await _workOrderRepository.GetQueryableAsync();
         var query = woQuery

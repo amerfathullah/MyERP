@@ -172,7 +172,8 @@ export class BatchListComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
-    this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(r => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(r => {
       const list = r.items ?? [];
       this.itemOptions.set(list);
       const map: Record<string, string> = {};

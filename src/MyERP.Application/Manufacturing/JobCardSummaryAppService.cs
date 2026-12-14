@@ -48,6 +48,10 @@ public class JobCardSummaryAppService : ApplicationService, IJobCardSummaryAppSe
     {
         var fromDate = input.FromDate.Date;
         var toDate = input.ToDate.Date;
+        if (fromDate > toDate)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
 
         var jcQuery = await _jobCardRepository.WithDetailsAsync(j => j.TimeLogs);
         var query = jcQuery

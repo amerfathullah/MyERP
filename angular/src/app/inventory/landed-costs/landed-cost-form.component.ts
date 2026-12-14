@@ -172,10 +172,10 @@ export class LandedCostFormComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe(r =>
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.itemService.getList({ companyId: cid || undefined, maxResultCount: 500 } as any).subscribe(r =>
       this.availableItems.set((r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName })))
     );
-    const cid = this.companyContext.currentCompanyId() || '';
     this.accountService.getList({ companyId: cid || undefined, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe(r =>
       this.accounts.set(
         (r.items ?? [])

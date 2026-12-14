@@ -41,6 +41,11 @@ public class CostOfPoorQualityReportAppService : ApplicationService, ICostOfPoor
 
     public async Task<CostOfPoorQualityReportDto> GetReportAsync(CostOfPoorQualityReportRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         // 1. Identify corrective operations
         var correctiveOps = await _operationRepository.GetListAsync(o => o.IsCorrectiveOperation);
         var correctiveOpIds = correctiveOps.Select(o => o.Id).ToHashSet();

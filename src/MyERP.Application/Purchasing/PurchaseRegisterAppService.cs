@@ -142,6 +142,10 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
     {
         var from = input.FromDate ?? DateTime.UtcNow.AddMonths(-1).Date;
         var to = input.ToDate ?? DateTime.UtcNow.Date;
+        if (from.Date > to.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
         var toExclusive = to.Date.AddDays(1);
 
         var query = await _invoiceRepository.GetQueryableAsync();
@@ -510,6 +514,10 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
     {
         var from = input.FromDate ?? DateTime.UtcNow.AddMonths(-1).Date;
         var to = input.ToDate ?? DateTime.UtcNow.Date;
+        if (from.Date > to.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
         var toExclusive = to.Date.AddDays(1);
 
         var query = await _invoiceRepository.WithDetailsAsync(pi => pi.Items);
