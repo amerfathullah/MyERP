@@ -10,6 +10,7 @@ import { DowntimeEntryService } from '../../proxy/manufacturing/downtime-entry.s
 import type { DowntimeEntryDto } from '../../proxy/manufacturing/models';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-downtime-entry-list',
@@ -90,6 +91,7 @@ export class DowntimeEntryListComponent implements OnInit {
   private service = inject(DowntimeEntryService);
   private manufacturingService = inject(ManufacturingService);
   private employeeService = inject(EmployeeService);
+  private companyContext = inject(CompanyContextService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
 
@@ -105,7 +107,8 @@ export class DowntimeEntryListComponent implements OnInit {
   ngOnInit(): void {
     this.manufacturingService.getWorkstationList({ maxResultCount: 500 } as any).subscribe(r =>
       (r.items ?? []).forEach((w: any) => this.workstations.set(w.id, w.name)));
-    this.employeeService.getList({ maxResultCount: 500 } as any).subscribe(r =>
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r =>
       (r.items ?? []).forEach((e: any) => this.operators.set(e.id, e.fullName ?? `${e.firstName} ${e.lastName ?? ''}`.trim())));
     this.load();
   }

@@ -413,4 +413,58 @@ public class BinService : DomainService
             ShouldRepostGlEntries: perpetualInventoryEnabled,
             ShouldUpdateProjectCost: hasLinkedProject);
     }
+
+    /// <summary>
+    /// Normalizes stock-balance row quantities/values at <paramref name="floatPrecision"/> while leaving
+    /// <see cref="StockBalanceTransactionSnapshot.ValuationRate"/> unrounded, and reports whether the row has
+    /// any non-zero transaction or balance (excluding <c>ValuationRate</c>) per ERPNext PR #71257
+    /// (<c>stock_balance.py: filter_items_with_no_transactions</c>).
+    /// </summary>
+    public static (bool HasTransactions, StockBalanceTransactionSnapshot Normalized) FilterStockBalanceRowPreservingValuationRate(
+        StockBalanceTransactionSnapshot row,
+        int floatPrecision = 2)
+    {
+        var openingQty = Math.Round(row.OpeningQty, floatPrecision, MidpointRounding.AwayFromZero);
+        var openingValue = Math.Round(row.OpeningValue, floatPrecision, MidpointRounding.AwayFromZero);
+        var inQty = Math.Round(row.InQty, floatPrecision, MidpointRounding.AwayFromZero);
+        var inValue = Math.Round(row.InValue, floatPrecision, MidpointRounding.AwayFromZero);
+        var outQty = Math.Round(row.OutQty, floatPrecision, MidpointRounding.AwayFromZero);
+        var outValue = Math.Round(row.OutValue, floatPrecision, MidpointRounding.AwayFromZero);
+        var balanceQty = Math.Round(row.BalanceQty, floatPrecision, MidpointRounding.AwayFromZero);
+        var balanceValue = Math.Round(row.BalanceValue, floatPrecision, MidpointRounding.AwayFromZero);
+
+        var hasTransactions = openingQty != 0m
+            || openingValue != 0m
+            || inQty != 0m
+            || inValue != 0m
+            || outQty != 0m
+            || outValue != 0m
+            || balanceQty != 0m
+            || balanceValue != 0m;
+
+        // ValuationRate is deliberately preserved unrounded (not truncated to floatPrecision)
+        var normalized = new StockBalanceTransactionSnapshot(
+            openingQty,
+            openingValue,
+            inQty,
+            inValue,
+            outQty,
+            outValue,
+            balanceQty,
+            balanceValue,
+            row.ValuationRate);
+
+        return (hasTransactions, normalized);
+    }
 }
+
+public readonly record struct StockBalanceTransactionSnapshot(
+    decimal OpeningQty,
+    decimal OpeningValue,
+    decimal InQty,
+    decimal InValue,
+    decimal OutQty,
+    decimal OutValue,
+    decimal BalanceQty,
+    decimal BalanceValue,
+    decimal ValuationRate);

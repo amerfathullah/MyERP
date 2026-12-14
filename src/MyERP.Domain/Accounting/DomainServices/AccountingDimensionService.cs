@@ -310,4 +310,47 @@ public class AccountingDimensionService : DomainService
         AddRange(searchFields);
         return fields;
     }
+
+    /// <summary>
+    /// Builds General Ledger report dimension columns with <c>FieldType = "Link"</c> pointing to each
+    /// dimension's target <c>DocumentType</c> (rather than its translated display label)
+    /// per ERPNext PR #70248 (<c>general_ledger.py: get_columns</c>).
+    /// </summary>
+    public static IReadOnlyList<GeneralLedgerDimensionColumn> BuildGeneralLedgerDimensionColumns(
+        IEnumerable<(string FieldName, string Label, string DocumentType)>? customDimensions)
+    {
+        var columns = new List<GeneralLedgerDimensionColumn>
+        {
+            new("project", "Project", "Link", "Project", 100),
+        };
+
+        if (customDimensions != null)
+        {
+            foreach (var dim in customDimensions)
+            {
+                if (string.IsNullOrWhiteSpace(dim.FieldName) || string.IsNullOrWhiteSpace(dim.DocumentType))
+                {
+                    continue;
+                }
+
+                var label = string.IsNullOrWhiteSpace(dim.Label) ? dim.DocumentType : dim.Label;
+                columns.Add(new GeneralLedgerDimensionColumn(
+                    dim.FieldName.Trim(),
+                    label.Trim(),
+                    "Link",
+                    dim.DocumentType.Trim(),
+                    100));
+            }
+        }
+
+        columns.Add(new GeneralLedgerDimensionColumn("cost_center", "Cost Center", "Link", "Cost Center", 100));
+        return columns;
+    }
 }
+
+public readonly record struct GeneralLedgerDimensionColumn(
+    string FieldName,
+    string Label,
+    string FieldType,
+    string Options,
+    int Width);

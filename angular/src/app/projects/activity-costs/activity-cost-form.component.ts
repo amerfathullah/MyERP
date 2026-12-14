@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ActivityCostService } from '../../proxy/projects/activity-cost.service';
 import { ActivityTypeService } from '../../proxy/projects/activity-type.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ActivityTypeDto } from '../../proxy/projects/models';
 import type { EmployeeDto } from '../../proxy/human-resources/models';
 
@@ -68,6 +69,7 @@ export class ActivityCostFormComponent implements OnInit {
   private service = inject(ActivityCostService);
   private activityTypeService = inject(ActivityTypeService);
   private employeeService = inject(EmployeeService);
+  private companyContext = inject(CompanyContextService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
@@ -92,7 +94,8 @@ export class ActivityCostFormComponent implements OnInit {
       this.activityTypes.set(r ?? []);
     });
 
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe(r => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeService.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe(r => {
       this.employees.set(r.items ?? []);
     });
 

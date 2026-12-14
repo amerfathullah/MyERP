@@ -1,0 +1,34 @@
+import { Injector, runInInjectionContext, signal } from '@angular/core';
+import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { of } from 'rxjs';
+import { describe, it, expect, vi } from 'vitest';
+import { DowntimeEntryListComponent } from './downtime-entry-list.component';
+import { DowntimeEntryService } from '../../proxy/manufacturing/downtime-entry.service';
+import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
+import { EmployeeService } from '../../proxy/human-resources/employee.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
+
+describe('DowntimeEntryListComponent', () => {
+  it('scopes operator employee lookup to the active company', () => {
+    const employeeMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [{ id: 'emp-2', firstName: 'Hafiz', lastName: 'Razak' }] })),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: DowntimeEntryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })), delete: vi.fn() } },
+        { provide: ManufacturingService, useValue: { getWorkstationList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: EmployeeService, useValue: employeeMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-mfg-2') } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new DowntimeEntryListComponent());
+    comp.ngOnInit();
+
+    expect(employeeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-mfg-2' }));
+    expect(comp.operatorName('emp-2')).toBe('Hafiz Razak');
+  });
+});

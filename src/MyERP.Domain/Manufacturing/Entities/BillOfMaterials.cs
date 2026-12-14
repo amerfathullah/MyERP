@@ -384,26 +384,70 @@ public class BillOfMaterials : FullAuditedAggregateRoot<Guid>, IMultiTenant
         // Per ERPNext PR #57885 / commit 3497a6a6bf:
         // When TrackSemiFinishedGoods is enabled, every operation must specify a FinishedGoodItemId
         // (or defaults to BOM.ItemId if it's the final operation).
-        if (TrackSemiFinishedGoods && Operations.Any())
+        ValidateSemiFinishedOperations(skipSemiFinishedGoods: false);
+    }
+
+    /// <summary>
+    /// Validates and normalizes process-manufacturing operation outputs, supporting
+    /// <c>skip_semi_finished_goods</c> per ERPNext PR #70088 (<c>bom.py: clear_skipped_semi_finished_goods</c>
+    /// &amp; <c>set_default_last_step</c>): when enabled, the last operation becomes the final finished good
+    /// step and intermediate steps clear their finished-good item and qty so costs carry to the last step.
+    /// </summary>
+    public void ValidateSemiFinishedOperations(bool skipSemiFinishedGoods)
+    {
+        if (!TrackSemiFinishedGoods || !Operations.Any())
         {
-            var maxSeq = Operations.Max(o => o.SequenceId);
+            return;
+        }
+
+        if (skipSemiFinishedGoods)
+        {
+            if (!Operations.Any(o => o.IsFinalFinishedGood))
+            {
+                Operations.Last().IsFinalFinishedGood = true;
+            }
+
             foreach (var op in Operations)
             {
-                if (!op.FinishedGoodItemId.HasValue)
+                if (op.IsFinalFinishedGood)
                 {
-                    if (op.SequenceId == maxSeq || op.IsFinalFinishedGood)
+                    if (!op.FinishedGoodItemId.HasValue)
                     {
                         op.FinishedGoodItemId = ItemId;
                     }
-                    else
-                    {
-                        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                            .WithData("detail", $"FG / Semi FG Item is required for operation (Sequence #{op.SequenceId}) when Track Semi Finished Goods is enabled.");
-                    }
+                }
+                else
+                {
+                    op.FinishedGoodItemId = null;
+                }
+            }
+
+            return;
+        }
+
+        var maxSeq = Operations.Max(o => o.SequenceId);
+        foreach (var op in Operations)
+        {
+            if (!op.FinishedGoodItemId.HasValue)
+            {
+                if (op.SequenceId == maxSeq || op.IsFinalFinishedGood)
+                {
+                    op.FinishedGoodItemId = ItemId;
+                }
+                else
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"FG / Semi FG Item is required for operation (Sequence #{op.SequenceId}) when Track Semi Finished Goods is enabled.");
                 }
             }
         }
     }
+
+    /// <summary>
+    /// Default value for <c>skip_semi_finished_goods</c> when toggling <c>track_semi_finished_goods</c>
+    /// in BOM Creator per ERPNext PR #71253 (<c>bom_creator.js: track_semi_finished_goods</c>).
+    /// </summary>
+    public static bool ResolveDefaultSkipSemiFinishedGoods(bool trackSemiFinishedGoods) => trackSemiFinishedGoods;
 
     /// <summary>
     /// Adds a raw material / component to this BOM.

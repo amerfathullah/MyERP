@@ -152,7 +152,8 @@ export class ShiftAssignmentListComponent implements OnInit {
       next: r => this.shiftTypes.set(r.items ?? []),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeService.getList({ companyId, skipCount: 0, maxResultCount: 1000, sorting: '' } as any).subscribe({
       next: (r: any) => this.employees.set(r.items ?? []),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });

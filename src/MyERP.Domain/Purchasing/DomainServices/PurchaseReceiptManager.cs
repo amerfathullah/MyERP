@@ -1051,6 +1051,130 @@ public class PurchaseReceiptManager : DomainService
         return result;
     }
 
+    private static readonly HashSet<string> PreviousRowChargeTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "On Previous Row Amount",
+        "On Previous Row Total",
+    };
+
+    /// <summary>
+    /// Determines whether a purchase tax row should set <c>allocate_by_item_wise_tax</c>
+    /// per ERPNext PR #67431 (<c>BuyingController.set_allocate_by_item_wise_tax</c>):
+    /// Previous Row charges default to item-wise tax allocation on new documents and inherit
+    /// the original document's per-<c>(ChargeType, AccountId)</c> split on return documents.
+    /// </summary>
+    public static bool ResolveAllocateByItemWiseTaxFlag(
+        string? chargeType,
+        Guid accountId,
+        bool isReturn,
+        IReadOnlyDictionary<(string ChargeType, Guid AccountId), bool>? originalReturnSplits = null)
+    {
+        if (string.IsNullOrWhiteSpace(chargeType) || !PreviousRowChargeTypes.Contains(chargeType.Trim()))
+        {
+            return false;
+        }
+
+        if (isReturn && originalReturnSplits != null)
+        {
+            foreach (var kvp in originalReturnSplits)
+            {
+                if (kvp.Key.AccountId == accountId
+                    && string.Equals(kvp.Key.ChargeType, chargeType.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    return kvp.Value;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Returns true when a valuation tax row's per-item share comes directly from item-wise tax calculation
+    /// rather than net-amount pro-rating per ERPNext PR #67431 (<c>is_valued_by_item_wise_tax</c>):
+    /// always true for <c>On Item Quantity</c>, and true for Previous Row charges when
+    /// <paramref name="allocateByItemWiseTax"/> is enabled and <paramref name="baseTaxAmountAfterDiscount"/> is non-zero.
+    /// </summary>
+    public static bool IsValuedByItemWiseTax(
+        string? chargeType,
+        bool allocateByItemWiseTax,
+        decimal baseTaxAmountAfterDiscount)
+    {
+        if (string.IsNullOrWhiteSpace(chargeType))
+        {
+            return false;
+        }
+
+        var normalized = chargeType.Trim();
+        if (string.Equals(normalized, "On Item Quantity", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return PreviousRowChargeTypes.Contains(normalized)
+            && allocateByItemWiseTax
+            && baseTaxAmountAfterDiscount != 0m;
+    }
+
+    /// <summary>
+    /// Allocates valuation charges across rows using each item's own tax amount for charges matching
+    /// <see cref="IsValuedByItemWiseTax"/> and net-amount pro-rating for legacy/Actual charges
+    /// per ERPNext PR #67431 (<c>BuyingController.get_item_wise_tax_amounts</c>).
+    /// </summary>
+    public static Dictionary<int, decimal> AllocateValuationChargesWithItemWiseTax(
+        IReadOnlyList<(int RowIdx, decimal BaseNetAmount, decimal Qty, decimal RejectedQty)>? items,
+        IEnumerable<PurchaseValuationTaxCharge>? taxes,
+        bool isPurchaseReceipt = true,
+        bool isInternalTransfer = false,
+        bool setValuationRateForRejectedMaterials = false,
+        int precision = 2)
+    {
+        var chargePerItem = new Dictionary<int, decimal>();
+        if (items == null || items.Count == 0 || taxes == null)
+        {
+            return chargePerItem;
+        }
+
+        var netAmountSpreadTotal = 0m;
+        var itemWiseCharges = new List<PurchaseValuationTaxCharge>();
+
+        foreach (var tax in taxes)
+        {
+            if (IsValuedByItemWiseTax(tax.ChargeType, tax.AllocateByItemWiseTax, tax.BaseTaxAmountAfterDiscount))
+            {
+                itemWiseCharges.Add(tax);
+            }
+            else
+            {
+                netAmountSpreadTotal += tax.BaseTaxAmountAfterDiscount;
+            }
+        }
+
+        if (netAmountSpreadTotal != 0m)
+        {
+            foreach (var (rowIdx, amount) in DistributeValuationChargeAcrossRows(
+                items, netAmountSpreadTotal, isPurchaseReceipt, isInternalTransfer, setValuationRateForRejectedMaterials, precision))
+            {
+                chargePerItem[rowIdx] = chargePerItem.GetValueOrDefault(rowIdx) + amount;
+            }
+        }
+
+        foreach (var tax in itemWiseCharges)
+        {
+            if (tax.ItemWiseTaxAmounts == null)
+            {
+                continue;
+            }
+
+            foreach (var (rowIdx, amount) in tax.ItemWiseTaxAmounts)
+            {
+                chargePerItem[rowIdx] = chargePerItem.GetValueOrDefault(rowIdx) + amount;
+            }
+        }
+
+        return chargePerItem;
+    }
+
     /// <summary>
     /// Computes the per-stock-UOM transit valuation rate for rejected in-transit batch material
     /// per ERPNext PR #66258 (<c>SerialandBatchBundle.get_transit_rate</c>):
@@ -2088,6 +2212,12 @@ public readonly record struct PurchaseInvoiceReturnUomRow(
     decimal Qty,
     decimal ConversionFactor,
     bool IsSubmitted = true);
+
+public readonly record struct PurchaseValuationTaxCharge(
+    string ChargeType,
+    bool AllocateByItemWiseTax,
+    decimal BaseTaxAmountAfterDiscount,
+    IReadOnlyDictionary<int, decimal>? ItemWiseTaxAmounts = null);
 
 public readonly record struct PurchaseInvoiceReceiptRowSnapshot(
     Guid PurchaseReceiptItemId,

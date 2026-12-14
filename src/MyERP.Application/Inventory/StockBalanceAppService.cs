@@ -545,7 +545,14 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
 
         if (input.ExcludeZeroStock)
         {
-            rows = rows.Where(r => r.OpeningQty != 0 || r.InQty != 0 || r.OutQty != 0 || r.BalanceQty != 0).ToList();
+            rows = rows.Where(r => DomainServices.BinService.FilterStockBalanceRowPreservingValuationRate(
+                new DomainServices.StockBalanceTransactionSnapshot(
+                    r.OpeningQty, r.OpeningValue,
+                    r.InQty, r.InValue,
+                    r.OutQty, r.OutValue,
+                    r.BalanceQty, r.BalanceValue,
+                    r.ValuationRate),
+                floatPrecision: 4).HasTransactions).ToList();
         }
 
         // Resolve names

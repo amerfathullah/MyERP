@@ -100,7 +100,8 @@ export class DowntimeEntryFormComponent implements OnInit {
   ngOnInit(): void {
     this.manufacturingService.getWorkstationList({ maxResultCount: 500 } as any).subscribe(r =>
       this.workstations.set((r.items ?? []).map((w: any) => ({ id: w.id, name: w.name }))));
-    this.employeeService.getList({ maxResultCount: 500 } as any).subscribe(r =>
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r =>
       this.employees.set((r.items ?? []).map((e: any) => ({ id: e.id, name: e.fullName ?? `${e.firstName} ${e.lastName ?? ''}`.trim() }))));
 
     const id = this.route.snapshot.paramMap.get('id');
