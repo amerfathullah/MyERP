@@ -7,6 +7,7 @@ using MyERP.Core.Entities;
 using MyERP.Permissions;
 using MyERP.Shared;
 using Microsoft.AspNetCore.Authorization;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
@@ -194,6 +195,8 @@ public class ShareTransferAppService : ApplicationService, IShareTransferAppServ
     [Authorize(MyERPPermissions.ShareManagement.Create)]
     public async Task<ShareTransferDto> CreateAsync(CreateUpdateShareTransferDto input)
     {
+        await ValidateTransferAccountsAsync(input.CompanyId, input.EquityOrLiabilityAccountId, input.AssetAccountId);
+
         var transfer = new ShareTransfer(GuidGenerator.Create(), input.CompanyId, input.TransferType, input.Date,
             input.ShareTypeId, input.FromNo, input.ToNo, input.Rate, CurrentTenant.Id);
         ApplyInput(transfer, input);
@@ -210,10 +213,51 @@ public class ShareTransferAppService : ApplicationService, IShareTransferAppServ
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("documentType", "ShareTransfer")
                 .WithData("status", transfer.Status.ToString());
+        await ValidateTransferAccountsAsync(input.CompanyId, input.EquityOrLiabilityAccountId, input.AssetAccountId);
         ApplyInput(transfer, input);
         transfer.Validate();
         await _repository.UpdateAsync(transfer);
         return ObjectMapper.Map<ShareTransfer, ShareTransferDto>(transfer);
+    }
+
+    private async Task ValidateTransferAccountsAsync(
+        Guid companyId, Guid? equityOrLiabilityAccountId, Guid? assetAccountId)
+    {
+        if (LazyServiceProvider == null)
+            return;
+
+        var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Account, Guid>>();
+        if (accountRepo == null)
+            return;
+
+        var ids = new[] { equityOrLiabilityAccountId ?? Guid.Empty, assetAccountId ?? Guid.Empty }
+            .Where(id => id != Guid.Empty)
+            .Distinct();
+
+        IQueryable<Account>? queryable = null;
+        foreach (var accountId in ids)
+        {
+            var account = await accountRepo.FindAsync(accountId);
+            if (account == null)
+            {
+                queryable ??= await accountRepo.GetQueryableAsync();
+                account = queryable?.FirstOrDefault(a => a.Id == accountId);
+            }
+            if (account == null) continue;
+
+            if (companyId != Guid.Empty && account.CompanyId != Guid.Empty && account.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("accountCompany", account.CompanyId)
+                    .WithData("documentCompany", companyId);
+            }
+            if (account.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", account.AccountCode)
+                    .WithData("accountName", account.AccountName);
+            }
+        }
     }
 
     [Authorize(MyERPPermissions.ShareManagement.Delete)]

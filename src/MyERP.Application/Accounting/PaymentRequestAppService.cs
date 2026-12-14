@@ -66,6 +66,13 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             var si = await siRepo.FindAsync(input.ReferenceId);
             if (si != null)
             {
+                if (input.CompanyId != Guid.Empty && si.CompanyId != Guid.Empty && si.CompanyId != input.CompanyId)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("referenceType", input.ReferenceDoctype)
+                        .WithData("referenceCompany", si.CompanyId)
+                        .WithData("documentCompany", input.CompanyId);
+                }
                 if (si.OutstandingAmount <= 0)
                 {
                     isAlreadyPaid = true;
@@ -79,6 +86,13 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             var pi = await piRepo.FindAsync(input.ReferenceId);
             if (pi != null)
             {
+                if (input.CompanyId != Guid.Empty && pi.CompanyId != Guid.Empty && pi.CompanyId != input.CompanyId)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("referenceType", input.ReferenceDoctype)
+                        .WithData("referenceCompany", pi.CompanyId)
+                        .WithData("documentCompany", input.CompanyId);
+                }
                 if (pi.OutstandingAmount <= 0)
                 {
                     isAlreadyPaid = true;
@@ -92,6 +106,13 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             var so = await soRepo.FindAsync(input.ReferenceId);
             if (so != null)
             {
+                if (input.CompanyId != Guid.Empty && so.CompanyId != Guid.Empty && so.CompanyId != input.CompanyId)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("referenceType", input.ReferenceDoctype)
+                        .WithData("referenceCompany", so.CompanyId)
+                        .WithData("documentCompany", input.CompanyId);
+                }
                 // Per ERPNext commit b570d97b4d: convert advance amount based on transaction currency
                 var advanceAmount = so.AdvancePaid;
                 if (so.ExchangeRate > 0 && so.ExchangeRate != 1m && !string.Equals(so.CurrencyCode, input.Currency, StringComparison.OrdinalIgnoreCase))
@@ -112,6 +133,13 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             var po = await poRepo.FindAsync(input.ReferenceId);
             if (po != null)
             {
+                if (input.CompanyId != Guid.Empty && po.CompanyId != Guid.Empty && po.CompanyId != input.CompanyId)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("referenceType", input.ReferenceDoctype)
+                        .WithData("referenceCompany", po.CompanyId)
+                        .WithData("documentCompany", input.CompanyId);
+                }
                 // Per ERPNext commit b570d97b4d: convert advance amount based on transaction currency
                 var advanceAmount = po.AdvancePaid;
                 if (po.ExchangeRate > 0 && po.ExchangeRate != 1m && !string.Equals(po.CurrencyCode, input.Currency, StringComparison.OrdinalIgnoreCase))

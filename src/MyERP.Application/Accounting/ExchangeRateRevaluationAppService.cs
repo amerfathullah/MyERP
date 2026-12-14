@@ -80,8 +80,9 @@ public class ExchangeRateRevaluationAppService : ApplicationService, IExchangeRa
     [Authorize(MyERPPermissions.JournalEntries.Create)]
     public async Task<ExchangeRateRevaluationDto> CreateRevaluationAsync(CreateRevaluationDto input)
     {
+        var companyCurrency = await ResolveCompanyCurrencyAsync(input.CompanyId);
         var accounts = await _service.GetEligibleAccountsAsync(
-            input.CompanyId, "MYR", input.PostingDate);
+            input.CompanyId, companyCurrency, input.PostingDate);
         var totalGainLoss = accounts.Sum(a => a.GainLoss);
 
         return new ExchangeRateRevaluationDto
@@ -91,6 +92,20 @@ public class ExchangeRateRevaluationAppService : ApplicationService, IExchangeRa
             TotalGainLoss = totalGainLoss,
             EntryCount = accounts.Count,
         };
+    }
+
+    private async Task<string> ResolveCompanyCurrencyAsync(Guid companyId)
+    {
+        if (companyId == Guid.Empty || LazyServiceProvider == null)
+            return "MYR";
+
+        var companyRepo = LazyServiceProvider.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
+        if (companyRepo == null)
+            return "MYR";
+
+        var company = await companyRepo.FindAsync(companyId)
+            ?? (await companyRepo.GetQueryableAsync())?.FirstOrDefault(c => c.Id == companyId);
+        return string.IsNullOrWhiteSpace(company?.CurrencyCode) ? "MYR" : company.CurrencyCode;
     }
 
     /// <summary>

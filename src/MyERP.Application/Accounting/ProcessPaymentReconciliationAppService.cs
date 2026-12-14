@@ -54,12 +54,55 @@ public class ProcessPaymentReconciliationAppService : ApplicationService, IProce
     [Authorize(MyERPPermissions.ProcessPaymentReconciliation.Create)]
     public async Task<ProcessPaymentReconciliationDto> CreateAsync(CreateProcessPaymentReconciliationDto input)
     {
+        await ValidateReconciliationAccountsAsync(
+            input.CompanyId, input.ReceivablePayableAccountId, input.DefaultAdvanceAccountId);
+
         var entity = new Entities.ProcessPaymentReconciliation(
             GuidGenerator.Create(), input.CompanyId, input.PartyType, input.PartyId,
             input.ReceivablePayableAccountId, input.DefaultAdvanceAccountId, CurrentTenant.Id);
 
         await _repository.InsertAsync(entity);
         return ToDto(entity);
+    }
+
+    private async Task ValidateReconciliationAccountsAsync(
+        Guid companyId, Guid receivablePayableAccountId, Guid? defaultAdvanceAccountId)
+    {
+        if (LazyServiceProvider == null)
+            return;
+
+        var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Entities.Account, Guid>>();
+        if (accountRepo == null)
+            return;
+
+        var ids = new[] { receivablePayableAccountId, defaultAdvanceAccountId ?? Guid.Empty }
+            .Where(id => id != Guid.Empty)
+            .Distinct();
+
+        IQueryable<Entities.Account>? queryable = null;
+        foreach (var accountId in ids)
+        {
+            var account = await accountRepo.FindAsync(accountId);
+            if (account == null)
+            {
+                queryable ??= await accountRepo.GetQueryableAsync();
+                account = queryable?.FirstOrDefault(a => a.Id == accountId);
+            }
+            if (account == null) continue;
+
+            if (companyId != Guid.Empty && account.CompanyId != Guid.Empty && account.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("accountCompany", account.CompanyId)
+                    .WithData("documentCompany", companyId);
+            }
+            if (account.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", account.AccountCode)
+                    .WithData("accountName", account.AccountName);
+            }
+        }
     }
 
     /// <summary>Blocks Submit when another Queued/Running request already exists for the same

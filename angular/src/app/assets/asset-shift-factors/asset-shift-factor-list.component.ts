@@ -3,14 +3,15 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { AssetShiftFactorService } from '../../proxy/assets/asset-shift-factor.service';
+import { PageEvent, PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import type { AssetShiftFactorDto } from '../../proxy/assets/models';
 
 @Component({
   selector: 'app-asset-shift-factor-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, PageModule, LocalizationPipe],
+  imports: [CommonModule, RouterLink, PageModule, LocalizationPipe, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::AssetShiftFactors' | abpLocalization">
@@ -61,6 +62,12 @@ import type { AssetShiftFactorDto } from '../../proxy/assets/models';
                 }
               </tbody>
             </table>
+            <app-pagination
+              [totalCount]="totalCount()"
+              [pageSize]="pageSize"
+              [currentPage]="currentPage"
+              (pageChange)="onPageChange($event)">
+            </app-pagination>
           }
         </div>
       </div>
@@ -70,21 +77,41 @@ import type { AssetShiftFactorDto } from '../../proxy/assets/models';
 export class AssetShiftFactorListComponent implements OnInit {
   private service = inject(AssetShiftFactorService);
   private confirmation = inject(ConfirmationService);
+  private toaster = inject(ToasterService);
 
   items = signal<AssetShiftFactorDto[]>([]);
+  totalCount = signal(0);
+  pageSize = 20;
+  currentPage = 0;
 
   ngOnInit(): void { this.loadData(); }
 
+  onPageChange(event: PageEvent): void {
+    this.currentPage = event.pageIndex;
+    this.pageSize = event.pageSize;
+    this.loadData();
+  }
+
   loadData(): void {
-    this.service.getList({ maxResultCount: 200 } as any).subscribe({
-      next: r => this.items.set(r.items ?? []),
+    this.service.getList({
+      skipCount: this.currentPage * this.pageSize,
+      maxResultCount: this.pageSize,
+    } as any).subscribe({
+      next: r => {
+        this.items.set(r.items ?? []);
+        this.totalCount.set(r.totalCount ?? 0);
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
   delete(item: AssetShiftFactorDto): void {
     this.confirmation.warn('::DeleteConfirmationMessage', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(item.id!).subscribe({ next: () => this.loadData() });
+      this.service.delete(item.id!).subscribe({
+        next: () => this.loadData(),
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
     });
   }
 }

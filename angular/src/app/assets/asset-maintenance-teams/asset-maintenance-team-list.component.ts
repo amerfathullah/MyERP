@@ -6,12 +6,13 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { AssetMaintenanceTeamService } from '../../proxy/assets/asset-maintenance-team.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { PageEvent, PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import type { AssetMaintenanceTeamDto } from '../../proxy/assets/models';
 
 @Component({
   selector: 'app-asset-maintenance-team-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe],
+  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::AssetMaintenanceTeams' | abpLocalization">
@@ -54,6 +55,12 @@ import type { AssetMaintenanceTeamDto } from '../../proxy/assets/models';
                 }
               </tbody>
             </table>
+            <app-pagination
+              [totalCount]="totalCount"
+              [pageSize]="pageSize"
+              [currentPage]="currentPage"
+              (pageChange)="onPageChange($event)">
+            </app-pagination>
           </div>
         </div>
       }
@@ -67,18 +74,40 @@ export class AssetMaintenanceTeamListComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
 
   teams: AssetMaintenanceTeamDto[] = [];
+  totalCount = 0;
+  pageSize = 20;
+  currentPage = 0;
 
   ngOnInit(): void { this.load(); }
 
+  onPageChange(event: PageEvent): void {
+    this.currentPage = event.pageIndex;
+    this.pageSize = event.pageSize;
+    this.load();
+  }
+
   load(): void {
     const companyId = this.companyContext.currentCompanyId() || undefined;
-    this.service.getList({ companyId, maxResultCount: 200 }).subscribe(r => this.teams = r.items ?? []);
+    this.service.getList({
+      companyId,
+      skipCount: this.currentPage * this.pageSize,
+      maxResultCount: this.pageSize,
+    }).subscribe({
+      next: r => {
+        this.teams = r.items ?? [];
+        this.totalCount = r.totalCount ?? 0;
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   remove(t: AssetMaintenanceTeamDto): void {
     this.confirmation.warn('::AreYouSure', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(t.id!).subscribe(() => { this.toaster.success('::SuccessfullyDeleted'); this.load(); });
+      this.service.delete(t.id!).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
     });
   }
 }

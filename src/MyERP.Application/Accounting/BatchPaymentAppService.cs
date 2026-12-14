@@ -177,6 +177,8 @@ public class BatchPaymentAppService : ApplicationService, IBatchPaymentAppServic
     /// </summary>
     public async Task<BatchPaymentResultDto> CreateBatchPaymentAsync(CreateBatchPaymentDto input)
     {
+        await ValidateBatchAccountsAsync(input.CompanyId, input.PaidFromAccountId, input.PaidToAccountId);
+
         var batchInput = new BatchPaymentInput
         {
             CompanyId = input.CompanyId,
@@ -217,6 +219,45 @@ public class BatchPaymentAppService : ApplicationService, IBatchPaymentAppServic
             Errors = result.Errors.Select(e => $"{e.PartyId}: {e.Message}").ToList(),
             CreatedPaymentEntryIds = result.CreatedEntries.Select(pe => pe.Id).ToList()
         };
+    }
+
+    private async Task ValidateBatchAccountsAsync(Guid companyId, Guid paidFromAccountId, Guid paidToAccountId)
+    {
+        if (LazyServiceProvider == null)
+            return;
+
+        var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Account, Guid>>();
+        if (accountRepo == null)
+            return;
+
+        var ids = new[] { paidFromAccountId, paidToAccountId }
+            .Where(id => id != Guid.Empty)
+            .Distinct();
+
+        IQueryable<Account>? queryable = null;
+        foreach (var accountId in ids)
+        {
+            var account = await accountRepo.FindAsync(accountId);
+            if (account == null)
+            {
+                queryable ??= await accountRepo.GetQueryableAsync();
+                account = queryable?.FirstOrDefault(a => a.Id == accountId);
+            }
+            if (account == null) continue;
+
+            if (companyId != Guid.Empty && account.CompanyId != Guid.Empty && account.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("accountCompany", account.CompanyId)
+                    .WithData("documentCompany", companyId);
+            }
+            if (account.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", account.AccountCode)
+                    .WithData("accountName", account.AccountName);
+            }
+        }
     }
 }
 

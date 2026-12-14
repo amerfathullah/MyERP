@@ -5,12 +5,13 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { SubcontractingBomService } from '../../proxy/purchasing/subcontracting-bom.service';
+import { PageEvent, PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import type { SubcontractingBomDto } from '../../proxy/purchasing/models';
 
 @Component({
   selector: 'app-subcontracting-bom-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe],
+  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::SubcontractingBoms' | abpLocalization">
@@ -67,6 +68,12 @@ import type { SubcontractingBomDto } from '../../proxy/purchasing/models';
                 }
               </tbody>
             </table>
+            <app-pagination
+              [totalCount]="totalCount"
+              [pageSize]="pageSize"
+              [currentPage]="currentPage"
+              (pageChange)="onPageChange($event)">
+            </app-pagination>
           </div>
         </div>
       }
@@ -79,17 +86,38 @@ export class SubcontractingBomListComponent implements OnInit {
   private toaster = inject(ToasterService);
 
   boms: SubcontractingBomDto[] = [];
+  totalCount = 0;
+  pageSize = 20;
+  currentPage = 0;
 
   ngOnInit(): void { this.load(); }
 
+  onPageChange(event: PageEvent): void {
+    this.currentPage = event.pageIndex;
+    this.pageSize = event.pageSize;
+    this.load();
+  }
+
   load(): void {
-    this.service.getList({ maxResultCount: 200 } as any).subscribe(r => this.boms = r.items ?? []);
+    this.service.getList({
+      skipCount: this.currentPage * this.pageSize,
+      maxResultCount: this.pageSize,
+    } as any).subscribe({
+      next: r => {
+        this.boms = r.items ?? [];
+        this.totalCount = r.totalCount ?? 0;
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+    });
   }
 
   remove(b: SubcontractingBomDto): void {
     this.confirmation.warn('::AreYouSure', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(b.id!).subscribe(() => { this.toaster.success('::SuccessfullyDeleted'); this.load(); });
+      this.service.delete(b.id!).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
+        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      });
     });
   }
 }
