@@ -45,7 +45,7 @@ export class AccountFormComponent implements OnInit {
     isFrozen: [false],
     isActive: [true],
     includeInGross: [false],
-    currency: ['MYR'],
+    currency: [this.companyContext.currentCurrency?.() || 'MYR'],
     description: [''],
   });
 

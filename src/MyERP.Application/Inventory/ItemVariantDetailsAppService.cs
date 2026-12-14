@@ -165,6 +165,8 @@ public class ItemVariantDetailsAppService : ApplicationService, IItemVariantDeta
             openOrderCountMap[vid] = count;
         }
 
+        var companyCurrency = await ResolveCompanyCurrencyAsync(template.CompanyId);
+
         var rows = new List<ItemVariantDetailsRowDto>();
         foreach (var v in variants)
         {
@@ -173,7 +175,7 @@ public class ItemVariantDetailsAppService : ApplicationService, IItemVariantDeta
                 VariantId = v.Id,
                 VariantCode = v.ItemCode,
                 VariantName = v.ItemName,
-                Currency = "MYR"
+                Currency = companyCurrency
             };
 
             foreach (var va in v.VariantAttributes)
@@ -224,5 +226,19 @@ public class ItemVariantDetailsAppService : ApplicationService, IItemVariantDeta
             AttributeNames = orderedAttrNames,
             Rows = rows
         };
+    }
+
+    private async Task<string> ResolveCompanyCurrencyAsync(Guid companyId)
+    {
+        if (companyId == Guid.Empty || LazyServiceProvider == null)
+            return "MYR";
+
+        var companyRepo = LazyServiceProvider.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
+        if (companyRepo == null)
+            return "MYR";
+
+        var company = await companyRepo.FindAsync(companyId)
+            ?? (await companyRepo.GetQueryableAsync())?.FirstOrDefault(c => c.Id == companyId);
+        return string.IsNullOrWhiteSpace(company?.CurrencyCode) ? "MYR" : company.CurrencyCode;
     }
 }

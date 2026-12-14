@@ -251,7 +251,7 @@ export class ItemPriceListComponent implements OnInit {
       priceListId: this.newPrice.priceListId,
       priceListRate: this.newPrice.rate,
       uom: 'Unit',
-      currencyCode: 'MYR',
+      currencyCode: this.companyContext.currentCurrency?.() || 'MYR',
       validFrom: this.newPrice.validFrom || undefined,
       validUpto: this.newPrice.validUpto || undefined,
     };

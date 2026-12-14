@@ -84,7 +84,7 @@ export class RfqFormComponent {
   isDirty = false;
   form: any = {
     transactionDate: new Date().toISOString().split('T')[0],
-    currencyCode: 'MYR',
+    currencyCode: this.companyContext.currentCurrency?.() || 'MYR',
     messageForSupplier: '',
     items: [{ itemId: '', description: '', qty: 1, uom: 'Unit' }],
     suppliers: [{ supplierId: '', email: '' }],

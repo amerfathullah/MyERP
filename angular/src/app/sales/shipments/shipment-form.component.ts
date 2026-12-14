@@ -176,14 +176,17 @@ export class ShipmentFormComponent implements OnInit {
     totalGrossWeight: [0],
     weightUom: ['Kg'],
     valueOfGoods: [0],
-    currencyCode: ['MYR'],
+    currencyCode: [this.companyContext.currentCurrency?.() || 'MYR'],
     notes: ['']
   });
 
   ngOnInit(): void {
     const cid = this.companyContext.currentCompanyId();
     if (cid) {
-      this.form.patchValue({ currencyCode: 'MYR', pickupFromId: cid });
+      this.form.patchValue({
+        currencyCode: this.companyContext.currentCurrency?.() || 'MYR',
+        pickupFromId: cid,
+      });
     }
     this.loadLookups(cid ?? undefined);
   }

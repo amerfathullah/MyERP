@@ -126,6 +126,8 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems);
         }
 
+        await ValidateTimesheetCompanyBoundariesAsync(input);
+
         // Per ERPNext PR #70031: derive missing FromTime from ToTime - Hours before date/overlap checks
         NormalizeMissingFromTimes(input.Details);
 
@@ -266,6 +268,8 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems);
         }
+
+        await ValidateTimesheetCompanyBoundariesAsync(input);
 
         // Per ERPNext PR #70031: derive missing FromTime from ToTime - Hours before date/overlap checks
         NormalizeMissingFromTimes(input.Details);
@@ -910,5 +914,57 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
         string? ProjectName,
         string? TaskNumber,
         string? TaskSubject);
+
+    private async Task ValidateTimesheetCompanyBoundariesAsync(CreateTimesheetDto input)
+    {
+        if (input.CompanyId == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        if (input.EmployeeId != Guid.Empty)
+        {
+            var empRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.HumanResources.Entities.Employee, Guid>>();
+            if (empRepo != null)
+            {
+                var employee = await empRepo.FindAsync(input.EmployeeId)
+                    ?? (await empRepo.GetQueryableAsync())?.FirstOrDefault(e => e.Id == input.EmployeeId);
+                if (employee != null && employee.CompanyId != Guid.Empty && employee.CompanyId != input.CompanyId)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("employeeCompany", employee.CompanyId)
+                        .WithData("timesheetCompany", input.CompanyId);
+                }
+            }
+        }
+
+        var projectIds = input.Details
+            .Where(d => d.ProjectId.HasValue && d.ProjectId.Value != Guid.Empty)
+            .Select(d => d.ProjectId!.Value)
+            .Distinct()
+            .ToList();
+
+        if (projectIds.Count > 0)
+        {
+            var projRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Projects.Entities.Project, Guid>>();
+            if (projRepo != null)
+            {
+                IQueryable<MyERP.Projects.Entities.Project>? queryable = null;
+                foreach (var projectId in projectIds)
+                {
+                    var project = await projRepo.FindAsync(projectId);
+                    if (project == null)
+                    {
+                        queryable ??= await projRepo.GetQueryableAsync();
+                        project = queryable?.FirstOrDefault(p => p.Id == projectId);
+                    }
+                    if (project != null && project.CompanyId != Guid.Empty && project.CompanyId != input.CompanyId)
+                    {
+                        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("projectCompany", project.CompanyId)
+                            .WithData("timesheetCompany", input.CompanyId);
+                    }
+                }
+            }
+        }
+    }
 }
 

@@ -55,7 +55,18 @@ public class SalarySlipAppService : ApplicationService, ISalarySlipAppService
     [Authorize(MyERPPermissions.Payroll.Create)]
     public async Task<SalarySlipDto> CreateAsync(CreateSalarySlipDto input)
     {
+        if (input.EndDate.Date < input.StartDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
+        }
+
         var employee = await _employeeRepository.GetAsync(input.EmployeeId);
+        if (input.CompanyId != Guid.Empty && employee.CompanyId != Guid.Empty && employee.CompanyId != input.CompanyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("employeeCompany", employee.CompanyId)
+                .WithData("salarySlipCompany", input.CompanyId);
+        }
 
         var slip = new SalarySlip(GuidGenerator.Create(), input.CompanyId, input.EmployeeId,
             input.StartDate, input.EndDate, input.PostingDate, CurrentTenant.Id)
@@ -74,6 +85,11 @@ public class SalarySlipAppService : ApplicationService, ISalarySlipAppService
     [Authorize(MyERPPermissions.Payroll.Edit)]
     public async Task<SalarySlipDto> UpdateAsync(Guid id, CreateSalarySlipDto input)
     {
+        if (input.EndDate.Date < input.StartDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
+        }
+
         var slip = await _repository.GetAsync(id);
         if (slip.Status != Core.DocumentStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)

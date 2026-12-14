@@ -230,7 +230,7 @@ export class PosProfileFormComponent implements OnInit {
     this.form = this.fb.group({
       profileName: ['', Validators.required],
       warehouseId: ['', Validators.required],
-      currencyCode: ['MYR'],
+      currencyCode: [this.companyContext?.currentCurrency?.() || 'MYR'],
       invoiceType: ['POS Invoice'],
       validateStock: [true],
       writeOffLimit: [0],
