@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { RequestForQuotationService } from '../../proxy/purchasing/request-for-quotation.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-rfq-list',
@@ -66,6 +67,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 export class RfqListComponent implements OnInit {
   private rfqService = inject(RequestForQuotationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
   rfqs = signal<any[]>([]);
   searchTerm = '';
   totalCount = 0;
@@ -75,7 +77,8 @@ export class RfqListComponent implements OnInit {
   ngOnInit() { this.loadData(); }
 
   loadData() {
-    this.rfqService.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, filter: this.searchTerm || undefined, sorting: '' } as any)
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.rfqService.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, filter: this.searchTerm || undefined, sorting: '' } as any)
       .subscribe({
         next: (res) => { this.rfqs.set(res.items ?? []); this.totalCount = res.totalCount ?? 0; },
         error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),

@@ -8,6 +8,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { BudgetService } from '../../proxy/accounting/budget.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { BudgetDto } from '../../proxy/dtos/models';
 
 @Component({
@@ -20,6 +21,7 @@ import type { BudgetDto } from '../../proxy/dtos/models';
 export class BudgetListComponent implements OnInit {
   private budgetService = inject(BudgetService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
   budgets: BudgetDto[] = [];
   totalCount = 0;
   isLoading = false;
@@ -32,7 +34,8 @@ export class BudgetListComponent implements OnInit {
 
   load(): void {
     this.isLoading = true;
-    this.budgetService.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.budgetService.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
       next: (result) => {
         this.budgets = result.items ?? [];
         this.totalCount = result.totalCount ?? 0;

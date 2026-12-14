@@ -11,6 +11,7 @@ import type { CustomerDto } from '../../proxy/sales/models';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   standalone: true,
@@ -114,6 +115,7 @@ export class ProspectDetailComponent implements OnInit {
   private customerService = inject(CustomerService);
   private l = inject(LocalizationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   prospect = signal<ProspectDto | null>(null);
   customers = signal<CustomerDto[]>([]);
@@ -139,7 +141,8 @@ export class ProspectDetailComponent implements OnInit {
       error: (err: { error?: { error?: { message?: string } } }) =>
         this.toaster.error(err?.error?.error?.message ?? this.l.instant('::LoadFailed')),
     });
-    this.leadService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.leadService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: r => this.leads.set(r.items ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
         this.toaster.error(err?.error?.error?.message ?? this.l.instant('::LoadFailed')),

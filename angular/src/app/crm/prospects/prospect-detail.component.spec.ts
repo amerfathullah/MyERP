@@ -8,6 +8,7 @@ import { ProspectDetailComponent } from './prospect-detail.component';
 import { ProspectService } from '../../proxy/crm/prospect.service';
 import { LeadService } from '../../proxy/crm/lead.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('ProspectDetailComponent Lead Linking', () => {
   function createComponent() {
@@ -36,16 +37,18 @@ describe('ProspectDetailComponent Lead Linking', () => {
         { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
         { provide: ToasterService, useValue: toasterMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-pros-1' } },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new ProspectDetailComponent());
     comp.ngOnInit();
-    return { comp, prospectServiceMock, toasterMock };
+    return { comp, prospectServiceMock, leadServiceMock, toasterMock };
   }
 
   it('loads available leads and links selected lead to prospect', () => {
-    const { comp, prospectServiceMock, toasterMock } = createComponent();
+    const { comp, prospectServiceMock, leadServiceMock, toasterMock } = createComponent();
+    expect(leadServiceMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-pros-1' }));
     expect(comp.leads()).toHaveLength(1);
 
     comp.selectedLeadId.set('lead-1');

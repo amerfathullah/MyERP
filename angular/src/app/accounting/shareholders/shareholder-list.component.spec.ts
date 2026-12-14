@@ -4,6 +4,7 @@ import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { throwError } from 'rxjs';
 import { ShareholderListComponent } from './shareholder-list.component';
 import { ShareholderService } from '../../proxy/accounting/shareholder.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('ShareholderListComponent', () => {
   it('stops loading and surfaces an error toast when loading shareholders fails', () => {
@@ -18,12 +19,14 @@ describe('ShareholderListComponent', () => {
         { provide: ShareholderService, useValue: service },
         { provide: ConfirmationService, useValue: { warn: vi.fn() } },
         { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-sh-1' } },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new ShareholderListComponent());
     comp.load();
 
+    expect(service.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-sh-1' }));
     expect(comp.isLoading).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Shareholders load failed');
   });

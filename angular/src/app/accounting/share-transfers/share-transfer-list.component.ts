@@ -11,6 +11,7 @@ import { ShareTransferService } from '../../proxy/accounting/share-transfer.serv
 import { shareTransferTypeOptions } from '../../proxy/accounting/share-transfer-type.enum';
 import type { ShareTransferDto } from '../../proxy/accounting/models';
 import { ShareholderService } from '../../proxy/accounting/shareholder.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-share-transfer-list',
@@ -94,6 +95,7 @@ export class ShareTransferListComponent implements OnInit {
   private shareholderService = inject(ShareholderService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   transfers: ShareTransferDto[] = [];
   totalCount = 0;
@@ -105,14 +107,16 @@ export class ShareTransferListComponent implements OnInit {
   private shareholders = new Map<string, string>();
 
   ngOnInit(): void {
-    this.shareholderService.getList({ maxResultCount: 500 } as any).subscribe(r =>
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.shareholderService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r =>
       (r.items ?? []).forEach(s => this.shareholders.set(s.id!, s.title!)));
     this.load();
   }
 
   load(): void {
     this.isLoading = true;
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
       next: (result) => {
         this.transfers = result.items ?? [];
         this.totalCount = result.totalCount ?? 0;

@@ -349,6 +349,29 @@ public class PosProfileAppService : CrudAppService<
             customerIds: input.DefaultCustomerId.HasValue ? new[] { input.DefaultCustomerId.Value } : null,
             accountIds: accountIds,
             warehouseIds: new[] { input.WarehouseId });
+
+        var whRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Inventory.Entities.Warehouse, Guid>>();
+        if (whRepo != null && input.WarehouseId != Guid.Empty)
+        {
+            var warehouse = await whRepo.FindAsync(input.WarehouseId)
+                ?? (await whRepo.GetQueryableAsync()).FirstOrDefault(w => w.Id == input.WarehouseId);
+            if (warehouse != null)
+            {
+                if (input.CompanyId != Guid.Empty && warehouse.CompanyId != Guid.Empty && warehouse.CompanyId != input.CompanyId)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("warehouseCompany", warehouse.CompanyId)
+                        .WithData("posProfileCompany", input.CompanyId);
+                }
+
+                // Per ERPNext PR #70547: group warehouses cannot be used on POS profiles / stock transactions
+                if (warehouse.IsGroup)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be used in stock transactions.");
+                }
+            }
+        }
     }
 
     [Authorize(MyERPPermissions.PosProfiles.Edit)]

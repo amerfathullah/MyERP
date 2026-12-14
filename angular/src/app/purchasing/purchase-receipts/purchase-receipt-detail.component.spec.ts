@@ -231,17 +231,18 @@ describe('PurchaseReceiptDetailComponent', () => {
 
     it('hides Return Rejected Qty once all rejected qty is returned and hides return buttons on return receipts (PR #67404)', () => {
       const warehouseMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
+      const qiMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
       const injector = Injector.create({
         providers: [
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pr-1' } } } },
           { provide: Router, useValue: { navigate: vi.fn() } },
-          { provide: PurchaseReceiptService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: PurchaseReceiptService, useValue: { get: vi.fn().mockReturnValue(of({ id: 'pr-1', companyId: 'comp-1', items: [{ itemId: 'itm-1' }] })) } },
           { provide: PurchaseConversionService, useValue: {} },
           { provide: PurchaseReceiptStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
           { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-          { provide: QualityInspectionService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: QualityInspectionService, useValue: qiMock },
           { provide: WarehouseService, useValue: warehouseMock },
           { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         ],
@@ -250,6 +251,7 @@ describe('PurchaseReceiptDetailComponent', () => {
       const comp = runInInjectionContext(injector, () => new PurchaseReceiptDetailComponent());
       comp.ngOnInit();
       expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+      expect(qiMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
 
       // Rejected qty still left -> button shown
       comp.receipt = {

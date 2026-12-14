@@ -5,6 +5,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { AssetMaintenanceTeamService } from '../../proxy/assets/asset-maintenance-team.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AssetMaintenanceTeamDto } from '../../proxy/assets/models';
 
 @Component({
@@ -63,13 +64,15 @@ export class AssetMaintenanceTeamListComponent implements OnInit {
   private service = inject(AssetMaintenanceTeamService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   teams: AssetMaintenanceTeamDto[] = [];
 
   ngOnInit(): void { this.load(); }
 
   load(): void {
-    this.service.getList({ maxResultCount: 200 }).subscribe(r => this.teams = r.items ?? []);
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, maxResultCount: 200 }).subscribe(r => this.teams = r.items ?? []);
   }
 
   remove(t: AssetMaintenanceTeamDto): void {

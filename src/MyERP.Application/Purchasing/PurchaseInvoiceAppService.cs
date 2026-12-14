@@ -544,12 +544,17 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         }
 
         var allWarehouseIds = input.Items
-            .Where(i => i.WarehouseId.HasValue)
-            .Select(i => i.WarehouseId!.Value)
+            .SelectMany(i => new[] { i.WarehouseId, i.RejectedWarehouseId, i.FromWarehouseId })
+            .Where(w => w.HasValue)
+            .Select(w => w!.Value)
             .ToList();
         if (input.WarehouseId.HasValue)
         {
             allWarehouseIds.Add(input.WarehouseId.Value);
+        }
+        if (input.RejectedWarehouseId.HasValue)
+        {
+            allWarehouseIds.Add(input.RejectedWarehouseId.Value);
         }
         allWarehouseIds = allWarehouseIds.Distinct().ToList();
 
@@ -563,6 +568,13 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                 throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                     .WithData("warehouseCompany", mismatch.CompanyId)
                     .WithData("invoiceCompany", input.CompanyId);
+            }
+            // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+            var groupWarehouse = warehouses.FirstOrDefault(w => w.IsGroup);
+            if (groupWarehouse != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group warehouse '{groupWarehouse.Name}' cannot be used in stock transactions.");
             }
         }
 
@@ -1040,8 +1052,46 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                 .WithData("detail", "Only Draft purchase invoices can be edited");
 
         var updateItemIds = input.Items.Select(i => i.ItemId).ToArray();
+        var updateWarehouseIds = input.Items
+            .SelectMany(i => new[] { i.WarehouseId, i.RejectedWarehouseId, i.FromWarehouseId })
+            .Where(w => w.HasValue)
+            .Select(w => w!.Value)
+            .ToList();
+        if (input.WarehouseId.HasValue) updateWarehouseIds.Add(input.WarehouseId.Value);
+        if (input.RejectedWarehouseId.HasValue) updateWarehouseIds.Add(input.RejectedWarehouseId.Value);
+        updateWarehouseIds = updateWarehouseIds.Distinct().ToList();
+
+        if (updateWarehouseIds.Count > 0)
+        {
+            var whRepo = LazyServiceProvider.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                var warehouses = await whRepo.GetListAsync(w => updateWarehouseIds.Contains(w.Id));
+                if (warehouses != null)
+                {
+                    var mismatch = warehouses.FirstOrDefault(w => w.CompanyId != invoice.CompanyId);
+                    if (mismatch != null)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("warehouseCompany", mismatch.CompanyId)
+                            .WithData("invoiceCompany", invoice.CompanyId);
+                    }
+                    // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+                    var groupWarehouse = warehouses.FirstOrDefault(w => w.IsGroup);
+                    if (groupWarehouse != null)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                            .WithData("detail", $"Group warehouse '{groupWarehouse.Name}' cannot be used in stock transactions.");
+                    }
+                }
+            }
+        }
+
         var updateCompanyRestriction = LazyServiceProvider.LazyGetRequiredService<Core.DomainServices.CompanyRestrictionValidationService>();
-        await updateCompanyRestriction.ValidateTransactionCompanyAsync("PurchaseInvoice", invoice.CompanyId, updateItemIds, supplierIds: new[] { invoice.SupplierId });
+        await updateCompanyRestriction.ValidateTransactionCompanyAsync(
+            "PurchaseInvoice", invoice.CompanyId, updateItemIds,
+            supplierIds: new[] { invoice.SupplierId },
+            warehouseIds: updateWarehouseIds.Count > 0 ? updateWarehouseIds : null);
 
         invoice.IssueDate = input.IssueDate;
         invoice.DueDate = input.DueDate;

@@ -107,7 +107,8 @@ export class PurchaseReceiptDetailComponent implements OnInit {
     const itemIds = (receipt.items ?? []).map((i: any) => i.itemId).filter(Boolean);
     if (itemIds.length === 0) return;
     this.qiLoading.set(true);
-    this.qiService.getList({ maxResultCount: 100, skipCount: 0 } as any).subscribe({
+    const companyId = receipt.companyId || this.companyContext.currentCompanyId() || undefined;
+    this.qiService.getList({ companyId, maxResultCount: 100, skipCount: 0 } as any).subscribe({
       next: (res: any) => {
         const items = res?.items ?? res ?? [];
         const map: Record<string, { status: string; inspectionNumber?: string }> = {};

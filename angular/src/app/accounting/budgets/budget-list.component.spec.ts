@@ -4,6 +4,7 @@ import { throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { BudgetListComponent } from './budget-list.component';
 import { BudgetService } from '../../proxy/accounting/budget.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('BudgetListComponent', () => {
   it('surfaces toaster error and resets isLoading when load fails', () => {
@@ -16,12 +17,14 @@ describe('BudgetListComponent', () => {
       providers: [
         { provide: BudgetService, useValue: budgetService },
         { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-bud-1' } },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new BudgetListComponent());
     comp.load();
 
+    expect(budgetService.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-bud-1' }));
     expect(comp.isLoading).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Budgets load failed');
   });

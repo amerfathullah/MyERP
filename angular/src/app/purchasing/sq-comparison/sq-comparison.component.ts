@@ -9,6 +9,7 @@ import { SupplierQuotationComparisonService } from '../../proxy/purchasing/suppl
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 interface ComparisonSupplier {
   supplierId: string;
@@ -201,6 +202,7 @@ export class SupplierQuotationComparisonComponent implements OnInit {
   private sqComparisonService = inject(SupplierQuotationComparisonService);
   private supplierService = inject(SupplierService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   isLoading = signal(false);
   comparison = signal<ComparisonResult | null>(null);
@@ -218,7 +220,8 @@ export class SupplierQuotationComparisonComponent implements OnInit {
   }
 
   loadAvailableQuotations(): void {
-    this.sqService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'transactionDate desc' } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.sqService.getList({ companyId, skipCount: 0, maxResultCount: 100, sorting: 'transactionDate desc' } as any).subscribe({
       next: (res: any) => this.availableQuotations.set(res.items ?? []),
       error: () => this.toaster.error('::FailedToLoad'),
     });

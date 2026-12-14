@@ -4,6 +4,7 @@ import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ProcessDeferredAccountingService } from '../../proxy/accounting/process-deferred-accounting.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { DeferredAccountingType } from '../../proxy/accounting/deferred-accounting-type.enum';
 import type { ProcessDeferredAccountingDto } from '../../proxy/accounting/models';
 
@@ -99,6 +100,7 @@ import type { ProcessDeferredAccountingDto } from '../../proxy/accounting/models
 })
 export class ProcessDeferredAccountingListComponent implements OnInit {
   private service = inject(ProcessDeferredAccountingService);
+  private companyContext = inject(CompanyContextService);
 
   DeferredAccountingType = DeferredAccountingType;
   items: ProcessDeferredAccountingDto[] = [];
@@ -111,7 +113,9 @@ export class ProcessDeferredAccountingListComponent implements OnInit {
   }
 
   loadList() {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
     this.service.getList({
+      companyId,
       filter: this.filterText,
       type: this.selectedType,
       fromDate: this.fromDate,

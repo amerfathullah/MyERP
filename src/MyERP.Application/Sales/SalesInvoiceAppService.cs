@@ -552,6 +552,12 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                     .WithData("warehouseCompany", wh.CompanyId)
                     .WithData("invoiceCompany", input.CompanyId);
             }
+            // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+            if (wh?.IsGroup == true)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group warehouse '{wh.Name}' cannot be used in stock transactions.");
+            }
         }
 
         var deferredAcctIds = input.Items

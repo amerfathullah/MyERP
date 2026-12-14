@@ -104,7 +104,8 @@ export class PeriodClosingComponent implements OnInit {
 
   loadData() {
     this.isLoading.set(true);
-    this.service.getList({ maxResultCount: 50 }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, maxResultCount: 50 }).subscribe({
       next: res => {
         this.items.set(res.items ?? []);
         this.isLoading.set(false);
