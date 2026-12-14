@@ -83,6 +83,16 @@ public class RecurringJournalEntryJob : AsyncBackgroundJob<RecurringJournalEntry
                     continue;
                 }
 
+                // Per DO-NOT: cannot auto-repeat cancelled documents
+                if (template.Status == DocumentStatus.Cancelled)
+                {
+                    repeat.Disable();
+                    await _autoRepeatRepository.UpdateAsync(repeat, autoSave: true);
+                    _logger.LogWarning("RecurringJournalEntryJob: Template JE {TemplateId} is cancelled, disabling auto-repeat {RepeatId}",
+                        repeat.ReferenceDocumentId, repeat.Id);
+                    continue;
+                }
+
                 // Resolve fiscal year for the posting date
                 var postingDate = args.AsOfDate;
                 var fiscalYear = (await _fiscalYearRepository.GetListAsync(fy =>

@@ -76,9 +76,11 @@ public class RecurringSalesOrderJob : AsyncBackgroundJob<RecurringSalesOrderJobA
         {
             try
             {
-                await CreateRecurringSalesOrderAsync(repeat, args);
-                await _autoRepeatService.RecordGenerationAsync(repeat.Id, args.AsOfDate);
-                created++;
+                if (await CreateRecurringSalesOrderAsync(repeat, args))
+                {
+                    await _autoRepeatService.RecordGenerationAsync(repeat.Id, args.AsOfDate);
+                    created++;
+                }
             }
             catch (Exception ex)
             {
@@ -97,7 +99,7 @@ public class RecurringSalesOrderJob : AsyncBackgroundJob<RecurringSalesOrderJobA
         }
     }
 
-    private async Task CreateRecurringSalesOrderAsync(AutoRepeat repeat, RecurringSalesOrderJobArgs args)
+    private async Task<bool> CreateRecurringSalesOrderAsync(AutoRepeat repeat, RecurringSalesOrderJobArgs args)
     {
         var template = await _salesOrderRepository.FindAsync(repeat.ReferenceDocumentId);
 
@@ -106,14 +108,16 @@ public class RecurringSalesOrderJob : AsyncBackgroundJob<RecurringSalesOrderJobA
             _logger.LogWarning(
                 "Recurring sales order template {TemplateId} has been deleted, disabling AutoRepeat {RepeatId}",
                 repeat.ReferenceDocumentId, repeat.Id);
-            repeat.IsEnabled = false;
-            return;
+            repeat.Disable();
+            await _autoRepeatRepository.UpdateAsync(repeat, autoSave: true);
+            return false;
         }
 
         if (template.Status == DocumentStatus.Cancelled)
         {
-            repeat.IsEnabled = false; // auto-disable on cancelled template
-            return;
+            repeat.Disable();
+            await _autoRepeatRepository.UpdateAsync(repeat, autoSave: true);
+            return false;
         }
 
         var orderNumber = await _numberGenerator.GenerateAsync("SalesOrder", repeat.CompanyId);
@@ -159,5 +163,6 @@ public class RecurringSalesOrderJob : AsyncBackgroundJob<RecurringSalesOrderJobA
         }
 
         await _salesOrderRepository.InsertAsync(newOrder, autoSave: true);
+        return true;
     }
 }

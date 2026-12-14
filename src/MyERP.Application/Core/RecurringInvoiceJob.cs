@@ -91,16 +91,21 @@ public class RecurringInvoiceJob : AsyncBackgroundJob<RecurringInvoiceJobArgs>, 
         {
             try
             {
+                var generated = false;
                 if (repeat.ReferenceDocumentType == "SalesInvoice")
                 {
-                    await CreateRecurringSalesInvoiceAsync(repeat, args);
+                    generated = await CreateRecurringSalesInvoiceAsync(repeat, args);
                 }
                 else if (repeat.ReferenceDocumentType == "PurchaseInvoice")
                 {
-                    await CreateRecurringPurchaseInvoiceAsync(repeat, args);
+                    generated = await CreateRecurringPurchaseInvoiceAsync(repeat, args);
                 }
-                await _autoRepeatService.RecordGenerationAsync(repeat.Id, args.AsOfDate);
-                created++;
+
+                if (generated)
+                {
+                    await _autoRepeatService.RecordGenerationAsync(repeat.Id, args.AsOfDate);
+                    created++;
+                }
             }
             catch (Exception ex)
             {
@@ -119,7 +124,7 @@ public class RecurringInvoiceJob : AsyncBackgroundJob<RecurringInvoiceJobArgs>, 
         }
     }
 
-    private async Task CreateRecurringSalesInvoiceAsync(AutoRepeat repeat, RecurringInvoiceJobArgs args)
+    private async Task<bool> CreateRecurringSalesInvoiceAsync(AutoRepeat repeat, RecurringInvoiceJobArgs args)
     {
         // Load the template invoice (FindAsync — template may have been deleted)
         var template = await _salesInvoiceRepository.FindAsync(repeat.ReferenceDocumentId);
@@ -130,15 +135,17 @@ public class RecurringInvoiceJob : AsyncBackgroundJob<RecurringInvoiceJobArgs>, 
             _logger.LogWarning(
                 "Recurring invoice template {TemplateId} has been deleted, disabling AutoRepeat {RepeatId}",
                 repeat.ReferenceDocumentId, repeat.Id);
-            repeat.IsEnabled = false;
-            return;
+            repeat.Disable();
+            await _autoRepeatRepository.UpdateAsync(repeat, autoSave: true);
+            return false;
         }
 
         // Per DO-NOT: cannot auto-repeat cancelled documents
         if (template.Status == DocumentStatus.Cancelled)
         {
-            repeat.IsEnabled = false; // auto-disable on cancelled template
-            return;
+            repeat.Disable();
+            await _autoRepeatRepository.UpdateAsync(repeat, autoSave: true);
+            return false;
         }
 
         // Generate new invoice number
@@ -250,14 +257,15 @@ public class RecurringInvoiceJob : AsyncBackgroundJob<RecurringInvoiceJobArgs>, 
                     };
                     await _paymentScheduleRepository.InsertAsync(entry);
                 }
-                return;
+                return true;
             }
         }
 
         await _salesInvoiceRepository.InsertAsync(newInvoice, autoSave: true);
+        return true;
     }
 
-    private async Task CreateRecurringPurchaseInvoiceAsync(AutoRepeat repeat, RecurringInvoiceJobArgs args)
+    private async Task<bool> CreateRecurringPurchaseInvoiceAsync(AutoRepeat repeat, RecurringInvoiceJobArgs args)
     {
         var template = await _purchaseInvoiceRepository.FindAsync(repeat.ReferenceDocumentId);
         if (template == null)
@@ -265,14 +273,16 @@ public class RecurringInvoiceJob : AsyncBackgroundJob<RecurringInvoiceJobArgs>, 
             _logger.LogWarning(
                 "Recurring purchase invoice template {TemplateId} has been deleted, disabling AutoRepeat {RepeatId}",
                 repeat.ReferenceDocumentId, repeat.Id);
-            repeat.IsEnabled = false;
-            return;
+            repeat.Disable();
+            await _autoRepeatRepository.UpdateAsync(repeat, autoSave: true);
+            return false;
         }
 
         if (template.Status == DocumentStatus.Cancelled)
         {
-            repeat.IsEnabled = false;
-            return;
+            repeat.Disable();
+            await _autoRepeatRepository.UpdateAsync(repeat, autoSave: true);
+            return false;
         }
 
         var invoiceNumber = await _numberGenerator.GenerateAsync("PurchaseInvoice", repeat.CompanyId);
@@ -378,11 +388,12 @@ public class RecurringInvoiceJob : AsyncBackgroundJob<RecurringInvoiceJobArgs>, 
                     };
                     await _paymentScheduleRepository.InsertAsync(entry);
                 }
-                return;
+                return true;
             }
         }
 
         await _purchaseInvoiceRepository.InsertAsync(newInvoice, autoSave: true);
+        return true;
     }
 
     /// <summary>

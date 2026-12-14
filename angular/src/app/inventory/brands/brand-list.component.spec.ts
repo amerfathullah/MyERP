@@ -1,7 +1,7 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder } from '@angular/forms';
-import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { BrandListComponent } from './brand-list.component';
 import { BrandService } from '../../proxy/inventory/brand.service';
@@ -34,5 +34,25 @@ describe('BrandListComponent', () => {
 
     expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
+  });
+
+  it('surfaces nested ABP error detail when deleteBrand fails', () => {
+    const toaster = { error: vi.fn(), success: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: BrandService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })), delete: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Brand is linked to active items' } } } }))) } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: ToasterService, useValue: toaster },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new BrandListComponent());
+    comp.deleteBrand('brand-1');
+
+    expect(toaster.error).toHaveBeenCalledWith('Brand is linked to active items');
   });
 });

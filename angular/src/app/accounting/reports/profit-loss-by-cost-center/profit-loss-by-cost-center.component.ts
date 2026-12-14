@@ -47,7 +47,7 @@ export class ProfitLossByCostCenterComponent implements OnInit {
             this.generate();
           }
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
       });
   }
 
@@ -60,11 +60,18 @@ export class ProfitLossByCostCenterComponent implements OnInit {
         this.report.set(data);
         this.isLoading.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error('::FailedToLoad');
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoad'));
       }
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   getMarginColor(margin: number | undefined): string {

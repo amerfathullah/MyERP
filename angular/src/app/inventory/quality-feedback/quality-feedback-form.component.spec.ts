@@ -86,4 +86,28 @@ describe('QualityFeedback Template & Inspection', () => {
     expect(qmsMock.getFeedback).toHaveBeenCalledWith('fb-1');
     expect(comp.selectedFeedback?.parameters).toHaveLength(1);
   });
+
+  it('surfaces nested ABP detail when template fetch fails with no cached parameters', () => {
+    const toasterMock = { error: vi.fn(), success: vi.fn() };
+    const qmsMock = {
+      getFeedbackTemplateList: vi.fn().mockReturnValue(of({ items: [{ id: 'tpl-1', templateName: 'Service Survey' }] })),
+      getFeedbackTemplate: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Template archived' } } } }))),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: QualityManagementService, useValue: qmsMock },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new QualityFeedbackFormComponent());
+    comp.ngOnInit();
+    comp.templateId = 'tpl-1';
+    comp.onTemplateChange();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Template archived');
+  });
 });

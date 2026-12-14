@@ -76,9 +76,11 @@ public class RecurringPurchaseOrderJob : AsyncBackgroundJob<RecurringPurchaseOrd
         {
             try
             {
-                await CreateRecurringPurchaseOrderAsync(repeat, args);
-                await _autoRepeatService.RecordGenerationAsync(repeat.Id, args.AsOfDate);
-                created++;
+                if (await CreateRecurringPurchaseOrderAsync(repeat, args))
+                {
+                    await _autoRepeatService.RecordGenerationAsync(repeat.Id, args.AsOfDate);
+                    created++;
+                }
             }
             catch (Exception ex)
             {
@@ -97,7 +99,7 @@ public class RecurringPurchaseOrderJob : AsyncBackgroundJob<RecurringPurchaseOrd
         }
     }
 
-    private async Task CreateRecurringPurchaseOrderAsync(AutoRepeat repeat, RecurringPurchaseOrderJobArgs args)
+    private async Task<bool> CreateRecurringPurchaseOrderAsync(AutoRepeat repeat, RecurringPurchaseOrderJobArgs args)
     {
         var template = await _purchaseOrderRepository.FindAsync(repeat.ReferenceDocumentId);
 
@@ -106,14 +108,16 @@ public class RecurringPurchaseOrderJob : AsyncBackgroundJob<RecurringPurchaseOrd
             _logger.LogWarning(
                 "Recurring purchase order template {TemplateId} has been deleted, disabling AutoRepeat {RepeatId}",
                 repeat.ReferenceDocumentId, repeat.Id);
-            repeat.IsEnabled = false;
-            return;
+            repeat.Disable();
+            await _autoRepeatRepository.UpdateAsync(repeat, autoSave: true);
+            return false;
         }
 
         if (template.Status == DocumentStatus.Cancelled)
         {
-            repeat.IsEnabled = false; // auto-disable on cancelled template
-            return;
+            repeat.Disable();
+            await _autoRepeatRepository.UpdateAsync(repeat, autoSave: true);
+            return false;
         }
 
         var orderNumber = await _numberGenerator.GenerateAsync("PurchaseOrder", repeat.CompanyId);
@@ -159,5 +163,6 @@ public class RecurringPurchaseOrderJob : AsyncBackgroundJob<RecurringPurchaseOrd
         }
 
         await _purchaseOrderRepository.InsertAsync(newOrder, autoSave: true);
+        return true;
     }
 }

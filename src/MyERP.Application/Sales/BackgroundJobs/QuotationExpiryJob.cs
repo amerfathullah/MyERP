@@ -36,6 +36,9 @@ public class QuotationExpiryJob : AsyncBackgroundJob<QuotationExpiryJobArgs>, IT
         var expiredQuotations = query
             .Where(q => q.CompanyId == args.CompanyId
                 && q.Status == Core.DocumentStatus.Submitted
+                && q.IsActive
+                && !q.ConvertedToSalesOrderId.HasValue
+                && !q.Items.Any(i => i.OrderedQty > 0)
                 && q.ValidUntil.HasValue
                 && q.ValidUntil.Value < args.AsOfDate)
             .ToList();
@@ -49,6 +52,9 @@ public class QuotationExpiryJob : AsyncBackgroundJob<QuotationExpiryJobArgs>, IT
         var expired = 0;
         foreach (var quotation in expiredQuotations)
         {
+            if (quotation.ConvertedToSalesOrderId.HasValue || quotation.IsFullyOrdered || quotation.IsPartiallyOrdered)
+                continue;
+
             try
             {
                 quotation.MarkLost();

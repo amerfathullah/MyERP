@@ -52,7 +52,7 @@ public class BlanketOrderExpiryJob : AsyncBackgroundJob<BlanketOrderExpiryJobArg
             return;
 
         var expiringOrders = activeOrders
-            .Where(b => b.ToDate <= upcomingExpiry || b.Items.All(i => i.RemainingQty <= 0))
+            .Where(b => b.ToDate <= upcomingExpiry || (b.Items.Any() && b.Items.All(i => i.RemainingQty <= 0)))
             .ToList();
 
         if (!expiringOrders.Any())

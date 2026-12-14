@@ -130,9 +130,12 @@ export class QualityFeedbackFormComponent implements OnInit {
       next: (template) => {
         this.parameterRows = (template?.parameters ?? []).map((p) => ({ parameter: p.parameter, rating: 3, remarks: '' }));
       },
-      error: () => {
+      error: (err: any) => {
         const fallback = this.templates().find((t) => t.id === this.templateId);
         this.parameterRows = (fallback?.parameters ?? []).map((p) => ({ parameter: p.parameter, rating: 3, remarks: '' }));
+        if (!fallback?.parameters?.length) {
+          this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData'));
+        }
       },
     });
   }
@@ -154,10 +157,17 @@ export class QualityFeedbackFormComponent implements OnInit {
     };
     this.service.createFeedback(input).subscribe({
       next: () => this.router.navigate(['/inventory/quality-feedback']),
-      error: (err) => {
+      error: (err: any) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveQualityFeedback');
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToSaveQualityFeedback'));
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

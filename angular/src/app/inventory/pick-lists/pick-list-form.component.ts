@@ -245,10 +245,18 @@ export class PickListFormComponent implements OnInit {
           this.addItem();
         }
       },
-      error: () => {
+      error: (err: any) => {
         if (this.itemsArray.length === 0) this.addItem();
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   addItem() {
@@ -321,7 +329,7 @@ export class PickListFormComponent implements OnInit {
       },
       error: (err) => {
         this.saving.set(false);
-        this.toaster.error(err?.error?.error?.message || '::FailedToSavePickList');
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToSavePickList'));
       },
     });
   }

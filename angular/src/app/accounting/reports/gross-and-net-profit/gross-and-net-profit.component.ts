@@ -94,11 +94,18 @@ export class GrossAndNetProfitComponent implements OnInit {
           this.report.set(res);
           this.isLoading.set(false);
         },
-        error: () => {
-          this.toaster.error('::FailedToGenerateGrossAndNetProfitReport');
+        error: (err: any) => {
+          this.toaster.error(this.extractErrorMessage(err, '::FailedToGenerateGrossAndNetProfitReport'));
           this.isLoading.set(false);
         },
       });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   isHighlightRow(row: GrossAndNetProfitRowDto): boolean {
