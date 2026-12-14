@@ -25,5 +25,11 @@ describe('BlanketOrderListComponent', () => {
     expect(service.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-bo-1' }));
     expect(component.isLoading).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('::FailedToLoadData');
+
+    service.getList.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { data: { detail: 'Blanket orders unavailable' } } } }))
+    );
+    component.load();
+    expect(toaster.error).toHaveBeenLastCalledWith('Blanket orders unavailable');
   });
 });

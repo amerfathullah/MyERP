@@ -68,7 +68,21 @@ public class BatchAppService : ApplicationService, IBatchAppService
     [Authorize(MyERPPermissions.Items.Create)]
     public async Task<BatchDto> CreateAsync(CreateBatchDto input)
     {
-        var batch = new Batch(Guid.NewGuid(), input.ItemId, input.BatchNo, tenantId: null)
+        if (string.IsNullOrWhiteSpace(input.BatchNo))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Batch number is required.");
+        }
+
+        var normalizedBatchNo = input.BatchNo.Trim();
+        var existingQuery = await _repository.GetQueryableAsync();
+        if (existingQuery.Any(b => b.ItemId == input.ItemId && b.BatchNo == normalizedBatchNo))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("batchNo", normalizedBatchNo);
+        }
+
+        var batch = new Batch(GuidGenerator.Create(), input.ItemId, normalizedBatchNo, tenantId: CurrentTenant.Id)
         {
             ManufacturingDate = input.ManufacturingDate,
             ExpiryDate = input.ExpiryDate,
@@ -451,7 +465,9 @@ public class BatchAppService : ApplicationService, IBatchAppService
         }
 
         // Create new batch inheriting source attributes
-        var newBatch = new Batch(Guid.NewGuid(), sourceBatch.ItemId, input.NewBatchNo, tenantId: null)
+        var splitBatchId = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+        var splitTenantId = sourceBatch.TenantId ?? (LazyServiceProvider != null ? CurrentTenant.Id : null);
+        var newBatch = new Batch(splitBatchId, sourceBatch.ItemId, input.NewBatchNo, tenantId: splitTenantId)
         {
             ManufacturingDate = sourceBatch.ManufacturingDate,
             ExpiryDate = sourceBatch.ExpiryDate,

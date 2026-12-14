@@ -357,6 +357,7 @@ public class CompanyAppService :
     public async Task SetupNewCompanyAsync(Guid companyId)
     {
         var company = await Repository.GetAsync(companyId);
+        var tenantId = company.TenantId ?? CurrentTenant.Id;
 
         // Seed Fiscal Year
         var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<FiscalYear, Guid>>();
@@ -371,7 +372,7 @@ public class CompanyAppService :
             await fyRepo.InsertAsync(new FiscalYear(
                 GuidGenerator.Create(), companyId,
                 $"FY {fyStart:yyyy}-{fyEnd:yyyy}",
-                fyStart, fyEnd), autoSave: true);
+                fyStart, fyEnd, tenantId: tenantId), autoSave: true);
         }
 
         // Seed Cost Centers
@@ -380,9 +381,9 @@ public class CompanyAppService :
         CostCenter? mainCostCenter;
         if (existingCostCenters.Count == 0)
         {
-            var root = new CostCenter(GuidGenerator.Create(), companyId, company.Name, isGroup: true);
+            var root = new CostCenter(GuidGenerator.Create(), companyId, company.Name, isGroup: true, tenantId: tenantId);
             await ccRepo.InsertAsync(root, autoSave: true);
-            mainCostCenter = new CostCenter(GuidGenerator.Create(), companyId, "Main", parentId: root.Id);
+            mainCostCenter = new CostCenter(GuidGenerator.Create(), companyId, "Main", parentId: root.Id, tenantId: tenantId);
             await ccRepo.InsertAsync(mainCostCenter, autoSave: true);
         }
         else
@@ -404,17 +405,17 @@ public class CompanyAppService :
         var hasWh = (await whRepo.GetQueryableAsync()).Any(w => w.CompanyId == companyId);
         if (!hasWh)
         {
-            var allWarehouses = new Warehouse(GuidGenerator.Create(), companyId, "All Warehouses")
+            var allWarehouses = new Warehouse(GuidGenerator.Create(), companyId, "All Warehouses", tenantId: tenantId)
                 { IsGroup = true, IsActive = true };
             await whRepo.InsertAsync(allWarehouses, autoSave: true);
 
-            await whRepo.InsertAsync(new Warehouse(GuidGenerator.Create(), companyId, "Stores")
+            await whRepo.InsertAsync(new Warehouse(GuidGenerator.Create(), companyId, "Stores", tenantId: tenantId)
                 { ParentWarehouseId = allWarehouses.Id, IsActive = true }, autoSave: true);
-            await whRepo.InsertAsync(new Warehouse(GuidGenerator.Create(), companyId, "Finished Goods")
+            await whRepo.InsertAsync(new Warehouse(GuidGenerator.Create(), companyId, "Finished Goods", tenantId: tenantId)
                 { ParentWarehouseId = allWarehouses.Id, IsActive = true }, autoSave: true);
-            await whRepo.InsertAsync(new Warehouse(GuidGenerator.Create(), companyId, "Work In Progress")
+            await whRepo.InsertAsync(new Warehouse(GuidGenerator.Create(), companyId, "Work In Progress", tenantId: tenantId)
                 { ParentWarehouseId = allWarehouses.Id, IsActive = true }, autoSave: true);
-            await whRepo.InsertAsync(new Warehouse(GuidGenerator.Create(), companyId, "Goods In Transit")
+            await whRepo.InsertAsync(new Warehouse(GuidGenerator.Create(), companyId, "Goods In Transit", tenantId: tenantId)
                 { ParentWarehouseId = allWarehouses.Id, IsActive = true, WarehouseType = WarehouseType.Transit }, autoSave: true);
         }
 
@@ -424,7 +425,7 @@ public class CompanyAppService :
         if (!hasMfg)
         {
             await mfgRepo.InsertAsync(new Manufacturing.Entities.ManufacturingSettings(
-                GuidGenerator.Create(), companyId), autoSave: true);
+                GuidGenerator.Create(), companyId, tenantId: tenantId), autoSave: true);
         }
 
         // Seed Chart of Accounts + assign default accounts

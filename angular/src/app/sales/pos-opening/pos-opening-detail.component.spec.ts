@@ -33,5 +33,11 @@ describe('PosOpeningDetailComponent', () => {
 
     expect(serviceMock.cancel).toHaveBeenCalledWith('poe-1');
     expect(toasterMock.error).toHaveBeenCalledWith('Shift has closing entry');
+
+    serviceMock.get.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { data: { detail: 'Opening entry not found' } } } }))
+    );
+    comp.loadEntry();
+    expect(toasterMock.error).toHaveBeenLastCalledWith('Opening entry not found');
   });
 });

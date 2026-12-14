@@ -429,7 +429,7 @@ public class InvoiceDocumentBuilder : ITransientDependency
 
     /// <summary>
     /// Resolves LHDN payment mode code: Cash=01, Cheque=02, Bank Transfer=03, Credit Card=04,
-    /// Debit Card=05, E-wallet=06, Others=07 per MyInvois spec (gotcha #919).
+    /// Debit Card=05, E-wallet/Digital Wallet=06, Digital Bank=07, Others=08 per MyInvois spec (gotcha #919).
     /// </summary>
     public static string NormalizePaymentModeCode(string? paymentMode)
     {
@@ -437,11 +437,13 @@ public class InvoiceDocumentBuilder : ITransientDependency
         var norm = paymentMode.Trim().ToLowerInvariant();
         if (norm.Contains("cash")) return "01";
         if (norm.Contains("cheque") || norm.Contains("check")) return "02";
+        if (norm.Contains("digital bank")) return "07";
         if (norm.Contains("transfer") || norm.Contains("bank") || norm.Contains("wire")) return "03";
         if (norm.Contains("credit")) return "04";
         if (norm.Contains("debit")) return "05";
         if (norm.Contains("wallet") || norm.Contains("qr") || norm.Contains("tng") || norm.Contains("grabpay") || norm.Contains("boost")) return "06";
-        if (int.TryParse(norm, out var codeInt) && codeInt >= 1 && codeInt <= 7) return codeInt.ToString("D2");
+        if (norm is "others" or "other") return "08";
+        if (int.TryParse(norm, out var codeInt) && codeInt >= 1 && codeInt <= 8) return codeInt.ToString("D2");
         return "01";
     }
 

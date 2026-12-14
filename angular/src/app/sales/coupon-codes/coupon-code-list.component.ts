@@ -241,11 +241,11 @@ export class CouponCodeListComponent implements OnInit {
     this.loadData();
     this.pricingRuleService.getList({ maxResultCount: 200, skipCount: 0, sorting: '' } as any).subscribe({
       next: (res) => this.pricingRules.set((res.items ?? []).filter((r: any) => !r.isDisabled)),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
     this.customerService.getList({ maxResultCount: 200, skipCount: 0 } as any).subscribe({
       next: (res: any) => this.customers.set((res.items ?? []).filter((c: any) => c.isActive !== false).map((c: any) => ({ id: c.id, name: c.name }))),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
   }
 
@@ -259,9 +259,12 @@ export class CouponCodeListComponent implements OnInit {
 
   loadData() {
     const skip = (this.currentPage() - 1) * 10;
-    this.couponCodeService.getList({ skipCount: skip, maxResultCount: 10, sorting: '' } as any).subscribe(res => {
-      this.coupons.set(res.items ?? []);
-      this.totalCount.set(res.totalCount ?? 0);
+    this.couponCodeService.getList({ skipCount: skip, maxResultCount: 10, sorting: '' } as any).subscribe({
+      next: (res) => {
+        this.coupons.set(res.items ?? []);
+        this.totalCount.set(res.totalCount ?? 0);
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
   }
 
