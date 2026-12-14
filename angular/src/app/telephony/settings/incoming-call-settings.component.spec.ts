@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { IncomingCallSettingsComponent } from './incoming-call-settings.component';
 import { IncomingCallSettingsService } from '../../proxy/telephony/incoming-call-settings.service';
 import { EmployeeGroupService } from '../../proxy/human-resources/employee-group.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('IncomingCallSettingsComponent', () => {
   it('loads employee groups and checks active group for day and time', () => {
@@ -28,12 +29,14 @@ describe('IncomingCallSettingsComponent', () => {
         { provide: IncomingCallSettingsService, useValue: settingsMock },
         { provide: EmployeeGroupService, useValue: egMock },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-tel-1' } },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new IncomingCallSettingsComponent());
     comp.ngOnInit();
 
+    expect(egMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-tel-1' }));
     expect(comp.employeeGroups()).toHaveLength(1);
     expect(comp.schedulesArray.length).toBe(1);
 
@@ -58,6 +61,7 @@ describe('IncomingCallSettingsComponent', () => {
         { provide: IncomingCallSettingsService, useValue: settingsMock },
         { provide: EmployeeGroupService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Groups failed' } } }))) } },
         { provide: ToasterService, useValue: toasterMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-tel-1' } },
       ],
     });
 

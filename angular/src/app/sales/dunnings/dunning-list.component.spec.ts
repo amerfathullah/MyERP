@@ -32,6 +32,7 @@ describe('DunningListComponent', () => {
 
     comp.load();
 
+    expect(service.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     expect(comp.isLoading).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Dunnings query failed');
   });

@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { PosClosingService } from '../../proxy/sales/pos-closing.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-pos-closing-list',
@@ -61,10 +62,12 @@ import { PosClosingService } from '../../proxy/sales/pos-closing.service';
 export class PosClosingListComponent implements OnInit {
   private service = inject(PosClosingService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
   entries = signal<any[]>([]);
 
   ngOnInit() {
-    this.service.getList({ maxResultCount: 50, skipCount: 0, sorting: '' } as any)
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, maxResultCount: 50, skipCount: 0, sorting: '' } as any)
       .subscribe({
         next: (res) => this.entries.set(res.items ?? []),
         error: () => this.toaster.error('::FailedToLoadData'),

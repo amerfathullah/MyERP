@@ -68,6 +68,32 @@ public class RepostItemValuationAppService : ApplicationService, IRepostItemValu
                 .WithData("detail", $"Due to period closing, you cannot repost item valuation on or before {maxPeriodClosing.Value:yyyy-MM-dd}.");
         }
 
+        if (input.WarehouseId.HasValue && input.WarehouseId.Value != Guid.Empty)
+        {
+            var whRepo = LazyServiceProvider.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                var warehouse = await whRepo.FindAsync(input.WarehouseId.Value)
+                    ?? (await whRepo.GetQueryableAsync()).FirstOrDefault(w => w.Id == input.WarehouseId.Value);
+                if (warehouse != null)
+                {
+                    // Per ERPNext PR #65938: repost warehouse must belong to the company
+                    if (input.CompanyId != Guid.Empty && warehouse.CompanyId != Guid.Empty && warehouse.CompanyId != input.CompanyId)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("warehouseCompany", warehouse.CompanyId)
+                            .WithData("repostCompany", input.CompanyId);
+                    }
+                    // Per ERPNext PR #70547: group warehouses cannot be used on stock valuation reposts
+                    if (warehouse.IsGroup)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                            .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be used in stock transactions.");
+                    }
+                }
+            }
+        }
+
         var entity = new RepostItemValuation(GuidGenerator.Create(), input.CompanyId,
             (RepostMethod)input.BasedOn, input.PostingDate, input.ItemId, input.WarehouseId,
             CurrentTenant.Id);

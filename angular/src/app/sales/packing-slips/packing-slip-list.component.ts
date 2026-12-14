@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { PackingSlipService } from '../../proxy/sales/packing-slip.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 interface PackingSlipDto {
   id?: string;
@@ -101,6 +102,7 @@ export class PackingSlipListComponent implements OnInit {
   private packingSlipService = inject(PackingSlipService);
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
+  private companyContext = inject(CompanyContextService);
 
   slips = signal<PackingSlipDto[]>([]);
   totalCount = signal(0);
@@ -110,7 +112,8 @@ export class PackingSlipListComponent implements OnInit {
 
   loadData() {
     const skip = (this.currentPage() - 1) * 10;
-    this.packingSlipService.getList({ skipCount: skip, maxResultCount: 10, sorting: '' } as any).subscribe(res => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.packingSlipService.getList({ companyId, skipCount: skip, maxResultCount: 10, sorting: '' } as any).subscribe(res => {
       this.slips.set(res.items ?? []);
       this.totalCount.set(res.totalCount ?? 0);
     });

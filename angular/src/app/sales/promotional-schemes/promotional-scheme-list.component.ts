@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { PromotionalSchemeService } from '../../proxy/sales/promotional-scheme.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { pricingRuleApplyOnOptions } from '../../proxy/sales/pricing-rule-apply-on.enum';
 import type { PromotionalSchemeDto } from '../../proxy/sales/models';
 
@@ -91,6 +92,7 @@ export class PromotionalSchemeListComponent implements OnInit {
   private service = inject(PromotionalSchemeService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   schemes: PromotionalSchemeDto[] = [];
   totalCount = 0;
@@ -107,7 +109,8 @@ export class PromotionalSchemeListComponent implements OnInit {
 
   load(): void {
     this.isLoading = true;
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
       next: (result) => {
         this.schemes = result.items ?? [];
         this.totalCount = result.totalCount ?? 0;

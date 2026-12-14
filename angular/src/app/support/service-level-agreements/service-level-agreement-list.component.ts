@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { ServiceLevelAgreementService } from '../../proxy/support/service-level-agreement.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ServiceLevelAgreementDto } from '../../proxy/support/models';
 
 @Component({
@@ -60,6 +61,7 @@ export class ServiceLevelAgreementListComponent implements OnInit {
   private service = inject(ServiceLevelAgreementService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   items = signal<ServiceLevelAgreementDto[]>([]);
   searchTerm = '';
@@ -67,7 +69,8 @@ export class ServiceLevelAgreementListComponent implements OnInit {
   ngOnInit(): void { this.load(); }
 
   load(): void {
-    this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name', filter: this.searchTerm } as any)
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: 'name', filter: this.searchTerm } as any)
       .subscribe({
         next: (r) => this.items.set(r.items ?? []),
         error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),

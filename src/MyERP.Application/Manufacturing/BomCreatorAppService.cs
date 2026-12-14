@@ -98,6 +98,32 @@ public class BomCreatorAppService : ApplicationService, IBomCreatorAppService
 
     private async Task ApplyInputAsync(BomCreator creator, CreateUpdateBomCreatorDto input, List<BomCreatorItem>? previousItems)
     {
+        if (input.DefaultWarehouseId.HasValue && input.DefaultWarehouseId.Value != Guid.Empty)
+        {
+            var whRepo = LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                var warehouse = await whRepo.FindAsync(input.DefaultWarehouseId.Value)
+                    ?? (await whRepo.GetQueryableAsync()).FirstOrDefault(w => w.Id == input.DefaultWarehouseId.Value);
+                if (warehouse != null)
+                {
+                    // Per ERPNext PR #65938: BOM Creator default warehouse must belong to the company
+                    if (input.CompanyId != Guid.Empty && warehouse.CompanyId != Guid.Empty && warehouse.CompanyId != input.CompanyId)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("warehouseCompany", warehouse.CompanyId)
+                            .WithData("bomCreatorCompany", input.CompanyId);
+                    }
+                    // Per ERPNext PR #70547: group warehouses cannot be used on manufacturing/stock transactions
+                    if (warehouse.IsGroup)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                            .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be used in stock transactions.");
+                    }
+                }
+            }
+        }
+
         creator.CompanyId = input.CompanyId;
         creator.Uom = input.Uom;
         creator.IsPhantom = input.IsPhantom;

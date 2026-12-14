@@ -203,6 +203,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
             ValidateStockItems(input.StockItems);
             var itemValidation = LazyServiceProvider.LazyGetRequiredService<ItemTransactionValidationService>();
             await itemValidation.ValidateItemsForTransactionAsync(input.StockItems.Select(i => i.ItemId).ToArray());
+            await ValidateStockItemWarehousesAsync(input.CompanyId, input.StockItems.Select(i => i.WarehouseId));
         }
 
         // Validate non-negative repair cost (ERPNext PR #49190 / commit c140596ab3)
@@ -355,6 +356,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
             ValidateStockItems(input.StockItems);
             var itemValidation = LazyServiceProvider.LazyGetRequiredService<ItemTransactionValidationService>();
             await itemValidation.ValidateItemsForTransactionAsync(input.StockItems.Select(i => i.ItemId).ToArray());
+            await ValidateStockItemWarehousesAsync(repair.CompanyId, input.StockItems.Select(i => i.WarehouseId));
         }
 
         // Validate non-negative repair cost (ERPNext PR #49190 / commit c140596ab3)
@@ -493,6 +495,41 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
             {
                 throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
                     .WithData("field", "ValuationRate");
+            }
+        }
+    }
+
+    private async Task ValidateStockItemWarehousesAsync(Guid companyId, IEnumerable<Guid?> rawWarehouseIds)
+    {
+        var warehouseIds = rawWarehouseIds
+            .Where(w => w.HasValue && w.Value != Guid.Empty)
+            .Select(w => w!.Value)
+            .Distinct()
+            .ToList();
+        if (warehouseIds.Count == 0) return;
+
+        var whRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Inventory.Entities.Warehouse, Guid>>();
+        if (whRepo == null) return;
+
+        foreach (var warehouseId in warehouseIds)
+        {
+            var warehouse = await whRepo.FindAsync(warehouseId)
+                ?? (await whRepo.GetQueryableAsync()).FirstOrDefault(w => w.Id == warehouseId);
+            if (warehouse == null) continue;
+
+            // Per ERPNext PR #65938: repair stock item warehouse must belong to the repair's company
+            if (companyId != Guid.Empty && warehouse.CompanyId != Guid.Empty && warehouse.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("warehouseCompany", warehouse.CompanyId)
+                    .WithData("repairCompany", companyId);
+            }
+
+            // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+            if (warehouse.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be used in stock transactions.");
             }
         }
     }

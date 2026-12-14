@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { IncomingCallSettingsService } from '../../proxy/telephony/incoming-call-settings.service';
 import { CallRoutingMode } from '../../proxy/telephony/call-routing-mode.enum';
 import { EmployeeGroupService } from '../../proxy/human-resources/employee-group.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { EmployeeGroupDto } from '../../proxy/human-resources/models';
 
 @Component({
@@ -154,6 +155,7 @@ export class IncomingCallSettingsComponent implements OnInit {
   private service = inject(IncomingCallSettingsService);
   private employeeGroupService = inject(EmployeeGroupService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   form: FormGroup;
   employeeGroups = signal<EmployeeGroupDto[]>([]);
@@ -177,7 +179,8 @@ export class IncomingCallSettingsComponent implements OnInit {
   }
 
   ngOnInit() {
-    this.employeeGroupService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeGroupService.getList({ companyId, skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: res => this.employeeGroups.set(res.items ?? []),
       error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });

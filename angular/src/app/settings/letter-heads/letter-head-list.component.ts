@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { LetterHeadService } from '../../proxy/core/letter-head.service';
 import { LetterHeadDto } from '../../proxy/core/models';
 import { LetterHeadFor } from '../../proxy/core/letter-head-for.enum';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-letter-head-list',
@@ -59,6 +60,7 @@ export class LetterHeadListComponent implements OnInit {
   private service = inject(LetterHeadService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   letterHeads: LetterHeadDto[] = [];
   forDocType = LetterHeadFor.DocType;
@@ -68,7 +70,8 @@ export class LetterHeadListComponent implements OnInit {
   }
 
   load(): void {
-    this.service.getList({ maxResultCount: 100, skipCount: 0 } as any).subscribe(res => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, maxResultCount: 100, skipCount: 0 } as any).subscribe(res => {
       this.letterHeads = res.items;
     });
   }

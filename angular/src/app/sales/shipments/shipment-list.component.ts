@@ -5,6 +5,7 @@ import { RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ShipmentService } from '../../proxy/crm/shipment.service';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 
 @Component({
@@ -121,6 +122,7 @@ export class ShipmentListComponent implements OnInit {
   private shipmentService = inject(ShipmentService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
   shipments = signal<any[]>([]);
   totalCount = signal(0);
   currentPage = signal(0);
@@ -130,10 +132,8 @@ export class ShipmentListComponent implements OnInit {
   ngOnInit() { this.loadData(); }
 
   loadData() {
-    const params: any = { skipCount: this.currentPage() * 10, maxResultCount: 10 };
-    if (this.searchTerm) params.filter = this.searchTerm;
-    if (this.statusFilter) params.status = this.statusFilter;
-    this.shipmentService.getList({ skipCount: this.currentPage() * 10, maxResultCount: 10, sorting: '', filter: this.searchTerm || undefined, status: this.statusFilter || undefined } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.shipmentService.getList({ companyId, skipCount: this.currentPage() * 10, maxResultCount: 10, sorting: '', filter: this.searchTerm || undefined, status: this.statusFilter || undefined } as any).subscribe({
       next: res => {
         this.shipments.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);

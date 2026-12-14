@@ -4,6 +4,7 @@ import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { PackingSlipListComponent } from './packing-slip-list.component';
 import { PackingSlipService } from '../../proxy/sales/packing-slip.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('PackingSlipListComponent', () => {
   function createComponent() {
@@ -20,6 +21,7 @@ describe('PackingSlipListComponent', () => {
         { provide: PackingSlipService, useValue: serviceMock },
         { provide: ToasterService, useValue: toasterMock },
         { provide: ConfirmationService, useValue: confirmationMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-ps-1' } },
       ],
     });
 
@@ -29,6 +31,8 @@ describe('PackingSlipListComponent', () => {
 
   it('surfaces error toast when submit or cancel fails', () => {
     const { comp, serviceMock, toasterMock } = createComponent();
+    comp.loadData();
+    expect(serviceMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-ps-1' }));
     serviceMock.submit.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Overpacked qty' } } })));
     serviceMock.cancel.mockReturnValueOnce(throwError(() => ({})));
 
