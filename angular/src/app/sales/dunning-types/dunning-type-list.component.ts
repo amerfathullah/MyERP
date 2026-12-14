@@ -219,7 +219,10 @@ export class DunningTypeListComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.typeService.getList({ companyId, skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.types.set((res.items ?? []) as any); this.loading.set(false); },
-      error: () => { this.loading.set(false); this.toaster.error('::FailedToLoadData'); },
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
+      },
     });
   }
 
@@ -229,7 +232,7 @@ export class DunningTypeListComponent implements OnInit {
       next: res => this.accounts.set(
         (res.items ?? []).filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
       ),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
   }
 
@@ -239,7 +242,7 @@ export class DunningTypeListComponent implements OnInit {
       next: res => this.costCenters.set(
         (res.items ?? []).filter((cc: any) => !cc.isGroup && (!cid || !cc.companyId || cc.companyId === cid))
       ),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
   }
 
@@ -312,7 +315,7 @@ export class DunningTypeListComponent implements OnInit {
         this.loadTypes();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed');
         this.saving.set(false);
       },
     });
@@ -327,7 +330,7 @@ export class DunningTypeListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.typeService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadTypes(); },
-        error: () => this.toaster.error('::OperationFailed'),
+        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
       });
     });
   }

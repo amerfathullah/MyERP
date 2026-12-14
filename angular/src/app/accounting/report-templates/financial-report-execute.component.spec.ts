@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { FinancialReportExecuteComponent } from './financial-report-execute.component';
 import { FinancialReportTemplateService } from '../../proxy/accounting/financial-report-template.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -45,5 +45,37 @@ describe('FinancialReportExecuteComponent', () => {
       ],
     });
     expect(comp.filteredAccounts()).toEqual(accounts);
+  });
+
+  it('rejects inverted date range and surfaces nested ABP error details on load/execute failure', () => {
+    const toaster = { warn: vi.fn(), error: vi.fn() };
+    const svcMock = {
+      getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Template load blocked' } } } }))),
+      execute: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Formula cycle detected' } } } }))),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: FinancialReportTemplateService, useValue: svcMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new FinancialReportExecuteComponent());
+    comp.ngOnInit();
+    expect(toaster.error).toHaveBeenCalledWith('Template load blocked');
+
+    comp.selectedTemplateId = 'tpl-1';
+    comp.fromDate = '2026-12-31';
+    comp.toDate = '2026-01-01';
+    comp.run();
+    expect(toaster.warn).toHaveBeenCalledWith('::InvalidDateRange');
+    expect(svcMock.execute).not.toHaveBeenCalled();
+
+    comp.fromDate = '2026-01-01';
+    comp.toDate = '2026-12-31';
+    comp.run();
+    expect(toaster.error).toHaveBeenLastCalledWith('Formula cycle detected');
+    expect(comp.loading()).toBe(false);
   });
 });

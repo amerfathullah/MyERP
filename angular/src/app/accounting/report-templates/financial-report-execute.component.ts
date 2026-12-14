@@ -67,7 +67,8 @@ export class FinancialReportExecuteComponent implements OnInit {
         const enabled = (res.items ?? []).filter(t => t.isEnabled);
         this.templates.set(enabled);
       },
-      error: () => this.toaster.error(this.l('::FailedToLoad')),
+      error: (err: any) => this.toaster.error(
+        err?.error?.error?.data?.detail || err?.error?.error?.message || this.l('::FailedToLoad')),
     });
   }
 
@@ -87,6 +88,10 @@ export class FinancialReportExecuteComponent implements OnInit {
       this.toaster.warn(this.l('::PleaseFillAllRequiredFields'));
       return;
     }
+    if (this.fromDate > this.toDate) {
+      this.toaster.warn(this.l('::InvalidDateRange'));
+      return;
+    }
     this.loading.set(true);
     this.result.set(null);
 
@@ -100,8 +105,8 @@ export class FinancialReportExecuteComponent implements OnInit {
         this.result.set(res);
         this.loading.set(false);
       },
-      error: () => {
-        this.toaster.error(this.l('::OperationFailed'));
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l('::OperationFailed'));
         this.loading.set(false);
       },
     });

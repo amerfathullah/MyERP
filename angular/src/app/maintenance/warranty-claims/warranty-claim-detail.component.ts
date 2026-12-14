@@ -157,7 +157,10 @@ export class WarrantyClaimDetailComponent implements OnInit {
     this.isLoading.set(true);
     this.claimService.get(this.claimId).subscribe({
       next: (c: any) => { this.claim.set(c); this.isLoading.set(false); },
-      error: () => { this.isLoading.set(false); this.toaster.error(this.l('::FailedToLoad')); }
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoad'));
+      }
     });
   }
 
@@ -167,7 +170,7 @@ export class WarrantyClaimDetailComponent implements OnInit {
   startWork() {
     this.claimService.startWork(this.claimId).subscribe({
       next: () => { this.toaster.success(this.l('::WorkStarted')); this.loadClaim(); },
-      error: (err) => this.toaster.error(err?.error?.error?.message || this.l('::OperationFailed'))
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -176,7 +179,7 @@ export class WarrantyClaimDetailComponent implements OnInit {
   closeClaim(resolution: string) {
     this.claimService.close(this.claimId, resolution).subscribe({
       next: () => { this.toaster.success(this.l('::ClaimClosed')); this.showResolutionPrompt.set(false); this.loadClaim(); },
-      error: (err) => this.toaster.error(err?.error?.error?.message || this.l('::OperationFailed'))
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -185,7 +188,7 @@ export class WarrantyClaimDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.claimService.cancel(this.claimId).subscribe({
         next: () => { this.toaster.success(this.l('::SuccessfullyCancelled')); this.loadClaim(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || this.l('::OperationFailed'))
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
       });
     });
   }
@@ -201,10 +204,16 @@ export class WarrantyClaimDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.creatingVisit.set(false);
-        this.toaster.error(err?.error?.error?.message || this.l('::OperationFailed'));
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       }
     });
   }
 
   private l(key: string): string { return this.localization.instant(key); }
+
+  private extractErrorMessage(err: any, fallbackKey: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.message
+      || this.l(fallbackKey);
+  }
 }

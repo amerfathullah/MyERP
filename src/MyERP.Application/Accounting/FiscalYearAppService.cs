@@ -54,6 +54,12 @@ public class FiscalYearAppService : ApplicationService, IFiscalYearAppService
     [Authorize(MyERPPermissions.Accounts.Create)]
     public async Task<FiscalYearDto> CreateAsync(CreateFiscalYearDto input)
     {
+        if (string.IsNullOrWhiteSpace(input.Name))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Fiscal year name is required.");
+        }
+
         if (input.EndDate <= input.StartDate)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
@@ -87,8 +93,10 @@ public class FiscalYearAppService : ApplicationService, IFiscalYearAppService
                 .WithData("endDate", input.EndDate.ToString("yyyy-MM-dd"));
         }
 
-        var fy = new FiscalYear(Guid.NewGuid(), input.CompanyId, input.Name,
-            input.StartDate, input.EndDate, input.IsShortYear, tenantId: null);
+        var nextId = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+        var tenantId = LazyServiceProvider != null ? CurrentTenant.Id : null;
+        var fy = new FiscalYear(nextId, input.CompanyId, input.Name.Trim(),
+            input.StartDate, input.EndDate, input.IsShortYear, tenantId: tenantId);
         await _repository.InsertAsync(fy);
         return _mapper.Map(fy);
     }
@@ -127,7 +135,10 @@ public class FiscalYearAppService : ApplicationService, IFiscalYearAppService
         }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "Trial balance validation failed during FY close for {Id}", fy.Id);
+            if (LazyServiceProvider != null)
+            {
+                Logger.LogWarning(ex, "Trial balance validation failed during FY close for {Id}", fy.Id);
+            }
         }
 
         return _mapper.Map(fy);

@@ -63,6 +63,8 @@ public class WarehouseAppService :
 
     public override async Task<WarehouseDto> CreateAsync(CreateUpdateWarehouseDto input)
     {
+        await ValidateParentWarehouseAsync(input.CompanyId, null, input.ParentWarehouseId);
+
         // Inherit DefaultAccountId from parent warehouse if unassigned (per ERPNext PR #58036)
         if (!input.IsGroup && !input.DefaultAccountId.HasValue && input.ParentWarehouseId.HasValue)
         {
@@ -88,10 +90,17 @@ public class WarehouseAppService :
 
     public override async Task<WarehouseDto> UpdateAsync(Guid id, CreateUpdateWarehouseDto input)
     {
-        if (input.ParentWarehouseId == id)
+        await ValidateParentWarehouseAsync(input.CompanyId, id, input.ParentWarehouseId);
+
+        var existing = await Repository.FindAsync(id);
+        if (existing != null && existing.IsGroup && !input.IsGroup)
         {
-            throw new BusinessException(MyERPDomainErrorCodes.InvalidParentWarehouse)
-                .WithData("warehouseId", id);
+            var whQuery = await Repository.GetQueryableAsync();
+            if (whQuery.Any(w => w.ParentWarehouseId == id))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Cannot convert a Group Warehouse with existing child warehouses into a leaf warehouse.");
+            }
         }
 
         // Per ERPNext PR #59191 / commit db6e089109: validate warehouse account belongs to company
@@ -166,6 +175,13 @@ public class WarehouseAppService :
                 .WithData("reason", "Warehouse has stock ledger history. Deactivate instead of deleting.");
         }
 
+        var whQuery = await Repository.GetQueryableAsync();
+        if (whQuery.Any(w => w.ParentWarehouseId == id))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.WarehouseCannotBeDeleted)
+                .WithData("reason", "Warehouse has child warehouses. Reassign or delete child warehouses first.");
+        }
+
         await base.DeleteAsync(id);
     }
 
@@ -179,16 +195,69 @@ public class WarehouseAppService :
         return query.Where(w => w.IsActive);
     }
 
+    private async Task ValidateParentWarehouseAsync(Guid companyId, Guid? currentId, Guid? parentWarehouseId)
+    {
+        if (!parentWarehouseId.HasValue || parentWarehouseId.Value == Guid.Empty) return;
+
+        if (currentId.HasValue && parentWarehouseId.Value == currentId.Value)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidParentWarehouse)
+                .WithData("warehouseId", currentId.Value);
+        }
+
+        var parent = await Repository.FindAsync(parentWarehouseId.Value);
+        if (parent == null) return;
+
+        if (companyId != Guid.Empty && parent.CompanyId != Guid.Empty && parent.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("parentCompany", parent.CompanyId)
+                .WithData("warehouseCompany", companyId);
+        }
+
+        if (!parent.IsGroup)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Parent Warehouse '{parent.Name}' must be a group warehouse.");
+        }
+
+        if (currentId.HasValue)
+        {
+            var visited = new System.Collections.Generic.HashSet<Guid> { currentId.Value };
+            var cursor = parent.ParentWarehouseId;
+            while (cursor.HasValue)
+            {
+                if (!visited.Add(cursor.Value))
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.InvalidParentWarehouse)
+                        .WithData("warehouseId", currentId.Value)
+                        .WithData("detail", "Circular parent hierarchy detected in Warehouse tree.");
+                }
+
+                var ancestor = await Repository.FindAsync(cursor.Value);
+                cursor = ancestor?.ParentWarehouseId;
+            }
+        }
+    }
+
     private async Task ValidateAccountCompanyAsync(Guid? accountId, Guid companyId)
     {
         if (!accountId.HasValue || accountId.Value == Guid.Empty) return;
 
         var accountRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.Account, Guid>>();
         var account = await accountRepo.FindAsync(accountId.Value);
-        if (account != null && account.CompanyId != companyId)
+        if (account != null)
         {
-            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("detail", $"Account '{account.AccountName}' does not belong to Company.");
+            if (account.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Account '{account.AccountName}' does not belong to Company.");
+            }
+            if (account.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group account '{account.AccountName}' cannot be assigned as a warehouse default account.");
+            }
         }
     }
 }

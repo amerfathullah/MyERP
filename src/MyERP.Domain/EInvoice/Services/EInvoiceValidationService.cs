@@ -154,8 +154,12 @@ public class EInvoiceValidationService : ITransientDependency
                 else
                 {
                     var originalInvoice = await _salesInvoiceRepository.FindAsync(invoice.ReturnAgainstId.Value);
-                    if (string.IsNullOrWhiteSpace(originalInvoice?.LhdnUuid))
+                    if (originalInvoice != null && originalInvoice.CompanyId != Guid.Empty && companyId != Guid.Empty && originalInvoice.CompanyId != companyId)
+                        errors.Add("The original invoice belongs to a different company.");
+                    else if (string.IsNullOrWhiteSpace(originalInvoice?.LhdnUuid))
                         errors.Add("The original invoice must have a valid LHDN submission (LhdnUuid) before its Debit Note can be submitted.");
+                    else if (originalInvoice!.EInvoiceStatus is Sales.EInvoiceStatus.Cancelled or Sales.EInvoiceStatus.Rejected or Sales.EInvoiceStatus.Invalid)
+                        errors.Add($"Cannot submit Debit Note against an original invoice with LHDN status '{originalInvoice.EInvoiceStatus}'.");
                 }
             }
             else
@@ -179,8 +183,12 @@ public class EInvoiceValidationService : ITransientDependency
                     // UUID — submitting a Credit Note before the original has one produces a
                     // non-compliant document LHDN cannot resolve back to the invoice it corrects.
                     var originalInvoice = await _salesInvoiceRepository.FindAsync(invoice.ReturnAgainstId.Value);
-                    if (string.IsNullOrWhiteSpace(originalInvoice?.LhdnUuid))
+                    if (originalInvoice != null && originalInvoice.CompanyId != Guid.Empty && companyId != Guid.Empty && originalInvoice.CompanyId != companyId)
+                        errors.Add("The original invoice belongs to a different company.");
+                    else if (string.IsNullOrWhiteSpace(originalInvoice?.LhdnUuid))
                         errors.Add("The original invoice must have a valid LHDN submission (LhdnUuid) before its Credit Note can be submitted.");
+                    else if (originalInvoice!.EInvoiceStatus is Sales.EInvoiceStatus.Cancelled or Sales.EInvoiceStatus.Rejected or Sales.EInvoiceStatus.Invalid)
+                        errors.Add($"Cannot submit Credit Note against an original invoice with LHDN status '{originalInvoice.EInvoiceStatus}'.");
                 }
             }
             else
@@ -324,8 +332,12 @@ public class EInvoiceValidationService : ITransientDependency
                 else
                 {
                     var originalInvoice = await _purchaseInvoiceRepository.FindAsync(invoice.ReturnAgainstId.Value);
-                    if (string.IsNullOrWhiteSpace(originalInvoice?.LhdnUuid))
+                    if (originalInvoice != null && originalInvoice.CompanyId != Guid.Empty && companyId != Guid.Empty && originalInvoice.CompanyId != companyId)
+                        errors.Add("The original purchase invoice belongs to a different company.");
+                    else if (string.IsNullOrWhiteSpace(originalInvoice?.LhdnUuid))
                         errors.Add("The original purchase invoice must have a valid LHDN submission (LhdnUuid) before its Debit Note can be submitted.");
+                    else if (originalInvoice!.EInvoiceStatus is Sales.EInvoiceStatus.Cancelled or Sales.EInvoiceStatus.Rejected or Sales.EInvoiceStatus.Invalid)
+                        errors.Add($"Cannot submit Self-billed Debit Note against an original purchase invoice with LHDN status '{originalInvoice.EInvoiceStatus}'.");
                 }
             }
             else
@@ -346,8 +358,12 @@ public class EInvoiceValidationService : ITransientDependency
                 else
                 {
                     var originalInvoice = await _purchaseInvoiceRepository.FindAsync(invoice.ReturnAgainstId.Value);
-                    if (string.IsNullOrWhiteSpace(originalInvoice?.LhdnUuid))
+                    if (originalInvoice != null && originalInvoice.CompanyId != Guid.Empty && companyId != Guid.Empty && originalInvoice.CompanyId != companyId)
+                        errors.Add("The original purchase invoice belongs to a different company.");
+                    else if (string.IsNullOrWhiteSpace(originalInvoice?.LhdnUuid))
                         errors.Add("The original purchase invoice must have a valid LHDN submission (LhdnUuid) before its Credit Note can be submitted.");
+                    else if (originalInvoice!.EInvoiceStatus is Sales.EInvoiceStatus.Cancelled or Sales.EInvoiceStatus.Rejected or Sales.EInvoiceStatus.Invalid)
+                        errors.Add($"Cannot submit Self-billed Credit Note against an original purchase invoice with LHDN status '{originalInvoice.EInvoiceStatus}'.");
                 }
             }
             else

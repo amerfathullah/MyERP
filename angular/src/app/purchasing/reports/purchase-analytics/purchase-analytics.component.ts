@@ -195,6 +195,10 @@ export class PurchaseAnalyticsComponent implements OnInit {
   loadReport(): void {
     const companyId = this.companyContext.currentCompanyId();
     if (!companyId || !this.fromDate || !this.toDate) return;
+    if (this.fromDate > this.toDate) {
+      this.toaster.warn('::InvalidDateRange');
+      return;
+    }
 
     const entityIds = this.entityFilter
       ? this.entityFilter.split(',').map(s => s.trim()).filter(Boolean)
@@ -211,7 +215,10 @@ export class PurchaseAnalyticsComponent implements OnInit {
       entityIds: entityIds && entityIds.length > 0 ? entityIds : undefined,
     }).subscribe({
       next: (r) => { this.report.set(r); this.isLoading.set(false); },
-      error: () => { this.isLoading.set(false); this.toaster.error('::FailedToGenerateReport'); },
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToGenerateReport');
+      },
     });
   }
 
