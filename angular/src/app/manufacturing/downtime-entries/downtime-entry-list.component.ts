@@ -115,7 +115,8 @@ export class DowntimeEntryListComponent implements OnInit {
 
   load(): void {
     this.isLoading = true;
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
       next: (result) => {
         this.entries = result.items ?? [];
         this.totalCount = result.totalCount ?? 0;

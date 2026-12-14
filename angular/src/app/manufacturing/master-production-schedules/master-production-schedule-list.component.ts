@@ -8,6 +8,7 @@ import { LoadingOverlayComponent } from '../../shared/components/loading-overlay
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { MasterProductionScheduleService } from '../../proxy/manufacturing/master-production-schedule.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { MasterProductionScheduleDto } from '../../proxy/manufacturing/models';
 
 @Component({
@@ -86,6 +87,7 @@ export class MasterProductionScheduleListComponent implements OnInit {
   private service = inject(MasterProductionScheduleService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   schedules: MasterProductionScheduleDto[] = [];
   totalCount = 0;
@@ -97,7 +99,8 @@ export class MasterProductionScheduleListComponent implements OnInit {
 
   load(): void {
     this.isLoading = true;
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
       next: (result) => {
         this.schedules = result.items ?? [];
         this.totalCount = result.totalCount ?? 0;

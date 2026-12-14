@@ -5,6 +5,7 @@ import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme
 import { LocalizationPipe } from '@abp/ng.core';
 import { OpportunityLostReasonService } from '../../proxy/crm/opportunity-lost-reason.service';
 import { OpportunityLostReasonDto } from '../../proxy/crm/models';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-opportunity-lost-reason-list',
@@ -63,6 +64,7 @@ export class OpportunityLostReasonListComponent implements OnInit {
   private service = inject(OpportunityLostReasonService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   items: OpportunityLostReasonDto[] = [];
 
@@ -71,7 +73,8 @@ export class OpportunityLostReasonListComponent implements OnInit {
   }
 
   load(): void {
-    this.service.getList({ maxResultCount: 100, skipCount: 0 } as any).subscribe(res => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, maxResultCount: 100, skipCount: 0 } as any).subscribe(res => {
       this.items = res.items ?? [];
     });
   }

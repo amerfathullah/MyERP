@@ -8,6 +8,7 @@ import { CommunicationMediumService } from '../../proxy/communication/communicat
 import { CommunicationMediumType } from '../../proxy/communication/communication-medium-type.enum';
 import { EmployeeGroupService } from '../../proxy/human-resources/employee-group.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { EmployeeGroupDto } from '../../proxy/human-resources/models';
 import type { SupplierDto } from '../../proxy/purchasing/models';
 
@@ -180,6 +181,7 @@ export class CommunicationMediumFormComponent implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   form: FormGroup;
   isEdit = false;
@@ -207,7 +209,8 @@ export class CommunicationMediumFormComponent implements OnInit {
   }
 
   ngOnInit() {
-    this.employeeGroupService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeGroupService.getList({ companyId, skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: res => this.employeeGroups.set(res.items ?? []),
       error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
     });

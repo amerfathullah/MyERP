@@ -5,6 +5,7 @@ import { RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { ContractService } from '../../proxy/crm/contract.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ContractDto } from '../../proxy/crm/models';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -94,6 +95,7 @@ export class ContractListComponent implements OnInit {
   private service = inject(ContractService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
   contracts = signal<ContractDto[]>([]);
   totalCount = signal(0);
   currentPage = signal(0);
@@ -102,7 +104,8 @@ export class ContractListComponent implements OnInit {
   ngOnInit() { this.loadData(); }
 
   loadData() {
-    this.service.getList({ skipCount: this.currentPage() * 10, maxResultCount: 10, filter: this.searchTerm || undefined }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage() * 10, maxResultCount: 10, filter: this.searchTerm || undefined }).subscribe({
       next: res => {
         this.contracts.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);

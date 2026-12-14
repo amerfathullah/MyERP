@@ -4,6 +4,7 @@ import { throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { BlanketOrderListComponent } from './blanket-order-list.component';
 import { BlanketOrderService } from '../../proxy/sales/blanket-order.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('BlanketOrderListComponent', () => {
   it('surfaces error toast and clears loading when list load fails', () => {
@@ -14,12 +15,14 @@ describe('BlanketOrderListComponent', () => {
       providers: [
         { provide: BlanketOrderService, useValue: service },
         { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-bo-1' } },
       ],
     });
 
     const component = runInInjectionContext(injector, () => new BlanketOrderListComponent());
     component.ngOnInit();
 
+    expect(service.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-bo-1' }));
     expect(component.isLoading).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('::FailedToLoadData');
   });

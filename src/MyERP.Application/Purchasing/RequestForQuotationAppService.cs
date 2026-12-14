@@ -83,6 +83,13 @@ public class RequestForQuotationAppService : ApplicationService, IRequestForQuot
                     .WithData("warehouseCompany", whMismatch.CompanyId)
                     .WithData("rfqCompany", input.CompanyId);
             }
+            // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+            var groupWarehouse = warehouses.FirstOrDefault(w => w.IsGroup);
+            if (groupWarehouse != null)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group warehouse '{groupWarehouse.Name}' cannot be used in stock transactions.");
+            }
         }
 
         var linkedMrItemIds = input.Items

@@ -107,6 +107,8 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
             }
         }
 
+        await ValidateStockItemWarehousesAsync(input.CompanyId, input.StockItems?.Select(i => i.WarehouseId));
+
         var capNumber = $"AS-CAP-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToString()[..6].ToUpper()}";
         var cap = new AssetCapitalization(
             GuidGenerator.Create(),
@@ -193,6 +195,8 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
             }
         }
 
+        await ValidateStockItemWarehousesAsync(cap.CompanyId, input.StockItems?.Select(i => i.WarehouseId));
+
         cap.PostingDate = input.PostingDate;
         cap.TargetAssetId = input.TargetAssetId;
         cap.TargetAssetName = input.TargetAssetName;
@@ -225,6 +229,43 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
 
         await _repository.UpdateAsync(cap);
         return _mapper.Map(cap);
+    }
+
+    private async Task ValidateStockItemWarehousesAsync(Guid companyId, System.Collections.Generic.IEnumerable<Guid?>? rawWarehouseIds)
+    {
+        if (rawWarehouseIds == null) return;
+
+        var warehouseIds = rawWarehouseIds
+            .Where(w => w.HasValue && w.Value != Guid.Empty)
+            .Select(w => w!.Value)
+            .Distinct()
+            .ToList();
+        if (warehouseIds.Count == 0) return;
+
+        var whRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Inventory.Entities.Warehouse, Guid>>();
+        if (whRepo == null) return;
+
+        foreach (var warehouseId in warehouseIds)
+        {
+            var warehouse = await whRepo.FindAsync(warehouseId)
+                ?? (await whRepo.GetQueryableAsync()).FirstOrDefault(w => w.Id == warehouseId);
+            if (warehouse == null) continue;
+
+            // Per ERPNext PR #65938: stock item warehouse must belong to the capitalization's company
+            if (companyId != Guid.Empty && warehouse.CompanyId != Guid.Empty && warehouse.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("warehouseCompany", warehouse.CompanyId)
+                    .WithData("capitalizationCompany", companyId);
+            }
+
+            // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+            if (warehouse.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be used in stock transactions.");
+            }
+        }
     }
 
     [Authorize(MyERPPermissions.AssetCapitalizations.Delete)]

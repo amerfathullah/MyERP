@@ -216,7 +216,8 @@ export class DunningTypeListComponent implements OnInit {
 
   loadTypes(): void {
     this.loading.set(true);
-    this.typeService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.typeService.getList({ companyId, skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.types.set((res.items ?? []) as any); this.loading.set(false); },
       error: () => { this.loading.set(false); this.toaster.error('::FailedToLoadData'); },
     });

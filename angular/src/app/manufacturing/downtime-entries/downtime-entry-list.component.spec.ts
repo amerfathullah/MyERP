@@ -10,13 +10,14 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 
 describe('DowntimeEntryListComponent', () => {
   it('scopes operator employee lookup to the active company', () => {
+    const downtimeMock = { getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })), delete: vi.fn() };
     const employeeMock = {
       getList: vi.fn().mockReturnValue(of({ items: [{ id: 'emp-2', firstName: 'Hafiz', lastName: 'Razak' }] })),
     };
 
     const injector = Injector.create({
       providers: [
-        { provide: DowntimeEntryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })), delete: vi.fn() } },
+        { provide: DowntimeEntryService, useValue: downtimeMock },
         { provide: ManufacturingService, useValue: { getWorkstationList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: EmployeeService, useValue: employeeMock },
         { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-mfg-2') } },
@@ -28,6 +29,7 @@ describe('DowntimeEntryListComponent', () => {
     const comp = runInInjectionContext(injector, () => new DowntimeEntryListComponent());
     comp.ngOnInit();
 
+    expect(downtimeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-mfg-2' }));
     expect(employeeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-mfg-2' }));
     expect(comp.operatorName('emp-2')).toBe('Hafiz Razak');
   });

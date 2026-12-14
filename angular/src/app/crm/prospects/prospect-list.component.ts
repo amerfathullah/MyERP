@@ -5,6 +5,7 @@ import { RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ProspectService } from '../../proxy/crm/prospect.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ProspectDto } from '../../proxy/crm/models';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -76,6 +77,7 @@ import { PaginationComponent, PageEvent } from '../../shared/components/paginati
 export class ProspectListComponent implements OnInit {
   private service = inject(ProspectService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
   prospects = signal<ProspectDto[]>([]);
   totalCount = signal(0);
   currentPage = signal(0);
@@ -84,7 +86,8 @@ export class ProspectListComponent implements OnInit {
   ngOnInit() { this.loadData(); }
 
   loadData() {
-    this.service.getList({ skipCount: this.currentPage() * 10, maxResultCount: 10, filter: this.searchTerm || undefined }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage() * 10, maxResultCount: 10, filter: this.searchTerm || undefined }).subscribe({
       next: res => {
         this.prospects.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);

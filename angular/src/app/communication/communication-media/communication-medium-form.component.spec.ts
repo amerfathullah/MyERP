@@ -8,6 +8,7 @@ import { CommunicationMediumFormComponent } from './communication-medium-form.co
 import { CommunicationMediumService } from '../../proxy/communication/communication-medium.service';
 import { EmployeeGroupService } from '../../proxy/human-resources/employee-group.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('CommunicationMediumFormComponent', () => {
   it('loads employee groups and suppliers and resolves handling group on routing check', () => {
@@ -46,12 +47,14 @@ describe('CommunicationMediumFormComponent', () => {
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: (k: string) => k === 'id' ? 'cm-1' : null } } } },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-cm-1' } },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new CommunicationMediumFormComponent());
     comp.ngOnInit();
 
+    expect(egMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-cm-1' }));
     expect(comp.employeeGroups()).toHaveLength(2);
     expect(comp.suppliers()).toHaveLength(1);
     expect(comp.timeslotsArray.length).toBe(1);
@@ -80,6 +83,7 @@ describe('CommunicationMediumFormComponent', () => {
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'cm-1' } } } },
         { provide: ToasterService, useValue: toasterMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-cm-1' } },
       ],
     });
 

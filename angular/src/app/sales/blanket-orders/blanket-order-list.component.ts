@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { getDocumentStatusLabel, StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BlanketOrderService } from '../../proxy/sales/blanket-order.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { BlanketOrderDto } from '../../proxy/sales/models';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -65,6 +66,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 export class BlanketOrderListComponent implements OnInit {
   private service = inject(BlanketOrderService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
   orders: BlanketOrderDto[] = [];
   isLoading = false;
   totalCount = 0;
@@ -78,7 +80,8 @@ export class BlanketOrderListComponent implements OnInit {
 
   load(): void {
     this.isLoading = true;
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
       .subscribe({
         next: (r) => { this.orders = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
         error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },

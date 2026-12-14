@@ -101,6 +101,8 @@ public class PlantFloorAppService : MyERPAppService, IPlantFloorAppService
     [Authorize(MyERPPermissions.PlantFloors.Create)]
     public async Task<PlantFloorDto> CreateAsync(CreateUpdatePlantFloorDto input)
     {
+        await ValidateWarehouseAsync(input.CompanyId, input.WarehouseId);
+
         var entity = new PlantFloor(
             GuidGenerator.Create(),
             input.CompanyId,
@@ -119,6 +121,8 @@ public class PlantFloorAppService : MyERPAppService, IPlantFloorAppService
     [Authorize(MyERPPermissions.PlantFloors.Edit)]
     public async Task<PlantFloorDto> UpdateAsync(Guid id, CreateUpdatePlantFloorDto input)
     {
+        await ValidateWarehouseAsync(input.CompanyId, input.WarehouseId);
+
         var entity = await _repository.GetAsync(id);
         entity.CompanyId = input.CompanyId;
         entity.FloorName = input.FloorName;
@@ -128,6 +132,29 @@ public class PlantFloorAppService : MyERPAppService, IPlantFloorAppService
 
         await _repository.UpdateAsync(entity);
         return new PlantFloorMapper().Map(entity);
+    }
+
+    private async Task ValidateWarehouseAsync(Guid companyId, Guid? warehouseId)
+    {
+        if (!warehouseId.HasValue || warehouseId.Value == Guid.Empty) return;
+
+        var warehouse = await _warehouseRepository.FindAsync(warehouseId.Value);
+        if (warehouse == null) return;
+
+        // Per ERPNext PR #65938: Plant Floor warehouse must belong to the Plant Floor's company
+        if (companyId != Guid.Empty && warehouse.CompanyId != Guid.Empty && warehouse.CompanyId != companyId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("warehouseCompany", warehouse.CompanyId)
+                .WithData("plantFloorCompany", companyId);
+        }
+
+        // Per ERPNext PR #70547: group warehouses cannot be used on manufacturing/stock floors
+        if (warehouse.IsGroup)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Group warehouse '{warehouse.Name}' cannot be used in stock transactions.");
+        }
     }
 
     [Authorize(MyERPPermissions.PlantFloors.Delete)]

@@ -6,6 +6,7 @@ import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme
 import { LocalizationPipe } from '@abp/ng.core';
 import { PlantFloorService } from '../../proxy/manufacturing/plant-floor.service';
 import { PlantFloorDto } from '../../proxy/manufacturing/models';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-plant-floor-list',
@@ -72,6 +73,7 @@ export class PlantFloorListComponent implements OnInit {
   private service = inject(PlantFloorService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService);
 
   items: PlantFloorDto[] = [];
   filter = '';
@@ -81,7 +83,8 @@ export class PlantFloorListComponent implements OnInit {
   }
 
   load(): void {
-    this.service.getList({ filter: this.filter, maxResultCount: 200, skipCount: 0 } as any).subscribe(res => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.service.getList({ companyId, filter: this.filter, maxResultCount: 200, skipCount: 0 } as any).subscribe(res => {
       this.items = res.items ?? [];
     });
   }

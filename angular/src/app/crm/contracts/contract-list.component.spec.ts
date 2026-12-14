@@ -4,6 +4,7 @@ import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { ContractListComponent } from './contract-list.component';
 import { ContractService } from '../../proxy/crm/contract.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('ContractListComponent', () => {
   it('shows error toast when loading contracts fails', () => {
@@ -20,12 +21,14 @@ describe('ContractListComponent', () => {
         { provide: ContractService, useValue: service },
         { provide: ConfirmationService, useValue: confirmation },
         { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-ct-1' } },
       ],
     });
 
     const component = runInInjectionContext(injector, () => new ContractListComponent());
     component.loadData();
 
+    expect(service.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-ct-1' }));
     expect(toaster.error).toHaveBeenCalledWith('Contracts load failed');
   });
 });
