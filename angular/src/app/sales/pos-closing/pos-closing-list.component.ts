@@ -70,7 +70,8 @@ export class PosClosingListComponent implements OnInit {
     this.service.getList({ companyId, maxResultCount: 50, skipCount: 0, sorting: '' } as any)
       .subscribe({
         next: (res) => this.entries.set(res.items ?? []),
-        error: () => this.toaster.error('::FailedToLoadData'),
+        error: (err: any) => this.toaster.error(
+          err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
       });
   }
 }

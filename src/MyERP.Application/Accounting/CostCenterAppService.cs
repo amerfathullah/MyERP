@@ -33,8 +33,9 @@ public class CostCenterAppService : ApplicationService, ICostCenterAppService
             query = query.Where(c => c.Name.Contains(f));
         }
 
+        query = query.Where(c => c.IsActive);
         var totalCount = query.Count();
-        var items = query.Where(c => c.IsActive)
+        var items = query
             .OrderBy(c => c.Name)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
 
@@ -82,6 +83,8 @@ public class CostCenterAppService : ApplicationService, ICostCenterAppService
                 .WithData("detail", $"Company {input.CompanyId} does not exist or has no abbreviation.");
         }
 
+        await ValidateParentCostCenterAsync(input.CompanyId, null, input.ParentId);
+
         var formattedName = FormatCostCenterName(input.Name, input.CostCenterNumber, company.ShortName);
         var cc = new CostCenter(GuidGenerator.Create(), input.CompanyId, formattedName,
             input.IsGroup, input.ParentId, CurrentTenant.Id)
@@ -109,6 +112,18 @@ public class CostCenterAppService : ApplicationService, ICostCenterAppService
         }
 
         var cc = await _repository.GetAsync(id);
+        await ValidateParentCostCenterAsync(cc.CompanyId, id, input.ParentId);
+
+        if (cc.IsGroup && !input.IsGroup)
+        {
+            var ccQuery = await _repository.GetQueryableAsync();
+            if (ccQuery.Any(c => c.ParentId == id))
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Cannot convert a Group Cost Center with existing child cost centers into a ledger.");
+            }
+        }
+
         cc.Name = input.Name;
         cc.CostCenterNumber = input.CostCenterNumber;
         cc.IsGroup = input.IsGroup;
@@ -170,5 +185,51 @@ public class CostCenterAppService : ApplicationService, ICostCenterAppService
         }
 
         return rootNodes;
+    }
+
+    private async Task ValidateParentCostCenterAsync(Guid companyId, Guid? currentId, Guid? parentId)
+    {
+        if (!parentId.HasValue)
+            return;
+
+        if (currentId.HasValue && parentId.Value == currentId.Value)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "A cost center cannot be its own parent.");
+        }
+
+        var parent = await _repository.FindAsync(parentId.Value);
+        if (parent == null)
+            return;
+
+        if (companyId != Guid.Empty && parent.CompanyId != Guid.Empty && parent.CompanyId != companyId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("parentCompany", parent.CompanyId)
+                .WithData("costCenterCompany", companyId);
+        }
+
+        if (!parent.IsGroup)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Parent Cost Center '{parent.Name}' must be a group cost center.");
+        }
+
+        if (currentId.HasValue)
+        {
+            var visited = new HashSet<Guid> { currentId.Value };
+            var cursor = parent.ParentId;
+            while (cursor.HasValue)
+            {
+                if (!visited.Add(cursor.Value))
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", "Circular parent hierarchy detected in Cost Center tree.");
+                }
+
+                var ancestor = await _repository.FindAsync(cursor.Value);
+                cursor = ancestor?.ParentId;
+            }
+        }
     }
 }

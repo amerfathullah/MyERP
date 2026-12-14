@@ -832,6 +832,10 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         }
 
         // Pre-submission guards for consolidated invoices (matching LHDN / MyInvois rules)
+        if (invoice.IsReturn || invoice.IsDebitNote)
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Return/Credit Note and Debit Note invoices cannot be submitted as consolidated B2C e-Invoices.");
+
         if (invoice.Status != Core.DocumentStatus.Posted && invoice.Status != Core.DocumentStatus.Submitted)
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
                 .WithData("reason", "Consolidated invoice must be in Submitted or Posted status before e-Invoice submission.");

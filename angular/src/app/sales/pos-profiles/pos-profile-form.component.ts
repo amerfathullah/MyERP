@@ -242,29 +242,31 @@ export class PosProfileFormComponent implements OnInit {
     });
 
     const companyId = this.companyContext?.currentCompanyId?.() || undefined;
+    const onLoadErr = (err: any) => this.toaster.error(
+      err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
     this.warehouseService?.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.warehouses.set(res.items ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: onLoadErr,
     });
     this.projectService?.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.projects.set(res.items ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: onLoadErr,
     });
     this.emailTemplateService?.getList().subscribe({
       next: res => this.emailTemplates.set(res ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: onLoadErr,
     });
     this.modeOfPaymentService?.getList({ skipCount: 0, maxResultCount: 100, sorting: '' } as any).subscribe({
       next: res => this.modesOfPayment.set((res.items ?? []).filter(m => m.isActive !== false)),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: onLoadErr,
     });
     this.accountService?.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set((res.items ?? []).filter(a => !a.isGroup)),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: onLoadErr,
     });
     this.userLookupService?.search({ filter: '', skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.availableUsers.set(res.items ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: onLoadErr,
     });
 
     this.editId = this.route.snapshot.paramMap.get('id');

@@ -66,7 +66,15 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
 
         var json = await response.Content.ReadAsStringAsync();
         using var doc = JsonDocument.Parse(json);
-        return doc.RootElement.GetProperty("access_token").GetString()!;
+        var token = doc.RootElement.TryGetProperty("access_token", out var tokenProp) && tokenProp.ValueKind == JsonValueKind.String
+            ? tokenProp.GetString()
+            : null;
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            throw new InvalidOperationException("LHDN token endpoint response did not include a valid access_token.");
+        }
+
+        return token;
     }
 
     /// <summary>
@@ -162,9 +170,38 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
                 var firstRejected = rejected[0];
                 if (firstRejected.TryGetProperty("error", out var errProp))
                 {
-                    rejectionReason = errProp.TryGetProperty("message", out var msgProp)
+                    var topMessage = errProp.TryGetProperty("message", out var msgProp) && msgProp.ValueKind == JsonValueKind.String
                         ? msgProp.GetString()
-                        : errProp.GetRawText();
+                        : null;
+
+                    var detailMessages = new System.Collections.Generic.List<string>();
+                    if (errProp.TryGetProperty("details", out var detailsProp) && detailsProp.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var detail in detailsProp.EnumerateArray())
+                        {
+                            var detailMsg = detail.TryGetProperty("message", out var dMsg) && dMsg.ValueKind == JsonValueKind.String
+                                ? dMsg.GetString()
+                                : null;
+                            if (!string.IsNullOrWhiteSpace(detailMsg))
+                            {
+                                detailMessages.Add(detailMsg.Trim());
+                            }
+                        }
+                    }
+
+                    if (detailMessages.Count > 0)
+                    {
+                        var joinedDetails = string.Join("; ", detailMessages);
+                        rejectionReason = !string.IsNullOrWhiteSpace(topMessage)
+                            ? $"{topMessage.Trim()}: {joinedDetails}"
+                            : joinedDetails;
+                    }
+                    else
+                    {
+                        rejectionReason = !string.IsNullOrWhiteSpace(topMessage)
+                            ? topMessage
+                            : errProp.GetRawText();
+                    }
                 }
                 else
                 {
@@ -226,6 +263,7 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
         var status = "Submitted";
         string? uuid = null;
         string? lid = null;
+        string? errorMessage = null;
 
         if (root.TryGetProperty("documentSummary", out var summary) && summary.GetArrayLength() > 0)
         {
@@ -234,6 +272,10 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
                 status = st.GetString()!;
             if (first.TryGetProperty("uuid", out var u)) uuid = u.GetString();
             if (first.TryGetProperty("longId", out var l)) lid = l.GetString();
+            if (first.TryGetProperty("statusReason", out var sr) && sr.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(sr.GetString()))
+                errorMessage = sr.GetString();
+            else if (first.TryGetProperty("cancelReason", out var cr) && cr.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(cr.GetString()))
+                errorMessage = cr.GetString();
         }
         else if (root.TryGetProperty("overallStatus", out var overall) && !string.IsNullOrWhiteSpace(overall.GetString()))
         {
@@ -250,6 +292,7 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
             DocumentUuid = uuid,
             LongId = lid,
             QrCodeUrl = BuildQrVerificationUrl(environment, uuid, lid),
+            ErrorMessage = errorMessage,
             RawJson = rawJson
         };
     }

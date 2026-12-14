@@ -169,7 +169,7 @@ export class PosOpeningListComponent implements OnInit {
     this.loadProfiles();
     this.modeOfPaymentService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: (res) => this.modesOfPayment.set(res.items ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
   }
 
@@ -180,7 +180,7 @@ export class PosOpeningListComponent implements OnInit {
         const items = (res.items ?? []) as PosProfileDto[];
         this.profiles.set(companyId ? items.filter(p => p.companyId === companyId) : items);
       },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
   }
 
@@ -193,9 +193,12 @@ export class PosOpeningListComponent implements OnInit {
     const params: any = { maxResultCount: 20, skipCount: this.currentPage * 20 };
     if (companyId) params.companyId = companyId;
 
-    this.posOpeningService.getList(params as any).subscribe(res => {
-      this.entries.set((res.items ?? []) as PosOpeningDto[]);
-      this.totalCount.set(res.totalCount ?? 0);
+    this.posOpeningService.getList(params as any).subscribe({
+      next: (res) => {
+        this.entries.set((res.items ?? []) as PosOpeningDto[]);
+        this.totalCount.set(res.totalCount ?? 0);
+      },
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
   }
 

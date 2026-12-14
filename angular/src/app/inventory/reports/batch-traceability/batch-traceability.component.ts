@@ -196,7 +196,10 @@ export class BatchTraceabilityComponent {
           this.toaster.warn('::BatchNotFound');
         }
       },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading.set(false); },
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed');
+        this.isLoading.set(false);
+      },
     });
   }
 
@@ -206,7 +209,10 @@ export class BatchTraceabilityComponent {
         this.traceData.set(data);
         this.isLoading.set(false);
       },
-      error: () => { this.isLoading.set(false); this.toaster.error('::FailedToLoad'); },
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad');
+      },
     });
   }
 
