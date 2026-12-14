@@ -316,7 +316,7 @@ export class SerialAndBatchSummaryComponent implements OnInit {
       );
     });
 
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe(res => {
+    this.itemService.getList({ companyId: companyId || undefined, maxResultCount: 500 } as any).subscribe(res => {
       const filtered = (res.items || []).filter(i => i.hasSerialNo || i.hasBatchNo);
       this.items.set(filtered);
     });

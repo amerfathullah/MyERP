@@ -441,7 +441,7 @@ export class StockLedgerInvariantCheckComponent implements OnInit {
       },
     });
 
-    this.itemService.getList({ maxResultCount: 1000 }).subscribe({
+    this.itemService.getList({ companyId: companyId || undefined, maxResultCount: 1000 }).subscribe({
       next: res => {
         const list = (res.items || []).filter(i => i.maintainStock);
         this.stockItems.set(list);

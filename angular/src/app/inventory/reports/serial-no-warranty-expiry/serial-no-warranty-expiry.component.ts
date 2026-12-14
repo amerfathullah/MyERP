@@ -338,7 +338,7 @@ export class SerialNoWarrantyExpiryComponent implements OnInit {
       );
     });
 
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe(res => {
+    this.itemService.getList({ companyId: companyId || undefined, maxResultCount: 500 } as any).subscribe(res => {
       const items = (res.items || []).filter(i => i.hasSerialNo);
       this.serialItems.set(items);
     });

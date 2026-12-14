@@ -67,8 +67,28 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
         return await ToDetailedDtoAsync(entity);
     }
 
+    /// <summary>
+    /// Enforces ERPNext PR #69090: reading or pledging Sales Invoices for Invoice Discounting
+    /// requires read permission on Sales Invoices in addition to Invoice Discounting permissions.
+    /// </summary>
+    private async Task ValidateSalesInvoiceReadPermissionAsync()
+    {
+        var abpAuth = LazyServiceProvider?.LazyGetService<IAuthorizationService>() as Volo.Abp.Authorization.IAbpAuthorizationService;
+        if (abpAuth == null)
+        {
+            return;
+        }
+
+        var canReadSalesInvoice = await abpAuth.IsGrantedAsync(MyERPPermissions.SalesInvoices.Default);
+        InvoiceDiscountingService.ValidateCreateFromSalesInvoicePermission(
+            canReadSalesInvoice,
+            hasInvoiceDiscountingCreatePermission: true);
+    }
+
     public async Task<List<InvoiceForDiscountingDto>> GetEligibleInvoicesAsync(Guid companyId, Guid? customerId = null)
     {
+        await ValidateSalesInvoiceReadPermissionAsync();
+
         // Per ERPNext PR #58975 / commit b481083ff0: require company and verify access before requesting invoices
         if (companyId == Guid.Empty)
         {
@@ -139,6 +159,8 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
     [Authorize(MyERPPermissions.InvoiceDiscounting.Create)]
     public async Task<InvoiceDiscountingDto> CreateAsync(CreateInvoiceDiscountingDto input)
     {
+        await ValidateSalesInvoiceReadPermissionAsync();
+
         if (input.Invoices.Count == 0)
             throw new BusinessException(MyERPDomainErrorCodes.InvoiceDiscountingNoInvoices);
 

@@ -61,6 +61,7 @@ export class StockLedgerComponent implements OnInit {
         }
       });
     this.filters.get('companyId')?.valueChanges.subscribe(() => {
+      this.loadItems();
       this.loadWarehouses();
     });
     this.loadItems();
@@ -68,7 +69,8 @@ export class StockLedgerComponent implements OnInit {
   }
 
   private loadItems(): void {
-    this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+    const companyId = this.filters.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (res) => this.items.set((res.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName }))),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });

@@ -275,7 +275,7 @@ export class SerialNoLedgerComponent implements OnInit {
 
   private loadSerialItems(): void {
     const companyId = this.companyContext.selectedCompanyId();
-    this.itemService.getList({ maxResultCount: 500 }).subscribe({
+    this.itemService.getList({ companyId: companyId || undefined, maxResultCount: 500 }).subscribe({
       next: res => {
         const items = res.items || [];
         this.serialItems.set(

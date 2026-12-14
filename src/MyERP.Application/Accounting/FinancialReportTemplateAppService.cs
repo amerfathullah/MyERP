@@ -18,6 +18,8 @@ namespace MyERP.Accounting;
 [Authorize(MyERPPermissions.Accounts.Default)]
 public class FinancialReportTemplateAppService : ApplicationService, IFinancialReportTemplateAppService
 {
+    private static readonly HashSet<string> RegisteredCustomApiMethods = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly IRepository<FinancialReportTemplate, Guid> _templateRepo;
     private readonly FinancialReportFormulaEngine _formulaEngine;
     private readonly IRepository<Account, Guid>? _accountRepo;
@@ -120,7 +122,21 @@ public class FinancialReportTemplateAppService : ApplicationService, IFinancialR
     /// <summary>Execute a report template and return computed results.</summary>
     public async Task<FinancialReportResultDto> ExecuteAsync(ExecuteReportDto input)
     {
+        if (input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var template = await _templateRepo.GetAsync(input.TemplateId);
+
+        // Per ERPNext PR #67287: validate all Custom API rows against the registered allowlist before executing any row
+        FinancialReportFormulaEngine.ValidateCustomApiMethodsBeforeExecution(
+            template.Rows.Select((r, idx) => (
+                idx + 1,
+                (string?)(r.DataSource == FinancialReportDataSource.CustomApi ? "Custom API" : r.DataSource.ToString()),
+                r.CustomApiPath)),
+            RegisteredCustomApiMethods);
+
         var result = await _formulaEngine.ExecuteAsync(template, input.CompanyId, input.FromDate, input.ToDate, input.FinanceBook);
 
         return new FinancialReportResultDto

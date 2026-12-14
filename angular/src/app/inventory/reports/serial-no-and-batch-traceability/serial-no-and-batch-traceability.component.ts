@@ -309,7 +309,8 @@ export class SerialNoAndBatchTraceabilityComponent implements OnInit {
   }
 
   private loadDropdowns(): void {
-    this.itemService.getList({ maxResultCount: 1000 }).subscribe({
+    const companyId = this.companyContext.selectedCompanyId() || undefined;
+    this.itemService.getList({ companyId, maxResultCount: 1000 }).subscribe({
       next: res => this.items.set(res.items || []),
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
