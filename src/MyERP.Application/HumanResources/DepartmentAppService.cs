@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -32,7 +33,10 @@ public class DepartmentAppService : ApplicationService, IDepartmentAppService
     [Authorize(MyERPPermissions.Employees.Create)]
     public async Task<DepartmentDto> CreateAsync(CreateUpdateDepartmentDto input)
     {
-        var department = new Department(GuidGenerator.Create(), input.Name, input.CompanyId, input.IsGroup, input.ParentId, CurrentTenant.Id)
+        var newId = GuidGenerator.Create();
+        await ValidateParentAsync(newId, input.CompanyId, input.ParentId);
+
+        var department = new Department(newId, input.Name, input.CompanyId, input.IsGroup, input.ParentId, CurrentTenant.Id)
         {
             IsActive = input.IsActive,
         };
@@ -58,6 +62,21 @@ public class DepartmentAppService : ApplicationService, IDepartmentAppService
         }
 
         var department = await _repository.GetAsync(id);
+        await ValidateParentAsync(id, input.CompanyId, input.ParentId);
+
+        var query = await _repository.GetQueryableAsync();
+        if (department.IsGroup && !input.IsGroup && query.Any(x => x.ParentId == id))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "Cannot convert a group department with child departments to a leaf.");
+        }
+
+        if (department.CompanyId != input.CompanyId && query.Any(x => x.ParentId == id))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("reason", "Cannot change company of a department that has child departments.");
+        }
+
         department.Rename(input.Name);
         department.CompanyId = input.CompanyId;
         department.ParentId = input.ParentId;
@@ -76,5 +95,61 @@ public class DepartmentAppService : ApplicationService, IDepartmentAppService
     }
 
     [Authorize(MyERPPermissions.Employees.Delete)]
-    public async Task DeleteAsync(Guid id) => await _repository.DeleteAsync(id);
+    public async Task DeleteAsync(Guid id)
+    {
+        var query = await _repository.GetQueryableAsync();
+        if (query.Any(x => x.ParentId == id))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "Cannot delete a department that has child departments.");
+        }
+
+        await _repository.DeleteAsync(id);
+    }
+
+    private async Task ValidateParentAsync(Guid currentId, Guid companyId, Guid? parentId)
+    {
+        if (!parentId.HasValue || parentId.Value == Guid.Empty)
+            return;
+
+        if (parentId.Value == currentId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "A department cannot be its own parent.");
+        }
+
+        var query = await _repository.GetQueryableAsync();
+        var parent = query.FirstOrDefault(x => x.Id == parentId.Value) ?? await _repository.FindAsync(parentId.Value);
+        if (parent == null)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "Parent department not found.");
+        }
+
+        if (parent.CompanyId != companyId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("reason", "Parent department must belong to the same company.");
+        }
+
+        if (!parent.IsGroup)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", $"Parent department '{parent.Name}' must be a group.");
+        }
+
+        var visited = new HashSet<Guid> { currentId, parent.Id };
+        var cursor = parent.ParentId;
+        while (cursor.HasValue && cursor.Value != Guid.Empty)
+        {
+            if (!visited.Add(cursor.Value))
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("reason", "Circular parent department hierarchy is not allowed.");
+            }
+
+            var ancestor = query.FirstOrDefault(x => x.Id == cursor.Value) ?? await _repository.FindAsync(cursor.Value);
+            cursor = ancestor?.ParentId;
+        }
+    }
 }

@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { filterPaymentSummaryRows, SalesPaymentSummaryComponent } from './sales-payment-summary.component';
 import { SalesPaymentSummaryService } from '../../../proxy/sales/sales-payment-summary.service';
@@ -36,5 +36,25 @@ describe('SalesPaymentSummaryComponent logic', () => {
 
     expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     expect(comp.warehouses().map(w => w.id)).toEqual(['wh-1']);
+  });
+
+  it('surfaces nested ABP error details on warehouse and report load failures', () => {
+    const toaster = { error: vi.fn(), success: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: SalesPaymentSummaryService, useValue: { getReport: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Report period closed' } } } }))) } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Warehouse scope denied' } } }))) } },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SalesPaymentSummaryComponent());
+    comp.ngOnInit();
+
+    expect(comp.isLoading()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Warehouse scope denied');
+    expect(toaster.error).toHaveBeenCalledWith('Report period closed');
   });
 });

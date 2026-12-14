@@ -177,6 +177,7 @@ public class SalesPersonAppService : ApplicationService, ISalesPersonAppService
 
         var newId = GuidGenerator.Create();
         var parentId = await ResolveDefaultRootParentAsync(input.ParentSalesPersonId, newId, input.Name);
+        await ValidateParentAsync(newId, parentId);
 
         var sp = new SalesPerson(
             newId,
@@ -216,10 +217,23 @@ public class SalesPersonAppService : ApplicationService, ISalesPersonAppService
         }
 
         var sp = await _repository.GetAsync(id);
+        var resolvedParentId = await ResolveDefaultRootParentAsync(input.ParentSalesPersonId, id, sp.Name);
+        await ValidateParentAsync(id, resolvedParentId);
+
+        if (sp.IsGroup && !input.IsGroup)
+        {
+            var query = await _repository.GetQueryableAsync();
+            if (query.Any(x => x.ParentSalesPersonId == id))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("reason", "Cannot convert a group sales person with child sales persons to a leaf.");
+            }
+        }
+
         sp.SetCommissionRate(input.CommissionRate);
         sp.IsGroup = input.IsGroup;
         sp.EmployeeId = input.EmployeeId;
-        sp.ParentSalesPersonId = await ResolveDefaultRootParentAsync(input.ParentSalesPersonId, id, sp.Name);
+        sp.ParentSalesPersonId = resolvedParentId;
         await _repository.UpdateAsync(sp);
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
@@ -307,6 +321,53 @@ public class SalesPersonAppService : ApplicationService, ISalesPersonAppService
     [Authorize(MyERPPermissions.SalesPersons.Delete)]
     public async Task DeleteAsync(Guid id)
     {
+        var query = await _repository.GetQueryableAsync();
+        if (query.Any(x => x.ParentSalesPersonId == id))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "Cannot delete a sales person that has child sales persons.");
+        }
+
         await _repository.DeleteAsync(id);
+    }
+
+    private async Task ValidateParentAsync(Guid currentId, Guid? parentId)
+    {
+        if (!parentId.HasValue || parentId.Value == Guid.Empty)
+            return;
+
+        if (parentId.Value == currentId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "A sales person cannot be their own parent.");
+        }
+
+        var query = await _repository.GetQueryableAsync();
+        var parent = query.FirstOrDefault(x => x.Id == parentId.Value) ?? await _repository.FindAsync(parentId.Value);
+        if (parent == null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "Parent sales person not found.");
+        }
+
+        if (!parent.IsGroup)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", $"Parent sales person '{parent.Name}' must be a group.");
+        }
+
+        var visited = new HashSet<Guid> { currentId, parent.Id };
+        var cursor = parent.ParentSalesPersonId;
+        while (cursor.HasValue && cursor.Value != Guid.Empty)
+        {
+            if (!visited.Add(cursor.Value))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("reason", "Circular parent sales person hierarchy is not allowed.");
+            }
+
+            var ancestor = query.FirstOrDefault(x => x.Id == cursor.Value) ?? await _repository.FindAsync(cursor.Value);
+            cursor = ancestor?.ParentSalesPersonId;
+        }
     }
 }

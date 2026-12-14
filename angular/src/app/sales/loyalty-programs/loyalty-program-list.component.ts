@@ -75,9 +75,20 @@ export class LoyaltyProgramListComponent implements OnInit {
     this.isLoading = true;
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, sorting: '' }).subscribe({
       next: res => { this.programs = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
+      error: (err: any) => {
+        this.isLoading = false;
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData'));
+      },
     });
   }
 
   onPageChange(e: PageEvent) { this.currentPage = e.pageIndex; this.loadData(); }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || err?.message
+      || fallback;
+  }
 }

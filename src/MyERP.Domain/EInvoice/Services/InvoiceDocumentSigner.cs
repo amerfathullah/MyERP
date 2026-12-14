@@ -23,6 +23,11 @@ public class InvoiceDocumentSigner : ITransientDependency
     /// </summary>
     public string Sign(string invoiceXml, byte[] pfxBytes, string pfxPassword)
     {
+        if (string.IsNullOrWhiteSpace(invoiceXml))
+            throw new ArgumentException("Invoice XML cannot be empty.", nameof(invoiceXml));
+        if (pfxBytes is null || pfxBytes.Length == 0)
+            throw new ArgumentException("PFX certificate bytes cannot be empty.", nameof(pfxBytes));
+
         using var cert = X509CertificateLoader.LoadPkcs12(pfxBytes, pfxPassword, X509KeyStorageFlags.Exportable);
         var privateKey = cert.GetRSAPrivateKey()
             ?? throw new InvalidOperationException("PFX does not contain an RSA private key.");
@@ -87,7 +92,7 @@ public class InvoiceDocumentSigner : ITransientDependency
     {
         var signingTime = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
         var certDigest = Convert.ToBase64String(SHA256.HashData(cert.RawData));
-        var issuerName = cert.IssuerName.Name;
+        var issuerName = EscapeXmlText(cert.IssuerName.Name);
         var serialNumber = GetDecimalSerialNumber(cert);
 
         return $@"<xades:SignedProperties Id=""id-xades-signed-props"">
@@ -178,14 +183,67 @@ public class InvoiceDocumentSigner : ITransientDependency
   {signatureExtension}
 </ext:UBLExtensions>";
 
-        // Find insertion point — after the first <Invoice ...> opening tag
-        var insertIdx = invoiceXml.IndexOf('>') + 1;
-        return invoiceXml.Insert(insertIdx, extensionsBlock);
+        // Find insertion point — after the root <Invoice ...> opening tag,
+        // skipping any leading XML declaration (<?xml ...?>) or comments (<!-- ... -->).
+        var searchStart = 0;
+        while (searchStart < invoiceXml.Length)
+        {
+            var openIdx = invoiceXml.IndexOf('<', searchStart);
+            if (openIdx < 0)
+                throw new InvalidOperationException("Invoice XML does not contain a root opening tag.");
+
+            if (invoiceXml.AsSpan(openIdx).StartsWith("<!--", StringComparison.Ordinal))
+            {
+                var commentEnd = invoiceXml.IndexOf("-->", openIdx + 4, StringComparison.Ordinal);
+                if (commentEnd < 0)
+                    throw new InvalidOperationException("Invoice XML contains an unterminated comment.");
+                searchStart = commentEnd + 3;
+                continue;
+            }
+
+            if (openIdx + 1 < invoiceXml.Length && invoiceXml[openIdx + 1] == '?')
+            {
+                var piEnd = invoiceXml.IndexOf("?>", openIdx + 2, StringComparison.Ordinal);
+                if (piEnd < 0)
+                    throw new InvalidOperationException("Invoice XML contains an unterminated processing instruction.");
+                searchStart = piEnd + 2;
+                continue;
+            }
+
+            if (openIdx + 1 < invoiceXml.Length && invoiceXml[openIdx + 1] == '!')
+            {
+                var declEnd = invoiceXml.IndexOf('>', openIdx + 2);
+                if (declEnd < 0)
+                    throw new InvalidOperationException("Invoice XML contains an unterminated declaration.");
+                searchStart = declEnd + 1;
+                continue;
+            }
+
+            var tagEndIdx = invoiceXml.IndexOf('>', openIdx + 1);
+            if (tagEndIdx < 0)
+                throw new InvalidOperationException("Invoice XML root opening tag is malformed.");
+
+            return invoiceXml.Insert(tagEndIdx + 1, extensionsBlock);
+        }
+
+        throw new InvalidOperationException("Invoice XML does not contain a root opening tag.");
     }
 
     private static byte[] ComputeSha256(string input)
     {
         return SHA256.HashData(Encoding.UTF8.GetBytes(input));
+    }
+
+    /// <summary>
+    /// Escapes XML text content so characters like <c>&amp;</c>, <c>&lt;</c>, and <c>&gt;</c>
+    /// in X.509 issuer distinguished names never produce malformed XML.
+    /// </summary>
+    public static string EscapeXmlText(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+
+        return System.Security.SecurityElement.Escape(value) ?? string.Empty;
     }
 
     /// <summary>
@@ -212,7 +270,7 @@ public class InvoiceDocumentSigner : ITransientDependency
         string formattedIssuerName,
         string decimalSerialNumber)
     {
-        var issuer = FormatRfc4514IssuerName(formattedIssuerName);
+        var issuer = EscapeXmlText(FormatRfc4514IssuerName(formattedIssuerName));
         var singleLineXml =
             $"<xades:SignedProperties Id=\"id-xades-signed-props\" xmlns:xades=\"http://uri.etsi.org/01903/v1.3.2#\">" +
             $"<xades:SignedSignatureProperties>" +

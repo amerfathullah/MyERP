@@ -36,4 +36,28 @@ describe('InstallationNoteFormComponent', () => {
     expect(comp.isSaving).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Over-installed qty');
   });
+
+  it('surfaces nested ABP detail when loading delivery note fails', () => {
+    const dnService = {
+      get: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Delivery note cancelled' } } } }))),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => 'dn-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: InstallationNoteService, useValue: {} },
+        { provide: DeliveryNoteService, useValue: dnService },
+        { provide: ToasterService, useValue: toaster },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new InstallationNoteFormComponent());
+    comp.ngOnInit();
+
+    expect(comp.isLoading).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Delivery note cancelled');
+  });
 });

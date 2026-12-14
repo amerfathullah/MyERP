@@ -189,7 +189,7 @@ export class SalesPaymentSummaryComponent implements OnInit {
           this.loadWarehouses(this.companyId);
           if (this.companyId) this.loadReport();
         },
-        error: () => this.toaster.error('::FailedToLoadData'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
       });
     }
   }
@@ -198,7 +198,7 @@ export class SalesPaymentSummaryComponent implements OnInit {
     const cid = companyId || this.companyContext.currentCompanyId() || this.companyId || undefined;
     this.warehouseService.getList({ companyId: cid, maxResultCount: 100 } as any).subscribe({
       next: res => this.warehouses.set(res.items ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -216,8 +216,19 @@ export class SalesPaymentSummaryComponent implements OnInit {
         this.report.set(res);
         this.isLoading.set(false);
       },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => {
+        this.isLoading.set(false);
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+      },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || err?.message
+      || fallback;
   }
 
   exportCsv(): void {

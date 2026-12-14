@@ -36,4 +36,28 @@ describe('PackingSlipFormComponent', () => {
     expect(comp.isSaving).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Invalid case range');
   });
+
+  it('surfaces nested ABP detail when loading delivery note fails', () => {
+    const dnService = {
+      get: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Delivery note not found' } } } }))),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => 'dn-404' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: PackingSlipService, useValue: {} },
+        { provide: DeliveryNoteService, useValue: dnService },
+        { provide: ToasterService, useValue: toaster },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PackingSlipFormComponent());
+    comp.ngOnInit();
+
+    expect(comp.isLoading).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Delivery note not found');
+  });
 });

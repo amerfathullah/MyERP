@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -56,6 +57,7 @@ public class SupplierGroupAppService : MyERPAppService, ISupplierGroupAppService
     {
         var newId = GuidGenerator.Create();
         var parentId = await ResolveDefaultRootParentAsync(input.ParentId, newId, input.Name);
+        await ValidateParentAsync(newId, parentId);
         var entity = new SupplierGroup(newId, input.Name, parentId, input.IsGroup, CurrentTenant.Id)
         {
             DefaultPaymentTermsTemplateId = input.DefaultPaymentTermsTemplateId,
@@ -75,13 +77,66 @@ public class SupplierGroupAppService : MyERPAppService, ISupplierGroupAppService
         }
 
         var entity = await _repository.GetAsync(id);
+        var resolvedParentId = await ResolveDefaultRootParentAsync(input.ParentId, id, input.Name);
+        await ValidateParentAsync(id, resolvedParentId);
+
+        if (entity.IsGroup && !input.IsGroup)
+        {
+            var query = await _repository.GetQueryableAsync();
+            if (query.Any(x => x.ParentId == id))
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("reason", "Cannot convert a supplier group with child groups to a leaf.");
+            }
+        }
+
         entity.Name = input.Name;
-        entity.ParentId = await ResolveDefaultRootParentAsync(input.ParentId, id, input.Name);
+        entity.ParentId = resolvedParentId;
         entity.IsGroup = input.IsGroup;
         entity.DefaultPaymentTermsTemplateId = input.DefaultPaymentTermsTemplateId;
 
         await _repository.UpdateAsync(entity);
         return new SupplierGroupMapper().Map(entity);
+    }
+
+    private async Task ValidateParentAsync(Guid currentId, Guid? parentId)
+    {
+        if (!parentId.HasValue || parentId.Value == Guid.Empty)
+            return;
+
+        if (parentId.Value == currentId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "A supplier group cannot be its own parent.");
+        }
+
+        var query = await _repository.GetQueryableAsync();
+        var parent = query.FirstOrDefault(x => x.Id == parentId.Value) ?? await _repository.FindAsync(parentId.Value);
+        if (parent == null)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "Parent supplier group not found.");
+        }
+
+        if (!parent.IsGroup)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", $"Parent supplier group '{parent.Name}' must be a group.");
+        }
+
+        var visited = new HashSet<Guid> { currentId, parent.Id };
+        var cursor = parent.ParentId;
+        while (cursor.HasValue && cursor.Value != Guid.Empty)
+        {
+            if (!visited.Add(cursor.Value))
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("reason", "Circular parent supplier group hierarchy is not allowed.");
+            }
+
+            var ancestor = query.FirstOrDefault(x => x.Id == cursor.Value) ?? await _repository.FindAsync(cursor.Value);
+            cursor = ancestor?.ParentId;
+        }
     }
 
     private async Task<Guid?> ResolveDefaultRootParentAsync(Guid? parentId, Guid currentId, string currentName)
@@ -108,6 +163,13 @@ public class SupplierGroupAppService : MyERPAppService, ISupplierGroupAppService
     [Authorize(MyERPPermissions.SupplierGroups.Delete)]
     public async Task DeleteAsync(Guid id)
     {
+        var query = await _repository.GetQueryableAsync();
+        if (query.Any(x => x.ParentId == id))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "Cannot delete a supplier group that has child groups.");
+        }
+
         await _repository.DeleteAsync(id);
     }
 }

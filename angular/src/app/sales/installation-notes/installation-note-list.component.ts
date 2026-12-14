@@ -85,7 +85,10 @@ export class InstallationNoteListComponent implements OnInit {
     if (companyId) params.companyId = companyId;
     this.installationNoteService.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId: companyId || undefined, sorting: '' } as any).subscribe({
       next: res => { this.notes = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
+      error: (err: any) => {
+        this.isLoading = false;
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData'));
+      },
     });
   }
 
@@ -94,4 +97,12 @@ export class InstallationNoteListComponent implements OnInit {
   }
 
   onPageChange(e: PageEvent) { this.currentPage = e.pageIndex; this.loadData(); }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || err?.message
+      || fallback;
+  }
 }
