@@ -34,6 +34,11 @@ public class PaymentTermsStatusForSalesOrderAppService : ApplicationService, IPa
 
     public async Task<PaymentTermsStatusForSalesOrderReportDto> GetReportAsync(PaymentTermsStatusForSalesOrderRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var soQuery = await _salesOrderRepo.WithDetailsAsync(x => x.Items);
         var orders = soQuery
             .Where(x => x.CompanyId == input.CompanyId && x.Status != DocumentStatus.Draft && x.Status != DocumentStatus.Cancelled)

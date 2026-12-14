@@ -201,10 +201,10 @@ export class StockReconciliationFormComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe(r =>
+    const companyId = this.companyContext?.currentCompanyId?.() || '';
+    this.itemService.getList({ companyId: companyId || undefined, maxResultCount: 500 } as any).subscribe(r =>
       this.availableItems.set((r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName })))
     );
-    const companyId = this.companyContext?.currentCompanyId?.() || '';
     this.warehouseService.getList({ companyId: companyId || undefined, maxResultCount: 200 } as any).subscribe(r => {
       const filtered = (r.items ?? []).filter((w: any) =>
         !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId)

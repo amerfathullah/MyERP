@@ -35,6 +35,11 @@ public class BomVarianceReportAppService : ApplicationService, IBomVarianceRepor
 
     public async Task<BomVarianceReportDto> GetReportAsync(BomVarianceReportRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var woQuery = await _workOrderRepository.WithDetailsAsync(w => w.RequiredItems);
         var query = woQuery
             .Where(w => w.CompanyId == input.CompanyId)

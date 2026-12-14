@@ -132,7 +132,7 @@ export class TransitTransferNewComponent implements OnInit {
       },
       error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
     });
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe((r: any) =>
+    this.itemService.getList({ companyId: companyId || undefined, maxResultCount: 500 } as any).subscribe((r: any) =>
       this.availableItems.set((r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName })))
     );
   }

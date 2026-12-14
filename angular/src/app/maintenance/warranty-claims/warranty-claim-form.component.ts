@@ -152,7 +152,7 @@ export class WarrantyClaimFormComponent implements OnInit {
       error: onLookupError,
     });
 
-    this.itemService.getList({ maxResultCount: 1000, skipCount: 0 } as any).subscribe({
+    this.itemService.getList({ companyId, maxResultCount: 1000, skipCount: 0 } as any).subscribe({
       next: (res: any) => this.items.set(res.items || []),
       error: onLookupError,
     });

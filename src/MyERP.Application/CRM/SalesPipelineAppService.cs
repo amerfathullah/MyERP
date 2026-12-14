@@ -191,6 +191,11 @@ public class SalesPipelineAppService : ApplicationService, ISalesPipelineAppServ
     /// </summary>
     public async Task<OpportunitySummaryBySalesStageDto> GetOpportunitySummaryBySalesStageAsync(GetOpportunitySummaryBySalesStageRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var isAmount = string.Equals(input.DataBasedOn, "Amount", StringComparison.OrdinalIgnoreCase);
         if (isAmount && !input.CompanyId.HasValue)
         {
@@ -323,6 +328,11 @@ public class SalesPipelineAppService : ApplicationService, ISalesPipelineAppServ
     /// </summary>
     public async Task<FirstResponseTimeReportDto> GetFirstResponseTimeReportAsync(GetFirstResponseTimeReportRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var oppQuery = await _opportunityRepository.GetQueryableAsync();
         oppQuery = oppQuery.Where(o => o.FirstResponseTime.HasValue && o.FirstResponseTime.Value > 0);
         if (input.CompanyId.HasValue) oppQuery = oppQuery.Where(o => o.CompanyId == input.CompanyId.Value);
@@ -374,6 +384,11 @@ public class SalesPipelineAppService : ApplicationService, ISalesPipelineAppServ
     /// </summary>
     public async Task<LostOpportunityReportDto> GetLostOpportunityReportAsync(GetLostOpportunityReportRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var oppQuery = await _opportunityRepository.GetQueryableAsync();
         oppQuery = oppQuery.Where(o => o.Status == OpportunityStatus.Lost);
         if (input.CompanyId.HasValue) oppQuery = oppQuery.Where(o => o.CompanyId == input.CompanyId.Value);

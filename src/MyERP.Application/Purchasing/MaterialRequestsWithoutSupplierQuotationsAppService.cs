@@ -43,6 +43,11 @@ public class MaterialRequestsWithoutSupplierQuotationsAppService : ApplicationSe
 
     public async Task<MaterialRequestsWithoutSupplierQuotationsReportDto> GetReportAsync(MaterialRequestsWithoutSupplierQuotationsFilterDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         // 1. Collect all MaterialRequestItemIds quoted in active Supplier Quotations
         var sqQueryable = await _supplierQuotationRepository.WithDetailsAsync(sq => sq.Items);
         var quotedMrItemIds = sqQueryable

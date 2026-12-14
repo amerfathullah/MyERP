@@ -121,12 +121,12 @@ export class StockReservationListComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadData();
-    this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(r => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(r => {
       const map: Record<string, string> = {};
       (r.items ?? []).forEach((i: any) => { map[i.id] = i.itemCode || i.itemName || i.id; });
       this.itemNames.set(map);
     });
-    const companyId = this.companyContext.currentCompanyId() || undefined;
     this.warehouseService.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any).subscribe(r => {
       const map: Record<string, string> = {};
       (r.items ?? []).forEach((w: any) => { map[w.id] = w.name || w.id; });

@@ -41,7 +41,16 @@ public class LostQuotationsAppService : ApplicationService, ILostQuotationsAppSe
 
     public async Task<LostQuotationsReportDto> GetReportAsync(GetLostQuotationsReportInput input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var (fromDate, toDate) = ResolveTimespan(input.Timespan, input.FromDate, input.ToDate);
+        if (fromDate.Date > toDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
         var toDateExclusive = toDate.Date.AddDays(1);
 
         var company = await _companyRepository.FindAsync(input.CompanyId);

@@ -35,6 +35,11 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
 
     public async Task<SalesAnalyticsReportDto> GetReportAsync(SalesAnalyticsRequestDto input)
     {
+        if (input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var periods = GeneratePeriods(input.FromDate, input.ToDate, input.PeriodType);
         var useQty = string.Equals(input.ValueField, "Quantity", StringComparison.OrdinalIgnoreCase);
 
@@ -564,6 +569,11 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
     /// </summary>
     public async Task<CustomerAcquisitionAndLoyaltyReportDto> GetCustomerAcquisitionAndLoyaltyReportAsync(CustomerAcquisitionAndLoyaltyInputDto input)
     {
+        if (input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var siQuery = await _siRepo.GetQueryableAsync();
         siQuery = siQuery.Where(si => si.CompanyId == input.CompanyId
             && (si.Status == DocumentStatus.Submitted || si.Status == DocumentStatus.Posted)
