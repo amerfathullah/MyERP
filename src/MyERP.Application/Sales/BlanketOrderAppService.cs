@@ -130,6 +130,19 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
     [Authorize(MyERPPermissions.SalesOrders.Create)]
     public async Task<BlanketOrderDto> CreateAsync(CreateBlanketOrderDto input)
     {
+        if (!string.Equals(input.OrderType, "Selling", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(input.OrderType, "Buying", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Invalid Blanket Order type '{input.OrderType}'. Must be 'Selling' or 'Buying'.");
+        }
+
+        if (input.Items == null || !input.Items.Any())
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems)
+                .WithData("documentType", "BlanketOrder");
+        }
+
         // ERPNext validate_dates: rejected at save, not only at submit.
         if (input.FromDate.Date > input.ToDate.Date)
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)

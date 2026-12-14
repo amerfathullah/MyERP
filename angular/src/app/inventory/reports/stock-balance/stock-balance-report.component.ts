@@ -429,7 +429,10 @@ export class StockBalanceReportComponent implements OnInit {
           this.movementReport.set(res);
           this.loading.set(false);
         },
-        error: () => { this.loading.set(false); this.toaster.error('::FailedToLoad'); },
+        error: (err: any) => {
+          this.loading.set(false);
+          this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad');
+        },
       });
       return;
     }
@@ -464,7 +467,10 @@ export class StockBalanceReportComponent implements OnInit {
 
         this.loading.set(false);
       },
-      error: () => { this.loading.set(false); this.toaster.error('::FailedToLoad'); }
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad');
+      }
     });
   }
 

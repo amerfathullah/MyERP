@@ -223,7 +223,8 @@ export class SupplierQuotationComparisonComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.sqService.getList({ companyId, skipCount: 0, maxResultCount: 100, sorting: 'transactionDate desc' } as any).subscribe({
       next: (res: any) => this.availableQuotations.set(res.items ?? []),
-      error: () => this.toaster.error('::FailedToLoad'),
+      error: (err: any) => this.toaster.error(
+        err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad'),
     });
   }
 
@@ -250,14 +251,24 @@ export class SupplierQuotationComparisonComponent implements OnInit {
       this.sqComparisonService.getComparisonByRfq(this.rfqId)
         .subscribe({
           next: (result: any) => { this.comparison.set(result); this.isLoading.set(false); },
-          error: () => { this.toaster.error('::FailedToLoad'); this.isLoading.set(false); },
+          error: (err: any) => {
+            this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad');
+            this.isLoading.set(false);
+          },
         });
     } else {
       const ids = Array.from(this.selectedIds());
+      if (ids.length === 0) {
+        this.isLoading.set(false);
+        return;
+      }
       this.sqComparisonService.getComparisonByIds(ids)
         .subscribe({
           next: (result: any) => { this.comparison.set(result); this.isLoading.set(false); },
-          error: () => { this.toaster.error('::FailedToLoad'); this.isLoading.set(false); },
+          error: (err: any) => {
+            this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad');
+            this.isLoading.set(false);
+          },
         });
     }
   }

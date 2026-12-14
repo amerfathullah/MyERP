@@ -268,6 +268,35 @@ public class ProjectAppService : ApplicationService, IProjectAppService
     [Authorize(MyERPPermissions.Projects.Delete)]
     public async Task DeleteAsync(Guid id)
     {
+        var project = await _projectRepository.FindAsync(id);
+        if (project != null)
+        {
+            if (project.Status == ProjectStatus.Completed)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                    .WithData("documentType", "Project")
+                    .WithData("detail", "Cannot delete a Completed Project.");
+            }
+
+            var taskQuery = await _taskRepository.GetQueryableAsync();
+            if (taskQuery.Any(t => t.ProjectId == id))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Cannot delete Project with existing tasks. Delete or unlink tasks first.");
+            }
+
+            var timesheetDetailRepo = LazyServiceProvider?.LazyGetService<IRepository<TimesheetDetail, Guid>>();
+            if (timesheetDetailRepo != null)
+            {
+                var tsQuery = await timesheetDetailRepo.GetQueryableAsync();
+                if (tsQuery.Any(ts => ts.ProjectId == id))
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", "Cannot delete Project with linked timesheets.");
+                }
+            }
+        }
+
         await _projectRepository.DeleteAsync(id);
     }
 

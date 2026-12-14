@@ -349,7 +349,8 @@ export class PickListDetailComponent implements OnInit {
           this.pendingTransfers.set([]);
         }
       },
-      error: () => this.toaster.error(this.l('::FailedToLoad')),
+      error: (err: any) => this.toaster.error(
+        err?.error?.error?.data?.detail || err?.error?.error?.message || this.l('::FailedToLoad')),
     });
   }
 

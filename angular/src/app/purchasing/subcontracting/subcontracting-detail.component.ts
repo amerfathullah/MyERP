@@ -427,7 +427,7 @@ export class SubcontractingDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isUnreserving.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed');
       },
     });
   }
@@ -439,7 +439,8 @@ export class SubcontractingDetailComponent implements OnInit {
     }
     this.service.getReceiptSummary(receiptId).subscribe({
       next: summary => this.selectedReceiptSummary.set(summary),
-      error: () => this.toaster.error('::FailedToLoad'),
+      error: (err: any) => this.toaster.error(
+        err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad'),
     });
   }
 

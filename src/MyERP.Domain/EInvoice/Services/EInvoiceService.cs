@@ -41,6 +41,18 @@ public class EInvoiceService : DomainService
         Guid? tenantId = null,
         Func<Task<string?>>? refreshTokenAsync = null)
     {
+        if (string.IsNullOrWhiteSpace(xmlDocument))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "E-Invoice UBL XML payload cannot be empty.");
+        }
+
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "LHDN access token is required for e-Invoice submission.");
+        }
+
         var nextId = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
         var submission = new EInvoiceSubmission(
             nextId,

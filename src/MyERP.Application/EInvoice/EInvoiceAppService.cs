@@ -493,7 +493,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     [Authorize(MyERPPermissions.EInvoice.Submit)]
     public async Task<BatchSubmitResultDto> BatchSubmitAsync(BatchSubmitEInvoiceDto input)
     {
-        if (input.DocumentIds == null || !input.DocumentIds.Any())
+        var uniqueDocIds = input.DocumentIds?
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToList() ?? new List<Guid>();
+        if (uniqueDocIds.Count == 0)
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems)
                 .WithData("documentType", "BatchEInvoice");
 
@@ -503,9 +507,9 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             // Per MyInvois PR d9adf36: Gracefully bypass LHDN submission if disabled.
             return new BatchSubmitResultDto
             {
-                TotalRequested = input.DocumentIds.Count,
-                SkippedCount = input.DocumentIds.Count,
-                Results = input.DocumentIds.Select(id => new BatchSubmitItemResult
+                TotalRequested = uniqueDocIds.Count,
+                SkippedCount = uniqueDocIds.Count,
+                Results = uniqueDocIds.Select(id => new BatchSubmitItemResult
                 {
                     DocumentId = id,
                     DocumentNumber = id.ToString()[..8],
@@ -517,17 +521,18 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         }
 
         var normalizedDocType = NormalizeBatchSourceDocumentType(input.SourceDocumentType);
-        var result = new BatchSubmitResultDto { TotalRequested = input.DocumentIds.Count };
+        var result = new BatchSubmitResultDto { TotalRequested = uniqueDocIds.Count };
 
-        foreach (var docId in input.DocumentIds)
+        foreach (var docId in uniqueDocIds)
         {
+            string? docNumber = null;
             try
             {
-                string? docNumber = null;
                 if (normalizedDocType == "SalesInvoice")
                 {
                     var si = await _salesInvoiceRepository.FindAsync(docId);
                     if (si == null) { result.SkippedCount++; continue; }
+                    docNumber = si.InvoiceNumber;
                     if (input.CompanyId != Guid.Empty && si.CompanyId != Guid.Empty && si.CompanyId != input.CompanyId)
                     {
                         throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
@@ -539,12 +544,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     {
                         continue;
                     }
-                    docNumber = si.InvoiceNumber;
                 }
                 else if (normalizedDocType == "PurchaseInvoice")
                 {
                     var pi = await _purchaseInvoiceRepository.FindAsync(docId);
                     if (pi == null) { result.SkippedCount++; continue; }
+                    docNumber = pi.InvoiceNumber;
                     if (input.CompanyId != Guid.Empty && pi.CompanyId != Guid.Empty && pi.CompanyId != input.CompanyId)
                     {
                         throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
@@ -556,7 +561,6 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     {
                         continue;
                     }
-                    docNumber = pi.InvoiceNumber;
                 }
 
                 var submission = await SubmitAsync(new SubmitEInvoiceDto
@@ -578,12 +582,18 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             }
             catch (Exception ex)
             {
+                var errorMessage = ex is Volo.Abp.BusinessException bex
+                    ? (bex.Data["detail"]?.ToString()
+                        ?? bex.Data["reason"]?.ToString()
+                        ?? (!string.IsNullOrWhiteSpace(bex.Code) ? bex.Code : bex.Message))
+                    : ex.Message;
+
                 result.Results.Add(new BatchSubmitItemResult
                 {
                     DocumentId = docId,
-                    DocumentNumber = docId.ToString()[..8],
+                    DocumentNumber = docNumber ?? docId.ToString()[..8],
                     Success = false,
-                    ErrorMessage = ex.Message
+                    ErrorMessage = errorMessage
                 });
                 result.FailedCount++;
             }
