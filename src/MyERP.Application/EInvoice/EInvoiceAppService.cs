@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Core.Entities;
@@ -1826,7 +1827,14 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     private async Task<string> ResolveAccessTokenAsync(LhdnEnvironment environment)
     {
         var accessToken = await _settingProvider.GetOrNullAsync("EInvoice.AccessToken");
-        if (!string.IsNullOrWhiteSpace(accessToken))
+        var tokenExpiry = await _settingProvider.GetOrNullAsync("EInvoice.TokenExpiresAt");
+        var isTokenExpired = DateTime.TryParse(
+            tokenExpiry,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+            out var parsedExpiry) && parsedExpiry < DateTime.UtcNow;
+
+        if (!string.IsNullOrWhiteSpace(accessToken) && !isTokenExpired)
         {
             return accessToken;
         }
@@ -1856,6 +1864,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 if (settingManager != null)
                 {
                     await settingManager.SetGlobalAsync("EInvoice.AccessToken", freshToken);
+                    await settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", DateTime.UtcNow.AddMinutes(55).ToString("O"));
                 }
 
                 return freshToken;

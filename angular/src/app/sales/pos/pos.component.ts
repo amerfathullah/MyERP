@@ -180,7 +180,8 @@ export class PosComponent implements OnInit, OnDestroy {
           this.selectPosProfile(list[0].id);
         }
       },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(
+        err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
   }
 
@@ -423,9 +424,12 @@ export class PosComponent implements OnInit, OnDestroy {
         }
         this.barcodeInput = '';
       },
-      error: () => {
+      error: (err: any) => {
         this.barcodeScanning.set(false);
-        this.lastScanResult.set({ success: false, message: this.localization.instant('::ScanFailed') });
+        const msg = err?.error?.error?.data?.detail
+          || err?.error?.error?.message
+          || this.localization.instant('::ScanFailed');
+        this.lastScanResult.set({ success: false, message: msg });
         this.barcodeInput = '';
       },
     });
@@ -488,7 +492,7 @@ export class PosComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isProcessing = false;
-        this.toaster.error(err?.error?.error?.message || '::SaleFailed');
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::SaleFailed');
       },
     });
   }

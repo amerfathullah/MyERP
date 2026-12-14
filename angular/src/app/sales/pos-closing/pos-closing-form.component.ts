@@ -186,12 +186,12 @@ export class PosClosingFormComponent implements OnInit {
       next: (res) => {
         this.openEntries.set(((res.items || []) as PosOpeningDto[]).filter(e => e.status === 'Open'));
       },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
     });
 
     this.modeOfPaymentService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: (res) => this.modesOfPayment.set(res.items ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
     });
 
     this.addPayment(); // Start with one payment row
@@ -207,7 +207,7 @@ export class PosClosingFormComponent implements OnInit {
 
     this.service.getUnconsolidatedInvoices(openingId).subscribe({
       next: (invoices) => this.shiftInvoices.set(invoices ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
     });
 
     this.service.calculateExpectedAmounts(openingId).subscribe({
@@ -224,7 +224,7 @@ export class PosClosingFormComponent implements OnInit {
         if (this.paymentsArray.length === 0) this.addPayment();
         this.recalculateTotals();
       },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -309,7 +309,7 @@ export class PosClosingFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.saving.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::SaveFailed'));
       },
     });
   }
@@ -321,4 +321,10 @@ export class PosClosingFormComponent implements OnInit {
   hasUnsavedChanges() { return this.form.dirty; }
 
   private l(key: string): string { return this.localization.instant(key); }
+
+  private extractErrorMessage(err: any, fallbackKey: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.message
+      || fallbackKey;
+  }
 }

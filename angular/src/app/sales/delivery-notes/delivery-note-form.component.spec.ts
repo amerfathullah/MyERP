@@ -311,4 +311,38 @@ describe('DeliveryNoteFormComponent autoPickBatches', () => {
     expect(warehouseMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
     expect(comp.warehouses().map(w => w.id)).toEqual(['wh-2']);
   });
+
+  it('surfaces nested ABP error details when loading SO items, Pick List items, or auto-picking batches fails', () => {
+    const toasterMock = { warn: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        FormBuilder,
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParamMap: { get: () => null } } } },
+        { provide: DeliveryNoteService, useValue: {} },
+        { provide: SalesOrderService, useValue: { get: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Sales Order is closed' } } } }))) } },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PickListService, useValue: { get: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Pick List already cancelled' } } }))) } },
+        { provide: BatchService, useValue: { autoPickBatchesForDocument: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'No unexpired batches available' } } } }))) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new DeliveryNoteFormComponent());
+    comp.form.patchValue({ companyId: 'comp-1', warehouseId: 'wh-1', salesOrderId: 'so-1' });
+    comp.addItemRow({ itemId: 'item-1', description: 'Widget', quantity: 2, unitPrice: 10 });
+
+    comp.onSalesOrderChanged();
+    expect(toasterMock.error).toHaveBeenCalledWith('Sales Order is closed');
+
+    comp.getItemsFromPickList('pl-1');
+    expect(toasterMock.error).toHaveBeenCalledWith('Pick List already cancelled');
+
+    comp.autoPickBatches();
+    expect(toasterMock.error).toHaveBeenCalledWith('No unexpired batches available');
+  });
 });

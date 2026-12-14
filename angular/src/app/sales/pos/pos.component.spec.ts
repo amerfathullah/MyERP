@@ -3,7 +3,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ConfigStateService, LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { PosComponent } from './pos.component';
 import { PosService } from '../../proxy/sales/pos.service';
 import { PosOpeningService } from '../../proxy/sales/pos-opening.service';
@@ -459,6 +459,49 @@ describe('PosComponent Logic', () => {
       expect(comp.getStockQtyDisplay({ id: '1', itemName: 'Widget', isStockItem: true, availableQty: 0 })).toBe('0');
       expect(comp.getStockQtyDisplay({ id: '2', itemName: 'Bolt', isStockItem: true, availableQty: 14 })).toBe('14');
       expect(comp.getStockQtyDisplay({ id: '3', itemName: 'Service', isStockItem: false, availableQty: 0 })).toBe('::NonStockItem');
+    });
+
+    it('surfaces nested ABP error details on profile load, barcode scan, and sale completion failures', () => {
+      const toasterMock = { success: vi.fn(), warn: vi.fn(), error: vi.fn(), info: vi.fn() };
+      const injector = Injector.create({
+        providers: [
+          {
+            provide: PosService,
+            useValue: {
+              searchItems: vi.fn().mockReturnValue(of({ items: [] })),
+              scanBarcode: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Barcode disabled' } } } }))),
+              completeSale: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Negative stock not allowed' } } } }))),
+            },
+          },
+          { provide: PosOpeningService, useValue: { getCurrentOpen: vi.fn().mockReturnValue(of(null)) } },
+          {
+            provide: PosProfileService,
+            useValue: {
+              getForCurrentUser: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'No POS profile assigned' } } } }))),
+            },
+          },
+          { provide: ConfigStateService, useValue: { getOne: vi.fn().mockReturnValue({ id: 'user-1' }) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ToasterService, useValue: toasterMock },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PosComponent());
+      comp.ngOnInit();
+      expect(toasterMock.error).toHaveBeenCalledWith('No POS profile assigned');
+
+      comp.barcodeInput = 'EAN-123';
+      comp.onBarcodeScanned();
+      expect(comp.lastScanResult()).toEqual({ success: false, message: 'Barcode disabled' });
+
+      comp.cart = [{ itemId: 'item-1', itemName: 'Widget', qty: 1, rate: 50, amount: 50, discount: 0, taxRate: 0, taxAmount: 0 }];
+      comp.grandTotal = 50;
+      comp.payments = [{ mode: 'Cash', amount: 50 }];
+      comp.completeSale();
+      expect(toasterMock.error).toHaveBeenCalledWith('Negative stock not allowed');
     });
   });
 });

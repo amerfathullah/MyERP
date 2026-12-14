@@ -371,6 +371,32 @@ public class OpportunityAppService : ApplicationService, IOpportunityAppService
     [Authorize(MyERPPermissions.Opportunities.Delete)]
     public async Task DeleteAsync(Guid id)
     {
+        var opp = await _repository.FindAsync(id);
+        if (opp != null)
+        {
+            if (opp.Status is OpportunityStatus.Converted or OpportunityStatus.Closed)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                    .WithData("documentType", "Opportunity")
+                    .WithData("status", opp.Status.ToString())
+                    .WithData("detail", $"Cannot delete a {opp.Status} Opportunity.");
+            }
+
+            var quotationQuery = await _quotationRepository.GetQueryableAsync();
+            var hasActiveQuotation = quotationQuery.Any(q =>
+                q.OpportunityId == id &&
+                q.Status != DocumentStatus.Draft &&
+                q.Status != DocumentStatus.Cancelled &&
+                q.Status != DocumentStatus.Rejected);
+
+            if (hasActiveQuotation)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                    .WithData("documentType", "Opportunity")
+                    .WithData("detail", "Cannot delete opportunity while active quotations exist. Cancel or mark quotations as lost first.");
+            }
+        }
+
         await _repository.DeleteAsync(id);
     }
 

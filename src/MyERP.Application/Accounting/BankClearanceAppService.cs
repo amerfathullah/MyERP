@@ -81,6 +81,23 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
 
         // Account and company currency resolution per ERPNext PR #60044 & PR #60024
         var account = await AccountRepository.FindAsync(input.BankAccountId);
+        if (account != null)
+        {
+            if (account.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", account.AccountCode)
+                    .WithData("accountName", account.AccountName);
+            }
+
+            if (account.CompanyId != Guid.Empty && input.CompanyId != Guid.Empty && account.CompanyId != input.CompanyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("accountCompany", account.CompanyId)
+                    .WithData("requestedCompany", input.CompanyId);
+            }
+        }
+
         var company = await CompanyRepository.FindAsync(input.CompanyId);
         var companyCurrency = company?.CurrencyCode ?? "MYR";
         var bankCurrency = account?.Currency ?? companyCurrency;

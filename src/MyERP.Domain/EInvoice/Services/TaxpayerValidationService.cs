@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.SettingManagement;
@@ -32,10 +33,24 @@ public class TaxpayerValidationService : ITransientDependency
 
         var environment = ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
         var accessToken = await _settingProvider.GetOrNullAsync("EInvoice.AccessToken");
+        var tokenExpiry = await _settingProvider.GetOrNullAsync("EInvoice.TokenExpiresAt");
+        var isTokenExpired = DateTime.TryParse(
+            tokenExpiry,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+            out var parsedExpiry) && parsedExpiry < DateTime.UtcNow;
 
-        if (string.IsNullOrWhiteSpace(accessToken))
+        if (string.IsNullOrWhiteSpace(accessToken) || isTokenExpired)
         {
-            accessToken = await TryRefreshAccessTokenAsync(environment);
+            var refreshed = await TryRefreshAccessTokenAsync(environment);
+            if (!string.IsNullOrWhiteSpace(refreshed))
+            {
+                accessToken = refreshed;
+            }
+            else if (isTokenExpired)
+            {
+                accessToken = null;
+            }
         }
 
         if (string.IsNullOrWhiteSpace(accessToken))

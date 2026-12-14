@@ -244,8 +244,8 @@ export class DeliveryNoteFormComponent implements OnInit {
         }
         this.isLoadingSOItems.set(false);
       },
-      error: () => {
-        this.toaster.error(this.l.instant('::FailedToLoad'));
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::FailedToLoad'));
         this.isLoadingSOItems.set(false);
       },
     });
@@ -301,8 +301,8 @@ export class DeliveryNoteFormComponent implements OnInit {
         }
         this.isLoadingPickListItems.set(false);
       },
-      error: () => {
-        this.toaster.error(this.l.instant('::FailedToLoad'));
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::FailedToLoad'));
         this.isLoadingPickListItems.set(false);
       },
     });
@@ -348,8 +348,8 @@ export class DeliveryNoteFormComponent implements OnInit {
         this.pickedBatches.set(mapped);
         this.isAutoPickingBatches.set(false);
       },
-      error: () => {
-        this.toaster.error(this.l.instant('::FailedToLoad'));
+      error: (err: any) => {
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::FailedToLoad'));
         this.isAutoPickingBatches.set(false);
       },
     });

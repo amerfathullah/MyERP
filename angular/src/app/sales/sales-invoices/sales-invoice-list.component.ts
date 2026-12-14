@@ -222,9 +222,9 @@ export class SalesInvoiceListComponent implements OnInit {
         }
         this.loadData();
       },
-      error: () => {
+      error: (err: any) => {
         this.isBulkProcessing = false;
-        this.toaster.error('::BulkOperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::BulkOperationFailed'));
       },
     });
   }
@@ -248,9 +248,9 @@ export class SalesInvoiceListComponent implements OnInit {
         }
         this.loadData();
       },
-      error: () => {
+      error: (err: any) => {
         this.isBulkProcessing = false;
-        this.toaster.error('::BulkOperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::BulkOperationFailed'));
       },
     });
   }
@@ -310,9 +310,9 @@ export class SalesInvoiceListComponent implements OnInit {
           }
           this.loadData();
         },
-        error: () => {
+        error: (err: any) => {
           this.isBulkProcessing = false;
-          this.toaster.error(this.l.instant('::LhdnBatchSubmitFailed'));
+          this.toaster.error(this.extractErrorMessage(err, '::LhdnBatchSubmitFailed'));
         },
       });
     }
@@ -342,11 +342,17 @@ export class SalesInvoiceListComponent implements OnInit {
           this.toaster.success('::ConsolidatedIntoInvoicesCount', '::ConsolidateInvoices', { messageLocalizationParams: [String(createdIds.length)] });
           this.loadData();
         },
-        error: () => {
+        error: (err: any) => {
           this.isBulkProcessing = false;
-          this.toaster.error('::FailedToConsolidateInvoices', '::ConsolidateInvoices');
+          this.toaster.error(this.extractErrorMessage(err, '::FailedToConsolidateInvoices'), '::ConsolidateInvoices');
         }
       });
+    }
+
+    private extractErrorMessage(err: any, fallbackKey: string): string {
+      return err?.error?.error?.data?.detail
+        || err?.error?.error?.message
+        || this.l.instant(fallbackKey);
     }
   
     // ── Outstanding & Overdue Helpers ──
