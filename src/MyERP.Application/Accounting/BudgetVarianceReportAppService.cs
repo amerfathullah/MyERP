@@ -44,6 +44,11 @@ public class BudgetVarianceReportAppService : ApplicationService, IBudgetVarianc
 
     public async Task<BudgetVarianceReportDto> GetReportAsync(BudgetVarianceRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         // Get submitted budgets for the fiscal year
         var budgets = await _budgetRepository.GetListAsync(b =>
             b.CompanyId == input.CompanyId &&
@@ -84,6 +89,10 @@ public class BudgetVarianceReportAppService : ApplicationService, IBudgetVarianc
         // Use input date range or full FY
         var fromDate = input.FromDate ?? fiscalYear.StartDate;
         var toDate = input.ToDate ?? fiscalYear.EndDate;
+        if (fromDate.Date > toDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
 
         // Build budget map: accountId → total budget amount
         var budgetMap = new Dictionary<Guid, decimal>();

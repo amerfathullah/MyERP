@@ -228,10 +228,12 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
         }
 
         // Validate all charge expense accounts belong to the voucher's company (per ERPNext validate_expense_accounts)
+        // and are not Receivable/Payable party accounts (ERPNext PR #66608)
         var accountRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Account, Guid>>();
         var expenseAccountIds = input.Charges.Select(c => c.ExpenseAccountId).Distinct().ToList();
         var accountQuery = await accountRepo.GetQueryableAsync();
         var accounts = accountQuery.Where(a => expenseAccountIds.Contains(a.Id)).ToList();
+        var accountById = accounts.ToDictionary(a => a.Id);
         foreach (var account in accounts)
         {
             if (account.CompanyId != input.CompanyId)
@@ -239,6 +241,17 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
                 throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                     .WithData("accountCompany", account.CompanyId)
                     .WithData("voucherCompany", input.CompanyId);
+            }
+        }
+        for (int i = 0; i < input.Charges.Length; i++)
+        {
+            if (accountById.TryGetValue(input.Charges[i].ExpenseAccountId, out var chargeAccount))
+            {
+                TransactionValidationService.ValidateAccountIsNotPartyAccount(
+                    i + 1,
+                    chargeAccount.AccountName,
+                    chargeAccount.AccountSubType,
+                    "Expense");
             }
         }
 

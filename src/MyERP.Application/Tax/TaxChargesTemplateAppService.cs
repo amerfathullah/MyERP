@@ -124,6 +124,7 @@ public class TaxChargesTemplateAppService : ApplicationService, ITaxChargesTempl
         }
 
         template.Validate();
+        await ValidateTaxRowAccountsAsync(input.Rows);
 
         // Enforce unique default per (company, template_type, tax_category)
         if (template.IsDefault)
@@ -171,6 +172,7 @@ public class TaxChargesTemplateAppService : ApplicationService, ITaxChargesTempl
         }
 
         template.Validate();
+        await ValidateTaxRowAccountsAsync(input.Rows);
 
         if (template.IsDefault)
             await ClearOtherDefaultsAsync(template);
@@ -192,6 +194,39 @@ public class TaxChargesTemplateAppService : ApplicationService, ITaxChargesTempl
     public async Task DeleteAsync(Guid id)
     {
         await _repository.DeleteAsync(id);
+    }
+
+    /// <summary>
+    /// Rejects Receivable/Payable party accounts used as Tax &amp; Charges account
+    /// (ERPNext PR #66608: sales_taxes_and_charges_template.py / taxes.py).
+    /// </summary>
+    private async Task ValidateTaxRowAccountsAsync(IReadOnlyList<CreateTaxChargesTemplateRowDto> rows)
+    {
+        var accountRepo = LazyServiceProvider?.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>();
+        if (accountRepo == null) return;
+
+        var accountIds = rows
+            .Where(r => r.AccountId.HasValue && r.AccountId.Value != Guid.Empty)
+            .Select(r => r.AccountId!.Value)
+            .Distinct()
+            .ToList();
+        if (accountIds.Count == 0) return;
+
+        var query = await accountRepo.GetQueryableAsync();
+        var accountsById = query.Where(a => accountIds.Contains(a.Id)).ToDictionary(a => a.Id);
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var accountId = rows[i].AccountId;
+            if (accountId.HasValue && accountsById.TryGetValue(accountId.Value, out var account))
+            {
+                Core.DomainServices.TransactionValidationService.ValidateAccountIsNotPartyAccount(
+                    i + 1,
+                    account.AccountName,
+                    account.AccountSubType,
+                    "Tax");
+            }
+        }
     }
 
     /// <summary>Toggle template enabled/disabled state.</summary>

@@ -1245,6 +1245,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     [Authorize(MyERPPermissions.EInvoice.Default)]
     public async Task<LhdnVatReportDto> GetVatReportAsync(LhdnVatReportRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var taxCategories = new Dictionary<string, string>
         {
             { "01", "Sales Tax" },

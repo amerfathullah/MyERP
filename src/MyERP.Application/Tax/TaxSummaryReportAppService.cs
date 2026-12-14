@@ -50,6 +50,11 @@ public class TaxSummaryReportAppService : ApplicationService, ITaxSummaryReportA
     /// </summary>
     public async Task<TaxSummaryDto> GetTaxSummaryAsync(Guid companyId, DateTime fromDate, DateTime toDate)
     {
+        if (fromDate.Date > toDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var siQuery = await _siRepository.GetQueryableAsync();
         var piQuery = await _piRepository.GetQueryableAsync();
         var toDateExclusive = toDate.Date.AddDays(1);

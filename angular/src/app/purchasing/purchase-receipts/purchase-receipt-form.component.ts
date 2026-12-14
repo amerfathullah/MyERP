@@ -319,6 +319,13 @@ export class PurchaseReceiptFormComponent implements OnInit {
     );
   }
 
+  private loadItems(companyId?: string | null): void {
+    const cid = companyId || this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(
+      res => this.availableItems.set(res.items ?? [])
+    );
+  }
+
   ngOnInit(): void {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
@@ -332,12 +339,11 @@ export class PurchaseReceiptFormComponent implements OnInit {
       res => this.suppliers.set(res.items ?? [])
     );
     this.loadWarehouses(this.form.get('companyId')?.value);
+    this.loadItems(this.form.get('companyId')?.value);
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
       this.loadWarehouses(companyId);
+      this.loadItems(companyId);
     });
-    this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(
-      res => this.availableItems.set(res.items ?? [])
-    );
 
     if (this.isEditMode) {
       this.service.get(this.entityId!).subscribe(pr => {

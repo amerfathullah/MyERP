@@ -48,6 +48,11 @@ public class CashFlowStatementAppService : ApplicationService, ICashFlowStatemen
 
     public async Task<CashFlowStatementDto> GetCashFlowStatementAsync(CashFlowRequestDto input)
     {
+        if (input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var accounts = await _accountRepository.GetListAsync(a => a.CompanyId == input.CompanyId && !a.IsGroup);
 
         // Categorize accounts by type for the statement

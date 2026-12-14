@@ -93,6 +93,13 @@ export class DeliveryNoteFormComponent implements OnInit {
     );
   }
 
+  private loadItems(companyId?: string | null): void {
+    const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
+    this.itemService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(
+      res => this.availableItems.set(res.items ?? [])
+    );
+  }
+
   get items(): FormArray { return this.form.get('items') as FormArray; }
 
   ngOnInit(): void {
@@ -100,12 +107,11 @@ export class DeliveryNoteFormComponent implements OnInit {
       res => this.customers.set(res.items ?? [])
     );
     this.loadWarehouses(this.form.get('companyId')?.value);
+    this.loadItems(this.form.get('companyId')?.value);
     this.form.get('companyId')?.valueChanges.subscribe((cid) => {
       this.loadWarehouses(cid);
+      this.loadItems(cid);
     });
-    this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(
-      res => this.availableItems.set(res.items ?? [])
-    );
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe(
       res => this.companies.set(res.items ?? [])
     );

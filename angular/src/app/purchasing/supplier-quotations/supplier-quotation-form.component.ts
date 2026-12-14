@@ -89,10 +89,11 @@ export class SupplierQuotationFormComponent implements OnInit {
   };
 
   ngOnInit() {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
     this.supplierService.getList({ maxResultCount: 200 } as any).subscribe(r =>
       this.suppliers.set((r.items ?? []).map((s: any) => ({ id: s.id, name: s.supplierName ?? s.name })))
     );
-    this.itemService.getList({ maxResultCount: 500 } as any).subscribe(r =>
+    this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r =>
       this.availableItems.set((r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName })))
     );
   }

@@ -350,6 +350,11 @@ public class ReportingAppService : ApplicationService, IReportingAppService
 
     public async Task<ProfitLossReportDto> GetProfitLossAsync(ProfitLossRequestDto input)
     {
+        if (input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var result = await BuildProfitLossForPeriodAsync(
             input.CompanyId, input.FromDate, input.ToDate, input.FinanceBook, input.IncludeDefaultBookEntries);
 
@@ -744,6 +749,11 @@ public class ReportingAppService : ApplicationService, IReportingAppService
 
     public async Task<PartyTrialBalanceReportDto> GetTrialBalanceForPartyAsync(PartyTrialBalanceRequestDto input)
     {
+        if (input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var company = await _companyRepository.FindAsync(input.CompanyId);
         var currency = company?.CurrencyCode ?? "MYR";
 
@@ -925,6 +935,11 @@ public class ReportingAppService : ApplicationService, IReportingAppService
 
     public async Task<FinancialRatiosReportDto> GetFinancialRatiosAsync(FinancialRatiosRequestDto input)
     {
+        if (input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var currentRatios = await CalculateFinancialRatiosForPeriodAsync(input.CompanyId, input.FromDate, input.ToDate);
 
         DateTime? prevFrom = null;
@@ -1285,6 +1300,11 @@ public class ReportingAppService : ApplicationService, IReportingAppService
     public async Task<GeneralPaymentLedgerComparisonReportDto> GetGeneralAndPaymentLedgerComparisonAsync(
         GeneralPaymentLedgerComparisonRequestDto input)
     {
+        if (input.PeriodStartDate.HasValue && input.PeriodEndDate.HasValue && input.PeriodStartDate.Value.Date > input.PeriodEndDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var accounts = await _accountRepository.GetListAsync(a =>
             a.CompanyId == input.CompanyId &&
             !a.IsGroup &&
@@ -1509,6 +1529,11 @@ public class ReportingAppService : ApplicationService, IReportingAppService
     public async Task<ProfitabilityAnalysisReportDto> GetProfitabilityAnalysisAsync(
         ProfitabilityAnalysisRequestDto input)
     {
+        if (input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var allowedFinanceBooks = await ResolveAllowedFinanceBooksAsync(
             input.CompanyId, input.FinanceBook, input.IncludeDefaultBookEntries);
 

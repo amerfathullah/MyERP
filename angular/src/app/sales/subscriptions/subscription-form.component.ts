@@ -189,6 +189,7 @@ export class SubscriptionFormComponent implements OnInit {
         if (!this.form.companyId && list.length > 0 && list[0].id) {
           this.form.companyId = list[0].id;
           this.loadCostCenters(list[0].id);
+          this.loadItems(list[0].id);
         }
       },
       error: () => this.toaster.error('::FailedToLoadData'),
@@ -204,7 +205,12 @@ export class SubscriptionFormComponent implements OnInit {
       error: () => this.toaster.error('::FailedToLoadData'),
     });
 
-    this.itemService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe({
+    this.loadItems(this.form.companyId);
+  }
+
+  private loadItems(companyId?: string): void {
+    const cid = companyId || this.form.companyId || this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500 } as any).subscribe({
       next: res => this.items.set(res.items ?? []),
       error: () => this.toaster.error('::FailedToLoadData'),
     });
@@ -213,6 +219,7 @@ export class SubscriptionFormComponent implements OnInit {
   onCompanyChange(): void {
     this.isDirty = true;
     this.loadCostCenters(this.form.companyId);
+    this.loadItems(this.form.companyId);
     this.refreshAllPlanDimensions();
   }
 

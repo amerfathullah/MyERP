@@ -94,11 +94,11 @@ export class MaterialRequestFormComponent implements OnInit {
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe((res) => this.companies.set(res.items ?? []));
     this.loadWarehouses(this.form.get('companyId')?.value);
+    this.loadItems(this.form.get('companyId')?.value);
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
       this.loadWarehouses(companyId);
+      this.loadItems(companyId);
     });
-    this.itemService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' })
-      .subscribe((res) => this.availableItems.set(res.items ?? []));
 
     // Load active SOs for "Get Items from SO" feature
     this.salesOrderService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'orderDate desc', status: 'ToDeliverAndBill' } as any)
@@ -106,6 +106,12 @@ export class MaterialRequestFormComponent implements OnInit {
         next: res => this.salesOrders.set(res.items ?? []),
         error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
       });
+  }
+
+  private loadItems(companyId?: string | null): void {
+    const cid = companyId || this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
+    this.itemService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: '' })
+      .subscribe((res) => this.availableItems.set(res.items ?? []));
   }
 
   private loadWarehouses(companyId?: string | null): void {

@@ -64,6 +64,11 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
     public async Task<StatementOfAccountsDto> GetCustomerStatementAsync(
         Guid customerId, Guid companyId, DateTime fromDate, DateTime toDate)
     {
+        if (fromDate.Date > toDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var siQuery = await _siRepository.GetQueryableAsync();
         var peQuery = await GetPaymentQueryableWithTaxesAsync();
         var toDateExclusive = toDate.Date.AddDays(1);
@@ -201,6 +206,11 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
     public async Task<SupplierStatementDto> GetSupplierStatementAsync(
         Guid supplierId, Guid companyId, DateTime fromDate, DateTime toDate)
     {
+        if (fromDate.Date > toDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var piQuery = await _piRepository.GetQueryableAsync();
         var peQuery = await GetPaymentQueryableWithTaxesAsync();
         var toDateExclusive = toDate.Date.AddDays(1);
