@@ -431,6 +431,18 @@ export class PosComponent implements OnInit, OnDestroy {
     });
   }
 
+  /**
+   * Per ERPNext PR #70639: display numeric quantity (including "0") for stock items,
+   * and only show "Non stock item" when isStockItem is explicitly false.
+   */
+  getStockQtyDisplay(item: PosItemDto): string {
+    if (item.isStockItem === false) {
+      return this.localization.instant('::NonStockItem');
+    }
+    const qty = item.availableQty ?? 0;
+    return String(qty);
+  }
+
   onBarcodeKeydown(event: KeyboardEvent): void {
     if (event.key === 'Enter') {
       event.preventDefault();

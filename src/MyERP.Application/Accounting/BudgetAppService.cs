@@ -6,6 +6,7 @@ using MyERP.Core;
 using MyERP.Dtos;
 using MyERP.Permissions;
 using Microsoft.AspNetCore.Authorization;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
@@ -56,6 +57,33 @@ public class BudgetAppService : ApplicationService, IBudgetAppService
     [Authorize(MyERPPermissions.Budgets.Create)]
     public async Task<BudgetDto> CreateAsync(CreateBudgetDto input)
     {
+        if (input.Accounts.Length > 0)
+        {
+            var accountRepo = LazyServiceProvider?.LazyGetService<IRepository<Account, Guid>>();
+            if (accountRepo != null)
+            {
+                foreach (var accountId in input.Accounts.Select(a => a.AccountId).Distinct())
+                {
+                    var account = await accountRepo.FindAsync(accountId)
+                        ?? (await accountRepo.GetQueryableAsync()).FirstOrDefault(a => a.Id == accountId);
+                    if (account == null) continue;
+
+                    if (input.CompanyId != Guid.Empty && account.CompanyId != Guid.Empty && account.CompanyId != input.CompanyId)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("accountCompany", account.CompanyId)
+                            .WithData("budgetCompany", input.CompanyId);
+                    }
+                    if (account.IsGroup)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                            .WithData("accountCode", account.AccountCode)
+                            .WithData("accountName", account.AccountName);
+                    }
+                }
+            }
+        }
+
         var budget = new Budget(GuidGenerator.Create(), input.CompanyId, input.FiscalYearId,
             input.BudgetAgainst, input.BudgetAgainstId, CurrentTenant.Id)
         {

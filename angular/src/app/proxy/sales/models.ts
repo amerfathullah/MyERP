@@ -1970,6 +1970,8 @@ export interface PosItemDto {
   sellingPrice?: number;
   uom?: string;
   barcode?: string | null;
+  isStockItem?: boolean;
+  availableQty?: number;
 }
 
 export interface PosItemSearchDto {

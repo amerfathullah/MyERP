@@ -83,6 +83,8 @@ public class PosItemDto
     public decimal SellingPrice { get; set; }
     public string Uom { get; set; } = null!;
     public string? Barcode { get; set; }
+    public bool IsStockItem { get; set; } = true;
+    public decimal AvailableQty { get; set; }
 }
 
 public class PosItemSearchDto

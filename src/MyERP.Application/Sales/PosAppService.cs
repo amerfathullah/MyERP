@@ -404,6 +404,15 @@ public class PosAppService : ApplicationService, IPosAppService
 
         var items = query.Take(input.MaxResultCount).ToList();
 
+        // Per ERPNext PR #70639: expose IsStockItem and warehouse AvailableQty so UI displays
+        // "0" for out-of-stock stock items instead of mislabeling them as "Non stock item".
+        Dictionary<Guid, decimal> qtyByItemId = new();
+        if (warehouseId.HasValue)
+        {
+            var stockItemIds = items.Where(i => i.MaintainStock).Select(i => i.Id).ToList();
+            qtyByItemId = await GetWarehouseStockQtyByItemIdAsync(warehouseId.Value, stockItemIds);
+        }
+
         return new PagedResultDto<PosItemDto>(
             items.Count,
             items.Select(i => new PosItemDto
@@ -414,7 +423,32 @@ public class PosAppService : ApplicationService, IPosAppService
                 SellingPrice = i.StandardSellingPrice ?? 0,
                 Uom = i.Uom,
                 Barcode = i.Barcode,
+                IsStockItem = i.MaintainStock,
+                AvailableQty = i.MaintainStock ? qtyByItemId.GetValueOrDefault(i.Id, 0m) : 0m,
             }).ToList());
+    }
+
+    private async Task<Dictionary<Guid, decimal>> GetWarehouseStockQtyByItemIdAsync(
+        Guid warehouseId,
+        IReadOnlyCollection<Guid> stockItemIds)
+    {
+        if (stockItemIds.Count == 0 || LazyServiceProvider == null)
+            return new Dictionary<Guid, decimal>();
+
+        var binRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Bin, Guid>>();
+        if (binRepo == null)
+            return new Dictionary<Guid, decimal>();
+
+        var binQuery = await binRepo.GetQueryableAsync();
+        if (binQuery == null)
+            return new Dictionary<Guid, decimal>();
+
+        return binQuery
+            .Where(b => b.WarehouseId == warehouseId && stockItemIds.Contains(b.ItemId))
+            .Select(b => new { b.ItemId, b.ActualQty })
+            .ToList()
+            .GroupBy(b => b.ItemId)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.ActualQty));
     }
 
     public async Task<BarcodeScanResultDto> ScanBarcodeAsync(ScanBarcodeInput input)

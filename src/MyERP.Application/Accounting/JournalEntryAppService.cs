@@ -206,11 +206,18 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
 
         var accountIds = input.Lines.Select(l => l.AccountId).Distinct().ToList();
         var accountRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Account, Guid>>();
-        var accountCurrencies = (await accountRepo.GetQueryableAsync())
+        var accountInfos = (await accountRepo.GetQueryableAsync())
             .Where(a => accountIds.Contains(a.Id))
-            .Select(a => new { a.Id, a.Currency })
-            .ToList()
-            .ToDictionary(a => a.Id, a => a.Currency);
+            .Select(a => new { a.Id, a.Currency, a.IsGroup, a.AccountName, a.AccountCode })
+            .ToList();
+        var groupAccount = accountInfos.FirstOrDefault(a => a.IsGroup);
+        if (groupAccount != null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                .WithData("accountCode", groupAccount.AccountCode)
+                .WithData("accountName", groupAccount.AccountName);
+        }
+        var accountCurrencies = accountInfos.ToDictionary(a => a.Id, a => a.Currency);
 
         var partyValidation = LazyServiceProvider.LazyGetRequiredService<Core.DomainServices.PartyValidationService>();
         var hasForeignCurrencyRow = false;

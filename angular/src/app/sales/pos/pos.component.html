@@ -93,9 +93,17 @@
       @for (item of items(); track item.id) {
         <div class="col-6 col-md-4 col-xl-3">
           <button class="btn btn-outline-secondary w-100 d-flex flex-column align-items-start p-2"
-            style="height: 5.5rem;" (click)="addToCart(item)">
-            <span class="fw-medium small text-truncate w-100">{{ item.itemName }}</span>
-            <span class="small text-muted font-monospace mt-auto">{{ "" | companyCurrency }} {{ item.sellingPrice | number:'1.2-2' }}</span>
+            style="height: 6rem;" (click)="addToCart(item)">
+            <span class="fw-medium small text-truncate w-100 text-start">{{ item.itemName }}</span>
+            <div class="d-flex justify-content-between align-items-center w-100 mt-auto">
+              <span class="small text-muted font-monospace">{{ "" | companyCurrency }} {{ item.sellingPrice | number:'1.2-2' }}</span>
+              <span class="badge"
+                [class.text-bg-secondary]="item.isStockItem === false"
+                [class.text-bg-danger]="item.isStockItem !== false && (item.availableQty ?? 0) <= 0"
+                [class.text-bg-success]="item.isStockItem !== false && (item.availableQty ?? 0) > 0">
+                {{ getStockQtyDisplay(item) }}
+              </span>
+            </div>
           </button>
         </div>
       } @empty {

@@ -302,10 +302,17 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         if (input.PostingDate == default)
             input.PostingDate = DateTime.UtcNow.Date;
 
+        var paymentAccountIds = new List<Guid> { input.PaidFromAccountId, input.PaidToAccountId };
+        if (input.Taxes != null)
+            paymentAccountIds.AddRange(input.Taxes.Select(t => t.AccountId));
+        var distinctAccountIds = paymentAccountIds.Where(id => id != Guid.Empty).Distinct().ToList();
+
         var companyRestriction = LazyServiceProvider.LazyGetRequiredService<Core.DomainServices.CompanyRestrictionValidationService>();
         await companyRestriction.ValidateTransactionCompanyAsync(
             "PaymentEntry", input.CompanyId,
-            accountIds: new[] { input.PaidFromAccountId, input.PaidToAccountId });
+            accountIds: distinctAccountIds);
+
+        await ValidatePaymentAccountsNotGroupAsync(distinctAccountIds);
 
         await ValidatePartyDetailsAsync(
             input.PartyType,
@@ -1711,6 +1718,10 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         entry.TargetExchangeRate = input.TargetExchangeRate > 0m ? input.TargetExchangeRate : 1m;
         entry.PaidFromAccountId = input.PaidFromAccountId != Guid.Empty ? input.PaidFromAccountId : entry.PaidFromAccountId;
         entry.PaidToAccountId = input.PaidToAccountId != Guid.Empty ? input.PaidToAccountId : entry.PaidToAccountId;
+        var updatedAccountIds = new List<Guid> { entry.PaidFromAccountId, entry.PaidToAccountId };
+        if (input.Taxes != null)
+            updatedAccountIds.AddRange(input.Taxes.Select(t => t.AccountId));
+        await ValidatePaymentAccountsNotGroupAsync(updatedAccountIds.Where(id => id != Guid.Empty).Distinct().ToList());
         entry.ValidateInternalTransferAccounts();
         await SetInternalTransferBankAccountsAsync(entry);
         await ValidateTransactionReferenceAsync(
@@ -2486,6 +2497,38 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
             {
                 dto.PaidToAccountCurrency ??= acc.Currency;
                 dto.PaidToAccountType ??= acc.AccountType.ToString();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Rejects group (non-leaf) GL accounts on Payment Entry paid-from, paid-to, or tax rows.
+    /// Per ERPNext PaymentEntry account validation (is_group = 0).
+    /// </summary>
+    private async Task ValidatePaymentAccountsNotGroupAsync(IReadOnlyCollection<Guid> accountIds)
+    {
+        if (accountIds.Count == 0 || LazyServiceProvider == null)
+            return;
+
+        var accountRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Account, Guid>>();
+        if (accountRepo == null)
+            return;
+
+        IQueryable<Account>? queryable = null;
+        foreach (var accountId in accountIds)
+        {
+            var acc = await accountRepo.FindAsync(accountId);
+            if (acc == null)
+            {
+                queryable ??= await accountRepo.GetQueryableAsync();
+                acc = queryable?.FirstOrDefault(a => a.Id == accountId);
+            }
+
+            if (acc?.IsGroup == true)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", acc.AccountCode)
+                    .WithData("accountName", acc.AccountName);
             }
         }
     }

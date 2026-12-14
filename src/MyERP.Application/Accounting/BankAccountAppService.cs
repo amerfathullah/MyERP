@@ -53,6 +53,8 @@ public class BankAccountAppService : ApplicationService, IBankAccountAppService
     [Authorize(MyERPPermissions.Accounts.Create)]
     public async Task<BankAccountDto> CreateAsync(CreateUpdateBankAccountDto input)
     {
+        await ValidateGlAccountAsync(input.CompanyId, input.AccountId);
+
         // Validate 1:1 GL account mapping
         var existing = (await _bankAccountRepo.GetQueryableAsync())
             .FirstOrDefault(b => b.AccountId == input.AccountId && b.CompanyId == input.CompanyId);
@@ -83,6 +85,8 @@ public class BankAccountAppService : ApplicationService, IBankAccountAppService
     [Authorize(MyERPPermissions.Accounts.Edit)]
     public async Task<BankAccountDto> UpdateAsync(Guid id, CreateUpdateBankAccountDto input)
     {
+        await ValidateGlAccountAsync(input.CompanyId, input.AccountId);
+
         var ba = await _bankAccountRepo.GetAsync(id);
 
         // Validate 1:1 if account changed
@@ -142,5 +146,31 @@ public class BankAccountAppService : ApplicationService, IBankAccountAppService
     public async Task DeleteAsync(Guid id)
     {
         await _bankAccountRepo.DeleteAsync(id);
+    }
+
+    private async Task ValidateGlAccountAsync(Guid companyId, Guid accountId)
+    {
+        if (accountId == Guid.Empty) return;
+
+        var accountRepo = LazyServiceProvider?.LazyGetService<IRepository<Account, Guid>>();
+        if (accountRepo == null) return;
+
+        var account = await accountRepo.FindAsync(accountId)
+            ?? (await accountRepo.GetQueryableAsync()).FirstOrDefault(a => a.Id == accountId);
+        if (account == null) return;
+
+        if (companyId != Guid.Empty && account.CompanyId != Guid.Empty && account.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("accountCompany", account.CompanyId)
+                .WithData("bankAccountCompany", companyId);
+        }
+
+        if (account.IsGroup)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                .WithData("accountCode", account.AccountCode)
+                .WithData("accountName", account.AccountName);
+        }
     }
 }

@@ -177,6 +177,12 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
                 .WithData("companyId", companyId)
                 .WithData("detail", $"Account '{account.AccountName}' does not belong to the selected Company.");
         }
+        if (account?.IsGroup == true)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                .WithData("accountCode", account.AccountCode)
+                .WithData("accountName", account.AccountName);
+        }
     }
 
     [Authorize(MyERPPermissions.ProcessDeferredAccountings.Delete)]

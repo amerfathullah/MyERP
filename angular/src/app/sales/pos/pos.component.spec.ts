@@ -439,5 +439,26 @@ describe('PosComponent Logic', () => {
         Object.defineProperty(window, 'history', { value: origHistory, configurable: true });
       }
     });
+
+    it('displays 0 for zero-stock items and NonStockItem only for non-stock items (ERPNext #70639)', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: PosService, useValue: { searchItems: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: PosOpeningService, useValue: { getCurrentOpen: vi.fn().mockReturnValue(of(null)) } },
+          { provide: PosProfileService, useValue: { getForCurrentUser: vi.fn().mockReturnValue(of([])) } },
+          { provide: ConfigStateService, useValue: { getOne: vi.fn().mockReturnValue({ id: 'user-1' }) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ToasterService, useValue: { success: vi.fn(), warn: vi.fn(), error: vi.fn(), info: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PosComponent());
+      expect(comp.getStockQtyDisplay({ id: '1', itemName: 'Widget', isStockItem: true, availableQty: 0 })).toBe('0');
+      expect(comp.getStockQtyDisplay({ id: '2', itemName: 'Bolt', isStockItem: true, availableQty: 14 })).toBe('14');
+      expect(comp.getStockQtyDisplay({ id: '3', itemName: 'Service', isStockItem: false, availableQty: 0 })).toBe('::NonStockItem');
+    });
   });
 });

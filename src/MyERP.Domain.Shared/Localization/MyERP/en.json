@@ -8019,7 +8019,8 @@
     "Owner": "Owner",
     "SavedSuccessfully": "Saved successfully",
     "ServiceExpenseItems": "Service / Expense Items",
-    "TotalCapitalizedValue": "Total Capitalized Value"
+    "TotalCapitalizedValue": "Total Capitalized Value",
+    "NonStockItem": "Non stock item"
   }
 }
 
