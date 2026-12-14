@@ -98,9 +98,9 @@ export class EinvoiceConsolidationComponent implements OnInit {
         this.selectedCandidateIds.set([]);
         this.loadingCandidates.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.loadingCandidates.set(false);
-        this.toaster.error('::FailedToLoad');
+        this.toaster.error(this.extractError(err, '::FailedToLoad'));
       }
     });
   }
@@ -163,9 +163,9 @@ export class EinvoiceConsolidationComponent implements OnInit {
           this.loadHistory();
           this.setTab('history');
         },
-        error: (err) => {
+        error: (err: any) => {
           this.consolidating.set(false);
-          this.toaster.error(err?.error?.message || '::ConsolidationFailed');
+          this.toaster.error(this.extractError(err, '::ConsolidationFailed'));
         }
       });
     });
@@ -180,6 +180,8 @@ export class EinvoiceConsolidationComponent implements OnInit {
 
     this.eInvoiceService.getConsolidations({
       companyId: companyId,
+      fromDate: this.fromDate() ? this.fromDate() : undefined,
+      toDate: this.toDate() ? this.toDate() : undefined,
       skipCount: page * this.pageSize,
       maxResultCount: this.pageSize
     }).subscribe({
@@ -188,9 +190,9 @@ export class EinvoiceConsolidationComponent implements OnInit {
         this.totalConsolidations.set(res.totalCount ?? 0);
         this.loadingHistory.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.loadingHistory.set(false);
-        this.toaster.error('::FailedToLoad');
+        this.toaster.error(this.extractError(err, '::FailedToLoad'));
       }
     });
   }
@@ -216,8 +218,8 @@ export class EinvoiceConsolidationComponent implements OnInit {
           this.toaster.success('::LhdnSubmissionStatusValue', undefined, { messageLocalizationParams: [String(submission.status ?? '')] });
           this.loadHistory(this.historyPage());
         },
-        error: (err) => {
-          this.toaster.error(err?.error?.message || '::SubmissionFailed');
+        error: (err: any) => {
+          this.toaster.error(this.extractError(err, '::SubmissionFailed'));
         }
       });
     });
@@ -229,5 +231,12 @@ export class EinvoiceConsolidationComponent implements OnInit {
 
   closeOriginalInvoicesModal(): void {
     this.selectedConsolidation.set(null);
+  }
+
+  private extractError(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.message
+      || err?.error?.message
+      || fallback;
   }
 }

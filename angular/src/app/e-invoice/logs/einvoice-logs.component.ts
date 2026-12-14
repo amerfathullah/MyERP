@@ -67,9 +67,9 @@ export class EinvoiceLogsComponent implements OnInit {
         this.totalCount.set(result.totalCount ?? 0);
         this.isLoading.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error('::FailedToLoad');
+        this.toaster.error(this.extractError(err, '::FailedToLoad'));
       },
     });
   }
@@ -88,10 +88,17 @@ export class EinvoiceLogsComponent implements OnInit {
         this.toaster.success('::StatusUpdatedValue', undefined, { messageLocalizationParams: [String(sub.status ?? '')] });
         this.loadLogs(this.currentPage());
       },
-      error: (err) => {
+      error: (err: any) => {
         this.refreshingId.set(null);
-        this.toaster.error(err?.error?.message || '::RefreshFailed');
+        this.toaster.error(this.extractError(err, '::RefreshFailed'));
       }
     });
+  }
+
+  private extractError(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.message
+      || err?.error?.message
+      || fallback;
   }
 }

@@ -1,4 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { throwError } from 'rxjs';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { EinvoiceLogsComponent } from './einvoice-logs.component';
+import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { LhdnSuccessLogDto } from '../../proxy/einvoice/models';
 
 /**
@@ -100,5 +106,31 @@ describe('E-Invoice Audit Logs Logic', () => {
   it('should correctly handle verified QR code URLs', () => {
     expect(sampleLogs[0].qrCodeUrl).toContain('myinvois.hasil.gov.my');
     expect(sampleLogs[2].qrCodeUrl).toBeUndefined();
+  });
+
+  it('surfaces ABP error messages when loadLogs or refreshStatus fails', () => {
+    const eInvoiceMock = {
+      getSuccessLogs: vi.fn().mockReturnValue(throwError(() => ({
+        error: { error: { message: 'Invalid date range.' } },
+      }))),
+      refreshStatus: vi.fn().mockReturnValue(throwError(() => ({
+        error: { error: { data: { detail: 'LHDN gateway timeout' } } },
+      }))),
+    };
+    const toasterMock = { error: vi.fn(), success: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: eInvoiceMock },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EinvoiceLogsComponent());
+    comp.loadLogs(0);
+    expect(toasterMock.error).toHaveBeenCalledWith('Invalid date range.');
+
+    comp.refreshStatus(sampleLogs[0]);
+    expect(toasterMock.error).toHaveBeenCalledWith('LHDN gateway timeout');
   });
 });

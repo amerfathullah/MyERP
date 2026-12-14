@@ -1,4 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { of, throwError } from 'rxjs';
+import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { EinvoiceConsolidationComponent } from './einvoice-consolidation.component';
+import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ConsolidationCandidateDto, EInvoiceConsolidationDto } from '../../proxy/einvoice/models';
 
 /**
@@ -73,5 +79,37 @@ describe('E-Invoice B2C Consolidation Logic', () => {
     expect(historyItem.originalInvoices?.length).toBe(2);
     expect(historyItem.consolidatedGrandTotal).toBe(4500.00);
     expect(historyItem.eInvoiceStatus).toBe('Valid');
+  });
+
+  it('forwards date filters to getConsolidations and extracts ABP error messages', () => {
+    const eInvoiceMock = {
+      getConsolidationCandidates: vi.fn().mockReturnValue(throwError(() => ({
+        error: { error: { message: 'From date cannot be after To date.' } },
+      }))),
+      getConsolidations: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+    };
+    const toasterMock = { error: vi.fn(), success: vi.fn(), warn: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: eInvoiceMock },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: { info: vi.fn() } },
+        { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EinvoiceConsolidationComponent());
+    comp.fromDate.set('2026-06-01');
+    comp.toDate.set('2026-06-30');
+    comp.loadHistory(0);
+
+    expect(eInvoiceMock.getConsolidations).toHaveBeenCalledWith(expect.objectContaining({
+      companyId: 'comp-1',
+      fromDate: '2026-06-01',
+      toDate: '2026-06-30',
+    }));
+
+    comp.loadCandidates();
+    expect(toasterMock.error).toHaveBeenCalledWith('From date cannot be after To date.');
   });
 });

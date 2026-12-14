@@ -108,6 +108,11 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                 .WithData("detail", "Subcontracting Order Project cannot differ from Purchase Order Project.");
         }
 
+        await ValidateProjectsCompanyAsync(
+            input.CompanyId,
+            input.Items.Where(i => i.ProjectId.HasValue).Select(i => i.ProjectId!.Value)
+                .Concat(projectId.HasValue ? new[] { projectId.Value } : Array.Empty<Guid>()));
+
 
         var warehouseIds = input.Items.Where(i => i.WarehouseId.HasValue).Select(i => i.WarehouseId!.Value).Distinct().ToList();
         if (warehouseIds.Count > 0)
@@ -737,6 +742,11 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                 .WithData("detail", "Subcontracting Receipt Project cannot differ from Subcontracting Order Project.");
         }
 
+        await ValidateProjectsCompanyAsync(
+            input.CompanyId,
+            input.Items.Where(i => i.ProjectId.HasValue).Select(i => i.ProjectId!.Value)
+                .Concat(projectId.HasValue ? new[] { projectId.Value } : Array.Empty<Guid>()));
+
         var supplierWarehouseId = input.SupplierWarehouseId ?? sco?.SupplierWarehouseId;
 
         var receiptWarehouseIds = input.Items.Where(i => i.WarehouseId.HasValue).Select(i => i.WarehouseId!.Value)
@@ -781,6 +791,11 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                         .WithData("costCenterCompany", cc.CompanyId)
                         .WithData("receiptCompany", input.CompanyId);
                 }
+                if (cc.IsGroup)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Cost Center '{cc.Name}' cannot be a group.");
+                }
             }
         }
 
@@ -800,6 +815,12 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                     throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                         .WithData("accountCompany", acc.CompanyId)
                         .WithData("receiptCompany", input.CompanyId);
+                }
+                if (acc.IsGroup)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                        .WithData("accountCode", acc.AccountCode)
+                        .WithData("accountName", acc.AccountName);
                 }
             }
         }
@@ -1676,5 +1697,31 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             .Where(i => i.HasSerialNo || wholeNumberUoms.Contains(i.Uom))
             .Select(i => i.Id)
             .ToHashSet();
+    }
+
+    private async Task ValidateProjectsCompanyAsync(Guid companyId, IEnumerable<Guid> projectIds)
+    {
+        if (LazyServiceProvider == null)
+            return;
+
+        var distinctIds = projectIds.Where(id => id != Guid.Empty).Distinct().ToList();
+        if (distinctIds.Count == 0)
+            return;
+
+        var projRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Projects.Entities.Project, Guid>>();
+        if (projRepo == null)
+            return;
+
+        foreach (var projId in distinctIds)
+        {
+            var proj = await projRepo.FindAsync(projId)
+                ?? (await projRepo.GetQueryableAsync())?.FirstOrDefault(p => p.Id == projId);
+            if (proj != null && companyId != Guid.Empty && proj.CompanyId != Guid.Empty && proj.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("projectCompany", proj.CompanyId)
+                    .WithData("documentCompany", companyId);
+            }
+        }
     }
 }

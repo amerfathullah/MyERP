@@ -1131,6 +1131,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     [Authorize(MyERPPermissions.EInvoice.Default)]
     public async Task<List<LhdnStatusReportItemDto>> GetSalesStatusReportAsync(LhdnStatusReportRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var salesQuery = await _salesInvoiceRepository.GetQueryableAsync();
         var customerQuery = await _customerRepository.GetQueryableAsync();
 
@@ -1186,6 +1191,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     [Authorize(MyERPPermissions.EInvoice.Default)]
     public async Task<List<LhdnStatusReportItemDto>> GetPurchaseStatusReportAsync(LhdnStatusReportRequestDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var purchaseQuery = await _purchaseInvoiceRepository.GetQueryableAsync();
         var supplierQuery = await _supplierRepository.GetQueryableAsync();
 
@@ -1518,6 +1528,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     [Authorize(MyERPPermissions.EInvoice.Default)]
     public async Task<List<ConsolidationCandidateDto>> GetConsolidationCandidatesAsync(GetConsolidationCandidatesInputDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var salesQuery = await _salesInvoiceRepository.GetQueryableAsync();
         var custQuery = await _customerRepository.GetQueryableAsync();
         var consolQuery = await _consolidationRepository.GetQueryableAsync();
@@ -1582,6 +1597,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     [Authorize(MyERPPermissions.EInvoice.Default)]
     public async Task<PagedResultDto<EInvoiceConsolidationDto>> GetConsolidationsAsync(GetConsolidationsInputDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var consolQuery = await _consolidationRepository.GetQueryableAsync();
         var salesQuery = await _salesInvoiceRepository.GetQueryableAsync();
         var custQuery = await _customerRepository.GetQueryableAsync();
@@ -1589,6 +1609,16 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         if (input.CompanyId.HasValue)
         {
             consolQuery = consolQuery.Where(x => x.CompanyId == input.CompanyId.Value);
+        }
+        if (input.FromDate.HasValue)
+        {
+            var fromDate = DateRangeHelper.StartOfDay(input.FromDate.Value);
+            consolQuery = consolQuery.Where(x => x.CreationTime >= fromDate);
+        }
+        if (input.ToDate.HasValue)
+        {
+            var toDateExclusive = DateRangeHelper.ExclusiveNextDay(input.ToDate.Value);
+            consolQuery = consolQuery.Where(x => x.CreationTime < toDateExclusive);
         }
 
         var totalCount = await AsyncExecuter.CountAsync(
@@ -1666,6 +1696,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     [Authorize(MyERPPermissions.EInvoice.Default)]
     public async Task<PagedResultDto<LhdnSuccessLogDto>> GetSuccessLogsAsync(GetLhdnSuccessLogsInputDto input)
     {
+        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
         var logQuery = await _successLogRepository.GetQueryableAsync();
 
         if (input.CompanyId.HasValue)
