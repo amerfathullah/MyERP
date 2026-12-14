@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { CurrencyExchangeSettingsService } from '../../proxy/accounting/currency-exchange-settings.service';
 import type { TestCurrencyExchangeApiResponseDto } from '../../proxy/accounting/models';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-currency-exchange-settings',
@@ -151,6 +152,7 @@ import type { TestCurrencyExchangeApiResponseDto } from '../../proxy/accounting/
 export class CurrencyExchangeSettingsComponent implements OnInit {
   private fb = inject(FormBuilder);
   private service = inject(CurrencyExchangeSettingsService);
+  private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
   form: FormGroup;
@@ -259,9 +261,11 @@ export class CurrencyExchangeSettingsComponent implements OnInit {
   }
 
   testApi() {
+    const toCurrency = this.companyContext.currentCurrency?.() || 'MYR';
+    const fromCurrency = toCurrency === 'USD' ? 'EUR' : 'USD';
     this.service.testConnection({
-      fromCurrency: 'USD',
-      toCurrency: 'MYR',
+      fromCurrency,
+      toCurrency,
       transactionDate: new Date().toISOString().split('T')[0],
     }).subscribe({
       next: (res) => {

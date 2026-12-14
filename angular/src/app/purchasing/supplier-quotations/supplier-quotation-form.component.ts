@@ -107,7 +107,7 @@ export class SupplierQuotationFormComponent implements OnInit {
       supplierId: this.form.supplierId || undefined,
       transactionDate: this.form.transactionDate,
       validTill: this.form.validTill || undefined,
-      currency: 'MYR',
+      currency: this.companyContext.currentCurrency?.() || 'MYR',
       items: this.form.items
         .filter((i: any) => i.itemId)
         .map((i: any) => ({ itemId: i.itemId, qty: i.qty || 0, rate: i.rate || 0 }))

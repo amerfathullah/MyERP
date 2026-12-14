@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { CurrencyExchangeService } from '../../proxy/accounting/currency-exchange.service';
 import type { CurrencyExchangeDto } from '../../proxy/accounting/models';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
   selector: 'app-currency-exchange',
@@ -88,6 +89,7 @@ import type { CurrencyExchangeDto } from '../../proxy/accounting/models';
 export class CurrencyExchangeComponent implements OnInit {
   private fb = inject(FormBuilder);
   private currencyExchangeService = inject(CurrencyExchangeService);
+  private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
 
@@ -95,11 +97,16 @@ export class CurrencyExchangeComponent implements OnInit {
   isLoading = signal(true);
 
   form = this.fb.group({
-    fromCurrency: ['USD', [Validators.required, Validators.maxLength(3)]],
-    toCurrency: ['MYR', [Validators.required, Validators.maxLength(3)]],
+    fromCurrency: [this.getDefaultFromCurrency(), [Validators.required, Validators.maxLength(3)]],
+    toCurrency: [this.companyContext.currentCurrency?.() || 'MYR', [Validators.required, Validators.maxLength(3)]],
     exchangeRate: [4.5, [Validators.required, Validators.min(0.000001)]],
     date: [new Date().toISOString().split('T')[0], Validators.required],
   });
+
+  private getDefaultFromCurrency(): string {
+    const companyCurrency = this.companyContext.currentCurrency?.() || 'MYR';
+    return companyCurrency === 'USD' ? 'EUR' : 'USD';
+  }
 
   ngOnInit(): void { this.loadRates(); }
 

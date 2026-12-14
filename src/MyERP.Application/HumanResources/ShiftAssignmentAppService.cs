@@ -63,6 +63,9 @@ public class ShiftAssignmentAppService : ApplicationService, IShiftAssignmentApp
     [Authorize(MyERPPermissions.Employees.Create)]
     public async Task<ShiftAssignmentDto> CreateAsync(CreateShiftAssignmentDto input)
     {
+        ValidateDates(input.StartDate, input.EndDate);
+        await ValidateEmployeeCompanyAsync(input.CompanyId, input.EmployeeId);
+
         var assignment = new ShiftAssignment(GuidGenerator.Create(), input.CompanyId, input.EmployeeId, input.ShiftTypeId, input.StartDate, CurrentTenant.Id)
         {
             EndDate = input.EndDate,
@@ -74,7 +77,10 @@ public class ShiftAssignmentAppService : ApplicationService, IShiftAssignmentApp
     [Authorize(MyERPPermissions.Employees.Edit)]
     public async Task<ShiftAssignmentDto> UpdateAsync(Guid id, CreateShiftAssignmentDto input)
     {
+        ValidateDates(input.StartDate, input.EndDate);
         var assignment = await _repository.GetAsync(id);
+        await ValidateEmployeeCompanyAsync(assignment.CompanyId, input.EmployeeId);
+
         assignment.EmployeeId = input.EmployeeId;
         assignment.ShiftTypeId = input.ShiftTypeId;
         assignment.StartDate = input.StartDate.Date;
@@ -85,4 +91,26 @@ public class ShiftAssignmentAppService : ApplicationService, IShiftAssignmentApp
 
     [Authorize(MyERPPermissions.Employees.Delete)]
     public async Task DeleteAsync(Guid id) => await _repository.DeleteAsync(id);
+
+    private static void ValidateDates(DateTime startDate, DateTime? endDate)
+    {
+        if (endDate.HasValue && endDate.Value.Date < startDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
+        }
+    }
+
+    private async Task ValidateEmployeeCompanyAsync(Guid companyId, Guid employeeId)
+    {
+        if (companyId == Guid.Empty || employeeId == Guid.Empty)
+            return;
+
+        var employee = await _employeeRepository.FindAsync(employeeId);
+        if (employee != null && employee.CompanyId != Guid.Empty && employee.CompanyId != companyId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("employeeCompany", employee.CompanyId)
+                .WithData("documentCompany", companyId);
+        }
+    }
 }

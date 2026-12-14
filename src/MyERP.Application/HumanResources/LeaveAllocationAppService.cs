@@ -77,6 +77,13 @@ public class LeaveAllocationAppService : ApplicationService, ILeaveAllocationApp
     [Authorize(MyERPPermissions.Employees.Create)]
     public async Task<LeaveAllocationDto> CreateAsync(CreateLeaveAllocationDto input)
     {
+        if (input.ToDate.Date < input.FromDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
+        }
+
+        await ValidateEmployeeCompanyAsync(input.CompanyId, input.EmployeeId);
+
         var alloc = new LeaveAllocation(
             GuidGenerator.Create(),
             input.CompanyId,
@@ -101,6 +108,11 @@ public class LeaveAllocationAppService : ApplicationService, ILeaveAllocationApp
     [Authorize(MyERPPermissions.Employees.Create)]
     public async Task<int> BulkAllocateAsync(BulkLeaveAllocationDto input)
     {
+        if (input.ToDate.Date < input.FromDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
+        }
+
         var employeeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Employee, Guid>>();
         var empQuery = await employeeRepo.GetQueryableAsync();
         var activeEmployees = empQuery
@@ -148,5 +160,24 @@ public class LeaveAllocationAppService : ApplicationService, ILeaveAllocationApp
                 .WithData("used", alloc.LeavesUsed);
         }
         await _repository.DeleteAsync(id);
+    }
+
+    private async Task ValidateEmployeeCompanyAsync(Guid companyId, Guid employeeId)
+    {
+        if (companyId == Guid.Empty || employeeId == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var empRepo = LazyServiceProvider.LazyGetService<IRepository<Employee, Guid>>();
+        if (empRepo == null)
+            return;
+
+        var employee = await empRepo.FindAsync(employeeId)
+            ?? (await empRepo.GetQueryableAsync())?.FirstOrDefault(e => e.Id == employeeId);
+        if (employee != null && employee.CompanyId != Guid.Empty && employee.CompanyId != companyId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("employeeCompany", employee.CompanyId)
+                .WithData("allocationCompany", companyId);
+        }
     }
 }

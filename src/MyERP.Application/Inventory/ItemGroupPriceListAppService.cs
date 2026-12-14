@@ -35,7 +35,9 @@ public class ItemGroupAppService : ApplicationService, IItemGroupAppService
     [Authorize(MyERPPermissions.Items.Create)]
     public async Task<ItemGroupDto> CreateAsync(CreateItemGroupDto input)
     {
-        await ValidateDefaultsAsync(input.DefaultWarehouseId, input.DefaultInventoryAccountId);
+        await ValidateDefaultsAsync(
+            input.DefaultWarehouseId, input.DefaultInventoryAccountId,
+            input.DefaultIncomeAccountId, input.DefaultExpenseAccountId);
         await ValidateParentAsync(groupId: null, input.ParentId);
 
         var ig = new ItemGroup(GuidGenerator.Create(), input.Name, input.IsGroup, input.ParentId, CurrentTenant.Id)
@@ -61,7 +63,9 @@ public class ItemGroupAppService : ApplicationService, IItemGroupAppService
     [Authorize(MyERPPermissions.Items.Edit)]
     public async Task<ItemGroupDto> UpdateAsync(Guid id, CreateItemGroupDto input)
     {
-        await ValidateDefaultsAsync(input.DefaultWarehouseId, input.DefaultInventoryAccountId);
+        await ValidateDefaultsAsync(
+            input.DefaultWarehouseId, input.DefaultInventoryAccountId,
+            input.DefaultIncomeAccountId, input.DefaultExpenseAccountId);
         await ValidateParentAsync(groupId: id, input.ParentId);
 
         var ig = await _repository.GetAsync(id);
@@ -239,7 +243,11 @@ public class ItemGroupAppService : ApplicationService, IItemGroupAppService
         }
     }
 
-    private async Task ValidateDefaultsAsync(Guid? defaultWarehouseId, Guid? defaultInventoryAccountId)
+    private async Task ValidateDefaultsAsync(
+        Guid? defaultWarehouseId,
+        Guid? defaultInventoryAccountId,
+        Guid? defaultIncomeAccountId = null,
+        Guid? defaultExpenseAccountId = null)
     {
         if (defaultWarehouseId.HasValue)
         {
@@ -270,6 +278,23 @@ public class ItemGroupAppService : ApplicationService, IItemGroupAppService
                     throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidAccountType)
                         .WithData("detail", $"Account '{acc.AccountName}' is not a stock asset account. Default inventory account must be an Asset Stock account.");
                 }
+            }
+        }
+
+        foreach (var accountId in new[] { defaultIncomeAccountId ?? Guid.Empty, defaultExpenseAccountId ?? Guid.Empty }
+            .Where(id => id != Guid.Empty).Distinct())
+        {
+            var accRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>()
+                ?? LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.Account, Guid>>();
+            if (accRepo == null) break;
+
+            var acc = await accRepo.FindAsync(accountId)
+                ?? (await accRepo.GetQueryableAsync())?.FirstOrDefault(a => a.Id == accountId);
+            if (acc?.IsGroup == true)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", acc.AccountCode)
+                    .WithData("accountName", acc.AccountName);
             }
         }
     }

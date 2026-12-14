@@ -71,6 +71,8 @@ public class AttendanceAppService : ApplicationService, IAttendanceAppService
     [Authorize(MyERPPermissions.Employees.Create)]
     public async Task<AttendanceDto> CreateAsync(CreateAttendanceDto input)
     {
+        await ValidateEmployeeCompanyAsync(input.CompanyId, input.EmployeeId);
+
         var attendance = new Attendance(GuidGenerator.Create(), input.CompanyId, input.EmployeeId, input.Date, input.Status, CurrentTenant.Id)
         {
             ShiftTypeId = input.ShiftTypeId,
@@ -85,6 +87,8 @@ public class AttendanceAppService : ApplicationService, IAttendanceAppService
     public async Task<AttendanceDto> UpdateAsync(Guid id, CreateAttendanceDto input)
     {
         var attendance = await _repository.GetAsync(id);
+        await ValidateEmployeeCompanyAsync(attendance.CompanyId, input.EmployeeId);
+
         attendance.EmployeeId = input.EmployeeId;
         attendance.Date = input.Date.Date;
         attendance.Status = input.Status;
@@ -97,4 +101,18 @@ public class AttendanceAppService : ApplicationService, IAttendanceAppService
 
     [Authorize(MyERPPermissions.Employees.Delete)]
     public async Task DeleteAsync(Guid id) => await _repository.DeleteAsync(id);
+
+    private async Task ValidateEmployeeCompanyAsync(Guid companyId, Guid employeeId)
+    {
+        if (companyId == Guid.Empty || employeeId == Guid.Empty)
+            return;
+
+        var employee = await _employeeRepository.FindAsync(employeeId);
+        if (employee != null && employee.CompanyId != Guid.Empty && employee.CompanyId != companyId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("employeeCompany", employee.CompanyId)
+                .WithData("documentCompany", companyId);
+        }
+    }
 }

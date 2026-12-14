@@ -76,6 +76,8 @@ public class LoanAppService : ApplicationService, ILoanAppService
                 .WithData("field", "AnnualInterestRate");
         }
 
+        await ValidateEmployeeCompanyAsync(input.CompanyId, input.EmployeeId);
+
         var number = await _numberGenerator.GenerateAsync("LOAN", input.CompanyId);
 
         var loan = new Loan(
@@ -178,6 +180,25 @@ public class LoanAppService : ApplicationService, ILoanAppService
         }
 
         return ObjectMapper.Map<Loan, LoanDto>(loan);
+    }
+
+    private async Task ValidateEmployeeCompanyAsync(Guid companyId, Guid employeeId)
+    {
+        if (companyId == Guid.Empty || employeeId == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var empRepo = LazyServiceProvider.LazyGetService<IRepository<Employee, Guid>>();
+        if (empRepo == null)
+            return;
+
+        var employee = await empRepo.FindAsync(employeeId)
+            ?? (await empRepo.GetQueryableAsync())?.FirstOrDefault(e => e.Id == employeeId);
+        if (employee != null && employee.CompanyId != Guid.Empty && employee.CompanyId != companyId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("employeeCompany", employee.CompanyId)
+                .WithData("loanCompany", companyId);
+        }
     }
 }
 

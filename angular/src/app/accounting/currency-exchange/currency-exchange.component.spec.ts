@@ -5,6 +5,7 @@ import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { CurrencyExchangeComponent } from './currency-exchange.component';
 import { CurrencyExchangeService } from '../../proxy/accounting/currency-exchange.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('CurrencyExchangeComponent', () => {
   it('requires confirmation before deleting an exchange rate', () => {
@@ -18,12 +19,14 @@ describe('CurrencyExchangeComponent', () => {
       providers: [
         FormBuilder,
         { provide: CurrencyExchangeService, useValue: serviceMock },
+        { provide: CompanyContextService, useValue: { currentCurrency: () => 'SGD' } },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
         { provide: ConfirmationService, useValue: confirmationMock },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new CurrencyExchangeComponent());
+    expect(comp.form.get('toCurrency')?.value).toBe('SGD');
     comp.deleteRate('ce-1');
     expect(serviceMock.delete).not.toHaveBeenCalled();
 
@@ -45,12 +48,15 @@ describe('CurrencyExchangeComponent', () => {
       providers: [
         FormBuilder,
         { provide: CurrencyExchangeService, useValue: serviceMock },
+        { provide: CompanyContextService, useValue: { currentCurrency: () => 'USD' } },
         { provide: ToasterService, useValue: toasterMock },
         { provide: ConfirmationService, useValue: confirmationMock },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new CurrencyExchangeComponent());
+    expect(comp.form.get('fromCurrency')?.value).toBe('EUR');
+    expect(comp.form.get('toCurrency')?.value).toBe('USD');
     comp.loadRates();
     expect(comp.isLoading()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Load rates failed');

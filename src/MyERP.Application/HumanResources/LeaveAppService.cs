@@ -93,14 +93,17 @@ public class LeaveAppService : ApplicationService, ILeaveAppService
                 .WithData("field", "TotalLeaveDays");
         }
 
-        // Per ERPNext leave_application.py: leave_approver defaults from the employee's reporting
-        // manager when not explicitly set.
-        var leaveApproverId = input.LeaveApproverId;
-        if (!leaveApproverId.HasValue)
+        // Per ERPNext leave_application.py: validate applicant belongs to company and default
+        // leave_approver from the employee's reporting manager when not explicitly set.
+        var applicant = await _employeeRepository.FindAsync(input.EmployeeId);
+        if (applicant != null && input.CompanyId != Guid.Empty && applicant.CompanyId != Guid.Empty && applicant.CompanyId != input.CompanyId)
         {
-            var applicant = await _employeeRepository.FindAsync(input.EmployeeId);
-            leaveApproverId = applicant?.ReportsToEmployeeId;
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("employeeCompany", applicant.CompanyId)
+                .WithData("leaveCompany", input.CompanyId);
         }
+
+        var leaveApproverId = input.LeaveApproverId ?? applicant?.ReportsToEmployeeId;
 
         var leave = new LeaveApplication(
             GuidGenerator.Create(), input.CompanyId, input.EmployeeId, input.LeaveTypeId,
