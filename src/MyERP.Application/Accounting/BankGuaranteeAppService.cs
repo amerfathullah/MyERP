@@ -83,6 +83,8 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
                 .WithData("field", "Amount");
         }
 
+        await ValidateProjectCompanyAsync(entity.CompanyId, entity.ProjectId);
+
         entity.RecalculateEndDate();
         await _repository.InsertAsync(entity);
 
@@ -141,6 +143,7 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
 
         entity.RecalculateEndDate();
         entity.ValidateParty();
+        await ValidateProjectCompanyAsync(entity.CompanyId, entity.ProjectId);
 
         await _repository.UpdateAsync(entity);
 
@@ -202,5 +205,27 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
             $"Bank guarantee '{entity.BankGuaranteeNumber}' cancelled", CurrentTenant.Id));
 
         return new BankGuaranteeMapper().Map(entity);
+    }
+
+    private async Task ValidateProjectCompanyAsync(Guid companyId, Guid? projectId)
+    {
+        if (!projectId.HasValue || projectId.Value == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var projectRepo = LazyServiceProvider.LazyGetService<Volo.Abp.Domain.Repositories.IRepository<MyERP.Projects.Entities.Project, Guid>>();
+        if (projectRepo == null)
+            return;
+
+        var project = await projectRepo.FindAsync(projectId.Value)
+            ?? (await projectRepo.GetQueryableAsync())?.FirstOrDefault(p => p.Id == projectId.Value);
+        if (project == null)
+            return;
+
+        if (companyId != Guid.Empty && project.CompanyId != Guid.Empty && project.CompanyId != companyId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("projectCompany", project.CompanyId)
+                .WithData("bankGuaranteeCompany", companyId);
+        }
     }
 }

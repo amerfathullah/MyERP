@@ -1422,6 +1422,11 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
                     .WithData("costCenterCompany", cc.CompanyId)
                     .WithData("salesOrderCompany", companyId);
             }
+            if (cc?.IsGroup == true)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Cost Center '{cc.Name}' cannot be a group.");
+            }
         }
 
         if (input.ProjectId.HasValue)

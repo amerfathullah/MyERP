@@ -376,6 +376,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         pe.PartyId = input.PartyId;
         pe.CostCenterId = input.CostCenterId;
         pe.ProjectId = input.ProjectId;
+        await ValidateProjectCompanyAsync(input.CompanyId, input.ProjectId);
         pe.ReferenceNumber = input.ReferenceNumber;
         pe.ReferenceDate = input.ReferenceDate;
         pe.Notes = input.Notes;
@@ -2931,5 +2932,27 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         var peRate = paymentExchangeRate > 0 ? paymentExchangeRate : 1m;
         var invRate = invoiceExchangeRate > 0 ? invoiceExchangeRate : 1m;
         return Math.Round((allocatedAmount * peRate) / invRate, 2);
+    }
+
+    private async Task ValidateProjectCompanyAsync(Guid companyId, Guid? projectId)
+    {
+        if (!projectId.HasValue || projectId.Value == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var projectRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Projects.Entities.Project, Guid>>();
+        if (projectRepo == null)
+            return;
+
+        var project = await projectRepo.FindAsync(projectId.Value)
+            ?? (await projectRepo.GetQueryableAsync())?.FirstOrDefault(p => p.Id == projectId.Value);
+        if (project == null)
+            return;
+
+        if (companyId != Guid.Empty && project.CompanyId != Guid.Empty && project.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("projectCompany", project.CompanyId)
+                .WithData("paymentEntryCompany", companyId);
+        }
     }
 }

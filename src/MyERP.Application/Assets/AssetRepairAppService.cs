@@ -217,6 +217,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
         // and belong to this company.
         await ValidateInvoiceRowsAsync(input);
         await ValidateCostCenterAsync(input.CompanyId, input.CostCenterId);
+        await ValidateProjectCompanyAsync(input.CompanyId, input.ProjectId);
 
         // Validate duplicate purchase invoice rows (per ERPNext PR #50804 / commit ff9b392024)
         if (input.Invoices != null && input.Invoices.Any())
@@ -371,6 +372,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
         // and belong to this company.
         await ValidateInvoiceRowsAsync(input);
         await ValidateCostCenterAsync(input.CompanyId, input.CostCenterId);
+        await ValidateProjectCompanyAsync(input.CompanyId, input.ProjectId);
 
         // Validate duplicate purchase invoice rows (per ERPNext PR #50804 / commit ff9b392024)
         if (input.Invoices != null && input.Invoices.Any())
@@ -1028,6 +1030,28 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", $"Cost Center '{cc.Name}' cannot be a group.");
+        }
+    }
+
+    private async Task ValidateProjectCompanyAsync(Guid companyId, Guid? projectId)
+    {
+        if (!projectId.HasValue || projectId.Value == Guid.Empty || LazyServiceProvider == null)
+            return;
+
+        var projectRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Projects.Entities.Project, Guid>>();
+        if (projectRepo == null)
+            return;
+
+        var project = await projectRepo.FindAsync(projectId.Value)
+            ?? (await projectRepo.GetQueryableAsync())?.FirstOrDefault(p => p.Id == projectId.Value);
+        if (project == null)
+            return;
+
+        if (companyId != Guid.Empty && project.CompanyId != Guid.Empty && project.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("projectCompany", project.CompanyId)
+                .WithData("documentCompany", companyId);
         }
     }
 }

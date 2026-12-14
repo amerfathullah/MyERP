@@ -13,18 +13,20 @@ import { Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
 import { LhdnDashboardComponent } from './lhdn-dashboard.component';
 import { LhdnDashboardStore } from '../store/lhdn-dashboard.store';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('LhdnDashboardComponent', () => {
   let storeMock: any;
   let routerMock: any;
   let localizationMock: any;
 
-  function createComponent(): LhdnDashboardComponent {
+  function createComponent(companyId = 'comp-1'): LhdnDashboardComponent {
     const injector = Injector.create({
       providers: [
         { provide: LhdnDashboardStore, useValue: storeMock },
         { provide: Router, useValue: routerMock },
         { provide: LocalizationService, useValue: localizationMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => companyId } },
       ],
     });
     return runInInjectionContext(injector, () => new LhdnDashboardComponent());
@@ -60,5 +62,13 @@ describe('LhdnDashboardComponent', () => {
     expect(routerMock.navigate).toHaveBeenCalledWith(['/e-invoice/reports'], {
       queryParams: { status: 'Valid' },
     });
+  });
+
+  it('passes active companyId to store on ngOnInit', () => {
+    const comp = createComponent('comp-lhdn');
+    comp.ngOnInit();
+
+    expect(storeMock.loadDashboard).toHaveBeenCalledWith('comp-lhdn');
+    expect(storeMock.loadMonthlyTrend).toHaveBeenCalledWith('comp-lhdn');
   });
 });

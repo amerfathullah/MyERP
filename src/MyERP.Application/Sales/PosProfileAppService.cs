@@ -372,6 +372,82 @@ public class PosProfileAppService : CrudAppService<
                 }
             }
         }
+
+        await ValidatePosProfileReferencesAsync(input, accountIds);
+    }
+
+    private async Task ValidatePosProfileReferencesAsync(CreateUpdatePosProfileDto input, IReadOnlyCollection<Guid> accountIds)
+    {
+        if (LazyServiceProvider == null)
+            return;
+
+        if (accountIds.Count > 0)
+        {
+            var accountRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Accounting.Entities.Account, Guid>>();
+            if (accountRepo != null)
+            {
+                foreach (var accountId in accountIds.Where(id => id != Guid.Empty).Distinct())
+                {
+                    var account = await accountRepo.FindAsync(accountId)
+                        ?? (await accountRepo.GetQueryableAsync())?.FirstOrDefault(a => a.Id == accountId);
+                    if (account == null)
+                        continue;
+
+                    if (input.CompanyId != Guid.Empty && account.CompanyId != Guid.Empty && account.CompanyId != input.CompanyId)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("accountCompany", account.CompanyId)
+                            .WithData("posProfileCompany", input.CompanyId);
+                    }
+                    if (account.IsGroup)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                            .WithData("accountCode", account.AccountCode)
+                            .WithData("accountName", account.AccountName);
+                    }
+                }
+            }
+        }
+
+        if (input.WriteOffCostCenterId.HasValue && input.WriteOffCostCenterId.Value != Guid.Empty)
+        {
+            var ccRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Accounting.Entities.CostCenter, Guid>>();
+            if (ccRepo != null)
+            {
+                var cc = await ccRepo.FindAsync(input.WriteOffCostCenterId.Value)
+                    ?? (await ccRepo.GetQueryableAsync())?.FirstOrDefault(c => c.Id == input.WriteOffCostCenterId.Value);
+                if (cc != null)
+                {
+                    if (input.CompanyId != Guid.Empty && cc.CompanyId != Guid.Empty && cc.CompanyId != input.CompanyId)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("costCenterCompany", cc.CompanyId)
+                            .WithData("posProfileCompany", input.CompanyId);
+                    }
+                    if (cc.IsGroup)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                            .WithData("detail", $"Cost Center '{cc.Name}' cannot be a group.");
+                    }
+                }
+            }
+        }
+
+        if (input.ProjectId.HasValue && input.ProjectId.Value != Guid.Empty)
+        {
+            var projectRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Projects.Entities.Project, Guid>>();
+            if (projectRepo != null)
+            {
+                var project = await projectRepo.FindAsync(input.ProjectId.Value)
+                    ?? (await projectRepo.GetQueryableAsync())?.FirstOrDefault(p => p.Id == input.ProjectId.Value);
+                if (project != null && input.CompanyId != Guid.Empty && project.CompanyId != Guid.Empty && project.CompanyId != input.CompanyId)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("projectCompany", project.CompanyId)
+                        .WithData("posProfileCompany", input.CompanyId);
+                }
+            }
+        }
     }
 
     [Authorize(MyERPPermissions.PosProfiles.Edit)]

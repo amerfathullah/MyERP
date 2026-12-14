@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { LhdnDashboardStore } from '../store/lhdn-dashboard.store';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { Chart, ArcElement, BarElement, LineElement, PointElement, CategoryScale, LinearScale, Tooltip, Legend, PieController, BarController, LineController } from 'chart.js';
 
 Chart.register(ArcElement, BarElement, LineElement, PointElement, CategoryScale, LinearScale, Tooltip, Legend, PieController, BarController, LineController);
@@ -31,6 +32,8 @@ export class LhdnDashboardComponent implements OnInit, AfterViewInit {
   readonly store = inject(LhdnDashboardStore);
   private router = inject(Router);
   private localization = inject(LocalizationService);
+  private companyContext = inject(CompanyContextService, { optional: true });
+  private initialized = false;
 
   @ViewChild('pieCanvas') pieCanvas!: ElementRef<HTMLCanvasElement>;
   @ViewChild('barCanvas') barCanvas!: ElementRef<HTMLCanvasElement>;
@@ -80,11 +83,22 @@ export class LhdnDashboardComponent implements OnInit, AfterViewInit {
         this.trendChart.update();
       }
     });
+
+    // Reload LHDN stats & monthly trend whenever the active company changes
+    effect(() => {
+      const cid = this.companyContext?.currentCompanyId?.() ?? '';
+      if (this.initialized) {
+        this.store.loadDashboard(cid);
+        this.store.loadMonthlyTrend(cid);
+      }
+    });
   }
 
   ngOnInit(): void {
-    this.store.loadDashboard();
-    this.store.loadMonthlyTrend();
+    this.initialized = true;
+    const cid = this.companyContext?.currentCompanyId?.() ?? '';
+    this.store.loadDashboard(cid);
+    this.store.loadMonthlyTrend(cid);
   }
 
   ngAfterViewInit(): void {

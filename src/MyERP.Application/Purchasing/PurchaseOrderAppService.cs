@@ -256,6 +256,11 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
                     .WithData("costCenterCompany", cc.CompanyId)
                     .WithData("purchaseOrderCompany", input.CompanyId);
             }
+            if (cc?.IsGroup == true)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Cost Center '{cc.Name}' cannot be a group.");
+            }
         }
 
         if (input.ProjectId.HasValue)
@@ -310,6 +315,13 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
                 throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                     .WithData("accountCompany", mismatch.CompanyId)
                     .WithData("purchaseOrderCompany", input.CompanyId);
+            }
+            var groupAccount = accounts.FirstOrDefault(a => a.IsGroup);
+            if (groupAccount != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", groupAccount.AccountCode)
+                    .WithData("accountName", groupAccount.AccountName);
             }
         }
 
@@ -974,6 +986,11 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
                     .WithData("costCenterCompany", cc.CompanyId)
                     .WithData("purchaseOrderCompany", order.CompanyId);
             }
+            if (cc?.IsGroup == true)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Cost Center '{cc.Name}' cannot be a group.");
+            }
         }
 
         if (input.ProjectId.HasValue)
@@ -1028,6 +1045,13 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
                 throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                     .WithData("accountCompany", mismatch.CompanyId)
                     .WithData("purchaseOrderCompany", order.CompanyId);
+            }
+            var groupAccount = accounts.FirstOrDefault(a => a.IsGroup);
+            if (groupAccount != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                    .WithData("accountCode", groupAccount.AccountCode)
+                    .WithData("accountName", groupAccount.AccountName);
             }
         }
 

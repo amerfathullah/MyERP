@@ -4,6 +4,7 @@ import { computed, inject } from '@angular/core';
 import { pipe, switchMap, tap, catchError, EMPTY } from 'rxjs';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 export interface StatusCounts {
   valid: number;
@@ -51,55 +52,72 @@ export const LhdnDashboardStore = signalStore(
       return total > 0 ? Math.round((salesStats().valid / total) * 100) : 0;
     }),
   })),
-  withMethods((store, eInvoiceService = inject(EInvoiceService), toaster = inject(ToasterService)) => ({
-    loadDashboard: rxMethod<void>(
+  withMethods((
+    store,
+    eInvoiceService = inject(EInvoiceService),
+    toaster = inject(ToasterService),
+    companyContext = inject(CompanyContextService, { optional: true }),
+  ) => ({
+    loadDashboard: rxMethod<string | void>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap(() => eInvoiceService.getDashboardStats('')),
-        tap((stats) => {
-          patchState(store, {
-            salesStats: {
-              valid: stats.salesValid ?? 0,
-              invalid: stats.salesInvalid ?? 0,
-              submitted: stats.salesSubmitted ?? 0,
-              cancelled: stats.salesCancelled ?? 0,
-              failed: stats.salesFailed ?? 0,
-              notSubmitted: stats.salesNotSubmitted ?? 0,
-            },
-            purchaseStats: {
-              valid: stats.purchaseValid ?? 0,
-              invalid: stats.purchaseInvalid ?? 0,
-              submitted: stats.purchaseSubmitted ?? 0,
-              cancelled: stats.purchaseCancelled ?? 0,
-              failed: stats.purchaseFailed ?? 0,
-              notSubmitted: stats.purchaseNotSubmitted ?? 0,
-            },
-            isLoading: false,
-          });
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error('::FailedToLoad');
-          return EMPTY;
+        switchMap((companyId) => {
+          const cid = (typeof companyId === 'string' ? companyId : undefined)
+            ?? companyContext?.currentCompanyId?.()
+            ?? '';
+          return eInvoiceService.getDashboardStats(cid).pipe(
+            tap((stats) => {
+              patchState(store, {
+                salesStats: {
+                  valid: stats.salesValid ?? 0,
+                  invalid: stats.salesInvalid ?? 0,
+                  submitted: stats.salesSubmitted ?? 0,
+                  cancelled: stats.salesCancelled ?? 0,
+                  failed: stats.salesFailed ?? 0,
+                  notSubmitted: stats.salesNotSubmitted ?? 0,
+                },
+                purchaseStats: {
+                  valid: stats.purchaseValid ?? 0,
+                  invalid: stats.purchaseInvalid ?? 0,
+                  submitted: stats.purchaseSubmitted ?? 0,
+                  cancelled: stats.purchaseCancelled ?? 0,
+                  failed: stats.purchaseFailed ?? 0,
+                  notSubmitted: stats.purchaseNotSubmitted ?? 0,
+                },
+                isLoading: false,
+              });
+            }),
+            catchError(() => {
+              patchState(store, { isLoading: false });
+              toaster.error('::FailedToLoad');
+              return EMPTY;
+            }),
+          );
         }),
       )
     ),
-    loadMonthlyTrend: rxMethod<void>(
+    loadMonthlyTrend: rxMethod<string | void>(
       pipe(
-        switchMap(() => eInvoiceService.getMonthlyTrend('')),
-        tap((trend) => {
-          patchState(store, {
-            monthlyTrend: trend.map((m) => ({
-              month: m.month ?? '',
-              valid: m.valid ?? 0,
-              invalid: m.invalid ?? 0,
-              submitted: m.submitted ?? 0,
-            })),
-          });
-        }),
-        catchError(() => {
-          toaster.error('::FailedToLoad');
-          return EMPTY;
+        switchMap((companyId) => {
+          const cid = (typeof companyId === 'string' ? companyId : undefined)
+            ?? companyContext?.currentCompanyId?.()
+            ?? '';
+          return eInvoiceService.getMonthlyTrend(cid).pipe(
+            tap((trend) => {
+              patchState(store, {
+                monthlyTrend: trend.map((m) => ({
+                  month: m.month ?? '',
+                  valid: m.valid ?? 0,
+                  invalid: m.invalid ?? 0,
+                  submitted: m.submitted ?? 0,
+                })),
+              });
+            }),
+            catchError(() => {
+              toaster.error('::FailedToLoad');
+              return EMPTY;
+            }),
+          );
         }),
       )
     ),
