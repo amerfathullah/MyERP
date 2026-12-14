@@ -183,13 +183,16 @@ public class StockEntryManager : DomainService
                 throw new BusinessException(MyERPDomainErrorCodes.MissingWarehouse)
                     .WithData("field", "SourceWarehouse");
 
-            // Group warehouse validation
+            // Group warehouse and company ownership validation (ERPNext PR #65938)
+            var warehouseCompanyById = new Dictionary<Guid, Guid>();
             if (item.SourceWarehouseId.HasValue && _warehouseRepository != null)
             {
                 var source = await _warehouseRepository.FindAsync(item.SourceWarehouseId.Value);
                 if (source?.IsGroup == true)
                     throw new BusinessException(MyERPDomainErrorCodes.GroupWarehouseCannotReceiveStock)
                         .WithData("warehouseName", source.Name);
+                if (source != null && source.CompanyId != Guid.Empty)
+                    warehouseCompanyById[source.Id] = source.CompanyId;
             }
 
             if (item.TargetWarehouseId.HasValue && _warehouseRepository != null)
@@ -198,6 +201,16 @@ public class StockEntryManager : DomainService
                 if (target?.IsGroup == true)
                     throw new BusinessException(MyERPDomainErrorCodes.GroupWarehouseCannotReceiveStock)
                         .WithData("warehouseName", target.Name);
+                if (target != null && target.CompanyId != Guid.Empty)
+                    warehouseCompanyById[target.Id] = target.CompanyId;
+            }
+
+            if (entry.CompanyId != Guid.Empty && warehouseCompanyById.Count > 0)
+            {
+                ValidateAllRowWarehousesBelongToCompany(
+                    entry.CompanyId,
+                    new[] { (item.SourceWarehouseId, item.TargetWarehouseId) },
+                    warehouseCompanyById);
             }
         }
     }

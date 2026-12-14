@@ -99,7 +99,8 @@ export class EmailCampaignFormComponent implements OnInit {
       error: (err: { error?: { error?: { message?: string } } }) =>
         this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
     });
-    this.leadService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() ?? undefined;
+    this.leadService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (r) => this.leads.set(r.items ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
         this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),

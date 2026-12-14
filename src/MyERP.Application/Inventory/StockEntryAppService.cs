@@ -320,6 +320,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         }
 
         var seManager = LazyServiceProvider.LazyGetRequiredService<StockEntryManager>();
+        await seManager.ValidateWarehousesAsync(entry);
         await seManager.ValidateDifferenceAccountAsync(entry);
         seManager.ValidateRepackItems(entry);
         seManager.ValidateManufactureItems(entry);

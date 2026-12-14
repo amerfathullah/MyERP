@@ -160,11 +160,11 @@ export class ShareTransferFormComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    this.shareholderService.getList({ maxResultCount: 500 } as any).subscribe(r =>
+    const cid = this.companyContext.currentCompanyId() || '';
+    this.shareholderService.getList({ companyId: cid || undefined, maxResultCount: 500 } as any).subscribe(r =>
       this.shareholders.set((r.items ?? []).map(s => ({ id: s.id!, title: s.title! }))));
     this.shareTypeService.getList().subscribe(r =>
       this.shareTypes.set((r.items ?? []).map(t => ({ id: t.id!, title: t.title! }))));
-    const cid = this.companyContext.currentCompanyId() || '';
     this.accountService.getList({ companyId: cid || undefined, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe(r =>
       this.accounts.set(
         (r.items ?? [])

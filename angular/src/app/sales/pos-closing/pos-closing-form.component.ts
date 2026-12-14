@@ -182,7 +182,7 @@ export class PosClosingFormComponent implements OnInit {
     if (cid) this.form.patchValue({ companyId: cid });
 
     // Load open POS entries
-    this.posOpeningService.getList({ skipCount: 0, maxResultCount: 50, sorting: '' }).subscribe({
+    this.posOpeningService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 50, sorting: '' }).subscribe({
       next: (res) => {
         this.openEntries.set(((res.items || []) as PosOpeningDto[]).filter(e => e.status === 'Open'));
       },

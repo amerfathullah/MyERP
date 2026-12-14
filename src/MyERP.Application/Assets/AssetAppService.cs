@@ -304,7 +304,7 @@ public class AssetAppService : ApplicationService, IAssetAppService
             var pi = await piRepo.FindAsync(asset.PurchaseInvoiceId.Value);
             if (pi != null)
             {
-                if (pi.Status != Core.DocumentStatus.Submitted)
+                if (pi.Status != Core.DocumentStatus.Submitted && pi.Status != Core.DocumentStatus.Posted)
                 {
                     throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                         .WithData("detail", $"Purchase Invoice '{pi.InvoiceNumber}' is not submitted. Please submit it before creating the Asset.");

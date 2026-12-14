@@ -227,7 +227,7 @@ export class SubcontractingInwardFormComponent implements OnInit {
       }
     });
 
-    this.salesOrderService.getList({ maxResultCount: 500, skipCount: 0 } as any).subscribe({
+    this.salesOrderService.getList({ companyId, maxResultCount: 500, skipCount: 0 } as any).subscribe({
       next: (res: any) => this.salesOrders.set(res.items || [])
     });
 

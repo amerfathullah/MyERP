@@ -376,7 +376,9 @@ export class SubcontractingDetailComponent implements OnInit {
 
   loadStockReservations(subcontractingOrderId: string): void {
     if (!this.stockReservationService) return;
+    const companyId = this.order()?.companyId || this.companyContext?.currentCompanyId?.() || undefined;
     this.stockReservationService.getList({
+      companyId,
       voucherId: subcontractingOrderId,
       skipCount: 0,
       maxResultCount: 100,

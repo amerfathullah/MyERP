@@ -164,10 +164,11 @@ export class DunningFormComponent implements OnInit {
   });
 
   ngOnInit() {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
     this.customerService.getList({ maxResultCount: 200 } as any).subscribe(res => {
       this.customers.set((res.items ?? []).map((c: any) => ({ id: c.id, name: c.customerName || c.name || c.id })));
     });
-    this.dunningTypeService.getList({ maxResultCount: 200 } as any).subscribe(res => {
+    this.dunningTypeService.getList({ companyId, maxResultCount: 200 } as any).subscribe(res => {
       const types = (res.items ?? []) as any[];
       this.dunningTypes.set(types);
       const def = types.find(t => t.isDefault);

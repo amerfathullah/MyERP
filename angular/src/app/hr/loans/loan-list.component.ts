@@ -117,7 +117,9 @@ export class LoanListComponent implements OnInit {
 
   loadData() {
     this.isLoading = true;
+    const companyId = this.companyContext.currentCompanyId() || undefined;
     this.loanService.getList({
+      companyId,
       skipCount: this.currentPage * this.pageSize,
       maxResultCount: this.pageSize,
       sorting: '',

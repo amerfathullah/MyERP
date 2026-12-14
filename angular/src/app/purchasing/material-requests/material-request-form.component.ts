@@ -95,13 +95,18 @@ export class MaterialRequestFormComponent implements OnInit {
       .subscribe((res) => this.companies.set(res.items ?? []));
     this.loadWarehouses(this.form.get('companyId')?.value);
     this.loadItems(this.form.get('companyId')?.value);
+    this.loadSalesOrders(this.form.get('companyId')?.value);
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
       this.loadWarehouses(companyId);
       this.loadItems(companyId);
+      this.loadSalesOrders(companyId);
     });
+  }
 
+  private loadSalesOrders(companyId?: string | null): void {
+    const cid = companyId || this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
     // Load active SOs for "Get Items from SO" feature
-    this.salesOrderService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'orderDate desc', status: 'ToDeliverAndBill' } as any)
+    this.salesOrderService.getList({ companyId: cid, skipCount: 0, maxResultCount: 100, sorting: 'orderDate desc', status: 'ToDeliverAndBill' } as any)
       .subscribe({
         next: res => this.salesOrders.set(res.items ?? []),
         error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),

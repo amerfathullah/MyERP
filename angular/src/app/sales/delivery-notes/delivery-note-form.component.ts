@@ -253,10 +253,8 @@ export class DeliveryNoteFormComponent implements OnInit {
 
   /** Load submitted Pick Lists for Delivery purpose. Per ERPNext: Pick List→DN is primary fulfillment workflow. */
   loadPickLists(): void {
-    const companyId = this.form.get('companyId')?.value || this.companyContext.currentCompanyId();
-    const params: any = { skipCount: '0', maxResultCount: '50', status: 'Submitted' };
-    if (companyId) params.companyId = companyId;
-    this.pickListService.getList({ skipCount: 0, maxResultCount: 50, sorting: '' } as any).subscribe({
+    const companyId = this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
+    this.pickListService.getList({ companyId, status: 'Submitted', skipCount: 0, maxResultCount: 50, sorting: '' } as any).subscribe({
       next: (res: any) => {
         const lists = (res.items ?? []).filter((pl: any) => pl.purpose === 'Delivery' || pl.purpose === 0);
         this.availablePickLists.set(lists);

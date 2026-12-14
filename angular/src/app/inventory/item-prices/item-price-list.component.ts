@@ -214,7 +214,9 @@ export class ItemPriceListComponent implements OnInit {
   }
 
   loadData(): void {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
     this.itemPriceService.getList({
+      companyId,
       skipCount: this.currentPage * this.pageSize,
       maxResultCount: this.pageSize,
       filter: this.searchTerm || undefined,
