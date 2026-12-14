@@ -157,7 +157,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
           this.toaster.error('::OperationFailed');
         }
       },
-      error: () => this.toaster.error('::OperationFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -183,7 +183,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
         this.initiateConversion('PurchaseReceipt', () => {
           this.conversionService.convertPurchaseOrderToReceipt(id).subscribe({
             next: (receipt) => this.router.navigate(['/purchasing/receipts', receipt.id]),
-            error: () => this.toaster.error('::ConversionFailed'),
+            error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::ConversionFailed'),
           });
         });
         break;
@@ -191,7 +191,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
         this.initiateConversion('PurchaseInvoice', () => {
           this.conversionService.convertPurchaseOrderToInvoice(id).subscribe({
             next: (invoice) => this.router.navigate(['/purchasing/invoices', invoice.id]),
-            error: () => this.toaster.error('::ConversionFailed'),
+            error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::ConversionFailed'),
           });
         });
         break;

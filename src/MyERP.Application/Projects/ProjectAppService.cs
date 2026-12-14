@@ -233,6 +233,12 @@ public class ProjectAppService : ApplicationService, IProjectAppService
                     .WithData("costCenterCompany", cc.CompanyId)
                     .WithData("projectCompany", project.CompanyId);
             }
+            if (cc?.IsGroup == true)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("costCenter", cc.Name)
+                    .WithData("detail", $"Cost Center {cc.Name} is a group cost center and cannot be assigned to a Project.");
+            }
         }
 
         var companyRestriction = LazyServiceProvider.LazyGetRequiredService<CompanyRestrictionValidationService>();

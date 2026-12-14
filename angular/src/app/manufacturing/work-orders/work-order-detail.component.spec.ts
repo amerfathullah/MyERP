@@ -2,7 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { WorkOrderDetailComponent } from './work-order-detail.component';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
@@ -215,5 +215,17 @@ describe('WorkOrderDetailComponent BOM & Return Actions', () => {
     confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
     comp.stop();
     expect(mfgMock.stopWorkOrder).toHaveBeenCalledWith('wo-1');
+  });
+
+  it('surfaces nested ABP error detail when starting work order fails', () => {
+    const { comp, mfgMock, toasterMock } = createComponent();
+    (mfgMock as any).startWorkOrder = vi.fn().mockReturnValue(throwError(() => ({
+      error: { error: { data: { detail: 'BOM is not active for this Work Order.' }, message: 'Failed' } },
+    })));
+    comp.wo.set({ id: 'wo-1', status: 1 } as any);
+
+    comp.start();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('BOM is not active for this Work Order.');
   });
 });

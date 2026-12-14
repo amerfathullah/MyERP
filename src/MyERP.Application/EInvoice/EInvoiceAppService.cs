@@ -1054,7 +1054,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             bool isPersisted = false;
             string? persistedTarget = null;
 
-            // Auto-persist TIN to specified target entity
+            // Auto-persist TIN to specified target entities.
+            // Invoice detail pages pass both CustomerId+SalesInvoiceId (or SupplierId+PurchaseInvoiceId),
+            // so invoice TIN persistence must not be skipped behind an `else if`.
+            Guid? updatedCustomerId = null;
+            Guid? updatedSupplierId = null;
+
             if (input.CustomerId.HasValue)
             {
                 var customer = await _customerRepository.FindAsync(input.CustomerId.Value);
@@ -1066,11 +1071,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     if (string.IsNullOrWhiteSpace(customer.IdValue) && !string.IsNullOrWhiteSpace(input.IdValue))
                         customer.IdValue = input.IdValue;
                     await _customerRepository.UpdateAsync(customer);
+                    updatedCustomerId = customer.Id;
                     isPersisted = true;
                     persistedTarget = "Customer";
                 }
             }
-            else if (input.SupplierId.HasValue)
+            if (input.SupplierId.HasValue)
             {
                 var supplier = await _supplierRepository.FindAsync(input.SupplierId.Value);
                 if (supplier != null)
@@ -1081,11 +1087,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     if (string.IsNullOrWhiteSpace(supplier.IdValue) && !string.IsNullOrWhiteSpace(input.IdValue))
                         supplier.IdValue = input.IdValue;
                     await _supplierRepository.UpdateAsync(supplier);
+                    updatedSupplierId = supplier.Id;
                     isPersisted = true;
                     persistedTarget = "Supplier";
                 }
             }
-            else if (input.CompanyId.HasValue)
+            if (input.CompanyId.HasValue)
             {
                 var company = await _companyRepository.FindAsync(input.CompanyId.Value);
                 if (company != null)
@@ -1096,7 +1103,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     persistedTarget = "Company";
                 }
             }
-            else if (input.SalesInvoiceId.HasValue)
+            if (input.SalesInvoiceId.HasValue)
             {
                 var si = await _salesInvoiceRepository.FindAsync(input.SalesInvoiceId.Value);
                 if (si != null)
@@ -1107,15 +1114,18 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     persistedTarget = "SalesInvoice";
 
                     // Per Gotcha #223 / search_taxpayer.py after_insert: backfill customer TIN if empty
-                    var customer = await _customerRepository.FindAsync(si.CustomerId);
-                    if (customer != null && string.IsNullOrWhiteSpace(customer.Tin))
+                    if (updatedCustomerId != si.CustomerId)
                     {
-                        customer.Tin = response.Tin;
-                        await _customerRepository.UpdateAsync(customer);
+                        var customer = await _customerRepository.FindAsync(si.CustomerId);
+                        if (customer != null && string.IsNullOrWhiteSpace(customer.Tin))
+                        {
+                            customer.Tin = response.Tin;
+                            await _customerRepository.UpdateAsync(customer);
+                        }
                     }
                 }
             }
-            else if (input.PurchaseInvoiceId.HasValue)
+            if (input.PurchaseInvoiceId.HasValue)
             {
                 var pi = await _purchaseInvoiceRepository.FindAsync(input.PurchaseInvoiceId.Value);
                 if (pi != null)
@@ -1126,11 +1136,14 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     persistedTarget = "PurchaseInvoice";
 
                     // Backfill supplier TIN if empty
-                    var supplier = await _supplierRepository.FindAsync(pi.SupplierId);
-                    if (supplier != null && string.IsNullOrWhiteSpace(supplier.Tin))
+                    if (updatedSupplierId != pi.SupplierId)
                     {
-                        supplier.Tin = response.Tin;
-                        await _supplierRepository.UpdateAsync(supplier);
+                        var supplier = await _supplierRepository.FindAsync(pi.SupplierId);
+                        if (supplier != null && string.IsNullOrWhiteSpace(supplier.Tin))
+                        {
+                            supplier.Tin = response.Tin;
+                            await _supplierRepository.UpdateAsync(supplier);
+                        }
                     }
                 }
             }
@@ -1561,6 +1574,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+        }
+
+        if (input.MaxAmount.HasValue && input.MaxAmount.Value <= 0m)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", "MaxAmount");
         }
 
         var salesQuery = await _salesInvoiceRepository.GetQueryableAsync();

@@ -98,17 +98,17 @@ export class QuotationDetailComponent implements OnInit {
       if ((result as any).companyId) {
         this.companyService.get((result as any).companyId).subscribe({
           next: (company) => this.companyData.set(company),
-          error: () => this.toaster.error('::FailedToLoadData'),
+          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
         });
       }
-    }, error: () => this.toaster.error('::FailedToLoadData') });
+    }, error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData') });
     this.competitorService.getList({ maxResultCount: 1000, skipCount: 0 }).subscribe({
       next: (res: any) => this.competitors.set(res?.items ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
     this.lostReasonService.getAllList().subscribe({
       next: (list) => this.lostReasons.set(list ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
   }
 
@@ -274,7 +274,7 @@ export class QuotationDetailComponent implements OnInit {
   private reloadAfterAction(): void {
     this.service.get(this.quotation!.id!).subscribe({
       next: (r) => { this.quotation = r; },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
     });
   }
 
@@ -290,7 +290,7 @@ export class QuotationDetailComponent implements OnInit {
           this.toaster.error('::OperationFailed');
         }
       },
-      error: () => this.toaster.error('::OperationFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
     });
   }
 

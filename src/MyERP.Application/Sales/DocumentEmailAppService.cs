@@ -347,8 +347,21 @@ public class DocumentEmailAppService : ApplicationService, IDocumentEmailAppServ
     [Authorize(MyERPPermissions.Accounts.Default)]
     public async Task SendStatementEmailAsync(SendStatementEmailDto input)
     {
+        if (input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid)
+                .WithData("detail", "From Date cannot be greater than To Date.");
+        }
+
         var customerRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Customer, Guid>>();
         var customer = await customerRepo.GetAsync(input.CustomerId);
+        if (input.CompanyId != Guid.Empty && customer.CompanyId != Guid.Empty && customer.CompanyId != input.CompanyId)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("customerCompany", customer.CompanyId)
+                .WithData("statementCompany", input.CompanyId);
+        }
+
         var companyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Company, Guid>>();
         var company = await companyRepo.GetAsync(input.CompanyId);
 

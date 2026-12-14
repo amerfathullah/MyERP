@@ -847,7 +847,7 @@ export class WorkOrderDetailComponent implements OnInit {
     const id = this.wo()!.id!;
     this.service.startWorkOrder(id).subscribe({
       next: w => { this.wo.set(w); this.toaster.success('::SuccessfullyStarted'); },
-      error: () => this.toaster.error('::OperationFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
@@ -947,9 +947,9 @@ export class WorkOrderDetailComponent implements OnInit {
         this.isRecordingProduction.set(false);
         this.toaster.success('::SuccessfullyRecorded');
       },
-      error: () => {
+      error: (err: any) => {
         this.isRecordingProduction.set(false);
-        this.toaster.error(this.l.instant('::OperationFailed'));
+        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::OperationFailed'));
       },
     });
   }
@@ -969,7 +969,7 @@ export class WorkOrderDetailComponent implements OnInit {
     const id = this.wo()!.id!;
     this.manufacturingService.unstopWorkOrder(id).subscribe({
       next: w => { this.wo.set(w); this.toaster.success('::SuccessfullyUpdated'); },
-      error: () => this.toaster.error('::OperationFailed'),
+      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
     });
   }
 
