@@ -313,6 +313,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
             accountIds: distinctAccountIds);
 
         await ValidatePaymentAccountsNotGroupAsync(distinctAccountIds);
+        await ValidatePaymentCostCentersAsync(input.CompanyId, input.CostCenterId, input.Taxes);
 
         await ValidatePartyDetailsAsync(
             input.PartyType,
@@ -1722,6 +1723,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         if (input.Taxes != null)
             updatedAccountIds.AddRange(input.Taxes.Select(t => t.AccountId));
         await ValidatePaymentAccountsNotGroupAsync(updatedAccountIds.Where(id => id != Guid.Empty).Distinct().ToList());
+        await ValidatePaymentCostCentersAsync(entry.CompanyId, input.CostCenterId, input.Taxes);
         entry.ValidateInternalTransferAccounts();
         await SetInternalTransferBankAccountsAsync(entry);
         await ValidateTransactionReferenceAsync(
@@ -2529,6 +2531,54 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
                     .WithData("accountCode", acc.AccountCode)
                     .WithData("accountName", acc.AccountName);
+            }
+        }
+    }
+
+    private async Task ValidatePaymentCostCentersAsync(
+        Guid companyId,
+        Guid? headerCostCenterId,
+        List<PaymentEntryTaxDto>? taxes)
+    {
+        if (LazyServiceProvider == null)
+            return;
+
+        var ccIds = new List<Guid>();
+        if (headerCostCenterId.HasValue && headerCostCenterId.Value != Guid.Empty)
+            ccIds.Add(headerCostCenterId.Value);
+        if (taxes != null)
+            ccIds.AddRange(taxes.Where(t => t.CostCenterId.HasValue && t.CostCenterId.Value != Guid.Empty).Select(t => t.CostCenterId!.Value));
+
+        var distinctIds = ccIds.Distinct().ToList();
+        if (distinctIds.Count == 0)
+            return;
+
+        var ccRepo = LazyServiceProvider.LazyGetService<IRepository<CostCenter, Guid>>();
+        if (ccRepo == null)
+            return;
+
+        IQueryable<CostCenter>? queryable = null;
+        foreach (var ccId in distinctIds)
+        {
+            var cc = await ccRepo.FindAsync(ccId);
+            if (cc == null)
+            {
+                queryable ??= await ccRepo.GetQueryableAsync();
+                cc = queryable?.FirstOrDefault(c => c.Id == ccId);
+            }
+            if (cc == null) continue;
+
+            if (companyId != Guid.Empty && cc.CompanyId != Guid.Empty && cc.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("costCenterCompany", cc.CompanyId)
+                    .WithData("paymentCompany", companyId);
+            }
+            if (cc.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("costCenter", cc.Name)
+                    .WithData("detail", $"Cost Center {cc.Name} is a group cost center and cannot be used on a Payment Entry.");
             }
         }
     }

@@ -218,6 +218,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 .WithData("accountName", groupAccount.AccountName);
         }
         var accountCurrencies = accountInfos.ToDictionary(a => a.Id, a => a.Currency);
+        await ValidateLineCostCentersAsync(entry.CompanyId, input.Lines);
 
         var partyValidation = LazyServiceProvider.LazyGetRequiredService<Core.DomainServices.PartyValidationService>();
         var hasForeignCurrencyRow = false;
@@ -954,6 +955,49 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
 
         await _repository.InsertAsync(reverseEntry, autoSave: true);
         return ObjectMapper.Map<JournalEntry, JournalEntryDto>(reverseEntry);
+    }
+
+    private async Task ValidateLineCostCentersAsync(Guid companyId, IReadOnlyCollection<CreateJournalEntryLineDto> lines)
+    {
+        if (LazyServiceProvider == null || lines.Count == 0)
+            return;
+
+        var ccIds = lines
+            .Where(l => l.CostCenterId.HasValue && l.CostCenterId.Value != Guid.Empty)
+            .Select(l => l.CostCenterId!.Value)
+            .Distinct()
+            .ToList();
+        if (ccIds.Count == 0)
+            return;
+
+        var ccRepo = LazyServiceProvider.LazyGetService<IRepository<CostCenter, Guid>>();
+        if (ccRepo == null)
+            return;
+
+        IQueryable<CostCenter>? queryable = null;
+        foreach (var ccId in ccIds)
+        {
+            var cc = await ccRepo.FindAsync(ccId);
+            if (cc == null)
+            {
+                queryable ??= await ccRepo.GetQueryableAsync();
+                cc = queryable?.FirstOrDefault(c => c.Id == ccId);
+            }
+            if (cc == null) continue;
+
+            if (companyId != Guid.Empty && cc.CompanyId != Guid.Empty && cc.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("costCenterCompany", cc.CompanyId)
+                    .WithData("journalEntryCompany", companyId);
+            }
+            if (cc.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("costCenter", cc.Name)
+                    .WithData("detail", $"Cost Center {cc.Name} is a group cost center and cannot be used on a Journal Entry.");
+            }
+        }
     }
 }
 

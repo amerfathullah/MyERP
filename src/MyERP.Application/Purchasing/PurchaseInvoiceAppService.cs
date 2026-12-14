@@ -529,6 +529,12 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                     .WithData("costCenterCompany", cc.CompanyId)
                     .WithData("invoiceCompany", input.CompanyId);
             }
+            if (cc?.IsGroup == true)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("costCenter", cc.Name)
+                    .WithData("detail", $"Cost Center {cc.Name} is a group cost center and cannot be used on a Purchase Invoice.");
+            }
         }
 
         if (input.ProjectId.HasValue)

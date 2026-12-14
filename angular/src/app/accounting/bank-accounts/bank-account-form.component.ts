@@ -161,7 +161,7 @@ export class BankAccountFormComponent implements OnInit {
       iban: [''],
       swiftCode: [''],
       branchCode: [''],
-      currencyCode: ['MYR', Validators.required],
+      currencyCode: [this.companyContext?.currentCurrency?.() || 'MYR', Validators.required],
       accountId: ['', Validators.required],
       isCompanyAccount: [true],
       isCreditCard: [false],

@@ -276,6 +276,12 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
                         .WithData("costCenterCompany", cc.CompanyId)
                         .WithData("voucherCompany", input.CompanyId);
                 }
+                if (cc.IsGroup)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("costCenter", cc.Name)
+                        .WithData("detail", $"Cost Center {cc.Name} is a group cost center and cannot be used on a Landed Cost Voucher.");
+                }
             }
         }
 

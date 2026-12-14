@@ -99,7 +99,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
     dueDate: [''],
     paymentTermsTemplateId: [''],
     priceListId: [''],
-    currencyCode: ['MYR'],
+    currencyCode: [this.companyContext.currentCurrency?.() || 'MYR'],
     exchangeRate: [1],
     useTransactionDateExchangeRate: [false],
     notes: [''],

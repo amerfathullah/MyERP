@@ -194,7 +194,7 @@ export class SubcontractingInwardFormComponent implements OnInit {
     companyId: ['', Validators.required],
     supplierId: ['', Validators.required],
     orderDate: [new Date().toISOString().substring(0, 10), Validators.required],
-    currencyCode: ['MYR', Validators.required],
+    currencyCode: [this.companyContext.currentCurrency?.() || 'MYR', Validators.required],
     salesOrderId: [''],
     subcontractingOrderId: [''],
     items: this.fb.array([])

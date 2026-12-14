@@ -60,8 +60,8 @@ export class PaymentEntryFormComponent implements OnInit {
   totalOrderPending = signal(0);
   isEditMode = false;
   entityId: string | null = null;
-  paidFromAccountCurrency = signal<string>('MYR');
-  paidToAccountCurrency = signal<string>('MYR');
+  paidFromAccountCurrency = signal<string>(this.companyContext.currentCurrency?.() || 'MYR');
+  paidToAccountCurrency = signal<string>(this.companyContext.currentCurrency?.() || 'MYR');
 
   // Payment Entry tax/charge rows — PE has its own tax engine, separate from SI/PI.
   taxRows = signal<PaymentEntryTaxDto[]>([]);
@@ -186,13 +186,14 @@ export class PaymentEntryFormComponent implements OnInit {
     againstInvoiceId: [''],
     againstOrderId: [''],
     againstOrderType: [''],
-    currency: ['MYR'],
+    currency: [this.companyContext.currentCurrency?.() || 'MYR'],
     exchangeRate: [1, [Validators.min(0.0001)]],
   });
 
   isMultiCurrency = computed(() => {
     const currency = this.form?.get('currency')?.value;
-    return !!currency && currency !== 'MYR';
+    const companyCurrency = this.companyContext.currentCurrency?.() || 'MYR';
+    return !!currency && currency !== companyCurrency;
   });
 
   baseAmount = computed(() => {

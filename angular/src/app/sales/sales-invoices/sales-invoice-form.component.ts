@@ -115,7 +115,7 @@ export class SalesInvoiceFormComponent implements OnInit {
     dueDate: [''],
     paymentTermsTemplateId: [''],
     priceListId: [''],
-    currencyCode: ['MYR'],
+    currencyCode: [this.companyContext.currentCurrency?.() || 'MYR'],
     exchangeRate: [1],
     notes: [''],
     isReturn: [false],

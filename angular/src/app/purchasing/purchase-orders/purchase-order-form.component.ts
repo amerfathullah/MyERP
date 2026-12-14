@@ -86,7 +86,7 @@ export class PurchaseOrderFormComponent implements OnInit {
     supplierId: ['', Validators.required],
     orderDate: [new Date().toISOString().split('T')[0], Validators.required],
     expectedDeliveryDate: [''],
-    currencyCode: ['MYR'],
+    currencyCode: [this.companyContext.currentCurrency?.() || 'MYR'],
     exchangeRate: [1],
     priceListId: [''],
     notes: [''],
