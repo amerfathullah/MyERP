@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { LoanService } from '../../proxy/human-resources/loan.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { LoanDto } from '../../proxy/human-resources/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
@@ -89,6 +90,7 @@ const LOAN_STATUS = ['Draft', 'Sanctioned', 'Disbursed', 'PartiallyRepaid', 'Ful
 export class LoanListComponent implements OnInit {
   private loanService = inject(LoanService);
   private employeeService = inject(EmployeeService);
+  private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
   items: LoanDto[] = [];
@@ -102,7 +104,8 @@ export class LoanListComponent implements OnInit {
 
   ngOnInit() {
     this.loadData();
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: res => {
         const map: Record<string, string> = {};
         (res.items ?? []).forEach((e: any) => { map[e.id] = `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim() || e.employeeId || e.id; });

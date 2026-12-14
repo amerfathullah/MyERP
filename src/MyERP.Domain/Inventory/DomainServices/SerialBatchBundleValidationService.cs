@@ -2133,7 +2133,212 @@ public class SerialBatchBundleValidationService : DomainService
             }
         }
     }
+
+    private static readonly HashSet<string> ReservedBatchCheckedVoucherTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "DeliveryNote",
+        "Delivery Note",
+        "SalesInvoice",
+        "Sales Invoice",
+        "StockEntry",
+        "Stock Entry",
+        "StockReconciliation",
+        "Stock Reconciliation",
+    };
+
+    /// <summary>
+    /// Returns the <c>(BatchId, WarehouseId)</c> pairs that the voucher reduces, net of its inward entries
+    /// (ERPNext PR #71611 &amp; PR #71612 / <c>SerialBatchValidationService.get_outward_batch_keys</c>).
+    /// Vouchers that do not net-reduce a batch in a warehouse are excluded.
+    /// </summary>
+    public static HashSet<(Guid BatchId, Guid WarehouseId)> GetOutwardBatchKeys(
+        IEnumerable<VoucherBatchBundleEntry>? voucherEntries)
+    {
+        var keys = new HashSet<(Guid BatchId, Guid WarehouseId)>();
+        if (voucherEntries == null)
+        {
+            return keys;
+        }
+
+        foreach (var group in voucherEntries
+            .Where(e => e.IsSubmitted && e.BatchId != Guid.Empty && e.WarehouseId != Guid.Empty)
+            .GroupBy(e => (e.BatchId, e.WarehouseId)))
+        {
+            if (group.Sum(e => e.Qty) < 0m)
+            {
+                keys.Add(group.Key);
+            }
+        }
+
+        return keys;
+    }
+
+    /// <summary>
+    /// Computes the lowest quantity of <paramref name="batchId"/> in <paramref name="warehouseId"/>
+    /// at <paramref name="fromDateTime"/> and after each subsequent voucher in ledger order
+    /// (<c>PostingDateTime</c>, then <c>Min(SleCreationTime)</c>)
+    /// per ERPNext PR #71611 (<c>get_lowest_batch_qty_after</c>).
+    /// </summary>
+    public static decimal GetLowestBatchQtyAfter(
+        Guid batchId,
+        Guid warehouseId,
+        DateTime fromDateTime,
+        decimal balanceAtFromDateTime,
+        IEnumerable<FutureBatchLedgerMovement>? futureMovements)
+    {
+        var qty = balanceAtFromDateTime;
+        var lowestQty = balanceAtFromDateTime;
+
+        if (futureMovements == null)
+        {
+            return lowestQty;
+        }
+
+        var orderedVoucherDeltas = futureMovements
+            .Where(m => !m.IsCancelled
+                && m.PostingDateTime > fromDateTime
+                && m.BatchId == batchId
+                && m.WarehouseId == warehouseId)
+            .GroupBy(m => (m.PostingDateTime, VoucherType: m.VoucherType ?? string.Empty, m.VoucherId))
+            .Select(g => new
+            {
+                g.Key.PostingDateTime,
+                MinCreation = g.Min(x => x.SleCreationTime),
+                DeltaQty = g.Sum(x => x.Qty),
+            })
+            .OrderBy(x => x.PostingDateTime)
+            .ThenBy(x => x.MinCreation)
+            .ToList();
+
+        foreach (var step in orderedVoucherDeltas)
+        {
+            qty += step.DeltaQty;
+            if (qty < lowestQty)
+            {
+                lowestQty = qty;
+            }
+        }
+
+        return lowestQty;
+    }
+
+    /// <summary>
+    /// Validates that submitting an outward stock voucher does not drop any reserved batch below its
+    /// outstanding reserved quantity at <c>max(voucherPostingDateTime, currentDateTime)</c> or after
+    /// any subsequent voucher in ledger order, scoped only to <c>(BatchId, WarehouseId)</c> pairs
+    /// net-reduced by the voucher and excluding reservations owned by <paramref name="ownVoucherIds"/>
+    /// (ERPNext PR #71611 &amp; PR #71612 / <c>SerialBatchValidationService.validate_reserved_batches</c>).
+    /// </summary>
+    public static void ValidateReservedBatchConflict(
+        string voucherType,
+        DateTime voucherPostingDateTime,
+        DateTime currentDateTime,
+        IEnumerable<VoucherBatchBundleEntry>? voucherEntries,
+        IEnumerable<ReservedBatchAllocationSnapshot>? reservations,
+        IReadOnlyDictionary<(Guid BatchId, Guid WarehouseId), decimal>? balanceAtCheckStartByKey,
+        IEnumerable<FutureBatchLedgerMovement>? futureMovements = null,
+        IReadOnlyCollection<Guid>? ownVoucherIds = null,
+        int precision = 4)
+    {
+        if (string.IsNullOrWhiteSpace(voucherType) || !ReservedBatchCheckedVoucherTypes.Contains(voucherType))
+        {
+            return;
+        }
+
+        var outwardKeys = GetOutwardBatchKeys(voucherEntries);
+        if (outwardKeys.Count == 0 || reservations == null)
+        {
+            return;
+        }
+
+        var ownSet = ownVoucherIds != null ? new HashSet<Guid>(ownVoucherIds) : null;
+        var outstandingByKey = new Dictionary<(Guid BatchId, Guid WarehouseId), decimal>();
+
+        foreach (var res in reservations)
+        {
+            var key = (res.BatchId, res.WarehouseId);
+            if (!outwardKeys.Contains(key))
+            {
+                continue;
+            }
+
+            if (ownSet != null && res.VoucherId != Guid.Empty && ownSet.Contains(res.VoucherId))
+            {
+                continue;
+            }
+
+            var outstanding = res.ReservedQty - res.DeliveredQty;
+            if (outstanding <= 0m)
+            {
+                continue;
+            }
+
+            outstandingByKey[key] = outstandingByKey.GetValueOrDefault(key, 0m) + outstanding;
+        }
+
+        if (outstandingByKey.Count == 0)
+        {
+            return;
+        }
+
+        // Reservations are current: check from now, or from the voucher's posting time if it is later.
+        var fromDateTime = voucherPostingDateTime > currentDateTime ? voucherPostingDateTime : currentDateTime;
+        var futureList = futureMovements?.ToList();
+
+        foreach (var (key, reservedQty) in outstandingByKey)
+        {
+            var roundedReserved = Math.Round(reservedQty, precision, MidpointRounding.AwayFromZero);
+            if (roundedReserved <= 0m)
+            {
+                continue;
+            }
+
+            var balanceAtFrom = balanceAtCheckStartByKey != null && balanceAtCheckStartByKey.TryGetValue(key, out var bal)
+                ? bal
+                : 0m;
+
+            var lowestQty = GetLowestBatchQtyAfter(key.BatchId, key.WarehouseId, fromDateTime, balanceAtFrom, futureList);
+            var roundedLowest = Math.Round(lowestQty, precision, MidpointRounding.AwayFromZero);
+
+            if (roundedLowest < roundedReserved)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.InsufficientStock)
+                    .WithData("batchId", key.BatchId)
+                    .WithData("warehouseId", key.WarehouseId)
+                    .WithData("reservedQty", roundedReserved)
+                    .WithData("availableQty", roundedLowest)
+                    .WithData("fromDateTime", fromDateTime)
+                    .WithData("detail", $"Reserved Batch Conflict: Batch {key.BatchId} in warehouse {key.WarehouseId} would drop to {roundedLowest}, below reserved quantity {roundedReserved}.");
+            }
+        }
+    }
 }
+
+/// <summary>Submitted bundle entry used to identify net-outward (Batch, Warehouse) keys (ERPNext PR #71611/#71612).</summary>
+public readonly record struct VoucherBatchBundleEntry(
+    Guid BatchId,
+    Guid WarehouseId,
+    decimal Qty,
+    bool IsSubmitted = true);
+
+/// <summary>Active Stock Reservation Entry batch row used for reserved-batch conflict validation (ERPNext PR #71611).</summary>
+public readonly record struct ReservedBatchAllocationSnapshot(
+    Guid VoucherId,
+    Guid BatchId,
+    Guid WarehouseId,
+    decimal ReservedQty,
+    decimal DeliveredQty = 0m);
+
+/// <summary>Future stock ledger batch movement walked in (PostingDateTime, Min(SleCreationTime)) order (ERPNext PR #71611).</summary>
+public readonly record struct FutureBatchLedgerMovement(
+    Guid BatchId,
+    Guid WarehouseId,
+    decimal Qty,
+    DateTime PostingDateTime,
+    DateTime SleCreationTime,
+    string VoucherType,
+    Guid VoucherId,
+    bool IsCancelled = false);
 
 /// <summary>Batch ledger row used to simulate future batch balance when cancelling an Inward bundle (ERPNext PR #71067).</summary>
 public readonly record struct InwardBatchCancellationEntry(

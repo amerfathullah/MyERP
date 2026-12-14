@@ -8,6 +8,7 @@ import { LeaveAllocationService } from '../../proxy/human-resources/leave-alloca
 import type { LeaveAllocationDto, BulkLeaveAllocationDto } from '../../proxy/human-resources/models';
 import { LeaveService } from '../../proxy/human-resources/leave.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
@@ -23,6 +24,7 @@ export class LeaveAllocationListComponent implements OnInit {
   private service = inject(LeaveAllocationService);
   private leaveService = inject(LeaveService);
   private employeeService = inject(EmployeeService);
+  private companyContext = inject(CompanyContextService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
 
@@ -60,7 +62,11 @@ export class LeaveAllocationListComponent implements OnInit {
       error: (err: { error?: { error?: { message?: string } } }) =>
         this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
     });
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    if (companyId && !this.bulkForm.companyId) {
+      this.bulkForm.companyId = companyId;
+    }
+    this.employeeService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: res => {
         const map: Record<string, string> = {};
         (res.items ?? []).forEach((e: any) => { map[e.id] = `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim() || e.employeeId || e.id; });

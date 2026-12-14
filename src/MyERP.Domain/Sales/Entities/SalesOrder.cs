@@ -168,6 +168,47 @@ public class SalesOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmendab
         }
     }
 
+    /// <summary>
+    /// ERPNext Sales Order <c>billing_status</c>: Not Billed, Partly Billed, Fully Billed, or Closed
+    /// (PR #71649 / <c>sales_order/services/status.py</c>).
+    /// </summary>
+    public string BillingStatus
+    {
+        get
+        {
+            if (Status == DocumentStatus.Closed)
+                return "Closed";
+            if (PerBilled >= 100m)
+                return "Fully Billed";
+            var openItems = _items.Where(i => !i.IsClosed).ToList();
+            var basis = openItems.Count > 0 ? openItems : _items;
+            if (PerBilled > 0m || basis.Any(i => i.BilledQty > 0m))
+                return "Partly Billed";
+            return "Not Billed";
+        }
+    }
+
+    /// <summary>
+    /// ERPNext Sales Order <c>delivery_status</c>: Not Applicable, Closed, Not Delivered, Partly Delivered, or Fully Delivered.
+    /// </summary>
+    public string DeliveryStatus
+    {
+        get
+        {
+            if (SkipDeliveryNote || OrderType == SalesOrderType.Maintenance)
+                return "Not Applicable";
+            if (Status == DocumentStatus.Closed)
+                return "Closed";
+            if (PerDelivered >= 100m)
+                return "Fully Delivered";
+            var openItems = _items.Where(i => !i.SkipDelivery && !i.IsClosed).ToList();
+            var basis = openItems.Count > 0 ? openItems : _items.Where(i => !i.SkipDelivery).ToList();
+            if (PerDelivered > 0m || basis.Any(i => i.DeliveredQty > 0m))
+                return "Partly Delivered";
+            return "Not Delivered";
+        }
+    }
+
     private readonly List<SalesOrderItem> _items = new();
     /// <summary>Rows in document order (Idx), since the database gives no ordering guarantee.</summary>
     public IReadOnlyList<SalesOrderItem> Items => _items.OrderBy(i => i.Idx).ThenBy(i => i.CreationTime).ToList();
@@ -349,6 +390,17 @@ public class SalesOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmendab
             Status = DocumentStatus.ToDeliver;
         else
             Status = DocumentStatus.ToDeliverAndBill;
+    }
+
+    /// <summary>
+    /// Refreshes fulfillment status after billing percentage changes (e.g. post-submit Update Items)
+    /// and returns the current <see cref="PerBilled"/> and <see cref="BillingStatus"/>
+    /// per ERPNext PR #71649 (<c>SalesOrder.update_billing_percentage</c>).
+    /// </summary>
+    public (decimal PerBilled, string BillingStatus) UpdateBillingPercentage()
+    {
+        UpdateFulfillmentStatus();
+        return (PerBilled, BillingStatus);
     }
 
     public void SetAdvancePaymentStatus(string status)

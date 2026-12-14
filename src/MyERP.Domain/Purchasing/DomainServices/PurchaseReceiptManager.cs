@@ -1968,6 +1968,11 @@ public class PurchaseReceiptManager : DomainService
                 && returnedLeft > 0m)
             {
                 qty -= Math.Min(debitNoteQty, returnedLeft);
+                // Drop tiny float/decimal residue after debit-note deduction, keeping every other qty exact (ERPNext PR #71622)
+                if (Math.Round(qty, 9, MidpointRounding.AwayFromZero) == 0m)
+                {
+                    qty = 0m;
+                }
             }
 
             result[group.Key] = new PurchaseReceiptBilledQtyAmount(amount, qty);
@@ -1975,7 +1980,114 @@ public class PurchaseReceiptManager : DomainService
 
         return result;
     }
+
+    /// <summary>
+    /// Computes returned quantity per Purchase Receipt Item in the receipt row's UOM
+    /// per ERPNext PR #71622 (<c>billing_status.py: get_item_wise_returned_qty</c>):
+    /// sums <c>Abs(returnRow.Qty) * returnFactor</c> across all submitted accepted-warehouse return rows first,
+    /// then divides once by <c>receiptRow.ConversionFactor</c> (without rounding intermediate returns).
+    /// </summary>
+    public static Dictionary<Guid, decimal> ComputeItemWiseReturnedQtyInReceiptUom(
+        IEnumerable<PurchaseReceiptReturnUomRow>? returnRows,
+        IReadOnlyDictionary<Guid, decimal>? receiptRowConversionFactors)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        if (returnRows == null || receiptRowConversionFactors == null || receiptRowConversionFactors.Count == 0)
+        {
+            return result;
+        }
+
+        foreach (var group in returnRows
+            .Where(r => r.IsSubmitted
+                && r.IsReturn
+                && !r.ReturnQtyFromRejectedWarehouse
+                && receiptRowConversionFactors.ContainsKey(r.OriginalPurchaseReceiptItemId))
+            .GroupBy(r => r.OriginalPurchaseReceiptItemId))
+        {
+            var receiptFactor = receiptRowConversionFactors[group.Key];
+            if (receiptFactor <= 0m)
+            {
+                receiptFactor = 1m;
+            }
+
+            var totalReturnedStockQty = group.Sum(r =>
+            {
+                var returnFactor = r.ConversionFactor > 0m ? r.ConversionFactor : 1m;
+                return Math.Abs(r.Qty) * returnFactor;
+            });
+
+            result[group.Key] = totalReturnedStockQty / receiptFactor;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Computes unbilled returned receipt quantity available to be covered by invoice debit notes,
+    /// converting both return receipt rows and invoices billed on return receipts into each original
+    /// receipt row's UOM per ERPNext PR #71622 (<c>billing_status.py: get_returned_qty_left_for_invoice_debit_notes</c>).
+    /// </summary>
+    public static Dictionary<Guid, decimal> ComputeReturnedQtyLeftForInvoiceDebitNotes(
+        IEnumerable<PurchaseReceiptReturnUomRow>? returnRows,
+        IEnumerable<PurchaseInvoiceReturnUomRow>? billedOnReturnInvoiceRows,
+        IReadOnlyDictionary<Guid, decimal>? receiptRowConversionFactors)
+    {
+        var returnedByPrItem = ComputeItemWiseReturnedQtyInReceiptUom(returnRows, receiptRowConversionFactors);
+        if (returnedByPrItem.Count == 0 || receiptRowConversionFactors == null)
+        {
+            return returnedByPrItem;
+        }
+
+        var eligibleReturnRowToOriginal = (returnRows ?? Enumerable.Empty<PurchaseReceiptReturnUomRow>())
+            .Where(r => r.IsSubmitted
+                && r.IsReturn
+                && !r.ReturnQtyFromRejectedWarehouse
+                && r.ReturnReceiptItemId != Guid.Empty
+                && receiptRowConversionFactors.ContainsKey(r.OriginalPurchaseReceiptItemId))
+            .GroupBy(r => r.ReturnReceiptItemId)
+            .ToDictionary(g => g.Key, g => g.First().OriginalPurchaseReceiptItemId);
+
+        var billedOnReturnsByPrItem = new Dictionary<Guid, decimal>();
+        if (billedOnReturnInvoiceRows != null && eligibleReturnRowToOriginal.Count > 0)
+        {
+            foreach (var group in billedOnReturnInvoiceRows
+                .Where(inv => inv.IsSubmitted && eligibleReturnRowToOriginal.ContainsKey(inv.ReturnReceiptItemId))
+                .GroupBy(inv => eligibleReturnRowToOriginal[inv.ReturnReceiptItemId]))
+            {
+                var receiptFactor = receiptRowConversionFactors[group.Key];
+                if (receiptFactor <= 0m)
+                {
+                    receiptFactor = 1m;
+                }
+
+                var totalBilledStockQty = group.Sum(inv =>
+                {
+                    var invFactor = inv.ConversionFactor > 0m ? inv.ConversionFactor : 1m;
+                    return Math.Abs(inv.Qty) * invFactor;
+                });
+
+                billedOnReturnsByPrItem[group.Key] = totalBilledStockQty / receiptFactor;
+            }
+        }
+
+        return ComputeReturnedQtyLeftForInvoiceDebitNotes(returnedByPrItem, billedOnReturnsByPrItem);
+    }
 }
+
+public readonly record struct PurchaseReceiptReturnUomRow(
+    Guid ReturnReceiptItemId,
+    Guid OriginalPurchaseReceiptItemId,
+    decimal Qty,
+    decimal ConversionFactor,
+    bool IsSubmitted = true,
+    bool IsReturn = true,
+    bool ReturnQtyFromRejectedWarehouse = false);
+
+public readonly record struct PurchaseInvoiceReturnUomRow(
+    Guid ReturnReceiptItemId,
+    decimal Qty,
+    decimal ConversionFactor,
+    bool IsSubmitted = true);
 
 public readonly record struct PurchaseInvoiceReceiptRowSnapshot(
     Guid PurchaseReceiptItemId,

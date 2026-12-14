@@ -106,7 +106,8 @@ export class LoanFormComponent implements OnInit {
   });
 
   ngOnInit() {
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: res => { this.employees = res.items ?? []; }
     });
   }

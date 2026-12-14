@@ -2011,7 +2011,8 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
         }
 
         so.RecalculateTotals();
-        so.UpdateFulfillmentStatus();
+        // Per ERPNext PR #71649: refresh billing status and fulfillment status when Update Items changes per_billed
+        so.UpdateBillingPercentage();
 
         // Per ERPNext PR #62623 / commit 532b212fde: refresh quotation ordered_qty on Sales Order Update Items
         if (so.QuotationId.HasValue || quotationItemDeltas.Any(d => d.QuotationItemId.HasValue))

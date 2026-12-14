@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ConfigStateService, LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { PosComponent } from './pos.component';
 import { PosService } from '../../proxy/sales/pos.service';
 import { PosOpeningService } from '../../proxy/sales/pos-opening.service';
@@ -303,6 +303,7 @@ describe('PosComponent Logic', () => {
           { provide: ConfigStateService, useValue: { getOne: vi.fn().mockReturnValue({ id: 'user-1' }) } },
           { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
           { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
           { provide: ToasterService, useValue: { success: vi.fn(), warn: vi.fn(), error: vi.fn(), info: vi.fn() } },
           { provide: LocalizationService, useValue: { instant: (k: string) => k } },
         ],
@@ -338,6 +339,7 @@ describe('PosComponent Logic', () => {
           { provide: ConfigStateService, useValue: { getOne: vi.fn().mockReturnValue(null) } },
           { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
           { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
           { provide: ToasterService, useValue: { success: vi.fn(), warn: vi.fn(), error: vi.fn(), info: vi.fn() } },
           { provide: LocalizationService, useValue: { instant: (k: string) => k } },
         ],
@@ -357,6 +359,85 @@ describe('PosComponent Logic', () => {
       comp.payments = [{ mode: 'Cash', amount: 15.25 }];
       expect(comp.changeAmount).toBe(5.15);
       expect(comp.outstandingAmount).toBe(0);
+    });
+
+    it('discards stale receipt email preview when a new invoice starts before lookup completes (ERPNext #71532)', () => {
+      const emailSubject = new Subject<{ subject: string; message: string }>();
+      const posMock = {
+        searchItems: vi.fn().mockReturnValue(of({ items: [] })),
+        getItemGroups: vi.fn().mockReturnValue(of([])),
+        getParentItemGroup: vi.fn().mockReturnValue(of(null)),
+        getReceiptEmailContent: vi.fn().mockReturnValue(emailSubject.asObservable()),
+      };
+
+      const injector = Injector.create({
+        providers: [
+          { provide: PosService, useValue: posMock },
+          { provide: PosOpeningService, useValue: { getCurrentOpen: vi.fn().mockReturnValue(of(null)) } },
+          { provide: PosProfileService, useValue: { getForCurrentUser: vi.fn().mockReturnValue(of([])) } },
+          { provide: ConfigStateService, useValue: { getOne: vi.fn().mockReturnValue(null) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ToasterService, useValue: { success: vi.fn(), warn: vi.fn(), error: vi.fn(), info: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PosComponent());
+      comp.lastInvoice = 'POS-0001';
+      comp.lastInvoiceId.set('pos-inv-1');
+      comp.previewReceiptEmail();
+      expect(comp.loadingReceiptEmail()).toBe(true);
+
+      // Cashier moves on to a new invoice while the email preview is still in flight
+      comp.makeNewInvoice();
+      expect(comp.loadingReceiptEmail()).toBe(false);
+
+      emailSubject.next({ subject: 'Stale Receipt POS-0001', message: 'Old body' });
+      expect(comp.receiptEmailPreview()).toBeNull();
+    });
+
+    it('ignores late opening-entry check after leaving POS and navigates back on goBack (ERPNext #71626)', () => {
+      const openingSubject = new Subject<any>();
+      const routerMock = { navigate: vi.fn() };
+      const injector = Injector.create({
+        providers: [
+          { provide: PosService, useValue: { searchItems: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: PosOpeningService, useValue: { getCurrentOpen: vi.fn().mockReturnValue(openingSubject.asObservable()) } },
+          { provide: PosProfileService, useValue: { getForCurrentUser: vi.fn().mockReturnValue(of([])) } },
+          { provide: ConfigStateService, useValue: { getOne: vi.fn().mockReturnValue({ id: 'user-1' }) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
+          { provide: Router, useValue: routerMock },
+          { provide: ToasterService, useValue: { success: vi.fn(), warn: vi.fn(), error: vi.fn(), info: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PosComponent());
+      comp.ngOnInit();
+      comp.ngOnDestroy();
+
+      // Late completion after component destroyed must not mark openingChecked or set activeOpening
+      openingSubject.next({ id: 'open-1', companyId: 'comp-1', posProfileId: 'prof-1' });
+      expect(comp.openingChecked()).toBe(false);
+      expect(comp.activeOpening()).toBeNull();
+
+      comp.openShift();
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/sales/pos-opening']);
+
+      const origHistory = window.history;
+      Object.defineProperty(window, 'history', {
+        value: { length: 1, back: vi.fn() },
+        configurable: true,
+      });
+      try {
+        comp.goBack();
+        expect(routerMock.navigate).toHaveBeenCalledWith(['/sales']);
+      } finally {
+        Object.defineProperty(window, 'history', { value: origHistory, configurable: true });
+      }
     });
   });
 });

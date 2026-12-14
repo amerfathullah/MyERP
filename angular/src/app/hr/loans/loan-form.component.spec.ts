@@ -1,5 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { FormBuilder, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
+import { ToasterService } from '@abp/ng.theme.shared';
+import { of } from 'rxjs';
+import { LoanFormComponent } from './loan-form.component';
+import { LoanService } from '../../proxy/human-resources/loan.service';
+import { EmployeeService } from '../../proxy/human-resources/employee.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 /**
  * Tests for Loan form save DTO mapping logic.
@@ -147,5 +155,30 @@ describe('Loan detail workflow visibility', () => {
 
   it('Cancelled shows no actions', () => {
     expect(getVisibleActions(5)).toEqual([]);
+  });
+});
+
+describe('LoanFormComponent', () => {
+  it('scopes employee lookup to the active company', () => {
+    const employeeMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [{ id: 'emp-1', firstName: 'Farid', lastName: 'Ali' }] })),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: LoanService, useValue: { create: vi.fn() } },
+        { provide: EmployeeService, useValue: employeeMock },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-hr-2') } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new LoanFormComponent());
+    comp.ngOnInit();
+
+    expect(employeeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-hr-2' }));
+    expect(comp.employees).toHaveLength(1);
   });
 });

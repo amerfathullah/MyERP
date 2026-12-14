@@ -2,12 +2,21 @@
   <!-- Left: Item grid -->
   <div class="col-12 col-lg-7 d-flex flex-column gap-2">
     <!-- POS Profile & Active Shift Bar -->
-    @if (activeOpening() || availableProfiles().length > 0) {
+    @if (activeOpening() || availableProfiles().length > 0 || openingChecked()) {
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 bg-light rounded px-2 py-1 border">
         @if (activeOpening(); as shift) {
           <span class="badge bg-success-subtle text-success border border-success-subtle">
             <i class="bi bi-cash-stack me-1"></i>{{ '::ActiveShift' | abpLocalization }}: {{ shift.openingDate | date:'dd/MM' }} ({{ '' | companyCurrency }} {{ shift.totalOpeningAmount | number:'1.2-2' }})
           </span>
+        } @else if (openingChecked()) {
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-primary" (click)="openShift()">
+              <i class="bi bi-door-open me-1"></i>{{ '::OpenShift' | abpLocalization }}
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="goBack()">
+              <i class="bi bi-arrow-left me-1"></i>{{ '::Back' | abpLocalization }}
+            </button>
+          </div>
         }
         @if (availableProfiles().length > 0) {
           <div class="input-group input-group-sm ms-auto" style="max-width: 260px;">

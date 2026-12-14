@@ -101,7 +101,8 @@ export class LeaveAllocationFormComponent implements OnInit {
       carryForwardDays: [0],
     });
 
-    this.employeeService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe(res => {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.employeeService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe(res => {
       this.employees.set((res.items ?? []).map((e: any) => ({
         id: e.id,
         name: `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim() || e.employeeId || e.id,

@@ -1,8 +1,8 @@
 import { CompanyCurrencyPipe } from '../../shared/pipes/company-currency.pipe';
-import { Component, inject, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ConfigStateService, LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { PageModule } from '@abp/ng.components/page';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -45,15 +45,18 @@ interface HeldOrder {
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./pos.component.scss'],
 })
-export class PosComponent implements OnInit {
+export class PosComponent implements OnInit, OnDestroy {
   private posService = inject(PosService);
   private posOpeningService = inject(PosOpeningService);
   private posProfileService = inject(PosProfileService);
   private configState = inject(ConfigStateService);
   private companyContext = inject(CompanyContextService);
   private route = inject(ActivatedRoute);
+  private router = inject(Router);
   private toaster = inject(ToasterService);
   private localization = inject(LocalizationService);
+
+  private destroyed = false;
 
   // Search & Items
   searchQuery = '';
@@ -63,6 +66,7 @@ export class PosComponent implements OnInit {
   posProfileId = signal<string | null>(null);
   availableProfiles = signal<PosProfileDto[]>([]);
   activeOpening = signal<PosOpeningDto | null>(null);
+  openingChecked = signal(false);
   private searchSubject = new Subject<string>();
   private searchEpoch = 0;
 
@@ -113,7 +117,10 @@ export class PosComponent implements OnInit {
     if (userId) {
       this.posOpeningService.getCurrentOpen(userId).subscribe({
         next: (opening) => {
+          // Per ERPNext PR #71626: ignore late shift-check completion if user already left POS
+          if (this.destroyed) return;
           this.activeOpening.set(opening ?? null);
+          this.openingChecked.set(true);
           if (opening?.companyId && !this.companyId) {
             this.companyId = opening.companyId;
           }
@@ -123,11 +130,14 @@ export class PosComponent implements OnInit {
           this.loadUserProfiles();
         },
         error: () => {
+          if (this.destroyed) return;
+          this.openingChecked.set(true);
           this.toaster.error('::FailedToLoadData');
           this.loadUserProfiles();
         },
       });
     } else {
+      this.openingChecked.set(true);
       this.loadUserProfiles();
     }
 
@@ -140,6 +150,24 @@ export class PosComponent implements OnInit {
     // Load held orders from session storage
     const saved = sessionStorage.getItem('pos_held_orders');
     if (saved) this.heldOrders = JSON.parse(saved);
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    this.searchSubject.complete();
+  }
+
+  /** Per ERPNext PR #71626: let cashier leave POS via browser history or fallback to Selling. */
+  goBack(): void {
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      window.history.back();
+    } else {
+      this.router.navigate(['/sales']);
+    }
+  }
+
+  openShift(): void {
+    this.router.navigate(['/sales/pos-opening']);
   }
 
   private loadUserProfiles(): void {
@@ -332,6 +360,7 @@ export class PosComponent implements OnInit {
     this.clearCart();
     this.lastInvoice = null;
     this.lastInvoiceId.set(null);
+    this.loadingReceiptEmail.set(false);
     this.receiptEmailPreview.set(null);
     this.loadItems();
   }
@@ -342,10 +371,13 @@ export class PosComponent implements OnInit {
     this.loadingReceiptEmail.set(true);
     this.posService.getReceiptEmailContent(invoiceId).subscribe({
       next: (content) => {
+        // Per ERPNext PR #71532: discard stale response if a newer invoice replaced this one
+        if (this.destroyed || this.lastInvoiceId() !== invoiceId) return;
         this.loadingReceiptEmail.set(false);
         this.receiptEmailPreview.set(content ?? null);
       },
       error: () => {
+        if (this.destroyed || this.lastInvoiceId() !== invoiceId) return;
         this.loadingReceiptEmail.set(false);
         this.toaster.error('::OperationFailed');
       },
@@ -436,6 +468,7 @@ export class PosComponent implements OnInit {
         this.isProcessing = false;
         this.lastInvoice = result.invoiceNumber ?? null;
         this.lastInvoiceId.set(result.id ?? null);
+        this.loadingReceiptEmail.set(false);
         this.receiptEmailPreview.set(null);
         this.toaster.success(this.localization.instant('::SaleCompleted'));
         this.clearCart();
