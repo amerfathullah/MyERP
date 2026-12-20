@@ -58,8 +58,10 @@ public class DeliveryTripNotificationJob : AsyncBackgroundJob<DeliveryTripNotifi
                 modified = true;
             }
 
-            // Send notification if not yet sent
-            if (!trip.EmailNotificationSent && !string.IsNullOrEmpty(trip.DriverEmail))
+            // Send dispatch notification once trip is in transit or scheduled for today/earlier (not days in advance)
+            if (!trip.EmailNotificationSent
+                && !string.IsNullOrEmpty(trip.DriverEmail)
+                && (trip.Status == DeliveryTripStatus.InTransit || trip.DepartureTime.Date <= asOf.Date))
             {
                 try
                 {

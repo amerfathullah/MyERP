@@ -70,22 +70,22 @@ public class SerialNo : FullAuditedAggregateRoot<Guid>, IMultiTenant
         TenantId = tenantId;
     }
 
-    /// <summary>Update maintenance status based on current date.</summary>
+    /// <summary>Update maintenance status based on current date (date-only per ERPNext serial_no.py).</summary>
     public void UpdateMaintenanceStatus(DateTime? asOfDate = null)
     {
-        var now = asOfDate ?? DateTime.UtcNow;
+        var today = (asOfDate ?? DateTime.UtcNow).Date;
         string? status = null;
 
-        if (WarrantyExpiryDate.HasValue && WarrantyExpiryDate.Value < now)
+        if (WarrantyExpiryDate.HasValue && WarrantyExpiryDate.Value.Date < today)
             status = "Out of Warranty";
 
-        if (AmcExpiryDate.HasValue && AmcExpiryDate.Value < now)
+        if (AmcExpiryDate.HasValue && AmcExpiryDate.Value.Date < today)
             status = "Out of AMC";
 
-        if (AmcExpiryDate.HasValue && AmcExpiryDate.Value >= now)
+        if (AmcExpiryDate.HasValue && AmcExpiryDate.Value.Date >= today)
             status = "Under AMC";
 
-        if (WarrantyExpiryDate.HasValue && WarrantyExpiryDate.Value >= now)
+        if (WarrantyExpiryDate.HasValue && WarrantyExpiryDate.Value.Date >= today)
             status = "Under Warranty";
 
         MaintenanceStatus = status ?? string.Empty;

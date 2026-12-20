@@ -32,19 +32,21 @@ public class TaskOverdueJob : AsyncBackgroundJob<TaskOverdueJobArgs>, ITransient
 
     public override async Task ExecuteAsync(TaskOverdueJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
         _logger.LogInformation("TaskOverdueJob: Checking overdue tasks for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 
         var projectQuery = await _projectRepository.GetQueryableAsync();
+        var openProjectQuery = projectQuery
+            .Where(p => p.Status != ProjectStatus.Completed && p.Status != ProjectStatus.Cancelled);
         var companyProjectIds = args.ProjectId.HasValue
             ? (args.CompanyId != Guid.Empty
-                ? projectQuery
+                ? openProjectQuery
                     .Where(p => p.CompanyId == args.CompanyId && p.Id == args.ProjectId.Value)
                     .Select(p => p.Id)
                     .ToHashSet()
                 : new HashSet<Guid> { args.ProjectId.Value })
-            : projectQuery
+            : openProjectQuery
                 .Where(p => p.CompanyId == args.CompanyId)
                 .Select(p => p.Id)
                 .ToHashSet();

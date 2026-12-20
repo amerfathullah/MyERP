@@ -77,6 +77,17 @@ public class AssetMaintenanceAutoLogJob : AsyncBackgroundJob<AssetMaintenanceAut
 
         foreach (var maint in maintenances)
         {
+            var asset = await _assetRepository.FindAsync(maint.AssetId);
+            if (asset != null && asset.Status is AssetStatus.Sold
+                or AssetStatus.Scrapped
+                or AssetStatus.Cancelled
+                or AssetStatus.Draft
+                or AssetStatus.Capitalized
+                or AssetStatus.WorkInProgress)
+            {
+                continue;
+            }
+
             foreach (var task in maint.Tasks)
             {
                 // Check if end date passed
@@ -128,7 +139,6 @@ public class AssetMaintenanceAutoLogJob : AsyncBackgroundJob<AssetMaintenanceAut
 
             // Update asset maintenance status: in maintenance if any open logs are due on or before asOfDate
             var hasDueLog = existingLogs.Any(l => l.AssetId == maint.AssetId && l.DueDate.Date <= asOfDate);
-            var asset = await _assetRepository.FindAsync(maint.AssetId);
             if (asset != null)
             {
                 if (hasDueLog && asset.Status != AssetStatus.InMaintenance)

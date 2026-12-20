@@ -28,7 +28,7 @@ public class SerialMaintenanceStatusJob : AsyncBackgroundJob<SerialMaintenanceSt
 
     public override async Task ExecuteAsync(SerialMaintenanceStatusJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
         _logger.LogInformation("SerialMaintenanceStatusJob: Updating serial maintenance status for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 
