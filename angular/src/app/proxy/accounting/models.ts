@@ -2333,6 +2333,7 @@ export interface PaymentOrderDto extends AuditedEntityDto<string> {
   partyId?: string | null;
   companyBankAccountId?: string;
   status?: number;
+  fulfillmentStatus?: string;
   amendedFromId?: string | null;
   references?: PaymentOrderReferenceDto[];
 }
@@ -2352,6 +2353,7 @@ export interface PaymentOrderSummaryDto {
   paymentOrderId?: string;
   orderNumber?: string | null;
   status?: number;
+  fulfillmentStatus?: string;
   totalReferences?: number;
   totalAmount?: number;
   distinctSuppliersCount?: number;

@@ -22,7 +22,9 @@ const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
         <div class="card"><div class="card-body">
           <div class="d-flex justify-content-between align-items-start">
             <h5>{{ d.orderNumber }}</h5>
-            <span class="badge bg-info">{{ statusLabel(d.status) }}</span>
+            <span class="badge" [ngClass]="fulfillmentBadgeClass(d.fulfillmentStatus || statusLabel(d.status))">
+              {{ d.fulfillmentStatus || statusLabel(d.status) }}
+            </span>
           </div>
           <div class="row mt-3">
             <div class="col-md-3"><strong>{{ '::PostingDate' | abpLocalization }}:</strong> {{ d.postingDate | date:'dd/MM/yyyy' }}</div>
@@ -33,7 +35,18 @@ const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
             <thead><tr><th>{{ '::ReferenceType' | abpLocalization }}</th><th>{{ '::ReferenceId' | abpLocalization }}</th><th>{{ '::Amount' | abpLocalization }}</th><th>{{ '::ModeOfPayment' | abpLocalization }}</th></tr></thead>
             <tbody>
               @for (r of d.references; track r.id) {
-                <tr><td>{{ r.referenceType }}</td><td>{{ r.referenceId }}</td><td>{{ r.amount }}</td><td>{{ r.modeOfPayment ?? '—' }}</td></tr>
+                <tr>
+                  <td>{{ r.referenceType }}</td>
+                  <td>
+                    @if (r.referenceId && referenceRoute(r.referenceType, r.referenceId); as link) {
+                      <a [routerLink]="link">{{ r.referenceId }}</a>
+                    } @else {
+                      {{ r.referenceId }}
+                    }
+                  </td>
+                  <td>{{ r.amount | number:'1.2-2' }}</td>
+                  <td>{{ r.modeOfPayment ?? '—' }}</td>
+                </tr>
               }
             </tbody>
           </table>
@@ -77,6 +90,23 @@ export class PaymentOrderDetailComponent implements OnInit {
   }
 
   statusLabel(status: number | undefined): string { return STATUS_LABELS[status ?? 0] ?? 'Draft'; }
+
+  fulfillmentBadgeClass(label: string | undefined): string {
+    switch (label) {
+      case 'Completed': return 'bg-success';
+      case 'Partially Paid': return 'bg-warning text-dark';
+      case 'Cancelled': return 'bg-danger';
+      case 'Draft': return 'bg-secondary';
+      default: return 'bg-info';
+    }
+  }
+
+  referenceRoute(referenceType: string | undefined, referenceId: string | undefined): string[] | null {
+    if (!referenceId) return null;
+    if (referenceType === 'PaymentRequest') return ['/accounting/payment-requests', referenceId];
+    if (referenceType === 'PaymentEntry') return ['/accounting/payments', referenceId];
+    return null;
+  }
 
   distinctSuppliers(): string[] {
     const ids = (this.d?.references ?? []).map((r) => r.supplierId).filter((x): x is string => !!x);
@@ -134,7 +164,7 @@ export class PaymentOrderDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     const modeOfPayment = (this.d?.references ?? []).find((r) => r.supplierId === supplierId)?.modeOfPayment ?? undefined;
     this.service.makePaymentRecords(id, { supplierId, modeOfPayment }).subscribe({
-      next: () => this.toaster.success('::JournalEntryCreated'),
+      next: () => { this.toaster.success('::JournalEntryCreated'); this.load(); },
       error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }

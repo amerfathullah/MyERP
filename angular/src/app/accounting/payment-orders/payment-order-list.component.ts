@@ -41,7 +41,11 @@ const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
                 <td>{{ item.postingDate | date:'dd/MM/yyyy' }}</td>
                 <td>{{ item.paymentOrderType === 0 ? ('::PaymentRequest' | abpLocalization) : ('::PaymentEntry' | abpLocalization) }}</td>
                 <td>{{ item.references?.length ?? 0 }}</td>
-                <td><span class="badge bg-info">{{ statusLabel(item.status) }}</span></td>
+                <td>
+                  <span class="badge" [ngClass]="fulfillmentBadgeClass(item.fulfillmentStatus || statusLabel(item.status))">
+                    {{ item.fulfillmentStatus || statusLabel(item.status) }}
+                  </span>
+                </td>
                 <td>
                   <a class="btn btn-sm btn-outline-primary" [routerLink]="'/accounting/payment-orders/' + item.id"><i class="fa fa-eye"></i></a>
                 </td>
@@ -71,6 +75,16 @@ export class PaymentOrderListComponent implements OnInit {
 
   statusLabel(status: number | undefined): string {
     return STATUS_LABELS[status ?? 0] ?? 'Draft';
+  }
+
+  fulfillmentBadgeClass(label: string | undefined): string {
+    switch (label) {
+      case 'Completed': return 'bg-success';
+      case 'Partially Paid': return 'bg-warning text-dark';
+      case 'Cancelled': return 'bg-danger';
+      case 'Draft': return 'bg-secondary';
+      default: return 'bg-info';
+    }
   }
 
   private extractErrorMessage(err: any, fallback: string): string {

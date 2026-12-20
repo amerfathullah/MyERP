@@ -26,6 +26,7 @@ public class PaymentOrderDto : AuditedEntityDto<Guid>
     public Guid? PartyId { get; set; }
     public Guid CompanyBankAccountId { get; set; }
     public int Status { get; set; }
+    public string FulfillmentStatus { get; set; } = "Draft";
     public Guid? AmendedFromId { get; set; }
     public List<PaymentOrderReferenceDto> References { get; set; } = new();
 }
@@ -107,6 +108,7 @@ public class PaymentOrderSummaryDto
     public Guid PaymentOrderId { get; set; }
     public string? OrderNumber { get; set; }
     public int Status { get; set; }
+    public string FulfillmentStatus { get; set; } = "Draft";
     public int TotalReferences { get; set; }
     public decimal TotalAmount { get; set; }
     public int DistinctSuppliersCount { get; set; }

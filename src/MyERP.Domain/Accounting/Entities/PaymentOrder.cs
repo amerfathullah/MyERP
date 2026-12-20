@@ -119,7 +119,72 @@ public class PaymentOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Reference rows for one supplier, batched by <see cref="PaymentOrderAppService.MakePaymentRecordsAsync"/> into a single Journal Entry.</summary>
     public IEnumerable<PaymentOrderReference> ReferencesForSupplier(Guid supplierId) =>
         _references.Where(r => r.SupplierId == supplierId);
+
+    /// <summary>
+    /// Computes the ERPNext-compatible fulfillment status (<c>Draft</c>, <c>Pending</c>,
+    /// <c>Partially Paid</c>, <c>Completed</c>, <c>Cancelled</c>) for a Payment Order
+    /// per ERPNext commit fcc9eec20f (<c>payment_order.py: get_payment_order_status</c>).
+    /// </summary>
+    public static string ResolveFulfillmentStatus(
+        DocumentStatus docStatus,
+        PaymentOrderType orderType,
+        IReadOnlyCollection<PaymentOrderReferenceStatusInput>? references)
+    {
+        if (docStatus == DocumentStatus.Draft)
+            return "Draft";
+
+        if (docStatus == DocumentStatus.Cancelled)
+            return "Cancelled";
+
+        // Orders created from already-submitted Payment Entries are immediately Completed.
+        if (orderType == PaymentOrderType.PaymentEntry)
+            return "Completed";
+
+        if (references == null || references.Count == 0)
+            return "Pending";
+
+        static bool IsPaidRow(PaymentOrderReferenceStatusInput row)
+        {
+            if (row.RequestStatus is PaymentRequestStatus.Paid or PaymentRequestStatus.Cancelled)
+                return true;
+
+            if (row.HasSubmittedPaymentRecord)
+                return true;
+
+            return row.RequestGrandTotal > 0m && row.RequestOutstandingAmount <= 0m;
+        }
+
+        var paidCount = 0;
+        var hasPartial = false;
+        foreach (var row in references)
+        {
+            if (IsPaidRow(row))
+            {
+                paidCount++;
+            }
+            else if (row.RequestGrandTotal > 0m
+                && row.RequestOutstandingAmount > 0m
+                && row.RequestOutstandingAmount < row.RequestGrandTotal)
+            {
+                hasPartial = true;
+            }
+        }
+
+        if (paidCount == references.Count)
+            return "Completed";
+
+        if (paidCount > 0 || hasPartial)
+            return "Partially Paid";
+
+        return "Pending";
+    }
 }
+
+public readonly record struct PaymentOrderReferenceStatusInput(
+    PaymentRequestStatus? RequestStatus,
+    decimal RequestGrandTotal,
+    decimal RequestOutstandingAmount,
+    bool HasSubmittedPaymentRecord);
 
 /// <summary>Payment Order Reference — one payable/receivable document batched into the order.</summary>
 public class PaymentOrderReference : Entity<Guid>

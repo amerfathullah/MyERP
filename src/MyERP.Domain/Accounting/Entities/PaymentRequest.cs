@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using MyERP.Core;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
@@ -194,6 +196,66 @@ public class PaymentRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Returns <c>true</c> if any submitted/posted Payment Entry reference against the document was
+    /// allocated without a Payment Term (paid outside the payment schedule), which blocks creating
+    /// schedule-based Payment Requests per ERPNext commit b9338516a3 (<c>is_paid_outside_schedule</c>).
+    /// </summary>
+    public static bool IsPaidOutsidePaymentSchedule(IEnumerable<Guid?> existingSubmittedPaymentTermIds)
+    {
+        if (existingSubmittedPaymentTermIds == null)
+            return false;
+
+        foreach (var termId in existingSubmittedPaymentTermIds)
+        {
+            if (!termId.HasValue || termId.Value == Guid.Empty)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Splits <paramref name="allocatedAmount"/> across only the requested unpaid payment terms
+    /// per ERPNext commit b9338516a3 (<c>split_by_payment_terms</c> / <c>set_requested_terms</c>).
+    /// Returns the per-term allocations and whether the full <paramref name="allocatedAmount"/> was covered.
+    /// </summary>
+    public static (IReadOnlyList<(Guid PaymentTermId, decimal AllocatedAmount)> Allocations, bool IsFullyAllocated)
+        SplitAllocationByRequestedTerms(
+            decimal allocatedAmount,
+            IEnumerable<(Guid PaymentTermId, decimal UnpaidAmount)> unpaidTerms,
+            IReadOnlySet<Guid> requestedTermIds,
+            int precision = 2)
+    {
+        var remaining = Math.Round(allocatedAmount, precision, MidpointRounding.AwayFromZero);
+        if (remaining <= 0m || unpaidTerms == null || requestedTermIds == null || requestedTermIds.Count == 0)
+        {
+            return (Array.Empty<(Guid, decimal)>(), false);
+        }
+
+        var allocations = new List<(Guid PaymentTermId, decimal AllocatedAmount)>();
+        foreach (var term in unpaidTerms)
+        {
+            if (remaining <= 0m)
+                break;
+
+            if (!requestedTermIds.Contains(term.PaymentTermId))
+                continue;
+
+            var unpaid = Math.Round(term.UnpaidAmount, precision, MidpointRounding.AwayFromZero);
+            if (unpaid <= 0m)
+                continue;
+
+            var take = Math.Min(remaining, unpaid);
+            allocations.Add((term.PaymentTermId, take));
+            remaining = Math.Round(remaining - take, precision, MidpointRounding.AwayFromZero);
+        }
+
+        var totalAllocated = Math.Round(allocations.Sum(a => a.AllocatedAmount), precision, MidpointRounding.AwayFromZero);
+        var target = Math.Round(allocatedAmount, precision, MidpointRounding.AwayFromZero);
+        return (allocations, totalAllocated == target);
     }
 }
 

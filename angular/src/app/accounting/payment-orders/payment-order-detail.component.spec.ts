@@ -65,4 +65,44 @@ describe('PaymentOrderDetailComponent', () => {
     comp.makePaymentRecords('sup-1');
     expect(toaster.error).toHaveBeenCalledWith('Payments are already created for Supplier sup-1');
   });
+
+  it('maps fulfillment status badge classes, resolves reference routes, and reloads after makePaymentRecords', () => {
+    const service = {
+      get: vi.fn().mockReturnValue(of({
+        id: 'po-1',
+        status: 1,
+        fulfillmentStatus: 'Partially Paid',
+        references: [{ id: 'r1', referenceType: 'PaymentRequest', referenceId: 'pr-1', supplierId: 'sup-1', modeOfPayment: 'Bank Transfer' }],
+      })),
+      submit: vi.fn().mockReturnValue(of({})),
+      cancel: vi.fn().mockReturnValue(of({})),
+      generateBankFile: vi.fn().mockReturnValue(of({})),
+      makePaymentRecords: vi.fn().mockReturnValue(of('je-1')),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+    const confirmation = { warn: vi.fn().mockReturnValue(of('confirm')) };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'po-1' } } } },
+        { provide: PaymentOrderService, useValue: service },
+        { provide: ToasterService, useValue: toaster },
+        { provide: ConfirmationService, useValue: confirmation },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PaymentOrderDetailComponent());
+    comp.load();
+
+    expect(comp.fulfillmentBadgeClass('Completed')).toBe('bg-success');
+    expect(comp.fulfillmentBadgeClass('Partially Paid')).toBe('bg-warning text-dark');
+    expect(comp.fulfillmentBadgeClass('Pending')).toBe('bg-info');
+    expect(comp.fulfillmentBadgeClass('Cancelled')).toBe('bg-danger');
+    expect(comp.referenceRoute('PaymentRequest', 'pr-1')).toEqual(['/accounting/payment-requests', 'pr-1']);
+    expect(comp.referenceRoute('PaymentEntry', 'pe-1')).toEqual(['/accounting/payments', 'pe-1']);
+
+    comp.makePaymentRecords('sup-1');
+    expect(toaster.success).toHaveBeenCalledWith('::JournalEntryCreated');
+    expect(service.get).toHaveBeenCalledTimes(2);
+  });
 });

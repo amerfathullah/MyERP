@@ -52,7 +52,8 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
     public async Task<PaymentOrderDto> GetAsync(Guid id)
     {
         var entity = (await _repository.WithDetailsAsync()).First(o => o.Id == id);
-        return MapToDto(entity);
+        var fulfillmentStatus = await ResolveFulfillmentStatusAsync(entity);
+        return MapToDto(entity, fulfillmentStatus);
     }
 
     public async Task<PagedResultDto<PaymentOrderDto>> GetListAsync(CompanyFilteredPagedRequestDto input)
@@ -65,7 +66,14 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         var items = query.OrderByDescending(o => o.CreationTime)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
 
-        return new PagedResultDto<PaymentOrderDto>(totalCount, items.Select(MapToDto).ToList());
+        var dtos = new List<PaymentOrderDto>(items.Count);
+        foreach (var item in items)
+        {
+            var fulfillmentStatus = await ResolveFulfillmentStatusAsync(item);
+            dtos.Add(MapToDto(item, fulfillmentStatus));
+        }
+
+        return new PagedResultDto<PaymentOrderDto>(totalCount, dtos);
     }
 
     [Authorize(MyERPPermissions.PaymentOrders.Create)]
@@ -172,7 +180,8 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
             excludeOrderId: entity.Id);
         entity.Submit();
         await _repository.UpdateAsync(entity);
-        return MapToDto(entity);
+        var fulfillmentStatus = await ResolveFulfillmentStatusAsync(entity);
+        return MapToDto(entity, fulfillmentStatus);
     }
 
     private async Task ValidateReferencesNotInOtherOrdersAsync(
@@ -231,7 +240,8 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         }
 
         await _repository.UpdateAsync(entity);
-        return MapToDto(entity);
+        var fulfillmentStatus = await ResolveFulfillmentStatusAsync(entity);
+        return MapToDto(entity, fulfillmentStatus);
     }
 
     [Authorize(MyERPPermissions.PaymentOrders.Delete)]
@@ -730,11 +740,14 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
             .GroupBy(r => string.IsNullOrWhiteSpace(r.ModeOfPayment) ? "Unspecified" : r.ModeOfPayment)
             .ToDictionary(g => g.Key, g => g.Sum(r => r.Amount));
 
+        var fulfillmentStatus = await ResolveFulfillmentStatusAsync(order);
+
         return new PaymentOrderSummaryDto
         {
             PaymentOrderId = order.Id,
             OrderNumber = order.OrderNumber,
             Status = (int)order.Status,
+            FulfillmentStatus = fulfillmentStatus,
             TotalReferences = totalReferences,
             TotalAmount = totalAmount,
             DistinctSuppliersCount = distinctSuppliers,
@@ -742,7 +755,74 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         };
     }
 
-    private static PaymentOrderDto MapToDto(PaymentOrder entity) => new()
+    private async Task<string> ResolveFulfillmentStatusAsync(PaymentOrder order)
+    {
+        if (order.Status is DocumentStatus.Draft or DocumentStatus.Cancelled
+            || order.PaymentOrderType == PaymentOrderType.PaymentEntry)
+        {
+            return PaymentOrder.ResolveFulfillmentStatus(order.Status, order.PaymentOrderType, null);
+        }
+
+        var prIds = order.References
+            .Where(r => string.Equals(r.ReferenceType, "PaymentRequest", StringComparison.OrdinalIgnoreCase))
+            .Select(r => r.ReferenceId)
+            .Distinct()
+            .ToList();
+
+        var prMap = new Dictionary<Guid, PaymentRequest>();
+        if (prIds.Count > 0)
+        {
+            var prQuery = await _paymentRequestRepository.GetQueryableAsync();
+            if (prQuery != null)
+            {
+                foreach (var pr in prQuery.Where(p => prIds.Contains(p.Id)).ToList())
+                {
+                    prMap[pr.Id] = pr;
+                }
+            }
+        }
+
+        // Submitted/posted JEs created by MakePaymentRecordsAsync for this order mark the supplier's rows as paid
+        var paidSupplierIds = new HashSet<Guid>();
+        var jeQuery = await _journalEntryRepository.WithDetailsAsync(j => j.Lines);
+        if (jeQuery == null || !jeQuery.Any())
+        {
+            jeQuery = await _journalEntryRepository.GetQueryableAsync();
+        }
+        if (jeQuery != null)
+        {
+            var orderJes = jeQuery
+                .Where(j => j.ReferenceType == "PaymentOrder"
+                    && j.ReferenceId == order.Id
+                    && (j.Status == DocumentStatus.Submitted || j.Status == DocumentStatus.Posted))
+                .ToList();
+            foreach (var je in orderJes)
+            {
+                foreach (var line in je.Lines)
+                {
+                    if (line.PartyId.HasValue)
+                    {
+                        paidSupplierIds.Add(line.PartyId.Value);
+                    }
+                }
+            }
+        }
+
+        var inputs = order.References.Select(r =>
+        {
+            prMap.TryGetValue(r.ReferenceId, out var pr);
+            var hasPaidJe = r.SupplierId.HasValue && paidSupplierIds.Contains(r.SupplierId.Value);
+            return new PaymentOrderReferenceStatusInput(
+                RequestStatus: pr?.Status,
+                RequestGrandTotal: pr?.GrandTotal ?? r.Amount,
+                RequestOutstandingAmount: pr?.OutstandingAmount ?? r.Amount,
+                HasSubmittedPaymentRecord: hasPaidJe);
+        }).ToList();
+
+        return PaymentOrder.ResolveFulfillmentStatus(order.Status, order.PaymentOrderType, inputs);
+    }
+
+    private static PaymentOrderDto MapToDto(PaymentOrder entity, string? fulfillmentStatus = null) => new()
     {
         Id = entity.Id,
         CompanyId = entity.CompanyId,
@@ -752,6 +832,7 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         PartyId = entity.PartyId,
         CompanyBankAccountId = entity.CompanyBankAccountId,
         Status = (int)entity.Status,
+        FulfillmentStatus = fulfillmentStatus ?? PaymentOrder.ResolveFulfillmentStatus(entity.Status, entity.PaymentOrderType, null),
         AmendedFromId = entity.AmendedFromId,
         CreationTime = entity.CreationTime,
         LastModificationTime = entity.LastModificationTime,
