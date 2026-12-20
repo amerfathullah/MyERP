@@ -214,7 +214,7 @@ export class PaymentOrderFormComponent implements OnInit {
     this.supplierService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any)
       .subscribe({
         next: (r) => this.suppliers.set(r.items ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     const cid = this.companyContext.currentCompanyId() || '';
     this.bankAccountService.getList({ companyId: cid || undefined, isCompanyAccount: true, skipCount: 0, maxResultCount: 200, sorting: '' } as any)
@@ -222,7 +222,7 @@ export class PaymentOrderFormComponent implements OnInit {
         next: (r) => this.bankAccounts.set(
           (r.items ?? []).filter((ba: any) => !ba.isDisabled && ba.isCompanyAccount !== false && (!cid || !ba.companyId || ba.companyId === cid))
         ),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
 
     // Sync reference types and reload reference picker on payment order type change (per ERPNext PR #62244)
@@ -247,7 +247,7 @@ export class PaymentOrderFormComponent implements OnInit {
         next: res => this.availableReferences.set(mapCandidateEntries(res)),
         error: (err: any) => {
           this.availableReferences.set([]);
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
         },
       });
     } else {
@@ -255,7 +255,7 @@ export class PaymentOrderFormComponent implements OnInit {
         next: res => this.availableReferences.set(mapCandidateRequests(res)),
         error: (err: any) => {
           this.availableReferences.set([]);
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
         },
       });
     }
@@ -303,7 +303,7 @@ export class PaymentOrderFormComponent implements OnInit {
         },
         error: (err: any) => {
           this.loadingCandidates.set(false);
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
         },
       });
     } else {
@@ -316,7 +316,7 @@ export class PaymentOrderFormComponent implements OnInit {
         },
         error: (err: any) => {
           this.loadingCandidates.set(false);
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
         },
       });
     }
@@ -369,7 +369,14 @@ export class PaymentOrderFormComponent implements OnInit {
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/accounting/payment-orders', created.id]);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CreateFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::CreateFailed')),
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

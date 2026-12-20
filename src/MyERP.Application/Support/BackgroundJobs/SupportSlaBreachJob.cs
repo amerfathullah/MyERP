@@ -77,11 +77,15 @@ public class SupportSlaBreachJob : AsyncBackgroundJob<SupportSlaBreachJobArgs>, 
                 }
             }
 
-            if (isBreached && !issue.IsSlaBreach)
+            if (isBreached && (!issue.IsSlaBreach || issue.AgreementStatus != AgreementStatus.Failed))
             {
-                issue.IsSlaBreach = true;
+                var wasAlreadyBreached = issue.IsSlaBreach;
+                issue.MarkSlaBreached();
                 await _issueRepository.UpdateAsync(issue);
-                newlyBreached++;
+                if (!wasAlreadyBreached)
+                {
+                    newlyBreached++;
+                }
             }
         }
 

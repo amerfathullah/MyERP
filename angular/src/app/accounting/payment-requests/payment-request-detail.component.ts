@@ -181,12 +181,12 @@ export class PaymentRequestDetailComponent implements OnInit {
             next: plans => this.subscriptionPlans.set(plans ?? []),
             error: (err: any) => {
               this.subscriptionPlans.set([]);
-              this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+              this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
             },
           });
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -196,7 +196,7 @@ export class PaymentRequestDetailComponent implements OnInit {
         this.toaster.success(this.l.instant('::SuccessfullySubmitted'));
         this.reload();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -209,7 +209,7 @@ export class PaymentRequestDetailComponent implements OnInit {
         this.reload();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
         this.paying.set(false);
       },
     });
@@ -228,7 +228,7 @@ export class PaymentRequestDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.resendingEmail.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -241,7 +241,7 @@ export class PaymentRequestDetailComponent implements OnInit {
           this.toaster.success(this.l.instant('::SuccessfullyCancelled'));
           this.reload();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -252,7 +252,14 @@ export class PaymentRequestDetailComponent implements OnInit {
         this.entity.set(r);
         this.statusNum.set(r.status ?? 0);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

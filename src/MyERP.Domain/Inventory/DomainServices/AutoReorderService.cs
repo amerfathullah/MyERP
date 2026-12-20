@@ -95,13 +95,21 @@ public class AutoReorderService : DomainService
 
         if (!candidatePairs.Any()) return createdMRs;
 
+        var candidateItemIds = candidatePairs.Select(c => c.Item.Id).Distinct().ToList();
         var binQuery = await _binRepository.GetQueryableAsync();
+        // Materialize bins once before reading unmapped Bin.ProjectedQty (EF Core cannot translate Computed ProjectedQty in SQL Sum)
+        var binsByItemId = binQuery
+            .Where(b => candidateItemIds.Contains(b.ItemId))
+            .ToList()
+            .GroupBy(b => b.ItemId)
+            .ToDictionary(g => g.Key, g => g.ToList());
         var childrenByParent = await GetWarehouseChildrenLookupAsync(companyId);
 
         var itemsNeedingReorder = new List<(Item item, Guid warehouseId, decimal reorderQty, MaterialRequestType mrType)>();
 
         foreach (var (item, reorders, globalReorderLevel, globalReorderQty, globalMrType) in candidatePairs)
         {
+            var itemBins = binsByItemId.GetValueOrDefault(item.Id) ?? new List<Bin>();
             var overriddenWarehouseIds = new HashSet<Guid>();
 
             // Per-warehouse overrides take priority over the item's global reorder settings.
@@ -110,9 +118,9 @@ public class AutoReorderService : DomainService
                 overriddenWarehouseIds.Add(reorder.WarehouseId);
 
                 var checkWarehouseIds = GetWarehouseGroupMembers(reorder.WarehouseGroupId ?? reorder.WarehouseId, childrenByParent);
-                var projectedQty = binQuery
-                    .Where(b => b.ItemId == item.Id && checkWarehouseIds.Contains(b.WarehouseId))
-                    .Sum(b => (decimal?)b.ProjectedQty) ?? 0;
+                var projectedQty = itemBins
+                    .Where(b => checkWarehouseIds.Contains(b.WarehouseId))
+                    .Sum(b => b.ProjectedQty);
 
                 if (projectedQty <= reorder.WarehouseReorderLevel)
                 {
@@ -125,8 +133,8 @@ public class AutoReorderService : DomainService
             // Global fallback: applies only to warehouses not already covered by an override row above.
             if (globalReorderLevel > 0 && globalReorderQty > 0)
             {
-                var bins = binQuery
-                    .Where(b => b.ItemId == item.Id && !overriddenWarehouseIds.Contains(b.WarehouseId))
+                var bins = itemBins
+                    .Where(b => !overriddenWarehouseIds.Contains(b.WarehouseId))
                     .ToList();
 
                 if (!bins.Any() && item.DefaultWarehouseId.HasValue && !overriddenWarehouseIds.Contains(item.DefaultWarehouseId.Value))
@@ -236,9 +244,11 @@ public class AutoReorderService : DomainService
         {
             var childrenByParent = await GetWarehouseChildrenLookupAsync(companyId);
             var checkWarehouseIds = GetWarehouseGroupMembers(checkRootWarehouseId, childrenByParent);
+            // Materialize bins before summing unmapped Bin.ProjectedQty
             projectedQty = binQuery
                 .Where(b => b.ItemId == itemId && checkWarehouseIds.Contains(b.WarehouseId))
-                .Sum(b => (decimal?)b.ProjectedQty) ?? 0;
+                .ToList()
+                .Sum(b => b.ProjectedQty);
         }
 
         if (projectedQty > reorderLevel)

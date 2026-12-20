@@ -46,7 +46,10 @@ public class TimesheetBillingStatusJob : AsyncBackgroundJob<TimesheetBillingStat
         _logger.LogInformation("TimesheetBillingStatusJob: Checking unbilled timesheets for company {CompanyId} up to {Date}",
             args.CompanyId, unbilledThreshold.ToString("yyyy-MM-dd"));
 
-        var query = await _timesheetRepository.WithDetailsAsync(t => t.Details);
+        var detailsQuery = await _timesheetRepository.WithDetailsAsync(t => t.Details);
+        var query = detailsQuery != null && detailsQuery.Any()
+            ? detailsQuery
+            : await _timesheetRepository.GetQueryableAsync();
         var submittedTimesheets = query
             .Where(t => t.CompanyId == args.CompanyId &&
                         t.Status == TimesheetStatus.Submitted &&
@@ -62,15 +65,20 @@ public class TimesheetBillingStatusJob : AsyncBackgroundJob<TimesheetBillingStat
             .Select(i => i.Id)
             .ToHashSet();
 
+        bool IsUnbilledBillable(TimesheetDetail d) =>
+            d.IsBillable
+            && (d.Hours > 0m || d.BillingAmount > 0m)
+            && (d.SalesInvoiceId == null || cancelledInvoiceIds.Contains(d.SalesInvoiceId.Value));
+
         var unbilledTimesheets = submittedTimesheets
-            .Where(t => t.Details.Any(d => d.IsBillable && (d.SalesInvoiceId == null || cancelledInvoiceIds.Contains(d.SalesInvoiceId.Value))))
+            .Where(t => t.Details.Any(IsUnbilledBillable))
             .ToList();
 
         if (!unbilledTimesheets.Any())
             return;
 
-        var totalUnbilledHours = unbilledTimesheets.Sum(t => t.Details.Where(d => d.IsBillable && (d.SalesInvoiceId == null || cancelledInvoiceIds.Contains(d.SalesInvoiceId.Value))).Sum(d => d.Hours));
-        var totalUnbilledAmount = unbilledTimesheets.Sum(t => t.Details.Where(d => d.IsBillable && (d.SalesInvoiceId == null || cancelledInvoiceIds.Contains(d.SalesInvoiceId.Value))).Sum(d => d.BillingAmount));
+        var totalUnbilledHours = unbilledTimesheets.Sum(t => t.Details.Where(IsUnbilledBillable).Sum(d => d.Hours));
+        var totalUnbilledAmount = unbilledTimesheets.Sum(t => t.Details.Where(IsUnbilledBillable).Sum(d => d.BillingAmount));
 
         var usersQuery = await _userRepository.GetQueryableAsync();
         var projectManagers = usersQuery
@@ -100,7 +108,7 @@ public class TimesheetBillingStatusJob : AsyncBackgroundJob<TimesheetBillingStat
         }
 
         _logger.LogInformation("TimesheetBillingStatusJob: Sent reminder for {Count} unbilled timesheets for company {CompanyId} (Total: MYR {Total:N2})",
-            unbilledTimesheets.Count, totalUnbilledAmount, args.CompanyId);
+            unbilledTimesheets.Count, args.CompanyId, totalUnbilledAmount);
     }
 }
 

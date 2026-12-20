@@ -71,8 +71,11 @@ public class SupplierScorecardEvaluationJob : AsyncBackgroundJob<SupplierScoreca
         var poById = poQuery
             .Where(p => p.CompanyId == args.CompanyId)
             .ToDictionary(p => p.Id);
+        // PurchaseOrder.Submit() transitions to ToDeliverAndBill/ToPay (and later ToDeliver/ToBill/Completed/Closed),
+        // never DocumentStatus.Submitted. Include all submitted (non-Draft, non-Cancelled) POs in the lookback window.
         var pos = poById.Values
-            .Where(p => p.Status == DocumentStatus.Submitted &&
+            .Where(p => p.Status != DocumentStatus.Draft &&
+                        p.Status != DocumentStatus.Cancelled &&
                         p.OrderDate >= lookbackDate)
             .ToList();
 

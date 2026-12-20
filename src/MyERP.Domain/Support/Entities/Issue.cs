@@ -322,4 +322,14 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
             ? AgreementStatus.ResolutionDue
             : AgreementStatus.FirstResponseDue;
     }
+
+    /// <summary>Marks this issue as SLA-breached and updates AgreementStatus to Failed.</summary>
+    public void MarkSlaBreached()
+    {
+        IsSlaBreach = true;
+        if (Status is not (IssueStatus.Closed or IssueStatus.Cancelled))
+        {
+            AgreementStatus = AgreementStatus.Failed;
+        }
+    }
 }

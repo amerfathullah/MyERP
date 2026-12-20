@@ -72,7 +72,7 @@ export class PaymentOrderDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.get(id).subscribe({
       next: (r) => this.d = r,
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -87,7 +87,7 @@ export class PaymentOrderDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.submit(id).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SubmitFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SubmitFailed')),
     });
   }
 
@@ -97,7 +97,7 @@ export class PaymentOrderDetailComponent implements OnInit {
         const id = this.route.snapshot.paramMap.get('id')!;
         this.service.cancel(id).subscribe({
           next: () => { this.toaster.success('::SuccessfullyCancelled'); this.load(); },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CancelFailed'),
+          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::CancelFailed')),
         });
       }
     });
@@ -125,7 +125,7 @@ export class PaymentOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.generatingBankFile = false;
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -135,7 +135,14 @@ export class PaymentOrderDetailComponent implements OnInit {
     const modeOfPayment = (this.d?.references ?? []).find((r) => r.supplierId === supplierId)?.modeOfPayment ?? undefined;
     this.service.makePaymentRecords(id, { supplierId, modeOfPayment }).subscribe({
       next: () => this.toaster.success('::JournalEntryCreated'),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

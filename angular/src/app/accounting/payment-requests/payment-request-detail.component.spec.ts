@@ -76,4 +76,36 @@ describe('PaymentRequestDetailComponent Subscription Details', () => {
     comp.cancel();
     expect(toasterMock.error).toHaveBeenCalledWith('Already paid');
   });
+
+  it('prefers nested ABP data.reason on pay and resendEmail failures', () => {
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const prServiceMock = {
+      get: vi.fn().mockReturnValue(of({ id: 'pr-1', status: 1, isASubscription: false })),
+      pay: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { message: 'Generic', data: { reason: 'No default bank account configured' } } } }))
+      ),
+      resendPaymentEmail: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { message: 'Generic', data: { detail: 'Email recipient missing' } } } }))
+      ),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pr-1' } } } },
+        { provide: PaymentRequestService, useValue: prServiceMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new PaymentRequestDetailComponent());
+    comp.ngOnInit();
+
+    comp.pay();
+    expect(comp.paying()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('No default bank account configured');
+
+    comp.resendEmail();
+    expect(comp.resendingEmail()).toBe(false);
+    expect(toasterMock.error).toHaveBeenCalledWith('Email recipient missing');
+  });
 });

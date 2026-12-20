@@ -82,7 +82,7 @@ export class PaymentReconciliationComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
 
@@ -90,7 +90,7 @@ export class PaymentReconciliationComponent implements OnInit {
       next: (result: UnreconciledPaymentDto[]) => this.payments.set(result ?? []),
       error: (err: any) => {
         this.payments.set([]);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -152,7 +152,7 @@ export class PaymentReconciliationComponent implements OnInit {
       },
       error: (err: any) => {
         this.autoAllocating.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -193,9 +193,16 @@ export class PaymentReconciliationComponent implements OnInit {
         this.fetchOutstanding();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::ReconciliationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::ReconciliationFailed'));
         this.reconciling.set(false);
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }
