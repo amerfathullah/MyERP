@@ -129,17 +129,22 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             await _validationService.EnsureValidPurchaseInvoiceForSubmissionAsync(invoice, input.CompanyId);
         }
 
-        // Step 2: Check certificate configuration to set UBL DocumentVersion ("1.1" signed vs "1.0" unsigned per myinvois createxml.py)
+        // Step 2: Check certificate configuration & optional EInvoice.DocumentVersion setting
+        // ("1.1" signed vs "1.0" unsigned per myinvois createxml.py: get_invoice_type_code)
         var pfxBase64 = await _settingProvider.GetOrNullAsync("EInvoice.CertificatePfxBase64");
         var pfxPassword = await _settingProvider.GetOrNullAsync("EInvoice.CertificatePassword");
+        var configuredVersion = await _settingProvider.GetOrNullAsync("EInvoice.DocumentVersion");
         var hasCertificate = !string.IsNullOrEmpty(pfxBase64) && !string.IsNullOrEmpty(pfxPassword);
+        var effectiveVersion = string.IsNullOrWhiteSpace(configuredVersion)
+            ? (hasCertificate ? "1.1" : "1.0")
+            : InvoiceDocumentBuilder.ResolveDocumentVersion(hasCertificate, configuredVersion);
 
         var documentData = await BuildDocumentDataAsync(input.CompanyId, input.SourceDocumentType, input.SourceDocumentId);
-        documentData.DocumentVersion = hasCertificate ? "1.1" : "1.0";
+        documentData.DocumentVersion = effectiveVersion;
         var xmlDocument = _documentBuilder.Build(documentData);
 
-        // Step 3: Digital signature (XAdES) if certificate is configured
-        if (hasCertificate)
+        // Step 3: Digital signature (XAdES) only when version 1.1 and certificate is configured
+        if (hasCertificate && effectiveVersion == "1.1")
         {
             var pfxBytes = Convert.FromBase64String(pfxBase64!);
             xmlDocument = _documentSigner.Sign(xmlDocument, pfxBytes, pfxPassword!);

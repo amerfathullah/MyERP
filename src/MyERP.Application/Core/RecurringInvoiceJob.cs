@@ -74,7 +74,7 @@ public class RecurringInvoiceJob : AsyncBackgroundJob<RecurringInvoiceJobArgs>, 
     public override async Task ExecuteAsync(RecurringInvoiceJobArgs args)
     {
         // Cleanup: disable expired auto-repeats before processing
-        await _autoRepeatService.DisableExpiredAsync(DateTime.UtcNow);
+        await _autoRepeatService.DisableExpiredAsync(args.AsOfDate);
 
         var dueRepeats = await _autoRepeatService.GetDueAutoRepeatsAsync(args.AsOfDate, args.CompanyId);
 

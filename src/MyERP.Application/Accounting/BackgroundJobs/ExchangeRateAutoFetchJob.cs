@@ -43,7 +43,8 @@ public class ExchangeRateAutoFetchJob : AsyncBackgroundJob<ExchangeRateAutoFetch
             "ExchangeRateAutoFetchJob: Fetching stale exchange rates for company {CompanyId}, maxStaleDays={MaxStaleDays}",
             args.CompanyId, args.MaxStaleDays);
 
-        var stalePairs = await _exchangeService.GetStalePairsAsync(args.MaxStaleDays);
+        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var stalePairs = await _exchangeService.GetStalePairsAsync(args.MaxStaleDays, asOfDate);
 
         if (stalePairs.Count == 0)
         {
@@ -58,16 +59,16 @@ public class ExchangeRateAutoFetchJob : AsyncBackgroundJob<ExchangeRateAutoFetch
         {
             try
             {
-                // GetExchangeRateAsync will auto-fetch from external API if no local rate exists
-                var rate = await _exchangeService.GetExchangeRateAsync(
-                    pair.FromCurrency, pair.ToCurrency, DateTime.UtcNow.Date);
+                // Bypass stale stored rates and fetch fresh rate from external API for asOfDate
+                var rate = await _exchangeService.RefreshExchangeRateAsync(
+                    pair.FromCurrency, pair.ToCurrency, asOfDate, args.TenantId);
 
-                if (rate > 0 && rate != 1m)
+                if (rate.HasValue && rate.Value > 0)
                 {
                     fetchedCount++;
                     _logger.LogDebug(
                         "ExchangeRateAutoFetchJob: Fetched {From}/{To} = {Rate}",
-                        pair.FromCurrency, pair.ToCurrency, rate);
+                        pair.FromCurrency, pair.ToCurrency, rate.Value);
                 }
             }
             catch (Exception ex)
@@ -95,4 +96,5 @@ public class ExchangeRateAutoFetchJobArgs
     /// Default 1 (daily updates). Per ERPNext: controlled by allow_stale + stale_days setting.
     /// </summary>
     public int MaxStaleDays { get; set; } = 1;
+    public DateTime? AsOfDate { get; set; }
 }

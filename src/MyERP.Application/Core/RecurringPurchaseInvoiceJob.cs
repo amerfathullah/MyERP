@@ -61,7 +61,7 @@ public class RecurringPurchaseInvoiceJob : AsyncBackgroundJob<RecurringPurchaseI
     [UnitOfWork]
     public override async Task ExecuteAsync(RecurringPurchaseInvoiceJobArgs args)
     {
-        await _autoRepeatService.DisableExpiredAsync(DateTime.UtcNow);
+        await _autoRepeatService.DisableExpiredAsync(args.AsOfDate);
 
         var dueRepeats = (await _autoRepeatService.GetDueAutoRepeatsAsync(args.AsOfDate, args.CompanyId))
             .Where(ar => ar.ReferenceDocumentType == "PurchaseInvoice")

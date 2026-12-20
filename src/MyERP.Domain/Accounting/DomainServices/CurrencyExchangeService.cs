@@ -135,13 +135,54 @@ public class CurrencyExchangeService : DomainService
     }
 
     /// <summary>
+    /// Refreshes an exchange rate from the external provider for a specific date if no exact-date
+    /// stored rate already exists, bypassing older stale stored rates (unlike <see cref="GetExchangeRateAsync"/>).
+    /// </summary>
+    public async Task<decimal?> RefreshExchangeRateAsync(
+        string fromCurrency,
+        string toCurrency,
+        DateTime date,
+        Guid? tenantId = null)
+    {
+        if (string.Equals(fromCurrency, toCurrency, StringComparison.OrdinalIgnoreCase))
+            return 1m;
+
+        var targetDate = date.Date;
+        var query = await _repository.GetQueryableAsync();
+
+        var existingDirect = query
+            .Where(e => e.FromCurrency == fromCurrency && e.ToCurrency == toCurrency && e.Date >= targetDate && e.Date < targetDate.AddDays(1))
+            .FirstOrDefault();
+        if (existingDirect != null)
+            return existingDirect.ExchangeRate;
+
+        var existingReverse = query
+            .Where(e => e.FromCurrency == toCurrency && e.ToCurrency == fromCurrency && e.Date >= targetDate && e.Date < targetDate.AddDays(1))
+            .FirstOrDefault();
+        if (existingReverse != null && existingReverse.ExchangeRate != 0)
+            return 1m / existingReverse.ExchangeRate;
+
+        var fetchedRate = await _provider.FetchRateAsync(fromCurrency, toCurrency, targetDate);
+        if (fetchedRate.HasValue && fetchedRate.Value > 0)
+        {
+            await SetExchangeRateAsync(fromCurrency, toCurrency, fetchedRate.Value, targetDate, tenantId);
+            _logger.LogInformation(
+                "Refreshed exchange rate {From}→{To} = {Rate} for {Date}",
+                fromCurrency, toCurrency, fetchedRate.Value, targetDate.ToString("yyyy-MM-dd"));
+            return fetchedRate.Value;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Gets all currency pairs that have stale exchange rates.
     /// Useful for dashboard/notification: "These currencies need rate updates."
     /// </summary>
-    public async Task<List<StaleCurrencyPairInfo>> GetStalePairsAsync(int maxStaleDays = 1)
+    public async Task<List<StaleCurrencyPairInfo>> GetStalePairsAsync(int maxStaleDays = 1, DateTime? asOfDate = null)
     {
         var query = await _repository.GetQueryableAsync();
-        var today = DateTime.UtcNow.Date;
+        var today = (asOfDate ?? DateTime.UtcNow).Date;
 
         // Get the latest rate per unique currency pair
         var allRates = query
@@ -154,14 +195,14 @@ public class CurrencyExchangeService : DomainService
             .ToList();
 
         return latestByPair
-            .Where(r => (today - r.Date).Days > maxStaleDays)
+            .Where(r => (today - r.Date.Date).Days > maxStaleDays)
             .Select(r => new StaleCurrencyPairInfo
             {
                 FromCurrency = r.FromCurrency,
                 ToCurrency = r.ToCurrency,
                 LastRateDate = r.Date,
                 LastRate = r.ExchangeRate,
-                DaysSinceUpdate = (today - r.Date).Days
+                DaysSinceUpdate = (today - r.Date.Date).Days
             })
             .OrderByDescending(s => s.DaysSinceUpdate)
             .ToList();

@@ -53,6 +53,8 @@ public class RecurringJournalEntryJob : AsyncBackgroundJob<RecurringJournalEntry
     [UnitOfWork]
     public override async Task ExecuteAsync(RecurringJournalEntryJobArgs args)
     {
+        await _autoRepeatService.DisableExpiredAsync(args.AsOfDate);
+
         var dueRepeats = await _autoRepeatService.GetDueAutoRepeatsAsync(args.AsOfDate, args.CompanyId);
 
         // Filter to JournalEntry type only
@@ -93,10 +95,11 @@ public class RecurringJournalEntryJob : AsyncBackgroundJob<RecurringJournalEntry
                     continue;
                 }
 
-                // Resolve fiscal year for the posting date
+                // Resolve open fiscal year for the posting date (never post into a closed FY)
                 var postingDate = args.AsOfDate;
                 var fiscalYear = (await _fiscalYearRepository.GetListAsync(fy =>
                     fy.CompanyId == args.CompanyId &&
+                    !fy.IsClosed &&
                     fy.StartDate <= postingDate &&
                     fy.EndDate >= postingDate))
                     .FirstOrDefault();
@@ -128,6 +131,8 @@ public class RecurringJournalEntryJob : AsyncBackgroundJob<RecurringJournalEntry
                     newLine.CostCenterId = line.CostCenterId;
                     newLine.ProjectId = line.ProjectId;
                     newLine.FinanceBook = line.FinanceBook;
+                    newLine.PartyType = line.PartyType;
+                    newLine.PartyId = line.PartyId;
                 }
 
                 await _journalEntryRepository.InsertAsync(newJe, autoSave: true);

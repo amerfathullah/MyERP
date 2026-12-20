@@ -62,7 +62,7 @@ public class RecurringSalesOrderJob : AsyncBackgroundJob<RecurringSalesOrderJobA
     [UnitOfWork]
     public override async Task ExecuteAsync(RecurringSalesOrderJobArgs args)
     {
-        await _autoRepeatService.DisableExpiredAsync(DateTime.UtcNow);
+        await _autoRepeatService.DisableExpiredAsync(args.AsOfDate);
 
         var dueRepeats = (await _autoRepeatService.GetDueAutoRepeatsAsync(args.AsOfDate, args.CompanyId))
             .Where(ar => ar.ReferenceDocumentType == "SalesOrder")

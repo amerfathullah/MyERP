@@ -80,11 +80,11 @@ export class UnreconcilePaymentFormComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.paymentEntryService.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: res => this.paymentEntries.set((res.items ?? []).filter(p => p.status === 'Submitted' || p.status === 'Posted' || !p.status)),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
     this.journalEntryService.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: res => this.journalEntries.set((res.items ?? []).filter(j => j.status === 'Posted' || j.status === 'Submitted' || !j.status)),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -102,7 +102,14 @@ export class UnreconcilePaymentFormComponent implements OnInit {
       voucherId: val.voucherId!,
     }).subscribe({
       next: (created) => this.router.navigate(['/accounting/unreconcile-payments', created.id]),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }
