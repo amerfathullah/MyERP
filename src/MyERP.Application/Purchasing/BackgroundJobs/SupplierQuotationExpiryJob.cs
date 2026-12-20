@@ -28,7 +28,7 @@ public class SupplierQuotationExpiryJob : AsyncBackgroundJob<SupplierQuotationEx
 
     public override async Task ExecuteAsync(SupplierQuotationExpiryJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
         _logger.LogInformation("SupplierQuotationExpiryJob: Checking expired supplier quotations for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 

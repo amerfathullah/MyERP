@@ -32,6 +32,7 @@ public class QuotationExpiryJob : AsyncBackgroundJob<QuotationExpiryJobArgs>, IT
     {
         _logger.LogInformation("QuotationExpiryJob: Checking expired quotations for company {CompanyId}", args.CompanyId);
 
+        var asOfDate = args.AsOfDate.Date;
         var query = await _repository.GetQueryableAsync();
         var expiredQuotations = query
             .Where(q => q.CompanyId == args.CompanyId
@@ -40,7 +41,7 @@ public class QuotationExpiryJob : AsyncBackgroundJob<QuotationExpiryJobArgs>, IT
                 && !q.ConvertedToSalesOrderId.HasValue
                 && !q.Items.Any(i => i.OrderedQty > 0)
                 && q.ValidUntil.HasValue
-                && q.ValidUntil.Value < args.AsOfDate)
+                && q.ValidUntil.Value < asOfDate)
             .ToList();
 
         if (!expiredQuotations.Any())

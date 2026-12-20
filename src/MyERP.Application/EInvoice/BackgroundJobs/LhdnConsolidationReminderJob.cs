@@ -57,8 +57,8 @@ public class LhdnConsolidationReminderJob : AsyncBackgroundJob<LhdnConsolidation
         if (asOfDate.Day > 7)
             return;
 
-        var prevMonthStart = new DateTime(asOfDate.Year, asOfDate.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(-1);
-        var prevMonthEnd = new DateTime(asOfDate.Year, asOfDate.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddTicks(-1);
+        var currentMonthStart = new DateTime(asOfDate.Year, asOfDate.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var prevMonthStart = currentMonthStart.AddMonths(-1);
 
         _logger.LogInformation("LhdnConsolidationReminderJob: Checking unconsolidated B2C invoices for company {CompanyId} for {Period}",
             args.CompanyId, prevMonthStart.ToString("MMMM yyyy"));
@@ -80,7 +80,7 @@ public class LhdnConsolidationReminderJob : AsyncBackgroundJob<LhdnConsolidation
                         i.EInvoiceStatus != EInvoiceStatus.Valid &&
                         i.EInvoiceStatus != EInvoiceStatus.Pending &&
                         i.IssueDate >= prevMonthStart &&
-                        i.IssueDate <= prevMonthEnd)
+                        i.IssueDate < currentMonthStart)
             .ToList();
 
         // B2C only — the same "no real buyer TIN" rule GetConsolidationCandidatesAsync and

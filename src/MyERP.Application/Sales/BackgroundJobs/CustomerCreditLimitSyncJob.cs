@@ -72,7 +72,7 @@ public class CustomerCreditLimitSyncJob : AsyncBackgroundJob<CustomerCreditLimit
             .ToList();
 
         var customers = custQuery
-            .Where(c => c.CompanyId == args.CompanyId && (c.CreditLimit > 0 || limitedCustomerIds.Contains(c.Id)))
+            .Where(c => c.CompanyId == args.CompanyId && c.IsActive && (c.CreditLimit > 0 || limitedCustomerIds.Contains(c.Id)))
             .ToList()
             .Where(c => !bypassedCustomerIds.Contains(c.Id))
             .ToList();

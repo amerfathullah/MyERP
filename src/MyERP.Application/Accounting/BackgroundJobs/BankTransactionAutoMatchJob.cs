@@ -32,7 +32,8 @@ public class BankTransactionAutoMatchJob : AsyncBackgroundJob<BankTransactionAut
 
     public override async Task ExecuteAsync(BankTransactionAutoMatchJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var nextDayCutoff = asOfDate.AddDays(1);
         _logger.LogInformation("BankTransactionAutoMatchJob: Evaluating bank transaction rules for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 
@@ -50,7 +51,10 @@ public class BankTransactionAutoMatchJob : AsyncBackgroundJob<BankTransactionAut
 
         var txQuery = await _transactionRepository.GetQueryableAsync();
         var unreconciledTxs = txQuery
-            .Where(t => t.CompanyId == args.CompanyId && !t.IsReconciled && !t.IsRuleEvaluated)
+            .Where(t => t.CompanyId == args.CompanyId &&
+                        !t.IsReconciled &&
+                        !t.IsRuleEvaluated &&
+                        t.TransactionDate < nextDayCutoff)
             .ToList();
 
         var matchedCount = 0;
