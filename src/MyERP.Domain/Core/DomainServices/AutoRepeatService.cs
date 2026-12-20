@@ -35,10 +35,12 @@ public class AutoRepeatService : DomainService
     /// </summary>
     public async Task<List<AutoRepeat>> GetDueAutoRepeatsAsync(DateTime asOfDate, Guid? companyId = null)
     {
+        var asOfDay = asOfDate.Date;
+        var asOfNextDay = asOfDay == DateTime.MaxValue.Date ? DateTime.MaxValue : asOfDay.AddDays(1);
         var query = await _repository.GetQueryableAsync();
         var dueItems = query
-            .Where(ar => ar.IsEnabled && ar.NextScheduleDate <= asOfDate)
-            .Where(ar => !ar.EndDate.HasValue || ar.EndDate.Value >= asOfDate);
+            .Where(ar => ar.IsEnabled && ar.NextScheduleDate < asOfNextDay)
+            .Where(ar => !ar.EndDate.HasValue || ar.EndDate.Value >= asOfDay);
 
         if (companyId.HasValue)
             dueItems = dueItems.Where(ar => ar.CompanyId == companyId.Value);

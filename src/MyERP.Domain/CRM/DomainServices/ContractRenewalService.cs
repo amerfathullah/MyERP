@@ -26,11 +26,12 @@ public class ContractRenewalService : DomainService
     /// </summary>
     public async Task ProcessRenewalsAsync(DateTime asOfDate)
     {
-        // Find all active contracts that have an end date
-        var activeContracts = await _contractRepository.GetListAsync(c => 
-            c.Status == ContractStatus.Active && 
-            c.EndDate.HasValue && 
-            c.EndDate.Value <= asOfDate);
+        // Find all active contracts whose end date has arrived or passed (date-only upper bound)
+        var asOfNextDay = asOfDate.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : asOfDate.Date.AddDays(1);
+        var activeContracts = await _contractRepository.GetListAsync(c =>
+            c.Status == ContractStatus.Active &&
+            c.EndDate.HasValue &&
+            c.EndDate.Value < asOfNextDay);
 
         foreach (var contract in activeContracts)
         {

@@ -20,6 +20,7 @@ import type {
   PartyTrialBalanceRowDto,
 } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export interface PartySelectOption {
   id: string;
@@ -103,7 +104,7 @@ export class TrialBalanceForPartyComponent implements OnInit {
           this.generate();
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -141,7 +142,7 @@ export class TrialBalanceForPartyComponent implements OnInit {
       sorting: '',
     }).subscribe({
       next: res => this.accounts.set(res.items ?? []),
-      error: (err: any) => { this.accounts.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.accounts.set([]); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -150,12 +151,12 @@ export class TrialBalanceForPartyComponent implements OnInit {
     if (partyType === 'Supplier') {
       this.supplierService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe({
         next: res => this.parties.set((res.items ?? []).map(s => ({ id: s.id!, name: s.name ?? '' }))),
-        error: (err: any) => { this.parties.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+        error: (err: any) => { this.parties.set([]); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
     } else {
       this.customerService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' }).subscribe({
         next: res => this.parties.set((res.items ?? []).map(c => ({ id: c.id!, name: c.name ?? '' }))),
-        error: (err: any) => { this.parties.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+        error: (err: any) => { this.parties.set([]); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
     }
   }
@@ -183,7 +184,7 @@ export class TrialBalanceForPartyComponent implements OnInit {
       },
       error: err => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToGenerateReport');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
       },
     });
   }

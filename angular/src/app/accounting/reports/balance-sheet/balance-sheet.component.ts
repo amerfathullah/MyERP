@@ -9,6 +9,7 @@ import { CompanyService } from '../../../proxy/core/company.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import type { BalanceSheetRowDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-balance-sheet',
@@ -77,7 +78,7 @@ export class BalanceSheetComponent implements OnInit {
       },
       error: (err) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToGenerateReport');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
       },
     });
   }

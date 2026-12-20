@@ -125,21 +125,24 @@ public class LeaveManager : DomainService
 
         if (!unpaidLeaveTypeIds.Any()) return 0;
 
+        var periodStartDay = periodStart.Date;
+        var periodEndDay = periodEnd.Date;
+        var periodEndExclusive = periodEndDay == DateTime.MaxValue.Date ? DateTime.MaxValue : periodEndDay.AddDays(1);
         var approvedLeaves = leaveQueryable
             .Where(la => la.EmployeeId == employeeId
                 && la.Status == LeaveApplicationStatus.Approved
                 && unpaidLeaveTypeIds.Contains(la.LeaveTypeId)
-                && la.FromDate <= periodEnd
-                && la.ToDate >= periodStart)
+                && la.FromDate < periodEndExclusive
+                && la.ToDate >= periodStartDay)
             .ToList();
 
         decimal totalDays = 0;
         foreach (var leave in approvedLeaves)
         {
-            // Count only days within the pay period
-            var effectiveStart = leave.FromDate < periodStart ? periodStart : leave.FromDate;
-            var effectiveEnd = leave.ToDate > periodEnd ? periodEnd : leave.ToDate;
-            totalDays += (decimal)(effectiveEnd - effectiveStart).TotalDays + 1;
+            // Count only whole calendar days within the pay period
+            var effectiveStart = leave.FromDate.Date < periodStartDay ? periodStartDay : leave.FromDate.Date;
+            var effectiveEnd = leave.ToDate.Date > periodEndDay ? periodEndDay : leave.ToDate.Date;
+            totalDays += (effectiveEnd - effectiveStart).Days + 1;
         }
 
         return totalDays;
@@ -148,11 +151,13 @@ public class LeaveManager : DomainService
     private async Task<LeaveAllocation?> FindAllocationAsync(
         Guid employeeId, Guid leaveTypeId, DateTime date)
     {
+        var day = date.Date;
+        var nextDay = day == DateTime.MaxValue.Date ? DateTime.MaxValue : day.AddDays(1);
         var queryable = await _allocationRepository.GetQueryableAsync();
         return queryable.FirstOrDefault(a =>
             a.EmployeeId == employeeId
             && a.LeaveTypeId == leaveTypeId
-            && a.FromDate <= date
-            && a.ToDate >= date);
+            && a.FromDate < nextDay
+            && a.ToDate >= day);
     }
 }

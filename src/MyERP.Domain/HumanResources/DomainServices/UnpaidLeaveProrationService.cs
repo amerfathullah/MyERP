@@ -46,24 +46,27 @@ public class UnpaidLeaveProrationService : DomainService
             return 0;
 
         // Get approved leave applications for this employee that overlap with the pay period
+        var periodStartDay = periodStart.Date;
+        var periodEndDay = periodEnd.Date;
+        var periodEndExclusive = periodEndDay == DateTime.MaxValue.Date ? DateTime.MaxValue : periodEndDay.AddDays(1);
         var leaveQuery = await _leaveRepository.GetQueryableAsync();
         var overlappingLeaves = leaveQuery
             .Where(la => la.EmployeeId == employeeId
                 && la.Status == LeaveApplicationStatus.Approved
                 && unpaidLeaveTypeIds.Contains(la.LeaveTypeId)
-                && la.FromDate <= periodEnd
-                && la.ToDate >= periodStart)
+                && la.FromDate < periodEndExclusive
+                && la.ToDate >= periodStartDay)
             .ToList();
 
         if (!overlappingLeaves.Any())
             return 0;
 
-        // Calculate days within the pay period for each leave application
+        // Calculate whole calendar days within the pay period for each leave application
         decimal totalUnpaidDays = 0;
         foreach (var leave in overlappingLeaves)
         {
-            var effectiveStart = leave.FromDate < periodStart ? periodStart : leave.FromDate;
-            var effectiveEnd = leave.ToDate > periodEnd ? periodEnd : leave.ToDate;
+            var effectiveStart = leave.FromDate.Date < periodStartDay ? periodStartDay : leave.FromDate.Date;
+            var effectiveEnd = leave.ToDate.Date > periodEndDay ? periodEndDay : leave.ToDate.Date;
             var daysInPeriod = (effectiveEnd - effectiveStart).Days + 1;
             if (daysInPeriod > 0)
                 totalUnpaidDays += daysInPeriod;

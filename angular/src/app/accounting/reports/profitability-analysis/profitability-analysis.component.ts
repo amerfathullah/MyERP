@@ -14,6 +14,7 @@ import type {
   ProfitabilityAnalysisRowDto,
 } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function calculateGrossMarginPercent(totalIncome: number, totalGrossProfit: number): number {
   if (!totalIncome || totalIncome === 0) {
@@ -79,7 +80,7 @@ export class ProfitabilityAnalysisComponent implements OnInit {
           this.generate();
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -105,7 +106,7 @@ export class ProfitabilityAnalysisComponent implements OnInit {
       },
       error: err => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToGenerateReport');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
       },
     });
   }

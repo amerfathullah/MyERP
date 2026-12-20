@@ -12,6 +12,7 @@ import { CompanyCurrencyPipe } from '../../../shared/pipes/company-currency.pipe
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { DayBookReportDto, DayBookRowDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export const DAY_BOOK_VOUCHER_TYPES: readonly string[] = [
   'SalesInvoice',
@@ -81,7 +82,7 @@ export class DayBookComponent implements OnInit {
           this.generate();
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -107,7 +108,7 @@ export class DayBookComponent implements OnInit {
       },
       error: err => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToGenerateReport');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
       },
     });
   }

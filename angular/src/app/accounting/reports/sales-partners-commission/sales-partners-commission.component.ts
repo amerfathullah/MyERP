@@ -10,6 +10,7 @@ import type { CompanyDto } from '../../../proxy/core/models';
 import type { SalesPartnersCommissionReportDto } from '../../../proxy/accounting/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function buildSalesPartnersCommissionCsvRows(
   report: SalesPartnersCommissionReportDto,
@@ -61,7 +62,7 @@ export class SalesPartnersCommissionComponent implements OnInit {
           this.generate();
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -85,7 +86,7 @@ export class SalesPartnersCommissionComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message || '::FailedToGenerateSalesPartnersCommissionReport');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateSalesPartnersCommissionReport'));
           this.isLoading.set(false);
         },
       });

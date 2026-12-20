@@ -16,6 +16,7 @@ import {
 } from '../cheques-and-deposits-incorrectly-cleared/cheques-and-deposits-incorrectly-cleared.component';
 import type { AccountDto, BankClearanceEntryDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function resolveBankClearanceSignedAmount(entry: BankClearanceEntryDto): number {
   if (typeof entry.amount === 'number') {
@@ -92,7 +93,7 @@ export class BankClearanceSummaryComponent implements OnInit {
           this.loadBankAccounts(companyId);
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -125,7 +126,7 @@ export class BankClearanceSummaryComponent implements OnInit {
           this.generate();
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -150,7 +151,7 @@ export class BankClearanceSummaryComponent implements OnInit {
       },
       error: err => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToGenerateReport');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
       },
     });
   }

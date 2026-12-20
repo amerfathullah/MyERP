@@ -122,6 +122,7 @@ public class InactiveCustomersAppService : ApplicationService, IInactiveCustomer
         var customerLookup = customers.ToDictionary(c => c.Id);
         var reportItems = new List<InactiveCustomerItemDto>();
 
+        var asOfNextDay = asOfDate.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : asOfDate.Date.AddDays(1);
         if (isSalesOrder)
         {
             var soQuery = await _salesOrderRepository.GetQueryableAsync();
@@ -129,7 +130,7 @@ public class InactiveCustomersAppService : ApplicationService, IInactiveCustomer
                     && so.Status != DocumentStatus.Draft
                     && so.Status != DocumentStatus.Cancelled
                     && (!input.CompanyId.HasValue || so.CompanyId == input.CompanyId.Value)
-                    && so.OrderDate <= asOfDate)
+                    && so.OrderDate < asOfNextDay)
                 .ToList();
 
             var groupedOrders = orders.GroupBy(o => o.CustomerId);
@@ -200,7 +201,7 @@ public class InactiveCustomersAppService : ApplicationService, IInactiveCustomer
                     && si.Status != DocumentStatus.Cancelled
                     && !si.IsReturn
                     && (!input.CompanyId.HasValue || si.CompanyId == input.CompanyId.Value)
-                    && si.IssueDate <= asOfDate)
+                    && si.IssueDate < asOfNextDay)
                 .ToList();
 
             var groupedInvoices = invoices.GroupBy(i => i.CustomerId);

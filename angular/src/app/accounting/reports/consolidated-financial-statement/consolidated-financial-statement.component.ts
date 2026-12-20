@@ -13,6 +13,7 @@ import type {
 } from '../../../proxy/accounting/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export const CONSOLIDATED_REPORT_TYPES = [
   { value: 'BalanceSheet', labelKey: '::BalanceSheet' },
@@ -84,7 +85,7 @@ export class ConsolidatedFinancialStatementComponent implements OnInit {
           this.generate();
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -114,7 +115,7 @@ export class ConsolidatedFinancialStatementComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message || '::FailedToGenerateConsolidatedFinancialStatement');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateConsolidatedFinancialStatement'));
           this.isLoading.set(false);
         },
       });

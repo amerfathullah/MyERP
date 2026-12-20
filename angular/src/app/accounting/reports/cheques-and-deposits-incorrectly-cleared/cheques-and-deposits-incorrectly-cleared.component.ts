@@ -14,6 +14,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { AccountDto, BankStatementEntryDto, FinanceBookDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function formatIsoDate(value: string | Date | undefined | null): string {
   if (!value) return '';
@@ -107,7 +108,7 @@ export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
           this.loadBankAccounts(companyId);
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -128,7 +129,7 @@ export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
     if (!this.financeBookService) return;
     this.financeBookService.getList({ companyId, skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => this.financeBooks.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -150,7 +151,7 @@ export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
           this.generate();
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -174,7 +175,7 @@ export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
       },
       error: err => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToGenerateReport');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
       },
     });
   }

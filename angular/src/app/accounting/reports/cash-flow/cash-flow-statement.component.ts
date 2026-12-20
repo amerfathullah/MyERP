@@ -8,6 +8,7 @@ import { CashFlowStatementService } from '../../../proxy/accounting/cash-flow-st
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { CashFlowStatementDto } from '../../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-cash-flow-statement',
@@ -280,7 +281,7 @@ export class CashFlowStatementComponent implements OnInit {
         this.report.set(res);
         this.loading.set(false);
       },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.loading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
   }
 

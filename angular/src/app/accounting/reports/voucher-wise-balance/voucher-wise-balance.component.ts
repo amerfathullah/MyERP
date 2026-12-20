@@ -12,6 +12,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 import { DAY_BOOK_VOUCHER_TYPES, formatDayBookVoucherDate } from '../day-book/day-book.component';
 import type { VoucherWiseBalanceReportDto, VoucherWiseBalanceRowDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function resolveVoucherRowDifference(row: VoucherWiseBalanceRowDto): number {
   if (typeof row.difference === 'number') {
@@ -77,7 +78,7 @@ export class VoucherWiseBalanceComponent implements OnInit {
           this.generate();
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -100,7 +101,7 @@ export class VoucherWiseBalanceComponent implements OnInit {
       },
       error: err => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToGenerateReport');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
       },
     });
   }

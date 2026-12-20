@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { PaymentEntryService } from '../../proxy/accounting/payment-entry.service';
 import type { PaymentEntryDto, CreatePaymentEntryDto } from '../../proxy/accounting/models';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type PaymentEntryEntity = PaymentEntryDto & { id: EntityId };
 
@@ -40,7 +41,7 @@ export const PaymentEntryStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -57,7 +58,7 @@ export const PaymentEntryStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
       )
@@ -71,7 +72,7 @@ export const PaymentEntryStore = signalStore(
           toaster.success('::SuccessfullySubmitted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::SubmitFailed');
+          toaster.error(extractAbpErrorMessage(err, '::SubmitFailed'));
           return EMPTY;
         }),
       )
@@ -85,7 +86,7 @@ export const PaymentEntryStore = signalStore(
           toaster.success('::SuccessfullyPosted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::PostFailed');
+          toaster.error(extractAbpErrorMessage(err, '::PostFailed'));
           return EMPTY;
         }),
       )

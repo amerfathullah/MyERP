@@ -16,6 +16,7 @@ import type {
   GeneralPaymentLedgerComparisonRowDto,
 } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function buildGlPlComparisonCsvRows(
   rows: GeneralPaymentLedgerComparisonRowDto[] | undefined,
@@ -88,7 +89,7 @@ export class GeneralPaymentLedgerComparisonComponent implements OnInit {
           this.generate();
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -111,7 +112,7 @@ export class GeneralPaymentLedgerComparisonComponent implements OnInit {
       sorting: '',
     }).subscribe({
       next: res => this.accounts.set(res.items ?? []),
-      error: (err: any) => { this.accounts.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.accounts.set([]); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -137,7 +138,7 @@ export class GeneralPaymentLedgerComparisonComponent implements OnInit {
       },
       error: err => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToGenerateReport');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
       },
     });
   }

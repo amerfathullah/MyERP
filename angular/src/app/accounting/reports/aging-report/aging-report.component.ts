@@ -17,6 +17,7 @@ import type {
   AgingDetailEntryDto,
   AgingPartySummaryDto,
 } from '../../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function buildPartySummaryCsvRows(
   summaries: AgingPartySummaryDto[] | undefined,
@@ -158,7 +159,7 @@ export class AgingReportComponent implements OnInit {
 
     call$.subscribe({
         next: data => { this.report.set(data); this.isLoading.set(false); },
-        error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+        error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
   }
 
@@ -245,7 +246,7 @@ export class AgingReportComponent implements OnInit {
       overdueAmount: entry.outstandingAmount ?? 0,
       invoiceCount: 1,
     }).subscribe({
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
 
     this.router.navigate(['/sales/dunnings/new'], {

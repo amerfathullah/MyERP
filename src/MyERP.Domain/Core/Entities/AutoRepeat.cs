@@ -131,8 +131,9 @@ public class AutoRepeat : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public bool IsDueOn(DateTime asOfDate)
     {
         if (!IsEnabled) return false;
-        if (EndDate.HasValue && asOfDate > EndDate.Value) return false;
-        return NextScheduleDate <= asOfDate;
+        var asOfDay = asOfDate.Date;
+        if (EndDate.HasValue && asOfDay > EndDate.Value.Date) return false;
+        return NextScheduleDate.Date <= asOfDay;
     }
 
     /// <summary>
