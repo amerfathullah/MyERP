@@ -85,7 +85,7 @@ public class GlRepostService : DomainService
     /// values. Returns the new Journal Entry, or null if the voucher type isn't allowed or its
     /// posting date falls in a closed fiscal year.
     /// </summary>
-    public async Task<JournalEntry?> RepostForVoucherAsync(
+    public virtual async Task<JournalEntry?> RepostForVoucherAsync(
         Guid companyId,
         string voucherType,
         Guid voucherId,

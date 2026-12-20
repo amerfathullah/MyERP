@@ -67,4 +67,40 @@ describe('CurrencyExchangeComponent', () => {
     comp.deleteRate('ce-1');
     expect(toasterMock.error).toHaveBeenCalledWith('Rate in use');
   });
+
+  it('prefers nested ABP data.detail and data.reason on currency exchange failures', () => {
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { message: 'Generic', data: { detail: 'Rates table locked' } } } }))
+      ),
+      create: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { message: 'Generic', data: { reason: 'Same currency not allowed' } } } }))
+      ),
+      delete: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { message: 'Generic', data: { detail: 'Rate referenced by posted entry' } } } }))
+      ),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const confirmationMock = { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) };
+
+    const injector = Injector.create({
+      providers: [
+        FormBuilder,
+        { provide: CurrencyExchangeService, useValue: serviceMock },
+        { provide: CompanyContextService, useValue: { currentCurrency: () => 'MYR' } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: confirmationMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new CurrencyExchangeComponent());
+    comp.loadRates();
+    expect(toasterMock.error).toHaveBeenCalledWith('Rates table locked');
+
+    comp.addRate();
+    expect(toasterMock.error).toHaveBeenCalledWith('Same currency not allowed');
+
+    comp.deleteRate('ce-1');
+    expect(toasterMock.error).toHaveBeenCalledWith('Rate referenced by posted entry');
+  });
 });

@@ -265,7 +265,7 @@ export class CashierClosingDetailComponent implements OnInit {
           this.toaster.success('::SuccessfullySaved');
           this.router.navigate(['/accounting/cashier-closings', res.id]);
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+        error: (err) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
       });
     } else if (this.closingId) {
       this.service.update(this.closingId, this.form.value).subscribe({
@@ -273,7 +273,7 @@ export class CashierClosingDetailComponent implements OnInit {
           this.closing = res;
           this.toaster.success('::SuccessfullySaved');
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+        error: (err) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
       });
     }
   }
@@ -285,7 +285,14 @@ export class CashierClosingDetailComponent implements OnInit {
         this.closing = res;
         this.toaster.success('::CashierClosingSubmittedSuccessfully');
       },
-      error: (err) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

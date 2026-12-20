@@ -29,6 +29,8 @@ public class RepostAccountingLedgerJob : AsyncBackgroundJob<RepostAccountingLedg
     private readonly IRepository<SalesInvoice, Guid> _salesInvoiceRepository;
     private readonly IRepository<PurchaseInvoice, Guid> _purchaseInvoiceRepository;
     private readonly IRepository<StockEntry, Guid> _stockEntryRepository;
+    private readonly IRepository<PurchaseReceipt, Guid> _purchaseReceiptRepository;
+    private readonly IRepository<DeliveryNote, Guid> _deliveryNoteRepository;
     private readonly GlRepostService _glService;
     private readonly ILogger<RepostAccountingLedgerJob> _logger;
 
@@ -37,6 +39,8 @@ public class RepostAccountingLedgerJob : AsyncBackgroundJob<RepostAccountingLedg
         IRepository<SalesInvoice, Guid> salesInvoiceRepository,
         IRepository<PurchaseInvoice, Guid> purchaseInvoiceRepository,
         IRepository<StockEntry, Guid> stockEntryRepository,
+        IRepository<PurchaseReceipt, Guid> purchaseReceiptRepository,
+        IRepository<DeliveryNote, Guid> deliveryNoteRepository,
         GlRepostService glService,
         ILogger<RepostAccountingLedgerJob> logger)
     {
@@ -44,6 +48,8 @@ public class RepostAccountingLedgerJob : AsyncBackgroundJob<RepostAccountingLedg
         _salesInvoiceRepository = salesInvoiceRepository;
         _purchaseInvoiceRepository = purchaseInvoiceRepository;
         _stockEntryRepository = stockEntryRepository;
+        _purchaseReceiptRepository = purchaseReceiptRepository;
+        _deliveryNoteRepository = deliveryNoteRepository;
         _glService = glService;
         _logger = logger;
     }
@@ -129,6 +135,12 @@ public class RepostAccountingLedgerJob : AsyncBackgroundJob<RepostAccountingLedg
             case "StockEntry":
                 var se = await _stockEntryRepository.FindAsync(voucherId);
                 return (se, se?.Status == DocumentStatus.Posted);
+            case "PurchaseReceipt":
+                var pr = await _purchaseReceiptRepository.FindAsync(voucherId);
+                return (pr, pr?.Status is DocumentStatus.Submitted or DocumentStatus.Closed);
+            case "DeliveryNote":
+                var dn = await _deliveryNoteRepository.FindAsync(voucherId);
+                return (dn, dn?.Status is DocumentStatus.Submitted or DocumentStatus.Closed);
             default:
                 return (null, false);
         }
@@ -146,6 +158,12 @@ public class RepostAccountingLedgerJob : AsyncBackgroundJob<RepostAccountingLedg
                 break;
             case "StockEntry":
                 await _stockEntryRepository.UpdateAsync((StockEntry)document, autoSave: true);
+                break;
+            case "PurchaseReceipt":
+                await _purchaseReceiptRepository.UpdateAsync((PurchaseReceipt)document, autoSave: true);
+                break;
+            case "DeliveryNote":
+                await _deliveryNoteRepository.UpdateAsync((DeliveryNote)document, autoSave: true);
                 break;
         }
     }

@@ -116,7 +116,7 @@ export class CurrencyExchangeComponent implements OnInit {
         next: res => { this.rates.set(res.items ?? []); this.isLoading.set(false); },
         error: (err: any) => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
         },
       });
   }
@@ -126,7 +126,7 @@ export class CurrencyExchangeComponent implements OnInit {
     this.currencyExchangeService.create(this.form.getRawValue() as any)
       .subscribe({
         next: () => { this.toaster.success('::SuccessfullyCreated'); this.loadRates(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::FailedToCreate'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToCreate')),
       });
   }
 
@@ -135,8 +135,15 @@ export class CurrencyExchangeComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.currencyExchangeService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadRates(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::FailedToDelete'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToDelete')),
       });
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

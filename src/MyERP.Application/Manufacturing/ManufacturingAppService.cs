@@ -1433,18 +1433,19 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var companyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Core.Entities.Company, Guid>>();
         var company = await companyRepo.FindAsync(input.CompanyId);
 
-        // Per ERPNext PR #61652 (commits 4e89ec0fdf, e860dfecc5, 3da9324526):
-        // Default target warehouse priority: BOM target warehouse (if same company) -> Company default FG warehouse -> Production Item default warehouse
-        Guid? validBomTargetWarehouseId = null;
-        if (bom.TargetWarehouseId.HasValue)
+        // Per ERPNext PR #61652 & PR #72164 (commit f1985456cc):
+        // Default BOM warehouses (target, source, scrap) are only inherited when they belong to the WO's company.
+        async Task<Guid?> ResolveValidBomWarehouseAsync(Guid? candidateWarehouseId)
         {
+            if (!candidateWarehouseId.HasValue) return null;
             var whRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Inventory.Entities.Warehouse, Guid>>();
-            var bomTargetWh = await whRepo.FindAsync(bom.TargetWarehouseId.Value);
-            if (bomTargetWh != null && bomTargetWh.CompanyId == input.CompanyId)
-            {
-                validBomTargetWarehouseId = bom.TargetWarehouseId.Value;
-            }
+            var wh = await whRepo.FindAsync(candidateWarehouseId.Value);
+            return wh != null && wh.CompanyId == input.CompanyId ? candidateWarehouseId.Value : null;
         }
+
+        var validBomTargetWarehouseId = await ResolveValidBomWarehouseAsync(bom.TargetWarehouseId);
+        var validBomSourceWarehouseId = await ResolveValidBomWarehouseAsync(bom.SourceWarehouseId);
+        var validBomScrapWarehouseId = await ResolveValidBomWarehouseAsync(bom.ScrapWarehouseId);
 
         var fgWarehouseId = input.FgWarehouseId
             ?? validBomTargetWarehouseId
@@ -1455,11 +1456,11 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             ?? company?.DefaultWipWarehouseId;
 
         var sourceWarehouseId = input.SourceWarehouseId
-            ?? bom.SourceWarehouseId;
+            ?? validBomSourceWarehouseId;
 
-        // Per ERPNext PR #70518: default scrap warehouse from BOM then Company default
+        // Per ERPNext PR #70518: default scrap warehouse from BOM (same company) then Company default
         var scrapWarehouseId = input.ScrapWarehouseId
-            ?? bom.ScrapWarehouseId
+            ?? validBomScrapWarehouseId
             ?? company?.DefaultScrapWarehouseId;
 
         if (wipWarehouseId.HasValue && fgWarehouseId.HasValue && wipWarehouseId.Value == fgWarehouseId.Value)

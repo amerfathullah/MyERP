@@ -67,7 +67,8 @@ public class RepostItemValuationJob : AsyncBackgroundJob<RepostItemValuationArgs
             _serviceProvider.GetService(typeof(IRepository<RepostItemValuation, Guid>))!;
 
         var existingActive = (await repostRepo.GetQueryableAsync())
-            .Where(r => r.ItemId == args.ItemId
+            .Where(r => r.CompanyId == args.CompanyId
+                     && r.ItemId == args.ItemId
                      && r.WarehouseId == args.WarehouseId
                      && r.Status == RepostStatus.InProgress
                      && r.Id != args.RepostId)
@@ -198,10 +199,12 @@ public class RepostItemValuationJob : AsyncBackgroundJob<RepostItemValuationArgs
     /// </summary>
     private async Task RepostAffectedGlEntriesAsync(RepostItemValuationArgs args)
     {
-        // Find all SLE entries affected by the repost (from date onwards for this item+warehouse)
+        // Find all active SLE entries affected by the repost (company-scoped, excluding cancelled SLEs)
         var affectedSles = await _sleRepository.GetListAsync(sle =>
-            sle.ItemId == args.ItemId
+            sle.CompanyId == args.CompanyId
+            && sle.ItemId == args.ItemId
             && sle.WarehouseId == args.WarehouseId
+            && !sle.IsCancelled
             && sle.PostingDate >= args.FromDate);
 
         if (!affectedSles.Any())

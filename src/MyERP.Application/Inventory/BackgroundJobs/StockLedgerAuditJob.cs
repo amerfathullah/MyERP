@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using MyERP.Accounting.Entities;
@@ -26,6 +27,7 @@ public class StockLedgerAuditJob : AsyncBackgroundJob<StockLedgerAuditJobArgs>, 
     private readonly IRepository<StockLedgerEntry, Guid> _sleRepository;
     private readonly IRepository<RepostItemValuation, Guid> _repostRepository;
     private readonly IRepository<FiscalYear, Guid> _fiscalYearRepository;
+    private readonly IRepository<Item, Guid>? _itemRepository;
     private readonly ILogger<StockLedgerAuditJob> _logger;
 
     public StockLedgerAuditJob(
@@ -33,10 +35,21 @@ public class StockLedgerAuditJob : AsyncBackgroundJob<StockLedgerAuditJobArgs>, 
         IRepository<RepostItemValuation, Guid> repostRepository,
         IRepository<FiscalYear, Guid> fiscalYearRepository,
         ILogger<StockLedgerAuditJob> logger)
+        : this(sleRepository, repostRepository, fiscalYearRepository, null, logger)
+    {
+    }
+
+    public StockLedgerAuditJob(
+        IRepository<StockLedgerEntry, Guid> sleRepository,
+        IRepository<RepostItemValuation, Guid> repostRepository,
+        IRepository<FiscalYear, Guid> fiscalYearRepository,
+        IRepository<Item, Guid>? itemRepository,
+        ILogger<StockLedgerAuditJob> logger)
     {
         _sleRepository = sleRepository;
         _repostRepository = repostRepository;
         _fiscalYearRepository = fiscalYearRepository;
+        _itemRepository = itemRepository;
         _logger = logger;
     }
 
@@ -130,6 +143,17 @@ public class StockLedgerAuditJob : AsyncBackgroundJob<StockLedgerAuditJobArgs>, 
                 r.PostingDate.Date.Add(r.PostingTime ?? TimeSpan.Zero)))
             .ToHashSet();
 
+        var itemValuationByItemId = new Dictionary<Guid, ValuationMethod>();
+        if (_itemRepository != null)
+        {
+            var distinctItemIds = pairsInWindow.Select(p => p.ItemId).Distinct().ToList();
+            var itemQuery = await _itemRepository.GetQueryableAsync();
+            itemValuationByItemId = itemQuery
+                .Where(i => distinctItemIds.Contains(i.Id))
+                .Select(i => new { i.Id, i.ValuationMethod })
+                .ToDictionary(x => x.Id, x => x.ValuationMethod);
+        }
+
         foreach (var (itemId, warehouseId) in pairsInWindow)
         {
             if (inPendingRepost.Contains((itemId, warehouseId)))
@@ -148,6 +172,7 @@ public class StockLedgerAuditJob : AsyncBackgroundJob<StockLedgerAuditJobArgs>, 
             var openingQty = openingSle?.BalanceQuantity ?? 0m;
             var openingValue = openingSle?.BalanceValue ?? 0m;
 
+            var isFifo = itemValuationByItemId.TryGetValue(itemId, out var method) && method == ValuationMethod.FIFO;
             var auditEntries = pairSles
                 .Where(s => s.PostingDateTime >= fromDateTime)
                 .Select(s => new StockLedgerAuditEntry(
@@ -167,14 +192,15 @@ public class StockLedgerAuditJob : AsyncBackgroundJob<StockLedgerAuditJobArgs>, 
                     HasBatchNo: s.BatchId.HasValue || s.HasBatchNo,
                     UseBatchwiseValuation: false,
                     HasSerialNo: s.SerialNoId.HasValue || s.HasSerialNo,
-                    HasSerialAndBatchBundle: s.SerialAndBatchBundleId.HasValue))
+                    HasSerialAndBatchBundle: s.SerialAndBatchBundleId.HasValue,
+                    FifoQueue: isFifo ? ParseFifoQueue(s.StockQueue) : null))
                 .ToList();
 
             var firstBad = StockLedgerAuditService.FindFirstIncorrectSle(
                 auditEntries,
                 openingQty,
                 openingValue,
-                isFifoValuation: false,
+                isFifoValuation: isFifo,
                 floatPrecision: args.FloatPrecision,
                 currencyPrecision: args.CurrencyPrecision);
 
@@ -196,6 +222,28 @@ public class StockLedgerAuditJob : AsyncBackgroundJob<StockLedgerAuditJobArgs>, 
 
             await _repostRepository.InsertAsync(repost);
             existingSchedulerReposts.Add((firstBad.ItemId, firstBad.WarehouseId, firstBad.PostingDateTime));
+        }
+    }
+
+    private static IReadOnlyList<(decimal Qty, decimal Rate)>? ParseFifoQueue(string? stockQueue)
+    {
+        if (string.IsNullOrWhiteSpace(stockQueue))
+            return null;
+
+        try
+        {
+            var raw = JsonSerializer.Deserialize<List<decimal[]>>(stockQueue);
+            if (raw == null)
+                return null;
+
+            return raw
+                .Where(arr => arr.Length >= 1)
+                .Select(arr => (arr[0], arr.Length > 1 ? arr[1] : 0m))
+                .ToList();
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 }

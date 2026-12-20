@@ -398,4 +398,59 @@ public abstract class WorkOrderCompanyGuardTests<TStartupModule> : MyERPApplicat
             dto.OverproductionPercentage.ShouldBe(15m);
         });
     }
+
+    [Fact]
+    public async Task CreateWorkOrderAsync_IgnoresForeignCompanyBomSourceAndScrapWarehouses_Pr72164()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepository = GetRequiredService<IRepository<Company, Guid>>();
+            var seriesRepository = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+            var itemRepository = GetRequiredService<IRepository<Item, Guid>>();
+            var bomRepository = GetRequiredService<IRepository<BillOfMaterials, Guid>>();
+            var warehouseRepository = GetRequiredService<IRepository<Warehouse, Guid>>();
+            var manufacturingAppService = GetRequiredService<IManufacturingAppService>();
+
+            var ownerCompany = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "WO PR72164 Owner Co"), autoSave: true);
+            await seriesRepository.InsertAsync(new DocumentSeries(Guid.NewGuid(), ownerCompany.Id, "WO Series", "WO", "WO-"), autoSave: true);
+            var otherCompany = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "WO PR72164 Other Co"), autoSave: true);
+
+            var ownerFgWh = await warehouseRepository.InsertAsync(new Warehouse(Guid.NewGuid(), ownerCompany.Id, "Owner FG WH"), autoSave: true);
+            var ownerScrapWh = await warehouseRepository.InsertAsync(new Warehouse(Guid.NewGuid(), ownerCompany.Id, "Owner Scrap WH"), autoSave: true);
+            ownerCompany.DefaultScrapWarehouseId = ownerScrapWh.Id;
+            await companyRepository.UpdateAsync(ownerCompany, autoSave: true);
+
+            var foreignSourceWh = await warehouseRepository.InsertAsync(new Warehouse(Guid.NewGuid(), otherCompany.Id, "Foreign Source WH"), autoSave: true);
+            var foreignScrapWh = await warehouseRepository.InsertAsync(new Warehouse(Guid.NewGuid(), otherCompany.Id, "Foreign Scrap WH"), autoSave: true);
+
+            var fgItem = await itemRepository.InsertAsync(
+                new Item(Guid.NewGuid(), ownerCompany.Id, "WO-72164-FG", "PR72164 FG", ItemType.Goods), autoSave: true);
+            var rmItem = await itemRepository.InsertAsync(
+                new Item(Guid.NewGuid(), ownerCompany.Id, "WO-72164-RM", "PR72164 RM", ItemType.Goods), autoSave: true);
+
+            var bom = new BillOfMaterials(Guid.NewGuid(), ownerCompany.Id, "BOM-72164", fgItem.Id)
+            {
+                Quantity = 1,
+                IsActive = true,
+                TargetWarehouseId = ownerFgWh.Id,
+                SourceWarehouseId = foreignSourceWh.Id,
+                ScrapWarehouseId = foreignScrapWh.Id,
+            };
+            bom.Items.Add(new BomItem(Guid.NewGuid(), bom.Id, rmItem.Id, "PR72164 RM", 2, 10));
+            await bomRepository.InsertAsync(bom, autoSave: true);
+
+            var wo = await manufacturingAppService.CreateWorkOrderAsync(new CreateWorkOrderDto
+            {
+                CompanyId = ownerCompany.Id,
+                ItemId = fgItem.Id,
+                BomId = bom.Id,
+                Quantity = 2,
+                PlannedStartDate = DateTime.UtcNow,
+            });
+
+            wo.FgWarehouseId.ShouldBe(ownerFgWh.Id);
+            wo.SourceWarehouseId.ShouldBeNull();
+            wo.ScrapWarehouseId.ShouldBe(ownerScrapWh.Id);
+        });
+    }
 }

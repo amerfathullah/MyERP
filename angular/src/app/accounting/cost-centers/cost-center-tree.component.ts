@@ -135,7 +135,7 @@ export class CostCenterTreeComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -165,7 +165,14 @@ export class CostCenterTreeComponent implements OnInit {
     if (!this.formName) return;
     this.service.create({ name: this.formName, parentId: this.formParentId || undefined, isGroup: this.formIsGroup, companyId: this.companyContext.currentCompanyId() } as any).subscribe({
       next: () => { this.toaster.success('MyERP::SuccessfullySaved'); this.showForm = false; this.loadData(); },
-      error: (err) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
+      error: (err) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }
