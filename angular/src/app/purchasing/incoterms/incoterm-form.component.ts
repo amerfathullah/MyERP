@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { IncotermService } from '../../proxy/purchasing/incoterm.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-incoterm-form',
@@ -84,7 +85,7 @@ export class IncotermFormComponent implements OnInit {
         this.router.navigate(['/purchasing/incoterms']);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
         this.isSaving.set(false);
       },
     });

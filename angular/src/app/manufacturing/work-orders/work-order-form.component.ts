@@ -11,6 +11,7 @@ import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import type { CreateWorkOrderDto } from '../../proxy/manufacturing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -134,7 +135,7 @@ export class WorkOrderFormComponent implements OnInit {
           }
           this.form.markAsPristine();
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
       return;
     }
@@ -186,7 +187,7 @@ export class WorkOrderFormComponent implements OnInit {
             this.form.patchValue(patch);
           }
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     }
   }
@@ -219,7 +220,7 @@ export class WorkOrderFormComponent implements OnInit {
             this.form.patchValue({ sourceWarehouseId: detail.sourceWarehouseId });
           }
         },
-        error: (err: any) => { this.bomMaterials.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+        error: (err: any) => { this.bomMaterials.set([]); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
     }
   }
@@ -246,7 +247,7 @@ export class WorkOrderFormComponent implements OnInit {
           this.toaster.success('::SuccessfullyUpdated');
           this.router.navigate(['/manufacturing/work-orders', this.entityId]);
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
       return;
     }
@@ -256,7 +257,7 @@ export class WorkOrderFormComponent implements OnInit {
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/manufacturing/work-orders']);
       },
-      error: (err) => this.toaster.error(err?.error?.error?.message ?? '::FailedToCreate'),
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreate')),
     });
   }
 

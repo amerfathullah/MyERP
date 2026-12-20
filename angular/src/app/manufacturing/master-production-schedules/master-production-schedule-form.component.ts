@@ -10,6 +10,7 @@ import type { MasterProductionScheduleDto } from '../../proxy/manufacturing/mode
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-master-production-schedule-form', standalone: true,
@@ -245,7 +246,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
           this.toaster.success('::SuccessfullySaved');
           this.router.navigate(['/manufacturing/master-production-schedules', r.id]);
         },
-        error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
+        error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')); },
       });
       return;
     }
@@ -258,7 +259,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
     };
     this.service.update(this.scheduleId, dto).subscribe({
       next: (r) => { this.schedule = r; this.status = r.status ?? 0; this.saving.set(false); this.toaster.success('::SuccessfullyUpdated'); },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')); },
     });
   }
 
@@ -267,7 +268,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
     this.saving.set(true);
     this.service.fetchSalesOrders(this.scheduleId, {}).subscribe({
       next: (r) => { this.schedule = r; this.saving.set(false); this.toaster.success('::SuccessfullySaved'); },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -276,7 +277,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
     this.saving.set(true);
     this.service.fetchMaterialRequests(this.scheduleId, {}).subscribe({
       next: (r) => { this.schedule = r; this.saving.set(false); this.toaster.success('::SuccessfullySaved'); },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -285,7 +286,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
     this.saving.set(true);
     this.service.computeActualDemand(this.scheduleId).subscribe({
       next: (r) => { this.schedule = r; this.saving.set(false); this.toaster.success('::SuccessfullySaved'); },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -294,7 +295,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
     this.saving.set(true);
     this.service.submit(this.scheduleId).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.saving.set(false); this.load(this.scheduleId!); },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -306,7 +307,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
       this.saving.set(true);
       this.service.cancel(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.saving.set(false); this.load(id); },
-        error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+        error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
     });
   }
@@ -322,7 +323,7 @@ export class MasterProductionScheduleFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.saving.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

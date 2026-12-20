@@ -10,6 +10,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { MasterProductionScheduleService } from '../../proxy/manufacturing/master-production-schedule.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { MasterProductionScheduleDto } from '../../proxy/manufacturing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-master-production-schedule-list',
@@ -106,7 +107,7 @@ export class MasterProductionScheduleListComponent implements OnInit {
         this.totalCount = result.totalCount ?? 0;
         this.isLoading = false;
       },
-      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 

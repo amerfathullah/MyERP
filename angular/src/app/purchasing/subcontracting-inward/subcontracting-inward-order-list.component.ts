@@ -10,6 +10,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { SubcontractingInwardOrderDto } from '../../proxy/purchasing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-subcontracting-inward-order-list',
@@ -154,14 +155,14 @@ export class SubcontractingInwardOrderListComponent implements OnInit {
         this.totalCount.set(res.totalCount ?? 0);
         this.loading.set(false);
       },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.loading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
   }
 
   submit(id: string) {
     this.scioService.submit(id).subscribe({
       next: () => this.loadData(),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -170,7 +171,7 @@ export class SubcontractingInwardOrderListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.scioService.close(id).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -180,7 +181,7 @@ export class SubcontractingInwardOrderListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.scioService.cancel(id).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

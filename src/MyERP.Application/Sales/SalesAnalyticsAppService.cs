@@ -55,11 +55,13 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
             .ToList();
 
         // Effective date falls back to IssueDate (posting date) when bill date / FromDate is empty (ERPNext PR #60045 / commit 027e969735)
+        var fromDay = input.FromDate.Date;
+        var toDay = input.ToDate.Date;
         var invoices = allInvoices
             .Where(si =>
             {
-                var dt = isBillingDate ? (si.FromDate ?? si.IssueDate) : si.IssueDate;
-                return dt >= input.FromDate && dt <= input.ToDate;
+                var dt = (isBillingDate ? (si.FromDate ?? si.IssueDate) : si.IssueDate).Date;
+                return dt >= fromDay && dt <= toDay;
             })
             .ToList();
 
@@ -127,7 +129,7 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
                 var periodValues = new List<decimal>();
                 foreach (var period in periods)
                 {
-                    var periodItems = g.Where(x => x.InvoiceDate >= period.From && x.InvoiceDate <= period.To);
+                    var periodItems = g.Where(x => x.InvoiceDate.Date >= period.From.Date && x.InvoiceDate.Date <= period.To.Date);
                     periodValues.Add(useQty ? periodItems.Sum(x => x.Quantity) : periodItems.Sum(x => x.Amount));
                 }
                 var total = periodValues.Sum();
@@ -175,7 +177,7 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
                 var periodValues = new List<decimal>();
                 foreach (var period in periods)
                 {
-                    var periodItems = g.Where(x => x.InvoiceDate >= period.From && x.InvoiceDate <= period.To);
+                    var periodItems = g.Where(x => x.InvoiceDate.Date >= period.From.Date && x.InvoiceDate.Date <= period.To.Date);
                     periodValues.Add(useQty ? periodItems.Sum(x => x.Quantity) : periodItems.Sum(x => x.Amount));
                 }
                 var total = periodValues.Sum();
@@ -260,8 +262,8 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
         {
             var periodInvoices = invoices.Where(si =>
             {
-                var dt = isBillingDate ? (si.FromDate ?? si.IssueDate) : si.IssueDate;
-                return dt >= period.From && dt <= period.To;
+                var dt = (isBillingDate ? (si.FromDate ?? si.IssueDate) : si.IssueDate).Date;
+                return dt >= period.From.Date && dt <= period.To.Date;
             });
             if (useQty)
                 periodValues.Add(periodInvoices.SelectMany(si => si.Items).Sum(i => i.Quantity));
@@ -574,10 +576,11 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
             throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
         }
 
+        var toExclusive = input.ToDate.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : input.ToDate.Date.AddDays(1);
         var siQuery = await _siRepo.GetQueryableAsync();
         siQuery = siQuery.Where(si => si.CompanyId == input.CompanyId
             && (si.Status == DocumentStatus.Submitted || si.Status == DocumentStatus.Posted)
-            && si.IssueDate <= input.ToDate);
+            && si.IssueDate < toExclusive);
 
         if (input.CustomerId.HasValue)
         {

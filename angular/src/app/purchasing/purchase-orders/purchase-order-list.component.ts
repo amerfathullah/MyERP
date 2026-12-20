@@ -15,6 +15,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationService } from '@abp/ng.core';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-purchase-order-list',
@@ -147,7 +148,7 @@ export class PurchaseOrderListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isBulkProcessing = false;
-        this.toaster.error(err?.error?.error?.message ?? this.l.instant('::BulkOperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::BulkOperationFailed')));
       },
     });
   }

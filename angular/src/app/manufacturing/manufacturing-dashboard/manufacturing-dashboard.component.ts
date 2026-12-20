@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { ProductionScheduleComponent } from '../production-schedule/production-schedule.component';
 import { MaterialShortageSummaryComponent } from '../material-shortage-summary/material-shortage-summary.component';
@@ -397,7 +398,7 @@ export class ManufacturingDashboardComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
 
@@ -407,7 +408,7 @@ export class ManufacturingDashboardComponent implements OnInit {
     this.mfgService.getBatchMaterialReadiness(companyId!)
       .subscribe({
         next: (data: any) => this.materialReadiness.set(data ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 

@@ -13,6 +13,7 @@ import { ItemService } from '../../proxy/inventory/item.service';
 import { ItemDetailsService } from '../../proxy/inventory/item-details.service';
 import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import type { CompanyDto } from '../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -109,7 +110,7 @@ export class MaterialRequestFormComponent implements OnInit {
     this.salesOrderService.getList({ companyId: cid, skipCount: 0, maxResultCount: 100, sorting: 'orderDate desc', status: 'ToDeliverAndBill' } as any)
       .subscribe({
         next: res => this.salesOrders.set(res.items ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 
@@ -222,7 +223,7 @@ export class MaterialRequestFormComponent implements OnInit {
         this.toaster.success(this.l.instant('::ItemsLoadedFromSO', String(pendingItems.length)));
         this.isLoadingSoItems.set(false);
       },
-      error: (err: any) => { this.isLoadingSoItems.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoadingSoItems.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -245,7 +246,7 @@ export class MaterialRequestFormComponent implements OnInit {
     };
     this.service.create(dto).subscribe({
       next: () => { this.form.markAsPristine(); this.router.navigate(['/purchasing/material-requests']); },
-      error: (err) => { this.toaster.error(err?.error?.error?.message || '::FailedToSaveMaterialRequest'); },
+      error: (err) => { this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveMaterialRequest')); },
     });
   }
 

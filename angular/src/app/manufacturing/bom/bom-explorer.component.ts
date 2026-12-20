@@ -7,6 +7,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface BomTreeNode {
   itemCode: string;
@@ -153,7 +154,7 @@ export class BomExplorerComponent implements OnInit {
     const companyId = this.companyContext?.currentCompanyId?.() || undefined;
     this.mfgService.getBomList({ companyId, skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: (res: any) => this.availableBoms.set(res?.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -170,7 +171,7 @@ export class BomExplorerComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

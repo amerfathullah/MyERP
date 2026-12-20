@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { MaterialRequestService } from '../../proxy/purchasing/material-request.service';
 import type { MaterialRequestDto } from '../../proxy/purchasing/dtos/models';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type MREntity = MaterialRequestDto & { id: string };
 
@@ -33,7 +34,7 @@ export const MaterialRequestStore = signalStore(
           patchState(store, addEntity(created as MREntity, { selectId: (e) => e.id! }));
           toaster.success('::SuccessfullyCreated');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::CreateFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CreateFailed')); return EMPTY; }),
       )
     ),
     submitRequest: rxMethod<string>(
@@ -43,7 +44,7 @@ export const MaterialRequestStore = signalStore(
           patchState(store, updateEntity({ id: updated.id!, changes: updated as MREntity }));
           toaster.success('::SuccessfullySubmitted');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::SubmitFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::SubmitFailed')); return EMPTY; }),
       )
     ),
     cancelRequest: rxMethod<string>(
@@ -53,7 +54,7 @@ export const MaterialRequestStore = signalStore(
           patchState(store, updateEntity({ id: updated.id!, changes: updated as MREntity }));
           toaster.success('::SuccessfullyCancelled');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::CancelFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CancelFailed')); return EMPTY; }),
       )
     ),
     remove: rxMethod<string>(
@@ -61,7 +62,7 @@ export const MaterialRequestStore = signalStore(
         switchMap((id) => service.delete(id).pipe(
           tap(() => { patchState(store, removeEntity(id)); toaster.success('::SuccessfullyDeleted'); }),
         )),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::DeleteFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')); return EMPTY; }),
       )
     ),
   })),

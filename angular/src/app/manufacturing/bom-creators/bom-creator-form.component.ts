@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { BomCreatorService } from '../../proxy/manufacturing/bom-creator.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bom-creator-form', standalone: true,
@@ -214,7 +215,7 @@ export class BomCreatorFormComponent implements OnInit {
         this.toaster.success(this.creatorId ? '::SuccessfullyUpdated' : '::SuccessfullySaved');
         if (!this.creatorId) this.router.navigate(['/manufacturing/bom-creators', r.id]);
       },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')); },
     });
   }
 
@@ -233,7 +234,7 @@ export class BomCreatorFormComponent implements OnInit {
           this.toaster.error(this.errorLog ?? '::AnErrorOccurred');
         }
       },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); this.load(this.creatorId!); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.load(this.creatorId!); },
     });
   }
 }

@@ -9,6 +9,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-po-fulfillment',
@@ -187,7 +188,7 @@ export class PoFulfillmentComponent implements OnInit {
   private loadSuppliers() {
     this.supplierService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (res) => this.suppliers.set((res.items ?? []).map((s: any) => ({ id: s.id, name: s.name }))),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -203,7 +204,7 @@ export class PoFulfillmentComponent implements OnInit {
       next: (data: any) => { this.report.set(data); this.loading.set(false); },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

@@ -6,6 +6,7 @@ import { pipe, switchMap, tap, catchError, EMPTY } from 'rxjs';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ProductionPlanService } from '../../proxy/manufacturing/production-plan.service';
 import type { ProductionPlanDto, GetProductionPlanListDto } from '../../proxy/manufacturing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type PPEntity = ProductionPlanDto & { id: string };
 
@@ -37,7 +38,7 @@ export const ProductionPlanStore = signalStore(
       pipe(
         switchMap((input) => service.create(input)),
         tap((created) => { patchState(store, addEntity(created as PPEntity, { selectId: (e) => e.id! })); toaster.success('::SuccessfullyCreated'); }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::CreateFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CreateFailed')); return EMPTY; }),
       )
     ),
     submit: rxMethod<string>(
@@ -48,7 +49,7 @@ export const ProductionPlanStore = signalStore(
           patchState(store, { selectedPlan: updated });
           toaster.success('::SuccessfullySubmitted');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::SubmitFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::SubmitFailed')); return EMPTY; }),
       )
     ),
     calculateMaterials: rxMethod<string>(
@@ -59,7 +60,7 @@ export const ProductionPlanStore = signalStore(
           patchState(store, { selectedPlan: updated });
           toaster.success('::SuccessfullyCalculated');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::CalculationFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CalculationFailed')); return EMPTY; }),
       )
     ),
     generateWorkOrders: rxMethod<string>(
@@ -70,7 +71,7 @@ export const ProductionPlanStore = signalStore(
           patchState(store, { selectedPlan: updated });
           toaster.success('::SuccessfullyGenerated');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::GenerationFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::GenerationFailed')); return EMPTY; }),
       )
     ),
     generateMaterialRequests: rxMethod<string>(
@@ -81,7 +82,7 @@ export const ProductionPlanStore = signalStore(
           patchState(store, { selectedPlan: updated });
           toaster.success('::SuccessfullyGenerated');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::GenerationFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::GenerationFailed')); return EMPTY; }),
       )
     ),
     cancel: rxMethod<string>(
@@ -92,7 +93,7 @@ export const ProductionPlanStore = signalStore(
           patchState(store, { selectedPlan: updated });
           toaster.success('::SuccessfullyCancelled');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::CancelFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CancelFailed')); return EMPTY; }),
       )
     ),
   })),

@@ -8,6 +8,7 @@ import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import type { RoutingDto } from '../../proxy/manufacturing/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-routing-list',
@@ -79,7 +80,7 @@ export class RoutingListComponent implements OnInit {
     this.service.getRoutingList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, sorting: '' })
       .subscribe({
         next: (r) => { this.routings = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
-        error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+        error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
   }
 

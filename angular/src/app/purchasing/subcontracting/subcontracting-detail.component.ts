@@ -15,6 +15,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { StockReservationService } from '../../proxy/inventory/stock-reservation.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { StockReservationEntryDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-subcontracting-detail',
@@ -347,7 +348,7 @@ export class SubcontractingDetailComponent implements OnInit {
         this.allWarehouses = r.items ?? [];
         this.refreshWarehouses();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -370,7 +371,7 @@ export class SubcontractingDetailComponent implements OnInit {
   loadReceipts(subcontractingOrderId: string): void {
     this.service.getReceiptsForOrder(subcontractingOrderId).subscribe({
       next: (r: any) => this.receipts.set(r ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -427,7 +428,7 @@ export class SubcontractingDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isUnreserving.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -440,7 +441,7 @@ export class SubcontractingDetailComponent implements OnInit {
     this.service.getReceiptSummary(receiptId).subscribe({
       next: summary => this.selectedReceiptSummary.set(summary),
       error: (err: any) => this.toaster.error(
-        err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad'),
+        extractAbpErrorMessage(err, '::FailedToLoad')),
     });
   }
 
@@ -515,13 +516,13 @@ export class SubcontractingDetailComponent implements OnInit {
           },
           error: (err: any) => {
             this.isReturning.set(false);
-            this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+            this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           },
         });
       },
       error: (err: any) => {
         this.isReturning.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -607,13 +608,13 @@ export class SubcontractingDetailComponent implements OnInit {
           },
           error: (err: any) => {
             this.isCreatingReceipt.set(false);
-            this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+            this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           },
         });
       },
       error: (err: any) => {
         this.isCreatingReceipt.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -630,7 +631,7 @@ export class SubcontractingDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isTransferring.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }

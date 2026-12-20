@@ -23,6 +23,7 @@ import { DocumentConnectionsComponent } from '../../shared/components/document-c
 import { PurchaseInvoicePrintLayoutComponent } from '../../shared/components/purchase-invoice-print-layout/purchase-invoice-print-layout.component';
 import { CompanyCurrencyPipe } from '../../shared/pipes/company-currency.pipe';
 import type { PurchaseInvoiceDto } from '../../proxy/purchasing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-purchase-invoice-detail',
@@ -187,7 +188,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
       if (result.supplierId) {
         this.supplierProxyService.get(result.supplierId).subscribe({
           next: (s: any) => this.supplierHoldType.set(s?.holdType > 0 ? this.getHoldLabel(s.holdType) : null),
-          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       }
       // Load 3-way matching data for posted invoices with PO-linked items
@@ -200,7 +201,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
       if (result.companyId) {
         this.companyService.get(result.companyId).subscribe({
           next: (company) => this.companyData.set(company),
-          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
         });
       }
     });
@@ -210,21 +211,21 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
   private loadThreeWayMatching(invoiceId: string): void {
     this.service.getThreeWayMatching(invoiceId).subscribe({
       next: (data: any) => this.matchingData.set(data ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   private loadTaxWithholding(invoiceId: string): void {
     this.service.getTaxWithholdingEntries(invoiceId).subscribe({
       next: (data: any) => this.taxWithholdingEntries.set(data ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   private loadLinkedPayments(invoiceId: string): void {
     this.service.getPayments(invoiceId).subscribe({
       next: (payments: any) => this.linkedPayments.set(payments ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -378,7 +379,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
         this.reloadAfterAction();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::LhdnSubmissionFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::LhdnSubmissionFailed'));
       },
     });
   }
@@ -390,7 +391,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
         this.toaster.success('::LhdnStatusRefreshed');
         this.reloadAfterAction();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::LhdnRefreshFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::LhdnRefreshFailed')),
     });
   }
 
@@ -409,7 +410,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
           this.toaster.warn(res.errorMessage || '::TinLookupNotFound');
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::ErrorWhileFetchingTin'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::ErrorWhileFetchingTin')),
     });
   }
 
@@ -425,7 +426,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
             this.toaster.success('::LhdnInvoiceCancelled');
             this.reloadAfterAction();
           },
-          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::LhdnCancelFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::LhdnCancelFailed')),
         });
       }
     });
@@ -544,7 +545,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
       },
       error: (err) => {
         this.isProcessingPayment.set(false);
-        this.toaster.error(err?.error?.error?.message || '::FailedToCreatePaymentEntry');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreatePaymentEntry'));
       },
     });
   }
@@ -592,7 +593,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 
   printInvoice(): void {
@@ -613,7 +614,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(this.invoice!.id!).subscribe({
         next: () => this.router.navigate(['/purchasing/invoices']),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

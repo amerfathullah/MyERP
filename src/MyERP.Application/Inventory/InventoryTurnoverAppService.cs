@@ -48,8 +48,10 @@ public class InventoryTurnoverAppService : ApplicationService, IInventoryTurnove
             .Select(w => w.Id)
             .ToHashSet();
 
+        var fromDay = fromDate.Date;
+        var toExclusive = toDate.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : toDate.Date.AddDays(1);
         var sleQuery = await _sleRepo.GetQueryableAsync();
-        sleQuery = sleQuery.Where(s => s.PostingDate >= fromDate && s.PostingDate <= toDate && !s.IsCancelled && s.CompanyId == companyId);
+        sleQuery = sleQuery.Where(s => s.PostingDate >= fromDay && s.PostingDate < toExclusive && !s.IsCancelled && s.CompanyId == companyId);
 
         if (warehouseId.HasValue)
             sleQuery = sleQuery.Where(s => s.WarehouseId == warehouseId.Value);

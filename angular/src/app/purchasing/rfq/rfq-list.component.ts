@@ -9,6 +9,7 @@ import { RequestForQuotationService } from '../../proxy/purchasing/request-for-q
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-rfq-list',
@@ -81,7 +82,7 @@ export class RfqListComponent implements OnInit {
     this.rfqService.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, filter: this.searchTerm || undefined, sorting: '' } as any)
       .subscribe({
         next: (res) => { this.rfqs.set(res.items ?? []); this.totalCount = res.totalCount ?? 0; },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 

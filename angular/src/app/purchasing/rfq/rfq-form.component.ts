@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { RequestForQuotationService } from '../../proxy/purchasing/request-for-quotation.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-rfq-form',
   standalone: true,
@@ -100,7 +101,7 @@ export class RfqFormComponent {
       next: () => { this.isDirty = false; this.router.navigate(['/purchasing/rfq']); },
       error: (err) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveRfq');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveRfq'));
       },
     });
   }

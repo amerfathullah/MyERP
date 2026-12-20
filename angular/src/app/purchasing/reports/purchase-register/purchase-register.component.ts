@@ -13,6 +13,7 @@ import { SupplierGroupService } from '../../../proxy/core/supplier-group.service
 import type { ItemWisePurchaseRegisterLineDto, PurchaseRegisterLineDto, SupplierDto } from '../../../proxy/purchasing/models';
 import type { RegisterReportDto } from '../../../proxy/sales/models';
 import type { CompanyDto, SupplierGroupDto } from '../../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function buildItemWisePurchaseCsvRows(
   items: ItemWisePurchaseRegisterLineDto[] | undefined,
@@ -116,7 +117,7 @@ export class PurchaseRegisterComponent implements OnInit {
         itemCode: itemCode?.trim() || undefined,
       }).subscribe({
         next: data => { this.itemWiseReport.set(data); this.isLoading.set(false); },
-        error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+        error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
       return;
     }
@@ -130,7 +131,7 @@ export class PurchaseRegisterComponent implements OnInit {
       includePayments: includePayments || false,
     } as any).subscribe({
       next: data => { this.report.set(data); this.isLoading.set(false); },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 

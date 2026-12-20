@@ -9,6 +9,7 @@ import { getDocumentStatusLabel, StatusBadgeComponent } from '../../shared/compo
 import { SupplierQuotationService } from '../../proxy/purchasing/supplier-quotation.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { SupplierQuotationDto } from '../../proxy/purchasing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -79,7 +80,7 @@ export class SupplierQuotationListComponent implements OnInit {
     this.isLoading = true;
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
-      .subscribe({ next: (r) => { this.quotations = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); } });
+      .subscribe({ next: (r) => { this.quotations = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); } });
   }
 
   onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.load(); }

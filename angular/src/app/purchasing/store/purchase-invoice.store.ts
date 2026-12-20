@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { PurchaseInvoiceService } from '../../proxy/purchasing/purchase-invoice.service';
 import type { PurchaseInvoiceDto, CreatePurchaseInvoiceDto } from '../../proxy/purchasing/models';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type PurchaseInvoiceEntity = PurchaseInvoiceDto & { id: EntityId };
 
@@ -41,7 +42,7 @@ export const PurchaseInvoiceStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -58,7 +59,7 @@ export const PurchaseInvoiceStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
       )
@@ -72,7 +73,7 @@ export const PurchaseInvoiceStore = signalStore(
           toaster.success('::SuccessfullySubmitted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::SubmitFailed');
+          toaster.error(extractAbpErrorMessage(err, '::SubmitFailed'));
           return EMPTY;
         }),
       )
@@ -86,7 +87,7 @@ export const PurchaseInvoiceStore = signalStore(
           toaster.success('::SuccessfullyPosted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::PostFailed');
+          toaster.error(extractAbpErrorMessage(err, '::PostFailed'));
           return EMPTY;
         }),
       )
@@ -100,7 +101,7 @@ export const PurchaseInvoiceStore = signalStore(
           toaster.success('::SuccessfullyCancelled');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::CancelFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CancelFailed'));
           return EMPTY;
         }),
       )
@@ -114,7 +115,7 @@ export const PurchaseInvoiceStore = signalStore(
           toaster.success('::SuccessfullySaved');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::BlockFailed');
+          toaster.error(extractAbpErrorMessage(err, '::BlockFailed'));
           return EMPTY;
         }),
       )
@@ -128,7 +129,7 @@ export const PurchaseInvoiceStore = signalStore(
           toaster.success('::SuccessfullySaved');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::UnblockFailed');
+          toaster.error(extractAbpErrorMessage(err, '::UnblockFailed'));
           return EMPTY;
         }),
       )

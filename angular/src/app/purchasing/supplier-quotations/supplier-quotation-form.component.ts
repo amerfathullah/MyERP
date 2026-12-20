@@ -9,6 +9,7 @@ import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { SupplierQuotationService } from '../../proxy/purchasing/supplier-quotation.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-supplier-quotation-form',
@@ -116,7 +117,7 @@ export class SupplierQuotationFormComponent implements OnInit {
       next: () => { this.isDirty = false; this.router.navigate(['/purchasing/supplier-quotations']); },
       error: (err) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveSupplierQuotation');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveSupplierQuotation'));
       }
     });
   }

@@ -6,6 +6,7 @@ import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme
 import { LocalizationPipe } from '@abp/ng.core';
 import { SupplierScorecardVariableService } from '../../proxy/purchasing/supplier-scorecard-variable.service';
 import { SupplierScorecardVariableDto } from '../../proxy/purchasing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-scorecard-variable-list',
@@ -96,7 +97,7 @@ export class ScorecardVariableListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

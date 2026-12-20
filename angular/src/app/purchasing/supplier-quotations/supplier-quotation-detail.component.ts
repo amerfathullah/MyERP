@@ -14,6 +14,7 @@ import { SupplierQuotationService } from '../../proxy/purchasing/supplier-quotat
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
 import { CompanyCurrencyPipe } from '../../shared/pipes/company-currency.pipe';
 import type { SupplierQuotationDto } from '../../proxy/purchasing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-supplier-quotation-detail',
@@ -171,7 +172,7 @@ export class SupplierQuotationDetailComponent implements OnInit {
     this.isLoading.set(true);
     this.service.get(id).subscribe({
       next: (result) => { this.sq = result; this.isLoading.set(false); },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
   }
 
@@ -181,7 +182,7 @@ export class SupplierQuotationDetailComponent implements OnInit {
       case 'submit':
         this.service.submit(id).subscribe({
           next: () => { this.toaster.success('::SuccessfullySubmitted'); this.loadQuotation(id); },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
         break;
       case 'createPO':
@@ -190,7 +191,7 @@ export class SupplierQuotationDetailComponent implements OnInit {
             this.toaster.success('::PurchaseOrderCreated');
             this.router.navigate(['/purchasing/orders', po.id]);
           },
-          error: (err: any) => this.toaster.error(err?.error?.error?.data?.reason || err?.error?.error?.message || '::ConversionFailed'),
+          error: (err: any) => this.toaster.error(err?.error?.error?.data?.reason || extractAbpErrorMessage(err, '::ConversionFailed')),
         });
         break;
       case 'cancel':
@@ -198,7 +199,7 @@ export class SupplierQuotationDetailComponent implements OnInit {
           if (status === Confirmation.Status.confirm) {
             this.service.cancel(id).subscribe({
               next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadQuotation(id); },
-              error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+              error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
             });
           }
         });

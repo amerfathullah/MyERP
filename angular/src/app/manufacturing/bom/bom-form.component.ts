@@ -8,6 +8,7 @@ import { ManufacturingService } from '../../proxy/controllers/manufacturing.serv
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ItemDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -599,7 +600,7 @@ export class BomFormComponent implements OnInit {
     req.subscribe({
       next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullySaved'); this.router.navigate(['/manufacturing/bom']); },
       error: (err: any) => this.toaster.error(
-        err?.error?.error?.data?.detail || err?.error?.error?.message || '::SaveFailed'),
+        extractAbpErrorMessage(err, '::SaveFailed')),
     });
   }
 

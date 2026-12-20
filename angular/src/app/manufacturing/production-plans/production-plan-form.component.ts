@@ -12,6 +12,7 @@ import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import type { CreateProductionPlanDto } from '../../proxy/manufacturing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 
@@ -168,7 +169,7 @@ export class ProductionPlanFormComponent implements OnInit {
       },
       error: (err) => {
         this.loadingSoItems.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
       },
     });
   }
@@ -220,7 +221,7 @@ export class ProductionPlanFormComponent implements OnInit {
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/manufacturing/production-plans', created.id]);
       },
-      error: (err) => this.toaster.error(err?.error?.error?.message ?? '::CreateFailed'),
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::CreateFailed')),
     });
   }
 

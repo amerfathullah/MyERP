@@ -258,7 +258,7 @@ export class BomDetailComponent implements OnInit {
   private loadBom(): void {
     this.manufacturingService.getBom(this.bomId).subscribe({
       next: (data) => this.bom.set(data),
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.router.navigate(['/manufacturing/bom']); }
+      error: (err: any) => { this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); this.router.navigate(['/manufacturing/bom']); }
     });
   }
 }

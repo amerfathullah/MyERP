@@ -12,6 +12,7 @@ import { ManufacturingService } from '../../proxy/controllers/manufacturing.serv
 import type { SubcontractingBomItemsDto } from '../../proxy/manufacturing/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface ScoFormItem {
   itemId: string;
@@ -244,7 +245,7 @@ export class SubcontractingFormComponent implements OnInit {
       },
       error: (err) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveSubcontractingOrder');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveSubcontractingOrder'));
       },
     });
   }

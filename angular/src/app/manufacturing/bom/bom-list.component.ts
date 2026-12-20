@@ -9,6 +9,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 import { SortableHeaderComponent, type SortEvent } from '../../shared/components/sortable-header/sortable-header.component';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import type { BomDto } from '../../proxy/manufacturing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bom-list',
@@ -125,7 +126,7 @@ export class BomListComponent implements OnInit {
       filter: this.searchTerm || undefined,
     } as any).subscribe({
       next: res => { this.boms.set(res.items ?? []); this.totalCount = res.totalCount ?? 0; this.isLoading.set(false); },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 

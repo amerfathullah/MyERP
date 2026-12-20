@@ -9,6 +9,7 @@ import { DowntimeEntryService } from '../../proxy/manufacturing/downtime-entry.s
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STOP_REASONS = [
   'Excessive machine set up time',
@@ -144,7 +145,7 @@ export class DowntimeEntryFormComponent implements OnInit {
       },
       error: (err) => {
         this.saving.set(false);
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveDowntimeEntry');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveDowntimeEntry'));
       },
     });
   }

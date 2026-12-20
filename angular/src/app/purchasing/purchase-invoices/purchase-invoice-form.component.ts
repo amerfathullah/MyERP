@@ -14,6 +14,7 @@ import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { PaymentTermsTemplateService } from '../../proxy/accounting/payment-terms-template.service';
 import type { CreatePurchaseInvoiceDto } from '../../proxy/purchasing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -136,7 +137,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
       res => this.suppliers.set(res.items ?? [])
     );
     this.loadWarehouses(this.form.get('companyId')?.value);
-    const onLookupError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    const onLookupError = (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
 
     this.paymentTermsService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
       .subscribe({ next: res => this.paymentTermsTemplates.set(res.items ?? []), error: onLookupError });
@@ -437,7 +438,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
           this.selectedTaxRules.set(rules);
           this.recalculate();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 
@@ -480,7 +481,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
             if (defaultTmpl) this.applyTaxTemplate(defaultTmpl);
           }
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
       return;
     }
@@ -502,7 +503,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
           });
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -546,11 +547,11 @@ export class PurchaseInvoiceFormComponent implements OnInit {
         if (companyId && !this.isEditMode && !this.isReturnAgainst() && details.taxCategoryId) {
           this.taxTemplateService.getDefault(companyId, TaxTemplateType.Buying, details.taxCategoryId).subscribe({
             next: def => { if (def && !this.isReturnAgainst()) this.applyTaxTemplate(def); },
-            error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+            error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
           });
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -591,13 +592,13 @@ export class PurchaseInvoiceFormComponent implements OnInit {
     if (this.isEditMode) {
       this.service.update(this.entityId!, dto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/purchasing/invoices', this.entityId]); },
-        error: (err) => { this.toaster.error(err?.error?.error?.message || '::FailedToSaveInvoice'); },
+        error: (err) => { this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveInvoice')); },
       });
       return;
     }
     this.service.create(dto).subscribe({
       next: () => { this.form.markAsPristine(); this.router.navigate(['/purchasing/invoices']); },
-      error: (err) => { this.toaster.error(err?.error?.error?.message || '::FailedToSaveInvoice'); },
+      error: (err) => { this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveInvoice')); },
     });
   }
 
@@ -658,7 +659,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoadingPOItems.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -719,7 +720,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoadingPRItems.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

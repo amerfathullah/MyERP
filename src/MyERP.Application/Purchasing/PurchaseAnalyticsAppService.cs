@@ -53,11 +53,13 @@ public class PurchaseAnalyticsAppService : ApplicationService, IPurchaseAnalytic
             .ToList();
 
         // Effective date falls back to IssueDate (posting date) when bill date / FromDate is empty (ERPNext PR #60045 / commit 027e969735)
+        var fromDay = input.FromDate.Date;
+        var toDay = input.ToDate.Date;
         var invoices = allInvoices
             .Where(pi =>
             {
-                var dt = isBillingDate ? (pi.FromDate ?? pi.IssueDate) : pi.IssueDate;
-                return dt >= input.FromDate && dt <= input.ToDate;
+                var dt = (isBillingDate ? (pi.FromDate ?? pi.IssueDate) : pi.IssueDate).Date;
+                return dt >= fromDay && dt <= toDay;
             })
             .ToList();
 
@@ -123,7 +125,7 @@ public class PurchaseAnalyticsAppService : ApplicationService, IPurchaseAnalytic
                 var periodValues = new List<decimal>();
                 foreach (var period in periods)
                 {
-                    var periodItems = g.Where(x => x.InvoiceDate >= period.From && x.InvoiceDate <= period.To);
+                    var periodItems = g.Where(x => x.InvoiceDate.Date >= period.From.Date && x.InvoiceDate.Date <= period.To.Date);
                     periodValues.Add(useQty ? periodItems.Sum(x => x.Quantity) : periodItems.Sum(x => x.Amount));
                 }
                 rows.Add(new PurchaseAnalyticsRowDto
@@ -169,7 +171,7 @@ public class PurchaseAnalyticsAppService : ApplicationService, IPurchaseAnalytic
                 var periodValues = new List<decimal>();
                 foreach (var period in periods)
                 {
-                    var periodItems = g.Where(x => x.InvoiceDate >= period.From && x.InvoiceDate <= period.To);
+                    var periodItems = g.Where(x => x.InvoiceDate.Date >= period.From.Date && x.InvoiceDate.Date <= period.To.Date);
                     periodValues.Add(useQty ? periodItems.Sum(x => x.Quantity) : periodItems.Sum(x => x.Amount));
                 }
                 rows.Add(new PurchaseAnalyticsRowDto
@@ -223,8 +225,8 @@ public class PurchaseAnalyticsAppService : ApplicationService, IPurchaseAnalytic
         {
             var periodInvoices = invoices.Where(pi =>
             {
-                var dt = isBillingDate ? (pi.FromDate ?? pi.IssueDate) : pi.IssueDate;
-                return dt >= period.From && dt <= period.To;
+                var dt = (isBillingDate ? (pi.FromDate ?? pi.IssueDate) : pi.IssueDate).Date;
+                return dt >= period.From.Date && dt <= period.To.Date;
             });
             if (useQty)
                 periodValues.Add(periodInvoices.SelectMany(pi => pi.Items).Sum(i => i.Quantity));

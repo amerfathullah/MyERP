@@ -9,6 +9,7 @@ import { CompanyService } from '../../proxy/core/company.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CompanyDto } from '../../proxy/core/models';
 import { WarehouseDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-plant-floor-form',
@@ -151,7 +152,7 @@ export class PlantFloorFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/manufacturing/plant-floors']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
   }
 }

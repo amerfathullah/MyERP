@@ -13,6 +13,7 @@ import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/componen
 import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import type { MaterialRequestDto, MrFulfillmentStatusDto } from '../../proxy/purchasing/dtos/models';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
@@ -140,7 +141,7 @@ export class MaterialRequestDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.actionLoading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -160,7 +161,7 @@ export class MaterialRequestDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.actionLoading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -173,7 +174,7 @@ export class MaterialRequestDetailComponent implements OnInit {
         this.actionLoading.set(false);
         this.reload();
       },
-      error: (err: any) => { this.actionLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.actionLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
   }
 
@@ -189,7 +190,7 @@ export class MaterialRequestDetailComponent implements OnInit {
           },
           error: (err: any) => {
             this.actionLoading.set(false);
-            this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+            this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           }
         });
       }
@@ -206,7 +207,7 @@ export class MaterialRequestDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.actionLoading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -219,7 +220,7 @@ export class MaterialRequestDetailComponent implements OnInit {
             this.toaster.success('::SuccessfullyCancelled');
             this.reload();
           },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
         });
       }
     });
@@ -245,7 +246,7 @@ export class MaterialRequestDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.actionLoading.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::ConversionFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed'));
       },
     });
   }
@@ -295,7 +296,7 @@ export class MaterialRequestDetailComponent implements OnInit {
           this.reload();
         }
       },
-      error: (err: any) => { this.actionLoading.set(false); this.toaster.error(err?.error?.error?.message || '::ConversionFailed'); },
+      error: (err: any) => { this.actionLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed')); },
     });
   }
 
@@ -318,6 +319,6 @@ export class MaterialRequestDetailComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 }

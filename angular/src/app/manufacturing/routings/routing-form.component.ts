@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import type { CreateRoutingDto, OperationDto, WorkstationDto } from '../../proxy/manufacturing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-routing-form', standalone: true,
@@ -122,7 +123,7 @@ export class RoutingFormComponent implements OnInit {
       next: () => { this.isDirty = false; this.router.navigate(['/manufacturing/routings']); },
       error: (err) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveRouting');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveRouting'));
       },
     });
   }

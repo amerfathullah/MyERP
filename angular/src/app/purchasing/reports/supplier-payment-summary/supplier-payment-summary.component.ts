@@ -10,6 +10,7 @@ import { SupplierPaymentSummaryService } from '../../../proxy/purchasing/supplie
 import type { SupplierPaymentSummaryReportDto, SupplierPaymentLineDto } from '../../../proxy/purchasing/models';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { CompanyCurrencyPipe } from '../../../shared/pipes/company-currency.pipe';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-supplier-payment-summary',
@@ -175,7 +176,7 @@ export class SupplierPaymentSummaryComponent implements OnInit {
     this.loading.set(true);
     this.service.getReport({ companyId, fromDate: this.fromDate, toDate: this.toDate }).subscribe({
       next: (r) => { this.report.set(r); this.loading.set(false); },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.loading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 

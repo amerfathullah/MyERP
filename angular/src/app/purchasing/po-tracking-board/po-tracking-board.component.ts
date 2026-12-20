@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { PurchaseOrderService } from '../../proxy/purchasing/purchase-order.service';
 import type { PurchaseOrderTrackingBoardDto } from '../../proxy/purchasing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-po-tracking-board',
@@ -156,7 +157,7 @@ export class PoTrackingBoardComponent implements OnInit {
       next: (data) => { this.board.set(data); this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }

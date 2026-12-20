@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import type { WorkOrderDto } from '../../proxy/manufacturing/models';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type WOEntity = WorkOrderDto & { id: string };
 
@@ -30,7 +31,7 @@ export const WorkOrderStore = signalStore(
       pipe(
         switchMap((input) => service.createWorkOrder(input)),
         tap((created) => { patchState(store, addEntity(created as WOEntity, { selectId: (e) => e.id! })); toaster.success('::SuccessfullyCreated'); }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::CreateFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CreateFailed')); return EMPTY; }),
       )
     ),
   })),

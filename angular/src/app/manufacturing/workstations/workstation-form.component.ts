@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { WorkstationTypeService } from '../../proxy/manufacturing/workstation-type.service';
 import type { WorkstationTypeDto } from '../../proxy/manufacturing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-workstation-form', standalone: true,
@@ -120,7 +121,7 @@ export class WorkstationFormComponent implements OnInit {
       next: () => { this.isDirty = false; this.router.navigate(['/manufacturing/workstations']); },
       error: (err) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveWorkstation');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveWorkstation'));
       },
     });
   }

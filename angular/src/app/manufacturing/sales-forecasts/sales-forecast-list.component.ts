@@ -10,6 +10,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { SalesForecastService } from '../../proxy/manufacturing/sales-forecast.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { SalesForecastDto } from '../../proxy/manufacturing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 /**
  * Sales Forecast list — demand-planning masters (item x warehouse x period) that feed
@@ -113,7 +114,7 @@ export class SalesForecastListComponent implements OnInit {
         this.totalCount = result.totalCount ?? 0;
         this.isLoading = false;
       },
-      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 

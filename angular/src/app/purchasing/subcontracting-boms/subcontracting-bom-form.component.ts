@@ -9,6 +9,7 @@ import { SubcontractingBomService } from '../../proxy/purchasing/subcontracting-
 import { ItemService } from '../../proxy/inventory/item.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-subcontracting-bom-form', standalone: true,
@@ -162,7 +163,7 @@ export class SubcontractingBomFormComponent implements OnInit {
         this.toaster.success(this.bomId ? '::SuccessfullyUpdated' : '::SuccessfullySaved');
         this.router.navigate(['/purchasing/subcontracting-boms']);
       },
-      error: (err) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message || '::FailedToSaveSubcontractingBom'); },
+      error: (err) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveSubcontractingBom')); },
     });
   }
 }

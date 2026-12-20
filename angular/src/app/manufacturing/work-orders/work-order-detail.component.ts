@@ -14,6 +14,7 @@ import { QualityInspectionService } from '../../proxy/inventory/quality-inspecti
 import { InspectionStatus } from '../../proxy/inventory/inspection-status.enum';
 import { StockReservationService } from '../../proxy/inventory/stock-reservation.service';
 import type { StockReservationEntryDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
@@ -680,7 +681,7 @@ export class WorkOrderDetailComponent implements OnInit {
           // Load job cards for this work order
           this.service.getWorkOrderJobCards(w.id!).subscribe({
             next: res => this.jobCards.set(res.items ?? []),
-            error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+            error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
           });
           // Auto-check material readiness for production-ready WOs
           const status = w.status ?? 0;
@@ -695,7 +696,7 @@ export class WorkOrderDetailComponent implements OnInit {
           if ((w.producedQuantity ?? 0) > 0) {
             this.service.getProductionCostBreakdown(w.id!).subscribe({
               next: cb => this.costBreakdown.set(cb),
-              error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+              error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
             });
             this.loadFgConversionDetails(w.id!);
           }
@@ -704,7 +705,7 @@ export class WorkOrderDetailComponent implements OnInit {
             this.loadStockReservations(w.id);
           }
         },
-        error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+        error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
     }
   }
@@ -716,7 +717,7 @@ export class WorkOrderDetailComponent implements OnInit {
       maxResultCount: 100
     } as any).subscribe({
       next: res => this.stockReservations.set((res.items ?? []).filter(s => s.status === 1)),
-      error: (err: any) => { this.stockReservations.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.stockReservations.set([]); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
   }
 
@@ -759,7 +760,7 @@ export class WorkOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isCreatingBom.set(false);
-        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }
@@ -778,7 +779,7 @@ export class WorkOrderDetailComponent implements OnInit {
         },
         error: (err: any) => {
           this.isReturningMaterials.set(false);
-          this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
         },
       });
     });
@@ -787,7 +788,7 @@ export class WorkOrderDetailComponent implements OnInit {
   loadFgConversionDetails(workOrderId: string): void {
     this.manufacturingService.getFgConversionDetails(workOrderId).subscribe({
       next: details => this.fgConversionDetails.set(details),
-      error: (err: any) => { this.fgConversionDetails.set(null); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.fgConversionDetails.set(null); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -820,7 +821,7 @@ export class WorkOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isConvertingFg.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }
@@ -847,7 +848,7 @@ export class WorkOrderDetailComponent implements OnInit {
     const id = this.wo()!.id!;
     this.service.startWorkOrder(id).subscribe({
       next: w => { this.wo.set(w); this.toaster.success('::SuccessfullyStarted'); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -855,7 +856,7 @@ export class WorkOrderDetailComponent implements OnInit {
     const id = this.wo()!.id!;
     this.service.submitWorkOrder(id).subscribe({
       next: w => { this.wo.set(w); this.toaster.success('::SuccessfullySubmitted'); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -868,7 +869,7 @@ export class WorkOrderDetailComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.router.navigate(['/manufacturing/work-orders']);
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -949,7 +950,7 @@ export class WorkOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isRecordingProduction.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }
@@ -960,7 +961,7 @@ export class WorkOrderDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.stopWorkOrder(id).subscribe({
         next: w => { this.wo.set(w); this.toaster.success('::SuccessfullyStopped'); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -969,7 +970,7 @@ export class WorkOrderDetailComponent implements OnInit {
     const id = this.wo()!.id!;
     this.manufacturingService.unstopWorkOrder(id).subscribe({
       next: w => { this.wo.set(w); this.toaster.success('::SuccessfullyUpdated'); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -1004,7 +1005,7 @@ export class WorkOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isDisassembling.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -1015,7 +1016,7 @@ export class WorkOrderDetailComponent implements OnInit {
       const id = this.wo()!.id!;
       this.service.cancelWorkOrder(id).subscribe({
         next: w => { this.wo.set(w); this.toaster.success('::SuccessfullyCancelled'); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -1054,7 +1055,7 @@ export class WorkOrderDetailComponent implements OnInit {
       },
       error: (err) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
     }); // end confirmation subscribe
@@ -1073,7 +1074,7 @@ export class WorkOrderDetailComponent implements OnInit {
       },
       error: (err) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
     }); // end confirmation subscribe
@@ -1113,7 +1114,7 @@ export class WorkOrderDetailComponent implements OnInit {
       },
       error: (err) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }
@@ -1162,7 +1163,7 @@ export class WorkOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isCheckingMaterials.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -1179,7 +1180,7 @@ export class WorkOrderDetailComponent implements OnInit {
       },
       error: (err) => {
         this.isCreatingJobCards.set(false);
-        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }
@@ -1214,10 +1215,10 @@ export class WorkOrderDetailComponent implements OnInit {
               this.qiStatus.set('');
             }
           },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 }

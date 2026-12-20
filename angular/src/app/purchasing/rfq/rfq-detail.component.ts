@@ -8,6 +8,7 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
 import { getDocumentStatusLabel, StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { RequestForQuotationService } from '../../proxy/purchasing/request-for-quotation.service';
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-rfq-detail',
@@ -117,7 +118,7 @@ export class RfqDetailComponent implements OnInit {
       this.isLoading = true;
       this.service.get(id).subscribe({
         next: r => { this.rfq = r; this.isLoading = false; },
-        error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+        error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
       });
     }
   }
@@ -145,7 +146,7 @@ export class RfqDetailComponent implements OnInit {
         },
         error: (err) => {
           this.isLoading = false;
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
     });

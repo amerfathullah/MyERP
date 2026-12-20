@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { WorkstationTypeService } from '../../proxy/manufacturing/workstation-type.service';
 import type { CreateOperationDto, OperationDto, WorkstationTypeDto } from '../../proxy/manufacturing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-operation-form', standalone: true,
@@ -165,7 +166,7 @@ export class OperationFormComponent implements OnInit {
       next: () => { this.isDirty = false; this.router.navigate(['/manufacturing/operations']); },
       error: (err) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveOperation');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveOperation'));
       },
     });
   }

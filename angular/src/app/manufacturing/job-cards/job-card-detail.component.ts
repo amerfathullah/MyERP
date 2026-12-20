@@ -7,6 +7,7 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { JobCardService } from '../../proxy/manufacturing/job-card.service';
 import type { JobCardDto, JobCardRawMaterialDto, JobCardTimeLogDto } from '../../proxy/manufacturing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
@@ -440,7 +441,7 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
   }
 
   private handleError(err: any): void {
-    this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 
   /** True while completed + process loss quantity is still below quantity to manufacture (ERPNext commit de98c513af). */
@@ -465,7 +466,7 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
           this.load();
           this.beginClientTimer();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     } else {
       // Already WIP, just start client timer for this time log
@@ -481,7 +482,7 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
         this.load();
         this.beginClientTimer();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -491,7 +492,7 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
       next: () => {
         this.toaster.success(this.l.instant('::MaterialRequestCreated'));
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -502,7 +503,7 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
         this.toaster.success(this.l.instant('::MaterialTransferCreated'));
         this.load();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -517,7 +518,7 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
           this.load();
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -571,10 +572,10 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
             this.completionQtyInput = 0;
             this.load();
           },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -587,7 +588,7 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
         this.toaster.success(this.l.instant('::SuccessfullyPaused'));
         this.load();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -636,7 +637,7 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
           this.toaster.success(this.l.instant(type === 'cancel' ? '::SuccessfullyCancelled' : '::SuccessfullyUpdated'));
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     };
     if (type === 'cancel') {

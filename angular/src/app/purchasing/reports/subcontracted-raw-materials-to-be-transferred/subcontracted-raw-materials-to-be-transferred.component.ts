@@ -10,6 +10,7 @@ import type {
 } from '../../../proxy/purchasing/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-subcontracted-raw-materials-to-be-transferred',
@@ -218,7 +219,7 @@ export class SubcontractedRawMaterialsToBeTransferredComponent implements OnInit
         },
         error: (err: any) => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
   }

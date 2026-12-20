@@ -8,6 +8,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { CompanyCurrencyPipe } from '../../../shared/pipes/company-currency.pipe';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { PurchaseAnalyticsReportDto, PurchaseAnalyticsRowDto } from '../../../proxy/purchasing/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-purchase-analytics',
@@ -217,7 +218,7 @@ export class PurchaseAnalyticsComponent implements OnInit {
       next: (r) => { this.report.set(r); this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToGenerateReport');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
       },
     });
   }

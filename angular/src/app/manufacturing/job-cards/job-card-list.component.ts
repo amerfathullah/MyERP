@@ -9,6 +9,7 @@ import { JobCardService } from '../../proxy/manufacturing/job-card.service';
 import type { JobCardDto } from '../../proxy/manufacturing/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { SortableHeaderComponent, type SortEvent } from '../../shared/components/sortable-header/sortable-header.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-job-card-list',
@@ -139,7 +140,7 @@ export class JobCardListComponent implements OnInit {
     if (this.searchTerm) params.filter = this.searchTerm;
     if (this.statusFilter) params.status = this.statusFilter;
     this.service.getList(params)
-      .subscribe({ next: (r) => { this.jobCards = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); } });
+      .subscribe({ next: (r) => { this.jobCards = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); } });
   }
 
   onSearch(term: string): void { this.searchTerm = term; this.currentPage = 0; this.loadData(); }

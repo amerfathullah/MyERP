@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { PlantFloorService } from '../../proxy/manufacturing/plant-floor.service';
 import { PlantFloorDto } from '../../proxy/manufacturing/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-plant-floor-list',
@@ -97,7 +98,7 @@ export class PlantFloorListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

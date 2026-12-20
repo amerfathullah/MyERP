@@ -22,6 +22,7 @@ import { PurchaseOrderService } from '../../proxy/purchasing/purchase-order.serv
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
 import { PurchaseOrderStore } from '../store/purchase-order.store';
 import type { PurchaseOrderDto } from '../../proxy/purchasing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-purchase-order-detail',
@@ -157,7 +158,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
           this.toaster.error('::OperationFailed');
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -183,7 +184,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
         this.initiateConversion('PurchaseReceipt', () => {
           this.conversionService.convertPurchaseOrderToReceipt(id).subscribe({
             next: (receipt) => this.router.navigate(['/purchasing/receipts', receipt.id]),
-            error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::ConversionFailed'),
+            error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed')),
           });
         });
         break;
@@ -191,7 +192,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
         this.initiateConversion('PurchaseInvoice', () => {
           this.conversionService.convertPurchaseOrderToInvoice(id).subscribe({
             next: (invoice) => this.router.navigate(['/purchasing/invoices', invoice.id]),
-            error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::ConversionFailed'),
+            error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed')),
           });
         });
         break;
@@ -219,10 +220,10 @@ export class PurchaseOrderDetailComponent implements OnInit {
         });
         break;
       case 'close':
-        this.service.close(id).subscribe({ next: () => this.reloadAfterAction(), error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
+        this.service.close(id).subscribe({ next: () => this.reloadAfterAction(), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')) });
         break;
       case 'reopen':
-        this.service.reopen(id).subscribe({ next: () => this.reloadAfterAction(), error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
+        this.service.reopen(id).subscribe({ next: () => this.reloadAfterAction(), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')) });
         break;
       case 'cancel':
         this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
@@ -252,7 +253,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 
   private initiateConversion(targetDocType: 'PurchaseReceipt' | 'PurchaseInvoice', action: () => void): void {
@@ -281,7 +282,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(this.order!.id!).subscribe({
         next: () => this.router.navigate(['/purchasing/orders']),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -303,7 +304,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isRecordingConfirmation.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -325,7 +326,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
         this.dropShipQtyInputs[itemId] = null;
         this.reloadAfterAction();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -334,7 +335,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
     const id = this.order!.id!;
     this.service.closeItem(id, itemId).subscribe({
       next: () => this.reloadAfterAction(),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -343,7 +344,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
     const id = this.order!.id!;
     this.service.reopenItem(id, itemId).subscribe({
       next: () => this.reloadAfterAction(),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -414,7 +415,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
         this.emailSending = false;
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.emailSending = false;
       },
     });
@@ -494,7 +495,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isSavingItems.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

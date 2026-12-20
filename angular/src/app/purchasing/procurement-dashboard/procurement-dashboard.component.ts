@@ -8,6 +8,7 @@ import { MaterialRequestService } from '../../proxy/purchasing/material-request.
 import { PurchaseOrderService } from '../../proxy/purchasing/purchase-order.service';
 import { PurchaseReceiptService } from '../../proxy/purchasing/purchase-receipt.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-procurement-dashboard',
@@ -250,7 +251,7 @@ export class ProcurementDashboardComponent implements OnInit {
         this.pendingMRs.set(items.slice(0, 8));
         this.kpis.update(k => ({ ...k, pendingMrCount: items.length }));
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
 
     // Load active POs (not fully received)
@@ -274,7 +275,7 @@ export class ProcurementDashboardComponent implements OnInit {
         this.activePOs.set(withOverdue.slice(0, 10));
         this.kpis.update(k => ({ ...k, activePOCount: active.length, overduePOCount: overdue.length }));
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
 
     // Load recent receipts (last 7 days)
@@ -292,7 +293,7 @@ export class ProcurementDashboardComponent implements OnInit {
           statusLabel: ['Draft', 'Submitted', '', '', 'Cancelled'][pr.status ?? 0] || 'Draft'
         })));
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
 
     // Calculate on-time from PO data heuristic
@@ -313,7 +314,7 @@ export class ProcurementDashboardComponent implements OnInit {
           this.kpis.update(k => ({ ...k, onTimeDeliveryPct: (onTime / completed.length) * 100 }));
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 }

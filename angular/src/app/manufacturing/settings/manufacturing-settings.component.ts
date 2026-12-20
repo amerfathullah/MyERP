@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ManufacturingSettingsService } from '../../proxy/manufacturing/manufacturing-settings.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-manufacturing-settings',
@@ -123,7 +124,7 @@ export class ManufacturingSettingsComponent implements OnInit {
     this.isLoading = true;
     this.settingsService.getForCompany(companyId).subscribe({
       next: res => { if (res) this.settings = { ...res }; else this.settings = { ...this.getDefaults(), companyId }; this.isLoading = false; },
-      error: (err: any) => { this.settings = { ...this.getDefaults(), companyId }; this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.settings = { ...this.getDefaults(), companyId }; this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
   }
 
@@ -133,7 +134,7 @@ export class ManufacturingSettingsComponent implements OnInit {
     this.settings.companyId = companyId;
     this.settingsService.save(this.settings).subscribe({
       next: () => { this.toaster.success('::SuccessfullySaved'); this.saving = false; },
-      error: (err: any) => { this.saving = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.saving = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
   }
 

@@ -10,6 +10,7 @@ import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface ComparisonSupplier {
   supplierId: string;
@@ -224,7 +225,7 @@ export class SupplierQuotationComparisonComponent implements OnInit {
     this.sqService.getList({ companyId, skipCount: 0, maxResultCount: 100, sorting: 'transactionDate desc' } as any).subscribe({
       next: (res: any) => this.availableQuotations.set(res.items ?? []),
       error: (err: any) => this.toaster.error(
-        err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad'),
+        extractAbpErrorMessage(err, '::FailedToLoad')),
     });
   }
 
@@ -252,7 +253,7 @@ export class SupplierQuotationComparisonComponent implements OnInit {
         .subscribe({
           next: (result: any) => { this.comparison.set(result); this.isLoading.set(false); },
           error: (err: any) => {
-            this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad');
+            this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
             this.isLoading.set(false);
           },
         });
@@ -266,7 +267,7 @@ export class SupplierQuotationComparisonComponent implements OnInit {
         .subscribe({
           next: (result: any) => { this.comparison.set(result); this.isLoading.set(false); },
           error: (err: any) => {
-            this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad');
+            this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
             this.isLoading.set(false);
           },
         });

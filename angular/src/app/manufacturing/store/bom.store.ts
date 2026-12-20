@@ -6,6 +6,7 @@ import { pipe, switchMap, tap, catchError, EMPTY } from 'rxjs';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import type { BomDto } from '../../proxy/manufacturing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type BomEntity = BomDto & { id: string };
 
@@ -32,7 +33,7 @@ export const BomStore = signalStore(
           patchState(store, addEntity(created as BomEntity, { selectId: (e) => e.id! }));
           toaster.success('::SuccessfullyCreated');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::CreateFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CreateFailed')); return EMPTY; }),
       )
     ),
     update: rxMethod<{ id: string; input: any }>(
@@ -42,7 +43,7 @@ export const BomStore = signalStore(
           patchState(store, updateEntity({ id: (updated as BomEntity).id!, changes: updated as BomEntity }));
           toaster.success('::SuccessfullyUpdated');
         }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::UpdateFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::UpdateFailed')); return EMPTY; }),
       )
     ),
     remove: rxMethod<string>(
@@ -51,7 +52,7 @@ export const BomStore = signalStore(
           patchState(store, removeEntity(id));
           toaster.success('::SuccessfullyDeleted');
         }))),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::DeleteFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')); return EMPTY; }),
       )
     ),
   })),

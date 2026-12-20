@@ -12,6 +12,7 @@ import {
 import { MrpBucketSize } from '../../proxy/manufacturing/mrp-bucket-size.enum';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -314,7 +315,7 @@ export class MaterialRequirementsPlanningComponent implements OnInit {
         },
         error: (err: any) => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
   }
@@ -393,7 +394,7 @@ export class MaterialRequirementsPlanningComponent implements OnInit {
         },
         error: (err: any) => {
           this.isCreatingOrders.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
   }

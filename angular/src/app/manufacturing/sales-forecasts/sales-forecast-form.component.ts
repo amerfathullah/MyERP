@@ -11,6 +11,7 @@ import { SalesForecastFrequency } from '../../proxy/manufacturing/sales-forecast
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 /**
  * Sales Forecast form — pick items + a parent warehouse, project demand rows across
@@ -211,7 +212,7 @@ export class SalesForecastFormComponent implements OnInit {
           this.toaster.success('::SuccessfullySaved');
           this.router.navigate(['/manufacturing/sales-forecasts', r.id]);
         },
-        error: (err) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message || '::FailedToSaveSalesForecast'); },
+        error: (err) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveSalesForecast')); },
       });
       return;
     }
@@ -226,7 +227,7 @@ export class SalesForecastFormComponent implements OnInit {
     };
     this.service.update(this.forecastId, dto as any).subscribe({
       next: (r) => { this.forecast = r; this.status = r.status ?? 0; this.saving.set(false); this.toaster.success('::SuccessfullyUpdated'); },
-      error: (err) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message || '::FailedToSaveSalesForecast'); },
+      error: (err) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveSalesForecast')); },
     });
   }
 
@@ -235,7 +236,7 @@ export class SalesForecastFormComponent implements OnInit {
     this.saving.set(true);
     this.service.generateDemand(this.forecastId).subscribe({
       next: (r) => { this.forecast = r; this.saving.set(false); this.toaster.success('::SuccessfullySaved'); },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -244,7 +245,7 @@ export class SalesForecastFormComponent implements OnInit {
     this.saving.set(true);
     this.service.submit(this.forecastId).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.saving.set(false); this.load(this.forecastId!); },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -256,7 +257,7 @@ export class SalesForecastFormComponent implements OnInit {
       this.saving.set(true);
       this.service.cancel(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.saving.set(false); this.load(id); },
-        error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+        error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
     });
   }
@@ -271,7 +272,7 @@ export class SalesForecastFormComponent implements OnInit {
         // responseType:'text' on this endpoint returns the raw JSON-quoted string, not a parsed value
         this.router.navigate(['/manufacturing/master-production-schedules', mpsId.replace(/^"|"$/g, '')]);
       },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 }

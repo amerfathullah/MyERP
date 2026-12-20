@@ -13,6 +13,7 @@ import { PaginationComponent } from '../../shared/components/pagination/paginati
 import { SortableHeaderComponent, type SortEvent } from '../../shared/components/sortable-header/sortable-header.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-purchase-receipt-list',
@@ -152,7 +153,7 @@ export class PurchaseReceiptListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isSubmitting.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::BulkOperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::BulkOperationFailed')));
       },
     });
   }
@@ -171,7 +172,7 @@ export class PurchaseReceiptListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isCreatingInvoice.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::ConversionFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::ConversionFailed')));
       },
     });
   }

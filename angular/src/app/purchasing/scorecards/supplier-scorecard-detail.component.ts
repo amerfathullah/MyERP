@@ -9,6 +9,7 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
 import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { SupplierScorecardService } from '../../proxy/purchasing/supplier-scorecard.service';
 import type { ScorecardDto, ScorecardStandingDto } from '../../proxy/purchasing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-supplier-scorecard-detail',
@@ -175,7 +176,7 @@ export class SupplierScorecardDetailComponent implements OnInit {
       this.isLoading = true;
       this.service.get(id).subscribe({
         next: s => { this.scorecard = s; this.isLoading = false; },
-        error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+        error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
       });
     }
   }
@@ -201,7 +202,7 @@ export class SupplierScorecardDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isSubmittingPeriod = false;
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -224,7 +225,7 @@ export class SupplierScorecardDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isUpdatingScore = false;
-        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }

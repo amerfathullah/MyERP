@@ -9,6 +9,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SupplierScorecardService } from '../../proxy/purchasing/supplier-scorecard.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-supplier-scorecard-form',
@@ -162,7 +163,7 @@ export class SupplierScorecardFormComponent implements OnInit {
     this.saving = true;
     this.scorecardService.create(this.form.value as any).subscribe({
       next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullyCreated'); this.router.navigate(['/purchasing/scorecards']); },
-      error: (err) => { this.saving = false; this.toaster.error(err?.error?.error?.message || '::FailedToSaveSupplierScorecard'); }
+      error: (err) => { this.saving = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveSupplierScorecard')); }
     });
   }
 

@@ -17,6 +17,7 @@ import type {
   SubcontractingInwardReportFilterDto,
   SupplierDto,
 } from '../../../proxy/purchasing/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 type ReportTab = 'items' | 'materials' | 'summary';
 
@@ -446,7 +447,7 @@ export class SubcontractingInwardReportsComponent implements OnInit {
   loadSuppliers(): void {
     this.supplierService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: res => this.suppliers.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 

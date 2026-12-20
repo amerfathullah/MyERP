@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { SubcontractingBomService } from '../../proxy/purchasing/subcontracting-bom.service';
 import { PageEvent, PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import type { SubcontractingBomDto } from '../../proxy/purchasing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-subcontracting-bom-list',
@@ -107,7 +108,7 @@ export class SubcontractingBomListComponent implements OnInit {
         this.boms = r.items ?? [];
         this.totalCount = r.totalCount ?? 0;
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -116,7 +117,7 @@ export class SubcontractingBomListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(b.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

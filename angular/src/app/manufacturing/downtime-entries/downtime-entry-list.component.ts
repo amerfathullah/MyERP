@@ -11,6 +11,7 @@ import type { DowntimeEntryDto } from '../../proxy/manufacturing/models';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-downtime-entry-list',
@@ -122,7 +123,7 @@ export class DowntimeEntryListComponent implements OnInit {
         this.totalCount = result.totalCount ?? 0;
         this.isLoading = false;
       },
-      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 

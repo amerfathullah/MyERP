@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { SupplierScorecardService } from '../../proxy/purchasing/supplier-scorecard.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-supplier-scorecard-list',
@@ -82,7 +83,7 @@ export class SupplierScorecardListComponent implements OnInit {
     this.isLoading = true;
     this.service.getList({ sorting: '', skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
       next: res => { this.scorecards = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
   }
 

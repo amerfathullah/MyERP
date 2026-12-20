@@ -1358,9 +1358,17 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         if (input.CompanyId.HasValue)
             query = query.Where(w => w.CompanyId == input.CompanyId.Value);
         if (input.FromDate.HasValue)
-            query = query.Where(w => w.PlannedStartDate >= input.FromDate.Value);
+        {
+            var fromDay = input.FromDate.Value.Date;
+            query = query.Where(w => w.PlannedStartDate >= fromDay);
+        }
         if (input.ToDate.HasValue)
-            query = query.Where(w => w.PlannedStartDate <= input.ToDate.Value);
+        {
+            var toExclusive = input.ToDate.Value.Date == DateTime.MaxValue.Date
+                ? DateTime.MaxValue
+                : input.ToDate.Value.Date.AddDays(1);
+            query = query.Where(w => w.PlannedStartDate < toExclusive);
+        }
         if (!string.IsNullOrWhiteSpace(input.Filter))
         {
             var f = input.Filter;

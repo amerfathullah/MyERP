@@ -71,7 +71,7 @@ export class ProductionPlanDetailComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
   }
 
   private localization = inject(LocalizationService);
@@ -112,7 +112,7 @@ export class ProductionPlanDetailComponent implements OnInit {
         this.loadingBinItemId.set(null);
         this.pooledBins.update(map => ({ ...map, [mr.itemId]: details }));
       },
-      error: (err: any) => { this.loadingBinItemId.set(null); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.loadingBinItemId.set(null); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
     });
   }
 
