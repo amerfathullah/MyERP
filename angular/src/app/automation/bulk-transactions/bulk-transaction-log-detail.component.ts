@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { BulkTransactionLogService } from '../../proxy/automation/bulk-transaction-log.service';
 import { BulkTransactionLogDto, BulkTransactionLogDetailDto } from '../../proxy/automation/models';
 import { BulkTransactionStatus } from '../../proxy/automation/bulk-transaction-status.enum';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bulk-transaction-log-detail',
@@ -121,7 +122,7 @@ export class BulkTransactionLogDetailComponent implements OnInit {
         this.log = res;
         this.toaster.success('::RetryInitiated');
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::RetryFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::RetryFailed')),
     });
   }
 

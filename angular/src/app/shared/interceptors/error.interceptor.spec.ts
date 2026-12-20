@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { HttpErrorResponse } from '@angular/common/http';
+import { extractAbpErrorOrNull } from '../utils/abp-error.util';
 
 /**
  * Tests for the error interceptor logic.
@@ -13,8 +14,9 @@ describe('Error interceptor logic', () => {
     }
 
     const abpError = error.error?.error;
-    if (abpError?.message) {
-      return { action: 'error', title: abpError.code ?? 'Error', message: abpError.message };
+    const abpMessage = extractAbpErrorOrNull(error);
+    if (abpMessage) {
+      return { action: 'error', title: abpError?.code ?? 'Error', message: abpMessage };
     } else if (error.status === 403) {
       return { action: 'warn', title: 'Access Denied', message: 'You do not have permission to perform this action.' };
     } else if (error.status === 429) {
@@ -97,5 +99,19 @@ describe('Error interceptor logic', () => {
     // ABP error takes priority over generic 500 handling
     expect(result.message).toBe('Custom business error');
     expect(result.title).toBe('MyERP:99999');
+  });
+
+  it('should prefer nested ABP data.detail and data.reason over generic message', () => {
+    const detailErr = new HttpErrorResponse({
+      status: 403,
+      error: { error: { code: 'MyERP:01001', message: 'Generic', data: { detail: 'Fiscal year FY 2025 is closed' } } }
+    });
+    expect(classifyError(detailErr).message).toBe('Fiscal year FY 2025 is closed');
+
+    const reasonErr = new HttpErrorResponse({
+      status: 400,
+      error: { error: { code: 'MyERP:01002', message: 'Generic', data: { reason: 'Duplicate entry' } } }
+    });
+    expect(classifyError(reasonErr).message).toBe('Duplicate entry');
   });
 });

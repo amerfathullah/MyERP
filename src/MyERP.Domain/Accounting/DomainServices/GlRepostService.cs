@@ -94,10 +94,12 @@ public class GlRepostService : DomainService
         if (!AllowedVoucherTypes.Contains(voucherType))
             return null;
 
+        var postingDay = document.PostingDate.Date;
+        var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var fiscalYear = await _fiscalYearRepository.FindAsync(fy =>
             fy.CompanyId == companyId &&
-            fy.StartDate <= document.PostingDate &&
-            fy.EndDate >= document.PostingDate);
+            fy.StartDate < nextDay &&
+            fy.EndDate >= postingDay);
 
         if (fiscalYear?.IsClosed == true)
             return null; // Per DO-NOT: cannot repost in closed FY

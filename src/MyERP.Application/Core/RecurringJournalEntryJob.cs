@@ -97,11 +97,13 @@ public class RecurringJournalEntryJob : AsyncBackgroundJob<RecurringJournalEntry
 
                 // Resolve open fiscal year for the posting date (never post into a closed FY)
                 var postingDate = args.AsOfDate;
+                var postingDay = postingDate.Date;
+                var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
                 var fiscalYear = (await _fiscalYearRepository.GetListAsync(fy =>
                     fy.CompanyId == args.CompanyId &&
                     !fy.IsClosed &&
-                    fy.StartDate <= postingDate &&
-                    fy.EndDate >= postingDate))
+                    fy.StartDate < nextDay &&
+                    fy.EndDate >= postingDay))
                     .FirstOrDefault();
 
                 if (fiscalYear == null)

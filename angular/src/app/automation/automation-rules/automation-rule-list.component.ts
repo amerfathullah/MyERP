@@ -8,6 +8,7 @@ import { AutomationRuleStore } from '../store/automation-rule.store';
 import { AutomationRuleService } from '../../proxy/automation/automation-rule.service';
 import type { AutomationExecutionLogDto, AutomationRuleDto } from '../../proxy/automation/dtos/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-automation-rule-list',
@@ -89,7 +90,7 @@ export class AutomationRuleListComponent implements OnInit {
       error: (err: any) => {
         this.executionLogs.set([]);
         this.isLoadingLogs.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

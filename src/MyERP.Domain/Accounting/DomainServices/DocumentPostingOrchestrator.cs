@@ -213,11 +213,13 @@ public class DocumentPostingOrchestrator : DomainService
     {
         await ValidatePostingPeriodAsync(payment.CompanyId, payment.PostingDate, payment.DocumentType);
 
+        var postingDay = payment.PostingDate.Date;
+        var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var fiscalYear = await _fiscalYearRepository.FindAsync(fy =>
             fy.CompanyId == payment.CompanyId &&
             !fy.IsClosed &&
-            fy.StartDate <= payment.PostingDate &&
-            fy.EndDate >= payment.PostingDate);
+            fy.StartDate < nextDay &&
+            fy.EndDate >= postingDay);
         if (fiscalYear == null)
         {
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
@@ -461,11 +463,13 @@ public class DocumentPostingOrchestrator : DomainService
     {
         await ValidatePostingPeriodAsync(stockEntry.CompanyId, stockEntry.PostingDate, ((IAccountableDocument)stockEntry).DocumentType);
 
+        var postingDay = stockEntry.PostingDate.Date;
+        var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var fiscalYear = await _fiscalYearRepository.FindAsync(fy =>
             fy.CompanyId == stockEntry.CompanyId &&
             !fy.IsClosed &&
-            fy.StartDate <= stockEntry.PostingDate &&
-            fy.EndDate >= stockEntry.PostingDate);
+            fy.StartDate < nextDay &&
+            fy.EndDate >= postingDay);
         if (fiscalYear == null)
         {
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
@@ -913,13 +917,16 @@ public class DocumentPostingOrchestrator : DomainService
         Guid companyId, DateTime postingDate,
         IEnumerable<BudgetCheckItem> expenseItems, Guid? tenantId)
     {
-        // Resolve fiscal year for the posting date
+        // Resolve fiscal year for the posting date (date-only bounds so timestamped FY-end postings still validate budget)
+        var postingDay = postingDate.Date;
+        var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
         var fiscalYear = fyQuery
             .Where(fy => fy.CompanyId == companyId
-                && fy.StartDate <= postingDate
-                && fy.EndDate >= postingDate)
-            .OrderByDescending(fy => fy.StartDate)
+                && fy.StartDate < nextDay
+                && fy.EndDate >= postingDay)
+            .OrderBy(fy => fy.IsClosed)
+            .ThenByDescending(fy => fy.StartDate)
             .FirstOrDefault();
 
         if (fiscalYear == null) return; // No FY = no budget to check
@@ -938,9 +945,12 @@ public class DocumentPostingOrchestrator : DomainService
     public async Task ValidatePostingPeriodAsync(Guid companyId, DateTime postingDate, string documentType, IEnumerable<string>? currentUserRoles = null)
     {
         // Check accounts frozen date — uses cached company settings (5-min TTL)
-        // to avoid hitting the database on every single posting operation
+        // to avoid hitting the database on every single posting operation.
+        // Date-only comparison prevents timestamped postings on the frozen cutoff day from bypassing the lock.
+        var postingDay = postingDate.Date;
+        var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var cachedSettings = await _companySettingsCache.GetAsync(companyId);
-        if (cachedSettings.AccountsFrozenTillDate.HasValue && postingDate <= cachedSettings.AccountsFrozenTillDate.Value)
+        if (cachedSettings.AccountsFrozenTillDate.HasValue && postingDay <= cachedSettings.AccountsFrozenTillDate.Value.Date)
         {
             throw new BusinessException(MyERPDomainErrorCodes.AccountingPeriodClosed)
                 .WithData("frozenTill", cachedSettings.AccountsFrozenTillDate.Value.ToString("yyyy-MM-dd"))
@@ -951,9 +961,10 @@ public class DocumentPostingOrchestrator : DomainService
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
         var fiscalYear = fyQuery
             .Where(fy => fy.CompanyId == companyId
-                && fy.StartDate <= postingDate
-                && fy.EndDate >= postingDate)
-            .OrderByDescending(fy => fy.StartDate)
+                && fy.StartDate < nextDay
+                && fy.EndDate >= postingDay)
+            .OrderBy(fy => fy.IsClosed)
+            .ThenByDescending(fy => fy.StartDate)
             .FirstOrDefault();
 
         if (fiscalYear == null)
@@ -970,13 +981,13 @@ public class DocumentPostingOrchestrator : DomainService
                 .WithData("fiscalYear", fiscalYear.Name);
         }
 
-        // Check accounting period closure — per document type
+        // Check accounting period closure — per document type (date-only bounds prevent timestamped end-day bypass)
         var periodsQuery = await _periodRepository.GetQueryableAsync();
         var closedPeriod = periodsQuery
             .Where(p => !p.IsDisabled
                 && p.IsClosed
-                && p.StartDate <= postingDate
-                && p.EndDate >= postingDate
+                && p.StartDate < nextDay
+                && p.EndDate >= postingDay
                 && p.CompanyId == companyId)
             .FirstOrDefault();
 

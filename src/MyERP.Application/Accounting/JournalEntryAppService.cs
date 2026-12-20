@@ -702,9 +702,15 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                     ?? Guid.Empty;
 
                 var outstanding = Math.Max(0, so.GrandTotal - so.AdvancePaid);
-                var fy = (await _fiscalYearRepository.GetQueryableAsync())
-                    .FirstOrDefault(f => f.CompanyId == so.CompanyId && f.StartDate <= DateTime.UtcNow.Date && f.EndDate >= DateTime.UtcNow.Date)
-                    ?? (await _fiscalYearRepository.GetQueryableAsync()).FirstOrDefault(f => f.CompanyId == so.CompanyId);
+                var today = DateTime.UtcNow.Date;
+                var tomorrow = today.AddDays(1);
+                var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
+                var fy = fyQuery
+                    .Where(f => f.CompanyId == so.CompanyId && !f.IsClosed && f.StartDate < tomorrow && f.EndDate >= today)
+                    .OrderByDescending(f => f.StartDate)
+                    .FirstOrDefault()
+                    ?? fyQuery.FirstOrDefault(f => f.CompanyId == so.CompanyId && !f.IsClosed)
+                    ?? fyQuery.FirstOrDefault(f => f.CompanyId == so.CompanyId);
 
                 return new CreateJournalEntryDto
                 {
@@ -759,9 +765,15 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                     ?? Guid.Empty;
 
                 var outstanding = Math.Max(0, po.GrandTotal - po.AdvancePaid);
-                var fy = (await _fiscalYearRepository.GetQueryableAsync())
-                    .FirstOrDefault(f => f.CompanyId == po.CompanyId && f.StartDate <= DateTime.UtcNow.Date && f.EndDate >= DateTime.UtcNow.Date)
-                    ?? (await _fiscalYearRepository.GetQueryableAsync()).FirstOrDefault(f => f.CompanyId == po.CompanyId);
+                var today = DateTime.UtcNow.Date;
+                var tomorrow = today.AddDays(1);
+                var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
+                var fy = fyQuery
+                    .Where(f => f.CompanyId == po.CompanyId && !f.IsClosed && f.StartDate < tomorrow && f.EndDate >= today)
+                    .OrderByDescending(f => f.StartDate)
+                    .FirstOrDefault()
+                    ?? fyQuery.FirstOrDefault(f => f.CompanyId == po.CompanyId && !f.IsClosed)
+                    ?? fyQuery.FirstOrDefault(f => f.CompanyId == po.CompanyId);
 
                 return new CreateJournalEntryDto
                 {
@@ -812,9 +824,15 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                     ?? Guid.Empty;
 
                 var outstanding = Math.Max(0, si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance);
-                var fy = (await _fiscalYearRepository.GetQueryableAsync())
-                    .FirstOrDefault(f => f.CompanyId == si.CompanyId && f.StartDate <= DateTime.UtcNow.Date && f.EndDate >= DateTime.UtcNow.Date)
-                    ?? (await _fiscalYearRepository.GetQueryableAsync()).FirstOrDefault(f => f.CompanyId == si.CompanyId);
+                var today = DateTime.UtcNow.Date;
+                var tomorrow = today.AddDays(1);
+                var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
+                var fy = fyQuery
+                    .Where(f => f.CompanyId == si.CompanyId && !f.IsClosed && f.StartDate < tomorrow && f.EndDate >= today)
+                    .OrderByDescending(f => f.StartDate)
+                    .FirstOrDefault()
+                    ?? fyQuery.FirstOrDefault(f => f.CompanyId == si.CompanyId && !f.IsClosed)
+                    ?? fyQuery.FirstOrDefault(f => f.CompanyId == si.CompanyId);
 
                 return new CreateJournalEntryDto
                 {
@@ -865,9 +883,15 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                     ?? Guid.Empty;
 
                 var outstanding = Math.Max(0, pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance);
-                var fy = (await _fiscalYearRepository.GetQueryableAsync())
-                    .FirstOrDefault(f => f.CompanyId == pi.CompanyId && f.StartDate <= DateTime.UtcNow.Date && f.EndDate >= DateTime.UtcNow.Date)
-                    ?? (await _fiscalYearRepository.GetQueryableAsync()).FirstOrDefault(f => f.CompanyId == pi.CompanyId);
+                var today = DateTime.UtcNow.Date;
+                var tomorrow = today.AddDays(1);
+                var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
+                var fy = fyQuery
+                    .Where(f => f.CompanyId == pi.CompanyId && !f.IsClosed && f.StartDate < tomorrow && f.EndDate >= today)
+                    .OrderByDescending(f => f.StartDate)
+                    .FirstOrDefault()
+                    ?? fyQuery.FirstOrDefault(f => f.CompanyId == pi.CompanyId && !f.IsClosed)
+                    ?? fyQuery.FirstOrDefault(f => f.CompanyId == pi.CompanyId);
 
                 return new CreateJournalEntryDto
                 {

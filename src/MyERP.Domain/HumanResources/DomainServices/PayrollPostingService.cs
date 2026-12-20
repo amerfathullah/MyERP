@@ -5,6 +5,7 @@ using MyERP.Accounting.Entities;
 using MyERP.Core.DomainServices;
 using MyERP.Core.Entities;
 using MyERP.HumanResources.Entities;
+using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
 using Volo.Abp.Guids;
@@ -64,12 +65,23 @@ public class PayrollPostingService : DomainService
         var company = await _companyRepository.GetAsync(payroll.CompanyId);
         var jeNumber = await _numberGenerator.GenerateAsync("JournalEntry", payroll.CompanyId);
 
-        // Resolve fiscal year for the posting date
+        // Resolve fiscal year for the posting date (reject closed FY; preserve fallback if unseeded)
+        var postingDay = payroll.PostingDate.Date;
+        var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
-        var fy = fyQuery.FirstOrDefault(f =>
-            f.CompanyId == payroll.CompanyId &&
-            f.StartDate <= payroll.PostingDate &&
-            f.EndDate >= payroll.PostingDate);
+        var fy = fyQuery
+            .Where(f =>
+                f.CompanyId == payroll.CompanyId &&
+                f.StartDate < nextDay &&
+                f.EndDate >= postingDay)
+            .OrderBy(f => f.IsClosed)
+            .FirstOrDefault();
+        if (fy != null && fy.IsClosed)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                .WithData("postingDate", payroll.PostingDate.ToString("yyyy-MM-dd"))
+                .WithData("fiscalYear", fy.Name);
+        }
         var fiscalYearId = fy?.Id ?? payroll.CompanyId; // fallback
 
         var je = new JournalEntry(

@@ -2,6 +2,7 @@ import { HttpInterceptorFn, HttpErrorResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorOrNull } from '../utils/abp-error.util';
 
 /**
  * Global HTTP error interceptor that shows business exception messages as toast notifications.
@@ -22,9 +23,10 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       }
 
       const abpError = error.error?.error;
-      if (abpError?.message) {
-        // ABP business exception with structured message
-        toaster.error(abpError.message, abpError.code ?? '::Error');
+      const abpMessage = extractAbpErrorOrNull(error);
+      if (abpMessage) {
+        // ABP business exception with structured message / nested data.detail / data.reason
+        toaster.error(abpMessage, abpError?.code ?? '::Error');
       } else if (error.status === 403) {
         toaster.warn('::AccessDenied', '::Error');
       } else if (error.status === 429) {

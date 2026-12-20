@@ -106,16 +106,20 @@ public class AssetLifecycleManager : DomainService
                 .WithData("assetName", asset.AssetName)
                 .WithData("accountField", "Company.DisposalAccountId");
 
+        var disposalDate = asset.DisposalDate ?? DateTime.UtcNow;
+        var disposalDay = disposalDate.Date;
+        var disposalNextDay = disposalDay == DateTime.MaxValue.Date ? DateTime.MaxValue : disposalDay.AddDays(1);
         var fiscalYear = (await _fiscalYearRepository.GetQueryableAsync())
             .FirstOrDefault(fy => fy.CompanyId == asset.CompanyId
-                && fy.StartDate <= (asset.DisposalDate ?? DateTime.UtcNow)
-                && fy.EndDate >= (asset.DisposalDate ?? DateTime.UtcNow));
+                && !fy.IsClosed
+                && fy.StartDate < disposalNextDay
+                && fy.EndDate >= disposalDay);
         if (fiscalYear == null)
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
-                .WithData("postingDate", (asset.DisposalDate ?? DateTime.UtcNow).ToString("yyyy-MM-dd"));
+                .WithData("postingDate", disposalDate.ToString("yyyy-MM-dd"));
         var jeNumber = await _numberGenerator.GenerateAsync("JE", asset.CompanyId);
         var je = new JournalEntry(GuidGenerator.Create(), asset.CompanyId, fiscalYear.Id,
-            asset.DisposalDate ?? DateTime.UtcNow, asset.TenantId)
+            disposalDate, asset.TenantId)
         {
             EntryNumber = jeNumber,
             ReferenceType = "Asset",
@@ -165,10 +169,13 @@ public class AssetLifecycleManager : DomainService
                 .WithData("assetName", asset.AssetName)
                 .WithData("accountField", "AssetCategoryAccount");
 
+        var adjustmentDay = adjustment.Date.Date;
+        var adjustmentNextDay = adjustmentDay == DateTime.MaxValue.Date ? DateTime.MaxValue : adjustmentDay.AddDays(1);
         var fiscalYear = (await _fiscalYearRepository.GetQueryableAsync())
             .FirstOrDefault(fy => fy.CompanyId == adjustment.CompanyId
-                && fy.StartDate <= adjustment.Date
-                && fy.EndDate >= adjustment.Date);
+                && !fy.IsClosed
+                && fy.StartDate < adjustmentNextDay
+                && fy.EndDate >= adjustmentDay);
         if (fiscalYear == null)
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
                 .WithData("postingDate", adjustment.Date.ToString("yyyy-MM-dd"));

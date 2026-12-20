@@ -8,6 +8,7 @@ import { DocumentActivityLogService } from '../proxy/core/document-activity-log.
 import type { DashboardSummaryDto, DeliveryDueAlertDto, OperationalMetricsDto } from '../proxy/core/models';
 import { CompanyContextService } from '../shared/services/company-context.service';
 import { CompanyCurrencyPipe } from '../shared/pipes/company-currency.pipe';
+import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-home',
@@ -65,7 +66,7 @@ export class HomeComponent implements OnInit {
         },
         error: (err: any) => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message || '::FailedToLoad');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
         },
       });
       // Load batches expiring within 30 days for compliance alert
@@ -189,7 +190,7 @@ export class HomeComponent implements OnInit {
       next: () => {
         this.lowStockItems.update(items => items.filter(i => i.itemId !== item.itemId));
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -211,7 +212,7 @@ export class HomeComponent implements OnInit {
       },
       error: (err: any) => {
         this.isCreatingReorderMR.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

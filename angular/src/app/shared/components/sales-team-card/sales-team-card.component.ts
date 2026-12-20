@@ -5,6 +5,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { SalesPersonService } from '../../../proxy/sales/sales-person.service';
 import type { SalesTeamAllocationInputDto, SalesTeamEntryDto } from '../../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../utils/abp-error.util';
 
 /** Shared read/edit card for Sales Team commission allocations on SO, DN, and SI documents. */
 @Component({
@@ -142,7 +143,7 @@ export class SalesTeamCardComponent {
     if (this.salesPersons().length === 0) {
       this.salesPersonService.getList({ maxResultCount: 200 }).subscribe({
         next: res => this.salesPersons.set(res.items ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     }
     this.editing.set(true);

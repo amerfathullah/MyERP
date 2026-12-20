@@ -5,6 +5,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { HierarchyMasterDataService } from '../../../proxy/core/hierarchy-master-data.service';
 import type { HierarchyNodeDto, CreateHierarchyNodeDto } from '../../../proxy/core/models';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../utils/abp-error.util';
 
 interface TreeNode {
   id: string;
@@ -186,7 +187,7 @@ export class HierarchyTreeComponent implements OnInit {
 
     obs.subscribe({
       next: () => { this.toaster.success('MyERP::SuccessfullySaved'); this.showForm = false; this.loadData(); },
-      error: (err) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
   }
 
@@ -198,7 +199,7 @@ export class HierarchyTreeComponent implements OnInit {
         : this.service.deleteTerritory(node.id);
       obs.subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
-        error: (err) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
       });
     });
   }

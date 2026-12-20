@@ -67,5 +67,5 @@ public class LowerDeductionCertificate : FullAuditedAggregateRoot<Guid>, IMultiT
         CertificateLimit = certificateLimit;
     }
 
-    public bool CoversDate(DateTime date) => ValidFrom <= date && date <= ValidUpto;
+    public bool CoversDate(DateTime date) => ValidFrom.Date <= date.Date && date.Date <= ValidUpto.Date;
 }

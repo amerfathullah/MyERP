@@ -548,11 +548,13 @@ public class AccountingRuleEngine : DomainService
 
     private async Task<FiscalYear> GetFiscalYearAsync(Guid companyId, DateTime date)
     {
+        var targetDay = date.Date;
+        var nextDay = targetDay == DateTime.MaxValue.Date ? DateTime.MaxValue : targetDay.AddDays(1);
         var fiscalYear = await _fiscalYearRepository.FindAsync(fy =>
             fy.CompanyId == companyId &&
             !fy.IsClosed &&
-            fy.StartDate <= date &&
-            fy.EndDate >= date);
+            fy.StartDate < nextDay &&
+            fy.EndDate >= targetDay);
 
         if (fiscalYear == null)
         {

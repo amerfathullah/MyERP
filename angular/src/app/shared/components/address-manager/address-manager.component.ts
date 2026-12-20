@@ -5,6 +5,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { AddressService } from '../../../proxy/core/address.service';
 import { ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { Confirmation } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../utils/abp-error.util';
 
 interface AddressDto {
   id: string;
@@ -284,7 +285,7 @@ export class AddressManagerComponent implements OnInit {
         this.loadAddresses();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.saving.set(false);
       },
     });

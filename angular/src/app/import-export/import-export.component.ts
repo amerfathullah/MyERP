@@ -6,6 +6,7 @@ import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angu
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ImportExportService } from '../proxy/import-export/import-export.service';
 import type { ImportJobDto } from '../proxy/import-export/dtos/models';
+import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-import-export',
@@ -72,7 +73,7 @@ export class ImportExportComponent implements OnInit {
         },
         error: (err) => {
           this.isImporting.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::ImportFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::ImportFailed'));
         },
       });
     };
@@ -97,7 +98,7 @@ export class ImportExportComponent implements OnInit {
       },
       error: (err) => {
         this.isExporting.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::ExportFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::ExportFailed'));
       },
     });
   }
@@ -120,7 +121,7 @@ export class ImportExportComponent implements OnInit {
       },
       error: (err) => {
         this.refreshingJobId.set(null);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToRefreshStatus');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToRefreshStatus'));
       },
     });
   }

@@ -8,6 +8,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AutomationRuleService } from '../../proxy/automation/automation-rule.service';
 import type { CreateAutomationRuleDto, UpdateAutomationRuleDto } from '../../proxy/automation/dtos/models';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-automation-rule-form',
@@ -100,7 +101,7 @@ export class AutomationRuleFormComponent implements OnInit {
           this.form.get('documentType')?.disable();
           this.form.markAsPristine();
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToLoadRecord'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadRecord')),
       });
     }
   }
@@ -145,7 +146,7 @@ export class AutomationRuleFormComponent implements OnInit {
       },
       error: (err) => {
         this.saving.set(false);
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveAutomationRule');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveAutomationRule'));
       },
     });
   }

@@ -368,10 +368,13 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
 
         var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<FiscalYear, Guid>>();
         var fyQuery = await fyRepo.GetQueryableAsync();
+        var issueDay = consolidatedSi.IssueDate.Date;
+        var issueNextDay = issueDay == DateTime.MaxValue.Date ? DateTime.MaxValue : issueDay.AddDays(1);
         var fiscalYear = fyQuery.FirstOrDefault(fy =>
             fy.CompanyId == consolidatedSi.CompanyId
-            && fy.StartDate <= consolidatedSi.IssueDate
-            && fy.EndDate >= consolidatedSi.IssueDate);
+            && !fy.IsClosed
+            && fy.StartDate < issueNextDay
+            && fy.EndDate >= issueDay);
         if (fiscalYear == null) return;
 
         var modeOfPaymentRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<ModeOfPayment, Guid>>();

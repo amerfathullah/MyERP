@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { CommonCodeService } from '../../proxy/edi/common-code.service';
 import { CodeListService } from '../../proxy/edi/code-list.service';
 import { CommonCodeDto, CodeListDto } from '../../proxy/edi/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-common-code-list',
@@ -112,7 +113,7 @@ export class CommonCodeListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

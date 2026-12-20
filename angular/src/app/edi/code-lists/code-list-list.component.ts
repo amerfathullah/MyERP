@@ -6,6 +6,7 @@ import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme
 import { LocalizationPipe } from '@abp/ng.core';
 import { CodeListService } from '../../proxy/edi/code-list.service';
 import { CodeListDto } from '../../proxy/edi/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-code-list-list',
@@ -94,7 +95,7 @@ export class CodeListListComponent implements OnInit {
     if (!item.id || !identifier) return;
     this.service.getDefaultCode(identifier).subscribe({
       next: code => { this.defaultCodes[item.id!] = code ?? ''; },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -112,7 +113,7 @@ export class CodeListListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

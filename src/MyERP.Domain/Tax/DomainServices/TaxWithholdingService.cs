@@ -124,12 +124,16 @@ public class TaxWithholdingService : DomainService
     public async Task<bool> HasHistoricalWithholdingAsync(
         Guid partyId, string? taxCategory, DateTime fiscalYearStart, DateTime fiscalYearEnd)
     {
+        var fyStart = fiscalYearStart.Date;
+        var fyEndExclusive = fiscalYearEnd.Date == DateTime.MaxValue.Date
+            ? DateTime.MaxValue
+            : fiscalYearEnd.Date.AddDays(1);
         var query = await _entryRepository.GetQueryableAsync();
         return query.Any(e =>
             e.PartyId == partyId
             && e.TaxCategory == taxCategory
-            && e.PostingDate >= fiscalYearStart
-            && e.PostingDate <= fiscalYearEnd
+            && e.PostingDate >= fyStart
+            && e.PostingDate < fyEndExclusive
             && (e.Status == Core.DocumentStatus.Submitted || e.WithheldAmount > 0));
     }
 
@@ -140,11 +144,15 @@ public class TaxWithholdingService : DomainService
     public async Task<decimal> GetCumulativeInvoicedAsync(
         Guid partyId, DateTime fiscalYearStart, DateTime fiscalYearEnd)
     {
+        var fyStart = fiscalYearStart.Date;
+        var fyEndExclusive = fiscalYearEnd.Date == DateTime.MaxValue.Date
+            ? DateTime.MaxValue
+            : fiscalYearEnd.Date.AddDays(1);
         var query = await _entryRepository.GetQueryableAsync();
         return query
             .Where(e => e.PartyId == partyId
-                     && e.PostingDate >= fiscalYearStart
-                     && e.PostingDate <= fiscalYearEnd
+                     && e.PostingDate >= fyStart
+                     && e.PostingDate < fyEndExclusive
                      && e.Status != Core.DocumentStatus.Cancelled)
             .Sum(e => e.TaxableAmount);
     }
@@ -156,11 +164,15 @@ public class TaxWithholdingService : DomainService
     public async Task<decimal> GetPreviouslyDeductedAsync(
         Guid partyId, DateTime fiscalYearStart, DateTime fiscalYearEnd)
     {
+        var fyStart = fiscalYearStart.Date;
+        var fyEndExclusive = fiscalYearEnd.Date == DateTime.MaxValue.Date
+            ? DateTime.MaxValue
+            : fiscalYearEnd.Date.AddDays(1);
         var query = await _entryRepository.GetQueryableAsync();
         return query
             .Where(e => e.PartyId == partyId
-                     && e.PostingDate >= fiscalYearStart
-                     && e.PostingDate <= fiscalYearEnd
+                     && e.PostingDate >= fyStart
+                     && e.PostingDate < fyEndExclusive
                      && e.Status != Core.DocumentStatus.Cancelled
                      && e.WithheldAmount > 0)
             .Sum(e => e.WithheldAmount);
@@ -177,12 +189,14 @@ public class TaxWithholdingService : DomainService
     public async Task<LdcDetails?> GetLdcDetailsAsync(
         Guid companyId, Guid supplierId, Guid taxWithholdingCategoryId, DateTime postingDate)
     {
+        var postingDay = postingDate.Date;
+        var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var ldcQuery = await _ldcRepository.GetQueryableAsync();
         var ldc = ldcQuery.FirstOrDefault(l =>
             l.CompanyId == companyId
             && l.SupplierId == supplierId
             && l.TaxWithholdingCategoryId == taxWithholdingCategoryId
-            && l.ValidFrom <= postingDate && l.ValidUpto >= postingDate);
+            && l.ValidFrom < nextDay && l.ValidUpto >= postingDay);
 
         if (ldc == null) return null;
 

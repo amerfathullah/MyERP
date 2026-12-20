@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { CommonCodeService } from '../../proxy/edi/common-code.service';
 import { CodeListService } from '../../proxy/edi/code-list.service';
 import { CodeListDto } from '../../proxy/edi/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-common-code-form',
@@ -122,7 +123,7 @@ export class CommonCodeFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/edi/common-codes']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 }
