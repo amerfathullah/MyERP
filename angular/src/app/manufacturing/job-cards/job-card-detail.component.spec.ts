@@ -168,4 +168,42 @@ describe('JobCardDetailComponent', () => {
     expect(comp.remainingQty()).toBe(0);
     expect(comp.hasRemainingQty()).toBe(false);
   });
+
+  it('creates Quality Inspection using finishedGoodItemId when set, else productionItemId (ERPNext 5929c470b4)', () => {
+    const routerMock = { navigate: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'jc-1' } } } },
+        { provide: Router, useValue: routerMock },
+        { provide: JobCardService, useValue: serviceMock },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new JobCardDetailComponent());
+
+    comp.d = { id: 'jc-1', finishedGoodItemId: 'sfg-1', productionItemId: 'fg-1' } as any;
+    comp.createQualityInspection();
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/inventory/quality-inspections/new'], {
+      queryParams: {
+        referenceType: 'JobCard',
+        referenceId: 'jc-1',
+        itemId: 'sfg-1',
+        inspectionType: 2,
+      },
+    });
+
+    routerMock.navigate.mockClear();
+    comp.d = { id: 'jc-1', finishedGoodItemId: null, productionItemId: 'fg-1' } as any;
+    comp.createQualityInspection();
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/inventory/quality-inspections/new'], {
+      queryParams: {
+        referenceType: 'JobCard',
+        referenceId: 'jc-1',
+        itemId: 'fg-1',
+        inspectionType: 2,
+      },
+    });
+  });
 });

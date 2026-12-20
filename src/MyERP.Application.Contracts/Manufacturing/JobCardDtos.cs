@@ -11,6 +11,7 @@ public class JobCardDto : EntityDto<Guid>
     public Guid OperationId { get; set; }
     public Guid? BomOperationId { get; set; }
     public Guid? WorkstationId { get; set; }
+    public Guid? ProductionItemId { get; set; }
     public Guid? FinishedGoodItemId { get; set; }
     public Guid? SemiFgBomId { get; set; }
     public bool IsCorrective { get; set; }

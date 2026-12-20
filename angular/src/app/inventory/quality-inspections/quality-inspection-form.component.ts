@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -78,6 +78,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 })
 export class QualityInspectionFormComponent implements OnInit {
   private qualityInspectionService = inject(QualityInspectionService);
+  private route = inject(ActivatedRoute, { optional: true });
   private router = inject(Router);
   private companyContext = inject(CompanyContextService);
   private itemService = inject(ItemService);
@@ -88,11 +89,30 @@ export class QualityInspectionFormComponent implements OnInit {
   availableItems = signal<{ id: string; itemCode: string; itemName: string }[]>([]);
   form: any = {
     inspectionDate: new Date().toISOString().split('T')[0], inspectionType: 0,
-    sampleSize: 1, itemId: '', batchNo: '',
+    sampleSize: 1, itemId: '', batchNo: '', referenceType: '', referenceId: '',
     readings: [{ specification: '', minValue: null, maxValue: null, readingValue: '', isNumeric: true }]
   };
 
   ngOnInit(): void {
+    const qp = this.route?.snapshot?.queryParamMap;
+    if (qp) {
+      const itemId = qp.get('itemId');
+      if (itemId) this.form.itemId = itemId;
+      const inspectionType = qp.get('inspectionType');
+      if (inspectionType !== null && inspectionType !== '') {
+        const parsed = Number(inspectionType);
+        if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 2) {
+          this.form.inspectionType = parsed;
+        }
+      }
+      const referenceType = qp.get('referenceType');
+      if (referenceType) this.form.referenceType = referenceType;
+      const referenceId = qp.get('referenceId');
+      if (referenceId) this.form.referenceId = referenceId;
+      const batchNo = qp.get('batchNo');
+      if (batchNo) this.form.batchNo = batchNo;
+    }
+
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r =>
       this.availableItems.set((r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName })))
@@ -110,6 +130,8 @@ export class QualityInspectionFormComponent implements OnInit {
       inspectionDate: this.form.inspectionDate,
       sampleSize: this.form.sampleSize || 1,
       batchNo: this.form.batchNo || undefined,
+      referenceType: this.form.referenceType || undefined,
+      referenceId: this.form.referenceId || undefined,
       readings: this.form.readings
         .filter((r: any) => r.specification)
         .map((r: any) => ({

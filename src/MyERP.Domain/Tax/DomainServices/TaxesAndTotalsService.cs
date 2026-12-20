@@ -1253,6 +1253,80 @@ public class TaxesAndTotalsService : DomainService
 
         return diff != 0m && Math.Abs(diff) <= threshold ? diff : 0m;
     }
+
+    /// <summary>
+    /// Clears a stale <c>is_cash_or_non_trade_discount</c> flag whenever the invoice's additional discount
+    /// is not applied on <c>"Grand Total"</c> per ERPNext commit 82721335e0
+    /// (<c>SalesInvoice.clear_stale_cash_discount</c>).
+    /// </summary>
+    public static bool ResolveEffectiveCashOrNonTradeDiscount(
+        string? applyDiscountOn,
+        bool isCashOrNonTradeDiscount)
+    {
+        if (!string.Equals(applyDiscountOn?.Trim(), "Grand Total", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return isCashOrNonTradeDiscount;
+    }
+
+    /// <summary>
+    /// Determines whether advances should be auto-allocated during invoice total calculation
+    /// per ERPNext commit 6457ef26a3 (<c>AccountsController.should_allocate_advances</c>):
+    /// only for Sales Invoice (when not POS) and Purchase Invoice (when not paid).
+    /// </summary>
+    public static bool ShouldAutoAllocateAdvances(
+        string? documentType,
+        bool allocateAdvancesAutomatically,
+        bool isPos,
+        bool isPaid)
+    {
+        if (!allocateAdvancesAutomatically || string.IsNullOrWhiteSpace(documentType))
+        {
+            return false;
+        }
+
+        if (string.Equals(documentType.Trim(), "SalesInvoice", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(documentType.Trim(), "Sales Invoice", StringComparison.OrdinalIgnoreCase))
+        {
+            return !isPos;
+        }
+
+        if (string.Equals(documentType.Trim(), "PurchaseInvoice", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(documentType.Trim(), "Purchase Invoice", StringComparison.OrdinalIgnoreCase))
+        {
+            return !isPaid;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Runs invoice total calculation with fresh advance allocation per ERPNext commit 6457ef26a3
+    /// (<c>AccountsController.calculate_taxes_and_totals_with_advances</c>):
+    /// clears prior advance rows, computes totals, allocates fresh advances, and recalculates totals
+    /// if any advances were allocated so outstanding amount and write-off limits reflect them.
+    /// </summary>
+    public static void CalculateTotalsWithAdvances(
+        bool shouldAllocateAdvances,
+        Action clearAdvances,
+        Action calculateTotals,
+        Func<bool> allocateAdvances)
+    {
+        if (!shouldAllocateAdvances)
+        {
+            calculateTotals();
+            return;
+        }
+
+        clearAdvances();
+        calculateTotals();
+        if (allocateAdvances())
+        {
+            calculateTotals();
+        }
+    }
 }
 
 /// <summary>Return row input for Actual valuation charge scaling (ERPNext PR #66553).</summary>

@@ -584,6 +584,7 @@ export interface JobCardDto extends EntityDto<string> {
   operationId?: string;
   bomOperationId?: string | null;
   workstationId?: string | null;
+  productionItemId?: string | null;
   finishedGoodItemId?: string | null;
   semiFgBomId?: string | null;
   isCorrective?: boolean;

@@ -627,9 +627,11 @@ public partial class StockReconciliationMapper : MapperBase<Inventory.Entities.S
 public partial class JobCardMapper : MapperBase<Manufacturing.Entities.JobCard, Manufacturing.JobCardDto>
 {
     [MapperIgnoreTarget(nameof(Manufacturing.JobCardDto.MaxCompletableQty))]
+    [MapperIgnoreTarget(nameof(Manufacturing.JobCardDto.ProductionItemId))]
     public override partial Manufacturing.JobCardDto Map(Manufacturing.Entities.JobCard source);
 
     [MapperIgnoreTarget(nameof(Manufacturing.JobCardDto.MaxCompletableQty))]
+    [MapperIgnoreTarget(nameof(Manufacturing.JobCardDto.ProductionItemId))]
     public override partial void Map(Manufacturing.Entities.JobCard source, Manufacturing.JobCardDto destination);
     private partial Manufacturing.JobCardTimeLogDto MapChild(Manufacturing.Entities.JobCardTimeLog source);
     private partial Manufacturing.JobCardSecondaryItemDto MapSecondaryChild(Manufacturing.Entities.JobCardSecondaryItem source);

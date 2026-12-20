@@ -51,6 +51,15 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
         var dto = ObjectMapper.Map<JobCard, JobCardDto>(jc);
         var jobCardManager = LazyServiceProvider.LazyGetRequiredService<JobCardManager>();
         dto.MaxCompletableQty = await jobCardManager.GetMaxCompletableQtyAsync(jc);
+        var woRepo = LazyServiceProvider?.LazyGetService<IRepository<WorkOrder, Guid>>();
+        if (woRepo != null && jc.WorkOrderId != Guid.Empty)
+        {
+            var wo = await woRepo.FindAsync(jc.WorkOrderId);
+            if (wo != null)
+            {
+                dto.ProductionItemId = wo.ItemId;
+            }
+        }
         return dto;
     }
 

@@ -259,6 +259,9 @@ export function rescaleJobCardRawMaterialsInPlace(
                     <i class="fa fa-boxes-packing me-1"></i>{{ '::SemiFgStockEntry' | abpLocalization }}
                   </button>
                 }
+                <button class="btn btn-outline-success" (click)="createQualityInspection()">
+                  <i class="fa fa-clipboard-check me-1"></i>{{ '::QualityInspection' | abpLocalization }}
+                </button>
               </div>
             </div></div>
           }
@@ -519,6 +522,24 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
         }
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
+  }
+
+  /**
+   * Navigates to a new In-Process Quality Inspection for this Job Card.
+   * Per ERPNext commit 5929c470b4: inspects the operation's semi-finished good
+   * (`finishedGoodItemId`) when present, else falls back to the Work Order's `productionItemId`.
+   */
+  createQualityInspection(): void {
+    const id = this.d?.id ?? this.route.snapshot.paramMap.get('id');
+    const itemId = this.d?.finishedGoodItemId || this.d?.productionItemId || undefined;
+    this.router.navigate(['/inventory/quality-inspections/new'], {
+      queryParams: {
+        referenceType: 'JobCard',
+        referenceId: id || undefined,
+        itemId,
+        inspectionType: 2,
+      },
     });
   }
 

@@ -203,6 +203,94 @@ public class StockReconciliation : FullAuditedAggregateRoot<Guid>, IMultiTenant
             Math.Round(qty - currentQty, qtyPrecision, MidpointRounding.AwayFromZero),
             Math.Round(amount - currentAmount, amountPrecision, MidpointRounding.AwayFromZero));
     }
+
+    /// <summary>
+    /// Returns <c>true</c> when a Stock Reconciliation row targets only specific selected serial/batch numbers
+    /// (a <c>SerialAndBatchBundle</c> is present and <c>ReconcileAllSerialBatch</c> is <c>false</c>)
+    /// per ERPNext commits 0a1ef04d18, 784d4d50ea, and 3da8042164.
+    /// </summary>
+    public static bool IsSpecificSerialBatchCount(
+        Guid? serialAndBatchBundleId,
+        bool reconcileAllSerialBatch)
+    {
+        return serialAndBatchBundleId.HasValue
+            && serialAndBatchBundleId.Value != Guid.Empty
+            && !reconcileAllSerialBatch;
+    }
+
+    /// <summary>
+    /// Determines whether a Stock Reconciliation ledger entry should be posted as a full warehouse balance
+    /// snapshot (<c>qty_after_transaction</c>) rather than a stock movement per ERPNext commit 0a1ef04d18
+    /// (<c>update_entries_after.is_stock_reconciliation_balance</c>).
+    /// Items without serial-no-wise valuation (<paramref name="skipSerialBatchValuation"/>) still post
+    /// specific serial/batch counts as movements so they do not overwrite the whole warehouse balance.
+    /// </summary>
+    public static bool ShouldPostAsBalanceSnapshot(
+        bool hasBatchNo,
+        Guid? batchId,
+        Guid? serialNoId,
+        bool hasInventoryDimensions,
+        bool hasSerialNo,
+        bool skipSerialBatchValuation,
+        Guid? serialAndBatchBundleId,
+        bool reconcileAllSerialBatch)
+    {
+        if (hasBatchNo
+            || (batchId.HasValue && batchId.Value != Guid.Empty)
+            || (serialNoId.HasValue && serialNoId.Value != Guid.Empty)
+            || hasInventoryDimensions)
+        {
+            return false;
+        }
+
+        if (!hasSerialNo)
+        {
+            return true;
+        }
+
+        return skipSerialBatchValuation
+            && !IsSpecificSerialBatchCount(serialAndBatchBundleId, reconcileAllSerialBatch);
+    }
+
+    /// <summary>
+    /// Resolves <c>(CurrentQty, CurrentValuationRate)</c> for a Stock Reconciliation row when no selected
+    /// serial or batch is currently in stock per ERPNext commit 784d4d50ea (<c>stock_reconciliation.py</c>):
+    /// specific serial/batch counts return <c>(0, 0)</c> instead of falling back to the warehouse's previous SLE.
+    /// </summary>
+    public static (decimal CurrentQty, decimal CurrentValuationRate) ResolveSpecificSerialBatchCurrentStock(
+        Guid? serialAndBatchBundleId,
+        bool reconcileAllSerialBatch,
+        bool hasMatchingInStockSle,
+        decimal previousSleQty,
+        decimal previousSleRate)
+    {
+        if (IsSpecificSerialBatchCount(serialAndBatchBundleId, reconcileAllSerialBatch) && !hasMatchingInStockSle)
+        {
+            return (0m, 0m);
+        }
+
+        return (previousSleQty, previousSleRate);
+    }
+
+    /// <summary>
+    /// Resolves the incoming lot valuation rate during Stock Valuation Comparison replay
+    /// per ERPNext commit 3da8042164 (<c>expected_valuation.py</c>):
+    /// for pooled items replaying a Stock Reconciliation movement, uses the reconciliation row's
+    /// counted valuation rate when present instead of the SLE incoming rate.
+    /// </summary>
+    public static decimal ResolveExpectedValuationIncomingRate(
+        bool valuesEverythingInPool,
+        bool isStockReconciliation,
+        decimal sleIncomingRate,
+        decimal? reconciledRowValuationRate)
+    {
+        if (valuesEverythingInPool && isStockReconciliation && reconciledRowValuationRate.HasValue)
+        {
+            return reconciledRowValuationRate.Value;
+        }
+
+        return sleIncomingRate;
+    }
 }
 
 public sealed record OpeningLedgerEntryCandidate(
