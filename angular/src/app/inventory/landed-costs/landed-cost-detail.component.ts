@@ -9,6 +9,7 @@ import { LandedCostVoucherService } from '../../proxy/inventory/landed-cost-vouc
 import type { LandedCostVoucherDto } from '../../proxy/dtos/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-lcv-detail', standalone: true,
@@ -95,7 +96,7 @@ export class LandedCostDetailComponent implements OnInit {
   }
 
   private handleError(err: any) {
-    const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+    const reason = extractAbpErrorOrNull(err);
     this.toaster.error(reason || '::OperationFailed');
   }
 }

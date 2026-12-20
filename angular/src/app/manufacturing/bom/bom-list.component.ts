@@ -9,7 +9,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 import { SortableHeaderComponent, type SortEvent } from '../../shared/components/sortable-header/sortable-header.component';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import type { BomDto } from '../../proxy/manufacturing/models';
-import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bom-list',
@@ -147,7 +147,7 @@ export class BomListComponent implements OnInit {
       this.manufacturingService.deleteBom(bom.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
         error: (err) => {
-          const reason = err?.error?.error?.data?.reason || err?.error?.error?.message;
+          const reason = extractAbpErrorOrNull(err);
           this.toaster.error(reason || '::OperationFailed');
         },
       });

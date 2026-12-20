@@ -33,7 +33,7 @@ import { SalesTeamCardComponent } from '../../shared/components/sales-team-card/
 import { DocumentPrintService } from '../../proxy/core/document-print.service';
 import { downloadPdfFromResult } from '../../shared/utils/pdf-download.util';
 import type { ProformaInvoiceDto, ProformedTotalsDto, SalesOrderDto, DeliveryScheduleEntryDto, SalesTeamAllocationInputDto } from '../../proxy/sales/models';
-import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-order-detail',
@@ -453,7 +453,7 @@ export class SalesOrderDetailComponent implements OnInit {
             this.router.navigate(['/purchasing/orders', po.id]);
           },
           error: (err: any) => {
-            const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+            const reason = extractAbpErrorOrNull(err);
             this.toaster.error(reason || '::OperationFailed');
           },
         });

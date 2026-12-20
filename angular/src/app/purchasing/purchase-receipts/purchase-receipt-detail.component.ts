@@ -11,6 +11,7 @@ import { PurchaseReceiptService } from '../../proxy/purchasing/purchase-receipt.
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
 import { PurchaseReceiptStore } from '../store/purchase-receipt.store';
 import type { PurchaseReceiptDto } from '../../proxy/purchasing/models';
+import { extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
@@ -217,7 +218,7 @@ export class PurchaseReceiptDetailComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+    const reason = extractAbpErrorOrNull(err);
     this.toaster.error(reason || '::OperationFailed');
   }
 }

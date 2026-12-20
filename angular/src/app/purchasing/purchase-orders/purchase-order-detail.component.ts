@@ -22,7 +22,7 @@ import { PurchaseOrderService } from '../../proxy/purchasing/purchase-order.serv
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
 import { PurchaseOrderStore } from '../store/purchase-order.store';
 import type { PurchaseOrderDto } from '../../proxy/purchasing/models';
-import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-purchase-order-detail',
@@ -203,7 +203,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
             this.router.navigate(['/sales/orders', so.id]);
           },
           error: (err: any) => {
-            const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+            const reason = extractAbpErrorOrNull(err);
             this.toaster.error(reason || '::OperationFailed');
           },
         });

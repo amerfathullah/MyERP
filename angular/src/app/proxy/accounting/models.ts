@@ -2118,6 +2118,7 @@ export interface OpeningInvoiceLineDto {
   itemId?: string | null;
   outstandingAmount: number;
   dueDate?: string | null;
+  supplierInvoiceNumber?: string | null;
 }
 
 export interface OpeningInvoiceResultDto {

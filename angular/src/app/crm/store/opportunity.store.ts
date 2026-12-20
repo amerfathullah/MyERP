@@ -8,7 +8,7 @@ import { OpportunityService } from '../../proxy/crm/opportunity.service';
 import type { OpportunityDto } from '../../proxy/crm/models';
 import type { OpportunityStatus } from '../../proxy/crm/opportunity-status.enum';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
-import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 export interface OpportunityFilter {
   status?: OpportunityStatus;
@@ -62,7 +62,7 @@ export const OpportunityStore = signalStore(
           toaster.success('::SuccessfullyCreated');
         }),
         catchError((err) => {
-          patchState(store, { isLoading: false, error: err?.error?.error?.message });
+          patchState(store, { isLoading: false, error: extractAbpErrorOrNull(err) ?? undefined });
           toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
@@ -79,7 +79,7 @@ export const OpportunityStore = signalStore(
           toaster.success('::SuccessfullyUpdated');
         }),
         catchError((err) => {
-          patchState(store, { isLoading: false, error: err?.error?.error?.message });
+          patchState(store, { isLoading: false, error: extractAbpErrorOrNull(err) ?? undefined });
           toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
           return EMPTY;
         }),

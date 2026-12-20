@@ -323,6 +323,9 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
                     IsOpening = true,
                     DueDate = invoice.DueDate ?? input.PostingDate,
                     CreditToAccountId = company.DefaultPayableAccountId.Value,
+                    SupplierInvoiceNumber = string.IsNullOrWhiteSpace(invoice.SupplierInvoiceNumber)
+                        ? null
+                        : invoice.SupplierInvoiceNumber.Trim(),
                 };
 
                 pi.AddItem(invoice.ItemId.Value, "Opening Balance", 1m, invoice.OutstandingAmount, 0m);

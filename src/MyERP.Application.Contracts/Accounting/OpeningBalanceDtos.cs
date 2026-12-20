@@ -54,6 +54,9 @@ public class OpeningInvoiceLineDto
     public decimal OutstandingAmount { get; set; }
 
     public DateTime? DueDate { get; set; }
+
+    /// <summary>Supplier's external invoice/bill reference (ERPNext PR #72107).</summary>
+    public string? SupplierInvoiceNumber { get; set; }
 }
 
 public class OpeningBalanceResultDto

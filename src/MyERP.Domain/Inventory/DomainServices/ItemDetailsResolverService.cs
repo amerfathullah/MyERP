@@ -1214,6 +1214,46 @@ public class ItemDetailsResolverService : DomainService
     {
         return string.IsNullOrWhiteSpace(childDoctype) || childHasCompanyTotalStockField;
     }
+
+    /// <summary>
+    /// Determines whether an explicitly entered zero rate should be preserved rather than
+    /// overwritten with the price-list rate during totals calculation per ERPNext PR #71707
+    /// (<c>accounts_controller.py::flag_zero_rates_entered</c>):
+    /// returns <c>true</c> only when the caller explicitly provided <c>0</c> (not omitted/null)
+    /// and no discount percentage, discount amount, or margin was entered on the row.
+    /// </summary>
+    public static bool ShouldKeepEnteredZeroRate(
+        decimal? enteredRate,
+        bool rateWasLeftOut,
+        decimal discountPercentage = 0m,
+        decimal discountAmount = 0m,
+        decimal marginRateOrAmount = 0m)
+    {
+        return enteredRate.HasValue
+            && !rateWasLeftOut
+            && enteredRate.Value == 0m
+            && discountPercentage == 0m
+            && discountAmount == 0m
+            && marginRateOrAmount == 0m;
+    }
+
+    /// <summary>
+    /// Resolves final item rate during tax/total calculation per ERPNext PR #71707
+    /// (<c>taxes_and_totals.py::calculate_item_values</c>):
+    /// preserves <c>0</c> when <paramref name="keepZeroRate"/> is <c>true</c> and no pricing rules apply;
+    /// otherwise uses <paramref name="calculatedRate"/> when pricing rules apply or current rate is <c>0</c>.
+    /// </summary>
+    public static decimal ResolveRatePreservingEnteredZero(
+        decimal currentRate,
+        decimal calculatedRate,
+        bool hasPricingRules,
+        bool keepZeroRate)
+    {
+        if (hasPricingRules || (currentRate == 0m && !keepZeroRate))
+            return calculatedRate;
+
+        return currentRate;
+    }
 }
 
 // --- Supporting types ---

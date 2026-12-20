@@ -20,7 +20,7 @@ import { DocumentConversionService } from '../../proxy/sales/document-conversion
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
 import { SalesInvoiceStore } from '../store/sales-invoice.store';
 import type { SalesInvoiceDto } from '../../proxy/sales/models';
-import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 export interface DetailWorkflowAction {
   name: string;
@@ -264,7 +264,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
                 this.router.navigate(['/sales/invoices', ret.id]);
               },
               error: (err: any) => {
-                const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+                const reason = extractAbpErrorOrNull(err);
                 this.toaster.error(reason || '::OperationFailed');
               }
             });
@@ -280,7 +280,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
                 this.router.navigate(['/sales/invoices', dn.id]);
               },
               error: (err: any) => {
-                const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+                const reason = extractAbpErrorOrNull(err);
                 this.toaster.error(reason || '::OperationFailed');
               },
             });
@@ -305,7 +305,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
             this.service.writeOff(id).subscribe({
               next: () => { this.toaster.success('::SuccessfullyUpdated'); this.reloadAfterAction(); },
               error: (err: any) => {
-                const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+                const reason = extractAbpErrorOrNull(err);
                 this.toaster.error(reason || '::OperationFailed');
               },
             });
@@ -316,7 +316,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
         this.service.amend(id).subscribe({
           next: (amended) => this.router.navigate(['/sales/invoices', amended.id]),
           error: (err: any) => {
-            const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+            const reason = extractAbpErrorOrNull(err);
             this.toaster.error(reason || '::OperationFailed');
           },
         });
@@ -348,7 +348,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
             this.router.navigate(['/purchasing/invoices', pi.id]);
           },
           error: (err: any) => {
-            const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+            const reason = extractAbpErrorOrNull(err);
             this.toaster.error(reason || '::OperationFailed');
           },
         });

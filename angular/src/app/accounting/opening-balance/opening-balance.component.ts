@@ -184,6 +184,9 @@ import type { AccountDto, OpeningStatusDto } from '../../proxy/accounting/models
             <thead class="table-light">
               <tr>
                 <th>{{ (invoiceType === 'sales' ? '::Customer' : '::Supplier') | abpLocalization }}</th>
+                @if (invoiceType === 'purchase') {
+                  <th style="width: 180px">{{ '::SupplierInvoiceNo' | abpLocalization }}</th>
+                }
                 <th class="text-end" style="width: 160px">{{ '::OutstandingAmount' | abpLocalization }}</th>
                 <th style="width: 160px">{{ '::DueDate' | abpLocalization }}</th>
                 <th style="width: 50px"></th>
@@ -200,6 +203,9 @@ import type { AccountDto, OpeningStatusDto } from '../../proxy/accounting/models
                       }
                     </select>
                   </td>
+                  @if (invoiceType === 'purchase') {
+                    <td><input type="text" class="form-control form-control-sm" [(ngModel)]="row.supplierInvoiceNumber" [ngModelOptions]="{standalone: true}" [placeholder]="'::Placeholder:SupplierInvoiceNumber' | abpLocalization" /></td>
+                  }
                   <td><input type="number" class="form-control form-control-sm text-end" [(ngModel)]="row.amount" [ngModelOptions]="{standalone: true}" step="0.01" /></td>
                   <td><input type="date" class="form-control form-control-sm" [(ngModel)]="row.dueDate" [ngModelOptions]="{standalone: true}" /></td>
                   <td><button type="button" class="btn btn-sm btn-outline-danger" (click)="removeInvoiceRow($index)"><i class="fa fa-times"></i></button></td>
@@ -245,7 +251,7 @@ export class OpeningBalanceComponent implements OnInit {
   items = signal<{ id: string; itemCode: string; itemName: string }[]>([]);
   openingItemId = '';
   parties = signal<{ id: string; name: string }[]>([]);
-  invoiceRows = signal<{ partyId: string; amount: number; dueDate: string }[]>([]);
+  invoiceRows = signal<{ partyId: string; amount: number; dueDate: string; supplierInvoiceNumber?: string }[]>([]);
   savingInvoices = signal(false);
 
   jeForm = this.fb.group({
@@ -297,7 +303,7 @@ export class OpeningBalanceComponent implements OnInit {
   }
 
   addInvoiceRow(): void {
-    this.invoiceRows.update(rows => [...rows, { partyId: '', amount: 0, dueDate: '' }]);
+    this.invoiceRows.update(rows => [...rows, { partyId: '', amount: 0, dueDate: '', supplierInvoiceNumber: '' }]);
   }
 
   removeInvoiceRow(index: number): void {
@@ -324,6 +330,9 @@ export class OpeningBalanceComponent implements OnInit {
       itemId: this.openingItemId,
       outstandingAmount: r.amount,
       dueDate: r.dueDate || null,
+      supplierInvoiceNumber: this.invoiceType === 'purchase'
+        ? (r.supplierInvoiceNumber?.trim() || null)
+        : null,
     }));
 
     const dto = { companyId, postingDate: this.invoicePostingDate, invoices } as any;

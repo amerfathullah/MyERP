@@ -24,7 +24,7 @@ import { SalesTeamCardComponent } from '../../shared/components/sales-team-card/
 import { DocumentPrintService } from '../../proxy/core/document-print.service';
 import { downloadPdfFromResult } from '../../shared/utils/pdf-download.util';
 import type { DeliveryNoteDto, DeliveryNoteItemDto, SalesTeamAllocationInputDto } from '../../proxy/sales/models';
-import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-delivery-note-detail',
@@ -156,7 +156,7 @@ export class DeliveryNoteDetailComponent implements OnInit {
             next: (inv) => this.router.navigate(['/sales/invoices', inv.id]),
             error: (err) => {
               // Show the specific reason from backend (e.g., "fully invoiced or returned")
-              const reason = err?.error?.error?.data?.reason || err?.error?.error?.message;
+              const reason = extractAbpErrorOrNull(err);
               this.toaster.error(reason || '::ConversionFailed');
             },
           });
@@ -190,7 +190,7 @@ export class DeliveryNoteDetailComponent implements OnInit {
                 this.router.navigate(['/sales/delivery-notes', ret.id]);
               },
               error: (err: any) => {
-                const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+                const reason = extractAbpErrorOrNull(err);
                 this.toaster.error(reason || '::OperationFailed');
               }
             });
@@ -260,7 +260,7 @@ export class DeliveryNoteDetailComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+    const reason = extractAbpErrorOrNull(err);
     this.toaster.error(reason || '::OperationFailed');
   }
 

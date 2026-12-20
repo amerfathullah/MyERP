@@ -9,7 +9,7 @@ import type { LeadDto } from '../../proxy/crm/models';
 import type { LeadStatus } from '../../proxy/crm/lead-status.enum';
 import type { LeadSource } from '../../proxy/crm/lead-source.enum';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
-import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 export interface LeadFilter {
   status?: LeadStatus;
@@ -61,7 +61,7 @@ export const LeadStore = signalStore(
           toaster.success('::SuccessfullyCreated');
         }),
         catchError((err) => {
-          patchState(store, { isLoading: false, error: err?.error?.error?.message });
+          patchState(store, { isLoading: false, error: extractAbpErrorOrNull(err) ?? undefined });
           toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
@@ -78,7 +78,7 @@ export const LeadStore = signalStore(
           toaster.success('::SuccessfullyUpdated');
         }),
         catchError((err) => {
-          patchState(store, { isLoading: false, error: err?.error?.error?.message });
+          patchState(store, { isLoading: false, error: extractAbpErrorOrNull(err) ?? undefined });
           toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
           return EMPTY;
         }),

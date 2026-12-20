@@ -23,7 +23,7 @@ import { DocumentConnectionsComponent } from '../../shared/components/document-c
 import { PurchaseInvoicePrintLayoutComponent } from '../../shared/components/purchase-invoice-print-layout/purchase-invoice-print-layout.component';
 import { CompanyCurrencyPipe } from '../../shared/pipes/company-currency.pipe';
 import type { PurchaseInvoiceDto } from '../../proxy/purchasing/models';
-import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-purchase-invoice-detail',
@@ -274,7 +274,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
                 this.router.navigate(['/purchasing/invoices', ret.id]);
               },
               error: (err: any) => {
-                const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+                const reason = extractAbpErrorOrNull(err);
                 this.toaster.error(reason || '::OperationFailed');
               }
             });
@@ -290,7 +290,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
                 this.router.navigate(['/purchasing/invoices', dn.id]);
               },
               error: (err: any) => {
-                const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+                const reason = extractAbpErrorOrNull(err);
                 this.toaster.error(reason || '::OperationFailed');
               },
             });
@@ -304,7 +304,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
             this.router.navigate(['/sales/invoices', si.id]);
           },
           error: (err: any) => {
-            const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+            const reason = extractAbpErrorOrNull(err);
             this.toaster.error(reason || '::OperationFailed');
           },
         });
@@ -316,7 +316,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
             this.router.navigate(['/purchasing/receipts', pr.id]);
           },
           error: (err: any) => {
-            const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+            const reason = extractAbpErrorOrNull(err);
             this.toaster.error(reason || '::OperationFailed');
           },
         });

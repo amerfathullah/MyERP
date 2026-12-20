@@ -84,4 +84,42 @@ describe('OpeningBalanceComponent', () => {
     expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
     expect(comp.bsAccounts().map(a => a.id)).toEqual(['bs-c1-leaf']);
   });
+
+  it('forwards supplierInvoiceNumber for opening purchase invoices (ERPNext PR #72107)', () => {
+    const openingService = {
+      getOpeningStatus: vi.fn().mockReturnValue(of({})),
+      createOpeningSalesInvoices: vi.fn().mockReturnValue(of({ created: 1, failed: 0 })),
+      createOpeningPurchaseInvoices: vi.fn().mockReturnValue(of({ created: 1, failed: 0, message: 'Created 1' })),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: OpeningBalanceService, useValue: openingService },
+        { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new OpeningBalanceComponent());
+    comp.invoiceType = 'purchase';
+    comp.openingItemId = 'item-open';
+    comp.invoiceRows.set([{ partyId: 'sup-1', amount: 250, dueDate: '2026-12-31', supplierInvoiceNumber: ' SUP-INV-001 ' }]);
+    comp.createOpeningInvoices();
+
+    expect(openingService.createOpeningPurchaseInvoices).toHaveBeenCalledWith(
+      expect.objectContaining({
+        invoices: [
+          expect.objectContaining({
+            supplierId: 'sup-1',
+            supplierInvoiceNumber: 'SUP-INV-001',
+          }),
+        ],
+      })
+    );
+  });
 });

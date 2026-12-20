@@ -9,6 +9,7 @@ import type { PendingTransferDto, PickAllocationResultDto, PickListDto, StockAva
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-pick-list-detail',
@@ -438,7 +439,7 @@ export class PickListDetailComponent implements OnInit {
   }
 
   private handleError(err: any) {
-    const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+    const reason = extractAbpErrorOrNull(err);
     this.toaster.error(reason || this.l('::OperationFailed'));
   }
 
