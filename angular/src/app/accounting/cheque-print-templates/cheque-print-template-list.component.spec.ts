@@ -79,4 +79,20 @@ describe('ChequePrintTemplateListComponent', () => {
     expect(comp.isLoadingPreview()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Missing template');
   });
+
+  it('surfaces nested ABP data.detail and data.reason errors on preview and delete failure', () => {
+    serviceMock.generatePreview.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { data: { detail: 'Cheque coordinates invalid' }, message: 'Generic error' } } })),
+    );
+    serviceMock.delete.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { data: { reason: 'Template linked to bank account' }, message: 'Delete failed' } } })),
+    );
+    const comp = createComponent();
+
+    comp.preview({ id: 'c2', bankName: 'CIMB' } as any);
+    comp.delete({ id: 'c2', bankName: 'CIMB' } as any);
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Cheque coordinates invalid');
+    expect(toasterMock.error).toHaveBeenCalledWith('Template linked to bank account');
+  });
 });

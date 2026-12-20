@@ -40,11 +40,12 @@ public class MonthlySalesCacheJob : AsyncBackgroundJob<MonthlySalesCacheJobArgs>
         _logger.LogInformation("MonthlySalesCacheJob: Caching monthly sales history for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 
+        // Per ERPNext company.py update_company_monthly_sales: include submitted credit notes/returns
+        // (negative GrandTotal) so monthly sales totals reflect net revenue after returns.
         var query = await _invoiceRepository.GetQueryableAsync();
         var invoices = query
             .Where(i => i.CompanyId == args.CompanyId &&
                         i.Status == DocumentStatus.Posted &&
-                        !i.IsReturn &&
                         i.IssueDate >= startOfYear &&
                         i.IssueDate <= asOfDate)
             .ToList();

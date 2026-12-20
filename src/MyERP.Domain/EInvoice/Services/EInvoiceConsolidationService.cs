@@ -157,6 +157,7 @@ public class EInvoiceConsolidationService : DomainService
         };
 
         var singleInvoicesToCreate = new List<(SalesInvoice singleInvoice, Guid originalInvoiceId)>();
+        var invoicesIncludedInConsolidated = new HashSet<Guid>();
 
         foreach (var inv in invoices)
         {
@@ -194,6 +195,7 @@ public class EInvoiceConsolidationService : DomainService
 
                 // Consolidated B2C lines always carry LHDN classification code "004" (consolidate_invoice.py line 837)
                 AddCopiedItem(consolidatedInvoice, item, EInvoiceConsts.ConsolidatedClassificationCode);
+                invoicesIncludedInConsolidated.Add(inv.Id);
             }
         }
 
@@ -213,6 +215,9 @@ public class EInvoiceConsolidationService : DomainService
 
         foreach (var inv in invoices)
         {
+            if (!invoicesIncludedInConsolidated.Contains(inv.Id))
+                continue;
+
             inv.ConsolidatedSalesInvoiceId = consolidatedInvoice.Id;
             await _salesInvoiceRepository.UpdateAsync(inv);
 

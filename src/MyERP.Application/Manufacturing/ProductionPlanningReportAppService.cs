@@ -310,8 +310,7 @@ public class ProductionPlanningReportAppService : ApplicationService, IProductio
             .Where(s => s.PerDelivered < 100m)
             .ToList();
 
-        var boms = await _bomRepository.WithDetailsAsync(b => b.Items);
-        var bomMap = boms.Where(b => b.IsActive).ToList().GroupBy(b => b.ItemId).ToDictionary(g => g.Key, g => g.First());
+        var bomMap = await BuildActiveBomMapAsync(input.CompanyId);
 
         foreach (var so in salesOrders)
         {
@@ -455,8 +454,7 @@ public class ProductionPlanningReportAppService : ApplicationService, IProductio
             .Where(m => m.PerOrdered < 100m)
             .ToList();
 
-        var boms = await _bomRepository.WithDetailsAsync(b => b.Items);
-        var bomMap = boms.Where(b => b.IsActive).ToList().GroupBy(b => b.ItemId).ToDictionary(g => g.Key, g => g.First());
+        var bomMap = await BuildActiveBomMapAsync(input.CompanyId);
 
         foreach (var mr in requests)
         {
@@ -758,5 +756,22 @@ public class ProductionPlanningReportAppService : ApplicationService, IProductio
         var totalQty = matchingItems.Sum(x => x.Item.PendingReceiptQty);
 
         return (earliestDate, totalQty);
+    }
+
+    private async Task<Dictionary<Guid, BillOfMaterials>> BuildActiveBomMapAsync(Guid? companyId)
+    {
+        var boms = await _bomRepository.WithDetailsAsync(b => b.Items);
+        var query = boms.Where(b => b.IsActive);
+        if (companyId.HasValue)
+        {
+            query = query.Where(b => b.CompanyId == companyId.Value);
+        }
+
+        return query
+            .ToList()
+            .GroupBy(b => b.ItemId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(b => b.IsDefault).ThenBy(b => b.BomNumber).First());
     }
 }

@@ -53,6 +53,7 @@ public class StatementAutoEmailJob : AsyncBackgroundJob<StatementAutoEmailJobArg
             .Where(i => i.CompanyId == args.CompanyId &&
                         i.Status == DocumentStatus.Posted &&
                         !i.IsReturn &&
+                        i.IssueDate <= asOfDate &&
                         (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) > 0)
             .ToList();
 
@@ -62,7 +63,7 @@ public class StatementAutoEmailJob : AsyncBackgroundJob<StatementAutoEmailJobArg
         foreach (var group in customerGroups)
         {
             var customer = await _customerRepository.FindAsync(group.Key);
-            if (customer == null || string.IsNullOrWhiteSpace(customer.Email))
+            if (customer == null || !customer.IsActive || string.IsNullOrWhiteSpace(customer.Email))
                 continue;
 
             var totalOutstanding = group.Sum(i => i.OutstandingAmount * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));

@@ -230,14 +230,14 @@ export class CostCenterAllocationListComponent implements OnInit {
         this.newAllocation = { mainCostCenterId: '', validFrom: new Date().toISOString().split('T')[0], entries: [{ childCostCenterId: '', percentage: 0 }] };
         this.loadAllocations();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
   }
 
   toggleActive(id: string) {
     this.costCenterAllocationService.toggleActive(id).subscribe({
       next: () => this.loadAllocations(),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -246,12 +246,19 @@ export class CostCenterAllocationListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.costCenterAllocationService.delete(id).subscribe({
         next: () => this.loadAllocations(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
       });
     });
   }
 
   getCostCenterName(id: string): string {
     return this.costCenters().find(cc => cc.id === id)?.name || '—';
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

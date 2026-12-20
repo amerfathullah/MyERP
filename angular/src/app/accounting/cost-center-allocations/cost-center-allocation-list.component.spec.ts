@@ -37,7 +37,7 @@ describe('CostCenterAllocationListComponent', () => {
   it('surfaces error toast when allocation create, toggleActive, or delete fails', () => {
     const { comp, allocServiceMock, toasterMock } = createComponent();
     allocServiceMock.create.mockReturnValueOnce(throwError(() => ({ error: { error: { data: { detail: 'Must total 100%' } } } })));
-    allocServiceMock.toggleActive.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Overlapping allocation' } } })));
+    allocServiceMock.toggleActive.mockReturnValueOnce(throwError(() => ({ error: { error: { data: { reason: 'Allocation locked by GL' }, message: 'Overlapping allocation' } } })));
     allocServiceMock.delete.mockReturnValueOnce(throwError(() => ({})));
 
     comp.createAllocation();
@@ -45,7 +45,7 @@ describe('CostCenterAllocationListComponent', () => {
     comp.deleteAllocation('a-1');
 
     expect(toasterMock.error).toHaveBeenCalledWith('Must total 100%');
-    expect(toasterMock.error).toHaveBeenCalledWith('Overlapping allocation');
+    expect(toasterMock.error).toHaveBeenCalledWith('Allocation locked by GL');
     expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
 
