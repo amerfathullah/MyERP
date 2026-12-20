@@ -707,6 +707,154 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     }
 
     /// <summary>
+    /// Validates POS change adjustment (change kept by the store or extra change given) and its P&amp;L
+    /// account per ERPNext commits 6bf30016a0, caefe53127, 133fd89762, and f0a9603313
+    /// (<c>SalesInvoice.validate_change_adjustment</c>):
+    /// - Only allowed on cash non-return POS invoices where paid + write-off exceeds grand total.
+    /// - Cannot exceed the excess paid over grand total (unless <paramref name="keepChangeAmount"/> is true
+    ///   for a consolidated invoice carrying already-validated POS invoice adjustments).
+    /// - Account must be an active, non-group Profit &amp; Loss account belonging to the invoice's company
+    ///   in either the company currency or the invoice currency.
+    /// </summary>
+    public (decimal ChangeAdjustment, decimal BaseChangeAdjustment) ValidatePosChangeAdjustment(
+        decimal changeAdjustment,
+        bool hasCashPayment,
+        PosChangeAdjustmentAccountInfo? account,
+        string companyCurrency,
+        bool keepChangeAmount = false,
+        int precision = 2)
+    {
+        var roundedAdjustment = Math.Round(changeAdjustment, precision, MidpointRounding.AwayFromZero);
+        if (roundedAdjustment == 0m)
+        {
+            return (0m, 0m);
+        }
+
+        if (!IsPos || IsReturn || !hasCashPayment)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Change Adjustment can only be set on a POS invoice paid in cash.");
+        }
+
+        var effectiveTotal = (!DisableRoundedTotal && RoundedTotal != 0m) ? RoundedTotal : GrandTotal;
+        if (!keepChangeAmount)
+        {
+            var excessPaid = Math.Round(AmountPaid + WriteOffAmount - effectiveTotal, precision, MidpointRounding.AwayFromZero);
+            if (excessPaid <= 0m)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Change Adjustment can only be set when the Paid Amount is more than the Grand Total.");
+            }
+
+            if (roundedAdjustment > excessPaid)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("changeAdjustment", roundedAdjustment)
+                    .WithData("excessPaid", excessPaid)
+                    .WithData("detail", $"Change Adjustment cannot be more than {excessPaid:F2}, the amount paid over the Grand Total.");
+            }
+        }
+
+        if (account == null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Please set the Change Adjustment Account.");
+        }
+
+        if (account.CompanyId != CompanyId || account.IsGroup || !account.IsProfitAndLoss)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Change Adjustment Account {account.AccountName} must be a non-group Profit and Loss account for this company.");
+        }
+
+        if (account.IsDisabled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Change Adjustment Account {account.AccountName} is disabled.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(account.CurrencyCode)
+            && !string.Equals(account.CurrencyCode, companyCurrency, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(account.CurrencyCode, CurrencyCode, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("accountCurrency", account.CurrencyCode)
+                .WithData("invoiceCurrency", CurrencyCode)
+                .WithData("companyCurrency", companyCurrency)
+                .WithData("detail", $"Change Adjustment Account currency ({account.CurrencyCode}) must match company ({companyCurrency}) or invoice ({CurrencyCode}) currency.");
+        }
+
+        var rate = ExchangeRate > 0m ? ExchangeRate : 1m;
+        var baseAdjustment = Math.Round(roundedAdjustment * rate, precision, MidpointRounding.AwayFromZero);
+        return (roundedAdjustment, baseAdjustment);
+    }
+
+    /// <summary>
+    /// Computes POS change amount accounting for write-off and change adjustment
+    /// per ERPNext commits 6bf30016a0, caefe53127, and f5535ffbdc (<c>calculate_change_amount</c>).
+    /// </summary>
+    public decimal CalculatePosChangeWithAdjustment(
+        decimal changeAdjustment,
+        bool hasCashPayment = true,
+        int precision = 2)
+    {
+        ChangeAmount = 0m;
+        BaseChangeAmount = 0m;
+
+        var effectiveTotal = (!DisableRoundedTotal && RoundedTotal != 0m) ? RoundedTotal : GrandTotal;
+        var availablePool = Math.Round(AmountPaid + WriteOffAmount, precision, MidpointRounding.AwayFromZero);
+
+        if (IsPos && !IsReturn && hasCashPayment && availablePool > Math.Round(effectiveTotal, precision, MidpointRounding.AwayFromZero))
+        {
+            var roundedAdj = Math.Round(changeAdjustment, precision, MidpointRounding.AwayFromZero);
+            var rate = ExchangeRate > 0m ? ExchangeRate : 1m;
+            var baseAdj = Math.Round(roundedAdj * rate, precision, MidpointRounding.AwayFromZero);
+            ChangeAmount = Math.Round(AmountPaid + WriteOffAmount - effectiveTotal - roundedAdj, precision, MidpointRounding.AwayFromZero);
+            BaseChangeAmount = Math.Round((AmountPaid + WriteOffAmount - effectiveTotal) * rate - baseAdj, precision, MidpointRounding.AwayFromZero);
+        }
+
+        return ChangeAmount;
+    }
+
+    /// <summary>
+    /// Computes the receivable credit settled by a POS invoice in Sales Register / payment reports
+    /// per ERPNext commit a319b8b3f5 (<c>sales_register.py: get_in_invoice_receivable_credit</c>):
+    /// excludes <paramref name="baseChangeAdjustment"/> (change kept by store or extra change given)
+    /// because it does not settle the invoice receivable.
+    /// </summary>
+    public static decimal CalculatePosReceivableCredit(
+        bool isPos,
+        decimal loyaltyAmount,
+        decimal basePaidAmount,
+        decimal baseChangeAmount,
+        decimal baseChangeAdjustment,
+        decimal baseWriteOffAmount,
+        int precision = 2)
+    {
+        var credit = loyaltyAmount;
+        if (isPos)
+        {
+            credit += basePaidAmount - baseChangeAmount - baseChangeAdjustment + baseWriteOffAmount;
+        }
+
+        return Math.Round(credit, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Computes the net paid amount reported for a POS invoice in payment period reports
+    /// per ERPNext commit a319b8b3f5 (<c>payment_period_based_on_invoice_date.py</c>):
+    /// <c>base_paid_amount - base_change_amount - base_change_adjustment</c>.
+    /// </summary>
+    public static decimal CalculatePosPaidInvoiceReportAmount(
+        decimal basePaidAmount,
+        decimal baseChangeAmount,
+        decimal baseChangeAdjustment,
+        int precision = 2)
+    {
+        return Math.Round(basePaidAmount - baseChangeAmount - baseChangeAdjustment, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
     /// Validates whether split POS payment amounts match the invoice's effective total to pay
     /// per ERPNext commit 7b255d1b94 (pos_payment.js):
     /// Rounds the sum of payment amounts to currency precision before comparing with the invoice total
@@ -951,6 +1099,15 @@ public sealed record PosPaymentGlPostedRow(Guid AccountId, decimal EffectiveBase
 public sealed record PosPaymentGlNettingResult(
     IReadOnlyList<PosPaymentGlPostedRow> PaymentEntries,
     bool EmitSeparateChangeGlEntries);
+
+public sealed record PosChangeAdjustmentAccountInfo(
+    Guid AccountId,
+    string AccountName,
+    Guid CompanyId,
+    bool IsGroup,
+    bool IsProfitAndLoss,
+    bool IsDisabled,
+    string? CurrencyCode);
 
 // Domain Events
 public record SalesInvoiceSubmittedEvent(SalesInvoice Invoice);

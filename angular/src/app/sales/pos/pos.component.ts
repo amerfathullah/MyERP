@@ -80,6 +80,8 @@ export class PosComponent implements OnInit, OnDestroy {
 
   // Payment
   payments: PaymentRow[] = [{ mode: 'Cash', amount: 0 }];
+  writeOffAmount = 0;
+  changeAdjustment = 0;
   selectedPaymentMode = signal<string>('');
   totalPaid = computed(() => this.payments.reduce((s, p) => s + (p.amount || 0), 0));
 
@@ -312,17 +314,27 @@ export class PosComponent implements OnInit, OnDestroy {
     return Math.round((value + Number.EPSILON) * 100) / 100;
   }
 
-  /** Per ERPNext commits 0548448122 & 7b255d1b94: compare rounded split payment total against rounded grand total. */
-  get changeAmount(): number {
+  /** Per ERPNext commits 4daded7285, 8ded1a28a7, f5535ffbdc: change exists only when paid + write-off strictly exceeds grand total. */
+  get hasChange(): boolean {
     const paid = this.round2(this.payments.reduce((s, p) => s + (p.amount || 0), 0));
     const total = this.round2(this.grandTotal);
-    return paid > total ? this.round2(paid - total) : 0;
+    return this.round2(paid + (this.writeOffAmount || 0)) > total;
+  }
+
+  /** Per ERPNext commits 0548448122, 7b255d1b94, 4daded7285: compare rounded split payment + write-off against grand total and deduct change adjustment. */
+  get changeAmount(): number {
+    if (!this.hasChange) return 0;
+    const paid = this.round2(this.payments.reduce((s, p) => s + (p.amount || 0), 0));
+    const total = this.round2(this.grandTotal);
+    return this.round2(paid + (this.writeOffAmount || 0) - total - (this.changeAdjustment || 0));
   }
 
   get outstandingAmount(): number {
+    if (this.hasChange) return 0;
     const paid = this.round2(this.payments.reduce((s, p) => s + (p.amount || 0), 0));
     const total = this.round2(this.grandTotal);
-    return total > paid ? this.round2(total - paid) : 0;
+    const remaining = this.round2(total - paid - (this.writeOffAmount || 0));
+    return remaining > 0 ? remaining : 0;
   }
 
   // Hold / Resume
@@ -393,6 +405,8 @@ export class PosComponent implements OnInit, OnDestroy {
   clearCart(): void {
     this.cart = [];
     this.payments = [{ mode: 'Cash', amount: 0 }];
+    this.writeOffAmount = 0;
+    this.changeAdjustment = 0;
     this.selectedPaymentMode.set('');
     this.customerId = null;
     this.customerName = '';

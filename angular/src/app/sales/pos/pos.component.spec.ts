@@ -503,5 +503,51 @@ describe('PosComponent Logic', () => {
       comp.completeSale();
       expect(toasterMock.error).toHaveBeenCalledWith('Negative stock not allowed');
     });
+
+    it('computes change with write-off and change adjustment using server change condition (ERPNext 4daded7285, 8ded1a28a7, f5535ffbdc)', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: PosService, useValue: { searchItems: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: PosOpeningService, useValue: { getCurrentOpen: vi.fn().mockReturnValue(of(null)) } },
+          { provide: PosProfileService, useValue: { getForCurrentUser: vi.fn().mockReturnValue(of([])) } },
+          { provide: ConfigStateService, useValue: { getOne: vi.fn().mockReturnValue({ id: 'user-1' }) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PosComponent());
+
+      // Exact payment: hasChange is false (8ded1a28a7)
+      comp.grandTotal = 100;
+      comp.payments = [{ mode: 'Cash', amount: 100 }];
+      expect(comp.hasChange).toBe(false);
+      expect(comp.changeAmount).toBe(0);
+      expect(comp.outstandingAmount).toBe(0);
+
+      // Overpayment 200 on 194.99 with 0.01 change kept by store -> change = 5.00
+      comp.grandTotal = 194.99;
+      comp.payments = [{ mode: 'Cash', amount: 200 }];
+      comp.changeAdjustment = 0.01;
+      expect(comp.hasChange).toBe(true);
+      expect(comp.changeAmount).toBe(5);
+      expect(comp.outstandingAmount).toBe(0);
+
+      // Write-off adds to change pool (f5535ffbdc)
+      comp.grandTotal = 100;
+      comp.payments = [{ mode: 'Cash', amount: 98 }];
+      comp.writeOffAmount = 5;
+      comp.changeAdjustment = 1;
+      expect(comp.hasChange).toBe(true);
+      expect(comp.changeAmount).toBe(2);
+
+      // clearCart resets writeOffAmount and changeAdjustment
+      comp.clearCart();
+      expect(comp.writeOffAmount).toBe(0);
+      expect(comp.changeAdjustment).toBe(0);
+    });
   });
 });
