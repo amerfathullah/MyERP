@@ -79,7 +79,7 @@ export class BankReconciliationComponent implements OnInit {
           this.onBankAccountChanged();
         }
       },
-      error: (err) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+      error: (err) => this.toaster.error(this.extractError(err, '::OperationFailed')),
     });
   }
 
@@ -96,7 +96,7 @@ export class BankReconciliationComponent implements OnInit {
         this.partyAccounts.set(partyAccts);
         this.allPostingAccounts.set(items);
       },
-      error: (err) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+      error: (err) => this.toaster.error(this.extractError(err, '::OperationFailed')),
     });
   }
 
@@ -254,7 +254,7 @@ export class BankReconciliationComponent implements OnInit {
       next: (mirror) => {
         this.mirrorTransaction.set(mirror ?? null);
       },
-      error: (err) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+      error: (err) => this.toaster.error(this.extractError(err, '::OperationFailed')),
     });
   }
 
@@ -354,8 +354,7 @@ export class BankReconciliationComponent implements OnInit {
       },
       error: (err) => {
         this.isCreatingPe.set(false);
-        const msg = err?.error?.error?.message || '::FailedToCreatePaymentEntry';
-        this.toaster.error(msg);
+        this.toaster.error(this.extractError(err, '::FailedToCreatePaymentEntry'));
       },
     });
   }
@@ -416,8 +415,7 @@ export class BankReconciliationComponent implements OnInit {
       },
       error: (err) => {
         this.isCreatingJe.set(false);
-        const msg = err?.error?.error?.message || '::FailedToCreateJournalEntry';
-        this.toaster.error(msg);
+        this.toaster.error(this.extractError(err, '::FailedToCreateJournalEntry'));
       },
     });
   }
@@ -478,6 +476,10 @@ export class BankReconciliationComponent implements OnInit {
   }
 
   private extractError(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail || err?.error?.error?.message || err?.error?.message || fallback;
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || err?.error?.message
+      || fallback;
   }
 }

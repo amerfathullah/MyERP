@@ -40,7 +40,7 @@ public class AssetMaintenanceAutoLogJob : AsyncBackgroundJob<AssetMaintenanceAut
 
     public override async Task ExecuteAsync(AssetMaintenanceAutoLogJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
         var upcomingWindow = asOfDate.AddDays(7);
 
         _logger.LogInformation("AssetMaintenanceAutoLogJob: Processing asset maintenance tasks for company {CompanyId} up to {Date}",
@@ -59,6 +59,19 @@ public class AssetMaintenanceAutoLogJob : AsyncBackgroundJob<AssetMaintenanceAut
             .Where(l => l.CompanyId == args.CompanyId &&
                         (l.Status == AssetMaintenanceStatus.Planned || l.Status == AssetMaintenanceStatus.Overdue))
             .ToList();
+
+        // Flag pre-existing Planned logs that have crossed DueDate as Overdue (or revert if rescheduled)
+        var overdueUpdatedCount = 0;
+        foreach (var existingLog in existingLogs)
+        {
+            var prevLogStatus = existingLog.Status;
+            existingLog.CheckOverdue(asOfDate);
+            if (existingLog.Status != prevLogStatus)
+            {
+                await _logRepository.UpdateAsync(existingLog);
+                overdueUpdatedCount++;
+            }
+        }
 
         var generatedCount = 0;
 
@@ -133,8 +146,8 @@ public class AssetMaintenanceAutoLogJob : AsyncBackgroundJob<AssetMaintenanceAut
             await _maintenanceRepository.UpdateAsync(maint);
         }
 
-        _logger.LogInformation("AssetMaintenanceAutoLogJob: Generated {Count} maintenance logs for company {CompanyId}",
-            generatedCount, args.CompanyId);
+        _logger.LogInformation("AssetMaintenanceAutoLogJob: Generated {Count} maintenance logs and updated {OverdueUpdated} existing log statuses for company {CompanyId}",
+            generatedCount, overdueUpdatedCount, args.CompanyId);
     }
 }
 

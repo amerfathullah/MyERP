@@ -146,7 +146,7 @@ export class BankAccountListComponent implements OnInit {
         this.accounts.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -156,7 +156,7 @@ export class BankAccountListComponent implements OnInit {
         this.toaster.success('MyERP::SuccessfullyUpdated');
         this.loadData();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -168,7 +168,7 @@ export class BankAccountListComponent implements OnInit {
             this.toaster.success('MyERP::SuccessfullyUpdated');
             this.loadData();
           },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
         });
       }
     });
@@ -178,5 +178,12 @@ export class BankAccountListComponent implements OnInit {
     this.currentPage = event.pageIndex;
     this.pageSize = event.pageSize;
     this.loadData();
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

@@ -40,4 +40,28 @@ describe('BankAccountListComponent', () => {
     }));
     expect(toaster.error).toHaveBeenCalledWith('Bank load failed');
   });
+
+  it('surfaces nested ABP reason when setDefault fails', () => {
+    const toaster = { success: vi.fn(), error: vi.fn() };
+    const service = {
+      getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+      setAsDefault: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { data: { reason: 'Disabled bank account cannot be default' } } } })),
+      ),
+      disable: vi.fn(),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: BankAccountService, useValue: service },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toaster },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new BankAccountListComponent());
+    comp.setDefault('ba-1');
+
+    expect(toaster.error).toHaveBeenCalledWith('Disabled bank account cannot be default');
+  });
 });

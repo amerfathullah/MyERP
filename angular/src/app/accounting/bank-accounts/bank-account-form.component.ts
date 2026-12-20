@@ -172,15 +172,15 @@ export class BankAccountFormComponent implements OnInit {
     const companyId = this.companyContext?.currentCompanyId?.() || undefined;
     this.accountService?.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set((res.items ?? []).filter(a => !a.isGroup)),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
     this.customerService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.customers.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
     this.supplierService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.suppliers.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
 
     this.editId = this.route.snapshot.paramMap.get('id');
@@ -225,7 +225,14 @@ export class BankAccountFormComponent implements OnInit {
         this.toaster.success('MyERP::SuccessfullySaved');
         this.router.navigate(['..'], { relativeTo: this.route });
       },
-      error: (err) => { this.saving = false; this.toaster.error(err?.error?.error?.message || '::FailedToSaveBankAccount'); },
+      error: (err: any) => { this.saving = false; this.toaster.error(this.extractErrorMessage(err, '::FailedToSaveBankAccount')); },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

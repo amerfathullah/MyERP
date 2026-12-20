@@ -51,12 +51,30 @@ public class CustomerCreditLimitSyncJob : AsyncBackgroundJob<CustomerCreditLimit
         var limitQuery = await _creditLimitRepository.GetQueryableAsync();
         var invQuery = await _invoiceRepository.GetQueryableAsync();
 
-        var companyLimits = limitQuery
-            .Where(l => l.CompanyId == args.CompanyId && l.CreditLimit > 0 && !l.BypassCreditLimitCheck)
+        // Load all company-level credit limit overrides (including BypassCreditLimitCheck rows
+        // so bypassed customers are not evaluated against base Customer.CreditLimit).
+        var allCompanyLimits = limitQuery
+            .Where(l => l.CompanyId == args.CompanyId)
+            .ToList();
+
+        var bypassedCustomerIds = allCompanyLimits
+            .Where(l => l.BypassCreditLimitCheck)
+            .Select(l => l.CustomerId)
+            .ToHashSet();
+
+        var activeCompanyLimits = allCompanyLimits
+            .Where(l => l.CreditLimit > 0 && !l.BypassCreditLimitCheck)
+            .ToList();
+
+        var limitedCustomerIds = activeCompanyLimits
+            .Select(l => l.CustomerId)
+            .Distinct()
             .ToList();
 
         var customers = custQuery
-            .Where(c => c.CompanyId == args.CompanyId && (c.CreditLimit > 0 || companyLimits.Any(l => l.CustomerId == c.Id)))
+            .Where(c => c.CompanyId == args.CompanyId && (c.CreditLimit > 0 || limitedCustomerIds.Contains(c.Id)))
+            .ToList()
+            .Where(c => !bypassedCustomerIds.Contains(c.Id))
             .ToList();
 
         if (!customers.Any())
@@ -65,6 +83,7 @@ public class CustomerCreditLimitSyncJob : AsyncBackgroundJob<CustomerCreditLimit
         var postedInvoices = invQuery
             .Where(i => i.CompanyId == args.CompanyId &&
                         i.Status == DocumentStatus.Posted &&
+                        !i.IsReturn &&
                         (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) > 0)
             .ToList();
 
@@ -73,7 +92,7 @@ public class CustomerCreditLimitSyncJob : AsyncBackgroundJob<CustomerCreditLimit
 
         foreach (var customer in customers)
         {
-            var effectiveLimit = companyLimits.FirstOrDefault(l => l.CustomerId == customer.Id)?.CreditLimit ?? customer.CreditLimit;
+            var effectiveLimit = activeCompanyLimits.FirstOrDefault(l => l.CustomerId == customer.Id)?.CreditLimit ?? customer.CreditLimit;
             if (effectiveLimit <= 0)
                 continue;
 

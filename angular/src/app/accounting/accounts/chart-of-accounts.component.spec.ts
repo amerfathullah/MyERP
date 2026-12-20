@@ -153,5 +153,19 @@ describe('Chart of Accounts logic', () => {
       expect(comp.loadingTemplate()).toBe(false);
       expect(toaster.error).toHaveBeenCalledWith('::OperationFailed');
     });
+
+    it('surfaces nested ABP detail/reason when mergeAccount fails', () => {
+      const { comp, accountService, toaster } = createComponent();
+      comp.mergeOldAccountId.set('acc-1');
+      comp.mergeNewAccountId.set('acc-2');
+      accountService.mergeAccount.mockReturnValueOnce(
+        throwError(() => ({ error: { error: { data: { detail: 'Cannot merge group into ledger account' } } } })),
+      );
+
+      comp.mergeAccounts();
+
+      expect(comp.merging()).toBe(false);
+      expect(toaster.error).toHaveBeenCalledWith('Cannot merge group into ledger account');
+    });
   });
 });

@@ -33,9 +33,9 @@ public class DeliveryTripNotificationJob : AsyncBackgroundJob<DeliveryTripNotifi
 
     public override async Task ExecuteAsync(DeliveryTripNotificationJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOf = args.AsOfDate ?? DateTime.UtcNow;
         _logger.LogInformation("DeliveryTripNotificationJob: Checking delivery trips for company {CompanyId} as of {Date}",
-            args.CompanyId, asOfDate);
+            args.CompanyId, asOf);
 
         var query = await _tripRepository.WithDetailsAsync(t => t.DeliveryStops);
         var activeTrips = query
@@ -49,10 +49,13 @@ public class DeliveryTripNotificationJob : AsyncBackgroundJob<DeliveryTripNotifi
         var notifiedCount = 0;
         foreach (var trip in activeTrips)
         {
-            // Auto-start transit if departure time is reached
-            if (trip.Status == DeliveryTripStatus.Scheduled && trip.DepartureTime <= DateTime.UtcNow)
+            var modified = false;
+
+            // Auto-start transit if departure time is reached as of args.AsOfDate
+            if (trip.Status == DeliveryTripStatus.Scheduled && trip.DepartureTime <= asOf)
             {
                 trip.StartTransit();
+                modified = true;
             }
 
             // Send notification if not yet sent
@@ -74,6 +77,7 @@ public class DeliveryTripNotificationJob : AsyncBackgroundJob<DeliveryTripNotifi
                     await _emailSender.SendAsync(trip.DriverEmail, subject, body, isBodyHtml: true);
                     trip.EmailNotificationSent = true;
                     notifiedCount++;
+                    modified = true;
                 }
                 catch (Exception ex)
                 {
@@ -85,9 +89,13 @@ public class DeliveryTripNotificationJob : AsyncBackgroundJob<DeliveryTripNotifi
             if (trip.DeliveryStops.Any() && trip.DeliveryStops.All(s => s.Visited))
             {
                 trip.Complete();
+                modified = true;
             }
 
-            await _tripRepository.UpdateAsync(trip);
+            if (modified)
+            {
+                await _tripRepository.UpdateAsync(trip);
+            }
         }
 
         _logger.LogInformation("DeliveryTripNotificationJob: Processed {Total} trips (notified {Notified}) for company {CompanyId}",

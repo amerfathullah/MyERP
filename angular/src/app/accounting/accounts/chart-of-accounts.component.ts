@@ -148,7 +148,7 @@ export class ChartOfAccountsComponent implements OnInit {
           this.loadAccounts();
         },
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
           this.loadAccounts();
         },
       });
@@ -181,7 +181,7 @@ export class ChartOfAccountsComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -264,7 +264,7 @@ export class ChartOfAccountsComponent implements OnInit {
       },
       error: (err: any) => {
         this.merging.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -292,7 +292,7 @@ export class ChartOfAccountsComponent implements OnInit {
       },
       error: (err: any) => {
         this.loadingTemplate.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -323,9 +323,16 @@ export class ChartOfAccountsComponent implements OnInit {
       },
       error: (err: any) => {
         this.importing.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   buildTree(accounts: AccountDto[]): AccountNode[] {

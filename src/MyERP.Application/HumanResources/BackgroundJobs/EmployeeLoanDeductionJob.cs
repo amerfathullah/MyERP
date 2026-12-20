@@ -45,6 +45,15 @@ public class EmployeeLoanDeductionJob : AsyncBackgroundJob<EmployeeLoanDeduction
         var updatedLoans = 0;
         foreach (var loan in activeLoans)
         {
+            // Check if fully repaid first — once all installments are paid, dueInstallments is empty
+            if (loan.TotalPrincipalRepaid >= loan.LoanAmount && loan.Status != LoanStatus.FullyRepaid)
+            {
+                loan.RecordRepayment(0, 0); // Trigger status transition to FullyRepaid
+                await _loanRepository.UpdateAsync(loan);
+                updatedLoans++;
+                continue;
+            }
+
             var dueInstallments = loan.RepaymentSchedule
                 .Where(s => !s.IsPaid && s.PaymentDate <= asOfDate)
                 .ToList();
@@ -68,14 +77,6 @@ public class EmployeeLoanDeductionJob : AsyncBackgroundJob<EmployeeLoanDeduction
                         }
                     }
                 }
-            }
-
-            // Check if fully repaid
-            if (loan.TotalPrincipalRepaid >= loan.LoanAmount && loan.Status != LoanStatus.FullyRepaid)
-            {
-                loan.RecordRepayment(0, 0); // Trigger status update
-                await _loanRepository.UpdateAsync(loan);
-                updatedLoans++;
             }
         }
 

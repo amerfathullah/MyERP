@@ -62,7 +62,7 @@ export class AccountFormComponent implements OnInit {
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe({
         next: (res) => this.companies.set(res.items ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
 
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
@@ -111,7 +111,7 @@ export class AccountFormComponent implements OnInit {
         const items = (result.items ?? []).filter(a => a.isGroup && a.id !== this.entityId);
         this.parentAccounts.set(items);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -127,18 +127,25 @@ export class AccountFormComponent implements OnInit {
     if (this.isEditMode) {
       this.accountService.update(this.entityId!, dto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/accounting/accounts']); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::SaveFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
       });
     } else {
       this.accountService.create(dto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/accounting/accounts']); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::SaveFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
       });
     }
   }
 
   cancel(): void {
     this.router.navigate(['/accounting/accounts']);
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   hasUnsavedChanges(): boolean { return this.form.dirty; }

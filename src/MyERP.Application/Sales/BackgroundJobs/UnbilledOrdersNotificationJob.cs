@@ -57,7 +57,10 @@ public class UnbilledOrdersNotificationJob : AsyncBackgroundJob<UnbilledOrdersNo
             .Where(so => so.CompanyId == args.CompanyId &&
                          so.Status != DocumentStatus.Draft &&
                          so.Status != DocumentStatus.Cancelled &&
-                         so.PerDelivered > so.PerBilled)
+                         so.Status != DocumentStatus.Closed &&
+                         so.Status != DocumentStatus.Completed)
+            .ToList()
+            .Where(so => so.PerDelivered > so.PerBilled)
             .ToList();
 
         var poQuery = await _purchaseOrderRepository.WithDetailsAsync(po => po.Items);
@@ -65,7 +68,10 @@ public class UnbilledOrdersNotificationJob : AsyncBackgroundJob<UnbilledOrdersNo
             .Where(po => po.CompanyId == args.CompanyId &&
                          po.Status != DocumentStatus.Draft &&
                          po.Status != DocumentStatus.Cancelled &&
-                         po.PerReceived > po.PerBilled)
+                         po.Status != DocumentStatus.Closed &&
+                         po.Status != DocumentStatus.Completed)
+            .ToList()
+            .Where(po => po.PerReceived > po.PerBilled)
             .ToList();
 
         if (!unbilledSalesOrders.Any() && !unbilledPurchaseOrders.Any())
