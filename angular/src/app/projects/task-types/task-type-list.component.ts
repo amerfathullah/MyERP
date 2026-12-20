@@ -6,6 +6,7 @@ import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme
 import { LocalizationPipe } from '@abp/ng.core';
 import { TaskTypeService } from '../../proxy/projects/task-type.service';
 import { TaskTypeDto } from '../../proxy/projects/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-task-type-list',
@@ -86,7 +87,7 @@ export class TaskTypeListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

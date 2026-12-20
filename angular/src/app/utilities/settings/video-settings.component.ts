@@ -5,6 +5,7 @@ import { RouterModule } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { VideoSettingsService } from '../../proxy/utilities/video-settings.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-video-settings',
@@ -73,7 +74,7 @@ export class VideoSettingsComponent implements OnInit {
       next: () => {
         this.toaster.success('::SuccessfullySaved');
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
   }
 }

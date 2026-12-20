@@ -5,6 +5,7 @@ import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { TaskTypeService } from '../../proxy/projects/task-type.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-task-type-form',
@@ -83,7 +84,7 @@ export class TaskTypeFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/projects/task-types']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
   }
 }

@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { ProjectTemplateService } from '../../proxy/projects/project-template.service';
 import type { ProjectTemplateDto } from '../../proxy/projects/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-project-template-list',
@@ -77,7 +78,7 @@ export class ProjectTemplateListComponent implements OnInit {
   load(): void {
     this.service.getList().subscribe({
       next: r => this.templates = r.items ?? [],
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -86,7 +87,7 @@ export class ProjectTemplateListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(t.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

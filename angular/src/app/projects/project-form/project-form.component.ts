@@ -12,6 +12,7 @@ import { CompanyService } from '../../proxy/core/company.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { CompanyDto } from '../../proxy/core/models';
 import type { ProjectTemplateDto } from '../../proxy/projects/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -72,7 +73,7 @@ export class ProjectFormComponent implements OnInit {
           });
           this.form.markAsPristine();
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     } else {
       const cid = this.companyContext.currentCompanyId();
@@ -100,7 +101,7 @@ export class ProjectFormComponent implements OnInit {
       };
       this.service.update(this.entityId!, updateDto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/projects', this.entityId]); },
-        error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSaveProject'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveProject')),
       });
     } else {
       const createDto = {
@@ -114,7 +115,7 @@ export class ProjectFormComponent implements OnInit {
       };
       this.service.create(createDto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/projects']); },
-        error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSaveProject'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveProject')),
       });
     }
   }

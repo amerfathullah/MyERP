@@ -104,15 +104,18 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
             throw new BusinessException("MyERP:02033")
                 .WithData("company", company.Name ?? company.Id.ToString());
 
-        // Resolve fiscal year
+        // Resolve open fiscal year (date-only bounds prevent timestamped FY-end failure; block closed FY)
+        var postingDay = input.PostingDate.Date;
+        var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var fiscalYear = await _fiscalYearRepository.FindAsync(fy =>
             fy.CompanyId == input.CompanyId &&
-            fy.StartDate <= input.PostingDate &&
-            fy.EndDate >= input.PostingDate);
+            !fy.IsClosed &&
+            fy.StartDate < nextDay &&
+            fy.EndDate >= postingDay);
 
         if (fiscalYear == null)
-            throw new Volo.Abp.BusinessException("MyERP:02002")
-                .WithData("reason", $"No fiscal year found for company covering posting date {input.PostingDate:yyyy-MM-dd}. Create a fiscal year first.");
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                .WithData("reason", $"No open fiscal year found for company covering posting date {input.PostingDate:yyyy-MM-dd}.");
 
         // Create Journal Entry
         var journalEntry = new JournalEntry(

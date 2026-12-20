@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { ProjectTypeService } from '../../proxy/projects/project-type.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import type { ProjectTypeDto } from '../../proxy/projects/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-project-type-list',
@@ -90,7 +91,7 @@ export class ProjectTypeListComponent implements OnInit {
     this.isLoading.set(true);
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize } as any).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -99,7 +100,7 @@ export class ProjectTypeListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(t.id!).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

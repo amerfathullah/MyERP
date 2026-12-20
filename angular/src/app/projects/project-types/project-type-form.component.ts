@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ProjectTypeService } from '../../proxy/projects/project-type.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-project-type-form',
@@ -74,7 +75,7 @@ export class ProjectTypeFormComponent implements OnInit {
         this.router.navigate(['/projects/project-types']);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
         this.isSaving.set(false);
       },
     });

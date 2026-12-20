@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ProjectUpdateService } from '../../proxy/projects/project-update.service';
 import { ProjectService } from '../../proxy/projects/project.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-project-update-form',
@@ -136,7 +137,7 @@ export class ProjectUpdateFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/projects/project-updates']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
   }
 }

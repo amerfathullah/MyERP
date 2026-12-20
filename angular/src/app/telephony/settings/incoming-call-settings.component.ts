@@ -8,6 +8,7 @@ import { CallRoutingMode } from '../../proxy/telephony/call-routing-mode.enum';
 import { EmployeeGroupService } from '../../proxy/human-resources/employee-group.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { EmployeeGroupDto } from '../../proxy/human-resources/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-incoming-call-settings',
@@ -182,7 +183,7 @@ export class IncomingCallSettingsComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.employeeGroupService.getList({ companyId, skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: res => this.employeeGroups.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
 
     this.service.get().subscribe(res => {
@@ -235,7 +236,7 @@ export class IncomingCallSettingsComponent implements OnInit {
       },
       error: (err: any) => {
         this.checkingActive.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -246,7 +247,7 @@ export class IncomingCallSettingsComponent implements OnInit {
       next: () => {
         this.toaster.success('::SuccessfullySaved');
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
   }
 }

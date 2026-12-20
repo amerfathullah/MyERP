@@ -6,6 +6,7 @@ import { pipe, switchMap, tap, catchError, EMPTY } from 'rxjs';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ProjectService } from '../../proxy/projects/project.service';
 import type { ProjectDto, GetProjectListDto } from '../../proxy/projects/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type ProjectEntity = ProjectDto & { id: string };
 
@@ -46,7 +47,7 @@ export const ProjectStore = signalStore(
           toaster.success('::SuccessfullyCreated');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
       )
@@ -60,7 +61,7 @@ export const ProjectStore = signalStore(
           toaster.success('::SuccessfullyUpdated');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::UpdateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
           return EMPTY;
         }),
       )
@@ -76,7 +77,7 @@ export const ProjectStore = signalStore(
           }),
         )),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::DeleteFailed');
+          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
           return EMPTY;
         }),
       )

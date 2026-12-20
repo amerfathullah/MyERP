@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { CallLogService } from '../../proxy/telephony/call-log.service';
 import { CallStatus } from '../../proxy/telephony/call-status.enum';
 import { CallLogDto } from '../../proxy/telephony/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-call-log-list',
@@ -136,7 +137,7 @@ export class CallLogListComponent implements OnInit {
         this.toaster.success('::CallAnswered');
         this.load();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
   }
 
@@ -146,7 +147,7 @@ export class CallLogListComponent implements OnInit {
         this.toaster.success('::CallCompleted');
         this.load();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
   }
 
@@ -156,7 +157,7 @@ export class CallLogListComponent implements OnInit {
         this.toaster.warn('::CallMarkedFailed');
         this.load();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
   }
 
@@ -168,7 +169,7 @@ export class CallLogListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

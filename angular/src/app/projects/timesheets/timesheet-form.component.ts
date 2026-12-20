@@ -11,6 +11,7 @@ import type { CompanyDto } from '../../proxy/core/models';
 import type { EmployeeDto } from '../../proxy/human-resources/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -196,7 +197,7 @@ export class TimesheetFormComponent implements OnInit {
     const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
     this.employeeService?.getList({ companyId: cid, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.employees.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -205,7 +206,7 @@ export class TimesheetFormComponent implements OnInit {
     if (cid) this.form.patchValue({ companyId: cid });
     this.companyService?.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => this.companies.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     this.loadEmployees(this.form.get('companyId')?.value);
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
@@ -258,7 +259,7 @@ export class TimesheetFormComponent implements OnInit {
       })),
     }).subscribe({
       next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullyCreated'); this.router.navigate(['/projects/timesheets']); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CreateFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::CreateFailed')),
     });
   }
 

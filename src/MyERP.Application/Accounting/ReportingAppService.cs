@@ -573,8 +573,13 @@ public class ReportingAppService : ApplicationService, IReportingAppService
         var fyRepo = _fiscalYearRepository ?? LazyServiceProvider.LazyGetService<IRepository<FiscalYear, Guid>>();
         if (fyRepo != null)
         {
+            var asOfDay = input.AsOfDate.Date;
             var fiscalYears = await fyRepo.GetListAsync(f => f.CompanyId == input.CompanyId);
-            var currentFy = fiscalYears.FirstOrDefault(f => f.StartDate <= input.AsOfDate && f.EndDate >= input.AsOfDate);
+            var currentFy = fiscalYears
+                .Where(f => f.StartDate.Date <= asOfDay && f.EndDate.Date >= asOfDay)
+                .OrderBy(f => f.IsClosed)
+                .ThenByDescending(f => f.StartDate)
+                .FirstOrDefault();
 
             if (currentFy != null)
             {

@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { VideoService } from '../../proxy/utilities/video.service';
 import { VideoDto } from '../../proxy/utilities/models';
 import { VideoProvider } from '../../proxy/utilities/video-provider.enum';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-video-list',
@@ -151,7 +152,7 @@ export class VideoListComponent implements OnInit {
         this.editingStatsVideo = null;
         this.toaster.success('::SuccessfullyUpdated');
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -174,7 +175,7 @@ export class VideoListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

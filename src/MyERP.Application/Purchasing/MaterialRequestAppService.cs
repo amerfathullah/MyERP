@@ -244,10 +244,15 @@ public class MaterialRequestAppService : ApplicationService, IMaterialRequestApp
         // Budget validation (Level 1: MR enforcement) — only for Purchase type
         if (entity.RequestType == MaterialRequestType.Purchase)
         {
+            var requestDay = entity.RequestDate.Date;
+            var nextDay = requestDay == DateTime.MaxValue.Date ? DateTime.MaxValue : requestDay.AddDays(1);
             var fiscalYear = (await _fiscalYearRepository.GetQueryableAsync())
-                .FirstOrDefault(fy => fy.CompanyId == entity.CompanyId
-                                   && fy.StartDate <= entity.RequestDate
-                                   && fy.EndDate >= entity.RequestDate);
+                .Where(fy => fy.CompanyId == entity.CompanyId
+                             && fy.StartDate < nextDay
+                             && fy.EndDate >= requestDay)
+                .OrderBy(fy => fy.IsClosed)
+                .ThenByDescending(fy => fy.StartDate)
+                .FirstOrDefault();
 
             if (fiscalYear != null)
             {

@@ -9,6 +9,7 @@ import { TimesheetService } from '../../proxy/projects/timesheet.service';
 import type { TimesheetDto } from '../../proxy/projects/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-timesheet-list',
@@ -82,7 +83,7 @@ export class TimesheetListComponent implements OnInit {
     if (this.searchTerm) params.filter = this.searchTerm;
     this.service.getList(params).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount = r.totalCount ?? 0; this.isLoading.set(false); },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 

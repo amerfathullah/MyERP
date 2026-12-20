@@ -10,6 +10,7 @@ import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/componen
 import { TimesheetService } from '../../proxy/projects/timesheet.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import type { TimesheetDto } from '../../proxy/projects/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-timesheet-detail',
@@ -156,7 +157,7 @@ export class TimesheetDetailComponent implements OnInit {
   }
 
   private showError(err: any): void {
-    this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 
   onAction(action: string): void {

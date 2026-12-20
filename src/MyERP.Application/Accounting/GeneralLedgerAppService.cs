@@ -125,9 +125,15 @@ public class GeneralLedgerAppService : ApplicationService, IGeneralLedgerAppServ
         var fyRepo = _fiscalYearRepository ?? LazyServiceProvider?.LazyGetService<IRepository<FiscalYear, Guid>>();
         if (fyRepo != null)
         {
+            var fromDay = from.Date;
+            var fromNextDay = fromDay == DateTime.MaxValue.Date ? DateTime.MaxValue : fromDay.AddDays(1);
             var fyQuery = await fyRepo.GetQueryableAsync();
-            var fy = fyQuery.FirstOrDefault(f => f.CompanyId == input.CompanyId && f.StartDate <= from && f.EndDate >= from);
-            fiscalYearStart = fy?.StartDate;
+            var fy = fyQuery
+                .Where(f => f.CompanyId == input.CompanyId && f.StartDate < fromNextDay && f.EndDate >= fromDay)
+                .OrderBy(f => f.IsClosed)
+                .ThenByDescending(f => f.StartDate)
+                .FirstOrDefault();
+            fiscalYearStart = fy?.StartDate.Date;
         }
 
         var priorJournals = jeQuery

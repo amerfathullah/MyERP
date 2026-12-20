@@ -9,6 +9,7 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import type { ProjectDto, ProjectTaskDto, ProjectUserDto, UpdateProjectTaskDto } from '../../proxy/projects/models';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-project-detail',
@@ -574,7 +575,7 @@ export class ProjectDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -582,7 +583,7 @@ export class ProjectDetailComponent implements OnInit {
   private loadTasks(projectId: string): void {
     this.service.getTasks(projectId).subscribe({
       next: (res: any) => this.tasks.set(res?.items ?? res ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -605,7 +606,7 @@ export class ProjectDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.duplicating.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -617,14 +618,14 @@ export class ProjectDetailComponent implements OnInit {
     if (action === 'complete') {
       this.service.complete(id).subscribe({
         next: () => this.ngOnInit(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     } else if (action === 'cancel') {
       this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(status => {
         if (status !== Confirmation.Status.confirm) return;
         this.service.cancel(id).subscribe({
           next: () => this.ngOnInit(),
-          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
         });
       });
     }
@@ -662,7 +663,7 @@ export class ProjectDetailComponent implements OnInit {
         this.newTask = { subject: '', priority: 1, expectedStartDate: '', expectedEndDate: '' };
         this.loadTasks(projectId);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -670,7 +671,7 @@ export class ProjectDetailComponent implements OnInit {
     if (!task.id) return;
     this.service.startTask(task.id).subscribe({
       next: () => this.loadTasks(this.project()!.id!),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -678,7 +679,7 @@ export class ProjectDetailComponent implements OnInit {
     if (!task.id) return;
     this.service.completeTask(task.id).subscribe({
       next: () => this.loadTasks(this.project()!.id!),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -688,7 +689,7 @@ export class ProjectDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancelTask(task.id!).subscribe({
         next: () => this.loadTasks(this.project()!.id!),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -699,7 +700,7 @@ export class ProjectDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.deleteTask(task.id!).subscribe({
         next: () => this.loadTasks(this.project()!.id!),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -711,7 +712,7 @@ export class ProjectDetailComponent implements OnInit {
         this.toaster.success('::SuccessfullyUpdated');
         this.loadTasks(this.project()!.id!);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -746,7 +747,7 @@ export class ProjectDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.savingTask.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -766,7 +767,7 @@ export class ProjectDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.addingDependency.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -787,7 +788,7 @@ export class ProjectDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.addingDependency.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -816,7 +817,7 @@ export class ProjectDetailComponent implements OnInit {
         this.newMemberUserId = '';
         this.ngOnInit();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -826,7 +827,7 @@ export class ProjectDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.deleteUser(member.id!).subscribe({
         next: () => this.ngOnInit(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     });
   }
@@ -837,7 +838,7 @@ export class ProjectDetailComponent implements OnInit {
     updated[flag] = !updated[flag];
     this.service.updateUser(member.id, updated).subscribe({
       next: () => this.ngOnInit(),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 

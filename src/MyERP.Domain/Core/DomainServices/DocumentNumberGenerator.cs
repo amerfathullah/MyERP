@@ -88,15 +88,20 @@ public class DocumentNumberGenerator : DomainService, IDocumentNumberGenerator
 
     private async Task<int> GetCurrentFiscalYearAsync(Guid companyId, DateTime? postingDate = null)
     {
-        var targetDate = postingDate ?? DateTime.UtcNow.Date;
+        var targetDay = (postingDate ?? DateTime.UtcNow).Date;
+        var nextDay = targetDay == DateTime.MaxValue.Date ? DateTime.MaxValue : targetDay.AddDays(1);
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
-        var fy = fyQuery.FirstOrDefault(f =>
-            f.CompanyId == companyId &&
-            f.StartDate <= targetDate &&
-            f.EndDate >= targetDate);
+        var fy = fyQuery
+            .Where(f =>
+                f.CompanyId == companyId &&
+                f.StartDate < nextDay &&
+                f.EndDate >= targetDay)
+            .OrderBy(f => f.IsClosed)
+            .ThenByDescending(f => f.StartDate)
+            .FirstOrDefault();
 
         // If no FY found, fall back to calendar year
-        return fy != null ? fy.StartDate.Year : targetDate.Year;
+        return fy != null ? fy.StartDate.Year : targetDay.Year;
     }
 
     private static bool IsConcurrencyException(Exception ex)

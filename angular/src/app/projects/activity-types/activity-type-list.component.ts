@@ -8,6 +8,7 @@ import { ActivityTypeService } from '../../proxy/projects/activity-type.service'
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ActivityCostDto, ActivityTypeDto } from '../../proxy/projects/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-activity-type-list',
@@ -148,14 +149,14 @@ export class ActivityTypeListComponent implements OnInit {
     this.employeeService.getList({ companyId, maxResultCount: 500 } as any).subscribe({
       next: r =>
         this.employees.set((r.items ?? []).map((e: any) => ({ id: e.id, fullName: e.fullName ?? e.firstName ?? '' }))),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   load(): void {
     this.service.getList().subscribe({
       next: r => this.types = r ?? [],
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -172,14 +173,14 @@ export class ActivityTypeListComponent implements OnInit {
         this.newCostingRate = 0;
         this.load();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   save(t: ActivityTypeDto): void {
     this.service.update(t.id!, { defaultBillingRate: t.defaultBillingRate!, defaultCostingRate: t.defaultCostingRate!, isEnabled: t.isEnabled! }).subscribe({
       next: () => this.toaster.success('::SuccessfullyUpdated'),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -188,7 +189,7 @@ export class ActivityTypeListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(t.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -206,7 +207,7 @@ export class ActivityTypeListComponent implements OnInit {
   private loadCosts(activityTypeId: string): void {
     this.service.getCostsForActivity(activityTypeId).subscribe({
       next: r => this.costs = r ?? [],
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -224,7 +225,7 @@ export class ActivityTypeListComponent implements OnInit {
         this.newCostCostingRate = 0;
         this.loadCosts(t.id!);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -233,7 +234,7 @@ export class ActivityTypeListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.deleteCost(c.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadCosts(t.id!); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

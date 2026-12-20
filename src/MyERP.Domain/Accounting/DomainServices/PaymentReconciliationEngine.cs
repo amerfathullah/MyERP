@@ -349,9 +349,13 @@ public class PaymentReconciliationEngine : DomainService
         var exchangeAccountId = alloc.DifferenceAccountId ?? company.GetExchangeGainLossAccountId(isGain);
         if (!exchangeAccountId.HasValue) return;
 
+        var today = DateTime.UtcNow.Date;
+        var tomorrow = today.AddDays(1);
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
-        var fy = fyQuery.FirstOrDefault(f =>
-            f.CompanyId == company.Id && f.StartDate <= DateTime.UtcNow.Date && f.EndDate >= DateTime.UtcNow.Date);
+        var fy = fyQuery
+            .Where(f => f.CompanyId == company.Id && !f.IsClosed && f.StartDate < tomorrow && f.EndDate >= today)
+            .OrderByDescending(f => f.StartDate)
+            .FirstOrDefault();
         if (fy == null) return;
 
         var je = new JournalEntry(

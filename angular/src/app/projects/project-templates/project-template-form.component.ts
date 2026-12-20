@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ProjectTemplateService } from '../../proxy/projects/project-template.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface TaskRow {
   key: string;
@@ -163,7 +164,7 @@ export class ProjectTemplateFormComponent implements OnInit {
         this.toaster.success(this.templateId ? '::SuccessfullyUpdated' : '::SuccessfullySaved');
         this.router.navigate(['/projects/templates']);
       },
-      error: (err) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message || '::FailedToSaveProjectTemplate'); },
+      error: (err) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveProjectTemplate')); },
     });
   }
 }

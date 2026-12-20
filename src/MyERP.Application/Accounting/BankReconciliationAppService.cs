@@ -611,11 +611,13 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         if (fyRepo == null || jeRepo == null)
             return;
 
+        var postingDay = pe.PostingDate.Date;
+        var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var fyQuery = await fyRepo.GetQueryableAsync();
         var fy = fyQuery.FirstOrDefault(f => f.CompanyId == pe.CompanyId
             && !f.IsClosed
-            && f.StartDate <= pe.PostingDate
-            && f.EndDate >= pe.PostingDate);
+            && f.StartDate < nextDay
+            && f.EndDate >= postingDay);
         if (fy == null)
             return;
 
@@ -658,11 +660,13 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         if (postingOrchestrator == null || fyRepo == null)
             return;
 
+        var postingDay = pe.PostingDate.Date;
+        var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var fyQuery = await fyRepo.GetQueryableAsync();
         var hasOpenFy = fyQuery.Any(f => f.CompanyId == pe.CompanyId
             && !f.IsClosed
-            && f.StartDate <= pe.PostingDate
-            && f.EndDate >= pe.PostingDate);
+            && f.StartDate < nextDay
+            && f.EndDate >= postingDay);
         if (!hasOpenFy)
             return;
 

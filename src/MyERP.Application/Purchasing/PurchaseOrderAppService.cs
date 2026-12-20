@@ -513,10 +513,15 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
         }
 
         // Budget validation (Level 2: PO enforcement)
+        var orderDay = po.OrderDate.Date;
+        var orderNextDay = orderDay == DateTime.MaxValue.Date ? DateTime.MaxValue : orderDay.AddDays(1);
         var fiscalYear = (await _fiscalYearRepository.GetQueryableAsync())
-            .FirstOrDefault(fy => fy.CompanyId == po.CompanyId
-                               && fy.StartDate <= po.OrderDate
-                               && fy.EndDate >= po.OrderDate);
+            .Where(fy => fy.CompanyId == po.CompanyId
+                         && fy.StartDate < orderNextDay
+                         && fy.EndDate >= orderDay)
+            .OrderBy(fy => fy.IsClosed)
+            .ThenByDescending(fy => fy.StartDate)
+            .FirstOrDefault();
 
         if (fiscalYear != null)
         {

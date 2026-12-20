@@ -12,6 +12,7 @@ import { TelephonyCallTypeDto } from '../../proxy/telephony/models';
 import type { CustomerDto } from '../../proxy/sales/models';
 import type { EmployeeDto } from '../../proxy/human-resources/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-call-log-form',
@@ -167,12 +168,12 @@ export class CallLogFormComponent implements OnInit {
   ngOnInit() {
     this.customerService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.customers.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     const companyId = this.companyContext?.currentCompanyId?.() || undefined;
     this.employeeService?.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.employees.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     this.callTypeService.getList({ isActive: true, maxResultCount: 100 } as any).subscribe(res => {
       this.callTypes = res.items ?? [];
@@ -217,7 +218,7 @@ export class CallLogFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/telephony/call-logs']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
   }
 }
