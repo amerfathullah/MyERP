@@ -205,24 +205,27 @@ public class BudgetValidationService : DomainService
         if (fiscalYear == null) return result;
 
         // Query posted JEs within the fiscal year's date range to get actual spend per account
-        // (per ERPNext budget.get_actual_expense: GL entries are scoped to budget_start_date..budget_end_date)
+        // (per ERPNext budget.get_actual_expense: net SUM(debit - credit) scoped to budget_start_date..budget_end_date)
+        var fyStart = fiscalYear.StartDate.Date;
+        var fyEndExclusive = fiscalYear.EndDate.Date == DateTime.MaxValue.Date
+            ? DateTime.MaxValue
+            : fiscalYear.EndDate.Date.AddDays(1);
         var jeQueryable = await _journalEntryRepository.GetQueryableAsync();
         var postedEntries = jeQueryable
             .Where(je => je.CompanyId == companyId
                       && je.Status == Core.DocumentStatus.Posted
-                      && je.PostingDate >= fiscalYear.StartDate
-                      && je.PostingDate <= fiscalYear.EndDate);
+                      && je.PostingDate >= fyStart
+                      && je.PostingDate < fyEndExclusive);
 
         foreach (var je in postedEntries)
         {
             foreach (var line in je.Lines)
             {
-                // Debit = expense (add to spend)
-                if (line.IsDebit && line.Amount > 0 && line.AccountId != Guid.Empty)
+                // Net expense spend = debit - credit so reversals/credit notes reduce actual spend
+                if (line.Amount > 0 && line.AccountId != Guid.Empty)
                 {
-                    if (!result.ContainsKey(line.AccountId))
-                        result[line.AccountId] = 0;
-                    result[line.AccountId] += line.Amount;
+                    result[line.AccountId] = result.GetValueOrDefault(line.AccountId, 0m)
+                        + (line.IsDebit ? line.Amount : -line.Amount);
                 }
             }
         }
@@ -239,6 +242,10 @@ public class BudgetValidationService : DomainService
         // 2. Ordered spend in POs (submitted and not cancelled, within fiscal year)
         var poRepo = LazyServiceProvider.LazyGetService<IRepository<Purchasing.Entities.PurchaseOrder, Guid>>();
         var fiscalYear = await _fiscalYearRepository.FindAsync(fiscalYearId);
+        var fyStart = fiscalYear?.StartDate.Date ?? DateTime.MinValue;
+        var fyEndExclusive = fiscalYear == null
+            ? DateTime.MaxValue
+            : (fiscalYear.EndDate.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : fiscalYear.EndDate.Date.AddDays(1));
         if (poRepo != null && fiscalYear != null)
         {
             var companyRepo = LazyServiceProvider.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
@@ -251,8 +258,8 @@ public class BudgetValidationService : DomainService
                           && po.Status != Core.DocumentStatus.Draft
                           && po.Status != Core.DocumentStatus.Cancelled
                           && po.Status != Core.DocumentStatus.Closed
-                          && po.OrderDate >= fiscalYear.StartDate
-                          && po.OrderDate <= fiscalYear.EndDate)
+                          && po.OrderDate >= fyStart
+                          && po.OrderDate < fyEndExclusive)
                 .ToList();
 
             Dictionary<Guid, Guid?>? itemAccountMap = null;
@@ -316,8 +323,8 @@ public class BudgetValidationService : DomainService
                 .Where(mr => mr.CompanyId == companyId
                           && mr.Status == Core.DocumentStatus.Submitted
                           && mr.RequestType == Purchasing.MaterialRequestType.Purchase
-                          && mr.RequestDate >= fiscalYear.StartDate
-                          && mr.RequestDate <= fiscalYear.EndDate)
+                          && mr.RequestDate >= fyStart
+                          && mr.RequestDate < fyEndExclusive)
                 .ToList();
 
             if (activeMrs.Any() && itemRepo != null)

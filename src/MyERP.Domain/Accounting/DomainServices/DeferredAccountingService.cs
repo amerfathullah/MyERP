@@ -536,9 +536,19 @@ public class DeferredAccountingService : DomainService
 
         foreach (var entry in plan)
         {
-            var fiscalYear = fiscalYears.FirstOrDefault(f => f.StartDate <= entry.PostingDate && f.EndDate >= entry.PostingDate)
-                ?? throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
-                    .WithData("reason", $"No fiscal year covers posting date {entry.PostingDate:yyyy-MM-dd}. Create a fiscal year for this period.");
+            var postingDate = entry.PostingDate.Date;
+            var coveringYears = fiscalYears
+                .Where(f => f.StartDate.Date <= postingDate && f.EndDate.Date >= postingDate)
+                .ToList();
+            var fiscalYear = coveringYears.FirstOrDefault(f => !f.IsClosed);
+            if (fiscalYear == null)
+            {
+                var closedFy = coveringYears.FirstOrDefault();
+                throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                    .WithData("reason", closedFy != null
+                        ? $"Fiscal year '{closedFy.Name}' is closed for posting date {postingDate:yyyy-MM-dd}."
+                        : $"No fiscal year covers posting date {postingDate:yyyy-MM-dd}. Create a fiscal year for this period.");
+            }
 
             var journal = new JournalEntry(GuidGenerator.Create(), companyId, fiscalYear.Id, entry.PostingDate, tenantId)
             {

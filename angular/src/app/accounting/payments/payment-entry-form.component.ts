@@ -210,27 +210,27 @@ export class PaymentEntryFormComponent implements OnInit {
         this.allAccounts = res.items ?? [];
         this.refreshCompanyAccounts(cid);
         if (resolveOnLoad) { this.resolveAccounts(); }
-      }, error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
+      }, error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')) });
 
     this.bankAccountService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500 } as any)
       .subscribe({ next: (res) => {
         this.allBankAccounts = res.items ?? [];
         this.refreshCompanyBankAccounts(cid);
-      }, error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
+      }, error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')) });
 
     this.costCenterService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (res) => {
         this.allCostCenters = res.items ?? [];
         this.refreshCompanyCostCenters(cid);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
     this.projectService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (res) => {
         this.allProjects = res.items ?? [];
         this.refreshCompanyProjects(cid);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -357,7 +357,7 @@ export class PaymentEntryFormComponent implements OnInit {
             this.loadOutstandingInvoices(tpl.partyType ?? 'Customer');
           }
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
       return;
     }
@@ -441,7 +441,7 @@ export class PaymentEntryFormComponent implements OnInit {
       error: (err: any) => {
         this.outstandingInvoices.set([]);
         this.outstandingOrders.set([]);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -459,7 +459,7 @@ export class PaymentEntryFormComponent implements OnInit {
           this.form.patchValue({ exchangeRate: res.rate });
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -662,7 +662,7 @@ export class PaymentEntryFormComponent implements OnInit {
           exchangeRate: rate,
         });
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -679,7 +679,7 @@ export class PaymentEntryFormComponent implements OnInit {
           name: p.customerName ?? p.name ?? p.supplierName ?? p.id,
         })));
       },
-      error: (err: any) => { this.parties.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.parties.set([]); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -958,7 +958,7 @@ export class PaymentEntryFormComponent implements OnInit {
           this.router.navigate(['/accounting/payments', this.entityId]);
         },
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message ?? this.localization.instant('::FailedToCreate'));
+          this.toaster.error(this.extractErrorMessage(err, this.localization.instant('::FailedToCreate')));
         },
       });
     } else {
@@ -969,10 +969,17 @@ export class PaymentEntryFormComponent implements OnInit {
           this.router.navigate(['/accounting/payments']);
         },
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message ?? this.localization.instant('::FailedToCreate'));
+          this.toaster.error(this.extractErrorMessage(err, this.localization.instant('::FailedToCreate')));
         },
       });
     }
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   hasUnsavedChanges(): boolean { return this.form.dirty; }

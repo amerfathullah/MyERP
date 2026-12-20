@@ -121,7 +121,7 @@ export class BankReconciliationComponent implements OnInit {
       next: bal => this.openingBalance.set(bal),
       error: (err: any) => {
         this.openingBalance.set(null);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractError(err, '::OperationFailed'));
       },
     });
   }

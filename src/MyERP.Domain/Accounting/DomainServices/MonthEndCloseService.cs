@@ -54,10 +54,12 @@ public class MonthEndCloseService : DomainService
     public async Task<MonthEndReadinessReport> ValidateReadinessAsync(
         Guid companyId, DateTime periodEndDate)
     {
+        var periodEnd = periodEndDate.Date;
+        var periodEndExclusive = periodEnd == DateTime.MaxValue.Date ? DateTime.MaxValue : periodEnd.AddDays(1);
         var report = new MonthEndReadinessReport(companyId, periodEndDate);
 
         // Check 1: Trial Balance is balanced
-        var tbResult = await _tbValidator.ValidateAsync(companyId, DateTime.MinValue, periodEndDate);
+        var tbResult = await _tbValidator.ValidateAsync(companyId, DateTime.MinValue, periodEnd);
         report.AddCheck("Trial Balance Balanced", tbResult.IsBalanced,
             tbResult.IsBalanced ? null : $"Difference: {tbResult.Difference:N2}");
 
@@ -65,29 +67,29 @@ public class MonthEndCloseService : DomainService
         var draftJEs = await _journalRepo.GetListAsync(je =>
             je.CompanyId == companyId &&
             je.Status == DocumentStatus.Draft &&
-            je.PostingDate <= periodEndDate);
+            je.PostingDate < periodEndExclusive);
         report.AddCheck("No Draft Journal Entries", draftJEs.Count == 0,
             draftJEs.Count > 0 ? $"{draftJEs.Count} draft JE(s) found" : null);
 
         // Check 3: Fiscal year exists and is open
         var fiscalYears = await _fyRepo.GetListAsync(fy =>
             fy.CompanyId == companyId &&
-            fy.StartDate <= periodEndDate &&
-            fy.EndDate >= periodEndDate);
-        var fy = fiscalYears.FirstOrDefault();
+            fy.StartDate <= periodEnd &&
+            fy.EndDate >= periodEnd);
+        var fy = fiscalYears.FirstOrDefault(f => !f.IsClosed) ?? fiscalYears.FirstOrDefault();
         report.AddCheck("Fiscal Year Open", fy != null && !fy.IsClosed,
             fy == null ? "No fiscal year covers this date" : (fy.IsClosed ? "Fiscal year is closed" : null));
 
         // Check 4: Accounts frozen date allows posting
         var company = await _companyRepo.GetAsync(companyId);
-        var frozenOk = !company.AccountsFrozenTillDate.HasValue || company.AccountsFrozenTillDate.Value < periodEndDate;
+        var frozenOk = !company.AccountsFrozenTillDate.HasValue || company.AccountsFrozenTillDate.Value.Date < periodEnd;
         report.AddCheck("Period Not Frozen", frozenOk,
             frozenOk ? null : $"Accounts frozen until {company.AccountsFrozenTillDate:yyyy-MM-dd}");
 
         // Check 5: No pending accounting period closures
         var period = (await _periodRepo.GetListAsync(p =>
             p.CompanyId == companyId && p.IsClosed &&
-            p.StartDate <= periodEndDate && p.EndDate >= periodEndDate)).FirstOrDefault();
+            p.StartDate <= periodEnd && p.EndDate >= periodEnd)).FirstOrDefault();
         report.AddCheck("Period Not Already Closed", period == null,
             period != null ? "Period already closed" : null);
 
@@ -99,6 +101,8 @@ public class MonthEndCloseService : DomainService
     /// </summary>
     public async Task<MonthEndCloseStatus> GetCloseStatusAsync(Guid companyId, DateTime periodEndDate)
     {
+        var periodEnd = periodEndDate.Date;
+        var periodEndExclusive = periodEnd == DateTime.MaxValue.Date ? DateTime.MaxValue : periodEnd.AddDays(1);
         var status = new MonthEndCloseStatus(companyId, periodEndDate);
 
         // Check if PCV exists for this period
@@ -106,18 +110,18 @@ public class MonthEndCloseService : DomainService
             je.CompanyId == companyId &&
             je.Status == DocumentStatus.Posted &&
             je.ReferenceType == "PeriodClosingVoucher" &&
-            je.PostingDate >= periodEndDate.AddDays(-31) &&
-            je.PostingDate <= periodEndDate);
+            je.PostingDate >= periodEnd.AddDays(-31) &&
+            je.PostingDate < periodEndExclusive);
         status.HasPeriodClosingVoucher = pcvJournals.Any();
 
         // Check if period is formally closed
         var closedPeriod = (await _periodRepo.GetListAsync(p =>
             p.CompanyId == companyId && p.IsClosed &&
-            p.StartDate <= periodEndDate && p.EndDate >= periodEndDate)).FirstOrDefault();
+            p.StartDate <= periodEnd && p.EndDate >= periodEnd)).FirstOrDefault();
         status.IsPeriodClosed = closedPeriod != null;
 
         // Check trial balance
-        var tbResult = await _tbValidator.ValidateAsync(companyId, DateTime.MinValue, periodEndDate);
+        var tbResult = await _tbValidator.ValidateAsync(companyId, DateTime.MinValue, periodEnd);
         status.IsTrialBalanceBalanced = tbResult.IsBalanced;
 
         return status;

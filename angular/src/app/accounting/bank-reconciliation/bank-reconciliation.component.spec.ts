@@ -80,4 +80,17 @@ describe('BankReconciliationComponent Opening Balance', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('From Date cannot be greater than To Date.');
     expect(comp.isLoading()).toBe(false);
   });
+
+  it('extracts nested ABP data.reason error when loadOpeningBalance fails', () => {
+    const { comp, recServiceMock, toasterMock } = createComponent();
+    recServiceMock.getAccountOpeningBalance.mockReturnValue(throwError(() => ({
+      error: { error: { data: { reason: 'Bank GL account is frozen' }, message: 'Generic error' } },
+    })));
+    comp.bankAccountId = 'bank-1';
+
+    comp.loadOpeningBalance();
+
+    expect(comp.openingBalance()).toBeNull();
+    expect(toasterMock.error).toHaveBeenCalledWith('Bank GL account is frozen');
+  });
 });

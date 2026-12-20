@@ -33,6 +33,29 @@ describe('PaymentRequestListComponent', () => {
     expect(toaster.error).toHaveBeenCalledWith('Load payment requests failed');
   });
 
+  it('surfaces nested ABP data.detail error when loading payment requests fails', () => {
+    const toaster = { error: vi.fn() };
+    const service = {
+      getList: vi.fn().mockReturnValue(
+        throwError(() => ({
+          error: { error: { message: 'Generic failure', data: { detail: 'Company payment gateway disabled' } } },
+        })),
+      ),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: PaymentRequestService, useValue: service },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PaymentRequestListComponent());
+    comp.ngOnInit();
+
+    expect(toaster.error).toHaveBeenCalledWith('Company payment gateway disabled');
+  });
+
   it('paginates with skipCount and resets page on filter change', () => {
     const service = {
       getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 45 })),

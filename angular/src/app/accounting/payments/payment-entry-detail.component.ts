@@ -331,7 +331,7 @@ export class PaymentEntryDetailComponent implements OnInit {
         this.reload();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
         this.unreconciling.set(false);
       }
     });
@@ -342,7 +342,7 @@ export class PaymentEntryDetailComponent implements OnInit {
       next: (allocs) => this.linkedAllocations.set((allocs || []).map(a => ({ ...a, selected: true }))),
       error: (err: any) => {
         this.linkedAllocations.set([]);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -379,14 +379,21 @@ export class PaymentEntryDetailComponent implements OnInit {
       if ((data as any).companyId) {
         this.companyService.get((data as any).companyId).subscribe({
           next: (c) => this.companyData.set({ name: c.name || '', tin: c.taxId || '', sst: c.sstRegistrationNumber || '', address: c.address || '', phone: c.phone || '' }),
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
         });
       }
     });
   }
 
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
+  }
+
   private showError(err: any): void {
-    this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+    this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
   }
 
   onAction(action: string): void {
@@ -426,7 +433,7 @@ export class PaymentEntryDetailComponent implements OnInit {
           this.linkedAllocations.set([]);
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -435,7 +442,7 @@ export class PaymentEntryDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.paymentEntryService.delete(this.entry()!.id).subscribe({
         next: () => this.router.navigate(['/accounting/payments']),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     });
   }

@@ -206,8 +206,9 @@ public class PeriodClosingPostingService : DomainService
         if (company == null || !company.EnablePerpetualInventory)
             return false;
 
+        var postingDateExclusive = GetNextDayExclusive(postingDate);
         var sleQuery = await _sleRepository.GetQueryableAsync();
-        return sleQuery.Any(s => s.CompanyId == companyId && s.PostingDate <= postingDate);
+        return sleQuery.Any(s => s.CompanyId == companyId && !s.IsCancelled && s.PostingDate < postingDateExclusive);
     }
 
     public async Task<decimal> GetStockAccountsBalanceAsync(Guid companyId, DateTime postingDate)
@@ -222,11 +223,12 @@ public class PeriodClosingPostingService : DomainService
             return 0m;
 
         var stockAccountIds = accounts.Select(a => a.Id).ToHashSet();
+        var postingDateExclusive = GetNextDayExclusive(postingDate);
 
         var journals = await _journalRepository.GetListAsync(je =>
             je.CompanyId == companyId &&
             je.Status == DocumentStatus.Posted &&
-            je.PostingDate <= postingDate);
+            je.PostingDate < postingDateExclusive);
 
         if (!journals.Any())
             return 0m;
@@ -241,9 +243,10 @@ public class PeriodClosingPostingService : DomainService
     {
         if (_sleRepository == null) return 0m;
 
+        var postingDateExclusive = GetNextDayExclusive(postingDate);
         var sleQuery = await _sleRepository.GetQueryableAsync();
         var delta = sleQuery
-            .Where(s => s.CompanyId == companyId && s.PostingDate <= postingDate)
+            .Where(s => s.CompanyId == companyId && !s.IsCancelled && s.PostingDate < postingDateExclusive)
             .Select(s => s.StockValueDifference != 0 ? s.StockValueDifference : s.StockValue)
             .ToList();
 
@@ -258,11 +261,12 @@ public class PeriodClosingPostingService : DomainService
     public async Task<PcvClosingResult> CalculateClosingEntriesAsync(
         Guid companyId, DateTime upToDate, Guid? tenantId = null)
     {
+        var upToDateExclusive = GetNextDayExclusive(upToDate);
         // Get all posted journal entries for the company up to the transaction date
         var journals = await _journalRepository.GetListAsync(je =>
             je.CompanyId == companyId &&
             je.Status == DocumentStatus.Posted &&
-            je.PostingDate <= upToDate);
+            je.PostingDate < upToDateExclusive);
 
         if (!journals.Any())
             return new PcvClosingResult(new List<PcvAccountBalance>(), 0m);
@@ -389,6 +393,12 @@ public class PeriodClosingPostingService : DomainService
     {
         return (debit - credit) != 0m
             || (debitInAccountCurrency - creditInAccountCurrency) != 0m;
+    }
+
+    private static DateTime GetNextDayExclusive(DateTime date)
+    {
+        var dayStart = date.Date;
+        return dayStart == DateTime.MaxValue.Date ? DateTime.MaxValue : dayStart.AddDays(1);
     }
 }
 
