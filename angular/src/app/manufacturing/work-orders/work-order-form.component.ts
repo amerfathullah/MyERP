@@ -88,7 +88,7 @@ export class WorkOrderFormComponent implements OnInit {
       .subscribe(res => {
         this.boms.set(res.items ?? []);
         if (this.isEditMode && this.form.get('bomId')?.value && this.bomMaterials().length === 0) {
-          this.onBomChanged();
+          this.onBomChanged(true);
         }
       });
   }
@@ -131,7 +131,7 @@ export class WorkOrderFormComponent implements OnInit {
           if (wo.requiredItems?.length) {
             this.bomMaterials.set(wo.requiredItems);
           } else if (wo.bomId) {
-            this.onBomChanged();
+            this.onBomChanged(true);
           }
           this.form.markAsPristine();
         },
@@ -198,27 +198,35 @@ export class WorkOrderFormComponent implements OnInit {
     this.bomMaterials.set([]);
   }
 
-  onBomChanged(): void {
+  onBomChanged(preserveExistingSourceWarehouse = false): void {
     const bomId = this.form.get('bomId')?.value;
     if (!bomId) {
       this.bomMaterials.set([]);
+      if (!preserveExistingSourceWarehouse) {
+        this.form.patchValue({ sourceWarehouseId: '' });
+      }
       return;
     }
+    const applyBomSourceWarehouse = (bomSourceWh: string | null | undefined): void => {
+      // Per ERPNext commit f1985456cc: switching to a new BOM brings its own default source warehouse
+      // (clearing any stale source warehouse from the previous BOM); edit-mode initial load preserves saved value.
+      if (!preserveExistingSourceWarehouse) {
+        this.form.patchValue({ sourceWarehouseId: bomSourceWh ?? '' });
+      } else if (!this.form.get('sourceWarehouseId')?.value && bomSourceWh) {
+        this.form.patchValue({ sourceWarehouseId: bomSourceWh });
+      }
+    };
     // Load the selected BOM's items from the boms list (already fetched with items via AutoInclude)
     const bom = this.boms().find((b: any) => b.id === bomId);
     if (bom?.items?.length) {
       this.bomMaterials.set(bom.items);
-      if (!this.form.get('sourceWarehouseId')?.value && bom.sourceWarehouseId) {
-        this.form.patchValue({ sourceWarehouseId: bom.sourceWarehouseId });
-      }
+      applyBomSourceWarehouse(bom.sourceWarehouseId);
     } else {
       // Fallback: fetch BOM detail for items
       this.service.getBom(bomId).subscribe({
         next: (detail: any) => {
           this.bomMaterials.set(detail.items ?? []);
-          if (!this.form.get('sourceWarehouseId')?.value && detail.sourceWarehouseId) {
-            this.form.patchValue({ sourceWarehouseId: detail.sourceWarehouseId });
-          }
+          applyBomSourceWarehouse(detail.sourceWarehouseId);
         },
         error: (err: any) => { this.bomMaterials.set([]); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });

@@ -572,7 +572,11 @@ public class PurchaseInvoiceManager : DomainService
                     // PI that bills against this row.
                     var variance = group.Sum(i => (i.UnitPrice - prItem.UnitPrice) * Math.Abs(i.Quantity));
 
-                    if (isCreditOrDebit)
+                    // Per ERPNext commit 00a2402839: a debit note made from a Purchase Return bills THAT
+                    // return row (so it increases BilledQty on submit and decreases it on cancel/reverse),
+                    // whereas a debit note against a normal Purchase Receipt reduces its billed qty.
+                    var isReturnBillingReturnPr = invoice.IsReturn && (pr.IsReturn || prItem.Quantity < 0m);
+                    if (isCreditOrDebit && !isReturnBillingReturnPr)
                     {
                         if (reverse)
                         {

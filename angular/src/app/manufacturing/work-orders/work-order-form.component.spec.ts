@@ -378,5 +378,47 @@ describe('WorkOrderFormComponent', () => {
       expect(warehouseMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
       expect(comp.warehouses().map(w => w.id)).toEqual(['wh-2']);
     });
+
+    it('replaces sourceWarehouseId with the new BOM default source warehouse on BOM change (ERPNext f1985456cc)', () => {
+      const mfgMock = {
+        getBomList: vi.fn().mockReturnValue(of({
+          items: [
+            { id: 'bom-1', sourceWarehouseId: 'wh-a', items: [{ itemId: 'rm-1', quantity: 2 }] },
+            { id: 'bom-2', sourceWarehouseId: 'wh-b', items: [{ itemId: 'rm-2', quantity: 3 }] },
+          ],
+        })),
+        getWorkOrder: vi.fn().mockReturnValue(of({})),
+      };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: {} } } },
+          { provide: ManufacturingService, useValue: mfgMock },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new WorkOrderFormComponent());
+      comp.ngOnInit();
+
+      comp.form.patchValue({ bomId: 'bom-1' });
+      comp.onBomChanged();
+      expect(comp.form.get('sourceWarehouseId')?.value).toBe('wh-a');
+
+      // Switching to bom-2 must replace wh-a with wh-b
+      comp.form.patchValue({ bomId: 'bom-2' });
+      comp.onBomChanged();
+      expect(comp.form.get('sourceWarehouseId')?.value).toBe('wh-b');
+
+      // Preserving existing source warehouse (edit-mode load) does NOT overwrite user pick
+      comp.form.patchValue({ sourceWarehouseId: 'wh-user' });
+      comp.onBomChanged(true);
+      expect(comp.form.get('sourceWarehouseId')?.value).toBe('wh-user');
+    });
   });
 });

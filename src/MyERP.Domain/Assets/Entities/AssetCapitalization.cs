@@ -138,6 +138,100 @@ public class AssetCapitalization : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
+    /// Determines whether an Asset Capitalization stock row takes its valuation rate from the item's
+    /// shared FIFO/LIFO queue per ERPNext commit a51dbec27b (<c>AssetCapitalization.is_valued_from_shared_queue</c>):
+    /// rows without serial/batch/bundle OR serial-no rows of a non-batch item with
+    /// <c>UseSerialNoWiseValuation == false</c>.
+    /// </summary>
+    public static bool IsValuedFromSharedQueue(
+        bool hasSerialNoOnRow,
+        bool hasBatchNoOnRow,
+        bool hasSerialAndBatchBundleOnRow,
+        bool itemHasSerialNo,
+        bool itemHasBatchNo,
+        bool useSerialNoWiseValuation)
+    {
+        if (!hasSerialNoOnRow && !hasBatchNoOnRow && !hasSerialAndBatchBundleOnRow)
+        {
+            return true;
+        }
+
+        return itemHasSerialNo && !itemHasBatchNo && !useSerialNoWiseValuation;
+    }
+
+    /// <summary>
+    /// Splits cumulative shared-queue FIFO rates across grouped <c>(ItemId, WarehouseId)</c> stock rows
+    /// (including serial-no rows of items without serial-no-wise valuation) per ERPNext commit a51dbec27b
+    /// (<c>split_valuation_rate_for_grouped_stock_items</c>).
+    /// The resolver receives <c>(itemId, warehouseId, cumulativeQty)</c> with serial/bundle filters cleared
+    /// and returns the average FIFO rate for <c>-cumulativeQty</c>.
+    /// </summary>
+    public static IReadOnlyList<(decimal ValuationRate, decimal Amount)> SplitGroupedFifoRates(
+        IReadOnlyList<AssetCapitalizationGroupedRow> rows,
+        Func<Guid, Guid?, decimal, decimal> resolveCumulativeRate,
+        int amountPrecision = 2)
+    {
+        if (rows == null || rows.Count == 0)
+        {
+            return Array.Empty<(decimal, decimal)>();
+        }
+
+        var results = new (decimal ValuationRate, decimal Amount)[rows.Count];
+        var groups = new Dictionary<(Guid ItemId, Guid? WarehouseId), List<int>>();
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            if (r.ItemId != Guid.Empty && r.WarehouseId.HasValue && r.StockQty > 0m
+                && IsValuedFromSharedQueue(
+                    r.HasSerialNoOnRow,
+                    r.HasBatchNoOnRow,
+                    r.HasSerialAndBatchBundleOnRow,
+                    r.ItemHasSerialNo,
+                    r.ItemHasBatchNo,
+                    r.UseSerialNoWiseValuation))
+            {
+                var key = (r.ItemId, r.WarehouseId);
+                if (!groups.TryGetValue(key, out var list))
+                {
+                    list = new List<int>();
+                    groups[key] = list;
+                }
+                list.Add(i);
+            }
+        }
+
+        foreach (var kv in groups)
+        {
+            var indices = kv.Value;
+            if (indices.Count <= 1)
+            {
+                var idx = indices[0];
+                var r = rows[idx];
+                var rate = resolveCumulativeRate(r.ItemId, r.WarehouseId, r.StockQty);
+                results[idx] = (rate, Math.Round(r.StockQty * rate, amountPrecision, MidpointRounding.AwayFromZero));
+                continue;
+            }
+
+            decimal cumulativeQty = 0m;
+            decimal prevCumulativeValue = 0m;
+            foreach (var idx in indices)
+            {
+                var r = rows[idx];
+                cumulativeQty += r.StockQty;
+                var cumulativeRate = resolveCumulativeRate(r.ItemId, r.WarehouseId, cumulativeQty);
+                var cumulativeValue = cumulativeRate * cumulativeQty;
+                var rowRate = (cumulativeValue - prevCumulativeValue) / r.StockQty;
+                var rowAmount = Math.Round(r.StockQty * rowRate, amountPrecision, MidpointRounding.AwayFromZero);
+                results[idx] = (rowRate, rowAmount);
+                prevCumulativeValue = cumulativeValue;
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>
     /// Removes a consumed stock item row, reprices all remaining stock rows together when a FIFO/valuation
     /// resolver is supplied, and recalculates totals per ERPNext PR #69376 (<c>stock_items_remove</c>).
     /// </summary>
@@ -299,3 +393,14 @@ public class AssetCapitalizationAsset : Volo.Abp.Domain.Entities.Entity<Guid>
 
     public AssetCapitalizationAsset(Guid id) : base(id) { }
 }
+
+public readonly record struct AssetCapitalizationGroupedRow(
+    Guid ItemId,
+    Guid? WarehouseId,
+    decimal StockQty,
+    bool HasSerialNoOnRow,
+    bool HasBatchNoOnRow,
+    bool HasSerialAndBatchBundleOnRow,
+    bool ItemHasSerialNo,
+    bool ItemHasBatchNo,
+    bool UseSerialNoWiseValuation);

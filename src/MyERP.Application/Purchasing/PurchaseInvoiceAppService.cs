@@ -2126,7 +2126,10 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             .Distinct()
             .ToList();
 
-        if (!isCreditOrDebitNote && prItemIds.Any())
+        // Per ERPNext commit 00a2402839: debit notes made from a Purchase Return are ALWAYS capped by the
+        // return row regardless of UpdateBilledAmountInPurchaseReceipt, so validate PR over-billing for
+        // normal invoices AND for return invoices referencing Purchase Return rows.
+        if (prItemIds.Any() && (!isCreditOrDebitNote || invoice.IsReturn))
         {
             var prRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseReceipt, Guid>>();
             var prQuery = await prRepo.GetQueryableAsync();
@@ -2148,20 +2151,35 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                     var prItem = pr.Items.FirstOrDefault(i => i.Id == group.Key);
                     if (prItem == null) continue;
 
+                    var isPurchaseReturnRow = pr.IsReturn || prItem.Quantity < 0m;
+                    if (isCreditOrDebitNote && !isPurchaseReturnRow)
+                    {
+                        continue;
+                    }
+
                     var prFactor = prItem.ConversionFactor > 0 ? prItem.ConversionFactor : 1m;
                     // Sum stock qty across all rows for this PR item before dividing by PR conversion factor (ERPNext PR #61336 / commit b97eb00c19)
-                    var totalAttemptedStockQty = group.Sum(i => i.Quantity * (i.ConversionFactor > 0 ? i.ConversionFactor : 1m));
+                    var totalAttemptedStockQty = isPurchaseReturnRow
+                        ? group.Sum(i => Math.Abs(i.Quantity) * (i.ConversionFactor > 0 ? i.ConversionFactor : 1m))
+                        : group.Sum(i => i.Quantity * (i.ConversionFactor > 0 ? i.ConversionFactor : 1m));
                     var attemptedInPrUom = Math.Round(totalAttemptedStockQty / prFactor, 4);
 
-                    var baseQty = billForRejectedQty ? prItem.Quantity + prItem.RejectedQty : prItem.Quantity;
+                    var rawBaseQty = billForRejectedQty ? prItem.Quantity + prItem.RejectedQty : prItem.Quantity;
+                    var baseQty = isPurchaseReturnRow ? Math.Abs(rawBaseQty) : rawBaseQty;
+                    var currentBilledQty = isPurchaseReturnRow ? Math.Abs(prItem.BilledQty) : prItem.BilledQty;
                     var maxAllowedTotal = baseQty * (1m + billingAllowancePct / 100m);
-                    if (prItem.BilledQty + attemptedInPrUom > maxAllowedTotal)
+                    if (currentBilledQty + attemptedInPrUom > maxAllowedTotal)
                     {
                         throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.OverBilling)
                             .WithData("item", prItem.Description ?? prItem.ItemId.ToString())
                             .WithData("ordered", baseQty)
-                            .WithData("billed", prItem.BilledQty)
+                            .WithData("billed", currentBilledQty)
                             .WithData("attempted", attemptedInPrUom);
+                    }
+
+                    if (isPurchaseReturnRow)
+                    {
+                        continue;
                     }
 
                     // Per ERPNext commit f4ffc57b51: PR/PI amount overbilling validation

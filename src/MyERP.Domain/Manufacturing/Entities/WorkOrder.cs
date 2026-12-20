@@ -868,6 +868,33 @@ public class WorkOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
+    /// Determines whether the Work Order's header <c>SourceWarehouseId</c> should be refreshed from the new
+    /// BOM's default source warehouse per ERPNext commit f1985456cc (<c>WorkOrder.set_default_source_warehouse</c>):
+    /// returns the BOM default warehouse when the header is empty OR when the BOM changed without the user
+    /// also changing the header source warehouse (and it is not a subcontracting inward order).
+    /// </summary>
+    public static Guid? ResolveDefaultSourceWarehouse(
+        Guid? currentSourceWarehouseId,
+        Guid? previousSourceWarehouseId,
+        Guid? previousBomId,
+        Guid? currentBomId,
+        Guid? bomDefaultSourceWarehouseId,
+        bool isSubcontractingInwardOrder = false)
+    {
+        var bomChangedWithoutSourceChange = !isSubcontractingInwardOrder
+            && previousBomId.HasValue
+            && previousBomId != currentBomId
+            && previousSourceWarehouseId == currentSourceWarehouseId;
+
+        if (!currentSourceWarehouseId.HasValue || bomChangedWithoutSourceChange)
+        {
+            return bomDefaultSourceWarehouseId;
+        }
+
+        return currentSourceWarehouseId;
+    }
+
+    /// <summary>
     /// Computes the required raw material quantity for the Work Order's target quantity
     /// (including remade process-loss units when <paramref name="targetQty"/> exceeds <paramref name="workOrderQty"/>),
     /// rounding up for whole-number UOMs per ERPNext PR #71916 &amp; PR #71971
