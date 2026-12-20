@@ -221,7 +221,7 @@ export class ShareTransferFormComponent implements OnInit {
         this.toaster.success(this.transferId ? '::SuccessfullyUpdated' : '::SuccessfullySaved');
         if (!this.transferId) this.router.navigate(['/accounting/share-transfers', r.id]);
       },
-      error: (err) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message || '::FailedToSaveShareTransfer'); },
+      error: (err) => { this.saving.set(false); this.toaster.error(this.extractErrorMessage(err, '::FailedToSaveShareTransfer')); },
     });
   }
 
@@ -230,7 +230,7 @@ export class ShareTransferFormComponent implements OnInit {
     this.saving.set(true);
     this.service.submit(this.transferId).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.saving.set(false); this.load(this.transferId!); },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -241,8 +241,15 @@ export class ShareTransferFormComponent implements OnInit {
       this.saving.set(true);
       this.service.cancel(this.transferId!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.saving.set(false); this.load(this.transferId!); },
-        error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+        error: (err: any) => { this.saving.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
       });
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

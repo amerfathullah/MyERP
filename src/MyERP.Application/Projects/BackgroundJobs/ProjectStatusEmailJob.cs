@@ -41,12 +41,23 @@ public class ProjectStatusEmailJob : AsyncBackgroundJob<ProjectStatusEmailJobArg
             args.CompanyId, asOfDate);
 
         var query = await _projectRepository.WithDetailsAsync(p => p.Users, p => p.Tasks);
+        // Per ERPNext project.py send_project_status_email_to_users: only email open projects with CollectProgress enabled
         var activeProjects = query
-            .Where(p => p.CompanyId == args.CompanyId && p.Status == ProjectStatus.Open)
+            .Where(p => p.CompanyId == args.CompanyId && p.Status == ProjectStatus.Open && p.CollectProgress)
             .ToList();
 
         if (!activeProjects.Any())
             return;
+
+        var allUserIds = activeProjects
+            .SelectMany(p => p.Users.Select(u => u.UserId))
+            .Distinct()
+            .ToList();
+        var usersById = allUserIds.Count > 0
+            ? (await _userRepository.GetQueryableAsync())
+                .Where(u => allUserIds.Contains(u.Id) && u.IsActive && !string.IsNullOrEmpty(u.Email))
+                .ToDictionary(u => u.Id)
+            : new System.Collections.Generic.Dictionary<Guid, IdentityUser>();
 
         var sentEmails = 0;
         foreach (var project in activeProjects)
@@ -54,19 +65,25 @@ public class ProjectStatusEmailJob : AsyncBackgroundJob<ProjectStatusEmailJobArg
             if (!project.Users.Any())
                 continue;
 
-            var userIds = project.Users.Select(u => u.UserId).Distinct().ToList();
-            var usersQuery = await _userRepository.GetQueryableAsync();
-            var users = usersQuery
-                .Where(u => userIds.Contains(u.Id) && u.IsActive && !string.IsNullOrEmpty(u.Email))
+            var users = project.Users
+                .Select(u => u.UserId)
+                .Distinct()
+                .Where(id => usersById.ContainsKey(id))
+                .Select(id => usersById[id])
                 .ToList();
 
             var overdueTasks = project.Tasks.Count(t => t.Status == ProjectTaskStatus.Overdue);
             var completedTasks = project.Tasks.Count(t => t.Status == ProjectTaskStatus.Completed);
             var totalTasks = project.Tasks.Count;
 
-            var subject = $"Project Status Update: {project.ProjectName} ({project.ProjectNumber})";
+            var subject = !string.IsNullOrWhiteSpace(project.Subject)
+                ? project.Subject
+                : $"Project Status Update: {project.ProjectName} ({project.ProjectNumber})";
+            var customMessage = !string.IsNullOrWhiteSpace(project.Message)
+                ? $"<p>{project.Message}</p>"
+                : string.Empty;
             var body = $@"<h3>Project Status Summary</h3>
-<p><strong>Project:</strong> {project.ProjectName} ({project.ProjectNumber})</p>
+{customMessage}<p><strong>Project:</strong> {project.ProjectName} ({project.ProjectNumber})</p>
 <p><strong>Progress:</strong> {project.PercentComplete:N0}%</p>
 <p><strong>Total Tasks:</strong> {totalTasks}</p>
 <p><strong>Completed Tasks:</strong> {completedTasks}</p>

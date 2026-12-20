@@ -228,7 +228,10 @@ public class UpstreamBatch212ParityTests
         var inactiveUser = new IdentityUser(Guid.NewGuid(), "former", "former@acme.my");
         inactiveUser.SetIsActive(false);
 
-        var project = new Project(Guid.NewGuid(), companyId, "PRJ-01", "ERP Migration");
+        var project = new Project(Guid.NewGuid(), companyId, "PRJ-01", "ERP Migration")
+        {
+            CollectProgress = true,
+        };
         project.Users.Add(new ProjectUser(Guid.NewGuid(), project.Id, activeUser.Id));
         project.Users.Add(new ProjectUser(Guid.NewGuid(), project.Id, inactiveUser.Id));
 

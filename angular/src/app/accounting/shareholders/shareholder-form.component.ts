@@ -101,7 +101,14 @@ export class ShareholderFormComponent implements OnInit {
         this.toaster.success(this.shareholderId ? '::SuccessfullyUpdated' : '::SuccessfullySaved');
         this.router.navigate(['/accounting/shareholders']);
       },
-      error: (err) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message || '::FailedToSaveShareholder'); },
+      error: (err) => { this.saving.set(false); this.toaster.error(this.extractErrorMessage(err, '::FailedToSaveShareholder')); },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

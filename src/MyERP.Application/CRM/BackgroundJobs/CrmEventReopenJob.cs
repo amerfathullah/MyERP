@@ -69,7 +69,9 @@ public class CrmEventReopenJob : AsyncBackgroundJob<CrmEventReopenJobArgs>, ITra
         foreach (var leadId in leadIds)
         {
             var lead = await _leadRepository.FindAsync(leadId);
-            if (lead != null && (lead.Status == LeadStatus.Lost || lead.Status == LeadStatus.DoNotContact))
+            // Per ERPNext open_leads_opportunities_based_on_todays_event: respect DoNotContact opt-out
+            // and enforce CompanyId ownership.
+            if (lead != null && lead.CompanyId == args.CompanyId && lead.Status == LeadStatus.Lost)
             {
                 lead.Reopen();
                 await _leadRepository.UpdateAsync(lead);
@@ -81,7 +83,8 @@ public class CrmEventReopenJob : AsyncBackgroundJob<CrmEventReopenJobArgs>, ITra
         foreach (var oppId in oppIds)
         {
             var opp = await _opportunityRepository.FindAsync(oppId);
-            if (opp != null && (opp.Status == OpportunityStatus.Lost || opp.Status == OpportunityStatus.Closed))
+            if (opp != null && opp.CompanyId == args.CompanyId &&
+                (opp.Status == OpportunityStatus.Lost || opp.Status == OpportunityStatus.Closed))
             {
                 opp.Reopen();
                 await _opportunityRepository.UpdateAsync(opp);

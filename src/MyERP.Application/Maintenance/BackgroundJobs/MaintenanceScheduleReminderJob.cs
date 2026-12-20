@@ -36,7 +36,7 @@ public class MaintenanceScheduleReminderJob : AsyncBackgroundJob<MaintenanceSche
 
     public override async Task ExecuteAsync(MaintenanceScheduleReminderJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
         var upcomingWindow = asOfDate.AddDays(7);
 
         _logger.LogInformation("MaintenanceScheduleReminderJob: Checking upcoming maintenance visits for company {CompanyId} up to {Date}",
@@ -51,7 +51,7 @@ public class MaintenanceScheduleReminderJob : AsyncBackgroundJob<MaintenanceSche
             return;
 
         var dueSchedules = activeSchedules
-            .Where(s => s.Details.Any(d => !d.IsCompleted && d.ScheduledDate <= upcomingWindow))
+            .Where(s => s.Details.Any(d => !d.IsCompleted && d.ScheduledDate.Date <= upcomingWindow))
             .ToList();
 
         if (!dueSchedules.Any())
@@ -67,7 +67,7 @@ public class MaintenanceScheduleReminderJob : AsyncBackgroundJob<MaintenanceSche
         var body = $@"<h3>Upcoming Preventive Maintenance Visits</h3>
 <p>There are {dueSchedules.Count} maintenance contract schedule(s) with visits due in the next 7 days:</p>
 <ul>
-{string.Join("", dueSchedules.Select(s => $"<li><strong>Schedule: {s.Id}</strong> - Periodicity: {s.Periodicity} | Due visits: {s.Details.Count(d => !d.IsCompleted && d.ScheduledDate <= upcomingWindow)}</li>"))}
+{string.Join("", dueSchedules.Select(s => $"<li><strong>Schedule: {s.Id}</strong> - Periodicity: {s.Periodicity} | Due visits: {s.Details.Count(d => !d.IsCompleted && d.ScheduledDate.Date <= upcomingWindow)}</li>"))}
 </ul>
 <p><em>Please review schedule details and dispatch field technicians.</em></p>";
 

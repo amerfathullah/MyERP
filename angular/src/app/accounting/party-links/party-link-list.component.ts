@@ -110,12 +110,12 @@ export class PartyLinkListComponent implements OnInit {
     this.customerService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any)
       .subscribe({
         next: (r) => this.customers.set(r.items ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     this.supplierService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any)
       .subscribe({
         next: (r) => this.suppliers.set(r.items ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
   }
 
@@ -123,7 +123,7 @@ export class PartyLinkListComponent implements OnInit {
     this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any)
       .subscribe({
         next: (r) => this.items.set(r.items ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
   }
 
@@ -137,7 +137,7 @@ export class PartyLinkListComponent implements OnInit {
     if (this.form.invalid) return;
     this.service.create(this.form.getRawValue() as any).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CreateFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::CreateFailed')),
     });
   }
 
@@ -146,9 +146,16 @@ export class PartyLinkListComponent implements OnInit {
       if (status === 'confirm') {
         this.service.delete(item.id!).subscribe({
           next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::DeleteFailed')),
         });
       }
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

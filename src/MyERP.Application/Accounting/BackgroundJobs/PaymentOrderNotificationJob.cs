@@ -37,7 +37,8 @@ public class PaymentOrderNotificationJob : AsyncBackgroundJob<PaymentOrderNotifi
 
     public override async Task ExecuteAsync(PaymentOrderNotificationJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var nextDayCutoff = asOfDate.AddDays(1);
         _logger.LogInformation("PaymentOrderNotificationJob: Checking pending payment orders for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 
@@ -45,7 +46,7 @@ public class PaymentOrderNotificationJob : AsyncBackgroundJob<PaymentOrderNotifi
         var pendingOrders = query
             .Where(p => p.CompanyId == args.CompanyId &&
                         p.Status == DocumentStatus.Submitted &&
-                        p.PostingDate <= asOfDate)
+                        p.PostingDate < nextDayCutoff)
             .ToList();
 
         if (!pendingOrders.Any())
