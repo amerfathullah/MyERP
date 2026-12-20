@@ -75,7 +75,7 @@ export class CompanyFormComponent implements OnInit {
         const candidates = (res.items ?? []).filter(c => c.isGroup && c.id !== this.entityId);
         this.groupCompanies.set(candidates);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
 
     if (this.isEditMode) {
@@ -86,7 +86,7 @@ export class CompanyFormComponent implements OnInit {
             parentCompanyId: company.parentCompanyId ?? null,
           });
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     }
   }
@@ -105,7 +105,7 @@ export class CompanyFormComponent implements OnInit {
     if (this.isEditMode) {
       this.service.update(this.entityId!, dto).subscribe({
         next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullySaved'); this.router.navigate(['/companies']); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::SaveFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
       });
     } else {
       this.service.create(dto).subscribe({
@@ -113,15 +113,15 @@ export class CompanyFormComponent implements OnInit {
           this.form.markAsPristine();
           this.service.setupNewCompany(created.id!).subscribe({
             next: () => { this.toaster.success('::SuccessfullySaved'); this.router.navigate(['/companies']); },
-            error: () => {
+            error: (err: any) => {
               // Company row was created; only the default CoA/warehouses/rules seeding failed.
               // Don't block navigation on it — Setup can be retried from the company list/settings.
-              this.toaster.warn('::CompanySetupIncomplete');
+              this.toaster.warn(this.extractErrorMessage(err, '::CompanySetupIncomplete'));
               this.router.navigate(['/companies']);
             },
           });
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::SaveFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
       });
     }
   }
@@ -167,7 +167,7 @@ export class CompanyFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.searchingTaxpayer.set(false);
-        this.toaster.error(err?.error?.error?.message || '::LhdnTinLookupFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::LhdnTinLookupFailed'));
       },
     });
   }
@@ -187,9 +187,16 @@ export class CompanyFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.testingLhdnLogin.set(false);
-        this.toaster.error(err?.error?.error?.message || '::FailedToFetchAccessToken');
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToFetchAccessToken'));
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   hasUnsavedChanges(): boolean { return this.form.dirty; }

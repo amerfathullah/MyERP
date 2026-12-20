@@ -127,7 +127,7 @@ public class GlRepostService : DomainService
 
     /// <summary>Pure GL/PLE build from current field values, no reversal — the shape a first-time
     /// Post() needs (nothing to reverse yet). SalesInvoiceAppService.PostAsync calls this.</summary>
-    public async Task<JournalEntry> RebuildSalesInvoiceGlAsync(SalesInvoice invoice)
+    public virtual async Task<JournalEntry> RebuildSalesInvoiceGlAsync(SalesInvoice invoice)
     {
         var company = await _companyRepository.GetAsync(invoice.CompanyId);
         var receivableAccountId = invoice.DebitToAccountId != Guid.Empty

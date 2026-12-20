@@ -130,7 +130,7 @@ export class PurchaseOrderFormComponent implements OnInit {
     this.form.get('companyId')?.valueChanges.pipe(distinctUntilChanged()).subscribe((companyId) => {
       this.loadWarehouses(companyId);
     });
-    const onLookupError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    const onLookupError = (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
 
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
       .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isBuying && p.isActive)), error: onLookupError });
@@ -235,7 +235,7 @@ export class PurchaseOrderFormComponent implements OnInit {
               },
             }));
           },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
         });
       }
     }
@@ -295,8 +295,7 @@ export class PurchaseOrderFormComponent implements OnInit {
             }
           }
         },
-        error: (err: any) => this.toaster.error(
-          err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
       });
     }
   }
@@ -329,7 +328,7 @@ export class PurchaseOrderFormComponent implements OnInit {
           this.supplierScorecardWarning.set(this.l.instant('::SupplierOnHold'));
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
 
     this.loadSupplierQuotations();
@@ -345,7 +344,7 @@ export class PurchaseOrderFormComponent implements OnInit {
         // Price list fallback reset (ERPNext PR #58893)
         this.form.patchValue({ priceListId: details?.priceListId ?? '' });
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -366,8 +365,7 @@ export class PurchaseOrderFormComponent implements OnInit {
           this.form.patchValue({ exchangeRate: result.rate });
         }
       },
-      error: (err: any) => this.toaster.error(
-        err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -401,7 +399,7 @@ export class PurchaseOrderFormComponent implements OnInit {
         error: (err: any) => {
           this.selectedTaxRules.set([]);
           this.recalculateTax();
-          this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
+          this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData'));
         },
       });
   }
@@ -447,9 +445,9 @@ export class PurchaseOrderFormComponent implements OnInit {
         });
         this.toaster.success('::ItemsLoadedFromMaterialRequests', undefined, { messageLocalizationParams: [String(mrItems.length)] });
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoadingMrItems.set(false);
-        this.toaster.error('::FailedToLoad');
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoad'));
       },
     });
   }
@@ -486,9 +484,9 @@ export class PurchaseOrderFormComponent implements OnInit {
         });
         this.toaster.success(this.l.instant('::ItemsLoadedFromSQ', sq.items.length.toString()));
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoadingSqItems.set(false);
-        this.toaster.error(this.l.instant('::FailedToLoad'));
+        this.toaster.error(this.extractErrorMessage(err, this.l.instant('::FailedToLoad')));
       },
     });
   }
@@ -500,7 +498,7 @@ export class PurchaseOrderFormComponent implements OnInit {
     if (!supplierId) return;
     this.supplierQuotationService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'creationTime desc', status: 'Submitted', supplierId, companyId } as any).subscribe({
       next: (res) => this.supplierQuotations.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -522,18 +520,25 @@ export class PurchaseOrderFormComponent implements OnInit {
     if (this.isEditMode) {
       this.service.update(this.entityId!, dto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/purchasing/orders', this.entityId]); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     } else {
       this.service.create(dto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/purchasing/orders']); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     }
   }
 
   cancel(): void {
     this.router.navigate(['/purchasing/orders']);
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   hasUnsavedChanges(): boolean { return this.form.dirty; }

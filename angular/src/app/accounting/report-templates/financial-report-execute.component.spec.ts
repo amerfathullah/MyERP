@@ -78,4 +78,27 @@ describe('FinancialReportExecuteComponent', () => {
     expect(toaster.error).toHaveBeenLastCalledWith('Formula cycle detected');
     expect(comp.loading()).toBe(false);
   });
+
+  it('surfaces nested ABP error reason when filtered accounts preview fails', () => {
+    const toaster = { warn: vi.fn(), error: vi.fn() };
+    const svcMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [] })),
+      getFilteredAccounts: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { data: { reason: 'Invalid account filter operator' } } } })),
+      ),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: FinancialReportTemplateService, useValue: svcMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new FinancialReportExecuteComponent());
+    comp.loadFilteredAccounts();
+
+    expect(toaster.error).toHaveBeenCalledWith('Invalid account filter operator');
+    expect(comp.loadingAccounts()).toBe(false);
+  });
 });

@@ -77,16 +77,18 @@ public class PaymentReminderJob : AsyncBackgroundJob<PaymentReminderJobArgs>, IT
                 var daysOverdue = (today - oldestDueDate).Days;
                 var invoiceCount = group.Count();
 
-                // Check if we already reminded recently
+                // Check if we already reminded recently for this customer's overdue invoices
+                var customerInvoiceIds = group.Select(si => si.Id).ToList();
                 var recentReminder = await HasRecentReminderAsync(
-                    "SalesInvoice", group.Key, reminderCutoff);
+                    "SalesInvoice", customerInvoiceIds, reminderCutoff);
                 if (recentReminder) continue;
 
                 foreach (var userId in targetUserIds)
                 {
                     var notification = new AppNotification(
                         Guid.NewGuid(), userId,
-                        $"Payment Overdue: {invoiceCount} invoice(s), {totalOverdue:N2} outstanding");
+                        $"Payment Overdue: {invoiceCount} invoice(s), {totalOverdue:N2} outstanding",
+                        args.TenantId);
                     notification.Body = $"Customer has {invoiceCount} overdue invoice(s) totalling {totalOverdue:N2}. Oldest is {daysOverdue} days overdue.";
                     notification.Severity = NotificationSeverity.Warning;
                     notification.ActionUrl = "/accounting/reports/outstanding";
@@ -113,15 +115,17 @@ public class PaymentReminderJob : AsyncBackgroundJob<PaymentReminderJobArgs>, IT
                 var totalOverdue = group.Sum(pi => pi.OutstandingAmount * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m));
                 var invoiceCount = group.Count();
 
+                var supplierInvoiceIds = group.Select(pi => pi.Id).ToList();
                 var recentReminder = await HasRecentReminderAsync(
-                    "PurchaseInvoice", group.Key, reminderCutoff);
+                    "PurchaseInvoice", supplierInvoiceIds, reminderCutoff);
                 if (recentReminder) continue;
 
                 foreach (var userId in targetUserIds)
                 {
                     var notification = new AppNotification(
                         Guid.NewGuid(), userId,
-                        $"Payment Due: {invoiceCount} supplier invoice(s), {totalOverdue:N2} outstanding");
+                        $"Payment Due: {invoiceCount} supplier invoice(s), {totalOverdue:N2} outstanding",
+                        args.TenantId);
                     notification.Body = $"Supplier has {invoiceCount} overdue invoice(s) totalling {totalOverdue:N2}.";
                     notification.Severity = NotificationSeverity.Info;
                     notification.ActionUrl = "/accounting/reports/outstanding";
@@ -170,13 +174,19 @@ public class PaymentReminderJob : AsyncBackgroundJob<PaymentReminderJobArgs>, IT
             .ToList();
     }
 
-    private async Task<bool> HasRecentReminderAsync(string docType, Guid partyId, DateTime cutoff)
+    private async Task<bool> HasRecentReminderAsync(string docType, IReadOnlyCollection<Guid> invoiceIds, DateTime cutoff)
     {
+        if (invoiceIds.Count == 0)
+        {
+            return false;
+        }
+
         var queryable = await _notificationRepository.GetQueryableAsync();
         return queryable.Any(n =>
             n.SourceDocumentType == docType
-            && n.CreationTime > cutoff
-            && n.Subject != null && n.Subject.Contains("Overdue"));
+            && n.SourceDocumentId.HasValue
+            && invoiceIds.Contains(n.SourceDocumentId.Value)
+            && n.CreationTime > cutoff);
     }
 
     /// <summary>

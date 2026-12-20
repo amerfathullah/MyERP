@@ -248,12 +248,12 @@ public class NightlyProcessingWorker : AsyncPeriodicBackgroundWorkerBase
 
                 // Enqueue issue auto-close (inactivity cleanup for replied tickets)
                 // Per ERPNext: support/doctype/issue/issue.py auto_close_tickets
+                // Leave InactiveDays unset (0) so IssueAutoCloseJob honors per-company SupportSettings.CloseIssueAfterDays.
                 await jobManager.EnqueueAsync(new Support.BackgroundJobs.IssueAutoCloseJobArgs
                 {
                     CompanyId = company.Id,
                     TenantId = company.TenantId,
                     AsOfDate = DateTime.UtcNow.Date,
-                    InactiveDays = 7,
                 });
 
                 // Enqueue supplier quotation auto-expiry

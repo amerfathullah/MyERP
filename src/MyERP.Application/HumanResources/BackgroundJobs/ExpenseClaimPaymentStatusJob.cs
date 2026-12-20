@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -12,22 +13,25 @@ using Volo.Abp.Domain.Repositories;
 namespace MyERP.HumanResources.BackgroundJobs;
 
 /// <summary>
-/// Background job that syncs reimbursed amounts from Payment Entries to approved Expense Claims.
+/// Background job that syncs reimbursed amounts from posted Payment Entries to approved Expense Claims.
 /// Per ERPNext: expense_claim.update_status_for_expense_claim (daily scheduler).
 /// </summary>
 public class ExpenseClaimPaymentStatusJob : AsyncBackgroundJob<ExpenseClaimPaymentStatusJobArgs>, ITransientDependency
 {
     private readonly IRepository<ExpenseClaim, Guid> _expenseClaimRepository;
     private readonly IRepository<PaymentEntryReference, Guid> _referenceRepository;
+    private readonly IRepository<PaymentEntry, Guid> _paymentEntryRepository;
     private readonly ILogger<ExpenseClaimPaymentStatusJob> _logger;
 
     public ExpenseClaimPaymentStatusJob(
         IRepository<ExpenseClaim, Guid> expenseClaimRepository,
         IRepository<PaymentEntryReference, Guid> referenceRepository,
+        IRepository<PaymentEntry, Guid> paymentEntryRepository,
         ILogger<ExpenseClaimPaymentStatusJob> logger)
     {
         _expenseClaimRepository = expenseClaimRepository;
         _referenceRepository = referenceRepository;
+        _paymentEntryRepository = paymentEntryRepository;
         _logger = logger;
     }
 
@@ -52,11 +56,25 @@ public class ExpenseClaimPaymentStatusJob : AsyncBackgroundJob<ExpenseClaimPayme
             .Where(r => r.ReferenceType == "ExpenseClaim" && claimIds.Contains(r.ReferenceId))
             .ToList();
 
+        // Only count allocations belonging to Posted Payment Entries in this company (exclude Draft/Cancelled)
+        var paymentEntryIds = payments.Select(r => r.PaymentEntryId).Distinct().ToList();
+        var postedPaymentEntryIds = new HashSet<Guid>();
+        if (paymentEntryIds.Count > 0)
+        {
+            var peQuery = await _paymentEntryRepository.GetQueryableAsync();
+            postedPaymentEntryIds = peQuery
+                .Where(pe => pe.CompanyId == args.CompanyId
+                          && pe.Status == DocumentStatus.Posted
+                          && paymentEntryIds.Contains(pe.Id))
+                .Select(pe => pe.Id)
+                .ToHashSet();
+        }
+
         var updatedCount = 0;
         foreach (var claim in submittedClaims)
         {
             var reimbursed = payments
-                .Where(r => r.ReferenceId == claim.Id)
+                .Where(r => r.ReferenceId == claim.Id && postedPaymentEntryIds.Contains(r.PaymentEntryId))
                 .Sum(r => r.AllocatedAmount);
 
             if (claim.TotalAmountReimbursed != reimbursed)

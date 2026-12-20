@@ -53,9 +53,17 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
     {
         _logger.LogInformation("Starting subscription billing for company {CompanyId}", args.CompanyId);
 
-        var subs = await _subscriptionRepository.GetListAsync(
-            s => s.CompanyId == args.CompanyId
-              && s.Status == SubscriptionStatus.Active);
+        var asOfDate = args.AsOfDate.Date;
+
+        // Load Plans child collection (GetListAsync defaults to includeDetails: false, leaving Plans empty in EF Core).
+        var detailsQuery = await _subscriptionRepository.WithDetailsAsync(s => s.Plans);
+        var subQuery = detailsQuery != null && detailsQuery.Any()
+            ? detailsQuery
+            : await _subscriptionRepository.GetQueryableAsync();
+        var subs = subQuery
+            .Where(s => s.CompanyId == args.CompanyId
+                     && s.Status == SubscriptionStatus.Active)
+            .ToList();
 
         var invoicesGenerated = 0;
         var cancelled = 0;
@@ -65,43 +73,56 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
         {
             try
             {
-                // Auto-cancel past end date
-                if (sub.EndDate.HasValue && args.AsOfDate > sub.EndDate.Value)
+                // Auto-cancel past end date or when CancelAtPeriodEnd has reached period/end boundary (ERPNext PR #57774)
+                if ((sub.EndDate.HasValue && asOfDate > sub.EndDate.Value.Date)
+                    || (sub.CancelAtPeriodEnd && (
+                        (sub.CurrentInvoiceEnd.HasValue && asOfDate >= sub.CurrentInvoiceEnd.Value.Date)
+                        || (sub.EndDate.HasValue && asOfDate >= sub.EndDate.Value.Date))))
                 {
-                    sub.Cancel();
+                    sub.Cancel(asOfDate);
                     await _subscriptionRepository.UpdateAsync(sub);
                     cancelled++;
                     continue;
                 }
 
+                // Do not bill before subscription start date
+                if (asOfDate < sub.StartDate.Date)
+                    continue;
+
+                // Initialize first billing period before invoicing so reference/notes have period dates
+                // and AdvancePeriod() afterward moves to period 2 rather than re-initializing period 1.
+                if (!sub.CurrentInvoiceStart.HasValue || !sub.CurrentInvoiceEnd.HasValue)
+                    sub.AdvancePeriod();
+
                 // Catch-up billing: generate ALL missed invoices, not just one
                 // Per DO-NOT: "Implement subscription without catch-up invoice generation for past periods"
-                var missedPeriods = _billingEngine.GetMissedPeriodsCount(sub, args.AsOfDate);
-                for (int period = 0; period < missedPeriods; period++)
+                var missedPeriods = _billingEngine.GetMissedPeriodsCount(sub, asOfDate);
+                var periodsToBill = Math.Max(missedPeriods, _billingEngine.IsInvoiceDue(sub, asOfDate) ? 1 : 0);
+                for (int period = 0; period < periodsToBill; period++)
                 {
                     // Check if invoice is due for the current period
-                    if (!_billingEngine.IsInvoiceDue(sub, args.AsOfDate))
+                    if (!_billingEngine.IsInvoiceDue(sub, asOfDate))
                         break;
 
                     // Check late-fire cap (skip if too far past period end)
-                    if (!_billingEngine.IsWithinLateFireCap(sub, args.AsOfDate))
+                    if (!_billingEngine.IsWithinLateFireCap(sub, asOfDate))
                     {
                         _logger.LogWarning("Subscription {SubId} past late-fire cap, skipping", sub.Id);
                         break;
                     }
 
                     // Build invoice items (handles trial period 100% discount)
-                    var items = _billingEngine.BuildInvoiceItems(sub, args.AsOfDate);
+                    var items = _billingEngine.BuildInvoiceItems(sub, asOfDate);
                     if (!items.Any()) break;
 
                     // Create Sales Invoice
                     var invoiceRef = _billingEngine.GenerateInvoiceReference(sub);
                     var invoice = new SalesInvoice(
                         _guidGenerator.Create(), sub.CompanyId, sub.PartyId, invoiceRef,
-                        sub.CurrentInvoiceStart ?? args.AsOfDate, args.TenantId);
+                        sub.CurrentInvoiceStart ?? asOfDate, args.TenantId);
                     invoice.Notes = $"Subscription {sub.SubscriptionNumber} — " +
                         $"{sub.CurrentInvoiceStart:dd/MM/yyyy} to {sub.CurrentInvoiceEnd:dd/MM/yyyy}";
-                    invoice.DueDate = args.AsOfDate.AddDays(sub.DaysUntilDue > 0 ? sub.DaysUntilDue : 30);
+                    invoice.DueDate = asOfDate.AddDays(sub.DaysUntilDue > 0 ? sub.DaysUntilDue : 30);
                     invoice.CostCenterId = sub.CostCenterId;
 
                     foreach (var item in items)

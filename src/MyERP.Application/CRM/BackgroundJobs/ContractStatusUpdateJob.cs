@@ -35,7 +35,7 @@ public class ContractStatusUpdateJob : AsyncBackgroundJob<ContractStatusUpdateJo
 
     public override async Task ExecuteAsync(ContractStatusUpdateJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
 
         var query = await _repository.GetQueryableAsync();
         var expiredContracts = query
@@ -71,8 +71,14 @@ public class ContractStatusUpdateJob : AsyncBackgroundJob<ContractStatusUpdateJo
             activatedCount++;
         }
 
-        // Per ERPNext PR #59893 (commit 83768f6963): lapse fulfilment in daily job once deadline passes unfulfilled
-        var unfulfilledPastDeadline = query
+        // Per ERPNext PR #59893 (commit 83768f6963): lapse fulfilment in daily job once deadline passes unfulfilled.
+        // Load FulfilmentChecklist so RecalculateFulfilmentStatus evaluates actual checklist completion
+        // rather than treating an unloaded collection as empty/unfulfilled.
+        var detailsQuery = await _repository.WithDetailsAsync(c => c.FulfilmentChecklist);
+        var fulfilmentQuery = detailsQuery != null && detailsQuery.Any()
+            ? detailsQuery
+            : query;
+        var unfulfilledPastDeadline = fulfilmentQuery
             .Where(c => c.CompanyId == args.CompanyId &&
                         c.RequiresFulfilment &&
                         c.FulfilmentDeadline.HasValue &&
@@ -86,9 +92,16 @@ public class ContractStatusUpdateJob : AsyncBackgroundJob<ContractStatusUpdateJo
         var lapsedCount = 0;
         foreach (var contract in unfulfilledPastDeadline)
         {
+            var previousStatus = contract.FulfilmentStatus;
             contract.RecalculateFulfilmentStatus(asOfDate);
-            await _repository.UpdateAsync(contract);
-            lapsedCount++;
+            if (contract.FulfilmentStatus != previousStatus)
+            {
+                await _repository.UpdateAsync(contract);
+                if (contract.FulfilmentStatus == ContractFulfilmentStatus.Lapsed)
+                {
+                    lapsedCount++;
+                }
+            }
         }
 
         _logger.LogInformation("ContractStatusUpdateJob for company {CompanyId} as of {Date}: deactivated {ExpiredCount}, activated {ActivatedCount}, lapsed fulfilment {LapsedCount}",

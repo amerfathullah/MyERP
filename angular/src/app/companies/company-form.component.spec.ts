@@ -104,4 +104,23 @@ describe('CompanyFormComponent LHDN TIN Lookup', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('Companies failed');
     expect(toasterMock.error).toHaveBeenCalledWith('Company not found');
   });
+
+  it('surfaces nested ABP detail/reason on save, setupNewCompany, and LHDN login errors', () => {
+    const { comp, companyServiceMock, einvoiceSettingsMock, toasterMock } = createComponent(null);
+    comp.form.patchValue({ name: 'New Co', currencyCode: 'MYR' });
+    companyServiceMock.create.mockReturnValue(of({ id: 'new-co-1' }));
+    companyServiceMock.setupNewCompany.mockReturnValue(
+      throwError(() => ({ error: { error: { data: { detail: 'Default CoA template missing' } } } })),
+    );
+    einvoiceSettingsMock.connect.mockReturnValue(
+      throwError(() => ({ error: { error: { data: { reason: 'Client secret expired' } } } })),
+    );
+
+    comp.save();
+    expect(toasterMock.warn).toHaveBeenCalledWith('Default CoA template missing');
+
+    comp.testTaxpayerLogin();
+    expect(toasterMock.error).toHaveBeenCalledWith('Client secret expired');
+    expect(comp.testingLhdnLogin()).toBe(false);
+  });
 });

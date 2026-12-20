@@ -130,11 +130,11 @@ export class StockEntryFormComponent implements OnInit {
     const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
     this.mfgService.getWorkOrderList({ companyId: cid, maxResultCount: 100, skipCount: 0, sorting: '' } as any).subscribe({
       next: (res: any) => this.workOrders.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
     this.mfgService.getBomList({ companyId: cid, maxResultCount: 100, skipCount: 0, sorting: '' } as any).subscribe({
       next: (res: any) => this.boms.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -266,9 +266,9 @@ export class StockEntryFormComponent implements OnInit {
         }
         this.toaster.info('::LoadedItemsFromBom', undefined, { messageLocalizationParams: [String(rows.length)] });
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoadingBOM = false;
-        this.toaster.warn('::CouldNotLoadBomItems');
+        this.toaster.warn(this.extractErrorMessage(err, '::CouldNotLoadBomItems'));
       },
     });
   }
@@ -302,9 +302,9 @@ export class StockEntryFormComponent implements OnInit {
         const fgCount = (result.items ?? []).filter((i: any) => !i.isRawMaterial).length;
         this.toaster.info('::LoadedBomRmAndFg', undefined, { messageLocalizationParams: [String(rmCount), String(fgCount)] });
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoadingBOM = false;
-        this.toaster.warn('::CouldNotLoadBomItems');
+        this.toaster.warn(this.extractErrorMessage(err, '::CouldNotLoadBomItems'));
       },
     });
   }
@@ -353,8 +353,8 @@ export class StockEntryFormComponent implements OnInit {
         }
         this.toaster.success('::ItemsLoadedFromMaterialRequest', undefined, { messageLocalizationParams: [String(result.items?.length ?? 0)] });
       },
-      error: () => {
-        this.toaster.warn('::CouldNotLoadMaterialRequestItems');
+      error: (err: any) => {
+        this.toaster.warn(this.extractErrorMessage(err, '::CouldNotLoadMaterialRequestItems'));
       },
     });
   }
@@ -600,7 +600,7 @@ export class StockEntryFormComponent implements OnInit {
           }
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -684,18 +684,25 @@ export class StockEntryFormComponent implements OnInit {
     if (this.isEditMode) {
       this.service.update(this.entityId!, dto).subscribe({
         next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullyUpdated'); this.router.navigate(['/inventory/stock-entries', this.entityId]); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::UpdateFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::UpdateFailed')),
       });
     } else {
       this.service.create(dto).subscribe({
         next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullyCreated'); this.router.navigate(['/inventory/stock-entries']); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CreateFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::CreateFailed')),
       });
     }
   }
 
   cancel(): void {
     this.router.navigate(['/inventory/stock-entries']);
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   hasUnsavedChanges(): boolean { return this.form.dirty; }
