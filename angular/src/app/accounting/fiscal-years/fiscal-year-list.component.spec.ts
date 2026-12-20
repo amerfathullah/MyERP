@@ -99,4 +99,21 @@ describe('FiscalYearListComponent', () => {
     comp.create();
     expect(toasterMock.error).toHaveBeenCalledWith('Overlapping FY');
   });
+
+  it('prefers nested ABP data.detail and data.reason on fiscal year failures', () => {
+    fyServiceMock.create.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Generic', data: { detail: 'Fiscal year overlaps FY 2026' } } } }))
+    );
+    fyServiceMock.close.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Generic', data: { reason: 'Previous fiscal year must be closed first' } } } }))
+    );
+    const comp = createComponent();
+
+    comp.form.patchValue({ companyId: 'comp-1', name: 'FY 2027', startDate: '2026-06-01', endDate: '2027-05-31' });
+    comp.create();
+    expect(toasterMock.error).toHaveBeenCalledWith('Fiscal year overlaps FY 2026');
+
+    comp.closeFy('fy-2026');
+    expect(toasterMock.error).toHaveBeenCalledWith('Previous fiscal year must be closed first');
+  });
 });

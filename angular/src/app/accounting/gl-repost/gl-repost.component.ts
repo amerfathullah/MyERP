@@ -204,7 +204,7 @@ export class GlRepostComponent {
       next: allowed => this.isVoucherTypeAllowed.set(allowed),
       error: (err: any) => {
         this.isVoucherTypeAllowed.set(null);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -214,7 +214,7 @@ export class GlRepostComponent {
       .subscribe({
         next: types => this.allowedTypes.set(types),
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
           this.allowedTypes.set([
             'SalesInvoice', 'PurchaseInvoice',
             'JournalEntry', 'PurchaseReceipt', 'DeliveryNote', 'StockEntry'
@@ -245,7 +245,7 @@ export class GlRepostComponent {
       },
       error: (err: any) => {
         this.isProcessing.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -286,8 +286,15 @@ export class GlRepostComponent {
       },
       error: (err: any) => {
         this.isProcessing.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       }
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

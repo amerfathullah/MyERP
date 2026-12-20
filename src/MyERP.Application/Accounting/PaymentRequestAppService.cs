@@ -305,7 +305,24 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         var companyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.Company, Guid>>();
         var company = await companyRepo.GetAsync(pr.CompanyId);
 
-        if (!company.DefaultBankAccountId.HasValue)
+        // Per ERPNext PR #72137 (commit 4c2ef737fe): pay into the bank account named on the Payment Request
+        // when configured, falling back to the company default bank account.
+        Guid? bankGlAccountId = null;
+        if (pr.BankAccountId.HasValue)
+        {
+            var bankAccountRepo = LazyServiceProvider.LazyGetService<IRepository<BankAccount, Guid>>();
+            if (bankAccountRepo != null)
+            {
+                var prBankAccount = await bankAccountRepo.FindAsync(pr.BankAccountId.Value);
+                if (prBankAccount != null && prBankAccount.AccountId != Guid.Empty)
+                {
+                    bankGlAccountId = prBankAccount.AccountId;
+                }
+            }
+        }
+        bankGlAccountId ??= company.DefaultBankAccountId;
+
+        if (!bankGlAccountId.HasValue)
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
                 .WithData("reason", "No default bank account configured. Set Default Bank Account in Company settings.");
 
@@ -341,8 +358,8 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             PaymentType = isReceive ? PaymentType.Receive : PaymentType.Pay,
             PostingDate = DateTime.UtcNow.Date,
             PaidAmount = pr.OutstandingAmount,
-            PaidFromAccountId = isReceive ? partyAccountId : company.DefaultBankAccountId.Value,
-            PaidToAccountId = isReceive ? company.DefaultBankAccountId.Value : partyAccountId,
+            PaidFromAccountId = isReceive ? partyAccountId : bankGlAccountId.Value,
+            PaidToAccountId = isReceive ? bankGlAccountId.Value : partyAccountId,
             PartyType = pr.PartyType,
             PartyId = pr.PartyId,
             // Bank payments require a reference no + date (ERPNext validate_transaction_reference).

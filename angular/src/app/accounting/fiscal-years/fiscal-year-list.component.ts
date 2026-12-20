@@ -171,7 +171,7 @@ export class FiscalYearListComponent implements OnInit {
       next: fy => this.currentFiscalYear.set(fy ?? null),
       error: (err: any) => {
         this.currentFiscalYear.set(null);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -182,7 +182,7 @@ export class FiscalYearListComponent implements OnInit {
         next: res => { this.fiscalYears.set(res.items ?? []); this.isLoading.set(false); },
         error: (err: any) => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
         },
       });
   }
@@ -196,7 +196,7 @@ export class FiscalYearListComponent implements OnInit {
         if (this.selectedCompanyId()) this.loadCurrentFiscalYear(this.selectedCompanyId());
         this.form.reset();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::FailedToCreate'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToCreate')),
     });
   }
 
@@ -209,8 +209,15 @@ export class FiscalYearListComponent implements OnInit {
           this.loadFiscalYears();
           if (this.selectedCompanyId()) this.loadCurrentFiscalYear(this.selectedCompanyId());
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

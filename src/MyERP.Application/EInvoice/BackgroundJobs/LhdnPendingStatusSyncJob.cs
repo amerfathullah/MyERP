@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -9,6 +10,7 @@ using MyERP.Sales.Entities;
 using Volo.Abp.BackgroundJobs;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.SettingManagement;
 using Volo.Abp.Settings;
 
 namespace MyERP.EInvoice.BackgroundJobs;
@@ -27,6 +29,7 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
     private readonly ILogger<LhdnPendingStatusSyncJob> _logger;
     private readonly IRepository<SalesInvoice, Guid>? _salesInvoiceRepository;
     private readonly IRepository<PurchaseInvoice, Guid>? _purchaseInvoiceRepository;
+    private readonly ISettingManager? _settingManager;
 
     public LhdnPendingStatusSyncJob(
         IRepository<EInvoiceSubmission, Guid> submissionRepository,
@@ -34,7 +37,7 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
         ILhdnApiClient lhdnApiClient,
         ISettingProvider settingProvider,
         ILogger<LhdnPendingStatusSyncJob> logger)
-        : this(submissionRepository, eInvoiceService, lhdnApiClient, settingProvider, logger, null, null)
+        : this(submissionRepository, eInvoiceService, lhdnApiClient, settingProvider, logger, null, null, null)
     {
     }
 
@@ -46,6 +49,19 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
         ILogger<LhdnPendingStatusSyncJob> logger,
         IRepository<SalesInvoice, Guid>? salesInvoiceRepository,
         IRepository<PurchaseInvoice, Guid>? purchaseInvoiceRepository)
+        : this(submissionRepository, eInvoiceService, lhdnApiClient, settingProvider, logger, salesInvoiceRepository, purchaseInvoiceRepository, null)
+    {
+    }
+
+    public LhdnPendingStatusSyncJob(
+        IRepository<EInvoiceSubmission, Guid> submissionRepository,
+        EInvoiceService eInvoiceService,
+        ILhdnApiClient lhdnApiClient,
+        ISettingProvider settingProvider,
+        ILogger<LhdnPendingStatusSyncJob> logger,
+        IRepository<SalesInvoice, Guid>? salesInvoiceRepository,
+        IRepository<PurchaseInvoice, Guid>? purchaseInvoiceRepository,
+        ISettingManager? settingManager)
     {
         _submissionRepository = submissionRepository;
         _eInvoiceService = eInvoiceService;
@@ -54,6 +70,7 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
         _logger = logger;
         _salesInvoiceRepository = salesInvoiceRepository;
         _purchaseInvoiceRepository = purchaseInvoiceRepository;
+        _settingManager = settingManager;
     }
 
     public override async Task ExecuteAsync(LhdnPendingStatusSyncJobArgs args)
@@ -88,7 +105,19 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
         string accessToken;
         try
         {
-            accessToken = await _lhdnApiClient.GetAccessTokenAsync(clientId, clientSecret, environment);
+            var cachedToken = await _settingProvider.GetOrNullAsync("EInvoice.AccessToken");
+            var tokenExpiry = await _settingProvider.GetOrNullAsync("EInvoice.TokenExpiresAt");
+            if (!string.IsNullOrWhiteSpace(cachedToken)
+                && DateTime.TryParse(tokenExpiry, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var expiresAt)
+                && expiresAt.ToUniversalTime() > DateTime.UtcNow.AddMinutes(5))
+            {
+                accessToken = cachedToken;
+            }
+            else
+            {
+                accessToken = await _lhdnApiClient.GetAccessTokenAsync(clientId, clientSecret, environment);
+                await PersistTokenAsync(accessToken);
+            }
         }
         catch (Exception ex)
         {
@@ -108,6 +137,7 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
                     refreshTokenAsync: async () =>
                     {
                         accessToken = await _lhdnApiClient.GetAccessTokenAsync(clientId, clientSecret, environment);
+                        await PersistTokenAsync(accessToken);
                         return accessToken;
                     });
                 await PropagateStatusToSourceAsync(updated);
@@ -122,6 +152,22 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
 
         _logger.LogInformation("LhdnPendingStatusSyncJob: Synced {Count} of {Total} pending LHDN submissions for company {CompanyId}",
             syncedCount, pendingSubmissions.Count, args.CompanyId);
+    }
+
+    private async Task PersistTokenAsync(string token)
+    {
+        if (_settingManager == null || string.IsNullOrWhiteSpace(token))
+            return;
+
+        try
+        {
+            await _settingManager.SetGlobalAsync("EInvoice.AccessToken", token);
+            await _settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", DateTime.UtcNow.AddMinutes(55).ToString("O"));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "LhdnPendingStatusSyncJob: Failed to persist refreshed LHDN access token.");
+        }
     }
 
     private async Task PropagateStatusToSourceAsync(EInvoiceSubmission submission)

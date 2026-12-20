@@ -67,4 +67,22 @@ describe('GlRepostComponent Allowance Check', () => {
     expect(comp.isProcessing()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('::OperationFailed');
   });
+
+  it('prefers nested ABP data.detail and data.reason on GL repost failures', () => {
+    const { comp, repostServiceMock, toasterMock } = createComponent();
+    repostServiceMock.repost.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Generic', data: { detail: 'Fiscal year is closed' } } } }))
+    );
+    repostServiceMock.repostBatch.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Generic', data: { reason: 'Batch exceeds max voucher limit' } } } }))
+    );
+
+    comp.voucherId = 'inv-1';
+    comp.repostSingle();
+    expect(toasterMock.error).toHaveBeenCalledWith('Fiscal year is closed');
+
+    comp.batchVouchers.set([{ voucherType: 'SalesInvoice', voucherId: 'inv-1' }]);
+    comp.repostBatch();
+    expect(toasterMock.error).toHaveBeenCalledWith('Batch exceeds max voucher limit');
+  });
 });

@@ -303,8 +303,42 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
                 .WithData("postingDate", order.PostingDate.ToString("yyyy-MM-dd"));
 
-        var totalAmount = rows.Sum(r => r.Amount);
-        var modeOfPayment = input.ModeOfPayment ?? rows.First().ModeOfPayment;
+        // Per ERPNext PR #72137 (commit a20c37e4c4 — get_unpaid_rows / get_requests_still_owed):
+        // Only pay what is still owed on each referenced Payment Request; skip requests already Paid/Cancelled
+        // elsewhere and cap partially-paid requests to their remaining OutstandingAmount.
+        var payableRows = new List<(PaymentOrderReference Row, decimal PayableAmount)>();
+        foreach (var row in rows)
+        {
+            var payableAmount = row.Amount;
+            if (string.Equals(row.ReferenceType, "PaymentRequest", StringComparison.OrdinalIgnoreCase))
+            {
+                var pr = await _paymentRequestRepository.FindAsync(row.ReferenceId);
+                if (pr != null)
+                {
+                    if (pr.Status is PaymentRequestStatus.Paid or PaymentRequestStatus.Cancelled
+                        || pr.OutstandingAmount <= 0m)
+                    {
+                        continue;
+                    }
+
+                    payableAmount = Math.Min(row.Amount, pr.OutstandingAmount);
+                }
+            }
+
+            if (payableAmount > 0m)
+            {
+                payableRows.Add((row, payableAmount));
+            }
+        }
+
+        if (payableRows.Count == 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Payments are already created for Supplier {input.SupplierId} on Payment Order {order.OrderNumber}.");
+        }
+
+        var totalAmount = payableRows.Sum(r => r.PayableAmount);
+        var modeOfPayment = input.ModeOfPayment ?? payableRows.First().Row.ModeOfPayment;
         var voucherType = string.Equals(modeOfPayment, "Cash", StringComparison.OrdinalIgnoreCase)
             ? JournalEntryVoucherType.CashEntry
             : JournalEntryVoucherType.BankEntry;
@@ -315,18 +349,18 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
             ReferenceType = "PaymentOrder",
             ReferenceId = order.Id,
             ReferenceNumber = order.OrderNumber,
-            Narration = $"Payment Order {order.OrderNumber} — {rows.Count} reference(s) for supplier",
+            Narration = $"Payment Order {order.OrderNumber} — {payableRows.Count} reference(s) for supplier",
         };
 
         if (fxContext != null && fxContext.IsMultiCurrency)
         {
             je.IsMultiCurrency = true;
 
-            foreach (var row in rows)
+            foreach (var (row, payableAmount) in payableRows)
             {
                 var partyRate = await ResolveReferenceExchangeRateAsync(
                     row, fxContext.PartyCurrency, fxContext.CompanyCurrency, order.PostingDate, fxContext.ExchangeService);
-                var debitInCompanyCurrency = Math.Round(row.Amount * partyRate, 2, MidpointRounding.AwayFromZero);
+                var debitInCompanyCurrency = Math.Round(payableAmount * partyRate, 2, MidpointRounding.AwayFromZero);
 
                 var partyLine = new JournalEntryLine(
                     GuidGenerator.Create(),
@@ -335,7 +369,7 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
                     debitInCompanyCurrency,
                     isDebit: true,
                     fxContext.PartyCurrency,
-                    row.Amount,
+                    payableAmount,
                     partyRate,
                     row.PaymentReference)
                 {
@@ -412,9 +446,9 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         }
         else
         {
-            foreach (var row in rows)
+            foreach (var (row, payableAmount) in payableRows)
             {
-                je.AddLineWithParty(supplier.DefaultPayableAccountId.Value, row.Amount, isDebit: true,
+                je.AddLineWithParty(supplier.DefaultPayableAccountId.Value, payableAmount, isDebit: true,
                     partyId: input.SupplierId, partyType: "Supplier", accountSubType: AccountSubType.AccountsPayable,
                     description: row.PaymentReference);
             }

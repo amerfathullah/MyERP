@@ -118,7 +118,7 @@ export class LedgerHealthMonitorComponent implements OnInit {
       next: s => {
         this.settings = { isEnabled: s.isEnabled ?? false, lookbackPeriodDays: s.lookbackPeriodDays ?? 30 };
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -130,7 +130,7 @@ export class LedgerHealthMonitorComponent implements OnInit {
       next: r => { this.records.set(r.items ?? []); this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -145,7 +145,7 @@ export class LedgerHealthMonitorComponent implements OnInit {
       lookbackPeriodDays: this.settings.lookbackPeriodDays,
     }).subscribe({
       next: () => { this.isSaving.set(false); this.toaster.success('::SuccessfullySaved'); },
-      error: (err: any) => { this.isSaving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
+      error: (err: any) => { this.isSaving.set(false); this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')); },
     });
   }
 
@@ -159,7 +159,14 @@ export class LedgerHealthMonitorComponent implements OnInit {
         this.lastRunHealthy.set(result.isHealthy ?? true);
         this.loadRecords();
       },
-      error: (err: any) => { this.isRunning.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      error: (err: any) => { this.isRunning.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

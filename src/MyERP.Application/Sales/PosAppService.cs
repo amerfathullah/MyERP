@@ -279,9 +279,11 @@ public class PosAppService : ApplicationService, IPosAppService
         await glService.RebuildSalesInvoiceGlAsync(invoice);
         await _invoiceRepository.UpdateAsync(invoice, autoSave: true);
 
-        // Deduct stock for stock items
-        if (input.WarehouseId.HasValue)
+        // Deduct stock for stock items using the resolved invoice warehouse (input override or POS profile default)
+        if (invoice.WarehouseId.HasValue)
         {
+            var effectiveWarehouseId = invoice.WarehouseId.Value;
+
             // Batch load MaintainStock flags to avoid N+1
             var posItemIds = input.Items.Select(i => i.ItemId).Distinct().ToArray();
             var itemQuery = await _itemRepository.GetQueryableAsync();
@@ -295,12 +297,12 @@ public class PosAppService : ApplicationService, IPosAppService
                 if (!stockItemIds.Contains(item.ItemId)) continue;
 
                 await _stockValuationService.CreateLedgerEntryAsync(
-                    input.CompanyId, item.ItemId, input.WarehouseId.Value,
+                    input.CompanyId, item.ItemId, effectiveWarehouseId,
                     invoice.IssueDate, -item.Quantity, item.UnitPrice,
                     "SalesInvoice", invoice.Id, CurrentTenant.Id);
 
                 await _binService.ApplyStockMovementAsync(
-                    item.ItemId, input.WarehouseId.Value, -item.Quantity, -(item.Quantity * item.UnitPrice));
+                    item.ItemId, effectiveWarehouseId, -item.Quantity, -(item.Quantity * item.UnitPrice));
             }
         }
 
