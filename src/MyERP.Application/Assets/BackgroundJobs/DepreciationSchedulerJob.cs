@@ -167,11 +167,11 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
                 foreach (var entry in bookGroup.OrderBy(e => e.ScheduleDate))
                 {
                     // Per ERPNext PR #59883 / commit 0b755e0ba8: check booked and due status of every row
-                    if (entry.IsBooked || entry.ScheduleDate > today)
+                    if (entry.IsBooked || entry.ScheduleDate.Date > today)
                         continue;
 
                     // Skip if schedule date falls in frozen accounting period
-                    if (company.AccountsFrozenTillDate.HasValue && entry.ScheduleDate <= company.AccountsFrozenTillDate.Value)
+                    if (company.AccountsFrozenTillDate.HasValue && entry.ScheduleDate.Date <= company.AccountsFrozenTillDate.Value.Date)
                         continue;
 
                     // Resolve open fiscal year covering entry.ScheduleDate (skip closed/missing prior FY)

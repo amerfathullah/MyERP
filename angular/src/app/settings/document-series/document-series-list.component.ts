@@ -6,6 +6,7 @@ import { DocumentSeriesService } from '../../proxy/core/document-series.service'
 import type { CreateDocumentSeriesDto, DocumentSeriesDto } from '../../proxy/core/models';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -95,7 +96,7 @@ export class DocumentSeriesListComponent implements OnInit {
   load() {
     this.seriesService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: res => this.items.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -105,7 +106,7 @@ export class DocumentSeriesListComponent implements OnInit {
     if (!companyId) { this.toaster.warn('::PleaseSelectCompanyFirst'); return; }
     this.seriesService.create({ ...this.newItem, companyId }).subscribe({
       next: () => { this.toaster.success('::SuccessfullySaved'); this.showForm = false; this.newItem = this.blankItem(); this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 }

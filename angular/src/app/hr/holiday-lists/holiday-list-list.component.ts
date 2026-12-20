@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { HolidayListService } from '../../proxy/human-resources/holiday-list.service';
 import type { HolidayListDto } from '../../proxy/human-resources/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-holiday-list',
@@ -71,7 +72,7 @@ export class HolidayListListComponent implements OnInit {
       next: (r) => { this.lists = r.items ?? []; this.isLoading = false; },
       error: (err: { error?: { error?: { message?: string } } }) => {
         this.isLoading = false;
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed'));
       },
     });
   }

@@ -11,6 +11,7 @@ import { FormsModule } from '@angular/forms';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const LOAN_STATUS = ['Draft', 'Sanctioned', 'Disbursed', 'PartiallyRepaid', 'FullyRepaid', 'Cancelled'] as const;
 const LOAN_TYPE = ['Term Loan', 'Demand Loan'] as const;
@@ -196,7 +197,7 @@ export class LoanDetailComponent implements OnInit {
       next: loan => { this.loan = loan; this.isLoading = false; this.repaymentAmount = loan.emi ?? 0; },
       error: (err: any) => {
         this.isLoading = false;
-        this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -206,21 +207,21 @@ export class LoanDetailComponent implements OnInit {
   sanction() {
     this.loanService.sanction(this.loan!.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullyUpdated'); this.load(this.loan!.id!); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
   disburse() {
     this.loanService.disburse(this.loan!.id!, { disbursementDate: this.disburseDate } as any).subscribe({
       next: () => { this.showDisburseModal = false; this.toaster.success('::SuccessfullyDisbursed'); this.load(this.loan!.id!); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
   recordRepayment() {
     this.loanService.recordRepayment(this.loan!.id!, { paymentDate: this.repaymentDate, amount: this.repaymentAmount } as any).subscribe({
       next: () => { this.showRepaymentModal = false; this.toaster.success('::SuccessfullyCreated'); this.load(this.loan!.id!); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -229,7 +230,7 @@ export class LoanDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.loanService.cancel(this.loan!.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.load(this.loan!.id!); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

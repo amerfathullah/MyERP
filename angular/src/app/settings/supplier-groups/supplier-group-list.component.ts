@@ -5,6 +5,7 @@ import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme
 import { LocalizationPipe } from '@abp/ng.core';
 import { SupplierGroupService } from '../../proxy/core/supplier-group.service';
 import { SupplierGroupDto } from '../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-supplier-group-list',
@@ -84,7 +85,7 @@ export class SupplierGroupListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
       });
     });
   }

@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { SupplierGroupService } from '../../proxy/core/supplier-group.service';
 import type { SupplierGroupDto } from '../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-supplier-group-form',
@@ -97,7 +98,7 @@ export class SupplierGroupFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/settings/supplier-groups']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 }

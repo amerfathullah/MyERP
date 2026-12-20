@@ -96,8 +96,9 @@ public class PricingRule : FullAuditedAggregateRoot<Guid>, IMultiTenant
         string? campaign = null, string? utmCampaign = null, decimal conversionFactor = 1m, bool sameTransactionUom = false)
     {
         if (IsDisabled) return false;
-        if (ValidFrom.HasValue && transactionDate < ValidFrom.Value) return false;
-        if (ValidUpto.HasValue && transactionDate > ValidUpto.Value) return false;
+        var txDay = transactionDate.Date;
+        if (ValidFrom.HasValue && txDay < ValidFrom.Value.Date) return false;
+        if (ValidUpto.HasValue && txDay > ValidUpto.Value.Date) return false;
         // Per ERPNext PR #65805 & PR #66801 (commits 1c2115d0b9, e6550008b5, a735c22e89):
         // strip IEEE/decimal float noise after scaling slab bounds by rule UOM conversion factor
         var effectiveFactor = conversionFactor > 0m ? conversionFactor : 1m;

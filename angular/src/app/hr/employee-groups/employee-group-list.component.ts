@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { EmployeeGroupService } from '../../proxy/human-resources/employee-group.service';
 import { EmployeeGroupDto } from '../../proxy/human-resources/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-employee-group-list',
@@ -89,7 +90,7 @@ export class EmployeeGroupListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
       });
     });
   }

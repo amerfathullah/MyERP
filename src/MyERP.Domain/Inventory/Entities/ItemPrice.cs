@@ -62,8 +62,9 @@ public class ItemPrice : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Check if this price is valid for the given date.</summary>
     public bool IsValidOnDate(DateTime date)
     {
-        if (ValidFrom.HasValue && date < ValidFrom.Value) return false;
-        if (ValidUpto.HasValue && date > ValidUpto.Value) return false;
+        var day = date.Date;
+        if (ValidFrom.HasValue && day < ValidFrom.Value.Date) return false;
+        if (ValidUpto.HasValue && day > ValidUpto.Value.Date) return false;
         return true;
     }
 }

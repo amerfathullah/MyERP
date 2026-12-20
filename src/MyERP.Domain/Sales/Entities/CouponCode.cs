@@ -116,8 +116,9 @@ public class CouponCode : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public bool IsValid(DateTime asOfDate, Guid? customerId = null)
     {
         if (!IsEnabled) return false;
-        if (ValidFrom.HasValue && asOfDate < ValidFrom.Value) return false;
-        if (ValidUpto.HasValue && asOfDate > ValidUpto.Value) return false;
+        var day = asOfDate.Date;
+        if (ValidFrom.HasValue && day < ValidFrom.Value.Date) return false;
+        if (ValidUpto.HasValue && day > ValidUpto.Value.Date) return false;
         if (MaximumUse > 0 && Used >= MaximumUse) return false;
         if (CouponType == CouponType.GiftCard && customerId != CustomerId) return false;
         return true;

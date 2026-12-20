@@ -9,6 +9,7 @@ import type { AttendanceDto, EmployeeDto } from '../../proxy/human-resources/mod
 import { attendanceStatusOptions } from '../../proxy/human-resources/attendance-status.enum';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 /**
  * Employee Attendance — daily present/absent/half-day/on-leave record.
@@ -141,7 +142,7 @@ export class AttendanceListComponent implements OnInit {
     this.employeeService.getList({ companyId, skipCount: 0, maxResultCount: 1000, sorting: '' } as any).subscribe({
       next: (r: any) => this.employees.set(r.items ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 
@@ -152,7 +153,7 @@ export class AttendanceListComponent implements OnInit {
       next: res => { this.records.set(res.items ?? []); this.loading.set(false); },
       error: (err: { error?: { error?: { message?: string } } }) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed'));
       },
     });
   }
@@ -205,7 +206,7 @@ export class AttendanceListComponent implements OnInit {
         this.loadRecords();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.saving.set(false);
       },
     });
@@ -221,7 +222,7 @@ export class AttendanceListComponent implements OnInit {
       this.service.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadRecords(); },
         error: (err: { error?: { error?: { message?: string } } }) =>
-          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

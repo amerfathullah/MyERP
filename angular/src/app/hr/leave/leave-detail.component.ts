@@ -7,6 +7,7 @@ import { Confirmation, ToasterService, ConfirmationService } from '@abp/ng.theme
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { LeaveService } from '../../proxy/human-resources/leave.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-leave-detail',
@@ -127,7 +128,7 @@ export class LeaveDetailComponent implements OnInit {
   getStatusClass(s: number) { return this.statusClasses[s] ?? 'bg-secondary'; }
 
   private showError(err: any): void {
-    this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 
   approve() {

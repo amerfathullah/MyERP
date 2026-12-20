@@ -105,13 +105,15 @@ public class LoyaltyPointService : DomainService
         var totalSpent = await GetTotalSpentAsync(customerId, loyaltyProgramId);
         var tier = program.DetermineTier(totalSpent, 0);
 
+        var postingDay = postingDate.Date;
+        var postingNextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var query = await _entryRepository.GetQueryableAsync();
         var earnEntries = query
             .Where(e => e.CustomerId == customerId
                 && e.LoyaltyProgramId == loyaltyProgramId
                 && e.Points > 0
-                && e.PostingDate <= postingDate
-                && (!e.ExpiryDate.HasValue || e.ExpiryDate.Value >= postingDate))
+                && e.PostingDate < postingNextDay
+                && (!e.ExpiryDate.HasValue || e.ExpiryDate.Value >= postingDay))
             .OrderBy(e => e.PostingDate)
             .ToList();
 
@@ -166,13 +168,15 @@ public class LoyaltyPointService : DomainService
     public async Task<int> GetAvailablePointsAsync(
         Guid customerId, Guid loyaltyProgramId, DateTime asOfDate, Guid? excludeInvoiceId = null)
     {
+        var asOfDay = asOfDate.Date;
+        var asOfNextDay = asOfDay == DateTime.MaxValue.Date ? DateTime.MaxValue : asOfDay.AddDays(1);
         var query = await _entryRepository.GetQueryableAsync();
         var earnQuery = query
             .Where(e => e.CustomerId == customerId
                 && e.LoyaltyProgramId == loyaltyProgramId
                 && e.Points > 0
-                && e.PostingDate <= asOfDate
-                && (!e.ExpiryDate.HasValue || e.ExpiryDate.Value >= asOfDate));
+                && e.PostingDate < asOfNextDay
+                && (!e.ExpiryDate.HasValue || e.ExpiryDate.Value >= asOfDay));
 
         if (excludeInvoiceId.HasValue)
         {

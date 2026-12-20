@@ -10,6 +10,7 @@ import { CompanyService } from '../../proxy/core/company.service';
 import { EmployeeStore } from '../store/employee.store';
 import type { CompanyDto } from '../../proxy/core/models';
 import type { EmployeeDto } from '../../proxy/human-resources/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -120,12 +121,12 @@ export class EmployeeFormComponent implements OnInit {
     if (this.isEditMode) {
       this.service.update(this.entityId!, dto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/hr/employees']); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::SaveFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
       });
     } else {
       this.service.create(dto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/hr/employees']); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::SaveFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
       });
     }
   }

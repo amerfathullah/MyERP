@@ -10,6 +10,7 @@ import { AccountService } from '../../proxy/accounting/account.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { PayrollEntryDto } from '../../proxy/human-resources/models';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -63,7 +64,7 @@ export class PayrollDetailComponent implements OnInit {
         this.entry = r;
         this.refreshBankAccounts();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
 
     // Load bank accounts for the bank entry dialog
@@ -75,7 +76,7 @@ export class PayrollDetailComponent implements OnInit {
             !a.isGroup && (a.accountSubType === 12 || a.accountSubType === 13)); // BankAccount=12, CashAccount=13
           this.refreshBankAccounts();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 
@@ -90,19 +91,19 @@ export class PayrollDetailComponent implements OnInit {
     const id = this.entry!.id!;
     const reload = () => this.service.get(id).subscribe({
       next: (r) => { this.entry = r; },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     if (action === 'submit') {
       this.service.submit(id).subscribe({
         next: () => reload(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     } else if (action === 'cancel') {
       this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
         if (status !== Confirmation.Status.confirm) return;
         this.service.cancel(id).subscribe({
           next: () => reload(),
-          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       });
     }
@@ -126,7 +127,7 @@ export class PayrollDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isCreatingBankEntry = false;
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

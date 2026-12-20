@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { PayrollService } from '../../proxy/human-resources/payroll.service';
 import type { PayrollEntryDto, CreatePayrollEntryDto } from '../../proxy/human-resources/models';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type PayrollEntity = PayrollEntryDto & { id: EntityId };
 
@@ -31,7 +32,7 @@ export const PayrollStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -48,7 +49,7 @@ export const PayrollStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
       )
@@ -62,7 +63,7 @@ export const PayrollStore = signalStore(
           toaster.success('::SuccessfullySubmitted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::SubmitFailed');
+          toaster.error(extractAbpErrorMessage(err, '::SubmitFailed'));
           return EMPTY;
         }),
       )
@@ -76,7 +77,7 @@ export const PayrollStore = signalStore(
           toaster.success('::SuccessfullyCancelled');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::CancelFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CancelFailed'));
           return EMPTY;
         }),
       )

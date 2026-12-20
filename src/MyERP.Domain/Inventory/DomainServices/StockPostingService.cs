@@ -605,7 +605,7 @@ public class StockPostingService : DomainService
             effectiveFrozenDate = DateTime.UtcNow.Date.AddDays(-company.StockFrozenUptoDays);
         }
 
-        if (effectiveFrozenDate.HasValue && postingDate <= effectiveFrozenDate.Value)
+        if (effectiveFrozenDate.HasValue && postingDate.Date <= effectiveFrozenDate.Value.Date)
         {
             // Role bypass: users with stock_auth_role can post to frozen periods
             if (!string.IsNullOrWhiteSpace(company.StockAuthRole)

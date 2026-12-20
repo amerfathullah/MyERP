@@ -7,6 +7,7 @@ import { LetterHeadService } from '../../proxy/core/letter-head.service';
 import { LetterHeadDto } from '../../proxy/core/models';
 import { LetterHeadFor } from '../../proxy/core/letter-head-for.enum';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-letter-head-list',
@@ -81,7 +82,7 @@ export class LetterHeadListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.setDefault(letterHead.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullySaved'); this.load(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
       });
     });
   }

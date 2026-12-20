@@ -9,6 +9,7 @@ import type { LeaveApplicationDto } from '../../proxy/human-resources/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -99,7 +100,7 @@ export class LeaveListComponent implements OnInit {
       next: r => { this.items.set(r.items ?? []); this.totalCount = r.totalCount ?? 0; this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -115,14 +116,14 @@ export class LeaveListComponent implements OnInit {
   approve(id: string) {
     this.service.approve(id).subscribe({
       next: () => { this.toaster.success('::SuccessfullyApproved'); this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
   reject(id: string) {
     this.service.reject(id).subscribe({
       next: () => { this.toaster.success('::SuccessfullyRejected'); this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 

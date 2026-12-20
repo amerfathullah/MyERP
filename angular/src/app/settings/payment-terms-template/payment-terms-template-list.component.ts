@@ -4,6 +4,7 @@ import { FormsModule, ReactiveFormsModule, FormBuilder, Validators, FormArray } 
 import { LocalizationPipe } from '@abp/ng.core';
 import { PaymentTermsTemplateService } from '../../proxy/accounting/payment-terms-template.service';
 import { Confirmation, ToasterService , ConfirmationService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -97,7 +98,7 @@ export class PaymentTermsTemplateListComponent implements OnInit {
   load() {
     this.pttService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.items.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -112,7 +113,7 @@ export class PaymentTermsTemplateListComponent implements OnInit {
     const dto = { ...this.form.value, terms: this.termsArray.value };
     this.pttService.create(dto as any).subscribe({
       next: () => { this.toaster.success('::SuccessfullySaved'); this.showForm = false; this.termsArray.clear(); this.form.reset(); this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -121,7 +122,7 @@ export class PaymentTermsTemplateListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.pttService.delete(id).subscribe({
         next: () => this.load(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

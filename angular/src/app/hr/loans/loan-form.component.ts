@@ -10,6 +10,7 @@ import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-loan-form',
@@ -130,7 +131,7 @@ export class LoanFormComponent implements OnInit {
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/hr/loans', created.id]);
       },
-      error: (err) => { this.saving = false; this.toaster.error(err?.error?.error?.message || '::FailedToSaveLoan'); }
+      error: (err) => { this.saving = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveLoan')); }
     });
   }
 }

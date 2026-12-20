@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { PrintFormatService } from '../../proxy/settings/print-format.service';
 import { PrintFormatDto } from '../../proxy/settings/models';
 import { PageEvent, PaginationComponent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-print-format-list',
@@ -81,7 +82,7 @@ export class PrintFormatListComponent implements OnInit {
         this.formats = res.items ?? [];
         this.totalCount = res.totalCount ?? 0;
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 }

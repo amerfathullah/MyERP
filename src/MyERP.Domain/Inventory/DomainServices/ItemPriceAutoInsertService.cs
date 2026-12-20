@@ -53,7 +53,9 @@ public class ItemPriceAutoInsertService : DomainService
             var conversion = item.ConversionFactor > 0 ? item.ConversionFactor : 1m;
             var effectivePriceListRate = Math.Round(rateToConsider / conversion, 4);
 
-            // Check if price already exists for this item+priceList+UOM covering the transaction date
+            // Check if price already exists for this item+priceList+UOM covering the transaction date (date-only bounds)
+            var txDay = context.TransactionDate.Date;
+            var txNextDay = txDay == DateTime.MaxValue.Date ? DateTime.MaxValue : txDay.AddDays(1);
             var existingQuery = await _itemPriceRepository.GetQueryableAsync();
             var existingPrice = existingQuery.FirstOrDefault(p =>
                 p.ItemId == item.ItemId &&
@@ -61,8 +63,8 @@ public class ItemPriceAutoInsertService : DomainService
                 p.Uom == (item.Uom ?? "Unit") &&
                 p.CustomerId == (context.IsSelling ? context.PartyId : null) &&
                 p.SupplierId == (context.IsSelling ? null : context.PartyId) &&
-                (p.ValidFrom == null || p.ValidFrom <= context.TransactionDate) &&
-                (p.ValidUpto == null || p.ValidUpto >= context.TransactionDate));
+                (p.ValidFrom == null || p.ValidFrom < txNextDay) &&
+                (p.ValidUpto == null || p.ValidUpto >= txDay));
 
             if (existingPrice != null)
             {

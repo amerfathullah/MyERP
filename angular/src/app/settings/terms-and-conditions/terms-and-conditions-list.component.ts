@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { TermsAndConditionsService } from '../../proxy/core/terms-and-conditions.service';
 import { TermsAndConditionsDto } from '../../proxy/core/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-terms-and-conditions-list',
@@ -97,7 +98,7 @@ export class TermsAndConditionsListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
       });
     });
   }

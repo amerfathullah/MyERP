@@ -7,6 +7,7 @@ import { EmailDigestService } from '../../proxy/core/email-digest.service';
 import { emailDigestFrequencyOptions } from '../../proxy/core/email-digest-frequency.enum';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { EmailDigestSendResultDto } from '../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-email-digest',
@@ -136,7 +137,7 @@ export class EmailDigestComponent implements OnInit {
         this.lastSentAt.set(s.lastSentAt ?? null);
         this.loading.set(false);
       },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.loading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -146,7 +147,7 @@ export class EmailDigestComponent implements OnInit {
     this.saving.set(true);
     this.service.updateSettings({ companyId: cid, ...this.settings }).subscribe({
       next: () => { this.saving.set(false); this.toaster.success('MyERP::SuccessfullySaved'); },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')); },
     });
   }
 
@@ -161,7 +162,7 @@ export class EmailDigestComponent implements OnInit {
         this.lastSentAt.set(new Date().toISOString());
         this.toaster.success('MyERP::DigestSent');
       },
-      error: (err: any) => { this.sending.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      error: (err: any) => { this.sending.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 }

@@ -131,7 +131,7 @@ public class PeriodClosingPostingService : DomainService
         var company = await _companyRepository.GetAsync(pcv.CompanyId);
 
         // 3. Accounts must not be frozen for the PCV posting date (PR #b3c2ba5381)
-        if (company.AccountsFrozenTillDate.HasValue && pcv.PostingDate <= company.AccountsFrozenTillDate.Value)
+        if (company.AccountsFrozenTillDate.HasValue && pcv.PostingDate.Date <= company.AccountsFrozenTillDate.Value.Date)
         {
             throw new BusinessException(MyERPDomainErrorCodes.AccountingPeriodClosed)
                 .WithData("frozenTill", company.AccountsFrozenTillDate.Value.ToString("yyyy-MM-dd"))

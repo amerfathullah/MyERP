@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { SalaryStructureService } from '../../proxy/human-resources/salary-structure.service';
 import type { SalaryStructureDto } from '../../proxy/human-resources/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-salary-structure-list',
@@ -73,7 +74,7 @@ export class SalaryStructureListComponent implements OnInit {
       next: (r) => { this.structures = r.items ?? []; this.isLoading = false; },
       error: (err: any) => {
         this.isLoading = false;
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

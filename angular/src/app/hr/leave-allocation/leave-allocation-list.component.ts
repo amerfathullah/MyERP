@@ -12,6 +12,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -60,7 +61,7 @@ export class LeaveAllocationListComponent implements OnInit {
         this.leaveTypeNames.set(map);
       },
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
     const companyId = this.companyContext.currentCompanyId() || undefined;
     if (companyId && !this.bulkForm.companyId) {
@@ -73,7 +74,7 @@ export class LeaveAllocationListComponent implements OnInit {
         this.employeeNames.set(map);
       },
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 
@@ -88,7 +89,7 @@ export class LeaveAllocationListComponent implements OnInit {
       },
       error: (err: { error?: { error?: { message?: string } } }) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed'));
       },
     });
   }
@@ -117,7 +118,7 @@ export class LeaveAllocationListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(id).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::DeleteFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
       });
     });
   }

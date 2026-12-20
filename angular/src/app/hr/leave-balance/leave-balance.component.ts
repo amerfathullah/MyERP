@@ -8,6 +8,7 @@ import { LeaveAllocationService } from '../../proxy/human-resources/leave-alloca
 import { LeaveService } from '../../proxy/human-resources/leave.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface LeaveBalanceRow {
   employeeId: string;
@@ -158,7 +159,7 @@ export class LeaveBalanceComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -187,7 +188,7 @@ export class LeaveBalanceComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

@@ -406,7 +406,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
     {
         // Validate accounting period is not closed/frozen
         var company = await _companyRepository.GetAsync(entry.CompanyId);
-        if (company.AccountsFrozenTillDate.HasValue && entry.PostingDate <= company.AccountsFrozenTillDate.Value)
+        if (company.AccountsFrozenTillDate.HasValue && entry.PostingDate.Date <= company.AccountsFrozenTillDate.Value.Date)
         {
             throw new BusinessException(MyERPDomainErrorCodes.AccountingPeriodClosed)
                 .WithData("frozenTill", company.AccountsFrozenTillDate.Value.ToString("yyyy-MM-dd"))
@@ -516,7 +516,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
 
         // Validate posting period is not frozen/closed (reversals can't post to locked periods)
         var company = await _companyRepository.GetAsync(entry.CompanyId);
-        if (company.AccountsFrozenTillDate.HasValue && entry.PostingDate <= company.AccountsFrozenTillDate.Value)
+        if (company.AccountsFrozenTillDate.HasValue && entry.PostingDate.Date <= company.AccountsFrozenTillDate.Value.Date)
         {
             throw new BusinessException(MyERPDomainErrorCodes.AccountingPeriodClosed)
                 .WithData("frozenTill", company.AccountsFrozenTillDate.Value.ToString("yyyy-MM-dd"))

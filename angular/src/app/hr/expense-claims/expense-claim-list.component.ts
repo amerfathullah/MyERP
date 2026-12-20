@@ -8,6 +8,7 @@ import { LoadingOverlayComponent } from '../../shared/components/loading-overlay
 import { ExpenseClaimService } from '../../proxy/human-resources/expense-claim.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ExpenseClaimDto } from '../../proxy/human-resources/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -81,7 +82,7 @@ export class ExpenseClaimListComponent implements OnInit {
       next: (r) => { this.items = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
       error: (err: { error?: { error?: { message?: string } } }) => {
         this.isLoading = false;
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed'));
       },
     });
   }

@@ -13,6 +13,7 @@ import type { TerritoryDto, TerritoryTargetDto } from '../../proxy/core/models';
 import type { EmployeeDto } from '../../proxy/human-resources/models';
 import type { FiscalYearDto } from '../../proxy/accounting/models';
 import type { ItemGroupDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-territory-form',
@@ -226,7 +227,7 @@ export class TerritoryFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.targetSaving.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -242,7 +243,7 @@ export class TerritoryFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.targetSaving.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -258,7 +259,7 @@ export class TerritoryFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/settings/territories']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 }

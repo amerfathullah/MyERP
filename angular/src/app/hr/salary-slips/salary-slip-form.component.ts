@@ -11,6 +11,7 @@ import { SalarySlipService } from '../../proxy/human-resources/salary-slip.servi
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { SalaryComponentService } from '../../proxy/human-resources/salary-component.service';
 import type { CreateSalarySlipDto, SalarySlipComponentInputDto } from '../../proxy/human-resources/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-salary-slip-form',
@@ -61,7 +62,7 @@ export class SalarySlipFormComponent implements OnInit {
     this.employeeService.getList({ companyId: this.companyId() || undefined, skipCount: 0, maxResultCount: 500 } as any)
       .subscribe({
         next: res => this.employees.set((res.items ?? []).map((e: any) => ({ id: e.id, name: e.fullName ?? e.name ?? e.id }))),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
 
     this.salaryComponentService.getList({ skipCount: 0, maxResultCount: 500 } as any).subscribe({
@@ -70,7 +71,7 @@ export class SalarySlipFormComponent implements OnInit {
         this.earningComponents.set(items.filter((c: any) => c.componentType === 0).map((c: any) => ({ id: c.id, name: c.name, isStatutory: !!c.isStatutory })));
         this.deductionComponents.set(items.filter((c: any) => c.componentType === 1).map((c: any) => ({ id: c.id, name: c.name, isStatutory: !!c.isStatutory })));
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
 
     if (this.isEditMode) {
@@ -91,7 +92,7 @@ export class SalarySlipFormComponent implements OnInit {
             salaryComponentId: d.salaryComponentId, componentName: d.componentName, amount: d.amount, isStatutory: d.isStatutory,
           })));
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     }
   }
@@ -169,12 +170,12 @@ export class SalarySlipFormComponent implements OnInit {
     if (this.isEditMode) {
       this.salarySlipService.update(this.entityId!, dto).subscribe({
         next: (s) => { this.toaster.success('::SuccessfullyUpdated'); this.router.navigate(['/hr/salary-slips', s.id]); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::FailedToCreate'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreate')),
       });
     } else {
       this.salarySlipService.create(dto).subscribe({
         next: (s) => { this.toaster.success('::SuccessfullyCreated'); this.router.navigate(['/hr/salary-slips', s.id]); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::FailedToCreate'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreate')),
       });
     }
   }

@@ -12,6 +12,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import type { LoanDto } from '../../proxy/human-resources/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const LOAN_STATUS = ['Draft', 'Sanctioned', 'Disbursed', 'PartiallyRepaid', 'FullyRepaid', 'Cancelled'] as const;
 
@@ -111,7 +112,7 @@ export class LoanListComponent implements OnInit {
         (res.items ?? []).forEach((e: any) => { map[e.id] = `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim() || e.employeeId || e.id; });
         this.employeeNames.set(map);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -133,7 +134,7 @@ export class LoanListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading = false;
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }

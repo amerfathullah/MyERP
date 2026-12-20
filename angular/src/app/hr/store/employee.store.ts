@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import type { EmployeeDto, CreateUpdateEmployeeDto } from '../../proxy/human-resources/models';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type EmployeeEntity = EmployeeDto & { id: EntityId };
 
@@ -31,7 +32,7 @@ export const EmployeeStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -48,7 +49,7 @@ export const EmployeeStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
       )
@@ -62,7 +63,7 @@ export const EmployeeStore = signalStore(
           toaster.success('::SuccessfullyDeleted');
         }))),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::DeleteFailed');
+          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
           return EMPTY;
         }),
       )

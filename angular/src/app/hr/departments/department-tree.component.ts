@@ -7,6 +7,7 @@ import { CompanyService } from '../../proxy/core/company.service';
 import type { DepartmentDto } from '../../proxy/human-resources/models';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 export interface DepartmentNode {
   id: string;
@@ -156,7 +157,7 @@ export class DepartmentTreeComponent implements OnInit {
     this.companyService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.companies.set((res.items ?? []).map((c: any) => ({ id: c.id, name: c.name }))),
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 
@@ -171,7 +172,7 @@ export class DepartmentTreeComponent implements OnInit {
       },
       error: (err: { error?: { error?: { message?: string } } }) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed'));
       },
     });
   }
@@ -283,7 +284,7 @@ export class DepartmentTreeComponent implements OnInit {
         this.cancelForm();
         this.loadData();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -293,7 +294,7 @@ export class DepartmentTreeComponent implements OnInit {
       this.service.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
         error: (err: { error?: { error?: { message?: string } } }) =>
-          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

@@ -5,6 +5,7 @@ import { LocalizationPipe , LocalizationService } from '@abp/ng.core';
 import { LeaveTypeService } from '../../proxy/human-resources/leave-type.service';
 import type { CreateUpdateLeaveTypeDto, LeaveTypeDetailDto } from '../../proxy/human-resources/models';
 import { Confirmation, ToasterService , ConfirmationService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -99,7 +100,7 @@ export class LeaveTypeListComponent implements OnInit {
   load() {
     this.leaveTypeService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => this.items.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -107,7 +108,7 @@ export class LeaveTypeListComponent implements OnInit {
     if (!this.newItem.name) return;
     this.leaveTypeService.create(this.newItem).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.showForm = false; this.newItem = { name: '', maxDaysAllowed: 12, isPaidLeave: true, allowCarryForward: false }; this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -116,7 +117,7 @@ export class LeaveTypeListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.leaveTypeService.delete(id).subscribe({
         next: () => { this.toaster.success(this.l('::SuccessfullyDeleted')); this.load(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
       });
     });
   }

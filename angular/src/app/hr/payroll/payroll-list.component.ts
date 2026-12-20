@@ -11,6 +11,7 @@ import { PayrollStore } from '../store/payroll.store';
 import { PayrollService } from '../../proxy/human-resources/payroll.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import type { CompanyDto } from '../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -103,7 +104,7 @@ export class PayrollListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoadingPreview = false;
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -124,7 +125,7 @@ export class PayrollListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isRunningPayroll = false;
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }

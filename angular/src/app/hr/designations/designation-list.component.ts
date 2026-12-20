@@ -5,6 +5,7 @@ import { DesignationService } from '../../proxy/human-resources/designation.serv
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface DesignationRow {
   id: string;
@@ -127,7 +128,7 @@ export class DesignationListComponent implements OnInit {
       next: res => { this.designations.set((res.items ?? []) as any); this.loading.set(false); },
       error: (err: { error?: { error?: { message?: string } } }) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed'));
       },
     });
   }
@@ -165,7 +166,7 @@ export class DesignationListComponent implements OnInit {
         this.loadDesignations();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.saving.set(false);
       },
     });
@@ -181,7 +182,7 @@ export class DesignationListComponent implements OnInit {
       this.designationService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadDesignations(); },
         error: (err: { error?: { error?: { message?: string } } }) =>
-          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

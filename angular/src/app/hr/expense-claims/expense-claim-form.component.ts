@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { ExpenseClaimService } from '../../proxy/human-resources';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-expense-claim-form',
   standalone: true,
@@ -119,7 +120,7 @@ export class ExpenseClaimFormComponent implements OnInit {
       next: () => { this.isDirty = false; this.router.navigate(['/hr/expense-claims']); },
       error: (err) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveExpenseClaim');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveExpenseClaim'));
       }
     });
   }

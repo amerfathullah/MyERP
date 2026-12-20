@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { SalarySlipService } from '../../proxy/human-resources/salary-slip.service';
 import type { SalarySlipDto } from '../../proxy/human-resources/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 
@@ -130,7 +131,7 @@ export class SalarySlipDetailComponent implements OnInit {
   submit(): void {
     this.salarySlipService.submit(this.slip()!.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.reload(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -139,7 +140,7 @@ export class SalarySlipDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.salarySlipService.cancel(this.slip()!.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.reload(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -149,7 +150,7 @@ export class SalarySlipDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.salarySlipService.delete(this.slip()!.id!).subscribe({
         next: () => this.router.navigate(['/hr/salary-slips']),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

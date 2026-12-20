@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { SalarySlipService } from '../../proxy/human-resources/salary-slip.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { SalarySlipDto } from '../../proxy/human-resources/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -96,7 +97,7 @@ export class SalarySlipListComponent implements OnInit {
         next: res => { this.slips.set(res.items ?? []); this.totalCount = res.totalCount ?? 0; this.isLoading.set(false); },
         error: (err: any) => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
   }

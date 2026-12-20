@@ -524,14 +524,15 @@ public class ItemDetailsResolverService : DomainService
 
             var itemPriceRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<ItemPrice, Guid>>();
             var query = await itemPriceRepo.GetQueryableAsync();
-            var asOfDate = transactionDate ?? DateTime.UtcNow.Date;
+            var asOfDay = (transactionDate ?? DateTime.UtcNow).Date;
+            var asOfNextDay = asOfDay == DateTime.MaxValue.Date ? DateTime.MaxValue : asOfDay.AddDays(1);
 
-            // Base filter: item + the one resolved price list + active + date-valid
+            // Base filter: item + the one resolved price list + active + date-valid (date-only bounds)
             var candidates = query.Where(p =>
                 p.ItemId == itemId &&
                 p.PriceListId == effectivePriceListId.Value &&
-                (!p.ValidFrom.HasValue || p.ValidFrom.Value <= asOfDate) &&
-                (!p.ValidUpto.HasValue || p.ValidUpto.Value >= asOfDate));
+                (!p.ValidFrom.HasValue || p.ValidFrom.Value < asOfNextDay) &&
+                (!p.ValidUpto.HasValue || p.ValidUpto.Value >= asOfDay));
 
             // Priority 1: party-specific price (supplier for buying, customer for selling)
             if (partyId.HasValue)

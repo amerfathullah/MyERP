@@ -8,6 +8,7 @@ import { AuthorizationRuleService } from '../../proxy/core/authorization-rule.se
 import type { AuthorizationRuleDto } from '../../proxy/core/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-authorization-rule-list',
@@ -101,7 +102,7 @@ export class AuthorizationRuleListComponent implements OnInit {
       sorting: '',
     }).subscribe({
       next: res => { this.rules = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
   }
 

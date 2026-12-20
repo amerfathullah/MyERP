@@ -5,6 +5,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { SalaryComponentService } from '../../proxy/human-resources/salary-component.service';
 import type { CreateUpdateSalaryComponentDto, SalaryComponentDto } from '../../proxy/human-resources/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -99,7 +100,7 @@ export class SalaryComponentListComponent implements OnInit {
   load() {
     this.service.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => this.items.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -107,7 +108,7 @@ export class SalaryComponentListComponent implements OnInit {
     if (!this.newItem.name) return;
     this.service.create(this.newItem).subscribe({
       next: () => { this.toaster.success('MyERP::SuccessfullySaved'); this.showForm = false; this.newItem = { name: '', componentType: 0, isStatutory: false, isTaxApplicable: true }; this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -116,7 +117,7 @@ export class SalaryComponentListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(id).subscribe({
         next: () => { this.toaster.success('MyERP::SuccessfullyDeleted'); this.load(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
       });
     });
   }

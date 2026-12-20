@@ -9,6 +9,7 @@ import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import type { ShiftAssignmentDto, ShiftTypeDto, EmployeeDto } from '../../proxy/human-resources/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 /**
  * Shift Assignment — assigns a Shift Type to an employee for a date range.
@@ -150,12 +151,12 @@ export class ShiftAssignmentListComponent implements OnInit {
     this.loadAssignments();
     this.shiftTypeService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' }).subscribe({
       next: r => this.shiftTypes.set(r.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.employeeService.getList({ companyId, skipCount: 0, maxResultCount: 1000, sorting: '' } as any).subscribe({
       next: (r: any) => this.employees.set(r.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -166,7 +167,7 @@ export class ShiftAssignmentListComponent implements OnInit {
       next: res => { this.assignments.set(res.items ?? []); this.loading.set(false); },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -212,7 +213,7 @@ export class ShiftAssignmentListComponent implements OnInit {
         this.loadAssignments();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.saving.set(false);
       },
     });
@@ -227,7 +228,7 @@ export class ShiftAssignmentListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadAssignments(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

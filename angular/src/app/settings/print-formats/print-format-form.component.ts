@@ -5,6 +5,7 @@ import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { PrintFormatService } from '../../proxy/settings/print-format.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-print-format-form',
@@ -92,7 +93,7 @@ export class PrintFormatFormComponent implements OnInit {
       next: () => {
         this.router.navigate(['/settings/print-formats']);
       },
-      error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSavePrintFormat'),
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToSavePrintFormat')),
     });
   }
 }

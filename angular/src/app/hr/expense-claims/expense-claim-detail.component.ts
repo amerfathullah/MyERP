@@ -6,6 +6,7 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { ExpenseClaimService } from '../../proxy/human-resources/expense-claim.service';
 import type { ExpenseClaimDto } from '../../proxy/human-resources/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
@@ -177,7 +178,7 @@ export class ExpenseClaimDetailComponent implements OnInit {
     this.service.get(this.id).subscribe({
       next: (r) => this.claim = r,
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 
@@ -195,7 +196,7 @@ export class ExpenseClaimDetailComponent implements OnInit {
     this.actionLoading.set(true);
     this.service.submit(this.id).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.load(); this.actionLoading.set(false); },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.actionLoading.set(false); }
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.actionLoading.set(false); }
     });
   }
 
@@ -203,7 +204,7 @@ export class ExpenseClaimDetailComponent implements OnInit {
     this.actionLoading.set(true);
     this.service.approve(this.id).subscribe({
       next: () => { this.toaster.success('::SuccessfullyApproved'); this.load(); this.actionLoading.set(false); },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.actionLoading.set(false); }
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.actionLoading.set(false); }
     });
   }
 
@@ -211,7 +212,7 @@ export class ExpenseClaimDetailComponent implements OnInit {
     this.actionLoading.set(true);
     this.service.reject(this.id).subscribe({
       next: () => { this.toaster.success('::SuccessfullyRejected'); this.load(); this.actionLoading.set(false); },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.actionLoading.set(false); }
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.actionLoading.set(false); }
     });
   }
 
@@ -224,7 +225,7 @@ export class ExpenseClaimDetailComponent implements OnInit {
         this.load();
         this.actionLoading.set(false);
       },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.actionLoading.set(false); }
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.actionLoading.set(false); }
     });
   }
 
@@ -234,7 +235,7 @@ export class ExpenseClaimDetailComponent implements OnInit {
       this.actionLoading.set(true);
       this.service.cancel(this.id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.load(); this.actionLoading.set(false); },
-        error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.actionLoading.set(false); }
+        error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.actionLoading.set(false); }
       });
     });
   }

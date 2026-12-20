@@ -5,6 +5,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { EmailTemplateService } from '../../proxy/core/email-template.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-email-template-list',
@@ -129,7 +130,7 @@ export class EmailTemplateListComponent implements OnInit {
     this.isLoading = true;
     this.emailTemplateService.getList().subscribe({
       next: res => { this.templates = res ?? []; this.isLoading = false; },
-      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
   }
 
@@ -185,7 +186,7 @@ export class EmailTemplateListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.emailTemplateService.delete(id).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

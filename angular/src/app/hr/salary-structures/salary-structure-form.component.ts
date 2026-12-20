@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { SalaryStructureService } from '../../proxy/human-resources';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-salary-structure-form', standalone: true,
@@ -82,7 +83,7 @@ export class SalaryStructureFormComponent {
         next: () => { this.isDirty = false; this.router.navigate(['/hr/salary-structures']); },
         error: (err) => {
           this.saving = false;
-          this.toaster.error(err?.error?.error?.message || '::FailedToSaveSalaryStructure');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveSalaryStructure'));
         }
       });
   }

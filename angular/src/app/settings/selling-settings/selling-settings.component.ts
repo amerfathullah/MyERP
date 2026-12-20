@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ErpSettingsService } from '../../proxy/settings/erp-settings.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-selling-settings',
@@ -192,7 +193,7 @@ export class SellingSettingsComponent implements OnInit {
   ngOnInit() {
     this.service.getGroup('Selling').subscribe({
       next: (data) => { this.settings = data; this.loading.set(false); },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.loading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -200,7 +201,7 @@ export class SellingSettingsComponent implements OnInit {
     this.saving.set(true);
     this.service.update(this.settings).subscribe({
       next: () => { this.saving.set(false); this.toaster.success('MyERP::SuccessfullySaved'); },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')); },
     });
   }
 }
