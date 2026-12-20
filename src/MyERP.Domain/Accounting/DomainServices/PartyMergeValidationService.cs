@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Accounting.Entities;
@@ -33,21 +34,29 @@ public class PartyMergeValidationService : DomainService
 
         foreach (var company in companies)
         {
-            var oldPartyCurrency = pleQuery
+            var oldPartyCurrencies = pleQuery
                 .Where(p => p.CompanyId == company.Id && p.PartyType == partyType && p.PartyId == oldPartyId && !p.Delinked)
-                .Select(p => p.AccountCurrency)
-                .FirstOrDefault();
+                .Select(p => p.AccountCurrency ?? string.Empty)
+                .Where(c => c.Length > 0)
+                .Distinct()
+                .ToList();
 
-            var newPartyCurrency = pleQuery
+            var newPartyCurrencies = pleQuery
                 .Where(p => p.CompanyId == company.Id && p.PartyType == partyType && p.PartyId == newPartyId && !p.Delinked)
-                .Select(p => p.AccountCurrency)
-                .FirstOrDefault();
+                .Select(p => p.AccountCurrency ?? string.Empty)
+                .Where(c => c.Length > 0)
+                .Distinct()
+                .ToList();
 
-            if (!string.IsNullOrEmpty(oldPartyCurrency) && !string.IsNullOrEmpty(newPartyCurrency)
-                && !string.Equals(oldPartyCurrency, newPartyCurrency, StringComparison.OrdinalIgnoreCase))
+            if (oldPartyCurrencies.Count > 0 && newPartyCurrencies.Count > 0)
             {
-                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", $"Cannot merge {partyType} '{oldPartyName}' into '{newPartyName}' as both have existing accounting entries in different currencies for company '{company.Name}'.");
+                var oldSet = new HashSet<string>(oldPartyCurrencies, StringComparer.OrdinalIgnoreCase);
+                var newSet = new HashSet<string>(newPartyCurrencies, StringComparer.OrdinalIgnoreCase);
+                if (!oldSet.SetEquals(newSet))
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Cannot merge {partyType} '{oldPartyName}' into '{newPartyName}' as both have existing accounting entries in different currencies for company '{company.Name}'.");
+                }
             }
         }
     }

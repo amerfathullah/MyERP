@@ -38,11 +38,13 @@ public class TrialBalanceValidationService : DomainService
     public async Task<TrialBalanceValidationResult> ValidateAsync(
         Guid companyId, DateTime fromDate, DateTime toDate)
     {
+        var fromDateStart = fromDate.Date;
+        var toDateExclusive = toDate.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : toDate.Date.AddDays(1);
         var query = await _jeRepository.GetQueryableAsync();
         var postedEntries = query
             .Where(je => je.CompanyId == companyId
                 && je.Status == Core.DocumentStatus.Posted
-                && je.PostingDate >= fromDate && je.PostingDate <= toDate)
+                && je.PostingDate >= fromDateStart && je.PostingDate < toDateExclusive)
             .ToList();
 
         var result = new TrialBalanceValidationResult
@@ -75,7 +77,6 @@ public class TrialBalanceValidationService : DomainService
         result.TotalDebit = totalDebit;
         result.TotalCredit = totalCredit;
         result.Difference = totalDebit - totalCredit;
-        result.IsBalanced = Math.Abs(result.Difference) < 0.01m; // tolerance for rounding
 
         // Check 2: Per-Voucher Balance (find unbalanced JEs)
         foreach (var je in postedEntries)
@@ -97,6 +98,8 @@ public class TrialBalanceValidationService : DomainService
                 });
             }
         }
+
+        result.IsBalanced = Math.Abs(result.Difference) < 0.01m && result.UnbalancedEntries.Count == 0; // tolerance for rounding
 
         return result;
     }

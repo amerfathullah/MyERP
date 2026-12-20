@@ -95,9 +95,10 @@ public class CommonPartyAccountingService : DomainService
                     .WithData("reason", "No receivable account configured for the Common Party Accounting primary party.");
         }
 
+        var postingDate = ctx.PostingDate.Date;
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
         var fiscalYear = fyQuery.FirstOrDefault(fy =>
-            fy.CompanyId == ctx.CompanyId && fy.StartDate <= ctx.PostingDate && fy.EndDate >= ctx.PostingDate);
+            fy.CompanyId == ctx.CompanyId && !fy.IsClosed && fy.StartDate <= postingDate && fy.EndDate >= postingDate);
         if (fiscalYear == null) return null;
 
         // 3-way exchange rate resolution per the skill's algorithm (secondary→default, primary→default,

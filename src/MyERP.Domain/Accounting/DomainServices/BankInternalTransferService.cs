@@ -50,14 +50,14 @@ public class BankInternalTransferService : DomainService
 
         var txDate = tx.TransactionDate.Date;
         var minDate = txDate.AddDays(-transferMatchDays);
-        var maxDate = txDate.AddDays(transferMatchDays).AddDays(1).AddTicks(-1);
+        var maxDateExclusive = txDate.AddDays(transferMatchDays + 1);
 
         // Search for opposite-sign transaction in a different bank account
         var mirrorCandidates = query
             .Where(t => t.CompanyId == tx.CompanyId
                      && t.BankAccountId != tx.BankAccountId
                      && t.TransactionDate >= minDate
-                     && t.TransactionDate <= maxDate
+                     && t.TransactionDate < maxDateExclusive
                      && !t.IsReconciled
                      && t.Id != tx.Id)
             .ToList();
@@ -65,10 +65,13 @@ public class BankInternalTransferService : DomainService
         decimal txWithdrawal = tx.Withdrawal > 0 ? tx.Withdrawal : (tx.Amount < 0 ? Math.Abs(tx.Amount) : 0);
         decimal txDeposit = tx.Deposit > 0 ? tx.Deposit : (tx.Amount > 0 ? tx.Amount : 0);
 
-        // Match opposite direction: withdrawal ↔ deposit (per ERPNext PR #58766)
+        // Match opposite direction and same currency: withdrawal ↔ deposit (per ERPNext PR #58766)
         var matches = mirrorCandidates
             .Where(m =>
             {
+                if (!string.Equals(m.CurrencyCode, tx.CurrencyCode, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
                 decimal mWithdrawal = m.Withdrawal > 0 ? m.Withdrawal : (m.Amount < 0 ? Math.Abs(m.Amount) : 0);
                 decimal mDeposit = m.Deposit > 0 ? m.Deposit : (m.Amount > 0 ? m.Amount : 0);
                 return (txWithdrawal > 0 && Math.Abs(mDeposit - txWithdrawal) < 0.01m) ||

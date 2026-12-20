@@ -261,7 +261,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
       },
       error: (err) => {
         this.previewLoading = false;
-        this.toaster.error(err?.error?.error?.message ?? '::Failed');
+        this.toaster.error(this.extractErrorMessage(err, '::Failed'));
       },
     });
   }
@@ -273,7 +273,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
           this.toaster.success('::SuccessfullySaved');
           this.router.navigate(['/accounting/process-deferred-accounting', res.id]);
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+        error: (err) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
       });
     } else if (this.processId) {
       this.service.update(this.processId, this.form.value).subscribe({
@@ -281,7 +281,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
           this.process = res;
           this.toaster.success('::SuccessfullySaved');
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+        error: (err) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
       });
     }
   }
@@ -296,7 +296,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
           this.localization.instant('::ProcessDeferredProcessed', String(res.entriesProcessed ?? 0))
         );
       },
-      error: (err) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
     });
   }
 
@@ -310,8 +310,15 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
           this.process = res;
           this.toaster.success('::ProcessDeferredCancelled');
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+        error: (err) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
       });
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

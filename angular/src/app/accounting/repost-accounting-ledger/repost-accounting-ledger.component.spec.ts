@@ -32,4 +32,31 @@ describe('RepostAccountingLedgerComponent', () => {
     expect(comp.isLoading).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Repost list failed');
   });
+
+  it('surfaces nested ABP data.reason error when resolving a voucher fails', () => {
+    const toaster = { error: vi.fn(), success: vi.fn(), warn: vi.fn() };
+    const service = {
+      resolveVoucher: vi.fn().mockReturnValue(
+        throwError(() => ({
+          error: { error: { message: 'Validation error', data: { reason: 'Voucher is in closed period' } } },
+        })),
+      ),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: RepostAccountingLedgerService, useValue: service },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new RepostAccountingLedgerComponent());
+    comp.pickType = 'SalesInvoice';
+    comp.pickNumber = 'SINV-001';
+    comp.addVoucher();
+
+    expect(comp.resolving).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Voucher is in closed period');
+  });
 });
