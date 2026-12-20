@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using MyERP.Sales.DomainServices;
 using MyERP.Sales.Entities;
 using MyERP.Core;
 using Microsoft.Extensions.Logging;
@@ -65,14 +66,21 @@ public class AutoDunningJob : AsyncBackgroundJob<AutoDunningJobArgs>, ITransient
             return;
         }
 
+        // Load company dunnings with OverduePayments once (fallback to GetQueryableAsync for unstubbed unit-test mocks)
+        var dunningDetailsQuery = await _dunningRepository.WithDetailsAsync(d => d.OverduePayments);
+        var dunningQuery = dunningDetailsQuery != null && dunningDetailsQuery.Any()
+            ? dunningDetailsQuery
+            : await _dunningRepository.GetQueryableAsync();
+        var companyDunnings = dunningQuery
+            .Where(d => d.CompanyId == args.CompanyId)
+            .ToList();
+
         // Get existing active dunnings to avoid duplicates
-        var dunningQuery = await _dunningRepository.GetQueryableAsync();
-        var activeDunningInvoiceIds = dunningQuery
-            .Where(d => d.CompanyId == args.CompanyId
-                && (d.Status == DocumentStatus.Draft || d.Status == DocumentStatus.Submitted))
+        var activeDunningInvoiceIds = companyDunnings
+            .Where(d => d.Status == DocumentStatus.Draft || d.Status == DocumentStatus.Submitted)
             .SelectMany(d => d.OverduePayments.Select(p => p.SalesInvoiceId))
             .Distinct()
-            .ToList();
+            .ToHashSet();
 
         // Filter out invoices already under active dunning
         var eligibleInvoices = overdueInvoices
@@ -85,6 +93,16 @@ public class AutoDunningJob : AsyncBackgroundJob<AutoDunningJobArgs>, ITransient
             return;
         }
 
+        // Per ERPNext PR #71704: track last paid dunning posting date per invoice so overdue days start after it
+        // (Dunning.Resolve() transitions Status to DocumentStatus.Posted).
+        var paidDunningDateByInvoice = companyDunnings
+            .Where(d => d.Status is DocumentStatus.Submitted or DocumentStatus.Posted or DocumentStatus.Completed
+                && d.DunningAmount > 0m
+                && d.UnpaidDunningAmount <= 0m)
+            .SelectMany(d => d.OverduePayments.Select(p => new { p.SalesInvoiceId, d.PostingDate }))
+            .GroupBy(x => x.SalesInvoiceId)
+            .ToDictionary(g => g.Key, g => g.Max(x => x.PostingDate));
+
         // Group by customer
         var byCustomer = eligibleInvoices.GroupBy(si => si.CustomerId);
         var created = 0;
@@ -95,11 +113,10 @@ public class AutoDunningJob : AsyncBackgroundJob<AutoDunningJobArgs>, ITransient
             {
             var customerId = group.Key;
 
-            // Determine dunning level: count existing submitted dunnings for this customer + 1
-            var existingLevel = dunningQuery
+            // Determine dunning level: highest existing submitted/resolved dunning level for this customer + 1
+            var existingLevel = companyDunnings
                 .Where(d => d.CustomerId == customerId
-                    && d.CompanyId == args.CompanyId
-                    && d.Status == DocumentStatus.Submitted)
+                    && d.Status is DocumentStatus.Submitted or DocumentStatus.Posted or DocumentStatus.Completed)
                 .Select(d => d.DunningLevel)
                 .OrderByDescending(l => l)
                 .FirstOrDefault();
@@ -118,7 +135,12 @@ public class AutoDunningJob : AsyncBackgroundJob<AutoDunningJobArgs>, ITransient
             var totalBaseOutstanding = 0m;
             foreach (var invoice in group)
             {
-                var overdueDays = (int)(today - invoice.DueDate!.Value).TotalDays;
+                var defaultOverdueDays = Math.Max(0, (int)(today - invoice.DueDate!.Value.Date).TotalDays);
+                paidDunningDateByInvoice.TryGetValue(invoice.Id, out var lastPaidDate);
+                var overdueDays = DunningManager.CalculateInterestDays(
+                    today,
+                    defaultOverdueDays,
+                    lastPaidDate == default ? null : lastPaidDate);
                 var baseOutstanding = invoice.OutstandingAmount * (invoice.ExchangeRate > 0 ? invoice.ExchangeRate : 1m);
                 totalBaseOutstanding += baseOutstanding;
                 dunning.AddOverduePayment(invoice.Id, baseOutstanding, invoice.DueDate.Value, overdueDays);

@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using MyERP.Core;
+using MyERP.Inventory.DomainServices;
 using MyERP.Inventory.Entities;
 using MyERP.Sales.Entities;
 using Volo.Abp.BackgroundJobs;
@@ -20,15 +21,26 @@ public class StockReservationAutoCancelJob : AsyncBackgroundJob<StockReservation
 {
     private readonly IRepository<StockReservationEntry, Guid> _reservationRepository;
     private readonly IRepository<SalesOrder, Guid> _salesOrderRepository;
+    private readonly BinService? _binService;
     private readonly ILogger<StockReservationAutoCancelJob> _logger;
 
     public StockReservationAutoCancelJob(
         IRepository<StockReservationEntry, Guid> reservationRepository,
         IRepository<SalesOrder, Guid> salesOrderRepository,
         ILogger<StockReservationAutoCancelJob> logger)
+        : this(reservationRepository, salesOrderRepository, null, logger)
+    {
+    }
+
+    public StockReservationAutoCancelJob(
+        IRepository<StockReservationEntry, Guid> reservationRepository,
+        IRepository<SalesOrder, Guid> salesOrderRepository,
+        BinService? binService,
+        ILogger<StockReservationAutoCancelJob> logger)
     {
         _reservationRepository = reservationRepository;
         _salesOrderRepository = salesOrderRepository;
+        _binService = binService;
         _logger = logger;
     }
 
@@ -72,8 +84,17 @@ public class StockReservationAutoCancelJob : AsyncBackgroundJob<StockReservation
             {
                 try
                 {
+                    var remainingReserved = reservation.AvailableQty;
                     reservation.Cancel();
                     await _reservationRepository.UpdateAsync(reservation);
+                    if (remainingReserved > 0m && _binService != null)
+                    {
+                        await _binService.UpdateReservedQtyAsync(
+                            reservation.ItemId,
+                            reservation.WarehouseId,
+                            -remainingReserved,
+                            args.TenantId ?? reservation.TenantId);
+                    }
                     cancelledCount++;
                 }
                 catch (Exception ex)

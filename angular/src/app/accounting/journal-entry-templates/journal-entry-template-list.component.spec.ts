@@ -32,4 +32,33 @@ describe('JournalEntryTemplateListComponent', () => {
     comp.delete({ id: 'tpl-1' } as any);
     expect(toaster.error).toHaveBeenCalledWith('Template in use');
   });
+
+  it('prefers nested ABP data.detail and data.reason on template list failures', () => {
+    const service = {
+      getList: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { message: 'Generic', data: { detail: 'Company context missing' } } } }))
+      ),
+      delete: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { message: 'Generic', data: { reason: 'Template referenced by recurring schedule' } } } }))
+      ),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+    const confirmation = { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: JournalEntryTemplateService, useValue: service },
+        { provide: ConfirmationService, useValue: confirmation },
+        { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new JournalEntryTemplateListComponent());
+    comp.loadData();
+    expect(toaster.error).toHaveBeenCalledWith('Company context missing');
+
+    comp.delete({ id: 'tpl-1' } as any);
+    expect(toaster.error).toHaveBeenCalledWith('Template referenced by recurring schedule');
+  });
 });

@@ -190,9 +190,16 @@ export class JournalEntryTemplateFormComponent implements OnInit {
         this.router.navigate(['/accounting/journal-entry-templates']);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::SaveFailed'));
         this.isSaving.set(false);
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

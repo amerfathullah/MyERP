@@ -81,4 +81,38 @@ describe('PaymentLedgerRepostComponent', () => {
     expect(comp.isProcessing()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Batch repost failed');
   });
+
+  it('prefers nested ABP data.detail and data.reason on payment ledger repost failures', () => {
+    const toaster = { success: vi.fn(), error: vi.fn() };
+    const repostService = {
+      repost: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { message: 'Generic', data: { detail: 'Voucher falls in closed accounting period' } } } }))
+      ),
+      repostForCompany: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { message: 'Generic', data: { reason: 'Invalid fromDate range' } } } }))
+      ),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: PaymentLedgerRepostService, useValue: repostService },
+        { provide: SalesInvoiceService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PurchaseInvoiceService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PaymentEntryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: JournalEntryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PaymentLedgerRepostComponent());
+    comp.voucherType = 'SalesInvoice';
+    comp.voucherId = 'si-1';
+    comp.repostSingle();
+    expect(toaster.error).toHaveBeenCalledWith('Voucher falls in closed accounting period');
+
+    comp.fromDate = '2026-01-01';
+    comp.repostCompany();
+    expect(toaster.error).toHaveBeenCalledWith('Invalid fromDate range');
+  });
 });

@@ -54,7 +54,9 @@ public class PayrollStatutoryRemittanceReminderJob : AsyncBackgroundJob<PayrollS
         _logger.LogInformation("PayrollStatutoryRemittanceReminderJob: Checking statutory deductions for company {CompanyId} for payroll period {Period}",
             args.CompanyId, prevMonthStart.ToString("yyyy-MM"));
 
-        var query = await _salarySlipRepository.WithDetailsAsync(s => s.Deductions);
+        // SalarySlip.Deductions is a computed view over _components (which is AutoIncluded in MyERPDbContext).
+        // Calling WithDetailsAsync(s => s.Deductions) throws in EF Core because Deductions is ignored.
+        var query = await _salarySlipRepository.GetQueryableAsync();
         var slips = query
             .Where(s => s.CompanyId == args.CompanyId &&
                         s.Status == DocumentStatus.Submitted &&
@@ -65,11 +67,13 @@ public class PayrollStatutoryRemittanceReminderJob : AsyncBackgroundJob<PayrollS
         if (!slips.Any())
             return;
 
-        var allDeductions = slips.SelectMany(s => s.Deductions).ToList();
-        var statutoryDeductions = allDeductions.Where(d => d.IsStatutory).ToList();
+        var statutoryDeductions = slips
+            .SelectMany(s => s.Deductions)
+            .Where(d => d.IsStatutory)
+            .ToList();
         var totalStatutory = statutoryDeductions.Sum(d => d.Amount);
 
-        if (totalStatutory <= 0 && !allDeductions.Any())
+        if (totalStatutory <= 0)
             return;
 
         var daysRemaining = 15 - asOfDate.Day;

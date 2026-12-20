@@ -60,13 +60,30 @@ public class LeaveAutoAllocationJob : AsyncBackgroundJob<LeaveAutoAllocationJobA
             .ToList();
 
         var allocQuery = await _allocationRepository.GetQueryableAsync();
+        var prevYearStart = startOfYear.AddYears(-1);
+        var prevYearEnd = endOfYear.AddYears(-1);
+
         var currentAllocations = allocQuery
             .Where(a => a.CompanyId == args.CompanyId && a.FromDate >= startOfYear && a.ToDate <= endOfYear)
+            .ToList();
+
+        var prevYearAllocations = allocQuery
+            .Where(a => a.CompanyId == args.CompanyId && a.FromDate >= prevYearStart && a.ToDate <= prevYearEnd)
             .ToList();
 
         var allocatedCount = 0;
         foreach (var emp in activeEmployees)
         {
+            // Per ERPNext leave_allocation.py: skip employees who haven't joined by year end or already left before year start.
+            if (emp.DateOfJoining.HasValue && emp.DateOfJoining.Value.Date > endOfYear.Date)
+                continue;
+            if (emp.DateOfResignation.HasValue && emp.DateOfResignation.Value.Date < startOfYear.Date)
+                continue;
+
+            var allocationFromDate = emp.DateOfJoining.HasValue && emp.DateOfJoining.Value.Date > startOfYear.Date
+                ? DateTime.SpecifyKind(emp.DateOfJoining.Value.Date, DateTimeKind.Utc)
+                : startOfYear;
+
             foreach (var leaveType in activeLeaveTypes)
             {
                 var existing = currentAllocations.FirstOrDefault(a => a.EmployeeId == emp.Id && a.LeaveTypeId == leaveType.Id);
@@ -78,15 +95,9 @@ public class LeaveAutoAllocationJob : AsyncBackgroundJob<LeaveAutoAllocationJobA
 
                 if (leaveType.AllowCarryForward)
                 {
-                    var prevYearStart = startOfYear.AddYears(-1);
-                    var prevYearEnd = endOfYear.AddYears(-1);
-
-                    var prevAlloc = allocQuery.FirstOrDefault(a =>
-                        a.CompanyId == args.CompanyId &&
+                    var prevAlloc = prevYearAllocations.FirstOrDefault(a =>
                         a.EmployeeId == emp.Id &&
-                        a.LeaveTypeId == leaveType.Id &&
-                        a.FromDate >= prevYearStart &&
-                        a.ToDate <= prevYearEnd);
+                        a.LeaveTypeId == leaveType.Id);
 
                     if (prevAlloc != null && prevAlloc.Balance > 0)
                     {
@@ -95,7 +106,7 @@ public class LeaveAutoAllocationJob : AsyncBackgroundJob<LeaveAutoAllocationJobA
                             : prevAlloc.Balance;
                         if (leaveType.CarryForwardExpiryMonths > 0)
                         {
-                            carryForwardExpiry = startOfYear.AddMonths(leaveType.CarryForwardExpiryMonths);
+                            carryForwardExpiry = allocationFromDate.AddMonths(leaveType.CarryForwardExpiryMonths);
                         }
                     }
                 }
@@ -105,7 +116,7 @@ public class LeaveAutoAllocationJob : AsyncBackgroundJob<LeaveAutoAllocationJobA
                     args.CompanyId,
                     emp.Id,
                     leaveType.Id,
-                    startOfYear,
+                    allocationFromDate,
                     endOfYear,
                     leaveType.MaxDaysAllowed,
                     args.TenantId ?? emp.TenantId)

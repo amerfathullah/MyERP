@@ -157,14 +157,14 @@ export class JournalEntryFormComponent implements OnInit {
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe({
         next: (res) => this.companies.set(res.items ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
 
     if (cid) {
       this.templateService.getList({ companyId: cid, maxResultCount: 100 } as any)
         .subscribe({
           next: (res) => this.templates.set((res.items ?? []).filter(t => t.isActive)),
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
         });
     }
 
@@ -359,7 +359,7 @@ export class JournalEntryFormComponent implements OnInit {
         // The form was patched from an HTTP callback; the grid columns and totals read it through getters.
         this.cdr.markForCheck();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -453,13 +453,13 @@ export class JournalEntryFormComponent implements OnInit {
           },
           error: (err: any) => {
             this.saving.set(false);
-            this.toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+            this.toaster.error(this.extractErrorMessage(err, '::CreateFailed'));
           },
         });
       },
       error: (err: any) => {
         this.saving.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -469,4 +469,11 @@ export class JournalEntryFormComponent implements OnInit {
   }
 
   hasUnsavedChanges(): boolean { return this.form.dirty; }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
+  }
 }
