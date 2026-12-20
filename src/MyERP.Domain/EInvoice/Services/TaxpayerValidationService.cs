@@ -15,11 +15,21 @@ public class TaxpayerValidationService : ITransientDependency
 {
     private readonly ILhdnApiClient _lhdnApiClient;
     private readonly ISettingProvider _settingProvider;
+    private readonly ISettingManager? _settingManager;
 
     public TaxpayerValidationService(ILhdnApiClient lhdnApiClient, ISettingProvider settingProvider)
+        : this(lhdnApiClient, settingProvider, null)
+    {
+    }
+
+    public TaxpayerValidationService(
+        ILhdnApiClient lhdnApiClient,
+        ISettingProvider settingProvider,
+        ISettingManager? settingManager)
     {
         _lhdnApiClient = lhdnApiClient;
         _settingProvider = settingProvider;
+        _settingManager = settingManager;
     }
 
     /// <summary>
@@ -94,7 +104,14 @@ public class TaxpayerValidationService : ITransientDependency
             return null;
         }
 
-        return await _lhdnApiClient.GetAccessTokenAsync(clientId, clientSecret, environment);
+        var token = await _lhdnApiClient.GetAccessTokenAsync(clientId, clientSecret, environment);
+        if (!string.IsNullOrWhiteSpace(token) && _settingManager != null)
+        {
+            await _settingManager.SetGlobalAsync("EInvoice.AccessToken", token);
+            await _settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", DateTime.UtcNow.AddMinutes(55).ToString("O"));
+        }
+
+        return token;
     }
 
     public static LhdnEnvironment ParseEnvironment(string? envString) =>

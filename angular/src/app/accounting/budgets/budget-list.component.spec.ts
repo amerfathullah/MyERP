@@ -28,4 +28,27 @@ describe('BudgetListComponent', () => {
     expect(comp.isLoading).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Budgets load failed');
   });
+
+  it('surfaces nested ABP reason when budget list fails', () => {
+    const budgetService = {
+      getList: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { data: { reason: 'Budget permission missing' } } } })),
+      ),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: BudgetService, useValue: budgetService },
+        { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-bud-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new BudgetListComponent());
+    comp.load();
+
+    expect(comp.isLoading).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Budget permission missing');
+  });
 });

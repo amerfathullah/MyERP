@@ -74,6 +74,9 @@ public class EInvoiceValidationService : ITransientDependency
         if (invoice.EInvoiceStatus == Sales.EInvoiceStatus.Valid)
             errors.Add("Invoice already has a Valid LHDN e-Invoice submission and cannot be resubmitted.");
 
+        if (invoice.EInvoiceStatus == Sales.EInvoiceStatus.Pending)
+            errors.Add("Invoice already has a Pending LHDN e-Invoice submission awaiting validation and cannot be resubmitted.");
+
         // Consolidated invoice check (MyInvois commit 0e3fc83: cannot submit individual invoice once merged into consolidated)
         if (invoice.ConsolidatedSalesInvoiceId.HasValue ||
             (_consolidationRepository != null && await _consolidationRepository.AnyAsync(c => c.OriginalInvoiceId == invoice.Id)))
@@ -262,6 +265,9 @@ public class EInvoiceValidationService : ITransientDependency
 
         if (invoice.EInvoiceStatus == Sales.EInvoiceStatus.Valid)
             errors.Add("Purchase Invoice already has a Valid LHDN e-Invoice submission and cannot be resubmitted.");
+
+        if (invoice.EInvoiceStatus == Sales.EInvoiceStatus.Pending)
+            errors.Add("Purchase Invoice already has a Pending LHDN e-Invoice submission awaiting validation and cannot be resubmitted.");
 
         if (string.IsNullOrWhiteSpace(invoice.CurrencyCode))
             errors.Add("Currency code is required.");

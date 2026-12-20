@@ -25,19 +25,31 @@ namespace MyERP.Manufacturing.BackgroundJobs;
 public class BomCostAutoUpdateJob : AsyncBackgroundJob<BomCostAutoUpdateJobArgs>, ITransientDependency
 {
     private readonly IRepository<BillOfMaterials, Guid> _bomRepository;
+    private readonly IRepository<ManufacturingSettings, Guid> _settingsRepository;
     private readonly ILogger<BomCostAutoUpdateJob> _logger;
 
     public BomCostAutoUpdateJob(
         IRepository<BillOfMaterials, Guid> bomRepository,
+        IRepository<ManufacturingSettings, Guid> settingsRepository,
         ILogger<BomCostAutoUpdateJob> logger)
     {
         _bomRepository = bomRepository;
+        _settingsRepository = settingsRepository;
         _logger = logger;
     }
 
     public override async Task ExecuteAsync(BomCostAutoUpdateJobArgs args)
     {
         _logger.LogInformation("BomCostAutoUpdateJob: Processing company {CompanyId}", args.CompanyId);
+
+        // Per ERPNext Manufacturing Settings.update_bom_costs_automatically: opt-in per company
+        var settingsQuery = await _settingsRepository.GetQueryableAsync();
+        var settings = settingsQuery.FirstOrDefault(s => s.CompanyId == args.CompanyId);
+        if (settings is not { UpdateBomCostsAutomatically: true })
+        {
+            _logger.LogInformation("BomCostAutoUpdateJob: UpdateBomCostsAutomatically is disabled for company {CompanyId}; skipping", args.CompanyId);
+            return;
+        }
 
         var allBoms = await _bomRepository.GetListAsync(b => b.CompanyId == args.CompanyId && b.IsActive);
 

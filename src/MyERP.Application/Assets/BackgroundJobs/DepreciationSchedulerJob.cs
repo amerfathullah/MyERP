@@ -34,6 +34,7 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
     private readonly IRepository<Company, Guid> _companyRepository;
     private readonly IRepository<FinanceBook, Guid> _financeBookRepository;
     private readonly IRepository<FiscalYear, Guid> _fiscalYearRepository;
+    private readonly IRepository<AccountsSettings, Guid> _accountsSettingsRepository;
     private readonly IGuidGenerator _guidGenerator;
     private readonly ILogger<DepreciationSchedulerJob> _logger;
 
@@ -44,6 +45,7 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
         IRepository<Company, Guid> companyRepository,
         IRepository<FinanceBook, Guid> financeBookRepository,
         IRepository<FiscalYear, Guid> fiscalYearRepository,
+        IRepository<AccountsSettings, Guid> accountsSettingsRepository,
         IGuidGenerator guidGenerator,
         ILogger<DepreciationSchedulerJob> logger)
     {
@@ -53,32 +55,34 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
         _companyRepository = companyRepository;
         _financeBookRepository = financeBookRepository;
         _fiscalYearRepository = fiscalYearRepository;
+        _accountsSettingsRepository = accountsSettingsRepository;
         _guidGenerator = guidGenerator;
         _logger = logger;
     }
 
     public override async Task ExecuteAsync(DepreciationSchedulerArgs args)
     {
-        var today = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var today = (args.AsOfDate ?? DateTime.UtcNow).Date;
         _logger.LogInformation("Running depreciation scheduler for date {Date}, company {CompanyId}", today, args.CompanyId);
+
+        // Per ERPNext post_depreciation_entries: skip when automatic depreciation booking is switched off
+        var accountsSettings = (await _accountsSettingsRepository.GetQueryableAsync()).FirstOrDefault();
+        if (accountsSettings is { BookAssetDepreciationEntryAutomatically: false })
+        {
+            _logger.LogInformation("Depreciation scheduler: automatic depreciation booking is switched off; skipping company {CompanyId}", args.CompanyId);
+            return;
+        }
 
         // Check frozen date — skip entries within frozen period
         var company = await _companyRepository.GetAsync(args.CompanyId);
 
-        // Resolve the open fiscal year covering today — no caller has ever actually supplied
-        // FiscalYearId (both NightlyProcessingWorker enqueue sites omit it), which silently
-        // skipped every single asset below. Resolve it here so the job is self-sufficient
-        // instead of depending on a value nothing ever populates.
-        var fiscalYearId = args.FiscalYearId;
-        if (!fiscalYearId.HasValue)
-        {
-            var fiscalYear = await _fiscalYearRepository.FindAsync(fy =>
-                fy.CompanyId == args.CompanyId && !fy.IsClosed &&
-                fy.StartDate <= today && fy.EndDate >= today);
-            fiscalYearId = fiscalYear?.Id;
-        }
+        // Load open fiscal years for this company so each schedule entry posts to the FY
+        // covering entry.ScheduleDate (not today's FY) and skips closed prior fiscal years.
+        var openFiscalYears = args.FiscalYearId.HasValue
+            ? null
+            : await _fiscalYearRepository.GetListAsync(fy => fy.CompanyId == args.CompanyId && !fy.IsClosed);
 
-        if (!fiscalYearId.HasValue)
+        if (!args.FiscalYearId.HasValue && (openFiscalYears == null || openFiscalYears.Count == 0))
         {
             _logger.LogWarning("Depreciation scheduler: no open fiscal year for company {CompanyId} on {Date}, skipping", args.CompanyId, today);
             return;
@@ -170,10 +174,22 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
                     if (company.AccountsFrozenTillDate.HasValue && entry.ScheduleDate <= company.AccountsFrozenTillDate.Value)
                         continue;
 
+                    // Resolve open fiscal year covering entry.ScheduleDate (skip closed/missing prior FY)
+                    var entryFiscalYearId = args.FiscalYearId
+                        ?? openFiscalYears!.FirstOrDefault(fy =>
+                            fy.StartDate.Date <= entry.ScheduleDate.Date && fy.EndDate.Date >= entry.ScheduleDate.Date)?.Id;
+                    if (!entryFiscalYearId.HasValue)
+                    {
+                        _logger.LogWarning(
+                            "Depreciation scheduler: no open fiscal year covers schedule date {ScheduleDate} for asset {AssetId}, skipping entry",
+                            entry.ScheduleDate.ToString("yyyy-MM-dd"), asset.Id);
+                        continue;
+                    }
+
                     var journal = new JournalEntry(
                         _guidGenerator.Create(),
                         asset.CompanyId,
-                        fiscalYearId.Value,
+                        entryFiscalYearId.Value,
                         entry.ScheduleDate,
                         asset.TenantId);
 
@@ -218,7 +234,7 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
                             asset.ValueAfterDepreciation = 0;
                             asset.MarkFullyDepreciated();
                         }
-                        else
+                        else if (asset.Status is AssetStatus.Submitted or AssetStatus.PartiallyDepreciated)
                         {
                             asset.MarkPartiallyDepreciated();
                         }

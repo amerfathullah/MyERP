@@ -127,11 +127,18 @@ export class BudgetFormComponent implements OnInit {
     };
     this.budgetService.create(dto).subscribe({
       next: () => { this.isDirty = false; this.router.navigate(['/accounting/budgets']); },
-      error: (err) => {
+      error: (err: any) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveBudget');
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToSaveBudget'));
       }
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 
   hasUnsavedChanges(): boolean { return this.isDirty && !this.saving; }

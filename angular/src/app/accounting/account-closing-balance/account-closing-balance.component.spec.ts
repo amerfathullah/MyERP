@@ -59,4 +59,31 @@ describe('AccountClosingBalanceComponent', () => {
     expect(comp.isLoading()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Load failed');
   });
+
+  it('surfaces nested ABP detail/reason when rebuild fails', () => {
+    const service = {
+      getStatus: vi.fn().mockReturnValue(of({})),
+      getList: vi.fn().mockReturnValue(of([])),
+      rebuild: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { data: { detail: 'Fiscal year closed before closing date' } } } })),
+      ),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: AccountClosingBalanceService, useValue: service },
+        { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new AccountClosingBalanceComponent());
+    comp.period = '2026-11';
+    comp.closingDate = '2026-11-30';
+    comp.rebuild();
+
+    expect(comp.isRebuilding()).toBe(false);
+    expect(toaster.error).toHaveBeenCalledWith('Fiscal year closed before closing date');
+  });
 });

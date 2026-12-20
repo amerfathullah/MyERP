@@ -57,7 +57,7 @@ public class ProjectStatusEmailJob : AsyncBackgroundJob<ProjectStatusEmailJobArg
             var userIds = project.Users.Select(u => u.UserId).Distinct().ToList();
             var usersQuery = await _userRepository.GetQueryableAsync();
             var users = usersQuery
-                .Where(u => userIds.Contains(u.Id) && !string.IsNullOrEmpty(u.Email))
+                .Where(u => userIds.Contains(u.Id) && u.IsActive && !string.IsNullOrEmpty(u.Email))
                 .ToList();
 
             var overdueTasks = project.Tasks.Count(t => t.Status == ProjectTaskStatus.Overdue);
