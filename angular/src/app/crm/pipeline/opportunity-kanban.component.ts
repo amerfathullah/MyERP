@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface KanbanCard {
   id: string;
@@ -221,7 +222,7 @@ export class OpportunityKanbanComponent implements OnInit {
       },
       error: (err: { error?: { error?: { message?: string } } }) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed'));
       },
     });
   }
@@ -267,7 +268,7 @@ export class OpportunityKanbanComponent implements OnInit {
         this.toaster.success('::MovedToStage', undefined, { messageLocalizationParams: [targetStage] });
       },
       error: (err: { error?: { error?: { message?: string } } }) => {
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.loadOpportunities(); // Revert to server state
       },
     });

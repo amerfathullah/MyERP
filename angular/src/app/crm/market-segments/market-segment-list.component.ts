@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { MarketSegmentService } from '../../proxy/crm/market-segment.service';
 import type { MarketSegmentDto } from '../../proxy/crm/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-market-segment-list',
@@ -57,7 +58,7 @@ export class MarketSegmentListComponent implements OnInit {
     this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name', filter: this.searchTerm } as any).subscribe({
       next: (r) => this.items.set(r.items ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 
@@ -66,7 +67,7 @@ export class MarketSegmentListComponent implements OnInit {
       if (status === 'confirm') {
         this.service.delete(item.id!).subscribe({
           next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
         });
       }
     });

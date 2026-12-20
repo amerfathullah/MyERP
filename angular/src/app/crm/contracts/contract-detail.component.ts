@@ -9,6 +9,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -184,7 +185,7 @@ export class ContractDetailComponent implements OnInit {
       next: (c: any) => { this.contract.set(c); this.loading.set(false); },
       error: (err: { error?: { error?: { message?: string } } }) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed'));
         this.router.navigate(['/crm/contracts']);
       },
     });
@@ -193,7 +194,7 @@ export class ContractDetailComponent implements OnInit {
   sign() {
     this.contractService.sign(this.contract().id).subscribe({
       next: () => { this.toaster.success(this.l('::SuccessfullyUpdated')); this.reload(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -202,7 +203,7 @@ export class ContractDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.contractService.cancel(this.contract().id).subscribe({
         next: () => { this.toaster.success(this.l('::SuccessfullyCancelled')); this.reload(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -216,21 +217,21 @@ export class ContractDetailComponent implements OnInit {
         this.newEndDate = '';
         this.reload();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   toggleFulfilled(item: ContractFulfilmentChecklistItemDto, fulfilled: boolean) {
     this.contractService.setFulfilmentItemStatus(this.contract().id, item.id!, fulfilled, item.notes ?? undefined).subscribe({
       next: () => this.reload(),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   updateNotes(item: ContractFulfilmentChecklistItemDto, notes: string) {
     this.contractService.setFulfilmentItemStatus(this.contract().id, item.id!, !!item.fulfilled, notes).subscribe({
       next: () => this.reload(),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -239,14 +240,14 @@ export class ContractDetailComponent implements OnInit {
     if (!requirement) return;
     this.contractService.addFulfilmentItem(this.contract().id, requirement).subscribe({
       next: () => { this.newRequirement = ''; this.reload(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   removeItem(item: ContractFulfilmentChecklistItemDto) {
     this.contractService.removeFulfilmentItem(this.contract().id, item.id!).subscribe({
       next: () => this.reload(),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 

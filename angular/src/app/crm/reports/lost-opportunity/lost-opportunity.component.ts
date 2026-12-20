@@ -10,6 +10,7 @@ import type {
 } from '../../../proxy/crm/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function filterLostOpportunityRows(
   rows: LostOpportunityRowDto[] | undefined,
@@ -254,7 +255,7 @@ export class LostOpportunityComponent implements OnInit {
         },
         error: (err: { error?: { error?: { message?: string } } }) => {
           this.loading.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed'));
         },
       });
   }

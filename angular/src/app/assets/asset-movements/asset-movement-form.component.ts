@@ -10,6 +10,7 @@ import { AssetService } from '../../proxy/assets/asset.service';
 import { LocationService } from '../../proxy/assets/location.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AssetDto, LocationDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-movement-form',
@@ -120,7 +121,7 @@ export class AssetMovementFormComponent implements OnInit {
         this.router.navigate(['/assets/movements']);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
         this.isSaving.set(false);
       },
     });

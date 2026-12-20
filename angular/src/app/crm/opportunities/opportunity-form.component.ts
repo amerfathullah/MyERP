@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { OpportunityStore } from '../store/opportunity.store';
 import { OpportunityService } from '../../proxy/crm/opportunity.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 
@@ -91,12 +92,12 @@ export class OpportunityFormComponent implements OnInit {
     if (this.isEditMode) {
       this.service.update(this.entityId!, value as any).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/crm/opportunities']); },
-        error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSaveOpportunity'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveOpportunity')),
       });
     } else {
       this.service.create(value as any).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/crm/opportunities']); },
-        error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSaveOpportunity'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveOpportunity')),
       });
     }
   }

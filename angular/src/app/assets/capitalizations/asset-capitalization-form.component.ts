@@ -16,6 +16,7 @@ import { AccountService } from '../../proxy/accounting/account.service';
 import type { AssetDto, CreateUpdateAssetCapitalizationDto } from '../../proxy/assets/models';
 import type { ItemDto, WarehouseDto } from '../../proxy/inventory/models';
 import type { AccountDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-capitalization-form',
@@ -290,7 +291,7 @@ export class AssetCapitalizationFormComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const onError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    const onError = (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
     const companyId = this.companyContext?.currentCompanyId?.() || undefined;
 
     this.assetService?.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
@@ -443,7 +444,7 @@ export class AssetCapitalizationFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.saving.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ProspectService } from '../../proxy/crm/prospect.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-prospect-form',
@@ -110,7 +111,7 @@ export class ProspectFormComponent implements OnInit {
         this.toaster.success('MyERP::SuccessfullySaved');
         this.router.navigate(['../'], { relativeTo: this.route });
       },
-      error: (err) => { this.saving = false; this.toaster.error(err?.error?.error?.message || '::FailedToSaveProspect'); },
+      error: (err) => { this.saving = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveProspect')); },
     });
   }
 }

@@ -10,6 +10,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { ToasterService } from '@abp/ng.theme.shared';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-contract-form',
@@ -162,7 +163,7 @@ export class ContractFormComponent implements OnInit {
     this.contractTemplateService.getList({ maxResultCount: 100, skipCount: 0 }).subscribe({
       next: res => this.templates.set(res.items ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
 
     this.editId = this.route.snapshot.paramMap.get('id');
@@ -184,7 +185,7 @@ export class ContractFormComponent implements OnInit {
           });
         },
         error: (err: { error?: { error?: { message?: string } } }) =>
-          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+          this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
       });
     }
   }
@@ -194,13 +195,13 @@ export class ContractFormComponent implements OnInit {
       this.supplierService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
         next: (r: any) => this.parties.set(r.items ?? []),
         error: (err: { error?: { error?: { message?: string } } }) =>
-          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+          this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
       });
     } else {
       this.customerService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
         next: (r: any) => this.parties.set(r.items ?? []),
         error: (err: { error?: { error?: { message?: string } } }) =>
-          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+          this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
       });
     }
   }
@@ -223,7 +224,7 @@ export class ContractFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.isRenderingTemplate.set(false);
-        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }
@@ -271,7 +272,7 @@ export class ContractFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }

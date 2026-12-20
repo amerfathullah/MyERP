@@ -5,6 +5,7 @@ import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { OpportunityTypeService } from '../../proxy/crm/opportunity-type.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-opportunity-type-form',
@@ -82,7 +83,7 @@ export class OpportunityTypeFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/crm/opportunity-types']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
   }
 }

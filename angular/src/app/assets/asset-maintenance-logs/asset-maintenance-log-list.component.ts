@@ -9,6 +9,7 @@ import { AssetMaintenanceStatus } from '../../proxy/maintenance/asset-maintenanc
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AssetMaintenanceLogDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-maintenance-log-list',
@@ -133,7 +134,7 @@ export class AssetMaintenanceLogListComponent implements OnInit {
         },
         error: (err: any) => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
   }
@@ -154,7 +155,7 @@ export class AssetMaintenanceLogListComponent implements OnInit {
           this.toaster.success('::MaintenanceCompleted');
           this.loadData();
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message ?? '::CompleteFailed'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::CompleteFailed')),
       });
   }
 
@@ -166,7 +167,7 @@ export class AssetMaintenanceLogListComponent implements OnInit {
             this.toaster.success('::MaintenanceCancelled');
             this.loadData();
           },
-          error: (err) => this.toaster.error(err?.error?.error?.message ?? '::CancelFailed'),
+          error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::CancelFailed')),
         });
       }
     });

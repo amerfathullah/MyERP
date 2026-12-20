@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { AssetMaintenanceTeamService } from '../../proxy/assets/asset-maintenance-team.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-maintenance-team-form', standalone: true,
@@ -112,7 +113,7 @@ export class AssetMaintenanceTeamFormComponent implements OnInit {
         this.toaster.success(this.teamId ? '::SuccessfullyUpdated' : '::SuccessfullySaved');
         this.router.navigate(['/assets/maintenance-teams']);
       },
-      error: (err) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message || '::FailedToSaveAssetMaintenanceTeam'); },
+      error: (err) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveAssetMaintenanceTeam')); },
     });
   }
 }

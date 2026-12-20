@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { AppointmentBookingSettingsService } from '../../proxy/crm/appointment-booking-settings.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -125,7 +126,7 @@ export class AppointmentBookingSettingsComponent implements OnInit {
         (r.availabilityOfSlots ?? []).forEach((w) => this.addWindow(w.dayOfWeek, w.fromTime, w.toTime));
       },
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 
@@ -158,7 +159,7 @@ export class AppointmentBookingSettingsComponent implements OnInit {
       })),
     }).subscribe({
       next: () => this.toaster.success('::SuccessfullyUpdated'),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
   }
 }

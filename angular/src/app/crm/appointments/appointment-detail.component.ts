@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { AppointmentService } from '../../proxy/crm/appointment.service';
 import type { AppointmentDto } from '../../proxy/crm/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS_LABELS = ['Unverified', 'Open', 'Closed'];
 
@@ -70,7 +71,7 @@ export class AppointmentDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.get(id).subscribe({
       next: (r) => this.d = r,
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -80,7 +81,7 @@ export class AppointmentDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.close(id).subscribe({
       next: () => { this.toaster.success('::SuccessfullyClosed'); this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -89,7 +90,7 @@ export class AppointmentDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.verify(id, { token: this.verificationToken }).subscribe({
       next: () => { this.toaster.success('::SuccessfullyVerified'); this.verificationToken = ''; this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 }

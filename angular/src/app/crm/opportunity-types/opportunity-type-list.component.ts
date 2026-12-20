@@ -6,6 +6,7 @@ import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme
 import { LocalizationPipe } from '@abp/ng.core';
 import { OpportunityTypeService } from '../../proxy/crm/opportunity-type.service';
 import { OpportunityTypeDto } from '../../proxy/crm/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-opportunity-type-list',
@@ -90,7 +91,7 @@ export class OpportunityTypeListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

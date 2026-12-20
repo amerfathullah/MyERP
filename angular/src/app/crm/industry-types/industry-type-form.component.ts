@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { IndustryTypeService } from '../../proxy/crm/industry-type.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-industry-type-form',
@@ -48,7 +49,7 @@ export class IndustryTypeFormComponent implements OnInit {
       this.service.get(this.id).subscribe({
         next: (r) => this.form.patchValue({ name: r.name }),
         error: (err: { error?: { error?: { message?: string } } }) =>
-          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+          this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
       });
     } else {
       this.id = null;
@@ -65,7 +66,7 @@ export class IndustryTypeFormComponent implements OnInit {
         this.toaster.success(this.id ? '::SuccessfullyUpdated' : '::SuccessfullyCreated');
         this.router.navigate(['/crm/industry-types']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
   }
 }

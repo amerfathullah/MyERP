@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { AppointmentService } from '../../proxy/crm/appointment.service';
 import type { AppointmentDto } from '../../proxy/crm/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS_LABELS = ['Unverified', 'Open', 'Closed'];
 
@@ -63,7 +64,7 @@ export class AppointmentListComponent implements OnInit {
     this.service.getList({ companyId: companyId ?? undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any)
       .subscribe({
         next: (r) => this.items.set(r.items ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 

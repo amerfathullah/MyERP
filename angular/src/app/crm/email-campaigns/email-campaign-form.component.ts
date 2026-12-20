@@ -10,6 +10,7 @@ import { CampaignService } from '../../proxy/crm/campaign.service';
 import { LeadService } from '../../proxy/crm/lead.service';
 import { AddressAndContactsService } from '../../proxy/crm/address-and-contacts.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 export interface CampaignContactOption {
   id: string;
@@ -97,13 +98,13 @@ export class EmailCampaignFormComponent implements OnInit {
     this.campaignService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: (r) => this.campaigns.set(r.items ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
     const companyId = this.companyContext.currentCompanyId() ?? undefined;
     this.leadService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (r) => this.leads.set(r.items ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
     this.loadContacts();
   }
@@ -124,7 +125,7 @@ export class EmailCampaignFormComponent implements OnInit {
         this.contacts.set(options);
       },
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 
@@ -145,7 +146,7 @@ export class EmailCampaignFormComponent implements OnInit {
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/crm/email-campaigns']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CreateFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::CreateFailed')),
     });
   }
 }

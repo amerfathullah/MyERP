@@ -7,6 +7,7 @@ import { SalesPipelineService } from '../../../proxy/crm/sales-pipeline.service'
 import type { SalesFunnelDto, SalesFunnelStageItemDto } from '../../../proxy/crm/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export interface FunnelStageMetric {
   title: string;
@@ -236,7 +237,7 @@ export class SalesFunnelComponent implements OnInit {
       },
       error: (err: { error?: { error?: { message?: string } } }) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed'));
       },
     });
   }

@@ -8,6 +8,7 @@ import { ContractService } from '../../proxy/crm/contract.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ContractDto } from '../../proxy/crm/models';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -111,14 +112,14 @@ export class ContractListComponent implements OnInit {
         this.totalCount.set(res.totalCount ?? 0);
       },
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 
   sign(id: string) {
     this.service.sign(id).subscribe({
       next: () => { this.toaster.success('MyERP::SuccessfullyUpdated'); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SignFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SignFailed')),
     });
   }
 
@@ -127,7 +128,7 @@ export class ContractListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(id).subscribe({
         next: () => { this.toaster.success('MyERP::SuccessfullyCancelled'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CancelFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::CancelFailed')),
       });
     });
   }

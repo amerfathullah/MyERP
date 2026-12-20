@@ -226,7 +226,7 @@ public class LoyaltyPointEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>Whether this entry's points have expired.</summary>
-    public bool IsExpired => ExpiryDate.HasValue && ExpiryDate.Value < DateTime.UtcNow.Date;
+    public bool IsExpired => ExpiryDate.HasValue && ExpiryDate.Value.Date < DateTime.UtcNow.Date;
 
     /// <summary>Whether this is an earning entry (positive points).</summary>
     public bool IsEarning => Points > 0;

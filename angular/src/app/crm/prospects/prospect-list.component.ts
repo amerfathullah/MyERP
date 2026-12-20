@@ -8,6 +8,7 @@ import { ProspectService } from '../../proxy/crm/prospect.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ProspectDto } from '../../proxy/crm/models';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -93,7 +94,7 @@ export class ProspectListComponent implements OnInit {
         this.totalCount.set(res.totalCount ?? 0);
       },
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 

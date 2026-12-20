@@ -24,6 +24,7 @@ import type { CostCenterDto } from '../../proxy/accounting/models';
 import type { ItemDto, WarehouseDto } from '../../proxy/inventory/models';
 import type { ProjectDto } from '../../proxy/projects/models';
 import type { PurchaseInvoiceDto } from '../../proxy/purchasing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-repair-form',
@@ -510,7 +511,7 @@ export class AssetRepairFormComponent implements OnInit {
         this.router.navigate(['/assets/repairs', result.id]);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
         this.isSaving.set(false);
       },
     });

@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { AppointmentService } from '../../proxy/crm/appointment.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-appointment-form',
@@ -82,7 +83,7 @@ export class AppointmentFormComponent {
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/crm/appointments', created.id]);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CreateFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::CreateFailed')),
     });
   }
 }

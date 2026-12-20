@@ -8,6 +8,7 @@ import { OpportunityService } from '../../proxy/crm/opportunity.service';
 import type { OpportunityDto } from '../../proxy/crm/models';
 import type { OpportunityStatus } from '../../proxy/crm/opportunity-status.enum';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 export interface OpportunityFilter {
   status?: OpportunityStatus;
@@ -44,7 +45,7 @@ export const OpportunityStore = signalStore(
           patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
         }),
         catchError((err) => {
-          patchState(store, { isLoading: false, error: err?.error?.error?.message ?? 'Load failed' });
+          patchState(store, { isLoading: false, error: extractAbpErrorMessage(err, 'Load failed') });
           toaster.error('::FailedToLoad');
           return EMPTY;
         }),
@@ -62,7 +63,7 @@ export const OpportunityStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false, error: err?.error?.error?.message });
-          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
       )
@@ -79,7 +80,7 @@ export const OpportunityStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false, error: err?.error?.error?.message });
-          toaster.error(err?.error?.error?.message ?? '::UpdateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
           return EMPTY;
         }),
       )
@@ -95,7 +96,7 @@ export const OpportunityStore = signalStore(
           }),
         )),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::DeleteFailed');
+          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
           return EMPTY;
         }),
       )
@@ -109,7 +110,7 @@ export const OpportunityStore = signalStore(
           toaster.success('::SuccessfullyConverted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::ConvertFailed');
+          toaster.error(extractAbpErrorMessage(err, '::ConvertFailed'));
           return EMPTY;
         }),
       )
@@ -123,7 +124,7 @@ export const OpportunityStore = signalStore(
           toaster.success('::MarkedLost');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           return EMPTY;
         }),
       )

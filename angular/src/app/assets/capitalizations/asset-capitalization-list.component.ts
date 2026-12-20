@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { AssetCapitalizationService } from '../../proxy/assets/asset-capitalization.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-capitalization-list',
@@ -74,7 +75,7 @@ export class AssetCapitalizationListComponent implements OnInit {
       next: res => { this.items = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
       error: (err: any) => {
         this.isLoading = false;
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }

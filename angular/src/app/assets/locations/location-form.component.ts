@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { LocationService } from '../../proxy/assets/location.service';
 import type { LocationDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-location-form',
@@ -121,7 +122,7 @@ export class LocationFormComponent implements OnInit {
         this.router.navigate(['/assets/locations']);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
         this.isSaving.set(false);
       },
     });

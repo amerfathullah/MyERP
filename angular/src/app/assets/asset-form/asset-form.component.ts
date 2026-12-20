@@ -19,6 +19,7 @@ import type { AssetCategoryAccountDto, AssetCategoryDto, LocationDto } from '../
 import type { EmployeeDto } from '../../proxy/human-resources/models';
 import { FormsModule } from '@angular/forms';
 import { depreciationMethodOptions } from '../../proxy/assets/depreciation-method.enum';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { ItemPickerComponent } from '../../shared/components/item-picker/item-picker.component';
@@ -239,12 +240,12 @@ export class AssetFormComponent implements OnInit {
     if (docType === 'PurchaseReceipt') {
       this.purchaseReceiptService.getList({ companyId, skipCount: 0, maxResultCount: 100 } as any).subscribe({
         next: res => this.purchaseDocs.set((res.items ?? []).filter(d => !!d.id).map(d => ({ id: d.id!, number: d.receiptNumber ?? d.id! }))),
-        error: (err: any) => { this.purchaseDocs.set([]); this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed')); },
+        error: (err: any) => { this.purchaseDocs.set([]); this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed'))); },
       });
     } else {
       this.purchaseInvoiceService.getList({ companyId, skipCount: 0, maxResultCount: 100 } as any).subscribe({
         next: res => this.purchaseDocs.set((res.items ?? []).filter(d => !!d.id).map(d => ({ id: d.id!, number: d.invoiceNumber ?? d.id! }))),
-        error: (err: any) => { this.purchaseDocs.set([]); this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed')); },
+        error: (err: any) => { this.purchaseDocs.set([]); this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed'))); },
       });
     }
   }
@@ -281,7 +282,7 @@ export class AssetFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.isFetchingPurchaseDoc.set(false);
-        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }
@@ -296,12 +297,12 @@ export class AssetFormComponent implements OnInit {
     if (this.isEdit() && this.assetId()) {
       this.assetService.update(this.assetId()!, rawValue as any).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/assets', this.assetId()]); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed'))),
       });
     } else {
       this.assetService.create(rawValue as any).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/assets']); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed'))),
       });
     }
   }

@@ -9,6 +9,7 @@ import { AssetService } from '../../proxy/assets/asset.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AssetMovementDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const PURPOSE_LABELS: Record<number, string> = { 0: 'Issue', 1: 'Receipt', 2: 'Transfer', 3: 'Transfer & Issue' };
 const STATUS_LABELS: Record<number, string> = { 0: 'Draft', 1: 'Submitted', 2: 'Cancelled' };
@@ -125,7 +126,7 @@ export class AssetMovementListComponent implements OnInit {
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -138,7 +139,7 @@ export class AssetMovementListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.submit(m.id!).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -148,7 +149,7 @@ export class AssetMovementListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(m.id!).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -158,7 +159,7 @@ export class AssetMovementListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(m.id!).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
       });
     });
   }

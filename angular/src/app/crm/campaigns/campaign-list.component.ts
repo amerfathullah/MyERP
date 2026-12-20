@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { CampaignService } from '../../proxy/crm/campaign.service';
 import type { CampaignDto } from '../../proxy/crm/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-campaign-list',
@@ -68,7 +69,7 @@ export class CampaignListComponent implements OnInit {
   loadUtmSlug(id: string): void {
     this.service.getUtmCampaign(id).subscribe({
       next: slug => this.utmSlugs.update(map => ({ ...map, [id]: slug ?? '' })),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -76,7 +77,7 @@ export class CampaignListComponent implements OnInit {
     this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: 'campaignName', filter: this.searchTerm } as any)
       .subscribe({
         next: (r) => this.items.set(r.items ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 
@@ -85,7 +86,7 @@ export class CampaignListComponent implements OnInit {
       if (status === 'confirm') {
         this.service.delete(item.id!).subscribe({
           next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
         });
       }
     });

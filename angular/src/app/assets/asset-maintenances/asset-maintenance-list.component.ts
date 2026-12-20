@@ -8,6 +8,7 @@ import { AssetMaintenanceService } from '../../proxy/assets/asset-maintenance.se
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AssetMaintenanceDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-maintenance-list',
@@ -115,7 +116,7 @@ export class AssetMaintenanceListComponent implements OnInit {
         },
         error: (err: any) => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
   }
@@ -130,7 +131,7 @@ export class AssetMaintenanceListComponent implements OnInit {
       if (status === Confirmation.Status.confirm) {
         this.service.delete(id).subscribe({
           next: () => this.loadData(),
-          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
         });
       }
     });

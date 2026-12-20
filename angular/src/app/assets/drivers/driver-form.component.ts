@@ -11,6 +11,7 @@ import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { DrivingLicenseCategoryDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-driver-form',
@@ -154,7 +155,7 @@ export class DriverFormComponent implements OnInit {
         this.router.navigate(['/assets/drivers']);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
         this.isSaving.set(false);
       },
     });

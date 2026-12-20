@@ -13,6 +13,7 @@ import type { CompanyDto } from '../../../proxy/core/models';
 import type { LeadDetailsReportDto, LeadDetailsRowDto } from '../../../proxy/crm/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function buildLeadDetailsCsvRows(
   rows: LeadDetailsRowDto[] | undefined,
@@ -102,7 +103,7 @@ export class LeadDetailsComponent implements OnInit {
         },
         error: err => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::FailedToGenerateReport');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
         },
       });
   }

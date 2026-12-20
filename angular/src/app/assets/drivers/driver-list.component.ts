@@ -8,6 +8,7 @@ import { DriverService } from '../../proxy/assets/driver.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { DriverDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS_LABELS: Record<number, string> = { 0: 'Active', 1: 'Suspended', 2: 'Left' };
 const STATUS_BADGE: Record<number, string> = { 0: 'bg-success', 1: 'bg-warning text-dark', 2: 'bg-secondary' };
@@ -113,7 +114,7 @@ export class DriverListComponent implements OnInit {
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -121,14 +122,14 @@ export class DriverListComponent implements OnInit {
   suspend(d: DriverDto): void {
     this.service.suspend(d.id!).subscribe({
       next: () => this.loadData(),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   reinstate(d: DriverDto): void {
     this.service.reinstate(d.id!).subscribe({
       next: () => this.loadData(),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -137,7 +138,7 @@ export class DriverListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.markLeft(d.id!).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -147,7 +148,7 @@ export class DriverListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(d.id!).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
       });
     });
   }

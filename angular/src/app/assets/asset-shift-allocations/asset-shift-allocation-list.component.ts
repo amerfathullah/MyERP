@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { AssetShiftAllocationService } from '../../proxy/assets/asset-shift-allocation.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import type { AssetShiftAllocationDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-shift-allocation-list',
@@ -95,7 +96,7 @@ export class AssetShiftAllocationListComponent implements OnInit {
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -105,7 +106,7 @@ export class AssetShiftAllocationListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.submit(item.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullySubmitted'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SubmitFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SubmitFailed')),
       });
     });
   }
@@ -115,7 +116,7 @@ export class AssetShiftAllocationListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(item.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CancelFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::CancelFailed')),
       });
     });
   }

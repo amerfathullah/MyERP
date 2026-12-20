@@ -12,6 +12,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -132,20 +133,20 @@ export class ProspectDetailComponent implements OnInit {
       next: (p: any) => { this.prospect.set(p); this.loading.set(false); },
       error: (err: { error?: { error?: { message?: string } } }) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? this.l.instant('::LoadFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::LoadFailed')));
         this.router.navigate(['/crm/prospects']);
       },
     });
     this.customerService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: r => this.customers.set(r.items ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? this.l.instant('::LoadFailed')),
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::LoadFailed'))),
     });
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.leadService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: r => this.leads.set(r.items ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? this.l.instant('::LoadFailed')),
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::LoadFailed'))),
     });
   }
 
@@ -168,7 +169,7 @@ export class ProspectDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLinkingLead.set(false);
-        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }
@@ -178,7 +179,7 @@ export class ProspectDetailComponent implements OnInit {
     const id = this.prospect()!.id!;
     this.prospectService.convertToCustomer(id, this.selectedCustomerId).subscribe({
       next: (updated: any) => { this.prospect.set(updated); this.toaster.success('::SuccessfullyConverted'); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::ConversionFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed')),
     });
   }
 }

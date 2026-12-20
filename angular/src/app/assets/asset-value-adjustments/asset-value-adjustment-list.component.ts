@@ -8,6 +8,7 @@ import { AssetValueAdjustmentService } from '../../proxy/assets/asset-value-adju
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AssetValueAdjustmentDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-value-adjustment-list',
@@ -115,7 +116,7 @@ export class AssetValueAdjustmentListComponent implements OnInit {
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -125,7 +126,7 @@ export class AssetValueAdjustmentListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.submit(adj.id!).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -135,7 +136,7 @@ export class AssetValueAdjustmentListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(adj.id!).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -145,7 +146,7 @@ export class AssetValueAdjustmentListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(adj.id!).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
       });
     });
   }

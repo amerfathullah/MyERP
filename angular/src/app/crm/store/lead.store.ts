@@ -9,6 +9,7 @@ import type { LeadDto } from '../../proxy/crm/models';
 import type { LeadStatus } from '../../proxy/crm/lead-status.enum';
 import type { LeadSource } from '../../proxy/crm/lead-source.enum';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 export interface LeadFilter {
   status?: LeadStatus;
@@ -43,7 +44,7 @@ export const LeadStore = signalStore(
           patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
         }),
         catchError((err) => {
-          patchState(store, { isLoading: false, error: err?.error?.error?.message ?? 'Load failed' });
+          patchState(store, { isLoading: false, error: extractAbpErrorMessage(err, 'Load failed') });
           toaster.error('::FailedToLoad');
           return EMPTY;
         }),
@@ -61,7 +62,7 @@ export const LeadStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false, error: err?.error?.error?.message });
-          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
       )
@@ -78,7 +79,7 @@ export const LeadStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false, error: err?.error?.error?.message });
-          toaster.error(err?.error?.error?.message ?? '::UpdateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
           return EMPTY;
         }),
       )
@@ -94,7 +95,7 @@ export const LeadStore = signalStore(
           }),
         )),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::DeleteFailed');
+          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
           return EMPTY;
         }),
       )
@@ -108,7 +109,7 @@ export const LeadStore = signalStore(
           toaster.success('::SuccessfullyQualified');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::QualifyFailed');
+          toaster.error(extractAbpErrorMessage(err, '::QualifyFailed'));
           return EMPTY;
         }),
       )
@@ -122,7 +123,7 @@ export const LeadStore = signalStore(
           toaster.success('::MarkedLost');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           return EMPTY;
         }),
       )

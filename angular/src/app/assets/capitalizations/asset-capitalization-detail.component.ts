@@ -10,6 +10,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
 import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/voucher-ledger.component';
 import { AssetCapitalizationService } from '../../proxy/assets/asset-capitalization.service';
 import type { AssetCapitalizationDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-capitalization-detail',
@@ -239,7 +240,7 @@ export class AssetCapitalizationDetailComponent implements OnInit {
     this.loading.set(true);
     this.service.get(id).subscribe({
       next: (data) => { this.cap.set(data); this.loading.set(false); },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); }
+      error: (err: any) => { this.loading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
   }
 
@@ -251,7 +252,7 @@ export class AssetCapitalizationDetailComponent implements OnInit {
             this.toaster.success('::CapitalizationSubmitted');
             this.load(this.cap()!.id);
           },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       }
     });
@@ -265,7 +266,7 @@ export class AssetCapitalizationDetailComponent implements OnInit {
             this.toaster.success('::CapitalizationCancelled');
             this.load(this.cap()!.id);
           },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       }
     });

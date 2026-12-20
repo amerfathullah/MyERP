@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ContractTemplateService } from '../../proxy/crm/contract-template.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-contract-template-form',
@@ -86,7 +87,7 @@ export class ContractTemplateFormComponent implements OnInit {
           (r.fulfilmentTerms ?? []).forEach((t) => this.addTerm(t.termText));
         },
         error: (err: { error?: { error?: { message?: string } } }) =>
-          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+          this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
       });
     } else {
       this.id = null;
@@ -114,7 +115,7 @@ export class ContractTemplateFormComponent implements OnInit {
         this.toaster.success(this.id ? '::SuccessfullyUpdated' : '::SuccessfullyCreated');
         this.router.navigate(['/crm/contract-templates']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
   }
 }

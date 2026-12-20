@@ -833,7 +833,13 @@ public class SupplierAppService :
 
         var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<FiscalYear, Guid>>();
         var fyQ = await fyRepo.GetQueryableAsync();
-        var currentFy = fyQ.FirstOrDefault(fy => fy.CompanyId == companyId && fy.StartDate <= asOfDate && fy.EndDate >= asOfDate);
+        var asOfDay = asOfDate.Date;
+        var asOfNextDay = asOfDay == DateTime.MaxValue.Date ? DateTime.MaxValue : asOfDay.AddDays(1);
+        var currentFy = fyQ
+            .Where(fy => fy.CompanyId == companyId && fy.StartDate < asOfNextDay && fy.EndDate >= asOfDay)
+            .OrderBy(fy => fy.IsClosed)
+            .ThenByDescending(fy => fy.StartDate)
+            .FirstOrDefault();
 
         if (currentFy == null)
         {
@@ -842,15 +848,20 @@ public class SupplierAppService :
 
         if (string.Equals(period, "Last fiscal year", StringComparison.OrdinalIgnoreCase))
         {
-            var prevDate = currentFy.StartDate.AddDays(-1);
-            var prevFy = fyQ.FirstOrDefault(fy => fy.CompanyId == companyId && fy.StartDate <= prevDate && fy.EndDate >= prevDate);
+            var prevDay = currentFy.StartDate.Date.AddDays(-1);
+            var prevNextDay = prevDay.AddDays(1);
+            var prevFy = fyQ
+                .Where(fy => fy.CompanyId == companyId && fy.StartDate < prevNextDay && fy.EndDate >= prevDay)
+                .OrderByDescending(fy => fy.StartDate)
+                .FirstOrDefault();
             if (prevFy != null)
             {
-                return (prevFy.StartDate, prevFy.EndDate);
+                return (prevFy.StartDate.Date, prevFy.EndDate.Date.AddDays(1).AddTicks(-1));
             }
         }
 
-        return (currentFy.StartDate, asOfDate < currentFy.EndDate ? asOfDate : currentFy.EndDate);
+        var currentFyEnd = currentFy.EndDate.Date.AddDays(1).AddTicks(-1);
+        return (currentFy.StartDate.Date, asOfDate < currentFyEnd ? asOfDate : currentFyEnd);
     }
 
     private static decimal? CalculatePctChange(decimal current, decimal previous)

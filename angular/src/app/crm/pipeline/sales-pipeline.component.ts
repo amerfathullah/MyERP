@@ -5,6 +5,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { SalesPipelineService } from '../../proxy/crm/sales-pipeline.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface PipelineStage {
   stageName: string;
@@ -338,7 +339,7 @@ export class SalesPipelineComponent implements OnInit {
         },
         error: (err: { error?: { error?: { message?: string } } }) => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed'));
         },
       });
 
@@ -346,7 +347,7 @@ export class SalesPipelineComponent implements OnInit {
       .subscribe({
         next: (result) => this.topOpportunities.set((result ?? []) as any),
         error: (err: { error?: { error?: { message?: string } } }) =>
-          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+          this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
       });
   }
 

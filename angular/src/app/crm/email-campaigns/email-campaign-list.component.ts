@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { EmailCampaignService } from '../../proxy/crm/email-campaign.service';
 import type { EmailCampaignDto } from '../../proxy/crm/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS_LABELS = ['Scheduled', 'In Progress', 'Completed', 'Unsubscribed'];
 
@@ -64,7 +65,7 @@ export class EmailCampaignListComponent implements OnInit {
     this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: (r) => this.items.set(r.items ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 
@@ -73,7 +74,7 @@ export class EmailCampaignListComponent implements OnInit {
   unsubscribe(item: EmailCampaignDto): void {
     this.service.unsubscribe(item.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullyUpdated'); this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 }

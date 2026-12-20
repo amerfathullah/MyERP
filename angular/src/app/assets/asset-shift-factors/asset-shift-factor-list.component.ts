@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { AssetShiftFactorService } from '../../proxy/assets/asset-shift-factor.service';
 import { PageEvent, PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import type { AssetShiftFactorDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-shift-factor-list',
@@ -101,7 +102,7 @@ export class AssetShiftFactorListComponent implements OnInit {
         this.items.set(r.items ?? []);
         this.totalCount.set(r.totalCount ?? 0);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -110,7 +111,7 @@ export class AssetShiftFactorListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(item.id!).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

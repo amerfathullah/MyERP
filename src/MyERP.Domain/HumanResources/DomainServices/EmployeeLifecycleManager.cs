@@ -162,12 +162,14 @@ public class EmployeeLifecycleManager : DomainService
         var shiftTypeRepo = LazyServiceProvider?.LazyGetService<IRepository<ShiftType, Guid>>();
         if (shiftAssignmentRepo != null && shiftTypeRepo != null)
         {
+            var targetDay = targetDate.Date;
+            var targetNextDay = targetDay == DateTime.MaxValue.Date ? DateTime.MaxValue : targetDay.AddDays(1);
             var saQuery = await shiftAssignmentRepo.GetQueryableAsync();
             var activeShift = saQuery
                 .Where(sa => sa.EmployeeId == employeeId
                           && sa.Status == ShiftAssignmentStatus.Active
-                          && sa.StartDate <= targetDate
-                          && (!sa.EndDate.HasValue || sa.EndDate.Value >= targetDate))
+                          && sa.StartDate < targetNextDay
+                          && (!sa.EndDate.HasValue || sa.EndDate.Value >= targetDay))
                 .OrderByDescending(sa => sa.StartDate)
                 .FirstOrDefault();
 

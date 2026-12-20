@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LeadStore } from '../store/lead.store';
 import { LeadService } from '../../proxy/crm/lead.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 
@@ -76,12 +77,12 @@ export class LeadFormComponent implements OnInit {
     if (this.isEditMode) {
       this.service.update(this.entityId!, value as any).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/crm/leads']); },
-        error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSaveLead'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveLead')),
       });
     } else {
       this.service.create(value as any).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/crm/leads']); },
-        error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSaveLead'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveLead')),
       });
     }
   }

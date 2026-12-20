@@ -9,6 +9,7 @@ import { AssetValueAdjustmentService } from '../../proxy/assets/asset-value-adju
 import { AssetService } from '../../proxy/assets/asset.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AssetDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-value-adjustment-form',
@@ -119,7 +120,7 @@ export class AssetValueAdjustmentFormComponent implements OnInit {
         this.router.navigate(['/assets/value-adjustments']);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
         this.isSaving.set(false);
       },
     });

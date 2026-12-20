@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { ContractTemplateService } from '../../proxy/crm/contract-template.service';
 import type { ContractTemplateDto } from '../../proxy/crm/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-contract-template-list',
@@ -58,7 +59,7 @@ export class ContractTemplateListComponent implements OnInit {
     this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: 'title', filter: this.searchTerm } as any)
       .subscribe({
         next: (r) => this.items.set(r.items ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 
@@ -67,7 +68,7 @@ export class ContractTemplateListComponent implements OnInit {
       if (status === 'confirm') {
         this.service.delete(item.id!).subscribe({
           next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
         });
       }
     });

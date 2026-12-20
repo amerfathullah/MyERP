@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { SalesStageService } from '../../proxy/crm/sales-stage.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-stage-form',
@@ -55,7 +56,7 @@ export class SalesStageFormComponent implements OnInit {
       this.service.get(this.id).subscribe({
         next: (r) => this.form.patchValue({ stageName: r.stageName, sortOrder: r.sortOrder ?? 0 }),
         error: (err: { error?: { error?: { message?: string } } }) =>
-          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+          this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
       });
     } else {
       this.id = null;
@@ -72,7 +73,7 @@ export class SalesStageFormComponent implements OnInit {
         this.toaster.success(this.id ? '::SuccessfullyUpdated' : '::SuccessfullyCreated');
         this.router.navigate(['/crm/sales-stages']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
   }
 }

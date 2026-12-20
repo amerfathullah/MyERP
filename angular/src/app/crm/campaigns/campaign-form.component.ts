@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { CampaignService } from '../../proxy/crm/campaign.service';
 import { EmailTemplateService } from '../../proxy/core/email-template.service';
 import type { EmailTemplateDto } from '../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-campaign-form',
@@ -89,7 +90,7 @@ export class CampaignFormComponent implements OnInit {
     this.emailTemplateService?.getList().subscribe({
       next: res => this.emailTemplates.set(res ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
     this.id = this.route.snapshot.paramMap.get('id');
     if (this.id && this.id !== 'new') {
@@ -99,7 +100,7 @@ export class CampaignFormComponent implements OnInit {
           (r.emailSchedules ?? []).forEach((s) => this.addSchedule(s.emailTemplateId, s.sendAfterDays));
         },
         error: (err: { error?: { error?: { message?: string } } }) =>
-          this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+          this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
       });
     } else {
       this.id = null;
@@ -131,7 +132,7 @@ export class CampaignFormComponent implements OnInit {
         this.toaster.success(this.id ? '::SuccessfullyUpdated' : '::SuccessfullyCreated');
         this.router.navigate(['/crm/campaigns']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
   }
 }

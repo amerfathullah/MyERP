@@ -12,6 +12,7 @@ import { DocumentConversionService } from '../../proxy/sales/document-conversion
 import type { CompetitorDto, CrmNoteDto, OpportunityDto } from '../../proxy/crm/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
@@ -250,14 +251,14 @@ export class OpportunityDetailComponent implements OnInit {
       this.isLoading.set(true);
       this.service.get(id).subscribe({
         next: o => { this.opp.set(o); this.isLoading.set(false); },
-        error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+        error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
       this.loadNotes(id);
     }
     this.competitorService.getList({ maxResultCount: 1000, skipCount: 0 }).subscribe({
       next: (res: any) => this.competitors.set(res?.items ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? this.l.instant('::LoadFailed')),
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::LoadFailed'))),
     });
   }
 
@@ -282,7 +283,7 @@ export class OpportunityDetailComponent implements OnInit {
         this.selectedCompetitorId = '';
         this.ngOnInit();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -290,7 +291,7 @@ export class OpportunityDetailComponent implements OnInit {
     if (!competitorDetailId) return;
     this.service.deleteCompetitor(competitorDetailId).subscribe({
       next: () => this.ngOnInit(),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -303,7 +304,7 @@ export class OpportunityDetailComponent implements OnInit {
       next: (quotation) => this.router.navigate(['/sales/quotations', quotation.id]),
       error: (err: any) => {
         this.isConverting.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::ConversionFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed'));
       },
     });
   }
@@ -320,7 +321,7 @@ export class OpportunityDetailComponent implements OnInit {
       },
       error: (err) => {
         this.isConverting.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -331,7 +332,7 @@ export class OpportunityDetailComponent implements OnInit {
     this.isUpdatingStatus.set(true);
     this.service.convert(id).subscribe({
       next: (o) => { this.opp.set(o); this.isUpdatingStatus.set(false); this.toaster.success('::SuccessfullyUpdated'); },
-      error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -341,7 +342,7 @@ export class OpportunityDetailComponent implements OnInit {
     this.isUpdatingStatus.set(true);
     this.service.declareLost(id, reason).subscribe({
       next: (o) => { this.opp.set(o); this.isUpdatingStatus.set(false); this.showLostReasonPrompt.set(false); this.toaster.success('::SuccessfullyUpdated'); },
-      error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(err?.error?.error?.data?.reason ?? err?.error?.error?.message ?? '::OperationFailed'); },
+      error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(err?.error?.error?.data?.reason ?? extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -353,7 +354,7 @@ export class OpportunityDetailComponent implements OnInit {
       this.isUpdatingStatus.set(true);
       this.service.close(id).subscribe({
         next: (o) => { this.opp.set(o); this.isUpdatingStatus.set(false); this.toaster.success('::SuccessfullyUpdated'); },
-        error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+        error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
     });
   }
@@ -364,7 +365,7 @@ export class OpportunityDetailComponent implements OnInit {
     this.isUpdatingStatus.set(true);
     this.service.reopen(id).subscribe({
       next: (o) => { this.opp.set(o); this.isUpdatingStatus.set(false); this.toaster.success('::SuccessfullyUpdated'); },
-      error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'); },
+      error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -374,7 +375,7 @@ export class OpportunityDetailComponent implements OnInit {
     this.isUpdatingStatus.set(true);
     this.service.markReplied(id).subscribe({
       next: (o) => { this.opp.set(o); this.isUpdatingStatus.set(false); this.toaster.success(this.l.instant('::SuccessfullyUpdated')); },
-      error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(err?.error?.error?.message ?? this.l.instant('::OperationFailed')); },
+      error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed'))); },
     });
   }
 
@@ -384,7 +385,7 @@ export class OpportunityDetailComponent implements OnInit {
     this.isUpdatingStatus.set(true);
     this.service.markQuotation(id).subscribe({
       next: (o) => { this.opp.set(o); this.isUpdatingStatus.set(false); this.toaster.success(this.l.instant('::SuccessfullyUpdated')); },
-      error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(err?.error?.error?.message ?? this.l.instant('::OperationFailed')); },
+      error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed'))); },
     });
   }
 
@@ -392,7 +393,7 @@ export class OpportunityDetailComponent implements OnInit {
     this.service.getNotes(id).subscribe({
       next: list => this.notes.set(list ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? this.l.instant('::LoadFailed')),
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::LoadFailed'))),
     });
   }
 
@@ -402,7 +403,7 @@ export class OpportunityDetailComponent implements OnInit {
     if (!id || !text) return;
     this.service.addNote(id, { noteText: text }).subscribe({
       next: () => { this.newNoteText.set(''); this.loadNotes(id); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? this.l.instant('::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed'))),
     });
   }
 
@@ -427,7 +428,7 @@ export class OpportunityDetailComponent implements OnInit {
         this.editingNoteText.set('');
         this.loadNotes(id);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? this.l.instant('::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed'))),
     });
   }
 
@@ -441,7 +442,7 @@ export class OpportunityDetailComponent implements OnInit {
           this.toaster.success(this.l.instant('::SuccessfullyDeleted'));
           this.loadNotes(id);
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? this.l.instant('::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed'))),
       });
     });
   }

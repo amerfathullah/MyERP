@@ -11,6 +11,7 @@ import { AssetMaintenanceTeamService } from '../../proxy/assets/asset-maintenanc
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { MaintenancePeriodicity, maintenancePeriodicityOptions } from '../../proxy/maintenance/maintenance-periodicity.enum';
 import type { AssetDto, AssetMaintenanceTeamDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-maintenance-form',
@@ -270,7 +271,7 @@ export class AssetMaintenanceFormComponent implements OnInit {
           },
           error: (err) => {
             this.isSaving.set(false);
-            this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+            this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
           },
         });
     } else {
@@ -290,7 +291,7 @@ export class AssetMaintenanceFormComponent implements OnInit {
           },
           error: (err) => {
             this.isSaving.set(false);
-            this.toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+            this.toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           },
         });
     }

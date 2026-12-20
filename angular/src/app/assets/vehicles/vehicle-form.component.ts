@@ -9,6 +9,7 @@ import { VehicleService } from '../../proxy/assets/vehicle.service';
 import { DriverService } from '../../proxy/assets/driver.service';
 import { vehicleFuelTypeOptions } from '../../proxy/assets/vehicle-fuel-type.enum';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-vehicle-form',
@@ -211,7 +212,7 @@ export class VehicleFormComponent implements OnInit {
         this.router.navigate(['/assets/vehicles']);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
         this.isSaving.set(false);
       },
     });

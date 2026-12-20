@@ -10,6 +10,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
 import { AssetRepairService } from '../../proxy/assets/asset-repair.service';
 import type { AssetRepairDto } from '../../proxy/assets/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-repair-detail',
@@ -161,6 +162,6 @@ export class AssetRepairDetailComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 }

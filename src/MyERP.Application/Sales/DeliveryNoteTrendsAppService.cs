@@ -158,7 +158,7 @@ public class DeliveryNoteTrendsAppService : ApplicationService, IDeliveryNoteTre
             var fy = await _fiscalYearRepo.FindAsync(input.FiscalYearId.Value);
             if (fy != null)
             {
-                return (fy.StartDate, fy.EndDate);
+                return (fy.StartDate.Date, fy.EndDate.Date.AddDays(1).AddTicks(-1));
             }
         }
 
@@ -167,12 +167,17 @@ public class DeliveryNoteTrendsAppService : ApplicationService, IDeliveryNoteTre
             return (input.FromDate.Value.Date, input.ToDate.Value.Date.AddDays(1).AddTicks(-1));
         }
 
-        var today = DateTime.Today;
+        var today = DateTime.UtcNow.Date;
+        var tomorrow = today.AddDays(1);
         var fyQuery = await _fiscalYearRepo.GetQueryableAsync();
-        var currentFy = fyQuery.FirstOrDefault(f => f.CompanyId == input.CompanyId && f.StartDate <= today && f.EndDate >= today);
+        var currentFy = fyQuery
+            .Where(f => f.CompanyId == input.CompanyId && f.StartDate < tomorrow && f.EndDate >= today)
+            .OrderBy(f => f.IsClosed)
+            .ThenByDescending(f => f.StartDate)
+            .FirstOrDefault();
         if (currentFy != null)
         {
-            return (currentFy.StartDate, currentFy.EndDate);
+            return (currentFy.StartDate.Date, currentFy.EndDate.Date.AddDays(1).AddTicks(-1));
         }
 
         return (new DateTime(today.Year, 1, 1), new DateTime(today.Year, 12, 31, 23, 59, 59));

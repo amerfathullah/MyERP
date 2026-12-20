@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { AssetMaintenanceLogService } from '../../proxy/assets/asset-maintenance-log.service';
 import { AssetMaintenanceStatus } from '../../proxy/maintenance/asset-maintenance-status.enum';
 import type { AssetMaintenanceLogDto } from '../../proxy/assets/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-maintenance-log-form',
@@ -191,7 +192,7 @@ export class AssetMaintenanceLogFormComponent implements OnInit {
         },
         error: (err) => {
           this.isSaving.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::CompleteFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::CompleteFailed'));
         },
       });
   }

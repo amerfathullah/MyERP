@@ -9,6 +9,7 @@ import { LeadStore } from '../store/lead.store';
 import { LeadService } from '../../proxy/crm/lead.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import type { CrmNoteDto, LeadDto } from '../../proxy/crm/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
@@ -42,7 +43,7 @@ export class LeadDetailComponent implements OnInit {
         this.lead = result;
       },
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
     this.loadNotes();
   }
@@ -52,7 +53,7 @@ export class LeadDetailComponent implements OnInit {
     this.service.getNotes(id).subscribe({
       next: (r) => this.notes.set(r ?? []),
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 
@@ -61,7 +62,7 @@ export class LeadDetailComponent implements OnInit {
     const id = this.lead?.id ?? this.route.snapshot.paramMap.get('id')!;
     this.service.addNote(id, { noteText: this.newNoteText }).subscribe({
       next: () => { this.newNoteText = ''; this.loadNotes(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -86,7 +87,7 @@ export class LeadDetailComponent implements OnInit {
         this.editingNoteText.set('');
         this.loadNotes();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -99,7 +100,7 @@ export class LeadDetailComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.loadNotes();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -129,7 +130,7 @@ export class LeadDetailComponent implements OnInit {
         this.router.navigate(['/crm/opportunities', opp.id]);
       },
       error: (err) => {
-        this.toaster.error(err?.error?.error?.message ?? '::ConversionFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed'));
       },
     });
   }
@@ -146,7 +147,7 @@ export class LeadDetailComponent implements OnInit {
         }
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -159,7 +160,7 @@ export class LeadDetailComponent implements OnInit {
         this.router.navigate(['/customers', customerId.replace(/^"|"$/g, ''), 'edit']);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::ConversionFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed'));
       },
     });
   }
@@ -177,7 +178,7 @@ export class LeadDetailComponent implements OnInit {
     this.service.get(this.lead!.id!).subscribe({
       next: (result) => { this.lead = result; },
       error: (err: { error?: { error?: { message?: string } } }) =>
-        this.toaster.error(err?.error?.error?.message ?? '::LoadFailed'),
+        this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 

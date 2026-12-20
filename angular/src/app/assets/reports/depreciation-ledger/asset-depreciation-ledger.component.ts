@@ -17,6 +17,7 @@ import type { CompanyDto } from '../../../proxy/core/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { formatDayBookVoucherDate } from '../../../accounting/reports/day-book/day-book.component';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function filterDepreciationLedgerRows(
   rows: AssetDepreciationLedgerRowDto[] | undefined,
@@ -80,7 +81,7 @@ export class AssetDepreciationLedgerComponent implements OnInit {
 
     this.assetService.getCategories().subscribe({
       next: cats => this.categories.set(cats ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
@@ -92,7 +93,7 @@ export class AssetDepreciationLedgerComponent implements OnInit {
           this.loadReport();
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -115,7 +116,7 @@ export class AssetDepreciationLedgerComponent implements OnInit {
         },
         error: err => {
           this.loading.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::FailedToGenerateReport');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
         },
       });
   }

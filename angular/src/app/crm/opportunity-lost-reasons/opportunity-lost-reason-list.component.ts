@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { OpportunityLostReasonService } from '../../proxy/crm/opportunity-lost-reason.service';
 import { OpportunityLostReasonDto } from '../../proxy/crm/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-opportunity-lost-reason-list',
@@ -87,7 +88,7 @@ export class OpportunityLostReasonListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
       });
     });
   }
