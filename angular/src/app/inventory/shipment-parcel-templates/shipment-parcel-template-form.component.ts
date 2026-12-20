@@ -5,6 +5,7 @@ import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ShipmentParcelTemplateService } from '../../proxy/inventory/shipment-parcel-template.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-shipment-parcel-template-form',
@@ -108,7 +109,7 @@ export class ShipmentParcelTemplateFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/inventory/shipment-parcel-templates']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
   }
 }

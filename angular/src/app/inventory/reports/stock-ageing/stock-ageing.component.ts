@@ -13,6 +13,7 @@ import {
   StockAgeingRowDto,
   StockAgeingBucketDefinitionDto
 } from '../../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-stock-ageing',
@@ -281,7 +282,7 @@ export class StockAgeingComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.loading.set(false);
       },
     });

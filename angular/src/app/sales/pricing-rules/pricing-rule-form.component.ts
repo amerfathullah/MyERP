@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-pricing-rule-form', standalone: true,
@@ -113,7 +114,7 @@ export class PricingRuleFormComponent {
         next: () => { this.isDirty = false; this.router.navigate(['/sales/pricing-rules']); },
         error: (err) => {
           this.saving = false;
-          this.toaster.error(err?.error?.error?.message || '::FailedToSavePricingRule');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToSavePricingRule'));
         }
       });
   }

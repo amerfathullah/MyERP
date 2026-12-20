@@ -6,6 +6,7 @@ import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme
 import { LocalizationPipe } from '@abp/ng.core';
 import { SalesPartnerTypeService } from '../../proxy/sales/sales-partner-type.service';
 import { SalesPartnerTypeDto } from '../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-partner-type-list',
@@ -90,7 +91,7 @@ export class SalesPartnerTypeListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

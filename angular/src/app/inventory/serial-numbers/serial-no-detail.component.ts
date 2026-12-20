@@ -7,6 +7,7 @@ import { SerialNoService } from '../../proxy/inventory/serial-no.service';
 import type { SerialNoDto } from '../../proxy/inventory/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-serial-no-detail',
@@ -93,7 +94,7 @@ export class SerialNoDetailComponent implements OnInit {
     this.serialNoService.get(id).subscribe({
       next: (data: any) => this.serial.set(data),
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.router.navigate(['/inventory/serial-numbers']);
       }
     });

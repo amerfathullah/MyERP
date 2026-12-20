@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import { QualityActionStatus } from '../../proxy/inventory/quality-action-status.enum';
 import { QualityActionType } from '../../proxy/inventory/quality-action-type.enum';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-quality-action-form',
@@ -126,7 +127,7 @@ export class QualityActionFormComponent implements OnInit {
       },
       error: (err) => {
         this.isSaving = false;
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
       },
     });
   }

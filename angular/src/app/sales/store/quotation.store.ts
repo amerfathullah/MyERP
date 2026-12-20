@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { QuotationService } from '../../proxy/sales/quotation.service';
 import type { QuotationDto, CreateQuotationDto } from '../../proxy/sales/models';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type QuotationEntity = QuotationDto & { id: EntityId };
 
@@ -41,7 +42,7 @@ export const QuotationStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -58,7 +59,7 @@ export const QuotationStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
       )
@@ -72,7 +73,7 @@ export const QuotationStore = signalStore(
           toaster.success('::SuccessfullySubmitted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::SubmitFailed');
+          toaster.error(extractAbpErrorMessage(err, '::SubmitFailed'));
           return EMPTY;
         }),
       )
@@ -86,7 +87,7 @@ export const QuotationStore = signalStore(
           toaster.success('::SuccessfullyCancelled');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::CancelFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CancelFailed'));
           return EMPTY;
         }),
       )

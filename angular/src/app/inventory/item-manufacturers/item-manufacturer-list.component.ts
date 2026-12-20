@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { ItemManufacturerService } from '../../proxy/inventory/item-manufacturer.service';
 import type { ItemManufacturerDto } from '../../proxy/inventory/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 export function filterItemManufacturers(
   items: ItemManufacturerDto[],
@@ -169,7 +170,7 @@ export class ItemManufacturerListComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.loading.set(false);
       },
     });

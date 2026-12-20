@@ -14,6 +14,7 @@ import type {
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { formatDayBookVoucherDate } from '../../../accounting/reports/day-book/day-book.component';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-partner-commission-summary',
@@ -66,7 +67,7 @@ export class SalesPartnerCommissionSummaryComponent implements OnInit {
         },
         error: err => {
           this.loading.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::FailedToGenerateReport');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
         },
       });
   }

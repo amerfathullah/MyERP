@@ -9,6 +9,7 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
 import { LoyaltyProgramService } from '../../proxy/sales/loyalty-program.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import type { LoyaltyBalanceDto, LoyaltyPointEntryDto } from '../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-loyalty-program-detail',
@@ -222,7 +223,7 @@ export class LoyaltyProgramDetailComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 
   redeemPoints() {
@@ -237,7 +238,7 @@ export class LoyaltyProgramDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.redeeming = false;
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

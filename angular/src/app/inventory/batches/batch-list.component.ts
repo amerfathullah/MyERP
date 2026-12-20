@@ -10,6 +10,7 @@ import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AvailableBatchItemDto, BatchDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -202,7 +203,7 @@ export class BatchListComponent implements OnInit {
         this.checkingAvailability.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.availableBatches.set([]);
         this.availableBatchesChecked.set(true);
         this.checkingAvailability.set(false);
@@ -222,7 +223,7 @@ export class BatchListComponent implements OnInit {
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
       .subscribe({
         next: (r) => { this.items = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
-        error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading = false; },
+        error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.isLoading = false; },
       });
   }
 

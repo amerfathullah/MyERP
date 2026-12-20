@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import type { CreateUpdateQualityFeedbackTemplateDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-quality-feedback-template-form',
@@ -81,7 +82,7 @@ export class QualityFeedbackTemplateFormComponent {
       next: () => this.router.navigate(['/inventory/quality-feedback-templates']),
       error: (err) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveQualityFeedbackTemplate');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveQualityFeedbackTemplate'));
       },
     });
   }

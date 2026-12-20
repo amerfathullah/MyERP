@@ -8,6 +8,7 @@ import { QualityManagementService } from '../../proxy/inventory/quality-manageme
 import { QualityFeedbackDocumentType } from '../../proxy/inventory/quality-feedback-document-type.enum';
 import type { QualityFeedbackDto } from '../../proxy/inventory/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-quality-feedback-list',
@@ -113,14 +114,14 @@ export class QualityFeedbackListComponent implements OnInit {
     this.isLoading = true;
     this.service.getFeedbackList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize } as any).subscribe({
       next: (res) => { this.feedbacks = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading = false; },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.isLoading = false; },
     });
   }
 
   inspectFeedback(id: string) {
     this.service.getFeedback(id).subscribe({
       next: (res) => { this.selectedFeedback = res; },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 

@@ -17,6 +17,7 @@ import type { EmailTemplateDto } from '../../proxy/core/models';
 import type { AccountDto, ModeOfPaymentDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-pos-profile-form',
@@ -243,7 +244,7 @@ export class PosProfileFormComponent implements OnInit {
 
     const companyId = this.companyContext?.currentCompanyId?.() || undefined;
     const onLoadErr = (err: any) => this.toaster.error(
-      err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
+      extractAbpErrorMessage(err, '::FailedToLoadData'));
     this.warehouseService?.getList({ companyId, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.warehouses.set(res.items ?? []),
       error: onLoadErr,
@@ -344,7 +345,7 @@ export class PosProfileFormComponent implements OnInit {
         this.toaster.success('MyERP::SuccessfullySaved');
         this.router.navigate(['..'], { relativeTo: this.route });
       },
-      error: (err) => { this.saving = false; this.toaster.error(err?.error?.error?.message || '::FailedToSavePosProfile'); },
+      error: (err) => { this.saving = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToSavePosProfile')); },
     });
   }
 }

@@ -8,6 +8,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { PackingSlipService } from '../../proxy/sales/packing-slip.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-packing-slip-detail',
@@ -169,7 +170,7 @@ export class PackingSlipDetailComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 
   print() { window.print(); }

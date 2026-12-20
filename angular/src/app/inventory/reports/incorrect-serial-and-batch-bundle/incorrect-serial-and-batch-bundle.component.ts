@@ -17,6 +17,7 @@ import type {
 } from '../../../proxy/inventory/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function buildIncorrectBundleCsvRows(
   rows: IncorrectSerialAndBatchBundleRowDto[] | undefined,
@@ -113,7 +114,7 @@ export class IncorrectSerialAndBatchBundleComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: err => {
-          this.toaster.error(err?.error?.error?.message || '::FailedToGenerateReport');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
           this.isLoading.set(false);
         },
       });
@@ -144,7 +145,7 @@ export class IncorrectSerialAndBatchBundleComponent implements OnInit {
       },
       error: err => {
         this.isFixing.set(false);
-        this.toaster.error(err?.error?.error?.message || '::ErrorFixingBundles');
+        this.toaster.error(extractAbpErrorMessage(err, '::ErrorFixingBundles'));
       },
     });
   }

@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import type { QualityProcedureDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-quality-procedure-form',
@@ -208,7 +209,7 @@ export class QualityProcedureFormComponent implements OnInit {
       },
       error: (err) => {
         this.isSaving = false;
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
       },
     });
   }

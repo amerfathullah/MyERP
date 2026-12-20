@@ -10,6 +10,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/voucher-ledger.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS_LABELS = ['Draft', 'Submitted', 'Cancelled'] as const;
 
@@ -68,7 +69,7 @@ export class StockClosingDetailComponent implements OnInit {
         // Reload to get balances
         this.loadEntry();
       },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.actionLoading.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.actionLoading.set(false); },
     });
   }
 
@@ -84,7 +85,7 @@ export class StockClosingDetailComponent implements OnInit {
           this.actionLoading.set(false);
           this.loadEntry();
         },
-        error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.actionLoading.set(false); },
+        error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.actionLoading.set(false); },
       });
     });
   }
@@ -99,7 +100,7 @@ export class StockClosingDetailComponent implements OnInit {
           this.toaster.success('::SuccessfullySubmitted');
           this.loadEntry();
         },
-        error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.actionLoading.set(false); },
+        error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.actionLoading.set(false); },
       });
     });
   }
@@ -114,7 +115,7 @@ export class StockClosingDetailComponent implements OnInit {
           this.toaster.success('::SuccessfullyCancelled');
           this.loadEntry();
         },
-        error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.actionLoading.set(false); },
+        error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.actionLoading.set(false); },
       });
     });
   }
@@ -128,7 +129,7 @@ export class StockClosingDetailComponent implements OnInit {
         this.loading.set(false);
         this.actionLoading.set(false);
       },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.loading.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.loading.set(false); },
     });
   }
 }

@@ -10,6 +10,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ItemStandardCostDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-item-standard-cost-list',
@@ -150,7 +151,7 @@ export class ItemStandardCostListComponent implements OnInit {
         this.totalCount.set(res.totalCount ?? 0);
         this.loading.set(false);
       },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.loading.set(false); }
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.loading.set(false); }
     });
   }
 

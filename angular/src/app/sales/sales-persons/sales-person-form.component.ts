@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SalesPersonService } from '../../proxy/sales/sales-person.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-person-form',
@@ -84,7 +85,7 @@ export class SalesPersonFormComponent implements OnInit {
     if (!dto.parentSalesPersonId) dto.parentSalesPersonId = null;
     this.service.create(dto as any).subscribe({
       next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullyCreated'); this.router.navigate(['/sales/sales-persons']); },
-      error: (err) => { this.saving = false; this.toaster.error(err?.error?.error?.message || '::FailedToSaveSalesPerson'); }
+      error: (err) => { this.saving = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveSalesPerson')); }
     });
   }
 

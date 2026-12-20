@@ -7,6 +7,7 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { DunningService } from '../../proxy/sales/dunning.service';
 import type { DunningDto, DunningOverduePaymentDto } from '../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
@@ -175,7 +176,7 @@ export class DunningDetailComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 
   toggleAccountCurrency(inAcct: boolean): void {
@@ -217,7 +218,7 @@ export class DunningDetailComponent implements OnInit {
           this.load();
         },
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           this.actionLoading.set(false);
         }
       });
@@ -248,7 +249,7 @@ export class DunningDetailComponent implements OnInit {
         this.load();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::FailedToSendEmail');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSendEmail'));
         this.isSending.set(false);
       }
     });

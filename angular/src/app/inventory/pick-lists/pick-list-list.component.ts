@@ -9,6 +9,7 @@ import { getDocumentStatusLabel, StatusBadgeComponent } from '../../shared/compo
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-pick-list',
@@ -146,7 +147,7 @@ export class PickListListComponent implements OnInit {
         this.items.set(res.items || []);
         this.totalCount.set(res.totalCount || 0);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -158,14 +159,14 @@ export class PickListListComponent implements OnInit {
   submitItem(id: string) {
     this.service.submit(id).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   createDn(id: string) {
     this.service.createDeliveryNoteFromPickList(id).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 }

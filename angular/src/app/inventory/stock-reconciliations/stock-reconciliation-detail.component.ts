@@ -11,6 +11,7 @@ import type { StockReconciliationDto } from '../../proxy/dtos/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-stock-reconciliation-detail', standalone: true,
@@ -67,21 +68,21 @@ export class StockReconciliationDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.get(id).subscribe({
       next: (r) => this.d = r,
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe({ next: res => {
       const map: Record<string, string> = {};
       (res.items ?? []).forEach((i: any) => { map[i.id] = i.itemCode || i.itemName || i.id; });
       this.itemNames.set(map);
-    }, error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
+    }, error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')) });
   }
 
   submit() {
     this.loading.set(true);
     this.service.submit(this.d!.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.reload(); },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.loading.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.loading.set(false); },
     });
   }
 
@@ -91,7 +92,7 @@ export class StockReconciliationDetailComponent implements OnInit {
       this.loading.set(true);
       this.service.cancel(this.d!.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.reload(); },
-        error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.loading.set(false); },
+        error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.loading.set(false); },
       });
     });
   }
@@ -100,7 +101,7 @@ export class StockReconciliationDetailComponent implements OnInit {
     this.loading.set(false);
     this.service.get(this.d!.id!).subscribe({
       next: (r) => this.d = r,
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 }

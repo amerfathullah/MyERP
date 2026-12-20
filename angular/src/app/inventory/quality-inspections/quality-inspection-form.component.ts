@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityInspectionService } from '../../proxy/inventory';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-qi-form', standalone: true,
@@ -120,7 +121,7 @@ export class QualityInspectionFormComponent implements OnInit {
       next: () => { this.isDirty = false; this.router.navigate(['/inventory/quality-inspections']); },
       error: (err) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveQualityInspection');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveQualityInspection'));
       }
     });
   }

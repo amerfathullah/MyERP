@@ -8,6 +8,7 @@ import type { DelayedOrderReportDto, DelayedOrderRowDto } from '../../../proxy/s
 import { CustomerService } from '../../../proxy/sales/customer.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -316,7 +317,7 @@ export class DelayedOrderReportComponent implements OnInit {
         },
         error: (err: any) => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
   }

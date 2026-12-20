@@ -9,6 +9,7 @@ import { getDocumentStatusLabel, StatusBadgeComponent } from '../../shared/compo
 import { BlanketOrderService } from '../../proxy/sales/blanket-order.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { BlanketOrderDto } from '../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -86,7 +87,7 @@ export class BlanketOrderListComponent implements OnInit {
         next: (r) => { this.orders = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
         error: (err: any) => {
           this.isLoading = false;
-          this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
         },
       });
   }

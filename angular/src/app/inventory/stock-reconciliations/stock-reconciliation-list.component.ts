@@ -9,6 +9,7 @@ import { LoadingOverlayComponent } from '../../shared/components/loading-overlay
 import { StockReconciliationService } from '../../proxy/inventory/stock-reconciliation.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { StockReconciliationDto } from '../../proxy/dtos/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -43,7 +44,7 @@ export class StockReconciliationListComponent implements OnInit {
         this.totalCount = result.totalCount ?? 0;
         this.isLoading = false;
       },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading = false; },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.isLoading = false; },
     });
   }
 

@@ -12,6 +12,7 @@ import { PosProfileService } from '../../proxy/sales/pos-profile.service';
 import type { PosItemDto, ParentItemGroupDto, PosOpeningDto, PosProfileDto, PosReceiptEmailContentDto } from '../../proxy/sales/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { debounceTime, Subject } from 'rxjs';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface CartItem {
   itemId: string;
@@ -181,7 +182,7 @@ export class PosComponent implements OnInit, OnDestroy {
         }
       },
       error: (err: any) => this.toaster.error(
-        err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+        extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -426,9 +427,7 @@ export class PosComponent implements OnInit, OnDestroy {
       },
       error: (err: any) => {
         this.barcodeScanning.set(false);
-        const msg = err?.error?.error?.data?.detail
-          || err?.error?.error?.message
-          || this.localization.instant('::ScanFailed');
+        const msg = extractAbpErrorMessage(err, this.localization.instant('::ScanFailed'));
         this.lastScanResult.set({ success: false, message: msg });
         this.barcodeInput = '';
       },
@@ -492,7 +491,7 @@ export class PosComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.isProcessing = false;
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::SaleFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaleFailed'));
       },
     });
   }

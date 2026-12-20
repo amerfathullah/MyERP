@@ -16,6 +16,7 @@ import type { CustomerDto, CreateSubscriptionDto } from '../../proxy/sales/model
 import type { SupplierDto } from '../../proxy/purchasing/models';
 import type { ItemDto } from '../../proxy/inventory/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface SubscriptionPlanRow {
   itemId: string;
@@ -304,7 +305,7 @@ export class SubscriptionFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

@@ -7,6 +7,7 @@ import { RepostItemValuationService } from '../../proxy/inventory/repost-item-va
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { RepostItemValuationDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-repost-item-valuation-list',
@@ -144,7 +145,7 @@ export class RepostItemValuationListComponent implements OnInit {
         this.totalCount.set(res.totalCount ?? 0);
         this.loading.set(false);
       },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.loading.set(false); }
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.loading.set(false); }
     });
   }
 
@@ -153,7 +154,7 @@ export class RepostItemValuationListComponent implements OnInit {
     if (!companyId) return;
     this.service.getPendingCount(companyId).subscribe({
       next: count => this.pendingCount.set(count),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -184,7 +185,7 @@ export class RepostItemValuationListComponent implements OnInit {
     this.busyId.set(entry.id);
     this.service.restart(entry.id).subscribe({
       next: () => { this.busyId.set(null); this.loadData(); this.loadPendingCount(); },
-      error: (err: any) => { this.busyId.set(null); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.busyId.set(null); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -196,7 +197,7 @@ export class RepostItemValuationListComponent implements OnInit {
       this.busyId.set(entryId);
       this.service.cancel(entryId).subscribe({
         next: () => { this.busyId.set(null); this.loadData(); this.loadPendingCount(); },
-        error: (err: any) => { this.busyId.set(null); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+        error: (err: any) => { this.busyId.set(null); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
     });
   }

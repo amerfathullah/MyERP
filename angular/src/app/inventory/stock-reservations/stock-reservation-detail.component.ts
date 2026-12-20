@@ -9,6 +9,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
 import { StockReservationService } from '../../proxy/inventory/stock-reservation.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-stock-reservation-detail',
@@ -162,18 +163,18 @@ export class StockReservationDetailComponent implements OnInit {
         if (e.itemId) {
           this.itemService.get(e.itemId).subscribe({
             next: item => this.itemName.set(`${item.itemCode} — ${item.itemName}`),
-            error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+            error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
           });
         }
         if (e.warehouseId) {
           this.warehouseService.get(e.warehouseId).subscribe({
             next: wh => this.warehouseName.set(wh.name),
-            error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+            error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
           });
         }
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.isLoading.set(false);
       }
     });
@@ -195,7 +196,7 @@ export class StockReservationDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.sreService.cancel(this.entryId).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadEntry(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

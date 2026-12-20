@@ -15,6 +15,7 @@ import { CompanyService } from '../../proxy/core/company.service';
 import type { CompanyDto } from '../../proxy/core/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 export function filterBundlesBySearch(
   bundles: SerialAndBatchBundleDto[],
@@ -326,7 +327,7 @@ export class SerialAndBatchBundleListComponent implements OnInit {
           this.loading.set(false);
         },
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           this.loading.set(false);
         },
       });

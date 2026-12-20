@@ -15,6 +15,7 @@ import { DocumentConnectionsComponent } from '../../shared/components/document-c
 import { StockEntryPrintLayoutComponent } from '../../shared/components/se-print-layout/se-print-layout.component';
 import { CompanyService } from '../../proxy/core/company.service';
 import type { RawMaterialFgMappingItemInput, StockEntryDto, StockEntryFgMappingDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-stock-entry-detail',
@@ -232,7 +233,7 @@ export class StockEntryDetailComponent implements OnInit {
   }
 
   private showError(err: any): void {
-    this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 
   onAction(action: string): void {
@@ -320,7 +321,7 @@ export class StockEntryDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.savingMapping.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -330,7 +331,7 @@ export class StockEntryDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(this.entry()!.id).subscribe({
         next: () => this.router.navigate(['/inventory/stock-entries']),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

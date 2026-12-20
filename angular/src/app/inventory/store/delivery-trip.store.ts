@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { DeliveryTripService } from '../../proxy/inventory/delivery-trip.service';
 import type { DeliveryTripDto, CreateUpdateDeliveryTripDto } from '../../proxy/inventory/models';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type DeliveryTripEntity = DeliveryTripDto & { id: EntityId };
 
@@ -33,7 +34,7 @@ export const DeliveryTripStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -50,7 +51,7 @@ export const DeliveryTripStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
       )
@@ -67,7 +68,7 @@ export const DeliveryTripStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::UpdateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
           return EMPTY;
         }),
       )
@@ -84,7 +85,7 @@ export const DeliveryTripStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::DeleteFailed');
+          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
           return EMPTY;
         }),
       )
@@ -98,7 +99,7 @@ export const DeliveryTripStore = signalStore(
           toaster.success('::SuccessfullyScheduled');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::ScheduleFailed');
+          toaster.error(extractAbpErrorMessage(err, '::ScheduleFailed'));
           return EMPTY;
         }),
       )
@@ -112,7 +113,7 @@ export const DeliveryTripStore = signalStore(
           toaster.success('::TransitStarted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::StartTransitFailed');
+          toaster.error(extractAbpErrorMessage(err, '::StartTransitFailed'));
           return EMPTY;
         }),
       )
@@ -126,7 +127,7 @@ export const DeliveryTripStore = signalStore(
           toaster.success('::SuccessfullyCompleted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::CompleteFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CompleteFailed'));
           return EMPTY;
         }),
       )
@@ -140,7 +141,7 @@ export const DeliveryTripStore = signalStore(
           toaster.success('::SuccessfullyCancelled');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::CancelFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CancelFailed'));
           return EMPTY;
         }),
       )
@@ -154,7 +155,7 @@ export const DeliveryTripStore = signalStore(
           toaster.success('::CustomersNotified');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::NotifyCustomersFailed');
+          toaster.error(extractAbpErrorMessage(err, '::NotifyCustomersFailed'));
           return EMPTY;
         }),
       )
@@ -168,7 +169,7 @@ export const DeliveryTripStore = signalStore(
           toaster.success('::ArrivalTimesCalculated');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::CalculateArrivalTimesFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CalculateArrivalTimesFailed'));
           return EMPTY;
         }),
       )

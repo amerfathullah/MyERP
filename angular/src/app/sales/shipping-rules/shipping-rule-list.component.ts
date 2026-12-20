@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ShippingRuleService } from '../../proxy/sales/shipping-rule.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-shipping-rule-list',
@@ -91,7 +92,7 @@ export class ShippingRuleListComponent implements OnInit {
   toggleRule(rule: any) {
     this.shippingRuleService.toggle(rule.id, !rule.isEnabled).subscribe({
       next: () => { rule.isEnabled = !rule.isEnabled; },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 

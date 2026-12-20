@@ -33,6 +33,7 @@ import { SalesTeamCardComponent } from '../../shared/components/sales-team-card/
 import { DocumentPrintService } from '../../proxy/core/document-print.service';
 import { downloadPdfFromResult } from '../../shared/utils/pdf-download.util';
 import type { ProformaInvoiceDto, ProformedTotalsDto, SalesOrderDto, DeliveryScheduleEntryDto, SalesTeamAllocationInputDto } from '../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-order-detail',
@@ -201,12 +202,12 @@ export class SalesOrderDetailComponent implements OnInit {
         // Reload schedule entries
         this.salesOrderService.getDeliverySchedule(this.order!.id!).subscribe({
           next: (entries) => this.deliverySchedule.set(entries ?? []),
-          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
         });
       },
       error: (err: any) => {
         this.isGeneratingSchedule.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -265,12 +266,12 @@ export class SalesOrderDetailComponent implements OnInit {
       // Load delivery schedule entries
       this.salesOrderService.getDeliverySchedule(id).subscribe({
         next: (entries) => this.deliverySchedule.set(entries ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
       });
       // Load linked payment entries
       this.salesOrderService.getOrderPayments(id).subscribe({
         next: (payments) => this.orderPayments.set(payments ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
       });
       // Load per-item stock availability for active orders
       if (result.status !== 'Draft' && result.status !== 'Cancelled' && result.items?.length) {
@@ -307,7 +308,7 @@ export class SalesOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.savingSalesTeam.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -334,7 +335,7 @@ export class SalesOrderDetailComponent implements OnInit {
           this.toaster.error('::OperationFailed');
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -347,7 +348,7 @@ export class SalesOrderDetailComponent implements OnInit {
         this.companySst = company.sstRegistrationNumber || '';
         this.companyAddress = company.address || '';
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -366,7 +367,7 @@ export class SalesOrderDetailComponent implements OnInit {
         }
         this.itemStock.set(stockMap);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -384,7 +385,7 @@ export class SalesOrderDetailComponent implements OnInit {
         this.initiateConversion('SalesInvoice', () => {
           this.conversionService.convertSalesOrderToSalesInvoice(id).subscribe({
             next: (inv) => this.router.navigate(['/sales/invoices', inv.id]),
-            error: (err) => this.toaster.error(err?.error?.error?.data?.reason || err?.error?.error?.message || '::ConversionFailed'),
+            error: (err) => this.toaster.error(err?.error?.error?.data?.reason || extractAbpErrorMessage(err, '::ConversionFailed')),
           });
         });
         break;
@@ -415,7 +416,7 @@ export class SalesOrderDetailComponent implements OnInit {
             }
             this.reloadAfterAction();
           },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
         break;
       case 'production_plan':
@@ -430,7 +431,7 @@ export class SalesOrderDetailComponent implements OnInit {
             // responseType:'text' on this endpoint returns the raw JSON-quoted string, not a parsed value
             this.router.navigate(['/purchasing/material-requests', mrId.replace(/^"|"$/g, '')]);
           },
-          error: (err) => this.toaster.error(err?.error?.error?.message || '::ConversionFailed'),
+          error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed')),
         });
         break;
       case 'pick_list':
@@ -439,7 +440,7 @@ export class SalesOrderDetailComponent implements OnInit {
             this.toaster.success('::PickListCreated');
             this.router.navigate(['/inventory/pick-lists', pickListId.replace(/^"|"$/g, '')]);
           },
-          error: (err) => this.toaster.error(err?.error?.error?.message || '::ConversionFailed'),
+          error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed')),
         });
         break;
       case 'purchase_order':
@@ -465,7 +466,7 @@ export class SalesOrderDetailComponent implements OnInit {
             this.toaster.success(this.l.instant('::MaintenanceScheduleCreated'));
             this.router.navigate(['/maintenance/schedules', created.id]);
           },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
         break;
       case 'cancel_reservations':
@@ -476,15 +477,15 @@ export class SalesOrderDetailComponent implements OnInit {
               this.toaster.success('::ReservationsCancelled');
               this.reloadAfterAction();
             },
-            error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+            error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
           });
         });
         break;
       case 'close':
-        this.service.close(id).subscribe({ next: () => this.reloadAfterAction(), error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
+        this.service.close(id).subscribe({ next: () => this.reloadAfterAction(), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')) });
         break;
       case 'reopen':
-        this.service.reopen(id).subscribe({ next: () => this.reloadAfterAction(), error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
+        this.service.reopen(id).subscribe({ next: () => this.reloadAfterAction(), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')) });
         break;
       case 'cancel':
         this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
@@ -508,7 +509,7 @@ export class SalesOrderDetailComponent implements OnInit {
   private reloadAfterAction(): void {
     this.service.get(this.order!.id!).subscribe({
       next: (r) => { this.order = r; },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -541,7 +542,7 @@ export class SalesOrderDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(this.order!.id!).subscribe({
         next: () => this.router.navigate(['/sales/orders']),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -571,7 +572,7 @@ export class SalesOrderDetailComponent implements OnInit {
         this.emailSending = false;
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.emailSending = false;
       },
     });
@@ -667,7 +668,7 @@ export class SalesOrderDetailComponent implements OnInit {
     if (this.suppliers().length === 0) {
       this.supplierService.getList({ maxResultCount: 200, skipCount: 0, sorting: '' } as any).subscribe({
         next: (res: any) => this.suppliers.set(res.items ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
       });
     }
     this.poSelectionItems.set(rows);
@@ -725,7 +726,7 @@ export class SalesOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isCreatingPO.set(false);
-        this.toaster.error(err?.error?.error?.data?.reason || err?.error?.error?.message || '::ConversionFailed');
+        this.toaster.error(err?.error?.error?.data?.reason || extractAbpErrorMessage(err, '::ConversionFailed'));
       },
     });
   }
@@ -755,7 +756,7 @@ export class SalesOrderDetailComponent implements OnInit {
         },
         error: (err) => {
           this.isCreatingDN.set(false);
-          this.toaster.error(err?.error?.error?.data?.reason || err?.error?.error?.message || '::ConversionFailed');
+          this.toaster.error(err?.error?.error?.data?.reason || extractAbpErrorMessage(err, '::ConversionFailed'));
         },
       });
     });
@@ -774,7 +775,7 @@ export class SalesOrderDetailComponent implements OnInit {
         },
         error: (err) => {
           this.isCreatingDN.set(false);
-          this.toaster.error(err?.error?.error?.data?.reason || err?.error?.error?.message || '::ConversionFailed');
+          this.toaster.error(err?.error?.error?.data?.reason || extractAbpErrorMessage(err, '::ConversionFailed'));
         },
       });
     });
@@ -796,7 +797,7 @@ export class SalesOrderDetailComponent implements OnInit {
         },
         error: (err) => {
           this.isCreatingDN.set(false);
-          this.toaster.error(err?.error?.error?.data?.reason || err?.error?.error?.message || '::ConversionFailed');
+          this.toaster.error(err?.error?.error?.data?.reason || extractAbpErrorMessage(err, '::ConversionFailed'));
         },
       });
     });
@@ -863,7 +864,7 @@ export class SalesOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isSavingItems.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

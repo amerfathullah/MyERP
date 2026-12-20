@@ -10,6 +10,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-blanket-order-form',
@@ -155,7 +156,7 @@ export class BlanketOrderFormComponent implements OnInit {
       next: () => { this.isDirty = false; this.router.navigate(['/sales/blanket-orders']); },
       error: (err) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveBlanketOrder');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveBlanketOrder'));
       }
     });
   }

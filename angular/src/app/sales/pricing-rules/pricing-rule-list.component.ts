@@ -8,6 +8,7 @@ import { LoadingOverlayComponent } from '../../shared/components/loading-overlay
 import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
 import type { PricingRuleDto } from '../../proxy/sales/models';
 import { CompanyCurrencyPipe } from '../../shared/pipes/company-currency.pipe';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 
@@ -90,7 +91,7 @@ export class PricingRuleListComponent implements OnInit {
         next: (r) => { this.rules = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
         error: (err: any) => {
           this.isLoading = false;
-          this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
         },
       });
   }

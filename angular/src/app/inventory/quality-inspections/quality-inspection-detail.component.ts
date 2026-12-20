@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { QualityInspectionDetailService } from '../../shared/services/detail-services';
 import { QualityInspectionService } from '../../proxy/inventory/quality-inspection.service';
 import type { QualityInspectionDto } from '../../proxy/dtos/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 
@@ -106,6 +107,6 @@ export class QualityInspectionDetailComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 }

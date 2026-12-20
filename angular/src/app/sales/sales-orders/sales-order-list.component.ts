@@ -15,6 +15,7 @@ import { DocumentConversionService } from '../../proxy/sales/document-conversion
 import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationService } from '@abp/ng.core';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-order-list',
@@ -142,7 +143,7 @@ export class SalesOrderListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isBulkProcessing = false;
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

@@ -15,6 +15,7 @@ import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { ItemStore } from '../store/item.store';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -243,12 +244,12 @@ export class ItemFormComponent implements OnInit {
     if (this.isEditMode) {
       this.service.update(this.entityId!, value).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/inventory/items']); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     } else {
       this.service.create(value).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/inventory/items']); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     }
   }

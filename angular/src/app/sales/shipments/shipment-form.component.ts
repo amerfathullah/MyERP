@@ -12,6 +12,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 export interface ShipmentPartyOption {
   id: string;
@@ -259,7 +260,7 @@ export class ShipmentFormComponent implements OnInit {
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/sales/shipments', result.id]);
       },
-      error: (err) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message || '::FailedToSaveShipment'); }
+      error: (err) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveShipment')); }
     });
   }
 

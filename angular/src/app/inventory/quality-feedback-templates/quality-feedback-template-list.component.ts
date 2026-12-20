@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import type { QualityFeedbackTemplateDto } from '../../proxy/inventory/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-quality-feedback-template-list',
@@ -77,7 +78,7 @@ export class QualityFeedbackTemplateListComponent implements OnInit {
     this.isLoading = true;
     this.service.getFeedbackTemplateList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize } as any).subscribe({
       next: (res) => { this.templates = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading = false; },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.isLoading = false; },
     });
   }
 

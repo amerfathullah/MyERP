@@ -8,6 +8,7 @@ import { ItemLeadTimeService } from '../../proxy/inventory/item-lead-time.servic
 import { ItemService } from '../../proxy/inventory/item.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-item-lead-time-form',
@@ -262,7 +263,7 @@ export class ItemLeadTimeFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/inventory/item-lead-times']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
   }
 }

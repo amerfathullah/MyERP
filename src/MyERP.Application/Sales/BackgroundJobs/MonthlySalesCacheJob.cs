@@ -42,12 +42,13 @@ public class MonthlySalesCacheJob : AsyncBackgroundJob<MonthlySalesCacheJobArgs>
 
         // Per ERPNext company.py update_company_monthly_sales: include submitted credit notes/returns
         // (negative GrandTotal) so monthly sales totals reflect net revenue after returns.
+        var asOfNextDay = asOfDate.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : asOfDate.Date.AddDays(1);
         var query = await _invoiceRepository.GetQueryableAsync();
         var invoices = query
             .Where(i => i.CompanyId == args.CompanyId &&
                         i.Status == DocumentStatus.Posted &&
                         i.IssueDate >= startOfYear &&
-                        i.IssueDate <= asOfDate)
+                        i.IssueDate < asOfNextDay)
             .ToList();
 
         var monthlyTotals = invoices

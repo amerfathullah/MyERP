@@ -8,6 +8,7 @@ import { StockEntryService } from '../../proxy/inventory/stock-entry.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface TransferLine {
   itemId: string;
@@ -130,7 +131,7 @@ export class TransitTransferNewComponent implements OnInit {
             .map((w: any) => ({ id: w.id, name: w.warehouseName ?? w.name ?? w.id }))
         );
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     this.itemService.getList({ companyId: companyId || undefined, maxResultCount: 500 } as any).subscribe((r: any) =>
       this.availableItems.set((r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName })))
@@ -167,7 +168,7 @@ export class TransitTransferNewComponent implements OnInit {
       },
       error: (err: any) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

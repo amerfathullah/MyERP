@@ -17,6 +17,7 @@ import type {
   CustomerDto,
 } from '../../../proxy/sales/models';
 import type { CompanyDto, CustomerGroupDto } from '../../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function buildItemWiseSalesCsvRows(
   items: ItemWiseSalesRegisterLineDto[] | undefined,
@@ -120,7 +121,7 @@ export class SalesRegisterComponent implements OnInit {
         itemCode: itemCode?.trim() || undefined,
       }).subscribe({
         next: data => { this.itemWiseReport.set(data); this.isLoading.set(false); },
-        error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+        error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
       return;
     }
@@ -134,7 +135,7 @@ export class SalesRegisterComponent implements OnInit {
       includePayments: includePayments || false,
     } as any).subscribe({
       next: data => { this.report.set(data); this.isLoading.set(false); },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 

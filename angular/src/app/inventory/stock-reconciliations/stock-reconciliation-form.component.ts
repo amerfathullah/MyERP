@@ -10,6 +10,7 @@ import type { StockReconciliationItemPreviewDto } from '../../proxy/dtos/models'
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 export interface ReconciliationFormRow {
   itemId: string;
@@ -257,7 +258,7 @@ export class StockReconciliationFormComponent implements OnInit {
         this.fetchingItems = false;
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.fetchingItems = false;
       },
     });
@@ -312,7 +313,7 @@ export class StockReconciliationFormComponent implements OnInit {
         row.currentQuantity = nextBookQty;
         row.currentValuationRate = nextBookRate;
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -340,7 +341,7 @@ export class StockReconciliationFormComponent implements OnInit {
       next: () => { this.isDirty = false; this.router.navigate(['/inventory/stock-reconciliations']); },
       error: (err) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveStockReconciliation');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveStockReconciliation'));
       }
     });
   }

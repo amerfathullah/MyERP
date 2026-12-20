@@ -11,6 +11,7 @@ import { ItemService } from '../../proxy/inventory/item.service';
 import { AccountService } from '../../proxy/accounting/account.service';
 import { CostCenterService } from '../../proxy/accounting/cost-center.service';
 import { ProjectService } from '../../proxy/projects/project.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-lcv-form', standalone: true,
@@ -192,7 +193,7 @@ export class LandedCostFormComponent implements OnInit {
           .filter((cc: any) => !cc.isGroup && (!cid || !cc.companyId || cc.companyId === cid))
           .map((cc: any) => ({ id: cc.id, name: cc.name }))
       ),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     this.projectService.getList({ companyId: cid || undefined, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
       next: (r) => this.projects.set(
@@ -200,7 +201,7 @@ export class LandedCostFormComponent implements OnInit {
           .filter((p: any) => !cid || !p.companyId || p.companyId === cid)
           .map((p: any) => ({ id: p.id, projectName: p.projectName }))
       ),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -225,7 +226,7 @@ export class LandedCostFormComponent implements OnInit {
           this.receipts.set(mapped);
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -292,7 +293,7 @@ export class LandedCostFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.calculatingDistribution.set(false);
-        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }
@@ -324,7 +325,7 @@ export class LandedCostFormComponent implements OnInit {
       next: () => { this.isDirty = false; this.router.navigate(['/inventory/landed-costs']); },
       error: (err: any) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
       }
     });
   }

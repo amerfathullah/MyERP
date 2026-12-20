@@ -17,6 +17,7 @@ import { QuotationStore } from '../store/quotation.store';
 import type { QuotationDto, QuotationLostReasonDto } from '../../proxy/sales/models';
 import { CompetitorService } from '../../proxy/crm/competitor.service';
 import type { CompetitorDto } from '../../proxy/crm/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
@@ -98,17 +99,17 @@ export class QuotationDetailComponent implements OnInit {
       if ((result as any).companyId) {
         this.companyService.get((result as any).companyId).subscribe({
           next: (company) => this.companyData.set(company),
-          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
         });
       }
-    }, error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData') });
+    }, error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')) });
     this.competitorService.getList({ maxResultCount: 1000, skipCount: 0 }).subscribe({
       next: (res: any) => this.competitors.set(res?.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
     this.lostReasonService.getAllList().subscribe({
       next: (list) => this.lostReasons.set(list ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -133,7 +134,7 @@ export class QuotationDetailComponent implements OnInit {
         this.toaster.success('::SuccessfullyUpdated');
         this.reloadAfterAction();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -144,7 +145,7 @@ export class QuotationDetailComponent implements OnInit {
         this.toaster.success('::SuccessfullyDeleted');
         this.reloadAfterAction();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -161,7 +162,7 @@ export class QuotationDetailComponent implements OnInit {
         this.selectedCompetitorId = '';
         this.reloadAfterAction();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -169,7 +170,7 @@ export class QuotationDetailComponent implements OnInit {
     if (!competitorDetailId) return;
     this.service.deleteCompetitor(competitorDetailId).subscribe({
       next: () => this.reloadAfterAction(),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -238,18 +239,18 @@ export class QuotationDetailComponent implements OnInit {
         if (selectedItemIds === null) break;
         this.conversionService.convertQuotationToSalesInvoice(id, selectedItemIds).subscribe({
           next: (invoice) => this.router.navigate(['/sales/invoices', invoice.id]),
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
         break;
       }
       case 'revise':
         this.service.createRevision(id).subscribe({
           next: (revised) => this.router.navigate(['/sales/quotations', revised.id]),
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
         break;
       case 'lost':
-        this.service.markLost(id).subscribe({ next: () => this.reloadAfterAction(), error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed') });
+        this.service.markLost(id).subscribe({ next: () => this.reloadAfterAction(), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')) });
         break;
       case 'cancel':
         this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
@@ -262,7 +263,7 @@ export class QuotationDetailComponent implements OnInit {
       case 'amend':
         this.service.amend(id).subscribe({
           next: (amended) => this.router.navigate(['/sales/quotations', amended.id]),
-          error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
         break;
       case 'sendEmail':
@@ -274,7 +275,7 @@ export class QuotationDetailComponent implements OnInit {
   private reloadAfterAction(): void {
     this.service.get(this.quotation!.id!).subscribe({
       next: (r) => { this.quotation = r; },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -290,7 +291,7 @@ export class QuotationDetailComponent implements OnInit {
           this.toaster.error('::OperationFailed');
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -319,7 +320,7 @@ export class QuotationDetailComponent implements OnInit {
         this.emailSending = false;
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.emailSending = false;
       },
     });

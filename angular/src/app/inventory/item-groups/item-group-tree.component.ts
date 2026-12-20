@@ -7,6 +7,7 @@ import { ItemGroupService } from '../../proxy/inventory/item-group.service';
 import type { ItemGroupDto } from '../../proxy/inventory/models';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 export interface ItemGroupNode {
   id: string;
@@ -183,7 +184,7 @@ export class ItemGroupTreeComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
 
@@ -341,7 +342,7 @@ export class ItemGroupTreeComponent implements OnInit {
         this.loadData();
       },
       error: (err) => {
-        this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
       },
     });
   }

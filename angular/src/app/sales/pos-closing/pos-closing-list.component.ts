@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { PosClosingService } from '../../proxy/sales/pos-closing.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-pos-closing-list',
@@ -71,7 +72,7 @@ export class PosClosingListComponent implements OnInit {
       .subscribe({
         next: (res) => this.entries.set(res.items ?? []),
         error: (err: any) => this.toaster.error(
-          err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+          extractAbpErrorMessage(err, '::FailedToLoadData')),
       });
   }
 }

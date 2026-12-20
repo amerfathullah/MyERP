@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { InventoryTurnoverService } from '../../../proxy/inventory/inventory-turnover.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 interface TurnoverItem {
   itemId: string;
@@ -201,7 +202,7 @@ export class InventoryTurnoverComponent implements OnInit {
           this.loading.set(false);
         },
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           this.loading.set(false);
         },
       });

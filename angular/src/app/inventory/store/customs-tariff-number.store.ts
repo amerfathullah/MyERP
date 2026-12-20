@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { CustomsTariffNumberService } from '../../proxy/inventory/customs-tariff-number.service';
 import type { CustomsTariffNumberDto, CreateUpdateCustomsTariffNumberDto } from '../../proxy/inventory/models';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type CustomsTariffNumberEntity = CustomsTariffNumberDto & { id: EntityId };
 
@@ -33,7 +34,7 @@ export const CustomsTariffNumberStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -50,7 +51,7 @@ export const CustomsTariffNumberStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
       )
@@ -67,7 +68,7 @@ export const CustomsTariffNumberStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::UpdateFailed');
+          toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
           return EMPTY;
         }),
       )
@@ -84,7 +85,7 @@ export const CustomsTariffNumberStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::DeleteFailed');
+          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
           return EMPTY;
         }),
       )

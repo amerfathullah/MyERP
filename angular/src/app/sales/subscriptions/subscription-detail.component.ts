@@ -6,6 +6,7 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { SubscriptionService } from '../../proxy/sales/subscription.service';
 import type { SubscriptionDto } from '../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
@@ -76,7 +77,7 @@ export class SubscriptionDetailComponent implements OnInit {
 
   advancePeriod() {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.service.advancePeriod(id).subscribe({ next: () => this.load(), error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed') });
+    this.service.advancePeriod(id).subscribe({ next: () => this.load(), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')) });
   }
 
   cancel() {

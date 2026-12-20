@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { StockEntryService } from '../../proxy/inventory/stock-entry.service';
 import type { StockEntryDto } from '../../proxy/inventory/models';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type StockEntryEntity = StockEntryDto & { id: EntityId };
 
@@ -25,7 +26,7 @@ export const StockEntryStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -38,7 +39,7 @@ export const StockEntryStore = signalStore(
           toaster.success('::SuccessfullySubmitted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::SubmitFailed');
+          toaster.error(extractAbpErrorMessage(err, '::SubmitFailed'));
           return EMPTY;
         }),
       )
@@ -51,7 +52,7 @@ export const StockEntryStore = signalStore(
           toaster.success('::SuccessfullyPosted');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::PostFailed');
+          toaster.error(extractAbpErrorMessage(err, '::PostFailed'));
           return EMPTY;
         }),
       )
@@ -64,7 +65,7 @@ export const StockEntryStore = signalStore(
           toaster.success('::SuccessfullyCancelled');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::CancelFailed');
+          toaster.error(extractAbpErrorMessage(err, '::CancelFailed'));
           return EMPTY;
         }),
       )

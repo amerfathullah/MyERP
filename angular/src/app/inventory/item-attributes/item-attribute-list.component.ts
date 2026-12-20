@@ -5,6 +5,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ItemAttributeService } from '../../proxy/inventory/item-attribute.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-item-attribute-list',
@@ -111,7 +112,7 @@ export class ItemAttributeListComponent implements OnInit {
     this.isLoading = true;
     this.service.getList().subscribe({
       next: res => { this.attributes = res ?? []; this.isLoading = false; },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading = false; }
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.isLoading = false; }
     });
   }
 

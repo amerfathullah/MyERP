@@ -9,6 +9,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { CompanyCurrencyPipe } from '../../../shared/pipes/company-currency.pipe';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { RouterModule } from '@angular/router';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-commission-report',
@@ -149,7 +150,7 @@ export class SalesCommissionReportComponent implements OnInit {
         this.report.set(data);
         this.isLoading.set(false);
       },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 

@@ -7,6 +7,7 @@ import { ProductBundleService } from '../../proxy/sales/product-bundle.service';
 import type { ProductBundleDto } from '../../proxy/sales/models';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
 import { Confirmation, ToasterService , ConfirmationService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-product-bundle-list',
@@ -106,7 +107,7 @@ export class ProductBundleListComponent implements OnInit {
         this.totalCount.set(res.totalCount || 0);
       },
       error: (err: any) => this.toaster.error(
-        err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+        extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -120,7 +121,7 @@ export class ProductBundleListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.deactivate(id).subscribe({
         next: () => { this.toaster.success('::Deactivated'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

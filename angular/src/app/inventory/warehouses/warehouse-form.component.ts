@@ -14,6 +14,7 @@ import { AccountService } from '../../proxy/accounting/account.service';
 import type { AccountDto } from '../../proxy/accounting/models';
 import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
 import { WarehouseType, warehouseTypeOptions } from '../../proxy/inventory/warehouse-type.enum';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 
@@ -133,7 +134,7 @@ export class WarehouseFormComponent implements OnInit {
           }, { emitEvent: false });
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -161,7 +162,7 @@ export class WarehouseFormComponent implements OnInit {
           clearFormFields();
           this.toaster.success('::SuccessfullyDeleted');
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -205,7 +206,7 @@ export class WarehouseFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/inventory/warehouses']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::SaveFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
   }
 

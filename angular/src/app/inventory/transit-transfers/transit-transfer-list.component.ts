@@ -7,6 +7,7 @@ import { StockEntryService } from '../../proxy/inventory/stock-entry.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface PendingTransfer {
   stockEntryId?: string;
@@ -162,7 +163,7 @@ export class TransitTransferListComponent implements OnInit {
           .filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))
           .map((w: any) => ({ id: w.id, name: w.warehouseName ?? w.name ?? w.id }))
       ),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -177,7 +178,7 @@ export class TransitTransferListComponent implements OnInit {
         this.isLoading.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.isLoading.set(false);
       }
     });
@@ -216,7 +217,7 @@ export class TransitTransferListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isReceiving.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }

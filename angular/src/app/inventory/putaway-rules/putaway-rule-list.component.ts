@@ -7,6 +7,7 @@ import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { Confirmation, ToasterService , ConfirmationService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -137,7 +138,7 @@ export class PutawayRuleListComponent implements OnInit {
         this.availableItems.set(res.items ?? []);
         (res.items ?? []).forEach((i: any) => this.itemMap[i.id] = i.itemCode || i.itemName);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     const cid = this.companyContext.currentCompanyId();
     this.warehouseService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
@@ -148,7 +149,7 @@ export class PutawayRuleListComponent implements OnInit {
           all.filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))
         );
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -158,7 +159,7 @@ export class PutawayRuleListComponent implements OnInit {
       companyId: this.companyContext.currentCompanyId() || undefined,
     } as any).subscribe({
       next: (res: any) => this.items.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -173,14 +174,14 @@ export class PutawayRuleListComponent implements OnInit {
     if (!companyId) { this.toaster.error('::SelectCompanyFirst'); return; }
     this.putawayService.create({ ...this.newItem, companyId } as any).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.showForm = false; this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
   }
 
   toggle(id: string) {
     this.putawayService.toggle(id).subscribe({
       next: () => { this.toaster.success('::SuccessfullyUpdated'); this.load(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::ToggleFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::ToggleFailed')),
     });
   }
 
@@ -194,7 +195,7 @@ export class PutawayRuleListComponent implements OnInit {
       },
       error: (err: any) => {
         this.refreshingCapacityId.set(null);
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -204,7 +205,7 @@ export class PutawayRuleListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.putawayService.delete(id).subscribe({
         next: () => { this.toaster.success(this.l('::SuccessfullyDeleted')); this.load(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::DeleteFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
       });
     });
   }

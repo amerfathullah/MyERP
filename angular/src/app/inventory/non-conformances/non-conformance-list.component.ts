@@ -9,6 +9,7 @@ import { QualityManagementService } from '../../proxy/inventory/quality-manageme
 import type { NonConformanceDto } from '../../proxy/inventory/models';
 import { NonConformanceStatus } from '../../proxy/inventory/non-conformance-status.enum';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-non-conformance-list',
@@ -122,7 +123,7 @@ export class NonConformanceListComponent implements OnInit {
         this.isLoading = false;
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.isLoading = false;
       },
     });

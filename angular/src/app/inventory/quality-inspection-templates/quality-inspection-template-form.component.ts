@@ -9,6 +9,7 @@ import { QualityInspectionTemplateService } from '../../proxy/inventory/quality-
 import { ItemService } from '../../proxy/inventory/item.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { CreateQiTemplateDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-quality-inspection-template-form',
@@ -134,7 +135,7 @@ export class QualityInspectionTemplateFormComponent implements OnInit {
       next: () => this.router.navigate(['/inventory/quality-inspection-templates']),
       error: (err) => {
         this.saving = false;
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveQualityInspectionTemplate');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveQualityInspectionTemplate'));
       },
     });
   }

@@ -13,6 +13,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { StockLedgerRowDto } from '../../../proxy/inventory/models';
 import type { CompanyDto } from '../../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-stock-ledger',
@@ -72,7 +73,7 @@ export class StockLedgerComponent implements OnInit {
     const companyId = this.filters.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
     this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (res) => this.items.set((res.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName }))),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -89,7 +90,7 @@ export class StockLedgerComponent implements OnInit {
           this.filters.patchValue({ warehouseId: '' });
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -115,7 +116,7 @@ export class StockLedgerComponent implements OnInit {
       },
       error: (err) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
       },
     });
   }

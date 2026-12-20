@@ -189,12 +189,13 @@ public class CostCenterAllocationService : DomainService
     /// </summary>
     public async Task<CostCenterAllocation?> GetActiveAllocationAsync(Guid costCenterId, DateTime asOfDate)
     {
+        var asOfNextDay = asOfDate.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : asOfDate.Date.AddDays(1);
         var queryable = await _allocationRepository.GetQueryableAsync();
 
         return queryable
             .Where(a => a.MainCostCenterId == costCenterId
                      && a.IsActive
-                     && a.ValidFrom <= asOfDate)
+                     && a.ValidFrom < asOfNextDay)
             .OrderByDescending(a => a.ValidFrom)
             .ThenByDescending(a => a.CreationTime)
             .FirstOrDefault();

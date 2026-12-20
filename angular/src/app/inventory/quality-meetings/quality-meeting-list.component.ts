@@ -9,6 +9,7 @@ import { QualityManagementService } from '../../proxy/inventory/quality-manageme
 import type { QualityMeetingDto } from '../../proxy/inventory/models';
 import { QualityMeetingStatus } from '../../proxy/inventory/quality-meeting-status.enum';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-quality-meeting-list',
@@ -121,7 +122,7 @@ export class QualityMeetingListComponent implements OnInit {
         this.isLoading = false;
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.isLoading = false;
       },
     });

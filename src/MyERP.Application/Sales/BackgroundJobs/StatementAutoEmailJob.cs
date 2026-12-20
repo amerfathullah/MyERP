@@ -48,12 +48,13 @@ public class StatementAutoEmailJob : AsyncBackgroundJob<StatementAutoEmailJobArg
         var company = await _companyRepository.FindAsync(args.CompanyId);
         if (company == null) return;
 
+        var asOfNextDay = asOfDate.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : asOfDate.Date.AddDays(1);
         var invQuery = await _invoiceRepository.GetQueryableAsync();
         var openInvoices = invQuery
             .Where(i => i.CompanyId == args.CompanyId &&
                         i.Status == DocumentStatus.Posted &&
                         !i.IsReturn &&
-                        i.IssueDate <= asOfDate &&
+                        i.IssueDate < asOfNextDay &&
                         (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) > 0)
             .ToList();
 

@@ -10,6 +10,7 @@ import type { PosProfileDto } from '../../proxy/sales/models';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface PosOpeningDto {
   id?: string;
@@ -169,7 +170,7 @@ export class PosOpeningListComponent implements OnInit {
     this.loadProfiles();
     this.modeOfPaymentService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: (res) => this.modesOfPayment.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -180,7 +181,7 @@ export class PosOpeningListComponent implements OnInit {
         const items = (res.items ?? []) as PosProfileDto[];
         this.profiles.set(companyId ? items.filter(p => p.companyId === companyId) : items);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -198,7 +199,7 @@ export class PosOpeningListComponent implements OnInit {
         this.entries.set((res.items ?? []) as PosOpeningDto[]);
         this.totalCount.set(res.totalCount ?? 0);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 

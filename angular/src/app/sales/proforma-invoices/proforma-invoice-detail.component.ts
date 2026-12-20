@@ -8,6 +8,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-proforma-invoice-detail',
@@ -186,7 +187,7 @@ export class ProformaInvoiceDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.loadingEmailContent = false;
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
       },
     });
   }
@@ -197,7 +198,7 @@ export class ProformaInvoiceDetailComponent implements OnInit {
       next: (data) => { this.proforma.set(data); this.loading.set(false); },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
       },
     });
   }
@@ -210,7 +211,7 @@ export class ProformaInvoiceDetailComponent implements OnInit {
           this.toaster.success('::SuccessfullyCancelled');
           this.load(this.proforma()!.id);
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -234,7 +235,7 @@ export class ProformaInvoiceDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.sendingEmail = false;
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

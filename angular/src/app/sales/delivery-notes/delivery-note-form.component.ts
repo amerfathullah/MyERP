@@ -15,6 +15,7 @@ import { PickListService } from '../../proxy/inventory/pick-list.service';
 import { BatchService } from '../../proxy/inventory/batch.service';
 import type { AutoPickedBatchAllocationDto } from '../../proxy/inventory/models';
 import type { SalesOrderDto } from '../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -245,7 +246,7 @@ export class DeliveryNoteFormComponent implements OnInit {
         this.isLoadingSOItems.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::FailedToLoad'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::FailedToLoad')));
         this.isLoadingSOItems.set(false);
       },
     });
@@ -302,7 +303,7 @@ export class DeliveryNoteFormComponent implements OnInit {
         this.isLoadingPickListItems.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::FailedToLoad'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::FailedToLoad')));
         this.isLoadingPickListItems.set(false);
       },
     });
@@ -349,7 +350,7 @@ export class DeliveryNoteFormComponent implements OnInit {
         this.isAutoPickingBatches.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::FailedToLoad'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::FailedToLoad')));
         this.isAutoPickingBatches.set(false);
       },
     });
@@ -374,12 +375,12 @@ export class DeliveryNoteFormComponent implements OnInit {
     if (this.isEditMode) {
       this.service.update(this.entityId!, value).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/sales/delivery-notes', this.entityId]); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     } else {
       this.service.create(value).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/sales/delivery-notes']); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     }
   }

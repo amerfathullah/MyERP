@@ -24,6 +24,7 @@ import { SalesTeamCardComponent } from '../../shared/components/sales-team-card/
 import { DocumentPrintService } from '../../proxy/core/document-print.service';
 import { downloadPdfFromResult } from '../../shared/utils/pdf-download.util';
 import type { DeliveryNoteDto, DeliveryNoteItemDto, SalesTeamAllocationInputDto } from '../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-delivery-note-detail',
@@ -74,7 +75,7 @@ export class DeliveryNoteDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.savingSalesTeam.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -125,7 +126,7 @@ export class DeliveryNoteDetailComponent implements OnInit {
         }
       },
       error: (err: any) => this.toaster.error(
-        err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+        extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -241,7 +242,7 @@ export class DeliveryNoteDetailComponent implements OnInit {
         this.emailSending = false;
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::FailedToSendEmail');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSendEmail'));
         this.emailSending = false;
       },
     });

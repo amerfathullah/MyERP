@@ -7,6 +7,7 @@ import { ShipmentService } from '../../proxy/crm/shipment.service';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -142,13 +143,13 @@ export class ShipmentListComponent implements OnInit {
     });
   }
 
-  submit(id: string) { this.shipmentService.submit(id).subscribe({ next: () => this.loadData(), error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed') }); }
-  markInTransit(id: string) { this.shipmentService.markInTransit(id).subscribe({ next: () => this.loadData(), error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed') }); }
-  markDelivered(id: string) { this.shipmentService.markDelivered(id).subscribe({ next: () => this.loadData(), error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed') }); }
+  submit(id: string) { this.shipmentService.submit(id).subscribe({ next: () => this.loadData(), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')) }); }
+  markInTransit(id: string) { this.shipmentService.markInTransit(id).subscribe({ next: () => this.loadData(), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')) }); }
+  markDelivered(id: string) { this.shipmentService.markDelivered(id).subscribe({ next: () => this.loadData(), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')) }); }
   cancelShipment(id: string) {
     this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.shipmentService.cancel(id).subscribe({ next: () => this.loadData(), error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed') });
+      this.shipmentService.cancel(id).subscribe({ next: () => this.loadData(), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')) });
     });
   }
 

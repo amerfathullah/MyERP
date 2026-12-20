@@ -5,6 +5,7 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { ItemAttributeService } from '../../proxy/inventory/item-attribute.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface AttributeInput {
   attributeId: string;
@@ -121,7 +122,7 @@ export class CreateVariantDialogComponent implements OnInit, OnChanges {
         }));
         this.loading.set(false);
       },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.loading.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.loading.set(false); },
     });
   }
 
@@ -149,7 +150,7 @@ export class CreateVariantDialogComponent implements OnInit, OnChanges {
       },
       error: (err) => {
         this.saving.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToCreate');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreate'));
       },
     });
   }

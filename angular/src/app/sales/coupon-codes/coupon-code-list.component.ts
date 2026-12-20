@@ -8,6 +8,7 @@ import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface CouponCodeDto {
   id?: string;
@@ -241,11 +242,11 @@ export class CouponCodeListComponent implements OnInit {
     this.loadData();
     this.pricingRuleService.getList({ maxResultCount: 200, skipCount: 0, sorting: '' } as any).subscribe({
       next: (res) => this.pricingRules.set((res.items ?? []).filter((r: any) => !r.isDisabled)),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
     this.customerService.getList({ maxResultCount: 200, skipCount: 0 } as any).subscribe({
       next: (res: any) => this.customers.set((res.items ?? []).filter((c: any) => c.isActive !== false).map((c: any) => ({ id: c.id, name: c.name }))),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -264,7 +265,7 @@ export class CouponCodeListComponent implements OnInit {
         this.coupons.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -285,14 +286,14 @@ export class CouponCodeListComponent implements OnInit {
         this.newCoupon = { couponName: '', couponType: 0, maximumUse: 0, validFrom: '', validUpto: '', pricingRuleId: '', customerId: '' };
         this.loadData();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
   toggle(coupon: CouponCodeDto) {
     this.couponCodeService.toggle(coupon.id).subscribe({
       next: () => { this.toaster.success(coupon.isEnabled ? '::Disabled' : '::Enabled'); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -303,7 +304,7 @@ export class CouponCodeListComponent implements OnInit {
         this.toaster.success('::SuccessfullyUpdated');
         this.loadData();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -321,7 +322,7 @@ export class CouponCodeListComponent implements OnInit {
       },
       error: (err: any) => {
         this.validatingCoupon.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -331,7 +332,7 @@ export class CouponCodeListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.couponCodeService.delete(coupon.id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     });
   }

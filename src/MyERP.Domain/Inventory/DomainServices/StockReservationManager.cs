@@ -81,7 +81,10 @@ public class StockReservationManager : DomainService
 
             if (asOfDate.HasValue)
             {
-                sleQuery = sleQuery.Where(s => s.PostingDate <= asOfDate.Value);
+                var asOfNextDay = asOfDate.Value.Date == DateTime.MaxValue.Date
+                    ? DateTime.MaxValue
+                    : asOfDate.Value.Date.AddDays(1);
+                sleQuery = sleQuery.Where(s => s.PostingDate < asOfNextDay);
             }
 
             var lastSle = sleQuery
@@ -93,11 +96,14 @@ public class StockReservationManager : DomainService
         }
         else if (asOfDate.HasValue)
         {
+            var asOfNextDay = asOfDate.Value.Date == DateTime.MaxValue.Date
+                ? DateTime.MaxValue
+                : asOfDate.Value.Date.AddDays(1);
             var sleQueryable = await _sleRepository.GetQueryableAsync();
             var lastSle = sleQueryable
                 .Where(s => s.ItemId == itemId
                     && s.WarehouseId == warehouseId
-                    && s.PostingDate <= asOfDate.Value
+                    && s.PostingDate < asOfNextDay
                     && !s.IsCancelled)
                 .OrderByDescending(s => s.PostingDate)
                 .ThenByDescending(s => s.CreationTime)

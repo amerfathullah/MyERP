@@ -7,6 +7,7 @@ import { InactiveSalesItemsService } from '../../../proxy/sales/inactive-sales-i
 import type { InactiveSalesItemDto, InactiveSalesItemsReportDto } from '../../../proxy/sales/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function filterInactiveSalesItems(items: InactiveSalesItemDto[], term: string): InactiveSalesItemDto[] {
   const q = term.trim().toLowerCase();
@@ -160,7 +161,7 @@ export class InactiveSalesItemsComponent implements OnInit {
         this.report.set(res);
         this.isLoading.set(false);
       },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 

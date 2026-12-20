@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { SalesPersonService } from '../../proxy/sales/sales-person.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-person-detail',
@@ -152,7 +153,7 @@ export class SalesPersonDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.disable(this.person.id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDisabled'); this.load(this.person.id); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::Failed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
       });
     });
   }

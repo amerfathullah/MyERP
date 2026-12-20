@@ -11,6 +11,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { SalesOrderDto, SalesOrderItemDto } from '../../proxy/sales/models';
 import type { WarehouseDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const UNRESERVABLE_SO_STATUSES = ['Draft', 'Cancelled', 'Closed'];
 
@@ -177,7 +178,7 @@ export class StockReservationFormComponent implements OnInit {
         this.router.navigate(['/inventory/stock-reservations']);
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
         this.isSaving.set(false);
       },
     });

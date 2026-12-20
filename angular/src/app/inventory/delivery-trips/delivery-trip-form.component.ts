@@ -8,6 +8,7 @@ import { DeliveryNoteService } from '../../proxy/sales/delivery-note.service';
 import type { DeliveryNoteDto } from '../../proxy/sales/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-delivery-trip-form',
@@ -282,7 +283,7 @@ export class DeliveryTripFormComponent implements OnInit {
         maxResultCount: 100,
       }).subscribe({
         next: res => { this.availableDeliveryNotes = res.items ?? []; },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     }
   }
@@ -323,7 +324,7 @@ export class DeliveryTripFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.loadingStops = false;
-        this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -346,7 +347,7 @@ export class DeliveryTripFormComponent implements OnInit {
       },
       error: (err) => {
         this.isSaving = false;
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
       }
     });
   }

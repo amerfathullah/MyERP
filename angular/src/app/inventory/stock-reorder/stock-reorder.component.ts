@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { DashboardService } from '../../proxy/core/dashboard.service';
 import type { QuickReorderResultDto } from '../../proxy/core/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface ReorderItem {
   itemId: string;
@@ -242,7 +243,7 @@ export class StockReorderComponent implements OnInit {
       },
       error: (err: any) => {
         this.isCreatingMR.set(false);
-        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       }
     });
   }
@@ -272,7 +273,7 @@ export class StockReorderComponent implements OnInit {
       error: (err: any) => {
         this.loading.set(false);
         this.items.set([]);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }

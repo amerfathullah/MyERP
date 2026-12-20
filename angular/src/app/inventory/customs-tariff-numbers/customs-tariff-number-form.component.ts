@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { CustomsTariffNumberService } from '../../proxy/inventory/customs-tariff-number.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-customs-tariff-number-form',
@@ -106,7 +107,7 @@ export class CustomsTariffNumberFormComponent implements OnInit {
       },
       error: (err) => {
         this.isSaving = false;
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
       }
     });
   }

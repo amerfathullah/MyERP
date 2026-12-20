@@ -10,6 +10,7 @@ import type { ItemPriceDto, PriceListDto, ItemDto } from '../../proxy/inventory/
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-item-price-list',
@@ -226,14 +227,14 @@ export class ItemPriceListComponent implements OnInit {
         this.prices.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   private loadPriceLists(): void {
     this.priceListService.getList({ maxResultCount: 100, skipCount: 0 }).subscribe({
       next: (res) => this.priceLists.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -241,7 +242,7 @@ export class ItemPriceListComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.itemService.getList({ companyId, maxResultCount: 500, skipCount: 0 }).subscribe({
       next: (res) => this.items.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -262,7 +263,7 @@ export class ItemPriceListComponent implements OnInit {
         this.newPrice = { itemId: '', priceListId: '', rate: 0, validFrom: '', validUpto: '' };
         this.loadData();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -271,7 +272,7 @@ export class ItemPriceListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.itemPriceService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     });
   }
@@ -285,7 +286,7 @@ export class ItemPriceListComponent implements OnInit {
         this.bulkPercentage = 0;
         this.loadData();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 

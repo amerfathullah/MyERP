@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import type { QualityReviewDto, CreateQualityReviewDto, EvaluateQualityReviewDto, EvaluateGoalDto } from '../../proxy/inventory/models';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type QualityReviewEntity = QualityReviewDto & { id: EntityId };
 
@@ -33,7 +34,7 @@ export const QualityReviewStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -52,7 +53,7 @@ export const QualityReviewStore = signalStore(
             }),
             catchError((err) => {
               patchState(store, { isLoading: false });
-              toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+              toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
               return EMPTY;
             })
           )
@@ -76,7 +77,7 @@ export const QualityReviewStore = signalStore(
             }),
             catchError((err) => {
               patchState(store, { isLoading: false });
-              toaster.error(err?.error?.error?.message ?? '::EvaluationFailed');
+              toaster.error(extractAbpErrorMessage(err, '::EvaluationFailed'));
               return EMPTY;
             })
           )
@@ -97,7 +98,7 @@ export const QualityReviewStore = signalStore(
             }),
             catchError((err) => {
               patchState(store, { isLoading: false });
-              toaster.error(err?.error?.error?.message ?? '::EvaluationFailed');
+              toaster.error(extractAbpErrorMessage(err, '::EvaluationFailed'));
               return EMPTY;
             })
           )

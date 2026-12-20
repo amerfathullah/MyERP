@@ -12,6 +12,7 @@ import { PaymentReconciliationService } from '../../proxy/accounting/payment-rec
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface OverdueInvoice {
   id: string;
@@ -254,7 +255,7 @@ export class DunningFormComponent implements OnInit {
         },
         error: (err: any) => {
           this.fetchingInvoices.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
         },
       });
   }
@@ -307,7 +308,7 @@ export class DunningFormComponent implements OnInit {
     };
     this.service.create(dto).subscribe({
       next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullyCreated'); this.router.navigate(['/sales/dunnings']); },
-      error: (err) => { this.saving = false; this.toaster.error(err?.error?.error?.message || '::FailedToSaveDunning'); },
+      error: (err) => { this.saving = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveDunning')); },
     });
   }
 

@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityGoalStore } from '../store/quality-goal.store';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-quality-goal-form',
@@ -152,7 +153,7 @@ export class QualityGoalFormComponent implements OnInit {
             });
           }
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToLoadQualityGoal'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadQualityGoal')),
       });
     }
   }

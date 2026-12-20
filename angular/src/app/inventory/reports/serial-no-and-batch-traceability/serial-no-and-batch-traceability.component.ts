@@ -12,6 +12,7 @@ import type {
 import { ItemService } from '../../../proxy/inventory/item.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -312,7 +313,7 @@ export class SerialNoAndBatchTraceabilityComponent implements OnInit {
     const companyId = this.companyContext.selectedCompanyId() || undefined;
     this.itemService.getList({ companyId, maxResultCount: 1000 }).subscribe({
       next: res => this.items.set(res.items || []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 

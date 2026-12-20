@@ -6,6 +6,7 @@ import { ItemService } from '../../proxy/inventory/item.service';
 import type { ReorderSuggestionDto } from '../../proxy/inventory/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { RouterLink } from '@angular/router';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-reorder-suggestions',
@@ -146,7 +147,7 @@ export class ReorderSuggestionsComponent implements OnInit {
     this.loading.set(true);
     this.itemService.getReorderSuggestions(companyId, days).subscribe({
       next: (data) => { this.suggestions.set(data ?? []); this.loading.set(false); },
-      error: (err: any) => { this.suggestions.set([]); this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.suggestions.set([]); this.loading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 }

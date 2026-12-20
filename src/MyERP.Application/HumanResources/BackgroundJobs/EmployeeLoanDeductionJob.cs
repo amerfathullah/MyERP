@@ -55,7 +55,7 @@ public class EmployeeLoanDeductionJob : AsyncBackgroundJob<EmployeeLoanDeduction
             }
 
             var dueInstallments = loan.RepaymentSchedule
-                .Where(s => !s.IsPaid && s.PaymentDate <= asOfDate)
+                .Where(s => !s.IsPaid && s.PaymentDate.Date <= asOfDate.Date)
                 .ToList();
 
             if (!dueInstallments.Any())
@@ -66,7 +66,7 @@ public class EmployeeLoanDeductionJob : AsyncBackgroundJob<EmployeeLoanDeduction
             {
                 foreach (var installment in dueInstallments)
                 {
-                    var overdueDays = (int)(asOfDate - installment.PaymentDate).TotalDays;
+                    var overdueDays = (asOfDate.Date - installment.PaymentDate.Date).Days;
                     if (overdueDays > 0)
                     {
                         var penalty = loan.CalculatePenalty(installment.PrincipalAmount, overdueDays);

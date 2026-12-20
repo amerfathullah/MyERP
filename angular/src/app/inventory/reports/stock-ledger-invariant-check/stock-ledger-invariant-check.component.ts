@@ -16,6 +16,7 @@ import { ItemService } from '../../../proxy/inventory/item.service';
 import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -466,7 +467,7 @@ export class StockLedgerInvariantCheckComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           this.isLoading.set(false);
         },
       });
@@ -488,7 +489,7 @@ export class StockLedgerInvariantCheckComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           this.isLoading.set(false);
         },
       });
@@ -515,7 +516,7 @@ export class StockLedgerInvariantCheckComponent implements OnInit {
           this.loadInvariantCheck();
         },
         error: (err: any) => {
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           this.isReposting.set(false);
         },
       });

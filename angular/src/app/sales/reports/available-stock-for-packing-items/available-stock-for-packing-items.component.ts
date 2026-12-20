@@ -13,6 +13,7 @@ import type {
 import type { WarehouseDto } from '../../../proxy/inventory/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-available-stock-for-packing-items',
@@ -295,7 +296,7 @@ export class AvailableStockForPackingItemsComponent implements OnInit {
         error: (err: any) => {
           this.reportData.set([]);
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
   }

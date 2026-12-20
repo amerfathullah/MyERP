@@ -11,6 +11,7 @@ import type { StockBalanceDto } from '../../proxy/inventory/models';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-stock-balance',
@@ -61,7 +62,7 @@ export class StockBalanceComponent implements OnInit {
         this.totalCount.set(result.totalCount ?? 0);
         this.isLoading.set(false);
       },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.isLoading.set(false); },
     });
   }
 
@@ -89,7 +90,7 @@ export class StockBalanceComponent implements OnInit {
         },
         error: (err: any) => {
           this.recalculatingKey.set(null);
-          this.toaster.error(err?.error?.error?.message ?? '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
     });

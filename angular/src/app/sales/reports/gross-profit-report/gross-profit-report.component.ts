@@ -10,6 +10,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 import { GrossProfitReportService } from '../../../proxy/sales/gross-profit-report.service';
 import type { GrossProfitReportDto } from '../../../proxy/sales/models';
 import type { CompanyDto } from '../../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-gross-profit-report',
@@ -66,7 +67,7 @@ export class GrossProfitReportComponent implements OnInit {
       groupBy: groupBy!
     }).subscribe({
       next: data => { this.report.set(data); this.isLoading.set(false); },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 

@@ -8,6 +8,7 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
 import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
 import type { PricingRuleDto } from '../../proxy/sales/models';
 import { CompanyCurrencyPipe } from '../../shared/pipes/company-currency.pipe';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const APPLY_ON_LABELS: Record<number, string> = {
   0: 'Item Code',
@@ -122,7 +123,7 @@ export class PricingRuleDetailComponent implements OnInit {
         next: r => { this.rule = r; this.isLoading = false; },
         error: (err: any) => {
           this.isLoading = false;
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         }
       });
     }

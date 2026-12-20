@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ShippingRuleService } from '../../proxy/sales/shipping-rule.service';
 import type { ShippingRuleDto } from '../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-shipping-rule-detail',
@@ -96,7 +97,7 @@ export class ShippingRuleDetailComponent implements OnInit {
         next: r => { this.rule = r; this.isLoading = false; },
         error: (err: any) => {
           this.isLoading = false;
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         }
       });
     }

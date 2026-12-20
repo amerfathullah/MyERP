@@ -12,6 +12,7 @@ import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
 import type { CompanyDto } from '../../../proxy/core/models';
 import type { ItemDto, QuickStockBalanceDto, WarehouseDto } from '../../../proxy/inventory/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-quick-stock-balance',
@@ -136,7 +137,7 @@ export class QuickStockBalanceComponent implements OnInit {
         },
         error: err => {
           this.result.set(null);
-          this.toaster.error(err?.error?.error?.message || '::FailedToFetchQuickStockBalance');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToFetchQuickStockBalance'));
           this.isLoading.set(false);
         },
       });

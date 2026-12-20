@@ -64,12 +64,14 @@ public class LeaveAllocationAppService : ApplicationService, ILeaveAllocationApp
     /// </summary>
     public async Task<decimal> GetBalanceAsync(Guid employeeId, Guid leaveTypeId, DateTime asOfDate)
     {
+        var asOfDay = asOfDate.Date;
+        var asOfNextDay = asOfDay == DateTime.MaxValue.Date ? DateTime.MaxValue : asOfDay.AddDays(1);
         var query = await _repository.GetQueryableAsync();
         var allocation = query.FirstOrDefault(a =>
             a.EmployeeId == employeeId
             && a.LeaveTypeId == leaveTypeId
-            && a.FromDate <= asOfDate
-            && a.ToDate >= asOfDate);
+            && a.FromDate < asOfNextDay
+            && a.ToDate >= asOfDay);
 
         return allocation?.Balance ?? 0m;
     }

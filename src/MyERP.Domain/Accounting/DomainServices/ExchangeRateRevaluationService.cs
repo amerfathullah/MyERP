@@ -164,9 +164,10 @@ public class ExchangeRateRevaluationService : DomainService
         var lineQuery = await _journalEntryLineRepository.GetQueryableAsync();
         var jeQuery = await _journalEntryRepository.GetQueryableAsync();
 
-        // Get all posted JE line IDs for this account up to the date
+        // Get all posted JE line IDs for this account up to and including asOfDate (date-only upper bound)
+        var asOfNextDay = asOfDate.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : asOfDate.Date.AddDays(1);
         var postedJeIds = jeQuery
-            .Where(j => j.Status == Core.DocumentStatus.Posted && j.PostingDate <= asOfDate)
+            .Where(j => j.Status == Core.DocumentStatus.Posted && j.PostingDate < asOfNextDay)
             .Select(j => j.Id)
             .ToHashSet();
 

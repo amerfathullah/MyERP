@@ -10,6 +10,7 @@ import type { QualityActionDto } from '../../proxy/inventory/models';
 import { QualityActionStatus } from '../../proxy/inventory/quality-action-status.enum';
 import { QualityActionType } from '../../proxy/inventory/quality-action-type.enum';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-quality-action-list',
@@ -129,7 +130,7 @@ export class QualityActionListComponent implements OnInit {
         this.isLoading = false;
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.isLoading = false;
       },
     });

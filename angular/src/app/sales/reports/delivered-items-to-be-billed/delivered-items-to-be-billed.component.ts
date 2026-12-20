@@ -10,6 +10,7 @@ import type {
 } from '../../../proxy/sales/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-delivered-items-to-be-billed',
@@ -230,7 +231,7 @@ export class DeliveredItemsToBeBilledComponent implements OnInit {
         },
         error: (err: any) => {
           this.loading.set(false);
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
   }

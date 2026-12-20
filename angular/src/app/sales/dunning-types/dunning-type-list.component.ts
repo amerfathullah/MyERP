@@ -8,6 +8,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface DunningTypeRow {
   id: string;
@@ -221,7 +222,7 @@ export class DunningTypeListComponent implements OnInit {
       next: res => { this.types.set((res.items ?? []) as any); this.loading.set(false); },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
       },
     });
   }
@@ -232,7 +233,7 @@ export class DunningTypeListComponent implements OnInit {
       next: res => this.accounts.set(
         (res.items ?? []).filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
       ),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -242,7 +243,7 @@ export class DunningTypeListComponent implements OnInit {
       next: res => this.costCenters.set(
         (res.items ?? []).filter((cc: any) => !cc.isGroup && (!cid || !cc.companyId || cc.companyId === cid))
       ),
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -315,7 +316,7 @@ export class DunningTypeListComponent implements OnInit {
         this.loadTypes();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.saving.set(false);
       },
     });
@@ -330,7 +331,7 @@ export class DunningTypeListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.typeService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadTypes(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

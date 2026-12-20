@@ -17,6 +17,7 @@ import { ItemGroupService } from '../../../proxy/inventory/item-group.service';
 import type { ItemGroupDto } from '../../../proxy/inventory/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-person-target-variance',
@@ -377,7 +378,7 @@ export class SalesPersonTargetVarianceComponent implements OnInit {
         },
         error: (err: any) => {
           this.loading.set(false);
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
   }

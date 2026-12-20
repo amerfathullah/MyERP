@@ -8,6 +8,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import type { QualityProcedureDto } from '../../proxy/inventory/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-quality-procedure-list',
@@ -184,7 +185,7 @@ export class QualityProcedureListComponent implements OnInit {
         this.isLoading = false;
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.isLoading = false;
       },
     });
@@ -243,7 +244,7 @@ export class QualityProcedureListComponent implements OnInit {
         this.isLoading = false;
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.isLoading = false;
       },
     });

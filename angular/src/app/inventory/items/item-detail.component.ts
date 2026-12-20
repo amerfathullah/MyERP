@@ -17,6 +17,7 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { CreateVariantDialogComponent } from './create-variant-dialog.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-item-detail',
@@ -749,7 +750,7 @@ export class ItemDetailComponent implements OnInit {
           this.loadVariants();
         }
       },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.loading.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.loading.set(false); },
     });
   }
 
@@ -759,14 +760,14 @@ export class ItemDetailComponent implements OnInit {
         this.stockBalance.set(data ?? []);
         this.stockLoading.set(false);
       },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.stockLoading.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.stockLoading.set(false); },
     });
   }
 
   private loadRecentMovements() {
     this.itemService.getRecentMovements(this.entityId, 15).subscribe({
       next: (data: any) => { this.stockMovements.set(data ?? []); this.movementsLoading.set(false); },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.movementsLoading.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.movementsLoading.set(false); },
     });
     this.stockLedgerService.getItemMovementHistory(this.entityId, undefined, 15).subscribe({
       next: hist => this.movementSummary.set(hist ?? null),
@@ -777,21 +778,21 @@ export class ItemDetailComponent implements OnInit {
   private loadPriceHistory() {
     this.itemService.getPriceHistory(this.entityId).subscribe({
       next: (data: any) => { this.priceHistory.set(data ?? []); this.priceHistoryLoading.set(false); },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.priceHistoryLoading.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.priceHistoryLoading.set(false); },
     });
   }
 
   private loadWhereUsed() {
     this.itemService.getWhereUsed(this.entityId).subscribe({
       next: (data: any) => { this.whereUsed.set(data ?? []); this.whereUsedLoading.set(false); },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.whereUsedLoading.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.whereUsedLoading.set(false); },
     });
   }
 
   private loadVariants() {
     this.itemService.getVariants(this.entityId).subscribe({
       next: (data: any) => this.variants.set(data ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -807,7 +808,7 @@ export class ItemDetailComponent implements OnInit {
   private loadTransactionSummary() {
     this.itemService.getTransactionSummary(this.entityId).subscribe({
       next: (data: any) => { this.txSummary.set(data); this.txSummaryLoading.set(false); },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.txSummaryLoading.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.txSummaryLoading.set(false); },
     });
   }
 
@@ -818,7 +819,7 @@ export class ItemDetailComponent implements OnInit {
         this.allTransferWarehouses = data?.items ?? [];
         this.refreshTransferWarehouses();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -880,7 +881,7 @@ export class ItemDetailComponent implements OnInit {
       },
       error: (err) => {
         this.isTransferring.set(false);
-        this.toaster.error(err?.error?.error?.message || this.l.instant('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }

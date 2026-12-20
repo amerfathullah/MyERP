@@ -9,6 +9,7 @@ import { ItemSalesService } from '../../../proxy/sales/item-sales.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { ItemSalesLineDto } from '../../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-item-sales-report',
@@ -49,7 +50,7 @@ export class ItemSalesReportComponent implements OnInit {
         this.uniqueItems.set(result.uniqueItems ?? 0);
         this.isLoading.set(false);
       },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 

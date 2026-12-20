@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { BatchService } from '../../../proxy/inventory/batch.service';
 import type { BatchTraceabilityDto } from '../../../proxy/inventory/models';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-batch-traceability',
@@ -197,7 +198,7 @@ export class BatchTraceabilityComponent {
         }
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.isLoading.set(false);
       },
     });
@@ -211,7 +212,7 @@ export class BatchTraceabilityComponent {
       },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
       },
     });
   }

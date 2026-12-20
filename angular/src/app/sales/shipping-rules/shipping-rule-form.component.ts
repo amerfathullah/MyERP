@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { ShippingRuleService } from '../../proxy/sales/shipping-rule.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-shipping-rule-form',
@@ -137,7 +138,7 @@ export class ShippingRuleFormComponent {
     const dto = { ...this.form.value, countries: this.countries, isEnabled: true };
     this.service.create(dto as any).subscribe({
       next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullyCreated'); this.router.navigate(['/sales/shipping-rules']); },
-      error: (err) => { this.saving = false; this.toaster.error(err?.error?.error?.message || '::FailedToSaveShippingRule'); }
+      error: (err) => { this.saving = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveShippingRule')); }
     });
   }
 

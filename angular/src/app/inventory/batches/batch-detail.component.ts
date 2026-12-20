@@ -10,6 +10,7 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import type { BatchDto, BatchStockBalanceDto, BatchMovementHistoryDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-batch-detail',
@@ -292,7 +293,7 @@ export class BatchDetailComponent implements OnInit {
         this.allWarehouses = r.items ?? [];
         this.refreshWarehouses();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -315,7 +316,7 @@ export class BatchDetailComponent implements OnInit {
           this.stockBalance.set(data);
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     this.batchService.getMovementHistory(batchId, 50).subscribe({
       next: (data) => {
@@ -323,7 +324,7 @@ export class BatchDetailComponent implements OnInit {
           this.movementHistory.set(data);
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -388,7 +389,7 @@ export class BatchDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isSplitting.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -420,7 +421,7 @@ export class BatchDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isMoving.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }

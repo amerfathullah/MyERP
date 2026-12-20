@@ -13,6 +13,7 @@ import { SalesPersonService } from '../../../proxy/sales/sales-person.service';
 import type { SalesPersonDto } from '../../../proxy/sales/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-person-wise-transaction-summary',
@@ -314,7 +315,7 @@ export class SalesPersonWiseTransactionSummaryComponent implements OnInit {
         },
         error: (err: any) => {
           this.loading.set(false);
-          this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
   }

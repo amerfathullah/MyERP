@@ -14,6 +14,7 @@ import { ItemService } from '../../proxy/inventory/item.service';
 import { ItemGroupService } from '../../proxy/inventory/item-group.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-promotional-scheme-form', standalone: true,
@@ -328,7 +329,7 @@ export class PromotionalSchemeFormComponent implements OnInit {
         this.toaster.success(this.schemeId ? '::SuccessfullyUpdated' : '::SuccessfullySaved');
         this.router.navigate(['/sales/promotional-schemes']);
       },
-      error: (err) => { this.saving.set(false); this.toaster.error(err?.error?.error?.message || '::FailedToSavePromotionalScheme'); },
+      error: (err) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::FailedToSavePromotionalScheme')); },
     });
   }
 }

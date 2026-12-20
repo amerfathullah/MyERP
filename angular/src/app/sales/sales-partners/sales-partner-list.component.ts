@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { SalesPartnerService } from '../../proxy/sales/sales-partner.service';
 import { Confirmation, ToasterService , ConfirmationService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-partner-list',
@@ -186,14 +187,14 @@ export class SalesPartnerListComponent implements OnInit {
     this.partnerService.create(this.newPartner as any).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.showCreateForm = false; this.loadData();
         this.newPartner = { name: '', partnerType: 0, commissionRate: 0, website: '' }; },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   toggle(p: any) {
     this.partnerService.toggle(p.id).subscribe({
       next: () => { this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -202,7 +203,7 @@ export class SalesPartnerListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.partnerService.delete(p.id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

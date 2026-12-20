@@ -7,6 +7,7 @@ import { PackingSlipService } from '../../proxy/sales/packing-slip.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface PackingSlipDto {
   id?: string;
@@ -122,7 +123,7 @@ export class PackingSlipListComponent implements OnInit {
   submit(slip: PackingSlipDto) {
     this.packingSlipService.submit(slip.id).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -131,7 +132,7 @@ export class PackingSlipListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.packingSlipService.cancel(slip.id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed')
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     });
   }

@@ -9,6 +9,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../../shared/components/breadcrumb/breadcrumb.component';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import type { StockBalanceReportDto, StockBalanceReportRowDto } from '../../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function filterMovementRows(
   rows: StockBalanceReportRowDto[] | undefined,
@@ -403,7 +404,7 @@ export class StockBalanceReportComponent implements OnInit {
             .filter((w: any) => !companyId || !w.companyId || w.companyId === companyId)
             .map((w: any) => ({ id: w.id, name: w.name }))
         ),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 
@@ -431,7 +432,7 @@ export class StockBalanceReportComponent implements OnInit {
         },
         error: (err: any) => {
           this.loading.set(false);
-          this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
         },
       });
       return;
@@ -469,7 +470,7 @@ export class StockBalanceReportComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoad');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
       }
     });
   }

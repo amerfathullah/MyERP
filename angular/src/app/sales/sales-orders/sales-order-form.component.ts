@@ -23,6 +23,7 @@ import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { LinkPickerComponent } from '../../shared/components/link-picker/link-picker.component';
 import type { CustomerDto } from '../../proxy/sales/models';
 import { distinctUntilChanged, map, Observable } from 'rxjs';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-order-form',
@@ -266,12 +267,12 @@ export class SalesOrderFormComponent implements OnInit {
     if (this.isEditMode) {
       this.soService.update(this.entityId!, dto).subscribe({
         next: (res) => { surfaceWarnings(res); this.form.markAsPristine(); this.router.navigate(['/sales/orders', this.entityId]); },
-        error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSaveSalesOrder'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveSalesOrder')),
       });
     } else {
       this.soService.create(dto).subscribe({
         next: (res) => { surfaceWarnings(res); this.form.markAsPristine(); this.router.navigate(['/sales/orders']); },
-        error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSaveSalesOrder'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveSalesOrder')),
       });
     }
   }

@@ -8,6 +8,7 @@ import type { PosProfileDto } from '../../proxy/sales/models';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-pos-profile-list',
@@ -116,14 +117,14 @@ export class PosProfileListComponent implements OnInit {
         this.profiles.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   enable(id: string) {
     this.service.enable(id).subscribe({
       next: () => { this.toaster.success('MyERP::SuccessfullyUpdated'); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -132,7 +133,7 @@ export class PosProfileListComponent implements OnInit {
       if (status === Confirmation.Status.confirm) {
         this.service.disable(id).subscribe({
           next: () => { this.toaster.success('MyERP::SuccessfullyUpdated'); this.loadData(); },
-          error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       }
     });

@@ -23,6 +23,7 @@ import { TaxRuleService } from '../../proxy/tax/tax-rule.service';
 import { PriceListService } from '../../proxy/inventory/price-list.service';
 import type { CreateSalesInvoiceDto, SalesInvoiceItemDto, SalesOrderDto, SalesTeamAllocationInputDto } from '../../proxy/sales/models';
 import type { TaxRuleDto as TaxRuleModel } from '../../proxy/tax/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -195,7 +196,7 @@ export class SalesInvoiceFormComponent implements OnInit {
     });
 
     const onLookupError = (err: any) => this.toaster.error(
-      err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData');
+      extractAbpErrorMessage(err, '::FailedToLoadData'));
 
     // Load customer list for dropdown
     this.customerService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' })
@@ -878,7 +879,7 @@ export class SalesInvoiceFormComponent implements OnInit {
 
     this.service.create(dto).subscribe({
       next: () => { this.form.markAsPristine(); this.router.navigate(['/sales/invoices']); },
-      error: (err) => { this.toaster.error(err?.error?.error?.message || '::FailedToSaveInvoice'); },
+      error: (err) => { this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveInvoice')); },
     });
   }
 

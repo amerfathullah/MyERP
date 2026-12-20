@@ -10,6 +10,7 @@ import { ManufacturerService } from '../../proxy/inventory/manufacturer.service'
 import type { ItemDto, ManufacturerDto } from '../../proxy/inventory/models';
 import { CompanyService } from '../../proxy/core/company.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-item-manufacturer-form',
@@ -174,7 +175,7 @@ export class ItemManufacturerFormComponent implements OnInit {
       },
       error: (err) => {
         this.saving.set(false);
-        this.toaster.error(err?.error?.error?.message || '::FailedToSaveItemManufacturer');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveItemManufacturer'));
       },
     });
   }

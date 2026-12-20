@@ -9,6 +9,7 @@ import { QualityReviewStore } from '../store/quality-review.store';
 import { QualityGoalStore } from '../store/quality-goal.store';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import { QualityReviewStatus } from '../../proxy/inventory/quality-review-status.enum';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-quality-review-form',
@@ -188,7 +189,7 @@ export class QualityReviewFormComponent implements OnInit {
             });
           }
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToLoadQualityReview'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadQualityReview')),
       });
     }
   }

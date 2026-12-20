@@ -10,6 +10,7 @@ import type { StockGlComparisonDto, StockGlVoucherComparisonDto } from '../../..
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { CompanyCurrencyPipe } from '../../../shared/pipes/company-currency.pipe';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-stock-gl-comparison',
@@ -289,7 +290,7 @@ export class StockGlComparisonComponent implements OnInit {
           const defaultId = this.companyContext.currentCompanyId();
           if (defaultId) this.companyId.setValue(defaultId);
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 
@@ -322,7 +323,7 @@ export class StockGlComparisonComponent implements OnInit {
           this.toaster.success('::StockGlMatched');
         }
       },
-      error: (err: any) => { this.toaster.error(err?.error?.error?.message || '::OperationFailed'); this.isLoading.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.isLoading.set(false); },
     });
   }
 
@@ -382,7 +383,7 @@ export class StockGlComparisonComponent implements OnInit {
       },
       error: (err: any) => {
         this.isReposting.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

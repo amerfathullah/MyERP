@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { LoyaltyProgramService } from '../../proxy/sales/loyalty-program.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-loyalty-program-form',
@@ -121,7 +122,7 @@ export class LoyaltyProgramFormComponent implements OnInit {
     this.saving = true;
     this.service.create(this.form.value as any).subscribe({
       next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullyCreated'); this.router.navigate(['/sales/loyalty-programs']); },
-      error: (err) => { this.saving = false; this.toaster.error(err?.error?.error?.message || '::FailedToSaveLoyaltyProgram'); }
+      error: (err) => { this.saving = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveLoyaltyProgram')); }
     });
   }
 

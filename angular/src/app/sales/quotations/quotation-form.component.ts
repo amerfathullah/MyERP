@@ -11,6 +11,7 @@ import { QuotationService } from '../../proxy/sales/quotation.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { PriceListService } from '../../proxy/inventory/price-list.service';
 import { PartyDetailsService } from '../../proxy/core/party-details.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -69,7 +70,7 @@ export class QuotationFormComponent implements OnInit {
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
       .subscribe({
         next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)),
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
       });
 
     // Check query params for opportunity conversion
@@ -140,7 +141,7 @@ export class QuotationFormComponent implements OnInit {
         // Price list fallback reset (ERPNext PR #58893)
         this.form.patchValue({ priceListId: details.priceListId ?? '' });
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -158,7 +159,7 @@ export class QuotationFormComponent implements OnInit {
         }
         this.form.patchValue(patch);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -195,7 +196,7 @@ export class QuotationFormComponent implements OnInit {
 
     request$.subscribe({
       next: (result) => { this.form.markAsPristine(); this.router.navigate(['/sales/quotations', result?.id ?? this.entityId]); },
-      error: (err) => this.toaster.error(err?.error?.error?.message || '::FailedToSaveQuotation'),
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveQuotation')),
     });
   }
 

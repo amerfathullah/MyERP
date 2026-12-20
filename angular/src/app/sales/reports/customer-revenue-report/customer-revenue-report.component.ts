@@ -10,6 +10,7 @@ import { CustomerRevenueService } from '../../../proxy/sales/customer-revenue.se
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { CustomerRevenueLineDto } from '../../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-customer-revenue-report',
@@ -50,7 +51,7 @@ export class CustomerRevenueReportComponent implements OnInit {
         this.customerCount.set(result.customerCount ?? 0);
         this.isLoading.set(false);
       },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
