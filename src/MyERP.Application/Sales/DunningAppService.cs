@@ -469,9 +469,11 @@ public class DunningAppService : ApplicationService, IDunningAppService
             var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<FiscalYear, Guid>>();
             var jeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<JournalEntry, Guid>>();
             var company = await companyRepo.GetAsync(d.CompanyId);
+            var postingDate = d.PostingDate.Date;
             var fy = (await fyRepo.GetQueryableAsync())
-                .Where(f => f.CompanyId == d.CompanyId && f.StartDate <= d.PostingDate && f.EndDate >= d.PostingDate)
-                .FirstOrDefault();
+                .Where(f => f.CompanyId == d.CompanyId && !f.IsClosed)
+                .ToList()
+                .FirstOrDefault(f => f.StartDate.Date <= postingDate && f.EndDate.Date >= postingDate);
 
             if (fy == null)
             {

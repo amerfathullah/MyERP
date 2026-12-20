@@ -63,14 +63,14 @@ export class MaintenanceScheduleFormComponent implements OnInit {
     const companyId = this.form?.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
     this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe({
       next: (res) => this.items.set((res.items ?? []).map((i: any) => ({ id: i.id, name: i.itemCode || i.itemName || i.id }))),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
   }
 
   private loadCustomers() {
     this.customerService.getList({ maxResultCount: 200 } as any).subscribe({
       next: (res) => this.customers.set((res.items ?? []).map((c: any) => ({ id: c.id, name: c.customerName || c.name || c.id }))),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -96,12 +96,19 @@ export class MaintenanceScheduleFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.saving.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       }
     });
   }
 
   hasUnsavedChanges(): boolean {
     return this.form.dirty && !this.saving();
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

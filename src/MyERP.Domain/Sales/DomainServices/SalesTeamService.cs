@@ -14,7 +14,7 @@ namespace MyERP.Sales.DomainServices;
 /// Domain service managing Sales Team allocations and commission calculations.
 /// Enforces upstream ERPNext PR #61835 (commits 6869de7511, 53f265e9c5, 1fe56c013a, 32569b28fb):
 /// 1. Reject invalid sales team members and splits:
-///    - Cannot assign Group Sales Person (is_group == true).
+///    - Sales Person must exist and be enabled (group Sales Persons are allowed per ERPNext PR #72064).
 ///    - Cannot assign Disabled Sales Person (enabled == false).
 ///    - Members must be unique (no repeated sales persons).
 ///    - Allocated percentage per row must be between 0 and 100%.
@@ -128,7 +128,7 @@ public class SalesTeamService : DomainService
                 .WithData("detail", $"Sales team allocated percentage must sum to exactly 100%. Current sum: {Math.Round(totalPercentage, 2)}%.");
         }
 
-        // 3. Validate sales persons exist, are not groups, and are enabled (PR #61835 bug 4)
+        // 3. Validate sales persons exist and are enabled (group sales persons allowed per ERPNext PR #72064)
         var spIds = rows.Select(r => r.SalesPersonId).Distinct().ToList();
         var spEntities = await _salesPersonRepository.GetListAsync(sp => spIds.Contains(sp.Id));
         var spDict = spEntities.ToDictionary(sp => sp.Id);
@@ -140,11 +140,6 @@ public class SalesTeamService : DomainService
                 throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound)
                     .WithData("entity", "SalesPerson")
                     .WithData("id", row.SalesPersonId);
-            }
-            if (sp.IsGroup)
-            {
-                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", $"Cannot assign Group Sales Person '{sp.Name}' to Sales Team.");
             }
             if (!sp.IsEnabled)
             {

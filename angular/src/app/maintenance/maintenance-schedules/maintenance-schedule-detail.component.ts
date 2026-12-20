@@ -55,7 +55,7 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -64,13 +64,13 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
     if (s.itemId) {
       this.itemService.get(s.itemId).subscribe({
         next: (item: any) => this.itemName.set(item.itemCode || item.itemName || '—'),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
       });
     }
     if (s.customerId) {
       this.customerService.get(s.customerId).subscribe({
         next: (cust: any) => this.customerName.set(cust.customerName || cust.name || '—'),
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
       });
     }
   }
@@ -83,7 +83,7 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
         this.actionLoading.set(false);
         this.load();
       },
-      error: (err: any) => { this.actionLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.actionLoading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); }
     });
   }
 
@@ -97,7 +97,7 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
           this.toaster.success('::ScheduleGenerated');
           this.load();
         },
-        error: (err: any) => { this.actionLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+        error: (err: any) => { this.actionLoading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); }
       });
     });
   }
@@ -114,7 +114,7 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.actionLoading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -140,5 +140,12 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
     const total = this.getTotalVisits();
     if (total === 0) return 0;
     return Math.round((this.getCompletedCount() / total) * 100);
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

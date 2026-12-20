@@ -73,9 +73,12 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
         if (totalDiff != 0 && !sr.ExpenseAccountId.HasValue)
             throw new BusinessException(MyERPDomainErrorCodes.StockReconciliationMissingExpenseAccount);
 
+        var postingDate = sr.PostingDate.Date;
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
-        var fiscalYear = fyQuery.FirstOrDefault(fy =>
-            fy.CompanyId == sr.CompanyId && fy.StartDate <= sr.PostingDate && fy.EndDate >= sr.PostingDate);
+        var fiscalYear = fyQuery
+            .Where(fy => fy.CompanyId == sr.CompanyId && !fy.IsClosed)
+            .ToList()
+            .FirstOrDefault(fy => fy.StartDate.Date <= postingDate && fy.EndDate.Date >= postingDate);
         if (fiscalYear == null)
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
                 .WithData("postingDate", sr.PostingDate.ToString("yyyy-MM-dd"));

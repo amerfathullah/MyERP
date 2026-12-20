@@ -76,4 +76,33 @@ describe('MaintenanceScheduleDetailComponent', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('Item lookup failed');
     expect(toasterMock.error).toHaveBeenCalledWith('Customer lookup failed');
   });
+
+  it('prefers nested ABP data.detail and data.reason over generic message', () => {
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'ms-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        {
+          provide: MaintenanceService,
+          useValue: {
+            getSchedule: vi.fn().mockReturnValue(
+              throwError(() => ({ error: { error: { data: { reason: 'Schedule archived' }, message: 'Failed' } } }))
+            ),
+          },
+        },
+        { provide: MaintenanceScheduleService, useValue: { generateSchedule: vi.fn(), makeMaintenanceVisit: vi.fn() } },
+        { provide: MaintenanceVisitService, useValue: { create: vi.fn() } },
+        { provide: ItemService, useValue: { get: vi.fn() } },
+        { provide: CustomerService, useValue: { get: vi.fn() } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new MaintenanceScheduleDetailComponent());
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Schedule archived');
+  });
 });

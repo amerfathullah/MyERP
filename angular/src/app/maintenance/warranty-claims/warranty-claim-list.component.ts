@@ -181,7 +181,7 @@ export class WarrantyClaimListComponent implements OnInit {
     if (this.statusFilter) params.status = this.statusFilter;
     this.claimService.getList(params as any).subscribe({
       next: (res: any) => { this.claims = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: (err: any) => { this.isLoading = false; this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.isLoading = false; this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); }
     });
   }
 
@@ -200,14 +200,14 @@ export class WarrantyClaimListComponent implements OnInit {
       ...this.newClaim, companyId
     } as any).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.showCreateForm = false; this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
   }
 
   startWork(c: any) {
     this.claimService.startWork(c.id).subscribe({
       next: () => { this.toaster.success('::SuccessfullyStarted'); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -225,7 +225,7 @@ export class WarrantyClaimListComponent implements OnInit {
     if (!this.closingClaimId) return;
     this.claimService.close(this.closingClaimId!, this.resolutionText).subscribe({
       next: () => { this.toaster.success('::SuccessfullyClosed'); this.showResolutionInput.set(false); this.loadData(); },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -234,8 +234,15 @@ export class WarrantyClaimListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.claimService.cancel(c.id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed')
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
       });
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

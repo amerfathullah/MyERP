@@ -409,9 +409,12 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
 
         if (isPerpetualInventory && chargeWarehouseTotals.Count > 0 && lcv.Charges.Any())
         {
+            var postingDate = lcv.PostingDate.Date;
             var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
-            var fiscalYear = fyQuery.FirstOrDefault(fy =>
-                fy.CompanyId == lcv.CompanyId && fy.StartDate <= lcv.PostingDate && fy.EndDate >= lcv.PostingDate);
+            var fiscalYear = fyQuery
+                .Where(fy => fy.CompanyId == lcv.CompanyId && !fy.IsClosed)
+                .ToList()
+                .FirstOrDefault(fy => fy.StartDate.Date <= postingDate && fy.EndDate.Date >= postingDate);
             if (fiscalYear == null)
                 throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
                     .WithData("postingDate", lcv.PostingDate.ToString("yyyy-MM-dd"));

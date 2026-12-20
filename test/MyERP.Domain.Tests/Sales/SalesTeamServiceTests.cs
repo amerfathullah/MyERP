@@ -78,7 +78,7 @@ public class SalesTeamServiceTests
     }
 
     [Fact]
-    public async Task SetSalesTeamAsync_GroupSalesPerson_ThrowsValidationFailed()
+    public async Task SetSalesTeamAsync_GroupSalesPerson_IsAllowed_PR72064()
     {
         var service = CreateService();
         var spId = Guid.NewGuid();
@@ -86,16 +86,18 @@ public class SalesTeamServiceTests
 
         _salesPersonRepo.GetListAsync(Arg.Any<Expression<Func<SalesPerson, bool>>>())
             .Returns(Task.FromResult(new List<SalesPerson> { groupSp }));
+        _salesTeamRepo.GetListAsync(Arg.Any<Expression<Func<SalesTeamEntry, bool>>>())
+            .Returns(Task.FromResult(new List<SalesTeamEntry>()));
 
         var rows = new List<SalesTeamAllocationInput>
         {
             new() { SalesPersonId = spId, AllocatedPercentage = 100m }
         };
 
-        var ex = await Should.ThrowAsync<BusinessException>(() =>
-            service.SetSalesTeamAsync("SalesOrder", Guid.NewGuid(), 1000m, rows));
+        var result = await service.SetSalesTeamAsync("SalesOrder", Guid.NewGuid(), 1000m, rows);
 
-        ex.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+        result.ShouldHaveSingleItem();
+        result[0].SalesPersonId.ShouldBe(spId);
     }
 
     [Fact]

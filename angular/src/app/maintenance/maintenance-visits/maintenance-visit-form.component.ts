@@ -119,7 +119,7 @@ export class MaintenanceVisitFormComponent implements OnInit {
   }
 
   ngOnInit() {
-    const onError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    const onError = (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
     this.customerService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (r) => this.customers.set(r.items ?? []), error: onError
     });
@@ -192,7 +192,14 @@ export class MaintenanceVisitFormComponent implements OnInit {
         this.toaster.success('MyERP::SuccessfullySaved');
         this.router.navigate(['../'], { relativeTo: this.route });
       },
-      error: (err) => { this.saving = false; this.toaster.error(err?.error?.error?.message || '::FailedToSaveMaintenanceVisit'); },
+      error: (err) => { this.saving = false; this.toaster.error(this.extractErrorMessage(err, '::FailedToSaveMaintenanceVisit')); },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

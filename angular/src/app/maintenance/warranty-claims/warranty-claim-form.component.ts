@@ -145,7 +145,7 @@ export class WarrantyClaimFormComponent implements OnInit {
     const companyId = this.companyContext.selectedCompanyId() || '00000000-0000-0000-0000-000000000001';
     this.form.patchValue({ companyId });
 
-    const onLookupError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    const onLookupError = (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
 
     this.customerService.getList({ maxResultCount: 1000, skipCount: 0 } as any).subscribe({
       next: (res: any) => this.customers.set(res.items || []),
@@ -172,7 +172,7 @@ export class WarrantyClaimFormComponent implements OnInit {
 
     this.serialNoService.getList({ maxResultCount: 100, skipCount: 0, itemId } as any).subscribe({
       next: (res: any) => this.serialNumbers.set(res.items || []),
-      error: (err: any) => { this.serialNumbers.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.serialNumbers.set([]); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); }
     });
   }
 
@@ -204,8 +204,15 @@ export class WarrantyClaimFormComponent implements OnInit {
       },
       error: (err) => {
         this.isSaving.set(false);
-        this.toaster.error(err?.error?.error?.message || '::FailedToCreateWarrantyClaim');
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToCreateWarrantyClaim'));
       }
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

@@ -802,9 +802,11 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
         if (categoryAccounts == null) return;
 
         var postingDate = repair.CompletionDate ?? DateTime.UtcNow;
+        var postingDay = postingDate.Date;
         var fiscalYear = (await fiscalYearRepo.GetQueryableAsync())
-            .FirstOrDefault(fy => fy.CompanyId == repair.CompanyId
-                && fy.StartDate <= postingDate && fy.EndDate >= postingDate);
+            .Where(fy => fy.CompanyId == repair.CompanyId && !fy.IsClosed)
+            .ToList()
+            .FirstOrDefault(fy => fy.StartDate.Date <= postingDay && fy.EndDate.Date >= postingDay);
         if (fiscalYear == null) return;
 
         var company = await companyRepo.FindAsync(repair.CompanyId);

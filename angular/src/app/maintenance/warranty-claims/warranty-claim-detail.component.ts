@@ -213,6 +213,7 @@ export class WarrantyClaimDetailComponent implements OnInit {
 
   private extractErrorMessage(err: any, fallbackKey: string): string {
     return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
       || err?.error?.error?.message
       || this.l(fallbackKey);
   }

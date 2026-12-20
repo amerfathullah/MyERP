@@ -359,9 +359,12 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
 
     private async Task<FiscalYear> ResolveFiscalYearAsync(Guid companyId, DateTime date)
     {
+        var targetDate = date.Date;
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
-        var fy = fyQuery.FirstOrDefault(f =>
-            f.CompanyId == companyId && f.StartDate <= date && f.EndDate >= date);
+        var fy = fyQuery
+            .Where(f => f.CompanyId == companyId && !f.IsClosed)
+            .ToList()
+            .FirstOrDefault(f => f.StartDate.Date <= targetDate && f.EndDate.Date >= targetDate);
 
         if (fy == null)
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
