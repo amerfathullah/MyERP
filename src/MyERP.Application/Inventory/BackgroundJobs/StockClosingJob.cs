@@ -83,7 +83,8 @@ public class StockClosingJob : AsyncBackgroundJob<StockClosingJobArgs>, ITransie
         {
             var closing = await _closingService.GenerateClosingAsync(args.CompanyId, prevMonthEnd, args.TenantId);
             closing.Submit();
-            await _closingRepository.InsertAsync(closing);
+            // GenerateClosingAsync already inserted the draft closing row; persist Submitted status via UpdateAsync.
+            await _closingRepository.UpdateAsync(closing);
 
             _logger.LogInformation("StockClosingJob: Generated and submitted monthly stock closing {ClosingId} with {Entries} item balances (Total value: MYR {Value:N2}) for company {CompanyId}",
                 closing.Id, closing.TotalEntries, closing.TotalStockValue, args.CompanyId);

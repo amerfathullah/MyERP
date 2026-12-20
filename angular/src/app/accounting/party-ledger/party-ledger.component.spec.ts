@@ -15,9 +15,9 @@ describe('PartyLedgerComponent', () => {
     const injector = Injector.create({
       providers: [
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
-        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Parties failed' } } }))) } },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Customer scope denied' }, message: 'Parties failed' } } }))) } },
         { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-        { provide: SalesInvoiceService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Ledger failed' } } }))) } },
+        { provide: SalesInvoiceService, useValue: { getList: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { reason: 'Ledger query timeout' }, message: 'Ledger failed' } } }))) } },
         { provide: PurchaseInvoiceService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ToasterService, useValue: toaster },
       ],
@@ -25,11 +25,11 @@ describe('PartyLedgerComponent', () => {
 
     const comp = runInInjectionContext(injector, () => new PartyLedgerComponent());
     comp.loadParties();
-    expect(toaster.error).toHaveBeenCalledWith('Parties failed');
+    expect(toaster.error).toHaveBeenCalledWith('Customer scope denied');
 
     comp.selectedPartyId = 'cust-1';
     comp.loadLedger();
     expect(comp.isLoading()).toBe(false);
-    expect(toaster.error).toHaveBeenCalledWith('Ledger failed');
+    expect(toaster.error).toHaveBeenCalledWith('Ledger query timeout');
   });
 });

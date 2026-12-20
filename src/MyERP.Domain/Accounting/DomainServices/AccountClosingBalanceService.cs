@@ -42,11 +42,22 @@ public class AccountClosingBalanceService : DomainService
     /// </summary>
     public async Task<int> BuildForPeriodAsync(Guid companyId, DateTime closingDate, string period, Guid? tenantId = null)
     {
-        // Get all posted journal entries up to closing date for this company
+        // Delete existing closing balances for this period+company first so rebuilding a period
+        // whose posted journals were all cancelled clears stale rows instead of leaving phantom balances.
+        var existing = await _closingBalanceRepository.GetListAsync(cb =>
+            cb.CompanyId == companyId && cb.Period == period);
+        if (existing is { Count: > 0 })
+        {
+            foreach (var e in existing)
+                await _closingBalanceRepository.DeleteAsync(e);
+        }
+
+        // Get all posted journal entries up to closing date (inclusive of timestamped entries on closingDate)
+        var closingCutoff = closingDate.Date.AddDays(1);
         var journals = await _journalRepository.GetListAsync(je =>
             je.CompanyId == companyId &&
             je.Status == Core.DocumentStatus.Posted &&
-            je.PostingDate <= closingDate);
+            je.PostingDate < closingCutoff);
 
         if (!journals.Any())
             return 0;
@@ -71,15 +82,6 @@ public class AccountClosingBalanceService : DomainService
                 CreditInAccountCurrency = g.Where(l => !l.IsDebit).Sum(l => l.AmountInAccountCurrency),
             })
             .ToList();
-
-        // Delete existing closing balances for this period+company (rebuild)
-        var existing = await _closingBalanceRepository.GetListAsync(cb =>
-            cb.CompanyId == companyId && cb.Period == period);
-        if (existing.Any())
-        {
-            foreach (var e in existing)
-                await _closingBalanceRepository.DeleteAsync(e);
-        }
 
         // Insert new closing balances
         int count = 0;

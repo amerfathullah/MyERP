@@ -107,13 +107,9 @@ public class NightlyProcessingWorker : AsyncPeriodicBackgroundWorkerBase
                     AsOfDate = DateTime.UtcNow.Date,
                 });
 
-                // Enqueue recurring purchase invoice generation
-                await jobManager.EnqueueAsync(new Core.BackgroundJobs.RecurringPurchaseInvoiceJobArgs
-                {
-                    CompanyId = company.Id,
-                    TenantId = company.TenantId,
-                    AsOfDate = DateTime.UtcNow.Date,
-                });
+                // Note: RecurringInvoiceJob already handles both SalesInvoice and PurchaseInvoice AutoRepeats
+                // (with payment schedule rebuild, deferred expense/revenue flags, and service date shifting).
+                // Do not also enqueue RecurringPurchaseInvoiceJob here, which would duplicate Purchase Invoices.
 
                 // Enqueue recurring sales order generation
                 await jobManager.EnqueueAsync(new Core.BackgroundJobs.RecurringSalesOrderJobArgs

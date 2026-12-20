@@ -140,13 +140,14 @@ public class StockClosingService : DomainService
             }
         }
 
-        // 3. Apply SLE delta
+        // 3. Apply SLE delta (exclude cancelled SLEs; order by PostingDateTime, CreationTime per SLE invariant)
         var sleQuery = await _sleRepository.GetQueryableAsync();
         var deltaEntries = sleQuery
             .Where(s => s.CompanyId == closing.CompanyId
+                     && !s.IsCancelled
                      && s.PostingDate >= scanFromDate
                      && s.PostingDate <= closing.ToDate)
-            .OrderBy(s => s.PostingDate)
+            .OrderBy(s => s.PostingDateTime)
             .ThenBy(s => s.CreationTime)
             .ToList();
 
@@ -238,13 +239,14 @@ public class StockClosingService : DomainService
             }
         }
 
-        // 4. Apply SLE delta for the scan range
+        // 4. Apply SLE delta for the scan range (exclude cancelled SLEs; order by PostingDateTime, CreationTime)
         var sleQuery = await _sleRepository.GetQueryableAsync();
         var deltaEntries = sleQuery
             .Where(s => s.CompanyId == companyId
+                     && !s.IsCancelled
                      && s.PostingDate >= scanFromDate
                      && s.PostingDate <= toDate)
-            .OrderBy(s => s.PostingDate)
+            .OrderBy(s => s.PostingDateTime)
             .ThenBy(s => s.CreationTime)
             .ToList();
 

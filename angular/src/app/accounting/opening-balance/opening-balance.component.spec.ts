@@ -16,11 +16,11 @@ describe('OpeningBalanceComponent', () => {
     const openingService = {
       getOpeningStatus: vi.fn().mockReturnValue(of({})),
       createOpeningSalesInvoices: vi.fn().mockReturnValue(
-        throwError(() => ({ error: { error: { message: 'Opening SI failed' } } }))
+        throwError(() => ({ error: { error: { data: { detail: 'Temporary opening account missing' }, message: 'Opening SI failed' } } }))
       ),
       createOpeningPurchaseInvoices: vi.fn().mockReturnValue(of({})),
       createOpeningJournalEntry: vi.fn().mockReturnValue(
-        throwError(() => ({ error: { error: { message: 'Opening JE failed' } } }))
+        throwError(() => ({ error: { error: { data: { reason: 'Fiscal year closed for opening date' }, message: 'Opening JE failed' } } }))
       ),
     };
     const toaster = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
@@ -44,14 +44,14 @@ describe('OpeningBalanceComponent', () => {
     comp.createOpeningInvoices();
 
     expect(comp.savingInvoices()).toBe(false);
-    expect(toaster.error).toHaveBeenCalledWith('Opening SI failed');
+    expect(toaster.error).toHaveBeenCalledWith('Temporary opening account missing');
 
     comp.addLine();
     comp.jeLines.at(0).patchValue({ accountId: 'acc-1', debit: 100, credit: 0 });
     comp.createJournalEntry();
 
     expect(comp.saving()).toBe(false);
-    expect(toaster.error).toHaveBeenCalledWith('Opening JE failed');
+    expect(toaster.error).toHaveBeenCalledWith('Fiscal year closed for opening date');
   });
 
   it('scopes opening balance BS accounts to non-group accounts of the active company', () => {
