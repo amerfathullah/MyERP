@@ -280,7 +280,7 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
   loadCompanies(): void {
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => this.companies.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -288,7 +288,7 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
     this.loading.set(true);
     this.categoryService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.categories.set((res.items ?? []) as any); this.loading.set(false); },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.loading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -296,7 +296,7 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.accountService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set((res.items ?? []).filter((a: any) => !a.isGroup)),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -399,7 +399,7 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
         this.loadCategories();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
         this.saving.set(false);
       },
     });
@@ -414,8 +414,15 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.categoryService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadCategories(); },
-        error: () => this.toaster.error('::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

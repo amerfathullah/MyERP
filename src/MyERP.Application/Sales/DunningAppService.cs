@@ -568,7 +568,8 @@ public class DunningAppService : ApplicationService, IDunningAppService
         var peQuery = await peRepo.GetQueryableAsync();
         var linkedActivePeNumber = (from tax in peTaxQuery
                                     join p in peQuery on tax.PaymentEntryId equals p.Id
-                                    where tax.DunningId == d.Id && p.Status == DocumentStatus.Submitted
+                                    where tax.DunningId == d.Id
+                                        && (p.Status == DocumentStatus.Submitted || p.Status == DocumentStatus.Posted)
                                     select p.PaymentNumber).FirstOrDefault();
         if (linkedActivePeNumber != null)
         {

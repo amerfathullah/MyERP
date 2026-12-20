@@ -226,7 +226,7 @@ export class Sst02FilingComponent implements OnInit {
     this.loading.set(true);
     this.taxSummaryReportService.getSst02FilingData(companyId, this.fromDate, this.toDate).subscribe({
       next: (data) => { this.filing.set(data as any); this.loading.set(false); },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); }
+      error: (err: any) => { this.loading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); }
     });
   }
 
@@ -248,5 +248,12 @@ export class Sst02FilingComponent implements OnInit {
 
   printFiling() {
     window.print();
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

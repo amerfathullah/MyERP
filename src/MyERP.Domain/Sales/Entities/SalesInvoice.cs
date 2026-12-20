@@ -580,6 +580,77 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     }
 
     /// <summary>
+    /// Computes the maximum advance amount allocatable to this invoice, leaving room for write-off
+    /// per ERPNext PR #71710 (<c>advances.get_amount_to_allocate</c>).
+    /// </summary>
+    public decimal GetMaxAllocatableAdvanceAmount(bool partyCurrencyMatchesCompanyCurrency = true, int precision = 2)
+    {
+        if (partyCurrencyMatchesCompanyCurrency)
+        {
+            var effectiveBaseTotal = (!DisableRoundedTotal && BaseRoundedTotal != 0m) ? BaseRoundedTotal : BaseGrandTotal;
+            var baseWriteOff = Math.Round(WriteOffAmount * (ExchangeRate > 0m ? ExchangeRate : 1m), precision, MidpointRounding.AwayFromZero);
+            return Math.Round(effectiveBaseTotal - baseWriteOff, precision, MidpointRounding.AwayFromZero);
+        }
+
+        var effectiveTotal = (!DisableRoundedTotal && RoundedTotal != 0m) ? RoundedTotal : GrandTotal;
+        return Math.Round(effectiveTotal - WriteOffAmount, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Adjusts POS return payment refund rows so a partial POS return refunds the return total
+    /// rather than the original full invoice amount per ERPNext PR #71709
+    /// (<c>set_total_amount_to_default_mop</c>).
+    /// When the invoice has a single paid row against an original return invoice, that row is updated
+    /// in place to <c>totalAmountToPay</c>; otherwise the default mode of payment receives <c>totalAmountToPay</c>.
+    /// </summary>
+    public static List<(string ModeOfPayment, decimal Amount)> ResolvePosReturnPaymentRefund(
+        decimal effectiveReturnTotal,
+        decimal totalAdvanceInInvoiceCurrency,
+        decimal writeOffAmount,
+        IReadOnlyList<(string ModeOfPayment, decimal Amount)> payments,
+        bool hasReturnAgainst,
+        string defaultModeOfPayment,
+        int precision = 2)
+    {
+        var result = payments.ToList();
+        var totalAmountToPay = Math.Round(
+            effectiveReturnTotal - totalAdvanceInInvoiceCurrency - writeOffAmount,
+            precision,
+            MidpointRounding.AwayFromZero);
+        var totalPaidAmount = result.Sum(p => p.Amount);
+
+        // Both return total and payment amounts are negative; a positive gap means payments over-refund.
+        var pendingAmount = Math.Round(totalAmountToPay - totalPaidAmount, precision, MidpointRounding.AwayFromZero);
+        if (pendingAmount <= 0m)
+            return result;
+
+        var paidIndices = result
+            .Select((p, idx) => (p, idx))
+            .Where(x => x.p.Amount != 0m)
+            .Select(x => x.idx)
+            .ToList();
+
+        if (hasReturnAgainst && paidIndices.Count == 1)
+        {
+            var idx = paidIndices[0];
+            result[idx] = (result[idx].ModeOfPayment, totalAmountToPay);
+            return result;
+        }
+
+        var defaultIdx = result.FindIndex(p => string.Equals(p.ModeOfPayment, defaultModeOfPayment, StringComparison.OrdinalIgnoreCase));
+        if (defaultIdx >= 0)
+        {
+            result[defaultIdx] = (result[defaultIdx].ModeOfPayment, totalAmountToPay);
+        }
+        else if (!string.IsNullOrWhiteSpace(defaultModeOfPayment))
+        {
+            result.Add((defaultModeOfPayment, totalAmountToPay));
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Computes and applies the automatic write-off amount for the invoice's remaining outstanding balance.
     /// Per ERPNext commit f2219cf5b9 (write_off_outstanding_amount_automatically / calculate_write_off_amount):
     /// Resets WriteOffAmount to 0, computes outstanding using RoundedTotal when rounding is enabled

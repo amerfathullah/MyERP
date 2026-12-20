@@ -83,9 +83,11 @@ public class AssetCapitalizationPostingService : DomainService
                 .WithData("assetName", targetAsset.AssetName)
                 .WithData("accountField", "AssetCategoryAccount (target asset)");
 
+        var postingDate = cap.PostingDate.Date;
         var fiscalYear = (await _fiscalYearRepository.GetQueryableAsync())
-            .FirstOrDefault(fy => fy.CompanyId == cap.CompanyId
-                && fy.StartDate <= cap.PostingDate && fy.EndDate >= cap.PostingDate);
+            .Where(fy => fy.CompanyId == cap.CompanyId && !fy.IsClosed)
+            .ToList()
+            .FirstOrDefault(fy => fy.StartDate.Date <= postingDate && fy.EndDate.Date >= postingDate);
         if (fiscalYear == null)
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
                 .WithData("postingDate", cap.PostingDate.ToString("yyyy-MM-dd"));

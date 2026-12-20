@@ -197,7 +197,7 @@ export class ItemTaxTemplateListComponent implements OnInit {
     this.loading.set(true);
     this.templateService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.templates.set((res.items ?? []) as any); this.loading.set(false); },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.loading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -209,7 +209,7 @@ export class ItemTaxTemplateListComponent implements OnInit {
           (a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid) && (a.accountSubType === 5 || a.accountSubType === 6)
         )
       ), // Tax accounts
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -290,7 +290,7 @@ export class ItemTaxTemplateListComponent implements OnInit {
         this.loadTemplates();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
         this.saving.set(false);
       },
     });
@@ -305,8 +305,15 @@ export class ItemTaxTemplateListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.templateService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadTemplates(); },
-        error: () => this.toaster.error('::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

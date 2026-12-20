@@ -164,16 +164,29 @@ public class SubscriptionBillingEngine : DomainService
         DateTime periodEnd,
         DateTime? cancellationDate = null)
     {
-        var totalDays = (periodEnd - periodStart).Days + 1;
+        var totalDays = (periodEnd.Date - periodStart.Date).Days + 1;
         if (totalDays <= 0) return 1m;
 
-        if (cancellationDate.HasValue && cancellationDate.Value < periodEnd)
+        if (cancellationDate.HasValue && cancellationDate.Value.Date < periodEnd.Date)
         {
-            var elapsedDays = (cancellationDate.Value - periodStart).Days + 1;
+            var elapsedDays = Math.Max(0, (cancellationDate.Value.Date - periodStart.Date).Days + 1);
             return Math.Min(1m, (decimal)elapsedDays / totalDays);
         }
 
         return 1m; // Full period
+    }
+
+    /// <summary>
+    /// Resolves the posting/issue date for a subscription-generated invoice per ERPNext PR #72042
+    /// (<c>Subscription._invoice_posting_date</c>): explicit posting date, else cancellation cutoff
+    /// (<paramref name="toDate"/>), else current billing period start date.
+    /// </summary>
+    public DateTime ResolveInvoicePostingDate(
+        Subscription sub,
+        DateTime? postingDate = null,
+        DateTime? toDate = null)
+    {
+        return (postingDate ?? toDate ?? sub.CurrentInvoiceStart ?? DateTime.UtcNow).Date;
     }
 
     /// <summary>
@@ -186,7 +199,23 @@ public class SubscriptionBillingEngine : DomainService
         DateTime asOfDate,
         decimal prorationFactor = 1m)
     {
-        var isInTrial = sub.TrialEndDate.HasValue && asOfDate <= sub.TrialEndDate.Value;
+        return BuildInvoiceItems(sub, asOfDate, prorationFactor, toDate: null);
+    }
+
+    /// <summary>
+    /// Build invoice items with service start/end dates per ERPNext PR #71701
+    /// (<c>Subscription.get_items_from_plans</c>): cancellation invoices cap
+    /// <c>ServiceEndDate</c> at <paramref name="toDate"/>.
+    /// </summary>
+    public List<SubscriptionInvoiceItem> BuildInvoiceItems(
+        Subscription sub,
+        DateTime asOfDate,
+        decimal prorationFactor,
+        DateTime? toDate)
+    {
+        var isInTrial = sub.TrialEndDate.HasValue && asOfDate.Date <= sub.TrialEndDate.Value.Date;
+        var serviceStart = sub.CurrentInvoiceStart;
+        var serviceEnd = toDate ?? sub.CurrentInvoiceEnd;
 
         return sub.Plans.Select(p => new SubscriptionInvoiceItem
         {
@@ -195,6 +224,8 @@ public class SubscriptionBillingEngine : DomainService
             Qty = p.Qty,
             Rate = isInTrial ? 0m : Math.Round(p.Rate * prorationFactor, 2),
             CostCenterId = p.CostCenterId ?? sub.CostCenterId,
+            ServiceStartDate = serviceStart,
+            ServiceEndDate = serviceEnd,
         }).ToList();
     }
 
@@ -311,4 +342,6 @@ public class SubscriptionInvoiceItem
     public decimal Qty { get; set; }
     public decimal Rate { get; set; }
     public Guid? CostCenterId { get; set; }
+    public DateTime? ServiceStartDate { get; set; }
+    public DateTime? ServiceEndDate { get; set; }
 }

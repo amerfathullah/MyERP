@@ -248,6 +248,28 @@ public class AssetCapitalization : FullAuditedAggregateRoot<Guid>, IMultiTenant
         foreach (var item in _items.Where(i => i.IsService)) TotalCapitalizedAmount += item.Amount;
         foreach (var asset in _consumedAssets) TotalCapitalizedAmount += asset.CurrentValue;
     }
+
+    /// <summary>
+    /// Determines whether an Asset Capitalization stock row takes its valuation rate from the
+    /// item's shared FIFO/LIFO queue per ERPNext PR #71634 (<c>is_valued_from_shared_queue</c>):
+    /// rows without serial/batch/bundle, and serial-only rows when serial-no-wise valuation is disabled.
+    /// </summary>
+    public static bool IsValuedFromSharedQueue(
+        bool hasSerialNo,
+        bool hasBatchNo,
+        bool useSerialNoWiseValuation,
+        string? serialNo = null,
+        string? batchNo = null,
+        Guid? serialAndBatchBundleId = null)
+    {
+        var hasTrackingSelection = !string.IsNullOrWhiteSpace(serialNo)
+            || !string.IsNullOrWhiteSpace(batchNo)
+            || serialAndBatchBundleId.HasValue;
+        if (!hasTrackingSelection)
+            return true;
+
+        return hasSerialNo && !hasBatchNo && !useSerialNoWiseValuation;
+    }
 }
 
 public class AssetCapitalizationItem : Volo.Abp.Domain.Entities.Entity<Guid>

@@ -588,6 +588,23 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
         }
     }
 
+    /// <summary>
+    /// Computes the maximum advance amount allocatable to this invoice, leaving room for write-off
+    /// per ERPNext PR #71710 (<c>advances.get_amount_to_allocate</c>).
+    /// </summary>
+    public decimal GetMaxAllocatableAdvanceAmount(bool partyCurrencyMatchesCompanyCurrency = true, int precision = 2)
+    {
+        if (partyCurrencyMatchesCompanyCurrency)
+        {
+            var effectiveBaseTotal = (!DisableRoundedTotal && BaseRoundedTotal != 0m) ? BaseRoundedTotal : BaseGrandTotal;
+            var baseWriteOff = Math.Round(WriteOffAmount * (ExchangeRate > 0m ? ExchangeRate : 1m), precision, MidpointRounding.AwayFromZero);
+            return Math.Round(effectiveBaseTotal - baseWriteOff, precision, MidpointRounding.AwayFromZero);
+        }
+
+        var effectiveTotal = (!DisableRoundedTotal && RoundedTotal != 0m) ? RoundedTotal : GrandTotal;
+        return Math.Round(effectiveTotal - WriteOffAmount, precision, MidpointRounding.AwayFromZero);
+    }
+
     public void SetTotalAdvance(decimal amount)
     {
         if (amount < 0) throw new ArgumentException("Advance amount cannot be negative.", nameof(amount));

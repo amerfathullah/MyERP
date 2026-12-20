@@ -26,4 +26,26 @@ describe('TaxSummaryReportComponent', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('Tax period invalid');
   });
+
+  it('prefers nested ABP data.detail error over generic message', () => {
+    const reportMock = {
+      getTaxSummary: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { data: { detail: 'Company currency missing' }, message: 'Failed' } } }))
+      ),
+    };
+    const toasterMock = { error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: TaxSummaryReportService, useValue: reportMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new TaxSummaryReportComponent());
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Company currency missing');
+  });
 });

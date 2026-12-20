@@ -278,14 +278,14 @@ export class TaxChargesTemplateListComponent implements OnInit {
 
     this.templateService.getList({ skipCount: 0, maxResultCount: 100, sorting: '', companyId: companyId || undefined, templateType: this.filterType || undefined } as any).subscribe({
       next: res => { this.templates.set((res.items ?? []) as any); this.loading.set(false); },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.loading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
     });
   }
 
   loadTaxCategories(): void {
     this.taxCategoryService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' } as any).subscribe({
       next: res => this.taxCategories.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -297,7 +297,7 @@ export class TaxChargesTemplateListComponent implements OnInit {
           (a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid) && (a.accountSubType === 5 || a.accountSubType === 6)
         )
       ), // Tax accounts
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -377,7 +377,7 @@ export class TaxChargesTemplateListComponent implements OnInit {
         this.loadTemplates();
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.message || '::SaveFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::SaveFailed'));
         this.saving.set(false);
       },
     });
@@ -390,7 +390,7 @@ export class TaxChargesTemplateListComponent implements OnInit {
   toggleEnabled(t: TaxTemplate): void {
     this.templateService.toggleEnabled(t.id).subscribe({
       next: () => { this.loadTemplates(); },
-      error: () => this.toaster.error('::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -401,8 +401,15 @@ export class TaxChargesTemplateListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.templateService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadTemplates(); },
-        error: () => this.toaster.error('::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

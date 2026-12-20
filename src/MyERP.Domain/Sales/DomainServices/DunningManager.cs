@@ -158,6 +158,49 @@ public class DunningManager : DomainService
     }
 
     /// <summary>
+    /// Evaluates whether a submitted Dunning should resolve based on live invoice and
+    /// payment-schedule outstanding balances (settling unallocated invoice-level payments
+    /// oldest-due-first) per ERPNext PR #71703 (<c>update_linked_dunnings</c> via
+    /// <c>get_unpaid_overdue_payments</c>).
+    /// </summary>
+    public static bool ShouldAutoResolveFromLiveInvoices(
+        Dunning dunning,
+        IReadOnlyDictionary<Guid, SalesInvoice> invoices,
+        IReadOnlyDictionary<Guid, IReadOnlyList<PaymentScheduleEntry>> schedulesByInvoice,
+        string defaultPartyAccountCurrency,
+        IReadOnlyDictionary<Guid, string?>? accountCurrencies = null)
+    {
+        if (dunning.Status != DocumentStatus.Submitted)
+            return false;
+
+        foreach (var row in dunning.OverduePayments)
+        {
+            if (!invoices.TryGetValue(row.SalesInvoiceId, out var si))
+                continue;
+            if (si.Status == DocumentStatus.Draft || si.Status == DocumentStatus.Cancelled)
+                continue;
+
+            var partyAccountCurrency = (accountCurrencies != null
+                    && si.DebitToAccountId != Guid.Empty
+                    && accountCurrencies.TryGetValue(si.DebitToAccountId, out var accCurr)
+                    && !string.IsNullOrWhiteSpace(accCurr))
+                ? accCurr!
+                : defaultPartyAccountCurrency;
+
+            var invSchedules = schedulesByInvoice.TryGetValue(si.Id, out var list)
+                ? list
+                : Array.Empty<PaymentScheduleEntry>();
+
+            var currentOutstanding = GetCurrentOverdueOutstanding(
+                row, si, invSchedules, partyAccountCurrency, inAccountCurrency: false);
+            if (currentOutstanding > 0m)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Computes per-schedule remaining outstanding after deducting unallocated invoice-level payments
     /// oldest-due-first, optionally converted into the receivable account currency.
     /// Per ERPNext commits 7ca8bc3290 &amp; 8a09633536, and PR #64509 / commit 6838a4c395 (inAccountCurrency deducts unallocated payments in account currency).

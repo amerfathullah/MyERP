@@ -29,4 +29,26 @@ describe('Sst02FilingComponent', () => {
     expect(comp.loading()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('SST-02 period unavailable');
   });
+
+  it('prefers nested ABP data.detail and data.reason over generic message', () => {
+    const taxServiceMock = {
+      getSst02FilingData: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { data: { reason: 'SST period locked' }, message: 'Failed' } } }))
+      ),
+    };
+    const toasterMock = { error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: TaxSummaryReportService, useValue: taxServiceMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new Sst02FilingComponent());
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('SST period locked');
+  });
 });

@@ -130,14 +130,16 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
         {
             var prorationFactor = _billingEngine.CalculateProrationFactor(
                 sub, sub.CurrentInvoiceStart.Value, sub.CurrentInvoiceEnd.Value, cancellationDate: today);
-            var items = _billingEngine.BuildInvoiceItems(sub, today, prorationFactor);
+            var items = _billingEngine.BuildInvoiceItems(sub, today, prorationFactor, toDate: today);
 
             if (items.Any(i => i.Rate > 0))
             {
                 var invoiceRef = _billingEngine.GenerateInvoiceReference(sub);
+                // Per ERPNext PR #72042: cancellation invoice posts on the cancellation cutoff date (today)
+                var issueDate = _billingEngine.ResolveInvoicePostingDate(sub, toDate: today);
                 var invoice = new SalesInvoice(
                     GuidGenerator.Create(), sub.CompanyId, sub.PartyId, invoiceRef,
-                    sub.CurrentInvoiceStart.Value, CurrentTenant.Id);
+                    issueDate, CurrentTenant.Id);
                 invoice.CostCenterId = sub.CostCenterId;
                 invoice.Notes = $"Subscription {sub.SubscriptionNumber} (final, prorated on cancel) — " +
                                 $"{sub.CurrentInvoiceStart:dd/MM/yyyy} to {today:dd/MM/yyyy}";

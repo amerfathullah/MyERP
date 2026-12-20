@@ -91,7 +91,7 @@ export class TdsComputationSummaryComponent implements OnInit {
         },
         error: err => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::FailedToGenerateReport');
+          this.toaster.error(this.extractErrorMessage(err, '::FailedToGenerateReport'));
         },
       });
   }
@@ -110,5 +110,12 @@ export class TdsComputationSummaryComponent implements OnInit {
       'Total Taxable Amount',
       'Withheld Amount',
     ]);
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }
