@@ -1,6 +1,6 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
@@ -13,7 +13,7 @@ import type { PaymentRequestDto, PaymentRequestSubscriptionPlanDto } from '../..
 @Component({
   selector: 'app-payment-request-detail',
   standalone: true,
-  imports: [CommonModule, PageModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterLink, PageModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent],
   template: `
     <app-breadcrumb />
     @if (entity(); as pr) {
@@ -87,7 +87,12 @@ import type { PaymentRequestDto, PaymentRequestSubscriptionPlanDto } from '../..
             <div class="row g-3">
               <div class="col-md-4">
                 <div class="text-muted small">{{ '::ReferenceNumber' | abpLocalization }}</div>
-                <div class="fw-semibold">{{ pr.referenceDoctype || '—' }}</div>
+                <div class="fw-semibold">
+                  {{ pr.referenceNumber || pr.referenceDoctype || '—' }}
+                  @if (pr.referenceNumber && pr.referenceDoctype) {
+                    <span class="text-muted small ms-1">({{ pr.referenceDoctype }})</span>
+                  }
+                </div>
               </div>
               <div class="col-md-4">
                 <div class="text-muted small">{{ '::PaymentType' | abpLocalization }}</div>
@@ -98,12 +103,19 @@ import type { PaymentRequestDto, PaymentRequestSubscriptionPlanDto } from '../..
                 <div class="fw-semibold">{{ pr.currency || 'MYR' }}</div>
               </div>
             </div>
+            @if (pr.emailTo) {
+              <div class="mt-3">
+                <div class="text-muted small">{{ '::Email' | abpLocalization }}</div>
+                <div class="fw-semibold">{{ pr.emailTo }}</div>
+              </div>
+            }
             @if (pr.paymentEntryId) {
               <div class="mt-3">
                 <div class="text-muted small">{{ '::PaymentEntry' | abpLocalization }}</div>
-                <div class="fw-semibold text-success">
+                <a class="fw-semibold text-success text-decoration-none" [routerLink]="['/accounting/payments', pr.paymentEntryId]">
                   <i class="fas fa-check-circle me-1"></i>{{ '::Paid' | abpLocalization }}
-                </div>
+                  <i class="fas fa-external-link-alt ms-1 small"></i>
+                </a>
               </div>
             }
           </div>

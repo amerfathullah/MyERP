@@ -9,9 +9,11 @@ public class PaymentRequestDto : EntityDto<Guid>
     public string PaymentRequestType { get; set; } = null!;
     public string ReferenceDoctype { get; set; } = null!;
     public Guid ReferenceId { get; set; }
+    public string? ReferenceNumber { get; set; }
     public Guid PartyId { get; set; }
     public string PartyType { get; set; } = null!;
     public string? PartyName { get; set; }
+    public string? EmailTo { get; set; }
     public decimal GrandTotal { get; set; }
     public decimal OutstandingAmount { get; set; }
     public string Currency { get; set; } = null!;

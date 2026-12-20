@@ -456,6 +456,42 @@ public class BinService : DomainService
 
         return (hasTransactions, normalized);
     }
+
+    /// <summary>
+    /// Computes the unrounded outgoing rate (<c>stock_value_difference / actual_qty</c>) for negative-quantity
+    /// stock ledger entries per ERPNext PR #72201 (commit 823bfcfd35), avoiding premature rounding before
+    /// report UOM conversion.
+    /// </summary>
+    public static decimal CalculateStockLedgerOutgoingRate(decimal stockValueDifference, decimal actualQty)
+    {
+        if (actualQty >= 0m)
+        {
+            return 0m;
+        }
+
+        return stockValueDifference / actualQty;
+    }
+
+    /// <summary>
+    /// Converts a Stock Balance / Stock Ledger report quantity or rate into <c>include_uom</c> per ERPNext
+    /// PR #72202 (commit a40746475c): returns <c>null</c> (blank cell) when no positive UOM conversion factor
+    /// exists for the item instead of silently falling back to <c>1.0</c>.
+    /// </summary>
+    public static decimal? ConvertReportValueToIncludeUom(
+        decimal? value,
+        decimal? conversionFactor,
+        bool isRate)
+    {
+        if (!conversionFactor.HasValue || conversionFactor.Value <= 0m)
+        {
+            return null;
+        }
+
+        var numericValue = value ?? 0m;
+        return isRate
+            ? numericValue * conversionFactor.Value
+            : numericValue / conversionFactor.Value;
+    }
 }
 
 public readonly record struct StockBalanceTransactionSnapshot(

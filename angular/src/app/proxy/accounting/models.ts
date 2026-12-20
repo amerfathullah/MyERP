@@ -2378,9 +2378,11 @@ export interface PaymentRequestDto extends EntityDto<string> {
   paymentRequestType?: string;
   referenceDoctype?: string;
   referenceId?: string;
+  referenceNumber?: string | null;
   partyId?: string;
   partyType?: string;
   partyName?: string | null;
+  emailTo?: string | null;
   grandTotal?: number;
   outstandingAmount?: number;
   currency?: string;

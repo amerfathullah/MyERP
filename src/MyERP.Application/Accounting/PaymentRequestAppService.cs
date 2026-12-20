@@ -57,6 +57,9 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
 
         decimal maxPayable = decimal.MaxValue;
         bool isAlreadyPaid = false;
+        string? referenceNumber = null;
+        string? orderCurrency = null;
+        decimal orderExchangeRate = 1m;
 
         // Per ERPNext PR #46626 / commit 913c60d77b: correct payment request amount
         // Outstanding amount / order balance validation
@@ -73,6 +76,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
                         .WithData("referenceCompany", si.CompanyId)
                         .WithData("documentCompany", input.CompanyId);
                 }
+                referenceNumber = si.InvoiceNumber;
                 if (si.OutstandingAmount <= 0)
                 {
                     isAlreadyPaid = true;
@@ -93,6 +97,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
                         .WithData("referenceCompany", pi.CompanyId)
                         .WithData("documentCompany", input.CompanyId);
                 }
+                referenceNumber = pi.InvoiceNumber;
                 if (pi.OutstandingAmount <= 0)
                 {
                     isAlreadyPaid = true;
@@ -113,6 +118,9 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
                         .WithData("referenceCompany", so.CompanyId)
                         .WithData("documentCompany", input.CompanyId);
                 }
+                referenceNumber = so.OrderNumber;
+                orderCurrency = so.CurrencyCode;
+                orderExchangeRate = so.ExchangeRate;
                 // Per ERPNext commit b570d97b4d: convert advance amount based on transaction currency
                 var advanceAmount = so.AdvancePaid;
                 if (so.ExchangeRate > 0 && so.ExchangeRate != 1m && !string.Equals(so.CurrencyCode, input.Currency, StringComparison.OrdinalIgnoreCase))
@@ -140,6 +148,9 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
                         .WithData("referenceCompany", po.CompanyId)
                         .WithData("documentCompany", input.CompanyId);
                 }
+                referenceNumber = po.OrderNumber;
+                orderCurrency = po.CurrencyCode;
+                orderExchangeRate = po.ExchangeRate;
                 // Per ERPNext commit b570d97b4d: convert advance amount based on transaction currency
                 var advanceAmount = po.AdvancePaid;
                 if (po.ExchangeRate > 0 && po.ExchangeRate != 1m && !string.Equals(po.CurrencyCode, input.Currency, StringComparison.OrdinalIgnoreCase))
@@ -170,7 +181,25 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
                             && p.Status != PaymentRequestStatus.Paid)
                 .Sum(p => p.OutstandingAmount);
 
-            var remainingAllowed = maxPayable - existingPrAmount;
+            // Per ERPNext PR #72137 (commit 77ffa99d51): don't re-request amounts already paid
+            // against an order's invoices (excluding advances moved from the order, which are
+            // already counted in AdvancePaid).
+            if (string.Equals(input.ReferenceDoctype, "SalesOrder", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(input.ReferenceDoctype, "PurchaseOrder", StringComparison.OrdinalIgnoreCase))
+            {
+                var paidOnInvoices = await GetRequestedAmountPaidOnInvoicesAsync(
+                    input.ReferenceDoctype,
+                    input.ReferenceId,
+                    existingPrQuery);
+                if (orderExchangeRate > 0m && orderExchangeRate != 1m
+                    && !string.Equals(orderCurrency, input.Currency, StringComparison.OrdinalIgnoreCase))
+                {
+                    paidOnInvoices = Math.Round(paidOnInvoices / orderExchangeRate, 2, MidpointRounding.AwayFromZero);
+                }
+                existingPrAmount += paidOnInvoices;
+            }
+
+            var remainingAllowed = Math.Round(maxPayable - existingPrAmount, 2, MidpointRounding.AwayFromZero);
             if (remainingAllowed <= 0)
             {
                 throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.PaymentRequestAlreadyCreated);
@@ -215,6 +244,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             input.ReferenceDoctype, input.ReferenceId, input.PartyId, input.PartyType,
             input.GrandTotal, CurrentTenant.Id)
         {
+            ReferenceNumber = referenceNumber,
             PartyName = input.PartyName, Currency = input.Currency,
             EmailTo = input.EmailTo, Subject = input.Subject, Message = input.Message,
             IsASubscription = isSubscription,
@@ -293,6 +323,14 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
     public async Task<PaymentRequestDto> PayAsync(Guid id)
     {
         var pr = await _repository.GetAsync(id);
+
+        // Per ERPNext PR #72137 (commit 5f6da989bf): a gateway/callback can confirm the same
+        // payment twice; when already Paid with a linked Payment Entry, return idempotently
+        // without creating a duplicate Payment Entry.
+        if (pr.Status == PaymentRequestStatus.Paid && pr.PaymentEntryId.HasValue)
+        {
+            return ObjectMapper.Map<PaymentRequest, PaymentRequestDto>(pr);
+        }
 
         if (pr.Status != PaymentRequestStatus.Initiated)
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
@@ -385,8 +423,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         await peService.SubmitAsync(pe.Id);
         await peService.PostAsync(pe.Id);
 
-        pr.OutstandingAmount = 0;
-        pr.MarkPaid(pe.Id);
+        pr.RecordPaymentIdempotent(pe.Id);
         await _repository.UpdateAsync(pr, autoSave: true);
         await SyncReferenceAdvancePaymentStatusAsync(pr, explicitStatus: "Fully Paid");
 
@@ -627,5 +664,68 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         }
 
         return 1m;
+    }
+
+    /// <summary>
+    /// Computes the total amount already requested against <paramref name="orderDoctype"/>/<paramref name="orderId"/>
+    /// and paid via submitted/posted Payment Entry references allocated to invoices rather than the order itself,
+    /// excluding advances moved from the order (which are already counted in <c>order.AdvancePaid</c>).
+    /// Per ERPNext PR #72137 (commit 77ffa99d51).
+    /// </summary>
+    private async Task<decimal> GetRequestedAmountPaidOnInvoicesAsync(
+        string orderDoctype,
+        Guid orderId,
+        IQueryable<PaymentRequest> prQuery)
+    {
+        var peRefRepo = LazyServiceProvider?.LazyGetService<IRepository<PaymentEntryReference, Guid>>();
+        if (peRefRepo == null)
+        {
+            return 0m;
+        }
+
+        var submittedPrIds = prQuery
+            .Where(p => p.ReferenceDoctype == orderDoctype
+                        && p.ReferenceId == orderId
+                        && (p.Status == PaymentRequestStatus.Initiated || p.Status == PaymentRequestStatus.Paid))
+            .Select(p => p.Id)
+            .ToList();
+
+        if (submittedPrIds.Count == 0)
+        {
+            return 0m;
+        }
+
+        var peRefQuery = await peRefRepo.GetQueryableAsync();
+        var matchingRefs = peRefQuery
+            .Where(r => r.PaymentRequestId != null
+                        && submittedPrIds.Contains(r.PaymentRequestId.Value)
+                        && (r.AdvanceVoucherId == null || r.AdvanceVoucherId != orderId))
+            .Select(r => new { r.PaymentEntryId, r.ReferenceType, r.AllocatedAmount })
+            .ToList()
+            .Where(r => !string.Equals(r.ReferenceType, orderDoctype, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (matchingRefs.Count == 0)
+        {
+            return 0m;
+        }
+
+        var peRepo = LazyServiceProvider?.LazyGetService<IRepository<PaymentEntry, Guid>>();
+        if (peRepo != null)
+        {
+            var peIds = matchingRefs.Select(r => r.PaymentEntryId).Distinct().ToList();
+            var peQuery = await peRepo.GetQueryableAsync();
+            var activePeIds = peQuery
+                .Where(pe => peIds.Contains(pe.Id)
+                             && (pe.Status == Core.DocumentStatus.Submitted || pe.Status == Core.DocumentStatus.Posted))
+                .Select(pe => pe.Id)
+                .ToHashSet();
+
+            return matchingRefs
+                .Where(r => activePeIds.Contains(r.PaymentEntryId))
+                .Sum(r => r.AllocatedAmount);
+        }
+
+        return matchingRefs.Sum(r => r.AllocatedAmount);
     }
 }

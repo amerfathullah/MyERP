@@ -93,6 +93,28 @@ public class PaymentRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
+    /// Idempotently marks the Payment Request as Paid per ERPNext PR #72137 (commit 5f6da989bf):
+    /// if already Paid, returns <c>false</c> without overwriting <see cref="PaymentEntryId"/>.
+    /// </summary>
+    public bool RecordPaymentIdempotent(Guid paymentEntryId)
+    {
+        if (Status == PaymentRequestStatus.Paid)
+        {
+            return false;
+        }
+
+        if (Status != PaymentRequestStatus.Initiated)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+        }
+
+        OutstandingAmount = 0m;
+        PaymentEntryId = paymentEntryId;
+        Status = PaymentRequestStatus.Paid;
+        return true;
+    }
+
+    /// <summary>
     /// Validates bank account ownership and active status.
     /// Per ERPNext PR #62159 (commit 3419a7c410):
     /// Company accounts must match the request's company; party accounts must match party type and ID.
