@@ -75,9 +75,12 @@ public class RecurringPurchaseInvoiceJob : AsyncBackgroundJob<RecurringPurchaseI
         {
             try
             {
-                await CreateRecurringPurchaseInvoiceAsync(repeat, args);
-                await _autoRepeatService.RecordGenerationAsync(repeat.Id, args.AsOfDate);
-                created++;
+                var generated = await CreateRecurringPurchaseInvoiceAsync(repeat, args);
+                if (generated)
+                {
+                    await _autoRepeatService.RecordGenerationAsync(repeat.Id, args.AsOfDate);
+                    created++;
+                }
             }
             catch (Exception ex)
             {
@@ -96,7 +99,7 @@ public class RecurringPurchaseInvoiceJob : AsyncBackgroundJob<RecurringPurchaseI
         }
     }
 
-    private async Task CreateRecurringPurchaseInvoiceAsync(AutoRepeat repeat, RecurringPurchaseInvoiceJobArgs args)
+    private async Task<bool> CreateRecurringPurchaseInvoiceAsync(AutoRepeat repeat, RecurringPurchaseInvoiceJobArgs args)
     {
         var template = await _purchaseInvoiceRepository.FindAsync(repeat.ReferenceDocumentId);
 
@@ -106,13 +109,15 @@ public class RecurringPurchaseInvoiceJob : AsyncBackgroundJob<RecurringPurchaseI
                 "Recurring purchase invoice template {TemplateId} has been deleted, disabling AutoRepeat {RepeatId}",
                 repeat.ReferenceDocumentId, repeat.Id);
             repeat.IsEnabled = false;
-            return;
+            await _autoRepeatRepository.UpdateAsync(repeat);
+            return false;
         }
 
         if (template.Status == DocumentStatus.Cancelled)
         {
             repeat.IsEnabled = false; // auto-disable on cancelled template
-            return;
+            await _autoRepeatRepository.UpdateAsync(repeat);
+            return false;
         }
 
         var invoiceNumber = await _numberGenerator.GenerateAsync("PurchaseInvoice", repeat.CompanyId);
@@ -159,5 +164,6 @@ public class RecurringPurchaseInvoiceJob : AsyncBackgroundJob<RecurringPurchaseI
         }
 
         await _purchaseInvoiceRepository.InsertAsync(newInvoice, autoSave: true);
+        return true;
     }
 }

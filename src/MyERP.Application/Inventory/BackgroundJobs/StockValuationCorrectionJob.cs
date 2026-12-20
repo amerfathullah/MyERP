@@ -148,7 +148,7 @@ public class StockValuationCorrectionJob : AsyncBackgroundJob<StockValuationCorr
 
                             // Per ERPNext PR #62314 (commit 27303023b9): value a transfer's inward leg
                             // at what left the source warehouse on repost
-                            if (sle.VoucherType == "Stock Entry" && sle.VoucherId.HasValue)
+                            if (sle.VoucherType is "StockEntry" or "Stock Entry" && sle.VoucherId.HasValue)
                             {
                                 var outwardLeg = sleQuery
                                     .Where(s => s.CompanyId == args.CompanyId &&
@@ -170,13 +170,16 @@ public class StockValuationCorrectionJob : AsyncBackgroundJob<StockValuationCorr
 
                             runningValue += sle.QuantityChange * inwardRate;
                         }
-                        else if (sle.QuantityChange < 0 && runningQty > 0)
+                        else if (sle.QuantityChange < 0)
                         {
-                            // Outward: prorate based on previous valuation rate
-                            var currentRate = (runningQty - sle.QuantityChange) > 0
-                                ? (runningValue / (runningQty - sle.QuantityChange))
+                            // Outward: prorate based on previous valuation rate (including full depletion to runningQty == 0)
+                            var prevQty = runningQty - sle.QuantityChange;
+                            var currentRate = prevQty > 0
+                                ? (runningValue / prevQty)
                                 : sle.ValuationRate;
-                            runningValue += sle.QuantityChange * currentRate;
+                            runningValue = runningQty == 0
+                                ? 0m
+                                : runningValue + sle.QuantityChange * currentRate;
                             sle.ValuationRate = currentRate;
                         }
 

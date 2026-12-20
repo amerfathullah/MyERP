@@ -54,4 +54,15 @@ describe('AccountingPeriodListComponent', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('Failed to load periods');
   });
+
+  it('surfaces nested ABP reason when closeperiod fails', () => {
+    const { comp, periodServiceMock, toasterMock } = createComponent(Confirmation.Status.confirm);
+    periodServiceMock.close.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { data: { reason: 'Unposted vouchers in period' } } } })),
+    );
+
+    comp.closeperiod('p-1');
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Unposted vouchers in period');
+  });
 });

@@ -65,7 +65,10 @@ public class ProcessPaymentReconciliationJob : AsyncBackgroundJob<ProcessPayment
             request.StartProcessing();
             await _requestRepository.UpdateAsync(request, autoSave: true);
 
-            var invoices = (await _pleService.GetOutstandingVouchersAsync(request.PartyType, request.PartyId))
+            var accountFilter = request.ReceivablePayableAccountId != Guid.Empty
+                ? request.ReceivablePayableAccountId
+                : (Guid?)null;
+            var invoices = (await _pleService.GetOutstandingVouchersAsync(request.PartyType, request.PartyId, accountFilter))
                 .Where(v => v.VoucherType is "SalesInvoice" or "PurchaseInvoice")
                 .ToList();
             var payments = await _engine.GetUnreconciledPaymentsAsync(request.PartyType, request.PartyId);
@@ -99,6 +102,17 @@ public class ProcessPaymentReconciliationJob : AsyncBackgroundJob<ProcessPayment
             var result = await _engine.ReconcileAndApplyAsync(
                 request.CompanyId, request.PartyType, request.PartyId,
                 request.ReceivablePayableAccountId, company.CurrencyCode, allocations);
+
+            if (result.HasErrors && result.ReconciledCount == 0)
+            {
+                var summary = string.Join("; ", result.Errors);
+                _logger.LogWarning(
+                    "ProcessPaymentReconciliationJob: {RequestId} made no progress with {ErrorCount} error(s) on invoice {InvoiceId}; failing instead of looping: {Errors}",
+                    request.Id, result.Errors.Count, nextInvoice.VoucherId, summary);
+                request.RecordFailure(string.IsNullOrWhiteSpace(summary) ? "Reconciliation failed with no progress." : summary);
+                await _requestRepository.UpdateAsync(request, autoSave: true);
+                return;
+            }
 
             request.RecordProgress(result.ReconciledCount);
             await _requestRepository.UpdateAsync(request, autoSave: true);

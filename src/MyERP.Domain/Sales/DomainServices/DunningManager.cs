@@ -86,6 +86,67 @@ public class DunningManager : DomainService
     }
 
     /// <summary>
+    /// Returns the latest paid dunning posting date per (SalesInvoiceId, PaymentScheduleId) so subsequent
+    /// dunnings charge interest only for days elapsed after the last paid dunning (ERPNext PR #71704 / commit 9327070cec).
+    /// </summary>
+    public async Task<Dictionary<(Guid SalesInvoiceId, Guid? PaymentScheduleId), DateTime>> GetPaidDunningDatesAsync(
+        IEnumerable<Guid> salesInvoiceIds,
+        Guid companyId,
+        Guid? excludeDunningId = null)
+    {
+        var invoiceIdSet = salesInvoiceIds.Distinct().ToHashSet();
+        var result = new Dictionary<(Guid SalesInvoiceId, Guid? PaymentScheduleId), DateTime>();
+        if (invoiceIdSet.Count == 0)
+            return result;
+
+        var detailsQuery = await _dunningRepository.WithDetailsAsync(d => d.OverduePayments);
+        var query = detailsQuery != null && detailsQuery.Any()
+            ? detailsQuery
+            : await _dunningRepository.GetQueryableAsync();
+
+        var earlierDunnings = query
+            .Where(d => d.CompanyId == companyId
+                     && (d.Status == DocumentStatus.Submitted || d.Status == DocumentStatus.Posted)
+                     && d.InterestAmount > 0
+                     && (!excludeDunningId.HasValue || d.Id != excludeDunningId.Value))
+            .OrderByDescending(d => d.PostingDate)
+            .ThenByDescending(d => d.CreationTime)
+            .ToList();
+
+        foreach (var dunning in earlierDunnings)
+        {
+            if (Math.Round(dunning.PaidDunningAmount, 2) < Math.Round(dunning.DunningAmount, 2))
+                continue;
+
+            foreach (var row in dunning.OverduePayments)
+            {
+                if (!invoiceIdSet.Contains(row.SalesInvoiceId))
+                    continue;
+
+                var key = (row.SalesInvoiceId, row.PaymentScheduleId);
+                if (!result.ContainsKey(key))
+                {
+                    result[key] = dunning.PostingDate;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Computes chargeable interest days from the later of due date or the last paid dunning posting date
+    /// (ERPNext PR #71704 / commit 9327070cec).
+    /// </summary>
+    public static int CalculateInterestDays(DateTime postingDate, int defaultOverdueDays, DateTime? lastPaidDunningDate)
+    {
+        if (!lastPaidDunningDate.HasValue)
+            return Math.Max(0, defaultOverdueDays);
+
+        return Math.Max(0, (postingDate.Date - lastPaidDunningDate.Value.Date).Days);
+    }
+
+    /// <summary>
     /// Checks if all linked invoices are fully paid (outstanding = 0).
     /// If so, the dunning should be auto-resolved.
     /// Per ERPNext update_linked_dunnings: multi-invoice resolution check.

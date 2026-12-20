@@ -52,4 +52,26 @@ describe('BankAccountDetailComponent', () => {
 
     expect(comp.balances()).toEqual([]);
   });
+
+  it('surfaces nested ABP detail/reason when setDefault fails', () => {
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    accountMock.setAsDefault = vi.fn().mockReturnValue(
+      throwError(() => ({ error: { error: { data: { detail: 'Disabled account cannot be default' } } } })),
+    );
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'ba-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: BankAccountService, useValue: accountMock },
+        { provide: BankAccountBalanceService, useValue: balanceMock },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: {} },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new BankAccountDetailComponent());
+    comp.ngOnInit();
+    comp.setDefault();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Disabled account cannot be default');
+  });
 });

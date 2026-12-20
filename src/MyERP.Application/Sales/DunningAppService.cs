@@ -240,12 +240,27 @@ public class DunningAppService : ApplicationService, IDunningAppService
         await ValidateDunningIncomeAccountAsync(input.CompanyId, incomeAccountId);
         await ValidateCostCenterAsync(input.CompanyId, costCenterId);
 
-        // Calculate interest if rate provided but amount not explicitly set
+        // Calculate interest if rate provided but amount not explicitly set.
+        // Per ERPNext PR #71704 (commit 9327070cec): charge interest only for days after the last paid dunning.
         var interestAmount = input.InterestAmount;
         if (interestAmount == 0 && interestRatePerAnnum > 0 && input.OverduePayments.Length > 0)
         {
+            var paidDunningDates = await _dunningManager.GetPaidDunningDatesAsync(
+                input.OverduePayments.Select(p => p.SalesInvoiceId),
+                input.CompanyId);
+
             var overdueData = input.OverduePayments
-                .Select(p => (p.OutstandingAmount, p.OverdueDays))
+                .Select(p =>
+                {
+                    DateTime? lastPaidDate = paidDunningDates.TryGetValue((p.SalesInvoiceId, p.PaymentScheduleId), out var dDate)
+                        ? dDate
+                        : (p.PaymentScheduleId.HasValue && paidDunningDates.TryGetValue((p.SalesInvoiceId, null), out var invDate)
+                            ? invDate
+                            : null);
+                    var interestDays = MyERP.Sales.DomainServices.DunningManager.CalculateInterestDays(
+                        input.PostingDate, p.OverdueDays, lastPaidDate);
+                    return (p.OutstandingAmount, interestDays);
+                })
                 .ToList();
             interestAmount = MyERP.Sales.DomainServices.DunningManager.CalculateInterest(
                 interestRatePerAnnum, overdueData);
@@ -721,12 +736,22 @@ public class DunningAppService : ApplicationService, IDunningAppService
                 var level = await _dunningManager.DetermineDunningLevelAsync(
                     customerId, input.CompanyId, CurrentTenant.Id);
 
-                // Calculate interest if rate provided
+                // Calculate interest if rate provided (charge only after last paid dunning per ERPNext PR #71704)
+                var paidDunningDates = input.InterestRatePerAnnum > 0
+                    ? await _dunningManager.GetPaidDunningDatesAsync(customerGroup.Select(i => i.Id), input.CompanyId)
+                    : new Dictionary<(Guid SalesInvoiceId, Guid? PaymentScheduleId), DateTime>();
+
                 var overdueData = customerGroup
-                    .Select(i => (i.Outstanding, (int)(today - i.DueDate).TotalDays))
+                    .Select(i =>
+                    {
+                        var defaultDays = (int)(today - i.DueDate).TotalDays;
+                        DateTime? lastPaidDate = paidDunningDates.TryGetValue((i.Id, null), out var dDate) ? dDate : null;
+                        var interestDays = Sales.DomainServices.DunningManager.CalculateInterestDays(today, defaultDays, lastPaidDate);
+                        return (i.Outstanding, interestDays);
+                    })
                     .ToList();
                 var interestAmount = input.InterestRatePerAnnum > 0
-                    ? Sales.DomainServices.DunningManager.CalculateInterest(input.InterestRatePerAnnum, overdueData.Select(d => (d.Outstanding, d.Item2)).ToList())
+                    ? Sales.DomainServices.DunningManager.CalculateInterest(input.InterestRatePerAnnum, overdueData)
                     : 0m;
 
                 var dunning = new Dunning(GuidGenerator.Create(), input.CompanyId, customerId,

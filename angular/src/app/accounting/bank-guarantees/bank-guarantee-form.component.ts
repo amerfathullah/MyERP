@@ -212,10 +212,17 @@ export class BankGuaranteeFormComponent implements OnInit {
         this.toaster.success('MyERP::SuccessfullySaved');
         this.router.navigate(['..'], { relativeTo: this.route });
       },
-      error: (err) => {
+      error: (err: any) => {
         this.isSaving = false;
-        this.toaster.error(err?.error?.error?.message ?? '::SaveFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::SaveFailed'));
       }
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

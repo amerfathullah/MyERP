@@ -140,7 +140,7 @@ export class BankAccountDetailComponent implements OnInit {
     this.service.get(id).subscribe({ next: (a) => this.account.set(a) });
     this.balanceService.getAllList(id).subscribe({
       next: (list) => this.balances.set(list ?? []),
-      error: (err: any) => { this.balances.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.balances.set([]); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -150,6 +150,7 @@ export class BankAccountDetailComponent implements OnInit {
         this.account.set(a);
         this.toaster.success('MyERP::SuccessfullyUpdated');
       },
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -161,6 +162,7 @@ export class BankAccountDetailComponent implements OnInit {
             this.account.set(a);
             this.toaster.success('MyERP::SuccessfullyUpdated');
           },
+          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
         });
       }
     });
@@ -174,8 +176,16 @@ export class BankAccountDetailComponent implements OnInit {
             this.toaster.success('MyERP::SuccessfullyDeleted');
             this.router.navigate(['..'], { relativeTo: this.route });
           },
+          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
         });
       }
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }
