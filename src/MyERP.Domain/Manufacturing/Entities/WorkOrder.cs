@@ -841,4 +841,29 @@ public class WorkOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return (correctiveCost, totalCost);
     }
+
+    /// <summary>
+    /// Resolves the source warehouse for a Work Order required item per ERPNext PR #72226
+    /// (<c>RequiredItemsService._item_source_warehouse</c>). When the user picks a Work Order header
+    /// source warehouse that differs from the BOM default source warehouse (or resets it), the header
+    /// wins over the BOM item's source warehouse; otherwise BOM item &gt; WO header &gt; item default.
+    /// </summary>
+    public static Guid? ResolveRequiredItemSourceWarehouse(
+        Guid? headerSourceWarehouseId,
+        Guid? bomDefaultSourceWarehouseId,
+        Guid? bomItemSourceWarehouseId,
+        Guid? itemDefaultWarehouseId = null,
+        bool resetSourceWarehouse = false)
+    {
+        var isUserPick = headerSourceWarehouseId.HasValue
+            && headerSourceWarehouseId != bomDefaultSourceWarehouseId;
+        if (resetSourceWarehouse || isUserPick)
+        {
+            return headerSourceWarehouseId;
+        }
+
+        return bomItemSourceWarehouseId
+            ?? headerSourceWarehouseId
+            ?? itemDefaultWarehouseId;
+    }
 }

@@ -2558,14 +2558,20 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
         var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.FiscalYear, Guid>>();
         var fyQuery = await fyRepo.GetQueryableAsync();
-        var fy = fyQuery.FirstOrDefault(f => f.CompanyId == invoice.CompanyId
-            && f.StartDate <= DateTime.UtcNow && f.EndDate >= DateTime.UtcNow);
+        var today = DateTime.UtcNow;
+        var todayDate = today.Date;
+        var fy = fyQuery
+            .Where(f => f.CompanyId == invoice.CompanyId && !f.IsClosed)
+            .ToList()
+            .FirstOrDefault(f => f.StartDate.Date <= todayDate && f.EndDate.Date >= todayDate);
         if (fy == null)
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("detail", "No fiscal year covers today's date; cannot post the write-off.");
+                .WithData("detail", "No open fiscal year covers today's date; cannot post the write-off.");
+
+        invoice.ValidateWriteOffAmount(invoice.WriteOffAmount + writeOffAmount);
 
         var je = new Accounting.Entities.JournalEntry(
-            GuidGenerator.Create(), invoice.CompanyId, fy.Id, DateTime.UtcNow, invoice.TenantId)
+            GuidGenerator.Create(), invoice.CompanyId, fy.Id, today, invoice.TenantId)
         {
             ReferenceType = "SalesInvoice",
             ReferenceId = invoice.Id,
@@ -2574,7 +2580,6 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         var numGen = LazyServiceProvider?.LazyGetService<Core.DomainServices.IDocumentNumberGenerator>();
         if (numGen != null)
         {
-            var today = DateTime.UtcNow;
             try
             {
                 je.EntryNumber = await numGen.GenerateAsync("JournalEntry", invoice.CompanyId, today);

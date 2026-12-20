@@ -112,7 +112,10 @@ export class EinvoiceStatusReportComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
+    const reason = err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || err?.error?.message;
     this.toaster?.error(reason || '::FailedToLoadEInvoiceReport');
   }
 }

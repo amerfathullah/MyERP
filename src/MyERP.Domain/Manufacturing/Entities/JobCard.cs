@@ -628,6 +628,12 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
         var operatingCost = hourRate * mergedMinutes / 60m;
         return (roundedMinutes, operatingCost);
     }
+
+    /// <summary>
+    /// Resolves the item produced (and inspected) by this Job Card per ERPNext PR #72269
+    /// (<c>JobCard.produced_item</c>): the semi-finished good when set, otherwise the Work Order's production item.
+    /// </summary>
+    public Guid ResolveProducedItemId(Guid workOrderItemId) => FinishedGoodItemId ?? workOrderItemId;
 }
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>

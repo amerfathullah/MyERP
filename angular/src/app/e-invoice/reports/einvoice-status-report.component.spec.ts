@@ -11,7 +11,7 @@ vi.mock('@angular/core', async (importOriginal) => {
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { EinvoiceStatusReportComponent } from './einvoice-status-report.component';
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -75,5 +75,17 @@ describe('EinvoiceStatusReportComponent', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('::MyERP:00011');
     expect(einvoiceServiceMock.getSalesStatusReport).not.toHaveBeenCalled();
+  });
+
+  it('surfaces nested ABP data.reason error when report generation fails', () => {
+    const { comp, einvoiceServiceMock, toasterMock } = createComponent('comp-42');
+    einvoiceServiceMock.getSalesStatusReport.mockReturnValue(throwError(() => ({
+      error: { error: { data: { reason: 'Invalid fiscal period' }, message: 'Failed' } },
+    })));
+
+    comp.generate();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Invalid fiscal period');
+    expect(comp.isLoading()).toBe(false);
   });
 });

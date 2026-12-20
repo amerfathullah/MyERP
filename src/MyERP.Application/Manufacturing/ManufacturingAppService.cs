@@ -1504,12 +1504,15 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         RecalculateWorkOrderOperatingCost(wo, bom);
 
         // Populate required items from BOM (with recursive phantom explosion per PR #59445)
+        // Per ERPNext PR #72226: user-picked WO header SourceWarehouseId wins over BOM-item source warehouse
         var itemGroupRepo = LazyServiceProvider.LazyGetService<IRepository<Inventory.Entities.ItemGroup, Guid>>();
         var reqs = await woManager.CalculateMaterialRequirementsAsync(bom.Id, input.Quantity, itemGroupRepo);
         foreach (var req in reqs)
         {
-            var rawWarehouseId = req.SourceWarehouseId
-                ?? sourceWarehouseId
+            var rawWarehouseId = WorkOrder.ResolveRequiredItemSourceWarehouse(
+                sourceWarehouseId,
+                validBomSourceWarehouseId,
+                req.SourceWarehouseId)
                 ?? await itemDefaultsService.ResolveWarehouseAsync(req.ItemId, wo.CompanyId);
 
             wo.RequiredItems.Add(new WorkOrderItem(
@@ -1587,16 +1590,18 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var companyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Core.Entities.Company, Guid>>();
         var company = await companyRepo.FindAsync(input.CompanyId);
 
-        Guid? validBomTargetWarehouseId = null;
-        if (bom.TargetWarehouseId.HasValue)
+        // Per ERPNext PR #61652 & PR #72164: BOM default warehouses are only inherited when they belong to the WO's company.
+        async Task<Guid?> ResolveValidBomWarehouseForUpdateAsync(Guid? candidateWarehouseId)
         {
+            if (!candidateWarehouseId.HasValue) return null;
             var whRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Inventory.Entities.Warehouse, Guid>>();
-            var bomTargetWh = await whRepo.FindAsync(bom.TargetWarehouseId.Value);
-            if (bomTargetWh != null && bomTargetWh.CompanyId == input.CompanyId)
-            {
-                validBomTargetWarehouseId = bom.TargetWarehouseId.Value;
-            }
+            var wh = await whRepo.FindAsync(candidateWarehouseId.Value);
+            return wh != null && wh.CompanyId == input.CompanyId ? candidateWarehouseId.Value : null;
         }
+
+        var validBomTargetWarehouseId = await ResolveValidBomWarehouseForUpdateAsync(bom.TargetWarehouseId);
+        var validBomSourceWarehouseId = await ResolveValidBomWarehouseForUpdateAsync(bom.SourceWarehouseId);
+        var validBomScrapWarehouseId = await ResolveValidBomWarehouseForUpdateAsync(bom.ScrapWarehouseId);
 
         var fgWarehouseId = input.FgWarehouseId
             ?? validBomTargetWarehouseId
@@ -1607,11 +1612,11 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             ?? company?.DefaultWipWarehouseId;
 
         var sourceWarehouseId = input.SourceWarehouseId
-            ?? bom.SourceWarehouseId;
+            ?? validBomSourceWarehouseId;
 
-        // Per ERPNext PR #70518: default scrap warehouse from BOM then Company default
+        // Per ERPNext PR #70518: default scrap warehouse from BOM (same company) then Company default
         var scrapWarehouseId = input.ScrapWarehouseId
-            ?? bom.ScrapWarehouseId
+            ?? validBomScrapWarehouseId
             ?? company?.DefaultScrapWarehouseId;
 
         if (wipWarehouseId.HasValue && fgWarehouseId.HasValue && wipWarehouseId.Value == fgWarehouseId.Value)
@@ -1655,13 +1660,16 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         RecalculateWorkOrderOperatingCost(wo, bom);
 
         // Repopulate required items (with recursive phantom explosion per PR #59445)
+        // Per ERPNext PR #72226: user-picked WO header SourceWarehouseId wins over BOM-item source warehouse
         wo.ClearRequiredItems();
         var itemGroupRepo = LazyServiceProvider.LazyGetService<IRepository<Inventory.Entities.ItemGroup, Guid>>();
         var reqs = await woManager.CalculateMaterialRequirementsAsync(bom.Id, input.Quantity, itemGroupRepo);
         foreach (var req in reqs)
         {
-            var rawWarehouseId = req.SourceWarehouseId
-                ?? sourceWarehouseId
+            var rawWarehouseId = WorkOrder.ResolveRequiredItemSourceWarehouse(
+                sourceWarehouseId,
+                validBomSourceWarehouseId,
+                req.SourceWarehouseId)
                 ?? await itemDefaultsService.ResolveWarehouseAsync(req.ItemId, wo.CompanyId);
 
             wo.RequiredItems.Add(new WorkOrderItem(

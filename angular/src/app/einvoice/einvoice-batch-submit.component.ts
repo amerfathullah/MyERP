@@ -206,7 +206,7 @@ export class EInvoiceBatchSubmitComponent {
         },
         error: (err: any) => {
           this.loadingInvoices.set(false);
-          this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadInvoices');
+          this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadInvoices'));
         },
       });
       return;
@@ -226,7 +226,7 @@ export class EInvoiceBatchSubmitComponent {
       },
       error: (err: any) => {
         this.loadingInvoices.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::FailedToLoadInvoices');
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadInvoices'));
       },
     });
   }
@@ -285,9 +285,17 @@ export class EInvoiceBatchSubmitComponent {
         }
       },
       error: (err: any) => {
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || '::BatchSubmitFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::BatchSubmitFailed'));
         this.submitting.set(false);
       },
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || err?.error?.message
+      || fallback;
   }
 }

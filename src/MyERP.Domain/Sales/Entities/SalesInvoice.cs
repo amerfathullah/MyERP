@@ -560,6 +560,26 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     }
 
     /// <summary>
+    /// Validates that the write-off amount does not exceed the invoice total by magnitude
+    /// per ERPNext PR #72288 (<c>validate_write_off_amount</c>).
+    /// Uses absolute values so return/credit notes with negative totals are validated symmetrically.
+    /// </summary>
+    public void ValidateWriteOffAmount(decimal writeOffAmount, int precision = 2)
+    {
+        var effectiveTotal = (!DisableRoundedTotal && RoundedTotal != 0m) ? RoundedTotal : GrandTotal;
+        var absWriteOff = Math.Abs(Math.Round(writeOffAmount, precision, MidpointRounding.AwayFromZero));
+        var absTotal = Math.Abs(Math.Round(effectiveTotal, precision, MidpointRounding.AwayFromZero));
+
+        if (absWriteOff > absTotal)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("writeOffAmount", writeOffAmount)
+                .WithData("invoiceTotal", absTotal)
+                .WithData("detail", $"Write Off Amount cannot be greater than {absTotal:F2}.");
+        }
+    }
+
+    /// <summary>
     /// Computes and applies the automatic write-off amount for the invoice's remaining outstanding balance.
     /// Per ERPNext commit f2219cf5b9 (write_off_outstanding_amount_automatically / calculate_write_off_amount):
     /// Resets WriteOffAmount to 0, computes outstanding using RoundedTotal when rounding is enabled

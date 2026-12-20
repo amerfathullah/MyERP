@@ -568,6 +568,26 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
         WriteOffCostCenterId = writeOffCostCenterId;
     }
 
+    /// <summary>
+    /// Validates that the write-off amount does not exceed the invoice total by magnitude
+    /// per ERPNext PR #72288 (<c>PurchaseInvoice.validate_write_off_amount</c>).
+    /// Uses absolute values so return/debit notes with negative totals are validated symmetrically.
+    /// </summary>
+    public void ValidateWriteOffAmount(decimal writeOffAmount, int precision = 2)
+    {
+        var effectiveTotal = (!DisableRoundedTotal && RoundedTotal != 0m) ? RoundedTotal : GrandTotal;
+        var absWriteOff = Math.Abs(Math.Round(writeOffAmount, precision, MidpointRounding.AwayFromZero));
+        var absTotal = Math.Abs(Math.Round(effectiveTotal, precision, MidpointRounding.AwayFromZero));
+
+        if (absWriteOff > absTotal)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("writeOffAmount", writeOffAmount)
+                .WithData("invoiceTotal", absTotal)
+                .WithData("detail", $"Write Off Amount cannot be greater than {absTotal:F2}.");
+        }
+    }
+
     public void SetTotalAdvance(decimal amount)
     {
         if (amount < 0) throw new ArgumentException("Advance amount cannot be negative.", nameof(amount));
@@ -607,7 +627,8 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
     /// <summary>
     /// Computes default <c>PaidAmount</c> (in invoice currency), <c>BasePaidAmount</c> (in company currency),
     /// and remaining <c>OutstandingAmount</c> (in party account currency) when <c>IsPaid</c> is enabled without
-    /// an explicit paid amount per ERPNext PR #70449 (commit <c>3e86e50be3</c>, <c>set_default_paid_amount</c>).
+    /// an explicit paid amount per ERPNext PR #70449 (commit <c>3e86e50be3</c>, <c>set_default_paid_amount</c>)
+    /// and PR #71712 (standalone paid debit notes carry negative outstanding and must also default paid amount).
     /// Converts party-account-currency outstanding into invoice currency when they differ instead of copying
     /// the company-currency outstanding verbatim into the foreign-currency <c>PaidAmount</c>.
     /// </summary>
@@ -618,8 +639,8 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
         decimal conversionRate,
         int precision = 2)
     {
-        if (outstandingAmount <= 0m)
-            return (0m, 0m, Math.Round(outstandingAmount, precision, MidpointRounding.AwayFromZero));
+        if (outstandingAmount == 0m)
+            return (0m, 0m, 0m);
 
         var rate = conversionRate > 0m ? conversionRate : 1m;
         var inInvoiceCurrency = string.Equals(

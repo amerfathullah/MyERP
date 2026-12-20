@@ -111,7 +111,10 @@ export class JournalEntryListComponent implements OnInit {
     this.loadData();
   }
 
-  voucherTypeLabel(type: number | undefined): string {
+  voucherTypeLabel(type: number | undefined, reversalOfId?: string | null): string {
+    if (reversalOfId && type === 12) {
+      return 'Reversal Of Exchange Rate Revaluation';
+    }
     return VOUCHER_TYPE_LABELS[type ?? 0] ?? 'Journal Entry';
   }
 
@@ -119,7 +122,7 @@ export class JournalEntryListComponent implements OnInit {
     const rows = this.store.entities().map(r => ({
       entryNumber: r.entryNumber ?? '',
       postingDate: r.postingDate,
-      voucherType: this.voucherTypeLabel((r as any).voucherType),
+      voucherType: this.voucherTypeLabel((r as any).voucherType, (r as any).reversalOfId),
       totalDebit: r.totalDebit,
       status: r.status,
     }));

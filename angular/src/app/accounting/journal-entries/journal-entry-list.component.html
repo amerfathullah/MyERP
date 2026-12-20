@@ -109,7 +109,7 @@
                 <tr>
                   <td class="fw-medium"><a [routerLink]="['/accounting/journal-entries', row.id]" class="text-decoration-none">{{ row.entryNumber ?? '—' }}</a></td>
                   <td>{{ row.postingDate | date:'dd/MM/yyyy' }}</td>
-                  <td><span class="badge bg-light text-dark">{{ voucherTypeLabel(row.voucherType) }}</span></td>
+                  <td><span class="badge bg-light text-dark">{{ voucherTypeLabel(row.voucherType, row.reversalOfId) }}</span></td>
                   <td class="text-end font-monospace">{{ row.totalDebit | number:'1.2-2' }}</td>
                   <td><app-status-badge [status]="row.status ?? ''" /></td>
                   <td class="text-end">

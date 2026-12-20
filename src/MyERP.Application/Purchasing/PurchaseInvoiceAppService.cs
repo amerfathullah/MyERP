@@ -2654,10 +2654,16 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<FiscalYear, Guid>>();
         var fyQuery = await fyRepo.GetQueryableAsync();
         var today = DateTime.UtcNow;
-        var fy = fyQuery.FirstOrDefault(f => f.CompanyId == invoice.CompanyId && f.StartDate <= today && f.EndDate >= today);
+        var todayDate = today.Date;
+        var fy = fyQuery
+            .Where(f => f.CompanyId == invoice.CompanyId && !f.IsClosed)
+            .ToList()
+            .FirstOrDefault(f => f.StartDate.Date <= todayDate && f.EndDate.Date >= todayDate);
         if (fy == null)
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("detail", "No fiscal year covers today's date; cannot post the write-off.");
+                .WithData("detail", "No open fiscal year covers today's date; cannot post the write-off.");
+
+        invoice.ValidateWriteOffAmount(invoice.WriteOffAmount + writeOffAmount);
 
         var je = new JournalEntry(GuidGenerator.Create(), invoice.CompanyId, fy.Id, today, invoice.TenantId)
         {

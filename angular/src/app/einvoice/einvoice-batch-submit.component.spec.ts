@@ -124,4 +124,18 @@ describe('EInvoiceBatchSubmitComponent', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('::MyERP:00011');
     expect(siMock.getList).not.toHaveBeenCalled();
   });
+
+  it('surfaces nested ABP data.reason error when batch submit fails', () => {
+    const { comp, eiMock, toasterMock } = createComponent();
+    eiMock.batchSubmit.mockReturnValue(throwError(() => ({
+      error: { error: { data: { reason: 'LHDN certificate expired' }, message: 'Batch failed' } },
+    })));
+    comp.loadInvoices();
+    comp.selectAll();
+
+    comp.submitBatch();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('LHDN certificate expired');
+    expect(comp.submitting()).toBe(false);
+  });
 });

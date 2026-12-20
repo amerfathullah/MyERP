@@ -123,4 +123,26 @@ describe('EInvoiceListComponent', () => {
     comp.refreshStatus({ id: 'sub-a' } as any);
     expect(toasterMock.error).toHaveBeenCalledWith('LHDN token expired');
   });
+
+  it('surfaces nested ABP data.reason error when refreshStatus fails', () => {
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+      getStatus: vi.fn().mockReturnValue(throwError(() => ({
+        error: { error: { data: { reason: 'MyInvois rate limit exceeded' }, message: 'Failed' } },
+      }))),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: serviceMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EInvoiceListComponent());
+    comp.refreshStatus({ id: 'sub-a' } as any);
+
+    expect(toasterMock.error).toHaveBeenCalledWith('MyInvois rate limit exceeded');
+  });
 });

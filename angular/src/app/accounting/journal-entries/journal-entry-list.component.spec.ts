@@ -1,4 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
+import { describe, it, expect, vi } from 'vitest';
+import { JournalEntryListComponent } from './journal-entry-list.component';
+import { JournalEntryStore } from '../store/journal-entry.store';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 /**
  * Tests for JournalEntryListComponent logic.
@@ -109,6 +113,22 @@ describe('JournalEntryListComponent Logic', () => {
       const statuses = ['Draft', 'Posted', 'Cancelled'];
       expect(statuses).toHaveLength(3);
       expect(statuses).toContain('Posted'); // JE posts directly, no Submit step
+    });
+  });
+
+  describe('Entry Type Label (ERPNext PR #70681)', () => {
+    it('shows Reversal Of Exchange Rate Revaluation when reversalOfId is set on Revaluation entry', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: JournalEntryStore, useValue: { load: vi.fn(), entities: () => [], totalCount: () => 0, isLoading: () => false } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        ],
+      });
+      const comp = runInInjectionContext(injector, () => new JournalEntryListComponent());
+
+      expect(comp.voucherTypeLabel(12, 'je-orig-1')).toBe('Reversal Of Exchange Rate Revaluation');
+      expect(comp.voucherTypeLabel(12, null)).toBe('Revaluation');
+      expect(comp.voucherTypeLabel(0, 'je-orig-2')).toBe('Journal Entry');
     });
   });
 });

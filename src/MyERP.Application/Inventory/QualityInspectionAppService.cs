@@ -287,6 +287,35 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
                 if (doc != null)
                 {
                     docCompanyId = doc.CompanyId;
+                    if (doc.Status == Manufacturing.JobCardStatus.Cancelled)
+                    {
+                        isCancelled = true;
+                        docNumber = doc.Id.ToString();
+                    }
+                    else
+                    {
+                        // Per ERPNext PR #72269: Job Card QI inspects the semi-finished good
+                        // (FinishedGoodItemId) when present, otherwise the Work Order's production item.
+                        Guid? producedItemId = doc.FinishedGoodItemId;
+                        if (!producedItemId.HasValue)
+                        {
+                            var woRepo = LazyServiceProvider.LazyGetService<IRepository<Manufacturing.Entities.WorkOrder, Guid>>();
+                            var wo = woRepo != null ? await woRepo.FindAsync(doc.WorkOrderId) : null;
+                            if (wo != null)
+                            {
+                                producedItemId = doc.ResolveProducedItemId(wo.ItemId);
+                            }
+                        }
+
+                        if (producedItemId.HasValue && producedItemId.Value != itemId)
+                        {
+                            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                                .WithData("referenceType", referenceType)
+                                .WithData("expectedItemId", producedItemId.Value)
+                                .WithData("itemId", itemId)
+                                .WithData("detail", "Quality Inspection item must match the Job Card's produced item (semi-finished good or Work Order production item).");
+                        }
+                    }
                 }
                 break;
             }

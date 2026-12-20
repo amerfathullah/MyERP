@@ -233,7 +233,7 @@ export class EInvoiceListComponent implements OnInit {
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::FailedToLoadEInvoices'));
+        this.toaster.error(this.extractErrorMessage(err, this.l.instant('::FailedToLoadEInvoices')));
       },
     });
   }
@@ -247,7 +247,7 @@ export class EInvoiceListComponent implements OnInit {
         this.toaster.success(this.l.instant('::StatusRefreshed'));
       },
       error: (err: any) => this.toaster.error(
-        err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::FailedToRefreshStatus')
+        this.extractErrorMessage(err, this.l.instant('::FailedToRefreshStatus'))
       ),
     });
   }
@@ -288,11 +288,19 @@ export class EInvoiceListComponent implements OnInit {
       error: (err: any) => {
         this.isCancelling.set(false);
         this.toaster.error(
-          err?.error?.error?.data?.detail || err?.error?.error?.message || this.l.instant('::CancelFailed')
+          this.extractErrorMessage(err, this.l.instant('::CancelFailed'))
         );
       },
     });
   }
 
   onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.loadData(); }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || err?.error?.message
+      || fallback;
+  }
 }

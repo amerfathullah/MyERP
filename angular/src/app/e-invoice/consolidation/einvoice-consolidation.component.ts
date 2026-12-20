@@ -237,6 +237,7 @@ export class EinvoiceConsolidationComponent implements OnInit {
 
   private extractError(err: any, fallback: string): string {
     return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
       || err?.error?.error?.message
       || err?.error?.message
       || fallback;

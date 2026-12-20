@@ -194,12 +194,16 @@ public class CashierClosingAppService : MyERPAppService, ICashierClosingAppServi
         Guid userId)
     {
         var targetDate = date.Date;
+        var nextDay = targetDate.AddDays(1);
         var invoicesQuery = await _salesInvoiceRepository.GetQueryableAsync();
 
+        // Per ERPNext PR #72083: count only submitted/posted invoices (exclude Draft, Cancelled, Rejected)
+        // and use a half-open [targetDate, nextDay) window so timestamped same-day invoices are included.
         var matchingInvoices = await AsyncExecuter.ToListAsync(invoicesQuery
-            .Where(x => x.IssueDate == targetDate
+            .Where(x => x.IssueDate >= targetDate && x.IssueDate < nextDay
                 && x.Status != DocumentStatus.Draft
-                && x.Status != DocumentStatus.Cancelled));
+                && x.Status != DocumentStatus.Cancelled
+                && x.Status != DocumentStatus.Rejected));
 
         if (userId != Guid.Empty)
         {
