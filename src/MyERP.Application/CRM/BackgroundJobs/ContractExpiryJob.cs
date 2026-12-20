@@ -61,8 +61,13 @@ public class ContractExpiryJob : AsyncBackgroundJob<ContractExpiryJobArgs>, ITra
             {
                 if (contract.IsAutoRenewal)
                 {
-                    // Auto-renew for another 1 year
-                    contract.Renew(contract.EndDate.Value.AddYears(1));
+                    // Auto-renew in 1-year increments until the renewed end date reaches/exceeds asOfDate
+                    var renewedEnd = contract.EndDate.Value.AddYears(1);
+                    while (renewedEnd < asOfDate.Date)
+                    {
+                        renewedEnd = renewedEnd.AddYears(1);
+                    }
+                    contract.Renew(renewedEnd);
                     _logger.LogInformation("ContractExpiryJob: Auto-renewed contract {ContractNumber} until {NewEnd}",
                         contract.ContractNumber, contract.EndDate.Value.ToString("yyyy-MM-dd"));
                 }

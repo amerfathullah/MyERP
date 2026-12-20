@@ -38,4 +38,34 @@ describe('FinanceBookListComponent', () => {
     }));
     expect(toaster.error).toHaveBeenCalledWith('Book load failed');
   });
+
+  it('prefers nested ABP data.detail and data.reason on create and setDefault failures', () => {
+    const toaster = { success: vi.fn(), error: vi.fn() };
+    const service = {
+      getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+      create: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { message: 'Generic', data: { detail: 'Finance book name already exists' } } } }))
+      ),
+      setDefault: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { message: 'Generic', data: { reason: 'Finance book is disabled' } } } }))
+      ),
+      delete: vi.fn(),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: FinanceBookService, useValue: service },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toaster },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new FinanceBookListComponent());
+    comp.newBook = { name: 'Tax Book', description: '', isDefault: false };
+    comp.create();
+    expect(toaster.error).toHaveBeenCalledWith('Finance book name already exists');
+
+    comp.setDefault('fb-1');
+    expect(toaster.error).toHaveBeenCalledWith('Finance book is disabled');
+  });
 });

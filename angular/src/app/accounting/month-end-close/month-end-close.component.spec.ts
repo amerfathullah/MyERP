@@ -51,4 +51,20 @@ describe('MonthEndCloseComponent', () => {
     expect(comp.loading()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Readiness check failed');
   });
+
+  it('prefers nested ABP data.detail and data.reason on freeze and validateReadiness failures', () => {
+    const { comp, closeServiceMock, toasterMock } = createComponent();
+    closeServiceMock.validateReadiness.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Generic', data: { detail: 'Unreconciled bank entries remain' } } } }))
+    );
+    closeServiceMock.freeze.mockReturnValueOnce(
+      throwError(() => ({ error: { error: { message: 'Generic', data: { reason: 'Freeze date must precede open fiscal year end' } } } }))
+    );
+
+    comp.validateReadiness();
+    expect(toasterMock.error).toHaveBeenCalledWith('Unreconciled bank entries remain');
+
+    comp.freezeAccounts();
+    expect(toasterMock.error).toHaveBeenCalledWith('Freeze date must precede open fiscal year end');
+  });
 });

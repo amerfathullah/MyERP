@@ -62,7 +62,7 @@ public class ItemShortageReportAppService : ApplicationService, IItemShortageRep
         var warehouseDict = warehouses.ToDictionary(w => w.Id, w => w.Name ?? w.WarehouseCode ?? string.Empty);
 
         var itemQuery = await _itemRepository.GetQueryableAsync();
-        var activeItems = itemQuery.Where(i => i.IsActive).ToList();
+        var activeItems = itemQuery.Where(i => i.CompanyId == input.CompanyId && i.IsActive).ToList();
         var itemDict = activeItems.ToDictionary(i => i.Id);
 
         var binQuery = await _binRepository.GetQueryableAsync();

@@ -68,8 +68,7 @@ public class UpcomingPaymentDueAlertJob : AsyncBackgroundJob<UpcomingPaymentDueA
                 pi.InvoiceNumber,
                 pi.DueDate,
                 Outstanding = pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance,
-                pi.ExchangeRate,
-                DaysUntilDue = (pi.DueDate!.Value - today).Days
+                pi.ExchangeRate
             })
             .OrderBy(pi => pi.DueDate)
             .ToList()
@@ -79,7 +78,7 @@ public class UpcomingPaymentDueAlertJob : AsyncBackgroundJob<UpcomingPaymentDueA
                 pi.InvoiceNumber,
                 pi.DueDate,
                 Outstanding = pi.Outstanding * (pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m),
-                pi.DaysUntilDue
+                DaysUntilDue = (pi.DueDate!.Value.Date - today).Days
             })
             .ToList();
 
@@ -99,8 +98,7 @@ public class UpcomingPaymentDueAlertJob : AsyncBackgroundJob<UpcomingPaymentDueA
                 si.InvoiceNumber,
                 si.DueDate,
                 Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance,
-                si.ExchangeRate,
-                DaysUntilDue = (si.DueDate!.Value - today).Days
+                si.ExchangeRate
             })
             .OrderBy(si => si.DueDate)
             .ToList()
@@ -110,7 +108,7 @@ public class UpcomingPaymentDueAlertJob : AsyncBackgroundJob<UpcomingPaymentDueA
                 si.InvoiceNumber,
                 si.DueDate,
                 Outstanding = si.Outstanding * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m),
-                si.DaysUntilDue
+                DaysUntilDue = (si.DueDate!.Value.Date - today).Days
             })
             .ToList();
 

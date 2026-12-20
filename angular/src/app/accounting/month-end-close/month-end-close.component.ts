@@ -214,7 +214,13 @@ export class MonthEndCloseComponent {
   }
 
   private handleError(err: any) {
-    const reason = err?.error?.error?.data?.detail || err?.error?.error?.message;
-    this.toaster.error(reason || '::OperationFailed');
+    this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

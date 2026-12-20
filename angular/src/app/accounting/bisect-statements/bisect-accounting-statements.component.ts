@@ -232,29 +232,39 @@ export class BisectAccountingStatementsComponent implements OnInit {
       },
       error: (err) => {
         this.loading = false;
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToBuildTree');
+        this.toaster.error(this.extractErrorMessage(err, '::FailedToBuildTree'));
       }
     });
   }
 
   bisectLeft() {
     if (!this.currentDoc) return;
-    this.service.bisectLeft(this.currentDoc.id).subscribe(res => {
-      this.currentDoc = res;
+    this.service.bisectLeft(this.currentDoc.id).subscribe({
+      next: res => { this.currentDoc = res; },
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
   bisectRight() {
     if (!this.currentDoc) return;
-    this.service.bisectRight(this.currentDoc.id).subscribe(res => {
-      this.currentDoc = res;
+    this.service.bisectRight(this.currentDoc.id).subscribe({
+      next: res => { this.currentDoc = res; },
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
   moveUp() {
     if (!this.currentDoc) return;
-    this.service.moveUp(this.currentDoc.id).subscribe(res => {
-      this.currentDoc = res;
+    this.service.moveUp(this.currentDoc.id).subscribe({
+      next: res => { this.currentDoc = res; },
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

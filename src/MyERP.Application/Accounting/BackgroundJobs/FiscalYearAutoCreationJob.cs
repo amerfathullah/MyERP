@@ -64,15 +64,19 @@ public class FiscalYearAutoCreationJob : AsyncBackgroundJob<FiscalYearAutoCreati
             }
 
             // If latest FY ends within 3 days or has already ended, create the next FY
-            if (latestFy.EndDate <= asOfDate.AddDays(3))
+            // Normalize to UTC midnight so non-midnight EndDate timestamps don't skew next FY boundaries.
+            var latestEndDate = latestFy.EndDate.Date;
+            if (latestEndDate <= asOfDate.Date.AddDays(3))
             {
-                var nextStartDate = latestFy.EndDate.AddDays(1);
-                var nextEndDate = nextStartDate.AddYears(1).AddDays(-1);
+                var nextStartDate = DateTime.SpecifyKind(latestEndDate.AddDays(1), DateTimeKind.Utc);
+                var nextEndDate = DateTime.SpecifyKind(nextStartDate.AddYears(1).AddDays(-1), DateTimeKind.Utc);
                 var nextFyName = nextStartDate.Year == nextEndDate.Year
                     ? nextStartDate.Year.ToString()
                     : $"{nextStartDate.Year}-{nextEndDate.Year}";
 
-                var exists = companyFiscalYears.Any(f => f.StartDate == nextStartDate || f.Name == nextFyName);
+                var exists = companyFiscalYears.Any(f =>
+                    f.Name == nextFyName ||
+                    (f.StartDate.Date <= nextEndDate && f.EndDate.Date >= nextStartDate));
                 if (!exists)
                 {
                     var nextFy = new FiscalYear(
