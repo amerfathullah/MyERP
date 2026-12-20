@@ -1564,12 +1564,13 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                 : null;
             if (!string.IsNullOrWhiteSpace(supplier?.TaxWithholdingCategory))
             {
-                // Resolve fiscal year for cumulative threshold
+                // Resolve fiscal year for cumulative threshold (date-only match so timestamped FY-end invoices aren't missed)
+                var issueDay = invoice.IssueDate.Date;
                 var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
                 var fy = fyQuery
-                    .Where(f => f.CompanyId == invoice.CompanyId
-                        && f.StartDate <= invoice.IssueDate && f.EndDate >= invoice.IssueDate)
-                    .FirstOrDefault();
+                    .Where(f => f.CompanyId == invoice.CompanyId)
+                    .ToList()
+                    .FirstOrDefault(f => f.StartDate.Date <= issueDay && f.EndDate.Date >= issueDay);
 
                 if (fy != null)
                 {

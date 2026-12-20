@@ -83,4 +83,16 @@ describe('CompanyListComponent', () => {
     expect(comp.repairingCompanyId()).toBeNull();
     expect(toasterMock.error).toHaveBeenCalledWith('Missing COA');
   });
+
+  it('prefers nested ABP data.detail and data.reason over generic message on repair failure', () => {
+    companyServiceMock.repairSrbnbAndTaxPayableAccounts.mockReturnValue(
+      throwError(() => ({ error: { error: { data: { detail: 'Company fiscal year is closed' }, message: 'Failed' } } }))
+    );
+    const comp = createComponent();
+
+    comp.repairAccounts({ id: 'c1', name: 'Alpha Sdn Bhd' });
+
+    expect(comp.repairingCompanyId()).toBeNull();
+    expect(toasterMock.error).toHaveBeenCalledWith('Company fiscal year is closed');
+  });
 });

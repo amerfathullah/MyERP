@@ -997,7 +997,7 @@ export class CustomerDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -1084,7 +1084,7 @@ export class CustomerDetailComponent implements OnInit {
         this.overview.set(data);
         this.overviewLoading.set(false);
       },
-      error: (err: any) => { this.overviewLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.overviewLoading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -1103,7 +1103,7 @@ export class CustomerDetailComponent implements OnInit {
         this.transactions.set(data ?? []);
         this.transactionsLoading.set(false);
       },
-      error: (err: any) => { this.transactionsLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.transactionsLoading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -1140,7 +1140,7 @@ export class CustomerDetailComponent implements OnInit {
   private loadDashboard(): void {
     this.partyDashboardService.getCustomerDashboard(this.entityId).subscribe({
       next: (data) => this.dashboard.set(data),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -1157,7 +1157,7 @@ export class CustomerDetailComponent implements OnInit {
         }
         this.outstandingLoading.set(false);
       },
-      error: (err: any) => { this.outstandingLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.outstandingLoading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -1194,12 +1194,19 @@ export class CustomerDetailComponent implements OnInit {
   private loadPerformance(): void {
     this.partyPerformanceService.getCustomerPerformance(this.entityId).subscribe({
       next: (data: any) => { this.performance.set(data); this.performanceLoading.set(false); },
-      error: (err: any) => { this.performanceLoading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.performanceLoading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
     });
   }
 
   getBarHeight(amount: number, trend: { amount: number }[]): number {
     const max = Math.max(...trend.map(t => t.amount));
     return max > 0 ? (amount / max) * 100 : 0;
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

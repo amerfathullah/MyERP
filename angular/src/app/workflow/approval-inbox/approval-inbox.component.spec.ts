@@ -33,4 +33,28 @@ describe('ApprovalInboxComponent', () => {
     comp.reject({ id: 'req-1' } as any);
     expect(toasterMock.error).toHaveBeenCalledWith('Reject failed');
   });
+
+  it('prefers nested ABP data.detail and data.reason over generic message', () => {
+    const serviceMock = {
+      getPendingApprovals: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { data: { reason: 'Approver role revoked' }, message: 'Failed' } } }))
+      ),
+      approve: vi.fn(),
+      reject: vi.fn(),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ApprovalWorkflowService, useValue: serviceMock },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new ApprovalInboxComponent());
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Approver role revoked');
+  });
 });

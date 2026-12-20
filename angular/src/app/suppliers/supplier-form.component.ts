@@ -138,7 +138,7 @@ export class SupplierFormComponent implements OnInit {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
 
-    const onLookupError = (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed');
+    const onLookupError = (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe({ next: res => this.companies.set(res.items ?? []), error: onLookupError });
@@ -203,7 +203,7 @@ export class SupplierFormComponent implements OnInit {
         this.toaster.success(this.isEditMode ? '::SupplierUpdated' : '::SupplierCreated');
         this.router.navigate(['/suppliers']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
     });
   }
 
@@ -236,10 +236,17 @@ export class SupplierFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.searchingTaxpayer.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::TaxpayerVerificationFailed');
+        this.toaster.error(this.extractErrorMessage(err, '::TaxpayerVerificationFailed'));
       }
     });
   }
 
   hasUnsavedChanges(): boolean { return this.form.dirty; }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
+  }
 }

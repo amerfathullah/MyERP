@@ -34,7 +34,7 @@ export const ApprovalWorkflowStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+          toaster.error(extractErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -53,7 +53,7 @@ export const ApprovalWorkflowStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error('::FailedToLoad');
+          toaster.error(extractErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -70,7 +70,7 @@ export const ApprovalWorkflowStore = signalStore(
           toaster.success('::SuccessfullyApproved');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::ApproveFailed');
+          toaster.error(extractErrorMessage(err, '::ApproveFailed'));
           return EMPTY;
         }),
       )
@@ -85,7 +85,7 @@ export const ApprovalWorkflowStore = signalStore(
             toaster.success('::SuccessfullyDeleted');
           }),
           catchError((err) => {
-            toaster.error(err?.error?.error?.message ?? '::FailedToDelete');
+            toaster.error(extractErrorMessage(err, '::FailedToDelete'));
             return EMPTY;
           }),
         )),
@@ -103,10 +103,17 @@ export const ApprovalWorkflowStore = signalStore(
           toaster.success('::SuccessfullyRejected');
         }),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::RejectFailed');
+          toaster.error(extractErrorMessage(err, '::RejectFailed'));
           return EMPTY;
         }),
       )
     ),
   })),
 );
+
+function extractErrorMessage(err: any, fallback: string): string {
+  return err?.error?.error?.data?.detail
+    || err?.error?.error?.data?.reason
+    || err?.error?.error?.message
+    || fallback;
+}

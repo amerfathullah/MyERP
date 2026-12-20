@@ -45,8 +45,11 @@ public class FiscalYearAppService : ApplicationService, IFiscalYearAppService
         var query = await _repository.GetQueryableAsync();
         var now = DateTime.UtcNow.Date;
         var fy = query
-            .Where(f => f.CompanyId == companyId && f.StartDate <= now && f.EndDate >= now)
-            .OrderByDescending(f => f.StartDate)
+            .Where(f => f.CompanyId == companyId)
+            .ToList()
+            .Where(f => f.StartDate.Date <= now && f.EndDate.Date >= now)
+            .OrderBy(f => f.IsClosed)
+            .ThenByDescending(f => f.StartDate)
             .FirstOrDefault();
         return fy != null ? _mapper.Map(fy) : null!;
     }

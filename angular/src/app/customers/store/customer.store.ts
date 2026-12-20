@@ -38,7 +38,7 @@ export const CustomerStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+          toaster.error(extractErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -55,7 +55,7 @@ export const CustomerStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::CreateFailed');
+          toaster.error(extractErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
       )
@@ -72,7 +72,7 @@ export const CustomerStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(err?.error?.error?.message ?? '::UpdateFailed');
+          toaster.error(extractErrorMessage(err, '::UpdateFailed'));
           return EMPTY;
         }),
       )
@@ -88,7 +88,7 @@ export const CustomerStore = signalStore(
           }),
         )),
         catchError((err) => {
-          toaster.error(err?.error?.error?.message ?? '::DeleteFailed');
+          toaster.error(extractErrorMessage(err, '::DeleteFailed'));
           return EMPTY;
         }),
       )
@@ -102,3 +102,10 @@ export const CustomerStore = signalStore(
     },
   })),
 );
+
+function extractErrorMessage(err: any, fallback: string): string {
+  return err?.error?.error?.data?.detail
+    || err?.error?.error?.data?.reason
+    || err?.error?.error?.message
+    || fallback;
+}

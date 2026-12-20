@@ -866,4 +866,60 @@ public class WorkOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
             ?? headerSourceWarehouseId
             ?? itemDefaultWarehouseId;
     }
+
+    /// <summary>
+    /// Computes the required raw material quantity for the Work Order's target quantity
+    /// (including remade process-loss units when <paramref name="targetQty"/> exceeds <paramref name="workOrderQty"/>),
+    /// rounding up for whole-number UOMs per ERPNext PR #71916 &amp; PR #71971
+    /// (<c>WorkOrder.get_required_qty_for_target</c>).
+    /// </summary>
+    public static decimal GetRequiredQtyForTarget(
+        decimal requiredQty,
+        decimal workOrderQty,
+        decimal targetQty,
+        bool isWholeNumberUom = false,
+        int precision = 4)
+    {
+        if (workOrderQty <= 0m || targetQty <= workOrderQty)
+        {
+            return Math.Round(requiredQty, precision, MidpointRounding.AwayFromZero);
+        }
+
+        var extraQty = targetQty - workOrderQty;
+        var scaled = requiredQty + (requiredQty * extraQty / workOrderQty);
+        if (isWholeNumberUom)
+        {
+            return Math.Ceiling(Math.Round(scaled, precision, MidpointRounding.AwayFromZero));
+        }
+
+        return Math.Round(scaled, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Computes the stock quantity reserved for production on a Work Order required-item row,
+    /// accounting for target quantity (remade process loss) and subcontracted demand
+    /// per ERPNext PR #71916 (<c>_production_reserved_qty_field</c>).
+    /// </summary>
+    public static decimal GetProductionReservedQty(
+        decimal requiredQty,
+        decimal workOrderQty,
+        decimal targetQty,
+        decimal transferredQty,
+        decimal consumedQty,
+        decimal subcontractedQty,
+        bool skipTransfer,
+        bool isWholeNumberUom = false,
+        int precision = 4)
+    {
+        var targetRequired = GetRequiredQtyForTarget(requiredQty, workOrderQty, targetQty, isWholeNumberUom, precision);
+        var notSubcontracted = targetRequired - subcontractedQty;
+        if (notSubcontracted <= 0m)
+            return 0m;
+
+        var pending = skipTransfer
+            ? Math.Max(0m, targetRequired - consumedQty)
+            : Math.Max(0m, targetRequired - transferredQty);
+
+        return Math.Round(Math.Min(pending, notSubcontracted), precision, MidpointRounding.AwayFromZero);
+    }
 }

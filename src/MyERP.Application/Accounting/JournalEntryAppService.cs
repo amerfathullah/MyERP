@@ -413,10 +413,13 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 .WithData("postingDate", entry.PostingDate.ToString("yyyy-MM-dd"));
         }
 
-        // Check fiscal year exists and is open
+        // Check fiscal year exists and is open (date-only match so timestamped FY-end postings can't bypass closure)
+        var postingDay = entry.PostingDate.Date;
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
-        var fy = fyQuery.FirstOrDefault(f =>
-            f.CompanyId == entry.CompanyId && f.StartDate <= entry.PostingDate && f.EndDate >= entry.PostingDate);
+        var fy = fyQuery
+            .Where(f => f.CompanyId == entry.CompanyId)
+            .ToList()
+            .FirstOrDefault(f => f.StartDate.Date <= postingDay && f.EndDate.Date >= postingDay);
         if (fy != null && fy.IsClosed)
         {
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
@@ -424,11 +427,12 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 .WithData("fiscalYear", fy.Name);
         }
 
-        // Check closed accounting period
+        // Check closed accounting period (date-only match so timestamped period-end postings can't bypass closure)
         var periodQuery = await _periodRepository.GetQueryableAsync();
-        var closedPeriod = periodQuery.FirstOrDefault(p =>
-            !p.IsDisabled && p.IsClosed && p.CompanyId == entry.CompanyId
-            && p.StartDate <= entry.PostingDate && p.EndDate >= entry.PostingDate);
+        var closedPeriod = periodQuery
+            .Where(p => !p.IsDisabled && p.IsClosed && p.CompanyId == entry.CompanyId)
+            .ToList()
+            .FirstOrDefault(p => p.StartDate.Date <= postingDay && p.EndDate.Date >= postingDay);
         if (closedPeriod != null)
         {
             throw new BusinessException(MyERPDomainErrorCodes.AccountingPeriodClosed)
