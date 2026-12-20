@@ -330,10 +330,13 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
 
         var paymentDate = input.PaymentDate ?? entry.PostingDate;
 
-        // Resolve fiscal year
+        // Resolve open fiscal year (date-only comparison)
+        var paymentDay = paymentDate.Date;
         var fyQuery = await fiscalYearRepo.GetQueryableAsync();
-        var fy = fyQuery.FirstOrDefault(f =>
-            f.CompanyId == entry.CompanyId && f.StartDate <= paymentDate && f.EndDate >= paymentDate);
+        var fy = fyQuery
+            .Where(f => f.CompanyId == entry.CompanyId && !f.IsClosed)
+            .ToList()
+            .FirstOrDefault(f => f.StartDate.Date <= paymentDay && f.EndDate.Date >= paymentDay);
         if (fy == null)
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
                 .WithData("postingDate", paymentDate.ToString("yyyy-MM-dd"));

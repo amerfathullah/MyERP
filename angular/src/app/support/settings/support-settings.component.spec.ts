@@ -29,4 +29,28 @@ describe('SupportSettingsComponent', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('Settings unavailable');
   });
+
+  it('prefers nested ABP data.reason over generic message when loading fails', () => {
+    const serviceMock = {
+      getForCompany: vi.fn().mockReturnValue(
+        throwError(() => ({ error: { error: { data: { reason: 'Company disabled' }, message: 'Failed' } } }))
+      ),
+      save: vi.fn(),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: SupportSettingsService, useValue: serviceMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SupportSettingsComponent());
+    comp.ngOnInit();
+
+    expect(toasterMock.error).toHaveBeenCalledWith('Company disabled');
+  });
 });

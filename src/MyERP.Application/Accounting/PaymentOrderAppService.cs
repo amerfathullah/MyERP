@@ -296,9 +296,12 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         var fxContext = await ResolvePaymentOrderCurrencyContextAsync(
             order.CompanyId, supplier, bankAccount, order.PostingDate);
 
+        var postingDate = order.PostingDate.Date;
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
-        var fiscalYear = fyQuery.FirstOrDefault(f => f.CompanyId == order.CompanyId
-            && f.StartDate <= order.PostingDate && f.EndDate >= order.PostingDate);
+        var fiscalYear = fyQuery
+            .Where(f => f.CompanyId == order.CompanyId && !f.IsClosed)
+            .ToList()
+            .FirstOrDefault(f => f.StartDate.Date <= postingDate && f.EndDate.Date >= postingDate);
         if (fiscalYear == null)
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
                 .WithData("postingDate", order.PostingDate.ToString("yyyy-MM-dd"));

@@ -22,22 +22,29 @@ export const IssueStore = signalStore(
           patchState(store, setAllEntities((result.items ?? []) as IssueEntity[], { selectId: (e) => e.id! }));
           patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
         }),
-        catchError(() => { patchState(store, { isLoading: false }); toaster.error('::FailedToLoad'); return EMPTY; }),
+        catchError((err) => { patchState(store, { isLoading: false }); toaster.error(extractErrorMessage(err, '::FailedToLoad')); return EMPTY; }),
       )
     ),
     create: rxMethod<any>(
       pipe(
         switchMap((input) => service.create(input)),
         tap((created) => { patchState(store, addEntity(created as IssueEntity, { selectId: (e) => e.id! })); toaster.success('::SuccessfullyCreated'); }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::CreateFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractErrorMessage(err, '::CreateFailed')); return EMPTY; }),
       )
     ),
     resolve: rxMethod<{ id: string; resolution?: string }>(
       pipe(
         switchMap(({ id, resolution }) => service.resolve(id, { resolution })),
         tap((updated) => { patchState(store, updateEntity({ id: updated.id!, changes: updated as IssueEntity })); toaster.success('::SuccessfullyResolved'); }),
-        catchError((err) => { toaster.error(err?.error?.error?.message ?? '::OperationFailed'); return EMPTY; }),
+        catchError((err) => { toaster.error(extractErrorMessage(err, '::OperationFailed')); return EMPTY; }),
       )
     ),
   })),
 );
+
+function extractErrorMessage(err: any, fallback: string): string {
+  return err?.error?.error?.data?.detail
+    || err?.error?.error?.data?.reason
+    || err?.error?.error?.message
+    || fallback;
+}

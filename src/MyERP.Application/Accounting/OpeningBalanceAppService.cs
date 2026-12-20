@@ -387,12 +387,16 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
 
     private async Task<FiscalYear> ResolveFiscalYearAsync(Guid companyId, DateTime postingDate)
     {
-        var fiscalYear = await _fiscalYearRepository.FindAsync(fy =>
-            fy.CompanyId == companyId && fy.StartDate <= postingDate && fy.EndDate >= postingDate);
+        var targetDate = postingDate.Date;
+        var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
+        var fiscalYear = fyQuery
+            .Where(fy => fy.CompanyId == companyId && !fy.IsClosed)
+            .ToList()
+            .FirstOrDefault(fy => fy.StartDate.Date <= targetDate && fy.EndDate.Date >= targetDate);
 
         if (fiscalYear == null)
             throw new BusinessException("MyERP:02002")
-                .WithData("reason", $"No fiscal year found for company covering posting date {postingDate:yyyy-MM-dd}. Create a fiscal year first.");
+                .WithData("reason", $"No open fiscal year found for company covering posting date {postingDate:yyyy-MM-dd}. Create or reopen a fiscal year first.");
 
         return fiscalYear;
     }

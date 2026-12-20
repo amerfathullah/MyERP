@@ -255,10 +255,16 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
         pe.Post();
         await peRepo.UpdateAsync(pe, autoSave: true);
 
+        var postingDate = pe.PostingDate.Date;
         var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Accounting.Entities.FiscalYear, Guid>>();
         var fyQuery = await fyRepo.GetQueryableAsync();
-        var fy = fyQuery.FirstOrDefault(f => f.CompanyId == ec.CompanyId
-            && f.StartDate <= pe.PostingDate && f.EndDate >= pe.PostingDate);
+        var fy = fyQuery
+            .Where(f => f.CompanyId == ec.CompanyId)
+            .ToList()
+            .FirstOrDefault(f => f.StartDate.Date <= postingDate && f.EndDate.Date >= postingDate);
+        if (fy != null && fy.IsClosed)
+            throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                .WithData("fiscalYear", fy.Name);
         var fiscalYearId = fy?.Id ?? ec.CompanyId;
 
         var je = new MyERP.Accounting.Entities.JournalEntry(

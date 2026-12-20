@@ -680,11 +680,14 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 var fxAccountId = company.GetExchangeGainLossAccountId(isGain);
                 if (fxAccountId.HasValue)
                 {
-                    // Resolve fiscal year for the posting date
+                    // Resolve open fiscal year for the posting date (date-only match)
+                    var peDate = pe.PostingDate.Date;
                     var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Accounting.Entities.FiscalYear, Guid>>();
                     var fyQuery = await fyRepo.GetQueryableAsync();
-                    var fy = fyQuery.FirstOrDefault(f => f.CompanyId == pe.CompanyId
-                        && f.StartDate <= pe.PostingDate && f.EndDate >= pe.PostingDate);
+                    var fy = fyQuery
+                        .Where(f => f.CompanyId == pe.CompanyId && !f.IsClosed)
+                        .ToList()
+                        .FirstOrDefault(f => f.StartDate.Date <= peDate && f.EndDate.Date >= peDate);
 
                     if (fy != null)
                     {
@@ -910,10 +913,13 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                     var refFxAccountId = companyForFx.GetExchangeGainLossAccountId(isRefGain);
                     if (!refFxAccountId.HasValue) continue;
 
+                    var fxPeDate = pe.PostingDate.Date;
                     var fxFyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Accounting.Entities.FiscalYear, Guid>>();
                     var fxFyQuery = await fxFyRepo.GetQueryableAsync();
-                    var fxFy = fxFyQuery.FirstOrDefault(f => f.CompanyId == pe.CompanyId
-                        && f.StartDate <= pe.PostingDate && f.EndDate >= pe.PostingDate);
+                    var fxFy = fxFyQuery
+                        .Where(f => f.CompanyId == pe.CompanyId && !f.IsClosed)
+                        .ToList()
+                        .FirstOrDefault(f => f.StartDate.Date <= fxPeDate && f.EndDate.Date >= fxPeDate);
                     if (fxFy == null) continue;
 
                     var fxJe = new MyERP.Accounting.Entities.JournalEntry(
@@ -954,10 +960,13 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         // --- Standalone / Internal Transfer / Unallocated Payment Entry GL Posting ---
         if (pe.PaymentType == PaymentType.InternalTransfer)
         {
+            var transferPeDate = pe.PostingDate.Date;
             var fyRepoTransfer = LazyServiceProvider.LazyGetRequiredService<IRepository<FiscalYear, Guid>>();
             var fyQueryTransfer = await fyRepoTransfer.GetQueryableAsync();
-            var fyTransfer = fyQueryTransfer.FirstOrDefault(f => f.CompanyId == pe.CompanyId
-                && f.StartDate <= pe.PostingDate && f.EndDate >= pe.PostingDate);
+            var fyTransfer = fyQueryTransfer
+                .Where(f => f.CompanyId == pe.CompanyId && !f.IsClosed)
+                .ToList()
+                .FirstOrDefault(f => f.StartDate.Date <= transferPeDate && f.EndDate.Date >= transferPeDate);
 
             if (fyTransfer != null)
             {
@@ -1053,10 +1062,13 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         {
             pe.RecalculateTaxes();
 
+            var taxPeDate = pe.PostingDate.Date;
             var fyRepo2 = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Accounting.Entities.FiscalYear, Guid>>();
             var fyQuery2 = await fyRepo2.GetQueryableAsync();
-            var fy2 = fyQuery2.FirstOrDefault(f => f.CompanyId == pe.CompanyId
-                && f.StartDate <= pe.PostingDate && f.EndDate >= pe.PostingDate);
+            var fy2 = fyQuery2
+                .Where(f => f.CompanyId == pe.CompanyId && !f.IsClosed)
+                .ToList()
+                .FirstOrDefault(f => f.StartDate.Date <= taxPeDate && f.EndDate.Date >= taxPeDate);
 
             if (fy2 != null)
             {

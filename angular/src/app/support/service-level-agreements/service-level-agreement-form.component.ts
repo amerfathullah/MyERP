@@ -148,7 +148,7 @@ export class ServiceLevelAgreementFormComponent implements OnInit {
           (r.priorities ?? []).forEach((p) => this.addPriority(p.priorityName, p.responseTimeHours, p.resolutionTimeHours));
           (r.serviceDays ?? []).forEach((d) => this.addServiceDay(d.dayOfWeek, d.startTime, d.endTime));
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
       });
     } else {
       this.id = null;
@@ -200,7 +200,14 @@ export class ServiceLevelAgreementFormComponent implements OnInit {
         this.toaster.success(this.id ? '::SuccessfullyUpdated' : '::SuccessfullyCreated');
         this.router.navigate(['/support/service-level-agreements']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

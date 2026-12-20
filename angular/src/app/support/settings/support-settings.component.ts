@@ -65,7 +65,7 @@ export class SupportSettingsComponent implements OnInit {
           });
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -81,7 +81,14 @@ export class SupportSettingsComponent implements OnInit {
       closeIssueAfterDays: val.closeIssueAfterDays,
     }).subscribe({
       next: () => this.toaster.success('::SuccessfullyUpdated'),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::SaveFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
     });
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

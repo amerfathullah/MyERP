@@ -778,10 +778,13 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         }
 
         // Resolve active Fiscal Year (never fall back to CompanyId as FiscalYearId FK)
+        var txDate = tx.TransactionDate.Date;
         var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<FiscalYear, Guid>>();
         var fyQuery = await fyRepo.GetQueryableAsync();
-        var fy = fyQuery.FirstOrDefault(f => f.CompanyId == input.CompanyId
-            && f.StartDate <= tx.TransactionDate && f.EndDate >= tx.TransactionDate);
+        var fy = fyQuery
+            .Where(f => f.CompanyId == input.CompanyId)
+            .ToList()
+            .FirstOrDefault(f => f.StartDate.Date <= txDate && f.EndDate.Date >= txDate);
         if (fy == null)
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)

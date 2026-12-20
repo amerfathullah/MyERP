@@ -123,11 +123,11 @@ export class IssueFormComponent implements OnInit {
   ngOnInit() {
     this.companyService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (r) => this.companies.set(r.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
     this.customerService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (r) => this.customers.set(r.items ?? []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::OperationFailed')
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
     });
     const cid = this.companyContext.currentCompanyId();
     if (cid) this.form.patchValue({ companyId: cid });
@@ -150,9 +150,16 @@ export class IssueFormComponent implements OnInit {
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/support/issues']);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message ?? '::CreateFailed'),
+      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::CreateFailed')),
     });
   }
 
   hasUnsavedChanges(): boolean { return this.form.dirty; }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
+  }
 }

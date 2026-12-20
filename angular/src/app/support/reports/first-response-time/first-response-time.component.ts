@@ -78,7 +78,7 @@ export class FirstResponseTimeComponent implements OnInit {
         },
         error: err => {
           this.isLoading.set(false);
-          this.toaster.error(err?.error?.error?.message ?? '::FailedToGenerateReport');
+          this.toaster.error(this.extractErrorMessage(err, '::FailedToGenerateReport'));
         },
       });
   }
@@ -91,5 +91,12 @@ export class FirstResponseTimeComponent implements OnInit {
       'Issue Count',
       'Avg First Response (h)',
     ]);
+  }
+
+  private extractErrorMessage(err: any, fallback: string): string {
+    return err?.error?.error?.data?.detail
+      || err?.error?.error?.data?.reason
+      || err?.error?.error?.message
+      || fallback;
   }
 }

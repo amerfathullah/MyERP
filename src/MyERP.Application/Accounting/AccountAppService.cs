@@ -221,6 +221,14 @@ public class AccountAppService :
             }
         }
 
+        // Per ERPNext PR #72006 (fix/account-report-type-closed-period):
+        // Block changing an account's Report Type (Balance Sheet <-> Profit & Loss) when a submitted
+        // Period Closing Voucher has recorded closing balances for the account or its descendants.
+        if (IsBalanceSheetAccountType(entity.AccountType) != IsBalanceSheetAccountType(input.AccountType))
+        {
+            await ValidateReportTypeChangeAgainstClosedPeriodsAsync(entity, input.AccountType);
+        }
+
         // Block changing account sub-type from Stock when stock transactions exist
         // Per ERPNext PR #57283
         if (entity.AccountSubType == AccountSubType.Stock && input.AccountSubType != AccountSubType.Stock)
@@ -817,6 +825,65 @@ public class AccountAppService :
                 if (aca.CapitalWorkInProgressAccountId == oldAccountId) aca.CapitalWorkInProgressAccountId = newAccountId;
                 await acaRepo.UpdateAsync(aca);
             }
+        }
+    }
+
+    private static bool IsBalanceSheetAccountType(AccountType accountType) =>
+        accountType is AccountType.Asset or AccountType.Liability or AccountType.Equity;
+
+    private async Task ValidateReportTypeChangeAgainstClosedPeriodsAsync(Account entity, AccountType targetAccountType)
+    {
+        var pcvRepo = LazyServiceProvider?.LazyGetService<IRepository<PeriodClosingVoucher, Guid>>();
+        var acbRepo = ClosingBalanceRepository;
+        if (pcvRepo == null || acbRepo == null)
+            return;
+
+        var pcvQuery = await pcvRepo.GetQueryableAsync();
+        var submittedPcvIds = pcvQuery
+            .Where(p => p.CompanyId == entity.CompanyId && p.Status == Core.DocumentStatus.Submitted)
+            .OrderBy(p => p.PostingDate)
+            .Select(p => p.Id)
+            .ToList();
+        if (submittedPcvIds.Count == 0)
+            return;
+
+        // Collect this account and all descendants within the company
+        var allAccounts = (await Repository.GetQueryableAsync())
+            .Where(a => a.CompanyId == entity.CompanyId)
+            .Select(a => new { a.Id, a.ParentAccountId })
+            .ToList();
+        var subtreeIds = new HashSet<Guid> { entity.Id };
+        var queue = new Queue<Guid>();
+        queue.Enqueue(entity.Id);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            foreach (var child in allAccounts.Where(a => a.ParentAccountId == current))
+            {
+                if (subtreeIds.Add(child.Id))
+                    queue.Enqueue(child.Id);
+            }
+        }
+
+        var acbQuery = await acbRepo.GetQueryableAsync();
+        var blockingPcvId = acbQuery
+            .Where(b => b.CompanyId == entity.CompanyId
+                && b.PeriodClosingVoucherId.HasValue
+                && submittedPcvIds.Contains(b.PeriodClosingVoucherId.Value)
+                && subtreeIds.Contains(b.AccountId))
+            .Select(b => b.PeriodClosingVoucherId)
+            .FirstOrDefault();
+
+        if (blockingPcvId.HasValue)
+        {
+            var oldReportType = IsBalanceSheetAccountType(entity.AccountType) ? "Balance Sheet" : "Profit and Loss";
+            var newReportType = IsBalanceSheetAccountType(targetAccountType) ? "Balance Sheet" : "Profit and Loss";
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("accountId", entity.Id)
+                .WithData("periodClosingVoucherId", blockingPcvId.Value)
+                .WithData("detail",
+                    $"Cannot change Report Type of '{entity.AccountName}' from {oldReportType} to {newReportType} " +
+                    $"because Period Closing Voucher '{blockingPcvId.Value}' has closed a period with balances for this account or its child accounts.");
         }
     }
 }
