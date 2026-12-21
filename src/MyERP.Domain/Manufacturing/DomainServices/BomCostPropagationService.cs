@@ -697,6 +697,19 @@ public class BomCostPropagationService : DomainService
 
         return (total, baseTotal, results);
     }
+
+    /// <summary>
+    /// Adds a sub-assembly BOM's unit operating cost converted into company currency
+    /// per ERPNext PR #61649 (<c>bom/services/operations_cost.py: get_op_cost_from_sub_assemblies</c>).
+    /// </summary>
+    public static decimal AddSubAssemblyOperatingCostInCompanyCurrency(
+        decimal existingOperatingCost,
+        decimal subAssemblyUnitOperatingCost,
+        decimal bomConversionRate)
+    {
+        var rate = bomConversionRate > 0m ? bomConversionRate : 1m;
+        return existingOperatingCost + (subAssemblyUnitOperatingCost * rate);
+    }
 }
 
 public sealed record BomOperationCostInput(

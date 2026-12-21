@@ -778,6 +778,26 @@ public class PurchaseOrderManager : DomainService
         _ = existingTargetTaxes;
         return sourceQuotationTaxes == null ? new List<TTax>() : sourceQuotationTaxes.ToList();
     }
+
+    /// <summary>
+    /// Rounds purchase row <c>StockQty</c> when stock-UOM editing is allowed OR when the item's stock UOM
+    /// requires whole numbers per ERPNext PR #61566 (<c>buying_controller.py</c>), preventing fractional
+    /// stock/ordered qty drift on whole-number stock UOMs.
+    /// </summary>
+    public static decimal RoundPurchaseStockQtyForWholeNumberUom(
+        decimal rawStockQty,
+        bool allowEditStockQty,
+        bool stockUomMustBeWholeNumber,
+        int stockQtyPrecision = 4)
+    {
+        if (allowEditStockQty || stockUomMustBeWholeNumber)
+        {
+            var precision = stockUomMustBeWholeNumber ? 0 : stockQtyPrecision;
+            return Math.Round(rawStockQty, precision, MidpointRounding.AwayFromZero);
+        }
+
+        return rawStockQty;
+    }
 }
 
 /// <summary>Summary of overdue items in a Purchase Order.</summary>

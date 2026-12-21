@@ -912,6 +912,32 @@ public class DeliveryNoteManager : DomainService
                     $"Return rate {actualRate} cannot exceed original rate {allowedRate} in the return UOM.");
         }
     }
+
+    /// <summary>
+    /// Validates the <c>Sales Order Required</c> selling setting on Delivery Note rows while exempting
+    /// Delivery Returns (<paramref name="isReturn"/> = <c>true</c>) per ERPNext PR #61600
+    /// (<c>delivery_note.py: so_required</c>).
+    /// </summary>
+    public static void ValidateSalesOrderRequiredOnDeliveryNote(
+        bool isReturn,
+        bool salesOrderRequiredSetting,
+        IEnumerable<(int RowIdx, Guid? SalesOrderId)>? items)
+    {
+        if (isReturn || !salesOrderRequiredSetting || items == null)
+        {
+            return;
+        }
+
+        foreach (var (rowIdx, salesOrderId) in items)
+        {
+            if (!salesOrderId.HasValue || salesOrderId.Value == Guid.Empty)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", rowIdx)
+                    .WithData("detail", $"Row #{rowIdx}: Sales Order is required for creating a Delivery Note.");
+            }
+        }
+    }
 }
 
 public sealed record ReturnDocumentRowSnapshot(

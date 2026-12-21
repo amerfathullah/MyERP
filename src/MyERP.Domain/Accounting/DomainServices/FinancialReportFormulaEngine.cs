@@ -515,6 +515,28 @@ public class FinancialReportFormulaEngine : DomainService
             or AccountSubType.DepreciationExpense
             or AccountSubType.CapitalWorkInProgress);
     }
+
+    /// <summary>
+    /// Determines whether presentation-currency conversion may reuse account-currency amounts as-is
+    /// per ERPNext PR #61889 (<c>accounts/report/utils.py: convert_to_presentation_currency</c>):
+    /// only General Ledger sets <paramref name="useAccountCurrency"/> = <c>true</c>; Financial Statements
+    /// (Balance Sheet / P&amp;L) always convert at the closing rate (<c>false</c>).
+    /// </summary>
+    public static bool ShouldUseAccountCurrencyInPresentationConversion(
+        bool useAccountCurrency,
+        int distinctAccountCurrencyCount,
+        string? accountCurrency,
+        string? presentationCurrency,
+        bool isExchangeGainOrLoss,
+        bool showAmountInCompanyCurrency)
+    {
+        return useAccountCurrency
+            && distinctAccountCurrencyCount == 1
+            && !string.IsNullOrWhiteSpace(accountCurrency)
+            && string.Equals(accountCurrency.Trim(), presentationCurrency?.Trim(), StringComparison.OrdinalIgnoreCase)
+            && !isExchangeGainOrLoss
+            && !showAmountInCompanyCurrency;
+    }
 }
 
 /// <summary>Result of executing a financial report template.</summary>

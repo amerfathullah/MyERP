@@ -392,4 +392,38 @@ public class SalesOrderManager : DomainService
         bool hasUpdatedItems,
         bool hasDeletedQuotationItems)
         => hasUpdatedItems || hasDeletedQuotationItems;
+
+    /// <summary>
+    /// Computes Sales Order drop-ship delivery completion percentage while excluding closed rows
+    /// whenever open deliverable rows remain per ERPNext PR #61591
+    /// (<c>sales_order/services/status.py: StatusService</c>).
+    /// Falls back to all deliverable rows only when every deliverable row is closed.
+    /// </summary>
+    public static decimal CalculateDropShipDeliveryProgressPercentage(
+        IEnumerable<(bool SkipDelivery, bool IsClosed, decimal Qty, decimal DeliveredQty)>? items,
+        int precision = 2)
+    {
+        if (items == null)
+        {
+            return 0m;
+        }
+
+        var deliverable = items.Where(i => !i.SkipDelivery).ToList();
+        if (deliverable.Count == 0)
+        {
+            return 0m;
+        }
+
+        var openDeliverable = deliverable.Where(i => !i.IsClosed).ToList();
+        var counted = openDeliverable.Count > 0 ? openDeliverable : deliverable;
+
+        var totalQty = counted.Sum(i => i.Qty);
+        if (totalQty <= 0m)
+        {
+            return 0m;
+        }
+
+        var deliveredQty = counted.Sum(i => Math.Min(i.DeliveredQty, i.Qty));
+        return Math.Round(deliveredQty * 100m / totalQty, precision, MidpointRounding.AwayFromZero);
+    }
 }

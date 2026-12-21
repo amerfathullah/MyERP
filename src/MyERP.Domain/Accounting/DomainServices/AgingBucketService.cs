@@ -477,6 +477,22 @@ public class AgingBucketService : DomainService
 
         return Math.Round(sum, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Determines whether a Payment Ledger Entry row is included in the Accounts Receivable/Payable
+    /// outstanding balance as of <paramref name="reportDate"/> per ERPNext PR #61487
+    /// (<c>accounts_receivable.py</c>): ALWAYS filters strictly by <c>plePostingDate &lt;= reportDate</c>
+    /// regardless of <paramref name="showFuturePayments"/> so toggling future payment visibility never
+    /// alters invoiced or outstanding amounts.
+    /// </summary>
+    public static bool ShouldIncludePleRowInReceivableOutstanding(
+        DateTime plePostingDate,
+        DateTime reportDate,
+        bool showFuturePayments)
+    {
+        _ = showFuturePayments;
+        return plePostingDate.Date <= reportDate.Date;
+    }
 }
 
 public class AgingReport

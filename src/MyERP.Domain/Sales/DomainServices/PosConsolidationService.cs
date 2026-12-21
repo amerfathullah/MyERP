@@ -415,6 +415,70 @@ public class PosConsolidationService : DomainService
             .Select(u => u!.Trim())
             .ToList();
     }
+
+    /// <summary>
+    /// Determines whether incoming rate (costing) evaluation applies to a selling voucher per ERPNext PR #62819
+    /// (<c>selling_controller.py</c>): includes standalone POS Invoice returns (<c>IsReturn &amp;&amp; ReturnAgainstId == null</c>)
+    /// in addition to Delivery Notes and Sales Invoices when stock is updated or it is an internal transfer.
+    /// </summary>
+    public static bool ShouldEvaluateStandaloneReturnIncomingRate(
+        string? doctype,
+        bool isReturn,
+        Guid? returnAgainstId,
+        bool updateStock,
+        bool isInternalTransfer)
+    {
+        var normalized = (doctype ?? string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        var isStandaloneReturn = isReturn && (!returnAgainstId.HasValue || returnAgainstId.Value == Guid.Empty);
+
+        var isEligibleDoc = normalized.Equals("DeliveryNote", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("SalesInvoice", StringComparison.OrdinalIgnoreCase)
+            || (normalized.Equals("POSInvoice", StringComparison.OrdinalIgnoreCase) && isStandaloneReturn);
+
+        if (!isEligibleDoc)
+        {
+            return false;
+        }
+
+        if ((normalized.Equals("SalesInvoice", StringComparison.OrdinalIgnoreCase)
+                || normalized.Equals("POSInvoice", StringComparison.OrdinalIgnoreCase))
+            && !updateStock
+            && !isInternalTransfer)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Formats the actionable missing-valuation-rate guidance hint per ERPNext PR #62819 (<c>stock_ledger.py</c>):
+    /// when fallback valuation rates are disabled (e.g. standalone return), instructs the user to enter
+    /// Incoming Rate (Costing) on the voucher item table instead of on the Item master.
+    /// </summary>
+    public static string FormatMissingValuationRateHint(string voucherType, bool allowValuationFallbacks)
+    {
+        return allowValuationFallbacks
+            ? "Mention Valuation Rate in the Item master."
+            : $"Enter the Incoming Rate (Costing) in the {voucherType} Item table.";
+    }
+
+    /// <summary>
+    /// Builds the scoped POS Closing realtime notification payload per ERPNext PR #62724
+    /// (<c>pos_closing_entry.py: on_submit</c>): targets only the opening entry's cashier user
+    /// with minimal <c>(Channel, TargetUserId, Operation, Creation)</c> data rather than broadcasting the full doc.
+    /// </summary>
+    public static (string Channel, string? TargetUserId, string Operation, DateTime Creation) BuildPosClosingRealtimeNotice(
+        Guid posOpeningEntryId,
+        string? cashierUserId,
+        DateTime closingCreatedAt)
+    {
+        return (
+            Channel: $"poe_{posOpeningEntryId}",
+            TargetUserId: string.IsNullOrWhiteSpace(cashierUserId) ? null : cashierUserId.Trim(),
+            Operation: "Closed",
+            Creation: closingCreatedAt);
+    }
 }
 
 /// <summary>

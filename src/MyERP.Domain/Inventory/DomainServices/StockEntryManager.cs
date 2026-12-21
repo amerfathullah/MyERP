@@ -4044,6 +4044,26 @@ public class StockEntryManager : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Divides remaining manufacturing cost by finished good quantity without throwing
+    /// <see cref="DivideByZeroException"/> when no finished good is received per ERPNext PR #61611
+    /// (<c>stock_entry.py</c>).
+    /// </summary>
+    public static decimal CalculateManufactureUnitCostSafely(
+        decimal costLeft,
+        decimal finishedItemQty,
+        bool viaRepost = false,
+        int precision = 4)
+    {
+        var effectiveCost = viaRepost ? Math.Max(costLeft, 0m) : costLeft;
+        if (finishedItemQty == 0m)
+        {
+            return 0m;
+        }
+
+        return Math.Round(effectiveCost / finishedItemQty, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public readonly record struct JobCardTransferredBundleEntry(
