@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using MyERP.Core;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities;
@@ -62,7 +63,54 @@ public class UnreconcilePayment : FullAuditedAggregateRoot<Guid>, IMultiTenant
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = DocumentStatus.Cancelled;
     }
+
+    /// <summary>
+    /// Returns true only for voucher types that can be unreconciled from an invoice
+    /// (<c>Payment Entry</c> and <c>Journal Entry</c>), excluding invoice self-allocations
+    /// per ERPNext PR #71698 (<c>unreconcile_payment.py: UNRECONCILABLE_DOCTYPES</c>).
+    /// </summary>
+    public static bool IsUnreconcilableVoucherTypeForInvoice(string? voucherType)
+    {
+        if (string.IsNullOrWhiteSpace(voucherType))
+        {
+            return false;
+        }
+
+        var normalized = voucherType.Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        return normalized.Equals("PaymentEntry", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("JournalEntry", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Filters Payment Ledger Entries eligible for invoice unreconciliation per ERPNext PR #71698
+    /// (<c>doc_has_references</c> &amp; <c>get_linked_payments_for_doc</c>):
+    /// keeps only non-delinked negative PLE rows against <paramref name="invoiceNumber"/> whose
+    /// <c>VoucherType</c> is in <c>UNRECONCILABLE_DOCTYPES</c>.
+    /// </summary>
+    public static IReadOnlyList<UnreconcilablePaymentLedgerRow> FilterLinkedPaymentsForInvoiceUnreconcile(
+        IEnumerable<UnreconcilablePaymentLedgerRow>? entries,
+        string invoiceNumber)
+    {
+        if (entries == null || string.IsNullOrWhiteSpace(invoiceNumber))
+        {
+            return Array.Empty<UnreconcilablePaymentLedgerRow>();
+        }
+
+        return entries
+            .Where(e => !e.Delinked
+                && e.Amount < 0m
+                && string.Equals(e.AgainstVoucherNo, invoiceNumber, StringComparison.OrdinalIgnoreCase)
+                && IsUnreconcilableVoucherTypeForInvoice(e.VoucherType))
+            .ToList();
+    }
 }
+
+public readonly record struct UnreconcilablePaymentLedgerRow(
+    string VoucherType,
+    string VoucherNo,
+    string AgainstVoucherNo,
+    decimal Amount,
+    bool Delinked = false);
 
 /// <summary>One Payment Ledger Entry allocation unlinked by an Unreconcile Payment.</summary>
 public class UnreconcilePaymentEntry : Entity<Guid>

@@ -498,6 +498,26 @@ public class TaxWithholdingService : DomainService
             : Math.Round(fixedBase / rate, precision, MidpointRounding.AwayFromZero);
         return (txAmount, fixedBase);
     }
+
+    /// <summary>
+    /// Resolves the conversion rate used when writing tax withholding rows onto a voucher
+    /// per ERPNext PR #71695 (<c>PaymentTaxWithholding.get_tax_row_conversion_rate</c>):
+    /// Payment Entry <c>Advance Taxes and Charges</c> rows are always booked in company currency (<c>1</c>),
+    /// whereas invoice tax rows use the document's exchange rate.
+    /// </summary>
+    public static decimal ResolveTaxWithholdingRowConversionRate(
+        string? documentType,
+        decimal documentConversionRate)
+    {
+        if (!string.IsNullOrWhiteSpace(documentType)
+            && documentType.Replace(" ", string.Empty, StringComparison.Ordinal).Trim()
+                .Equals("PaymentEntry", StringComparison.OrdinalIgnoreCase))
+        {
+            return 1m;
+        }
+
+        return documentConversionRate > 0m ? documentConversionRate : 1m;
+    }
 }
 
 /// <summary>Lightweight Journal Entry line snapshot for TDS reconciliation (PR #69351).</summary>

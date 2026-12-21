@@ -211,7 +211,67 @@ public class Dunning : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", "Cannot cancel Dunning with paid fees or interest. Cancel the linked Payment Entry first.");
         Status = DocumentStatus.Cancelled;
     }
+
+    /// <summary>
+    /// Computes per-row rounded interest and field-precision Dunning totals per ERPNext PR #71453
+    /// (<c>Dunning.calculate_interest</c> &amp; <c>Dunning.validate_totals</c>):
+    /// rounds each overdue row's interest first, sums unrounded intermediate totals for
+    /// <c>BaseDunningAmount</c> and <c>GrandTotal</c>, and rounds each stored total at field precision.
+    /// </summary>
+    public static DunningPrecisionTotals CalculatePrecisionRoundedTotals(
+        IEnumerable<(decimal Outstanding, int OverdueDays)>? overdueRows,
+        decimal yearlyInterestRate,
+        decimal dunningFee,
+        decimal conversionRate = 1m,
+        int precision = 2)
+    {
+        var dailyRate = yearlyInterestRate > 0m ? (yearlyInterestRate / 100m / 365m) : 0m;
+        var fx = conversionRate > 0m ? conversionRate : 1m;
+        var rowInterests = new List<decimal>();
+        decimal rawOutstanding = 0m;
+        decimal rawInterest = 0m;
+
+        foreach (var row in overdueRows ?? Array.Empty<(decimal, int)>())
+        {
+            rawOutstanding += row.Outstanding;
+            var interest = dailyRate > 0m
+                ? Math.Round(row.Outstanding * dailyRate * Math.Max(0, row.OverdueDays), precision, MidpointRounding.AwayFromZero)
+                : 0m;
+            rowInterests.Add(interest);
+            rawInterest += interest;
+        }
+
+        var rawDunningAmount = rawInterest + dunningFee;
+        return new DunningPrecisionTotals(
+            RowInterests: rowInterests,
+            TotalOutstanding: Math.Round(rawOutstanding, precision, MidpointRounding.AwayFromZero),
+            TotalInterest: Math.Round(rawInterest, precision, MidpointRounding.AwayFromZero),
+            DunningAmount: Math.Round(rawDunningAmount, precision, MidpointRounding.AwayFromZero),
+            BaseDunningAmount: Math.Round(rawDunningAmount * fx, precision, MidpointRounding.AwayFromZero),
+            GrandTotal: Math.Round(rawOutstanding + rawDunningAmount, precision, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>
+    /// Compares successor vs current Dunning amounts at field precision per ERPNext PR #71453
+    /// (commit <c>01972107d3</c>), so sub-precision float differences do not hide a valid successor notice.
+    /// </summary>
+    public static bool IsSuccessorDunningAmountEligible(
+        decimal successorDunningAmount,
+        decimal currentDunningAmount,
+        int precision = 2)
+    {
+        return Math.Round(successorDunningAmount, precision, MidpointRounding.AwayFromZero)
+            >= Math.Round(currentDunningAmount, precision, MidpointRounding.AwayFromZero);
+    }
 }
+
+public sealed record DunningPrecisionTotals(
+    IReadOnlyList<decimal> RowInterests,
+    decimal TotalOutstanding,
+    decimal TotalInterest,
+    decimal DunningAmount,
+    decimal BaseDunningAmount,
+    decimal GrandTotal);
 
 public class DunningOverduePayment : FullAuditedEntity<Guid>
 {

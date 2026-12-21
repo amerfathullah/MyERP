@@ -792,6 +792,85 @@ public class PaymentReconciliationEngine : DomainService
 
         return allocations;
     }
+
+    /// <summary>
+    /// Splits a partially reconciled Journal Entry row's company-currency amount so the unreconciled
+    /// remainder absorbs rounding and <c>AllocatedBase + RemainingBase == OriginalBaseAmount</c>
+    /// per ERPNext PR #71699 (<c>accounts/utils.py: update_reference_in_journal_entry</c>).
+    /// </summary>
+    public static (decimal AllocatedAccountCurrency, decimal RemainingAccountCurrency, decimal AllocatedBaseCurrency, decimal RemainingBaseCurrency)
+        SplitJournalRowPreservingCompanyCurrencyTotal(
+            decimal unadjustedAccountCurrency,
+            decimal allocatedAccountCurrency,
+            decimal originalBaseAmount,
+            decimal exchangeRate,
+            int precision = 2)
+    {
+        var remainingAcc = unadjustedAccountCurrency - allocatedAccountCurrency;
+        if (remainingAcc == 0m)
+        {
+            return (allocatedAccountCurrency, 0m, originalBaseAmount, 0m);
+        }
+
+        var rate = exchangeRate > 0m ? exchangeRate : 1m;
+        var allocatedBase = Math.Round(allocatedAccountCurrency * rate, precision, MidpointRounding.AwayFromZero);
+        var remainingBase = Math.Round(originalBaseAmount - allocatedBase, precision, MidpointRounding.AwayFromZero);
+        return (allocatedAccountCurrency, remainingAcc, allocatedBase, remainingBase);
+    }
+
+    /// <summary>
+    /// Resolves the Exchange Gain/Loss account for a Payment Entry reconciliation reference row
+    /// per ERPNext PR #71697 (<c>exchange_gain_loss.py</c> &amp; <c>accounts/utils.py</c>):
+    /// uses the user-selected <paramref name="selectedDifferenceAccountId"/> when provided for the
+    /// matching <paramref name="referenceIdx"/>, otherwise falls back to the company default account.
+    /// </summary>
+    public static Guid ResolvePaymentEntryExchangeGainLossAccount(
+        Guid companyDefaultExchangeGainLossAccountId,
+        Guid? selectedDifferenceAccountId,
+        int? selectedReferenceIdx,
+        int currentRowIdx)
+    {
+        if (selectedDifferenceAccountId.HasValue
+            && selectedDifferenceAccountId.Value != Guid.Empty
+            && selectedReferenceIdx.HasValue
+            && selectedReferenceIdx.Value == currentRowIdx)
+        {
+            return selectedDifferenceAccountId.Value;
+        }
+
+        return companyDefaultExchangeGainLossAccountId;
+    }
+
+    /// <summary>
+    /// Computes the rounded remaining allocation on an existing Payment Entry advance reference row
+    /// when splitting it across invoices per ERPNext PR #71696
+    /// (<c>accounts/utils.py: get_remaining_reference_amount</c>):
+    /// rounds <c>existingAllocatedAmount - allocateAmount</c> to <paramref name="precision"/> and throws
+    /// if the result is negative.
+    /// </summary>
+    public static decimal CalculateRemainingReferenceAmount(
+        int rowIdx,
+        string referenceDocType,
+        string referenceName,
+        decimal existingAllocatedAmount,
+        decimal allocateAmount,
+        int precision = 2)
+    {
+        var remaining = Math.Round(existingAllocatedAmount - allocateAmount, precision, MidpointRounding.AwayFromZero);
+        if (remaining < 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("rowIdx", rowIdx)
+                .WithData("referenceDocType", referenceDocType)
+                .WithData("referenceName", referenceName)
+                .WithData("requestedAmount", allocateAmount)
+                .WithData("remainingAmount", existingAllocatedAmount)
+                .WithData("detail",
+                    $"Row #{rowIdx}: Cannot allocate {allocateAmount} against {referenceDocType} {referenceName}, only {existingAllocatedAmount} is remaining.");
+        }
+
+        return remaining;
+    }
 }
 
 /// <summary>Open advance payment available for automatic invoice allocation (ERPNext PR #70629).</summary>

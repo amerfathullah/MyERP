@@ -1448,4 +1448,31 @@ public class TransactionValidationService : DomainService
 
         return !isSameCompanyTransfer;
     }
+
+    /// <summary>
+    /// Validates that a return document's currency matches the original document's currency
+    /// per ERPNext PR #71769 (<c>sales_and_purchase_return.py: validate_return_against</c>),
+    /// preventing mismatched-currency returns even when inter-company counterpart references are absent.
+    /// </summary>
+    public static void ValidateReturnCurrencyMatchesOriginal(
+        string docType,
+        string? returnAgainstReference,
+        string? returnCurrency,
+        string? originalCurrency)
+    {
+        if (string.IsNullOrWhiteSpace(returnAgainstReference) || string.IsNullOrWhiteSpace(originalCurrency))
+        {
+            return;
+        }
+
+        if (!string.Equals(returnCurrency?.Trim(), originalCurrency.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("docType", docType)
+                .WithData("returnAgainst", returnAgainstReference)
+                .WithData("returnCurrency", returnCurrency ?? string.Empty)
+                .WithData("originalCurrency", originalCurrency)
+                .WithData("detail", $"Currency must be same as {docType} {returnAgainstReference} ({originalCurrency}).");
+        }
+    }
 }

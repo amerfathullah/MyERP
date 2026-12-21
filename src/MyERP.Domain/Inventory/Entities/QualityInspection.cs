@@ -131,4 +131,34 @@ public class QualityInspection : FullAuditedAggregateRoot<Guid>, IMultiTenant
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         DocStatus = DocumentStatus.Cancelled;
     }
+
+    /// <summary>
+    /// Enforces <c>read</c> permission on the Quality Inspection's referenced document whenever
+    /// <c>ReferenceType</c> or <c>ReferenceId</c> is set or changed per ERPNext PR #71815
+    /// (<c>QualityInspection.validate_reference_permission</c>).
+    /// </summary>
+    public static void ValidateReferenceReadPermission(
+        string? referenceType,
+        Guid? referenceId,
+        bool referenceChanged,
+        bool hasReferenceReadPermission,
+        bool ignorePermissions = false)
+    {
+        if (ignorePermissions
+            || !referenceChanged
+            || string.IsNullOrWhiteSpace(referenceType)
+            || !referenceId.HasValue
+            || referenceId.Value == Guid.Empty)
+        {
+            return;
+        }
+
+        if (!hasReferenceReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("referenceType", referenceType)
+                .WithData("referenceId", referenceId.Value)
+                .WithData("detail", $"Read permission on {referenceType} {referenceId.Value} is required to inspect it.");
+        }
+    }
 }
