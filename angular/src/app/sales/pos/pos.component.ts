@@ -132,10 +132,10 @@ export class PosComponent implements OnInit, OnDestroy {
           }
           this.loadUserProfiles();
         },
-        error: () => {
+        error: (err: any) => {
           if (this.destroyed) return;
           this.openingChecked.set(true);
-          this.toaster.error('::FailedToLoadData');
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
           this.loadUserProfiles();
         },
       });
@@ -390,10 +390,10 @@ export class PosComponent implements OnInit, OnDestroy {
         this.loadingReceiptEmail.set(false);
         this.receiptEmailPreview.set(content ?? null);
       },
-      error: () => {
+      error: (err: any) => {
         if (this.destroyed || this.lastInvoiceId() !== invoiceId) return;
         this.loadingReceiptEmail.set(false);
-        this.toaster.error('::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

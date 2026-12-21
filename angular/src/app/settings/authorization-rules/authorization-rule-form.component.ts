@@ -12,6 +12,7 @@ import type { CompanyDto, CreateAuthorizationRuleDto, UpdateAuthorizationRuleDto
 import { CustomerService } from '../../proxy/sales/customer.service';
 import type { CustomerDto } from '../../proxy/sales/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const PURCHASE_TRANSACTION_TYPES = new Set([
   'PurchaseOrder',
@@ -218,9 +219,9 @@ export class AuthorizationRuleFormComponent implements OnInit {
           this.form.get('basedOn')?.disable();
           this.loading.set(false);
         },
-        error: () => {
+        error: (err: any) => {
           this.loading.set(false);
-          this.toaster.error('::Error');
+          this.toaster.error(extractAbpErrorMessage(err, '::Error'));
         },
       });
     } else {
@@ -278,9 +279,9 @@ export class AuthorizationRuleFormComponent implements OnInit {
           this.toaster.success('::SuccessfullyUpdated');
           this.router.navigate(['/settings/authorization-rules']);
         },
-        error: () => {
+        error: (err: any) => {
           this.saving.set(false);
-          this.toaster.error('::Error');
+          this.toaster.error(extractAbpErrorMessage(err, '::Error'));
         },
       });
     } else {
@@ -299,9 +300,9 @@ export class AuthorizationRuleFormComponent implements OnInit {
           this.toaster.success('::SuccessfullyCreated');
           this.router.navigate(['/settings/authorization-rules']);
         },
-        error: () => {
+        error: (err: any) => {
           this.saving.set(false);
-          this.toaster.error('::Error');
+          this.toaster.error(extractAbpErrorMessage(err, '::Error'));
         },
       });
     }

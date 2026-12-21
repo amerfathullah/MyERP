@@ -801,10 +801,10 @@ export class SalesInvoiceDetailComponent implements OnInit {
         this.emailPreview.set(res ?? null);
         this.loadingEmailPreview.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.emailPreview.set(null);
         this.loadingEmailPreview.set(false);
-        this.toaster.error('::FailedToLoadData');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
       },
     });
   }

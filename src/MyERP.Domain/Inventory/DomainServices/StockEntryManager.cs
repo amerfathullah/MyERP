@@ -3918,6 +3918,28 @@ public class StockEntryManager : DomainService
         var requiredStockQty = qty * factor;
         return actualWarehouseQty >= requiredStockQty;
     }
+
+    /// <summary>
+    /// Resolves source and target warehouses for a newly added or duplicated Stock Entry Detail row
+    /// per ERPNext PR #67387 (<c>stock_entry.js: items_add</c>):
+    /// a duplicated row that already carries either a source or target warehouse keeps its own warehouses;
+    /// only a blank new row inherits the header's <c>FromWarehouseId</c> and <c>ToWarehouseId</c>.
+    /// </summary>
+    public static (Guid? SourceWarehouseId, Guid? TargetWarehouseId) ResolveAddedRowWarehouses(
+        Guid? rowSourceWarehouseId,
+        Guid? rowTargetWarehouseId,
+        Guid? headerFromWarehouseId,
+        Guid? headerToWarehouseId)
+    {
+        var hasRowSource = rowSourceWarehouseId.HasValue && rowSourceWarehouseId.Value != Guid.Empty;
+        var hasRowTarget = rowTargetWarehouseId.HasValue && rowTargetWarehouseId.Value != Guid.Empty;
+        if (hasRowSource || hasRowTarget)
+        {
+            return (rowSourceWarehouseId, rowTargetWarehouseId);
+        }
+
+        return (headerFromWarehouseId, headerToWarehouseId);
+    }
 }
 
 public readonly record struct JobCardTransferredBundleEntry(

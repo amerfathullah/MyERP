@@ -505,6 +505,75 @@ public class AccountingDimensionService : DomainService
 
         return result;
     }
+
+    /// <summary>
+    /// Rejects group accounts on an <c>Accounting Dimension Filter</c> per ERPNext PR #62755
+    /// (<c>accounting_dimension_filter.py: validate_ledger_accounts</c>): GL entries never post to
+    /// group accounts, so a filter targeting one could never take effect.
+    /// </summary>
+    public static void ValidateDimensionFilterLedgerAccounts(
+        IEnumerable<(int RowIdx, string AccountName, bool IsGroup)>? applicableAccounts)
+    {
+        if (applicableAccounts == null)
+        {
+            return;
+        }
+
+        foreach (var (rowIdx, accountName, isGroup) in applicableAccounts)
+        {
+            if (isGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("row", rowIdx)
+                    .WithData("account", accountName)
+                    .WithData("detail", $"Row {rowIdx}: {accountName} is a group account. Select a ledger account.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Checks whether an <c>Accounting Dimension Filter</c> should enforce unique-account checks against
+    /// sibling filters and filters out disabled sibling filters per ERPNext PR #62755
+    /// (<c>accounting_dimension_filter.py: validate_applicable_accounts</c>).
+    /// </summary>
+    public static IReadOnlyList<Guid> GetConflictingDimensionFilterAccounts(
+        bool currentFilterDisabled,
+        IEnumerable<Guid>? currentAccountIds,
+        IEnumerable<(Guid FilterId, Guid AccountId, bool IsDisabled)>? siblingFilterAccounts,
+        Guid currentFilterId)
+    {
+        if (currentFilterDisabled || currentAccountIds == null || siblingFilterAccounts == null)
+        {
+            return Array.Empty<Guid>();
+        }
+
+        var currentSet = currentAccountIds.ToHashSet();
+        return siblingFilterAccounts
+            .Where(s => s.FilterId != currentFilterId && !s.IsDisabled && currentSet.Contains(s.AccountId))
+            .Select(s => s.AccountId)
+            .Distinct()
+            .ToList();
+    }
+
+    /// <summary>
+    /// Returns only active <c>Accounting Dimension Filter</c> entries whose parent dimension is also enabled
+    /// per ERPNext PR #62755 (<c>get_dimension_filter_map</c>): a disabled dimension is not posted to GL,
+    /// so its filters cannot be satisfied.
+    /// </summary>
+    public static IReadOnlyList<T> FilterActiveDimensionFilters<T>(
+        IEnumerable<T>? filters,
+        Func<T, bool> isFilterDisabled,
+        Func<T, bool> isDimensionDisabled)
+    {
+        if (filters == null)
+        {
+            return Array.Empty<T>();
+        }
+
+        return filters
+            .Where(f => !isFilterDisabled(f) && !isDimensionDisabled(f))
+            .ToList();
+    }
 }
 
 public readonly record struct DimensionOffsettingGlAmount(

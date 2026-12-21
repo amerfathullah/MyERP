@@ -600,4 +600,126 @@ public class BomCostPropagationService : DomainService
         var fetched = getBuyingExchangeRate != null ? getBuyingExchangeRate(priceListCurrency, companyCurrency) : 0m;
         return fetched > 0m ? fetched : storedPlcConversionRate;
     }
+
+    /// <summary>
+    /// Computes BOM operation costs (including <c>CostPerUnit</c> and <c>SetCostBasedOnBomQty</c> scaling)
+    /// per ERPNext PR #67340 (<c>bom.js: calculate_op_cost</c>).
+    /// </summary>
+    public static (decimal TotalOperatingCost, decimal TotalBaseOperatingCost, IReadOnlyList<BomOperationCostResult> Rows)
+        CalculateBomOperationCosts(
+            bool withOperations,
+            decimal bomQuantity,
+            decimal conversionRate,
+            IEnumerable<BomOperationCostInput>? operations,
+            int precision = 2)
+    {
+        if (!withOperations || operations == null)
+        {
+            return (0m, 0m, Array.Empty<BomOperationCostResult>());
+        }
+
+        var rate = conversionRate > 0m ? conversionRate : 1m;
+        var results = new List<BomOperationCostResult>();
+        decimal totalOpCost = 0m;
+        decimal totalBaseOpCost = 0m;
+
+        foreach (var op in operations)
+        {
+            var rawOpCost = (op.HourRate * op.TimeInMins) / 60m;
+            var rawBaseOpCost = rawOpCost * rate;
+            var batchSize = op.BatchSize > 0m ? op.BatchSize : 1m;
+            var costPerUnit = rawOpCost / batchSize;
+            var baseCostPerUnit = rawBaseOpCost / batchSize;
+
+            var effectiveOpCost = op.SetCostBasedOnBomQty ? costPerUnit * bomQuantity : rawOpCost;
+            var effectiveBaseOpCost = op.SetCostBasedOnBomQty ? baseCostPerUnit * bomQuantity : rawBaseOpCost;
+
+            totalOpCost += effectiveOpCost;
+            totalBaseOpCost += effectiveBaseOpCost;
+
+            results.Add(new BomOperationCostResult(
+                op.OperationId,
+                OperatingCost: Math.Round(rawOpCost, precision, MidpointRounding.AwayFromZero),
+                BaseOperatingCost: Math.Round(rawBaseOpCost, precision, MidpointRounding.AwayFromZero),
+                CostPerUnit: costPerUnit,
+                BaseCostPerUnit: baseCostPerUnit));
+        }
+
+        return (totalOpCost, totalBaseOpCost, results);
+    }
+
+    /// <summary>
+    /// Computes BOM secondary item costs per ERPNext PR #67341 (<c>bom.js: calculate_secondary_items_cost</c>):
+    /// <c>Valuation Rate</c> and <c>Manual</c> rows keep their own cost; <c>% of Component Cost</c> rows
+    /// split <c>rawMaterialCost - ownCost</c> by <c>CostAllocationPercentage / 100</c>.
+    /// </summary>
+    public static (decimal TotalSecondaryCost, decimal TotalBaseSecondaryCost, IReadOnlyList<BomSecondaryItemCostResult> Rows)
+        CalculateBomSecondaryItemsCost(
+            decimal rawMaterialCost,
+            decimal conversionRate,
+            IEnumerable<BomSecondaryItemCostInput>? secondaryItems,
+            int precision = 2)
+    {
+        if (secondaryItems == null)
+        {
+            return (0m, 0m, Array.Empty<BomSecondaryItemCostResult>());
+        }
+
+        var list = secondaryItems.ToList();
+        if (list.Count == 0)
+        {
+            return (0m, 0m, Array.Empty<BomSecondaryItemCostResult>());
+        }
+
+        static bool HasOwnCost(string? valuationType) =>
+            string.Equals(valuationType?.Trim(), "Valuation Rate", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(valuationType?.Trim(), "Manual", StringComparison.OrdinalIgnoreCase);
+
+        var rate = conversionRate > 0m ? conversionRate : 1m;
+        var ownCost = list
+            .Where(r => HasOwnCost(r.ValuationType))
+            .Sum(r => Math.Round(r.OwnCost, precision, MidpointRounding.AwayFromZero));
+        var allocationBasis = rawMaterialCost - ownCost;
+
+        decimal total = 0m;
+        decimal baseTotal = 0m;
+        var results = new List<BomSecondaryItemCostResult>(list.Count);
+        foreach (var row in list)
+        {
+            var cost = HasOwnCost(row.ValuationType)
+                ? Math.Round(row.OwnCost, precision, MidpointRounding.AwayFromZero)
+                : Math.Round((allocationBasis * row.CostAllocationPercentage) / 100m, precision, MidpointRounding.AwayFromZero);
+            var baseCost = Math.Round(cost * rate, precision, MidpointRounding.AwayFromZero);
+            total += cost;
+            baseTotal += baseCost;
+            results.Add(new BomSecondaryItemCostResult(row.RowId, cost, baseCost));
+        }
+
+        return (total, baseTotal, results);
+    }
 }
+
+public sealed record BomOperationCostInput(
+    Guid OperationId,
+    decimal HourRate,
+    decimal TimeInMins,
+    decimal BatchSize = 1m,
+    bool SetCostBasedOnBomQty = false);
+
+public readonly record struct BomOperationCostResult(
+    Guid OperationId,
+    decimal OperatingCost,
+    decimal BaseOperatingCost,
+    decimal CostPerUnit,
+    decimal BaseCostPerUnit);
+
+public sealed record BomSecondaryItemCostInput(
+    Guid RowId,
+    string? ValuationType,
+    decimal OwnCost,
+    decimal CostAllocationPercentage);
+
+public readonly record struct BomSecondaryItemCostResult(
+    Guid RowId,
+    decimal Cost,
+    decimal BaseCost);

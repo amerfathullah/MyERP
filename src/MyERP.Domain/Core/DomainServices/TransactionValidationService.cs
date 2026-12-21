@@ -1659,6 +1659,24 @@ public class TransactionValidationService : DomainService
                 .WithData("detail", $"{fieldLabel} must be between 0 and 100.");
         }
     }
+
+    /// <summary>
+    /// Filters out Sales Team rows with a blank <c>SalesPerson</c> before Sales Team validation
+    /// per ERPNext PR #64842 (<c>SellingController.validate_sales_team</c>), leaving blank rows
+    /// to standard mandatory-field validation instead of failing with a misleading duplicate/invalid-row error.
+    /// </summary>
+    public static IReadOnlyList<string> FilterNonBlankSalesTeamMembers(IEnumerable<string?>? salesPersonNames)
+    {
+        if (salesPersonNames == null)
+        {
+            return Array.Empty<string>();
+        }
+
+        return salesPersonNames
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => name!.Trim())
+            .ToList();
+    }
 }
 
 public sealed record StatusUpdaterOverflowPolicy(
