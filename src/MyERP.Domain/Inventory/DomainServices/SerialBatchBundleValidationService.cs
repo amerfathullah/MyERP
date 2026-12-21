@@ -2689,6 +2689,60 @@ public class SerialBatchBundleValidationService : DomainService
 
         return isSubmitted && normalized.Equals("StockEntry", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Returns true when auto-creating an outward Serial and Batch Bundle should be skipped because the
+    /// row (including a Packed Item) already carries explicit serial/batch values per ERPNext PR #65495
+    /// (<c>selling_controller.py: get_serial_and_batch_bundle</c>).
+    /// </summary>
+    public static bool ShouldSkipAutoOutwardBundleCreation(
+        bool useSerialBatchFields,
+        string? serialNo,
+        string? batchNo)
+    {
+        return useSerialBatchFields
+            || !string.IsNullOrWhiteSpace(serialNo)
+            || !string.IsNullOrWhiteSpace(batchNo);
+    }
+
+    /// <summary>
+    /// Resolves unchanged serial numbers and batch numbers to skip during a Stock Reconciliation
+    /// per ERPNext PR #65500 (<c>serial_and_batch_bundle.py: get_serial_and_batch_nos_to_ignore</c>):
+    /// when reconciling a serial-and-batch item by batch with unchanged quantity (<c>currentQty == countedQty</c>),
+    /// intersects current and new bundle serial numbers so unchanged serials are skipped alongside the batch.
+    /// </summary>
+    public static (IReadOnlyList<string> UnchangedSerialNos, IReadOnlyList<string> UnchangedBatchNos)
+        GetUnchangedSerialsAndBatchesForReconciliation(
+            bool hasSerialNo,
+            string? batchNo,
+            decimal currentQty,
+            decimal countedQty,
+            IEnumerable<string>? currentBundleSerials,
+            IEnumerable<string>? newBundleSerials)
+    {
+        if (string.IsNullOrWhiteSpace(batchNo) || currentQty != countedQty)
+        {
+            return (Array.Empty<string>(), Array.Empty<string>());
+        }
+
+        var unchangedBatches = new[] { batchNo.Trim() };
+        if (!hasSerialNo || currentBundleSerials == null || newBundleSerials == null)
+        {
+            return (Array.Empty<string>(), unchangedBatches);
+        }
+
+        var currentSet = new HashSet<string>(
+            currentBundleSerials.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()),
+            StringComparer.Ordinal);
+        var unchangedSerials = newBundleSerials
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s.Trim())
+            .Where(s => currentSet.Contains(s))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        return (unchangedSerials, unchangedBatches);
+    }
 }
 
 /// <summary>Outward batch bundle row with its linked order IDs for per-row own-voucher intersection (ERPNext PR #71865).</summary>

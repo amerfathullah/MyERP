@@ -407,6 +407,43 @@ public class RepostItemValuation : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return (source.Skip(startIndex).ToList(), shouldPersist);
     }
+
+    /// <summary>
+    /// Collects distinct item codes for Recreate Stock Ledgers validation per ERPNext PR #65506
+    /// (<c>repost_item_valuation.py: validate_recreate_stock_ledgers</c>):
+    /// combines item codes from existing SLEs AND from submitted non-cancelled Serial and Batch Bundles
+    /// for the voucher so serial/batch vouchers whose SLEs are missing are still blocked from recreation.
+    /// </summary>
+    public static IReadOnlyList<string> CollectVoucherItemCodesForRecreateCheck(
+        IEnumerable<string?>? sleItemCodes,
+        IEnumerable<(string? ItemCode, bool IsSubmitted, bool IsCancelled)>? voucherBundles)
+    {
+        var items = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (sleItemCodes != null)
+        {
+            foreach (var code in sleItemCodes)
+            {
+                if (!string.IsNullOrWhiteSpace(code))
+                {
+                    items.Add(code.Trim());
+                }
+            }
+        }
+
+        if (voucherBundles != null)
+        {
+            foreach (var (code, isSubmitted, isCancelled) in voucherBundles)
+            {
+                if (isSubmitted && !isCancelled && !string.IsNullOrWhiteSpace(code))
+                {
+                    items.Add(code.Trim());
+                }
+            }
+        }
+
+        return items.ToList();
+    }
 }
 
 public sealed record RepostSleCandidate(

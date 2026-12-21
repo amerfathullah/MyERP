@@ -3500,7 +3500,63 @@ public class StockReservationManager : DomainService
 
         return kept;
     }
+
+    /// <summary>
+    /// Selects the next Pick List row for a bundle component when creating a Delivery Note per ERPNext PR #65502
+    /// (<c>packed_item.py: update_packed_item_with_pick_list_info</c>):
+    /// picks the first row (in <c>qty desc, name asc</c> order) that still has undelivered picked qty
+    /// (<c>PickedQty - DeliveredQty &gt; 0</c>), falling back to the first row when all are delivered.
+    /// </summary>
+    public static PickListPackedComponentRow? SelectNextPickListRowForPackedDelivery(
+        IReadOnlyList<PickListPackedComponentRow>? orderedPickListRows,
+        int precision = 4)
+    {
+        if (orderedPickListRows == null || orderedPickListRows.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var row in orderedPickListRows)
+        {
+            if (Math.Round(row.PickedQty - row.DeliveredQty, precision, MidpointRounding.AwayFromZero) > 0m)
+            {
+                return row;
+            }
+        }
+
+        return orderedPickListRows[0];
+    }
+
+    /// <summary>
+    /// Validates Delivery Notes created from a Pick List per ERPNext PR #65382 (<c>pick_list/mapper.py</c>):
+    /// filters out empty deliveries (no item rows, e.g. less than one full Product Bundle picked) and
+    /// throws <see cref="MyERPDomainErrorCodes.ValidationFailed"/> if nothing remains to deliver.
+    /// </summary>
+    public static IReadOnlyList<TDelivery> FilterNonEmptyPickListDeliveries<TDelivery>(
+        IEnumerable<TDelivery>? candidateDeliveries,
+        Func<TDelivery, int> itemCountSelector)
+    {
+        var nonEmpty = (candidateDeliveries ?? Array.Empty<TDelivery>())
+            .Where(d => d != null && itemCountSelector(d) > 0)
+            .ToList();
+
+        if (nonEmpty.Count == 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Nothing picked in this Pick List is left to deliver.");
+        }
+
+        return nonEmpty;
+    }
 }
+
+public readonly record struct PickListPackedComponentRow(
+    Guid PickListItemId,
+    Guid WarehouseId,
+    string? BatchNo,
+    string? SerialNo,
+    decimal PickedQty,
+    decimal DeliveredQty);
 
 public readonly record struct PackedItemDeliveryInput(
     Guid PackedItemId,

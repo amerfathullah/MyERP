@@ -8020,7 +8020,11 @@
     "SavedSuccessfully": "Saved successfully",
     "ServiceExpenseItems": "Service / Expense Items",
     "TotalCapitalizedValue": "Total Capitalized Value",
-    "NonStockItem": "Non stock item"
+    "NonStockItem": "Non stock item",
+    "FailedToLoadData": "Failed to load data",
+    "LoadFailed": "Failed to load",
+    "InvalidDateRange": "From date cannot be after to date",
+    "Projects": "Projects"
   }
 }
 

@@ -462,6 +462,32 @@ public class StockReconciliation : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return skipSerialBatchValuation && !IsSpecificSerialBatchSelectionCount(serialAndBatchBundleId, reconcileAllSerialBatch);
     }
+
+    /// <summary>
+    /// Computes the reserved stock quantity that must remain in the warehouse when validating negative
+    /// stock for an SLE per ERPNext PR #65408 (<c>stock_ledger.py: get_reserved_stock_to_keep</c>):
+    /// a serial/batch Stock Reconciliation takes out current qty and immediately puts <paramref name="reconciliationCountedQty"/>
+    /// back, so only <c>max(reservedStock - countedQty, 0)</c> needs to remain during the outward leg.
+    /// </summary>
+    public static decimal GetReservedStockToKeepDuringSle(
+        decimal reservedStock,
+        string? voucherType,
+        decimal actualQty,
+        decimal reconciliationCountedQty)
+    {
+        if (reservedStock <= 0m || actualQty >= 0m)
+        {
+            return reservedStock;
+        }
+
+        var normalized = voucherType?.Replace(" ", string.Empty, StringComparison.Ordinal).Trim() ?? string.Empty;
+        if (!normalized.Equals("StockReconciliation", StringComparison.OrdinalIgnoreCase))
+        {
+            return reservedStock;
+        }
+
+        return Math.Max(reservedStock - reconciliationCountedQty, 0m);
+    }
 }
 
 public readonly record struct StockReconciliationRowValidationInput(
