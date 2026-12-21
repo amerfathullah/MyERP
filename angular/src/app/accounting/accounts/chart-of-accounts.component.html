@@ -166,7 +166,7 @@
           <li>
             <div class="py-1 d-flex align-items-center" [style.padding-left.px]="level * 24">
               @if (hasChild(node)) {
-                <button type="button" class="btn btn-sm p-0 me-1" style="width:20px;" (click)="toggleNode(node.id)">
+                <button type="button" class="btn btn-sm p-0 me-1" style="width:20px;" (click)="toggleNode(node.id)" [attr.aria-expanded]="isExpanded(node.id)" [attr.aria-label]="node.accountName">
                   <i class="fa" [class]="isExpanded(node.id) ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
                 </button>
               } @else {

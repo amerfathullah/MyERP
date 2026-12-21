@@ -119,7 +119,7 @@
                     </td>
                     <td><input type="number" class="form-control form-control-sm" formControlName="unitPrice" /></td>
                     <td><input class="form-control form-control-sm" formControlName="uom" /></td>
-                    <td><button type="button" class="btn btn-sm btn-outline-danger" (click)="removeItem(i)"><i class="fa fa-trash"></i></button></td>
+                    <td><button type="button" class="btn btn-sm btn-outline-danger" (click)="removeItem(i)" [attr.aria-label]="'::Remove' | abpLocalization"><i class="fa fa-trash"></i></button></td>
                   </tr>
                 }
               </tbody>

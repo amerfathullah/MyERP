@@ -27,7 +27,7 @@
       <div class="card border-primary mb-3">
         <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
           <span><i class="fa fa-bank me-2"></i>{{ '::CreateBankEntry' | abpLocalization }}</span>
-          <button class="btn btn-sm btn-outline-light" (click)="showBankEntryDialog = false">
+          <button type="button" class="btn btn-sm btn-outline-light" (click)="showBankEntryDialog = false" [attr.aria-label]="'::Close' | abpLocalization">
             <i class="fa fa-times"></i>
           </button>
         </div>

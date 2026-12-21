@@ -134,7 +134,7 @@
                     }
                   }
                   <td>
-                    <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeLine(i)">
+                    <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeLine(i)" [attr.aria-label]="'::Remove' | abpLocalization">
                       <i class="fa fa-trash"></i>
                     </button>
                   </td>

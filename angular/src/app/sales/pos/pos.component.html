@@ -133,7 +133,7 @@
                   <td class="small text-muted">{{ order.heldAt | date:'HH:mm' }}</td>
                   <td class="text-end">
                     <button class="btn btn-sm btn-outline-success me-1" (click)="resumeOrder(i)">{{ '::Resume' | abpLocalization }}</button>
-                    <button class="btn btn-sm btn-outline-danger" (click)="deleteHeldOrder(i)"><i class="bi bi-trash"></i></button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" (click)="deleteHeldOrder(i)" [attr.aria-label]="'::Delete' | abpLocalization"><i class="bi bi-trash"></i></button>
                   </td>
                 </tr>
               }
@@ -177,7 +177,7 @@
                 <div class="font-monospace small fw-medium">{{ item.amount | number:'1.2-2' }}</div>
                 <div class="font-monospace small text-muted">+{{ item.taxAmount | number:'1.2-2' }}</div>
               </div>
-              <button class="btn btn-sm btn-link p-0 text-danger" (click)="removeFromCart(i)"><i class="bi bi-x"></i></button>
+              <button type="button" class="btn btn-sm btn-link p-0 text-danger" (click)="removeFromCart(i)" [attr.aria-label]="'::Remove' | abpLocalization"><i class="bi bi-x"></i></button>
             </div>
           }
         }
@@ -227,7 +227,7 @@
               <span class="input-group-text">{{ "" | companyCurrency }}</span>
               <input class="form-control" type="number" [(ngModel)]="payment.amount" step="0.01" />
               @if (payments.length > 1) {
-                <button class="btn btn-outline-danger" (click)="removePaymentRow(i)"><i class="bi bi-x"></i></button>
+                <button type="button" class="btn btn-outline-danger" (click)="removePaymentRow(i)" [attr.aria-label]="'::Remove' | abpLocalization"><i class="bi bi-x"></i></button>
               }
             </div>
           }

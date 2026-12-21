@@ -374,7 +374,7 @@
                            [ngModelOptions]="{standalone: true}" (ngModelChange)="updateTaxRow($index, {description: $event})" />
                   </td>
                   <td class="text-center">
-                    <button type="button" class="btn btn-link text-danger btn-sm p-0" (click)="removeTaxRow($index)">
+                    <button type="button" class="btn btn-link text-danger btn-sm p-0" (click)="removeTaxRow($index)" [attr.aria-label]="'::Remove' | abpLocalization">
                       <i class="fa fa-trash"></i>
                     </button>
                   </td>

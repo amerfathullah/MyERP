@@ -2848,6 +2848,57 @@ public class SerialBatchBundleValidationService : DomainService
         var normalized = bundleVoucherType?.Replace(" ", string.Empty, StringComparison.Ordinal).Trim() ?? string.Empty;
         return !normalized.Equals("PickList", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Collects serial numbers currently in use across a document's main item rows and active packed item rows
+    /// per ERPNext PR #65352 (<c>serial_batch_bundle_service.py</c>): skips stale packed rows whose parent
+    /// bundle item row was removed from the document so removed rows do not block serial selection.
+    /// </summary>
+    public static IReadOnlyDictionary<Guid, HashSet<string>> CollectInUseSerialsExcludingRemovedPackedItems(
+        IEnumerable<(Guid ItemId, IEnumerable<string>? SerialNos)>? itemRows,
+        IEnumerable<(Guid ParentDetailId, Guid ItemId, IEnumerable<string>? SerialNos)>? packedRows,
+        IReadOnlySet<Guid>? activeParentDetailIds)
+    {
+        var inUseByItem = new Dictionary<Guid, HashSet<string>>();
+
+        void AddSerials(Guid itemId, IEnumerable<string>? serials)
+        {
+            if (serials == null) return;
+            foreach (var sn in serials)
+            {
+                if (string.IsNullOrWhiteSpace(sn)) continue;
+                if (!inUseByItem.TryGetValue(itemId, out var set))
+                {
+                    set = new HashSet<string>(StringComparer.Ordinal);
+                    inUseByItem[itemId] = set;
+                }
+                set.Add(sn.Trim());
+            }
+        }
+
+        if (itemRows != null)
+        {
+            foreach (var (itemId, serials) in itemRows)
+            {
+                AddSerials(itemId, serials);
+            }
+        }
+
+        if (packedRows != null && activeParentDetailIds != null && activeParentDetailIds.Count > 0)
+        {
+            foreach (var (parentDetailId, itemId, serials) in packedRows)
+            {
+                if (!activeParentDetailIds.Contains(parentDetailId))
+                {
+                    continue;
+                }
+
+                AddSerials(itemId, serials);
+            }
+        }
+
+        return inUseByItem;
+    }
 }
 
 public readonly record struct PickListBundleEntry(

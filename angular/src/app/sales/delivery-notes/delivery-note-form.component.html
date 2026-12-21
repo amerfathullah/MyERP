@@ -109,7 +109,7 @@
                 <input type="text" class="form-control form-control-sm" formControlName="uom" [placeholder]="'::Placeholder:Uom' | abpLocalization" />
               </div>
               <div class="col-1">
-                <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeItem(i)">
+                <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeItem(i)" [attr.aria-label]="'::Remove' | abpLocalization">
                   <i class="fa fa-trash"></i>
                 </button>
               </div>

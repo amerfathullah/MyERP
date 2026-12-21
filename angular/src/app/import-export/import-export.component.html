@@ -108,7 +108,7 @@
                     @if (row.id) {
                       <button type="button" class="btn btn-sm btn-outline-secondary"
                         [disabled]="refreshingJobId() === row.id"
-                        (click)="refreshJobStatus(row.id!)">
+                        (click)="refreshJobStatus(row.id!)" [attr.aria-label]="'::Refresh' | abpLocalization">
                         <i class="fa fa-sync" [class.fa-spin]="refreshingJobId() === row.id"></i>
                       </button>
                     }

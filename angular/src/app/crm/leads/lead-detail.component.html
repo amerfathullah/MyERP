@@ -146,8 +146,8 @@
                 @if (editingNoteId() === note.id) {
                   <div class="input-group input-group-sm">
                     <input type="text" class="form-control" [ngModel]="editingNoteText()" (ngModelChange)="editingNoteText.set($event)" (keyup.enter)="saveEditNote(note.id!)" />
-                    <button type="button" class="btn btn-success" (click)="saveEditNote(note.id!)"><i class="fa fa-check"></i></button>
-                    <button type="button" class="btn btn-outline-secondary" (click)="cancelEditNote()"><i class="fa fa-times"></i></button>
+                    <button type="button" class="btn btn-success" (click)="saveEditNote(note.id!)" [attr.aria-label]="'::Save' | abpLocalization"><i class="fa fa-check"></i></button>
+                    <button type="button" class="btn btn-outline-secondary" (click)="cancelEditNote()" [attr.aria-label]="'::Cancel' | abpLocalization"><i class="fa fa-times"></i></button>
                   </div>
                 } @else {
                   <div class="d-flex justify-content-between align-items-start gap-2">

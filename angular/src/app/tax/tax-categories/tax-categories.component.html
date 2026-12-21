@@ -139,7 +139,7 @@
                       <button class="btn btn-sm btn-link p-1" (click)="editRule(r)" [title]="'::Edit' | abpLocalization">
                       <i class="fa fa-pencil small"></i>
                       </button>
-                      <button class="btn btn-sm btn-link p-1 text-danger" (click)="deleteRule(r.id!, cat.id!)">
+                      <button type="button" class="btn btn-sm btn-link p-1 text-danger" (click)="deleteRule(r.id!, cat.id!)" [attr.aria-label]="'::Delete' | abpLocalization">
                       <i class="fa fa-times small"></i>
                       </button>
                     </td>

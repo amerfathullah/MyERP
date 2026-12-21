@@ -173,7 +173,7 @@
                     </td>
                   }
                   <td>
-                    <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeItem(i)">
+                    <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeItem(i)" [attr.aria-label]="'::Remove' | abpLocalization">
                       <i class="fa fa-trash"></i>
                     </button>
                   </td>

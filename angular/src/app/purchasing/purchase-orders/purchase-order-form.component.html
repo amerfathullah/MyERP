@@ -177,7 +177,7 @@
                   <td><input type="number" class="form-control form-control-sm" formControlName="taxAmount" /></td>
                   <td class="font-monospace text-end align-middle">{{ getLineTotal($any(row)) | number:'1.2-2' }}</td>
                   <td>
-                    <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeItemRow(i)">
+                    <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeItemRow(i)" [attr.aria-label]="'::Remove' | abpLocalization">
                       <i class="fa fa-trash"></i>
                     </button>
                   </td>

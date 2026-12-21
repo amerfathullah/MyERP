@@ -71,7 +71,7 @@
                            (ngModelChange)="updateEarningAmount($index, +$event)" step="0.01" />
                   </td>
                   <td class="text-center" style="width: 40px;">
-                    <button type="button" class="btn btn-link text-danger btn-sm p-0" (click)="removeEarning($index)">
+                    <button type="button" class="btn btn-link text-danger btn-sm p-0" (click)="removeEarning($index)" [attr.aria-label]="'::Remove' | abpLocalization">
                       <i class="fa fa-trash"></i>
                     </button>
                   </td>
@@ -117,7 +117,7 @@
                            (ngModelChange)="updateDeductionAmount($index, +$event)" step="0.01" />
                   </td>
                   <td class="text-center" style="width: 40px;">
-                    <button type="button" class="btn btn-link text-danger btn-sm p-0" (click)="removeDeduction($index)">
+                    <button type="button" class="btn btn-link text-danger btn-sm p-0" (click)="removeDeduction($index)" [attr.aria-label]="'::Remove' | abpLocalization">
                       <i class="fa fa-trash"></i>
                     </button>
                   </td>

@@ -27,7 +27,7 @@
             }
           </button>
           @if (report()?.rows?.length) {
-            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="exportCsv()">
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="exportCsv()" [attr.aria-label]="'::Export' | abpLocalization">
               <i class="fa fa-download"></i>
             </button>
           }

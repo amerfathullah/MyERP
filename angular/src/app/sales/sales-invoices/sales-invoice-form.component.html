@@ -350,7 +350,7 @@
                            (ngModelChange)="updateSalesTeamRow($index, { commissionRate: $event })" min="0" max="100" step="0.01">
                   </td>
                   <td>
-                    <button type="button" class="btn btn-sm btn-link text-danger p-0" (click)="removeSalesTeamRow($index)">
+                    <button type="button" class="btn btn-sm btn-link text-danger p-0" (click)="removeSalesTeamRow($index)" [attr.aria-label]="'::Remove' | abpLocalization">
                       <i class="fa fa-trash"></i>
                     </button>
                   </td>

@@ -161,7 +161,7 @@
                   </div>
                 </div>
                 <div class="col-1">
-                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeBarcode($index)">
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeBarcode($index)" [attr.aria-label]="'::Remove' | abpLocalization">
                     <i class="fa fa-trash"></i>
                   </button>
                 </div>
@@ -194,7 +194,7 @@
                   <input type="text" class="form-control form-control-sm" formControlName="supplierPartNo" [placeholder]="'::SupplierPartNo' | abpLocalization" />
                 </div>
                 <div class="col-1">
-                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeSupplier($index)">
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeSupplier($index)" [attr.aria-label]="'::Remove' | abpLocalization">
                     <i class="fa fa-trash"></i>
                   </button>
                 </div>
@@ -227,7 +227,7 @@
                   <input type="text" class="form-control form-control-sm" formControlName="refCode" [placeholder]="'::CustomerRefCode' | abpLocalization" />
                 </div>
                 <div class="col-1">
-                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeCustomerDetail($index)">
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeCustomerDetail($index)" [attr.aria-label]="'::Remove' | abpLocalization">
                     <i class="fa fa-trash"></i>
                   </button>
                 </div>
@@ -274,7 +274,7 @@
                   </select>
                 </div>
                 <div class="col-1">
-                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeReorder($index)">
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeReorder($index)" [attr.aria-label]="'::Remove' | abpLocalization">
                     <i class="fa fa-trash"></i>
                   </button>
                 </div>

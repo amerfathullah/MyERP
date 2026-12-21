@@ -82,7 +82,7 @@
             </td>
           }
           <td>
-            <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeRow($index)">
+            <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeRow($index)" [attr.aria-label]="'::Remove' | abpLocalization">
               <i class="fa fa-trash"></i>
             </button>
           </td>

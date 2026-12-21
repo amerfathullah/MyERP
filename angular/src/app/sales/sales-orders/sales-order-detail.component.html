@@ -369,7 +369,7 @@
       <div class="card mt-4 border-primary">
         <div class="card-header bg-primary bg-opacity-10 d-flex justify-content-between align-items-center">
           <h6 class="mb-0"><i class="fa fa-truck me-2"></i>{{ '::SelectItemsToDeliver' | abpLocalization }}</h6>
-          <button class="btn btn-sm btn-outline-secondary" (click)="cancelDeliverySelection()">
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelDeliverySelection()" [attr.aria-label]="'::Close' | abpLocalization">
             <i class="fa fa-times"></i>
           </button>
         </div>
@@ -442,7 +442,7 @@
       <div class="card mt-4 border-info">
         <div class="card-header bg-info bg-opacity-10 d-flex justify-content-between align-items-center">
           <h6 class="mb-0"><i class="fa fa-cart-plus me-2"></i>{{ '::SelectItemsForPurchaseOrder' | abpLocalization }}</h6>
-          <button class="btn btn-sm btn-outline-secondary" (click)="cancelPoSelection()">
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelPoSelection()" [attr.aria-label]="'::Close' | abpLocalization">
             <i class="fa fa-times"></i>
           </button>
         </div>

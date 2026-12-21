@@ -765,6 +765,19 @@ public class PurchaseOrderManager : DomainService
 
         return null;
     }
+
+    /// <summary>
+    /// Replaces target document tax rows with taxes mapped from a Supplier Quotation per ERPNext PR #65310
+    /// (<c>supplier_quotation/mapper.py: make_purchase_order / make_purchase_invoice</c> with <c>reset_value=True</c>),
+    /// avoiding duplicate tax rows when mapping onto a target Purchase Order or Purchase Invoice.
+    /// </summary>
+    public static List<TTax> ReplaceMappedTaxesFromSupplierQuotation<TTax>(
+        IEnumerable<TTax>? existingTargetTaxes,
+        IEnumerable<TTax>? sourceQuotationTaxes)
+    {
+        _ = existingTargetTaxes;
+        return sourceQuotationTaxes == null ? new List<TTax>() : sourceQuotationTaxes.ToList();
+    }
 }
 
 /// <summary>Summary of overdue items in a Purchase Order.</summary>

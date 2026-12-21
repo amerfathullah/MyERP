@@ -32,7 +32,7 @@
           <input type="date" class="form-control" formControlName="toDate" />
         </div>
         <div class="col-md-1">
-          <button type="submit" class="btn btn-primary w-100" [disabled]="isLoading()">
+          <button type="submit" class="btn btn-primary w-100" [disabled]="isLoading()" [attr.aria-label]="'::RunReport' | abpLocalization">
             <i class="fa fa-calculator"></i>
           </button>
         </div>

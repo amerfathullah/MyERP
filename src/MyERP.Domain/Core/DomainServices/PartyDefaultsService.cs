@@ -141,6 +141,28 @@ public class PartyDefaultsService : DomainService
 
         return list;
     }
+
+    /// <summary>
+    /// Determines whether party dashboard billing/unpaid invoice totals may be shown to the caller
+    /// per ERPNext PR #65349 (<c>accounts/party.py: get_dashboard_info</c>): requires doctype-level
+    /// read permission (<c>ignore_share_permissions=True</c>) so a single shared invoice does not expose
+    /// party-wide financial totals.
+    /// </summary>
+    public static bool CanViewPartyDashboardInvoiceTotals(bool hasDoctypeReadPermissionWithoutShare)
+    {
+        return hasDoctypeReadPermissionWithoutShare;
+    }
+
+    /// <summary>
+    /// Indicates whether resolving a party's account currency should enforce Account doctype read
+    /// permission per ERPNext PR #65349 (<c>accounts/party.py: get_party_account_currency</c>):
+    /// returns <c>false</c> because internal party-account lookup must work for Stock Users saving
+    /// Purchase Receipts without Account read permission.
+    /// </summary>
+    public static bool ShouldCheckAccountReadPermissionForPartyCurrency()
+    {
+        return false;
+    }
 }
 
 public sealed record AddressTemplateEntry(

@@ -41,7 +41,7 @@
           <label class="form-label">{{ '::ToDate' | abpLocalization }}</label>
           <div class="d-flex gap-2">
             <input type="date" class="form-control" formControlName="toDate" />
-            <button type="submit" class="btn btn-primary" [disabled]="isLoading()">
+            <button type="submit" class="btn btn-primary" [disabled]="isLoading()" [attr.aria-label]="'::RunReport' | abpLocalization">
               <i class="fa fa-search"></i>
             </button>
           </div>

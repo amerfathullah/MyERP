@@ -3613,6 +3613,152 @@ public class StockReservationManager : DomainService
 
         return result;
     }
+
+    /// <summary>
+    /// Validates before Pick List submit that the serial/batch quantity selected on a row
+    /// matches its <paramref name="pickedQty"/> at field precision per ERPNext PR #65312
+    /// (<c>pick_list.py: validate_picked_serial_and_batch</c>).
+    /// </summary>
+    public static void ValidatePickedSerialAndBatchMatchesPickedQty(
+        int rowIdx,
+        decimal? bundleTotalQty,
+        IEnumerable<string>? serialNos,
+        decimal pickedQty,
+        int precision = 4)
+    {
+        decimal? selectedQty = null;
+        if (bundleTotalQty.HasValue)
+        {
+            selectedQty = Math.Abs(bundleTotalQty.Value);
+        }
+        else if (serialNos != null)
+        {
+            var count = serialNos.Count(s => !string.IsNullOrWhiteSpace(s));
+            if (count > 0)
+            {
+                selectedQty = count;
+            }
+        }
+
+        if (!selectedQty.HasValue)
+        {
+            return;
+        }
+
+        var selectedRounded = Math.Round(selectedQty.Value, precision, MidpointRounding.AwayFromZero);
+        var pickedRounded = Math.Round(pickedQty, precision, MidpointRounding.AwayFromZero);
+
+        if (selectedRounded != pickedRounded)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("rowIdx", rowIdx)
+                .WithData("selectedQty", selectedRounded)
+                .WithData("pickedQty", pickedRounded)
+                .WithData("detail",
+                    $"Row #{rowIdx}: the selected serial / batch qty is {selectedRounded} but the picked qty is {pickedRounded}. Select only what was picked.");
+        }
+    }
+
+    /// <summary>
+    /// Resolves the quantity passed to Serial and Batch Bundle creation on Pick List submit
+    /// per ERPNext PR #65312: uses <paramref name="pickedQty"/> rather than <paramref name="stockQty"/>
+    /// so short-picked rows do not reserve or request unpicked stock.
+    /// </summary>
+    public static decimal ResolvePickListSubmitBundleQty(decimal pickedQty, decimal stockQty)
+    {
+        _ = stockQty;
+        return pickedQty;
+    }
+
+    /// <summary>
+    /// Computes how many whole Product Bundles have been picked on a Pick List per ERPNext PR #65222
+    /// (<c>pick_list.py: _compute_picked_qty_for_bundle</c>): excludes non-stock components and iterates
+    /// across ALL stock components so an unpicked component yields 0 whole bundles instead of being skipped.
+    /// </summary>
+    public static int ComputePickedWholeBundleCount(
+        IEnumerable<(Guid ItemId, decimal RequiredQtyPerBundle, bool IsStockItem)>? bundleComponents,
+        IEnumerable<(Guid ItemId, decimal PickedQty, decimal DeliveredQty)>? pickListRows,
+        bool pendingOnly = false)
+    {
+        if (bundleComponents == null)
+        {
+            return 0;
+        }
+
+        var requiredByStockItem = new Dictionary<Guid, decimal>();
+        foreach (var (itemId, requiredQty, isStockItem) in bundleComponents)
+        {
+            if (!isStockItem || requiredQty <= 0m)
+            {
+                continue;
+            }
+
+            requiredByStockItem[itemId] = requiredByStockItem.GetValueOrDefault(itemId, 0m) + requiredQty;
+        }
+
+        if (requiredByStockItem.Count == 0)
+        {
+            return 0;
+        }
+
+        var availableByItem = new Dictionary<Guid, decimal>();
+        if (pickListRows != null)
+        {
+            foreach (var (itemId, pickedQty, deliveredQty) in pickListRows)
+            {
+                var qty = pendingOnly ? pickedQty - deliveredQty : pickedQty;
+                availableByItem[itemId] = availableByItem.GetValueOrDefault(itemId, 0m) + qty;
+            }
+        }
+
+        var minWholeBundles = int.MaxValue;
+        foreach (var (itemId, requiredQty) in requiredByStockItem)
+        {
+            var available = availableByItem.GetValueOrDefault(itemId, 0m);
+            if (available <= 0m)
+            {
+                return 0;
+            }
+
+            var whole = (int)Math.Floor(available / requiredQty);
+            if (whole < minWholeBundles)
+            {
+                minWholeBundles = whole;
+            }
+        }
+
+        return minWholeBundles == int.MaxValue ? 0 : Math.Max(0, minWholeBundles);
+    }
+
+    /// <summary>
+    /// Resolves serial numbers for a Delivery Note packed item row updated from a Pick List per ERPNext PR #65430
+    /// (<c>packed_item.py: update_packed_item_with_pick_list_info</c>): keeps serial numbers already picked on the
+    /// packed row during partial deliveries; otherwise falls back to pending in-stock Pick List serial numbers.
+    /// </summary>
+    public static IReadOnlyList<string> ResolvePackedItemSerialNosFromPickList(
+        IEnumerable<string>? existingPackedRowSerialNos,
+        IEnumerable<string>? pickListRowSerialNos,
+        IReadOnlySet<string>? serialNosInStock,
+        decimal pickListPendingStockQty)
+    {
+        if (existingPackedRowSerialNos != null)
+        {
+            var existing = existingPackedRowSerialNos
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s.Trim())
+                .ToList();
+
+            if (existing.Count > 0)
+            {
+                return existing;
+            }
+        }
+
+        return GetPendingSerialNosForPickListTransfer(
+            pickListRowSerialNos,
+            serialNosInStock,
+            pickListPendingStockQty);
+    }
 }
 
 public readonly record struct PickListPackedComponentRow(
