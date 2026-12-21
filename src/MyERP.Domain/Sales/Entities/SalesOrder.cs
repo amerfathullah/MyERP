@@ -342,6 +342,9 @@ public class SalesOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmendab
         {
             item.OrderedQty = 0;
         }
+
+        // Per ERPNext PR #71915 (fix: reset advance paid when an order is cancelled)
+        AdvancePaid = 0m;
     }
 
     /// <summary>

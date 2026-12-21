@@ -279,6 +279,9 @@ public class PurchaseOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmen
             item.ReceivedQty = 0;
         }
 
+        // Per ERPNext PR #71915 (fix: reset advance paid when an order is cancelled)
+        AdvancePaid = 0m;
+
         Status = DocumentStatus.Cancelled;
     }
 

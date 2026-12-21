@@ -152,6 +152,13 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
 
             foreach (var bookGroup in entriesByBook)
             {
+                // Per ERPNext PR #71823: skip finance books already written down to salvage value
+                // (e.g. by a manual Depreciation Entry that did not link schedule rows).
+                if (ShouldSkipWrittenOffFinanceBook(asset, bookGroup.Key))
+                {
+                    continue;
+                }
+
                 // Resolve finance book name for JE tagging
                 string? financeBookName = null;
                 if (bookGroup.Key.HasValue)
@@ -259,6 +266,29 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
         }
 
         _logger.LogInformation("Depreciation scheduler posted {Count} entries for company {CompanyId}", entriesPosted, args.CompanyId);
+    }
+
+    /// <summary>
+    /// Returns true when a finance book of a Fully Depreciated asset has already been written down to
+    /// (or below) its salvage value (e.g. via a manual Depreciation Entry that did not link schedule rows)
+    /// per ERPNext PR #71823 (<c>depreciation.get_depreciable_assets_data</c>).
+    /// </summary>
+    public static bool ShouldSkipWrittenOffFinanceBook(Asset asset, Guid? financeBookId)
+    {
+        if (asset.Status != AssetStatus.FullyDepreciated)
+        {
+            return false;
+        }
+
+        var detail = asset.DepreciationDetails?
+            .FirstOrDefault(d => d.FinanceBookId == financeBookId);
+
+        if (detail != null)
+        {
+            return detail.ValueAfterDepreciation <= detail.ExpectedValueAfterUsefulLife;
+        }
+
+        return asset.ValueAfterDepreciation <= asset.ExpectedValueAfterUsefulLife;
     }
 }
 

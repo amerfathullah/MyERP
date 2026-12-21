@@ -224,4 +224,18 @@ describe('StockReconciliationFormComponent', () => {
     expect(row.currentQuantity).toBe(30);
     expect(row.currentValuationRate).toBe(12);
   });
+
+  it('sets useSerialBatchFields = true on fetched rows with batchNo or serialNo (PR #72111)', () => {
+    const rows = mapReconciliationPreviewRows([
+      { itemId: 'item-batch', warehouseId: 'wh-1', currentQuantity: 5, currentValuationRate: 10, batchNo: 'B-01' } as any,
+      { itemId: 'item-serial', warehouseId: 'wh-1', currentQuantity: 1, currentValuationRate: 50, serialNo: 'SN-01' } as any,
+      { itemId: 'item-plain', warehouseId: 'wh-1', currentQuantity: 3, currentValuationRate: 8 } as any,
+    ], false);
+
+    expect(rows[0].useSerialBatchFields).toBe(true);
+    expect(rows[0].batchNo).toBe('B-01');
+    expect(rows[1].useSerialBatchFields).toBe(true);
+    expect(rows[1].serialNo).toBe('SN-01');
+    expect(rows[2].useSerialBatchFields).toBe(false);
+  });
 });

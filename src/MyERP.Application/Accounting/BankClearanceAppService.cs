@@ -79,7 +79,7 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
 
         var entries = new List<BankClearanceEntryDto>();
 
-        // Account and company currency resolution per ERPNext PR #60044 & PR #60024
+        // Account and company currency resolution per ERPNext PR #60044, PR #60024 & PR #71522
         var account = await AccountRepository.FindAsync(input.BankAccountId);
         if (account != null)
         {
@@ -88,6 +88,16 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
                 throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
                     .WithData("accountCode", account.AccountCode)
                     .WithData("accountName", account.AccountName);
+            }
+
+            if (account.AccountType != AccountType.Asset
+                || (account.AccountSubType.HasValue
+                    && account.AccountSubType != AccountSubType.BankAccount
+                    && account.AccountSubType != AccountSubType.CashAccount))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("accountId", account.Id)
+                    .WithData("detail", $"{account.AccountName} must be a Bank or Cash account that is not a group.");
             }
 
             if (account.CompanyId != Guid.Empty && input.CompanyId != Guid.Empty && account.CompanyId != input.CompanyId)
@@ -501,5 +511,23 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
             performedByUserId: userId,
             details: $"Clearance date changed from {oldText} to {newText} via Bank Clearance Tool",
             tenantId: tenantId));
+    }
+
+    /// <summary>
+    /// Strictly validates the Bank Clearance Summary report account filter: must be a non-group
+    /// Bank or Cash account per ERPNext PR #71522 (<c>bank_clearance_summary.validate_account</c>).
+    /// </summary>
+    public static void ValidateBankClearanceSummaryAccountFilter(Account? account, Guid accountId)
+    {
+        var isBankOrCash = account != null
+            && (account.AccountSubType == AccountSubType.BankAccount || account.AccountSubType == AccountSubType.CashAccount);
+
+        if (account == null || !isBankOrCash || account.IsGroup)
+        {
+            var label = account?.AccountName ?? accountId.ToString();
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("accountId", accountId)
+                .WithData("detail", $"{label} must be a Bank or Cash account that is not a group.");
+        }
     }
 }

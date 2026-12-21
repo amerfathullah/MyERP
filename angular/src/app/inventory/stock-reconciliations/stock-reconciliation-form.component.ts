@@ -11,11 +11,14 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 export interface ReconciliationFormRow {
   itemId: string;
   warehouseId: string;
   batchNo?: string | null;
+  serialNo?: string | null;
+  useSerialBatchFields?: boolean;
   currentQuantity: number;
   currentValuationRate: number;
   newQuantity: number | null;
@@ -69,15 +72,26 @@ export function computeReconciliationPreview(row: ReconciliationFormRow): Reconc
 
 export function mapReconciliationPreviewRows(
   items: StockReconciliationItemPreviewDto[] | undefined,
+  defaultUseSerialBatchFields = false,
 ): ReconciliationFormRow[] {
-  return (items ?? []).filter(i => !!i.itemId && !!i.warehouseId).map(i => ({
-    itemId: i.itemId!,
-    warehouseId: i.warehouseId!,
-    currentQuantity: i.currentQuantity ?? 0,
-    currentValuationRate: i.currentValuationRate ?? 0,
-    newQuantity: i.currentQuantity ?? 0,
-    newValuationRate: i.currentValuationRate ?? 0,
-  }));
+  return (items ?? []).filter(i => !!i.itemId && !!i.warehouseId).map(i => {
+    const raw = i as StockReconciliationItemPreviewDto & { batchNo?: string | null; serialNo?: string | null };
+    const batchNo = raw.batchNo ?? null;
+    const serialNo = raw.serialNo ?? null;
+    // Per ERPNext PR #72111: rows fetched with batchNo or serialNo must set useSerialBatchFields = true
+    const useSerialBatchFields = !!(batchNo || serialNo) || defaultUseSerialBatchFields;
+    return {
+      itemId: i.itemId!,
+      warehouseId: i.warehouseId!,
+      batchNo,
+      serialNo,
+      useSerialBatchFields,
+      currentQuantity: i.currentQuantity ?? 0,
+      currentValuationRate: i.currentValuationRate ?? 0,
+      newQuantity: i.currentQuantity ?? 0,
+      newValuationRate: i.currentValuationRate ?? 0,
+    };
+  });
 }
 @Component({
   selector: 'app-sr-form', standalone: true,
@@ -198,7 +212,7 @@ export class StockReconciliationFormComponent implements OnInit {
   warehouses = signal<{ id: string; name: string }[]>([]);
 
   form: any = {
-    postingDate: new Date().toISOString().split('T')[0], purpose: 'Stock Count',
+    postingDate: todayLocalDate(), purpose: 'Stock Count',
     items: [{ itemId: '', warehouseId: '', currentQuantity: 0, currentValuationRate: 0, newQuantity: null, newValuationRate: null }]
   };
 

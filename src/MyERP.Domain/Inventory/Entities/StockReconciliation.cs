@@ -375,6 +375,29 @@ public class StockReconciliation : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return kept;
     }
+
+    /// <summary>
+    /// Keeps serial/batch mode and empty-batch valuation rate consistent on fetched Stock Reconciliation items
+    /// per ERPNext PR #72111 (<c>stock_reconciliation.py</c> &amp; <c>stock_reconciliation.js</c>):
+    /// - Forces <c>UseSerialBatchFields = true</c> whenever a fetched row carries a <paramref name="batchNo"/>
+    ///   or <paramref name="serialNo"/>, otherwise falls back to <paramref name="userDefaultUseSerialBatchFields"/>.
+    /// - Zeroes <c>ValuationRate</c> when <paramref name="qty"/> is 0 and <paramref name="hasBatchNo"/> is true.
+    /// </summary>
+    public static (bool UseSerialBatchFields, decimal ValuationRate) ResolveFetchedRowSerialBatchMode(
+        string? batchNo,
+        string? serialNo,
+        decimal qty,
+        decimal valuationRate,
+        bool hasBatchNo,
+        bool userDefaultUseSerialBatchFields = false)
+    {
+        var useSerialBatchFields = !string.IsNullOrWhiteSpace(batchNo)
+            || !string.IsNullOrWhiteSpace(serialNo)
+            || userDefaultUseSerialBatchFields;
+
+        var normalizedRate = qty == 0m && hasBatchNo ? 0m : valuationRate;
+        return (useSerialBatchFields, normalizedRate);
+    }
 }
 
 public readonly record struct StockReconciliationRowValidationInput(

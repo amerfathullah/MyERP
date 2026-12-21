@@ -519,6 +519,64 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
+    /// Returns true when a Written Down Value asset's stored depreciation rate was derived from previous
+    /// asset values (not manually entered) and unchanged by the current edit per ERPNext PR #70558
+    /// (<c>Asset.is_derived_rate_unchanged</c>).
+    /// </summary>
+    public bool IsDerivedWdvRateUnchanged(
+        decimal previousRate,
+        decimal previousInitialBookValue,
+        decimal previousSalvageValue,
+        int previousUsefulLifeMonths,
+        bool previousRateWasEntered)
+    {
+        if (DepreciationMethod != DepreciationMethod.WrittenDownValue
+            || ExpectedValueAfterUsefulLife <= 0m
+            || IsRateOfDepreciationEntered
+            || previousRateWasEntered)
+        {
+            return false;
+        }
+
+        if (Math.Round(previousRate, 4) != Math.Round(DepreciationRate, 4))
+        {
+            return false;
+        }
+
+        // Legacy rows saved before IsRateOfDepreciationEntered existed have it false, so check against old derived rate
+        var oldDerived = CalculateWrittenDownValueRate(previousInitialBookValue, previousSalvageValue, previousUsefulLifeMonths);
+        return Math.Round(previousRate, 4) == oldDerived;
+    }
+
+    /// <summary>
+    /// Re-derives the Written Down Value depreciation rate from current asset cost, salvage value, and useful life
+    /// when the stored rate was derived from previous values and left unchanged by the user per ERPNext PR #70558
+    /// (<c>Asset.set_depreciation_rate</c>). Returns true if the rate was updated.
+    /// </summary>
+    public bool ReDeriveWrittenDownValueRateIfUnchanged(
+        decimal previousRate,
+        decimal previousInitialBookValue,
+        decimal previousSalvageValue,
+        int previousUsefulLifeMonths,
+        bool previousRateWasEntered)
+    {
+        if (!IsDerivedWdvRateUnchanged(
+                previousRate,
+                previousInitialBookValue,
+                previousSalvageValue,
+                previousUsefulLifeMonths,
+                previousRateWasEntered))
+        {
+            return false;
+        }
+
+        var currentBookValue = TotalAssetCost + ValueAdjustmentAmount - OpeningAccumulatedDepreciation;
+        DepreciationRate = CalculateWrittenDownValueRate(currentBookValue, ExpectedValueAfterUsefulLife, UsefulLifeMonths);
+        IsRateOfDepreciationEntered = false;
+        return true;
+    }
+
+    /// <summary>
     /// (Re)generates the depreciation schedule. Preserves already-booked (GL-posted) rows —
     /// only unbooked rows are cleared and rebuilt. Regenerating the whole schedule from
     /// scratch would silently recreate fresh, unbooked duplicates of periods whose Journal

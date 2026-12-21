@@ -569,6 +569,24 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
 
         ClearanceDate = clearanceDate;
     }
+
+    /// <summary>
+    /// Resolves the party-account exchange rate for a reference row pointing to a reversed Payment Entry
+    /// per ERPNext PR #71837 (<c>payment_entry.get_reference_details</c>):
+    /// uses <paramref name="sourceExchangeRate"/> for <see cref="PaymentType.Receive"/> and
+    /// <paramref name="targetExchangeRate"/> for <see cref="PaymentType.Pay"/>, falling back to <c>1</c>.
+    /// </summary>
+    public static decimal ResolveReversePaymentReferenceExchangeRate(
+        PaymentType reversePaymentType,
+        decimal sourceExchangeRate,
+        decimal targetExchangeRate)
+    {
+        var rate = reversePaymentType == PaymentType.Receive
+            ? sourceExchangeRate
+            : targetExchangeRate;
+
+        return rate > 0m ? rate : 1m;
+    }
 }
 
 // Domain Events
