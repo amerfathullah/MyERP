@@ -2196,6 +2196,38 @@ public class PurchaseReceiptManager : DomainService
 
         return ComputeReturnedQtyLeftForInvoiceDebitNotes(returnedByPrItem, billedOnReturnsByPrItem);
     }
+
+    /// <summary>
+    /// Validates Purchase Receipt over-billing allowance per ERPNext PR #65432
+    /// (<c>purchase_receipt/services/billing_status.py: get_percent_billed_by_amount</c>):
+    /// computes <c>Round((billedAmount / billableAmount) * 100 - 100, 2)</c> without intermediate
+    /// 2-decimal truncation on the ratio so billing at the exact allowance limit is never rejected.
+    /// </summary>
+    public static void ValidateOverBillingAllowance(
+        string receiptItemReference,
+        string itemCode,
+        decimal billedAmount,
+        decimal billableAmount,
+        decimal overBillingAllowancePercent,
+        bool hasRoleAllowedToOverBill = false)
+    {
+        if (billableAmount <= 0m || billedAmount <= billableAmount)
+        {
+            return;
+        }
+
+        var perOverBilled = Math.Round((billedAmount / billableAmount) * 100m - 100m, 2, MidpointRounding.AwayFromZero);
+        if (perOverBilled > overBillingAllowancePercent && !hasRoleAllowedToOverBill)
+        {
+            var excess = Math.Round(perOverBilled - overBillingAllowancePercent, 2, MidpointRounding.AwayFromZero);
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("receiptItem", receiptItemReference)
+                .WithData("itemCode", itemCode)
+                .WithData("excessPercent", excess)
+                .WithData("detail",
+                    $"Over Billing Allowance exceeded for Purchase Receipt Item {receiptItemReference} ({itemCode}) by {excess}%.");
+        }
+    }
 }
 
 public readonly record struct PurchaseReceiptReturnUomRow(

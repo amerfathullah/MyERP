@@ -3548,6 +3548,71 @@ public class StockReservationManager : DomainService
 
         return nonEmpty;
     }
+
+    /// <summary>
+    /// Returns true when a Pick List still has at least one row without a Sales Order whose
+    /// <c>PickedQty &gt; DeliveredQty</c> per ERPNext PR #65434 (<c>pick_list/mapper.py: create_delivery</c>),
+    /// preventing creation of duplicate deliveries for already-delivered non-SO Pick List rows.
+    /// </summary>
+    public static bool HasUndeliveredPickListRowsWithoutSalesOrder(
+        IEnumerable<(Guid? SalesOrderId, decimal PickedQty, decimal DeliveredQty)>? locations,
+        int precision = 4)
+    {
+        if (locations == null)
+        {
+            return false;
+        }
+
+        foreach (var (salesOrderId, pickedQty, deliveredQty) in locations)
+        {
+            var hasSo = salesOrderId.HasValue && salesOrderId.Value != Guid.Empty;
+            if (!hasSo && Math.Round(pickedQty - deliveredQty, precision, MidpointRounding.AwayFromZero) > 0m)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Selects only untransferred serial numbers still present in stock for the next Stock Entry
+    /// created from a partially transferred Pick List row per ERPNext PR #65378
+    /// (<c>pick_list/mapper.py: get_pending_serial_nos</c>).
+    /// </summary>
+    public static IReadOnlyList<string> GetPendingSerialNosForPickListTransfer(
+        IEnumerable<string>? rowSerialNos,
+        IReadOnlySet<string>? serialNosInStock,
+        decimal pendingStockQty)
+    {
+        if (rowSerialNos == null || serialNosInStock == null || pendingStockQty <= 0m)
+        {
+            return Array.Empty<string>();
+        }
+
+        var maxCount = (int)Math.Floor(pendingStockQty);
+        if (maxCount <= 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        var result = new List<string>(maxCount);
+        foreach (var sn in rowSerialNos)
+        {
+            if (string.IsNullOrWhiteSpace(sn)) continue;
+            var trimmed = sn.Trim();
+            if (serialNosInStock.Contains(trimmed))
+            {
+                result.Add(trimmed);
+                if (result.Count >= maxCount)
+                {
+                    break;
+                }
+            }
+        }
+
+        return result;
+    }
 }
 
 public readonly record struct PickListPackedComponentRow(

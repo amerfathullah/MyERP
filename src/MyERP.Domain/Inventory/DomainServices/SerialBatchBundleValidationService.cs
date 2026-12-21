@@ -2743,7 +2743,117 @@ public class SerialBatchBundleValidationService : DomainService
 
         return (unchangedSerials, unchangedBatches);
     }
+
+    /// <summary>
+    /// Removes serial numbers and decrements batch quantities already taken by earlier deliveries of a
+    /// Pick List row when duplicating a Pick List Serial and Batch Bundle for the next Delivery Note
+    /// per ERPNext PRs #65435 &amp; #65379 (<c>selling_controller.py: remove_delivered_entries</c>).
+    /// </summary>
+    public static IReadOnlyList<PickListBundleEntry> RemoveDeliveredEntriesFromPickListBundle(
+        IEnumerable<PickListBundleEntry>? bundleEntries,
+        IEnumerable<PickListBundleEntry>? priorDeliveredEntries,
+        int precision = 4)
+    {
+        if (bundleEntries == null)
+        {
+            return Array.Empty<PickListBundleEntry>();
+        }
+
+        var deliveredSerials = new HashSet<string>(StringComparer.Ordinal);
+        var deliveredBatchQty = new Dictionary<string, decimal>(StringComparer.Ordinal);
+
+        if (priorDeliveredEntries != null)
+        {
+            foreach (var d in priorDeliveredEntries)
+            {
+                if (!string.IsNullOrWhiteSpace(d.SerialNo))
+                {
+                    deliveredSerials.Add(d.SerialNo.Trim());
+                }
+                else if (!string.IsNullOrWhiteSpace(d.BatchNo))
+                {
+                    var b = d.BatchNo.Trim();
+                    deliveredBatchQty[b] = deliveredBatchQty.GetValueOrDefault(b, 0m) + Math.Abs(d.Qty);
+                }
+            }
+        }
+
+        var remaining = new List<PickListBundleEntry>();
+        foreach (var row in bundleEntries)
+        {
+            if (!string.IsNullOrWhiteSpace(row.SerialNo))
+            {
+                if (!deliveredSerials.Contains(row.SerialNo.Trim()))
+                {
+                    remaining.Add(row);
+                }
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(row.BatchNo))
+            {
+                var b = row.BatchNo.Trim();
+                var alreadyDelivered = deliveredBatchQty.GetValueOrDefault(b, 0m);
+                var absQty = Math.Abs(row.Qty);
+                var taken = Math.Min(alreadyDelivered, absQty);
+                deliveredBatchQty[b] = alreadyDelivered - taken;
+
+                var leftAbs = Math.Round(absQty - taken, precision, MidpointRounding.AwayFromZero);
+                if (leftAbs > 0m)
+                {
+                    var signedQty = row.Qty < 0m ? -leftAbs : leftAbs;
+                    remaining.Add(row with { Qty = signedQty });
+                }
+                continue;
+            }
+
+            remaining.Add(row);
+        }
+
+        return remaining;
+    }
+
+    /// <summary>
+    /// Determines whether a Serial and Batch Bundle should appear in the Serial and Batch Summary report
+    /// per ERPNext PR #65380 (<c>serial_and_batch_summary.py</c>):
+    /// Pick List bundles only reserve stock and are excluded unless the user explicitly filters by Pick List.
+    /// </summary>
+    public static bool ShouldIncludeBundleInSummaryReport(
+        string? bundleVoucherType,
+        string? requestedVoucherTypeFilter)
+    {
+        var isPickList = string.Equals(
+            bundleVoucherType?.Replace(" ", string.Empty, StringComparison.Ordinal).Trim(),
+            "PickList",
+            StringComparison.OrdinalIgnoreCase);
+
+        if (!isPickList)
+        {
+            return true;
+        }
+
+        return !string.IsNullOrWhiteSpace(requestedVoucherTypeFilter)
+            && string.Equals(
+                requestedVoucherTypeFilter.Replace(" ", string.Empty, StringComparison.Ordinal).Trim(),
+                "PickList",
+                StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Determines whether a Serial and Batch Bundle belongs in valuation ledger lots per ERPNext PR #65380
+    /// (<c>valuation_adjustment.py: get_ledger_lots</c>): Pick List bundles move no stock and are always excluded.
+    /// </summary>
+    public static bool ShouldIncludeBundleInValuationLedgerLots(string? bundleVoucherType)
+    {
+        var normalized = bundleVoucherType?.Replace(" ", string.Empty, StringComparison.Ordinal).Trim() ?? string.Empty;
+        return !normalized.Equals("PickList", StringComparison.OrdinalIgnoreCase);
+    }
 }
+
+public readonly record struct PickListBundleEntry(
+    string? SerialNo,
+    string? BatchNo,
+    decimal Qty);
 
 /// <summary>Outward batch bundle row with its linked order IDs for per-row own-voucher intersection (ERPNext PR #71865).</summary>
 public readonly record struct OutwardBatchRowUsage(
