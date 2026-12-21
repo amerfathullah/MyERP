@@ -296,6 +296,21 @@ public class PaymentRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return resolved.Values.ToList();
     }
+
+    /// <summary>
+    /// Enforces the caller's own Submit permission when <c>make_payment_request</c> is asked to
+    /// immediately submit a newly inserted Payment Request per ERPNext PR #62729
+    /// (<c>payment_request.py: make_payment_request</c>): insert may run with elevated permissions,
+    /// but submit must still verify the caller's Submit permission.
+    /// </summary>
+    public static void ValidateSubmitPermissionOnCreate(bool submitDoc, bool callerHasSubmitPermission)
+    {
+        if (submitDoc && !callerHasSubmitPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Not permitted to submit Payment Request.");
+        }
+    }
 }
 
 public enum PaymentRequestStatus

@@ -367,4 +367,23 @@ public class EmployeeLifecycleManager : DomainService
             ?? (string.IsNullOrWhiteSpace(personalEmail) ? null : personalEmail.Trim())
             ?? (string.IsNullOrWhiteSpace(companyEmail) ? null : companyEmail.Trim());
     }
+
+    /// <summary>
+    /// Determines whether changing an Employee's status back to <c>Active</c> may re-enable its
+    /// disabled linked User per ERPNext PR #62548 (<c>employee.py: can_reenable_user</c>):
+    /// allowed if the caller can write Users, OR if the last <c>enabled</c> version change was
+    /// made by a user without role-level User write permission (meaning an Employee status change disabled it).
+    /// </summary>
+    public static bool CanReenableUserFromEmployeeStatus(
+        bool callerHasUserWritePermission,
+        bool hasLastEnabledVersionChange,
+        bool lastModifierHadRoleUserWritePermission)
+    {
+        if (callerHasUserWritePermission)
+        {
+            return true;
+        }
+
+        return hasLastEnabledVersionChange && !lastModifierHadRoleUserWritePermission;
+    }
 }

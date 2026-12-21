@@ -2973,6 +2973,39 @@ public class WorkOrderManager : DomainService
         availableStockByItem[subAssemblyItemId] = 0m;
         return requiredQty - availableQty;
     }
+
+    /// <summary>
+    /// Computes the missing <c>FgCompletedQty</c> to restore on a submitted non-return
+    /// <c>Material Transfer for Manufacture</c> Stock Entry created from a Material Request for a Job Card
+    /// whose <c>FgCompletedQty</c> was saved as 0 per ERPNext PR #62572
+    /// (<c>set_fg_qty_on_job_card_material_request_transfers.py</c>).
+    /// </summary>
+    public static decimal ResolveMissingJobCardMaterialRequestTransferFgQty(
+        bool isSubmitted,
+        string? purpose,
+        Guid? jobCardId,
+        decimal currentFgCompletedQty,
+        bool isReturn,
+        bool hasMaterialRequestItem,
+        decimal jobCardForQuantity,
+        decimal jobCardTransferredQty,
+        int precision = 4)
+    {
+        var normalizedPurpose = (purpose ?? string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        if (!isSubmitted
+            || isReturn
+            || !hasMaterialRequestItem
+            || !jobCardId.HasValue
+            || jobCardId.Value == Guid.Empty
+            || currentFgCompletedQty != 0m
+            || !normalizedPurpose.Equals("MaterialTransferforManufacture", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0m;
+        }
+
+        var missing = Math.Round(jobCardForQuantity - jobCardTransferredQty, precision, MidpointRounding.AwayFromZero);
+        return missing > 0m ? missing : 0m;
+    }
 }
 
 public readonly record struct PlanWorkOrderOperationCoverage(

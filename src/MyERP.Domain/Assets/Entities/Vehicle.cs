@@ -68,4 +68,38 @@ public class Vehicle : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void Disable() => IsDisabled = true;
     public void Enable() => IsDisabled = false;
+
+    /// <summary>
+    /// Validates optional insurance start/end dates and carbon check date per ERPNext PR #62337
+    /// (<c>vehicle.py: validate</c>): allows missing insurance start or end date without error,
+    /// rejects start date after end date when both are present, and rejects future carbon check dates.
+    /// </summary>
+    public void ValidateInsuranceDates(DateTime? carbonCheckDate = null, DateTime? today = null)
+    {
+        if (InsuranceStartDate.HasValue && InsuranceEndDate.HasValue
+            && InsuranceStartDate.Value.Date > InsuranceEndDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Insurance Start date should be less than Insurance End date.");
+        }
+
+        var referenceToday = (today ?? DateTime.UtcNow).Date;
+        if (carbonCheckDate.HasValue && carbonCheckDate.Value.Date > referenceToday)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Last carbon check date cannot be a future date.");
+        }
+    }
+
+    /// <summary>
+    /// Returns Vehicle dashboard linked transaction doctypes per ERPNext PR #62337
+    /// (<c>vehicle_dashboard.py: get_data</c>): includes <c>Vehicle Log</c> only when installed/enabled,
+    /// always including <c>Delivery Trip</c>.
+    /// </summary>
+    public static System.Collections.Generic.IReadOnlyList<string> GetDashboardTransactionDocTypes(bool hasVehicleLogDocType)
+    {
+        return hasVehicleLogDocType
+            ? new[] { "Vehicle Log", "Delivery Trip" }
+            : new[] { "Delivery Trip" };
+    }
 }

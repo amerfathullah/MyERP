@@ -163,6 +163,20 @@ public class PartyDefaultsService : DomainService
     {
         return false;
     }
+
+    /// <summary>
+    /// Resolves the Company Address lookup filter for a document per ERPNext PR #62703
+    /// (<c>queries.js: company_address_query</c>): safely handles documents without an <c>items</c> table
+    /// (such as Dunning) instead of throwing on null items, returning unfiltered (<c>null</c>) for drop-ship
+    /// orders and filtering to <paramref name="companyId"/> otherwise.
+    /// </summary>
+    public static Guid? ResolveCompanyAddressQueryFilter(
+        Guid? companyId,
+        IEnumerable<bool>? itemDeliveredBySupplierFlags)
+    {
+        var isDropShip = itemDeliveredBySupplierFlags != null && itemDeliveredBySupplierFlags.Any(flag => flag);
+        return isDropShip ? null : companyId;
+    }
 }
 
 public sealed record AddressTemplateEntry(

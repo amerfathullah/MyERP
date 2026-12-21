@@ -1029,6 +1029,65 @@ public class DocumentPostingOrchestrator : DomainService
         var date = (explicitPostingDate ?? originalPostingDate).Date;
         return (date, date, true);
     }
+
+    /// <summary>
+    /// Enforces both document read permission and target ledger (<c>GL Entry</c> / <c>Stock Ledger Entry</c>)
+    /// read permission before generating a ledger preview per ERPNext PR #62679 (<c>stock_controller.py</c>).
+    /// </summary>
+    public static void ValidateLedgerPreviewAccess(
+        string ledgerType,
+        bool hasDocumentReadPermission,
+        bool hasLedgerReadPermission)
+    {
+        if (!hasDocumentReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Not permitted to read the source document for ledger preview.");
+        }
+
+        if (!hasLedgerReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("ledgerType", ledgerType)
+                .WithData("detail", $"Not permitted to read {ledgerType} for ledger preview.");
+        }
+    }
+
+    /// <summary>
+    /// Determines whether the Accounting/Stock Ledger preview button should be displayed on a draft
+    /// document per ERPNext PR #62679 (<c>ledger_preview.js</c>).
+    /// </summary>
+    public static bool ShouldShowLedgerPreviewButton(bool isNewDocument, bool isDraft, bool canReadLedger)
+        => !isNewDocument && isDraft && canReadLedger;
+
+    /// <summary>
+    /// Applies field-level data masking to ledger preview rows per ERPNext PR #62796
+    /// (<c>ledger_preview.py: mask_dict_results</c>), replacing values for any field in
+    /// <paramref name="maskedFieldNames"/> with <c>"********"</c>.
+    /// </summary>
+    public static List<Dictionary<string, object?>> MaskLedgerPreviewEntries(
+        IEnumerable<IDictionary<string, object?>>? entries,
+        IReadOnlySet<string>? maskedFieldNames)
+    {
+        var result = new List<Dictionary<string, object?>>();
+        if (entries == null)
+        {
+            return result;
+        }
+
+        var hasMasks = maskedFieldNames != null && maskedFieldNames.Count > 0;
+        foreach (var row in entries)
+        {
+            var copy = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (key, value) in row)
+            {
+                copy[key] = hasMasks && maskedFieldNames!.Contains(key) ? "********" : value;
+            }
+            result.Add(copy);
+        }
+
+        return result;
+    }
 }
 
 /// <summary>Payment allocation against a specific invoice.</summary>

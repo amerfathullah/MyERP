@@ -232,13 +232,16 @@ public class ChartOfAccountsImportService : DomainService
             }
         }
 
-        // Auto-assign default accounts on company based on created accounts (per ERPNext set_default_accounts)
+        // Auto-assign default accounts on company based on created accounts (per ERPNext set_default_accounts & PR #62557)
         if (company != null && _companyRepository != null)
         {
             var leafAccounts = createdAccounts.Where(a => !a.IsGroup).ToList();
+            var companyCurrency = company.CurrencyCode ?? "MYR";
 
-            company.DefaultReceivableAccountId = leafAccounts.FirstOrDefault(a => a.AccountSubType == AccountSubType.AccountsReceivable || a.AccountName.Contains("Receivable", StringComparison.OrdinalIgnoreCase))?.Id;
-            company.DefaultPayableAccountId = leafAccounts.FirstOrDefault(a => a.AccountSubType == AccountSubType.AccountsPayable || a.AccountName.Contains("Payable", StringComparison.OrdinalIgnoreCase))?.Id;
+            company.DefaultReceivableAccountId = SelectDefaultAccountInCompanyCurrency(
+                leafAccounts, companyCurrency, AccountSubType.AccountsReceivable, "Receivable");
+            company.DefaultPayableAccountId = SelectDefaultAccountInCompanyCurrency(
+                leafAccounts, companyCurrency, AccountSubType.AccountsPayable, "Payable");
             company.DefaultIncomeAccountId = leafAccounts.FirstOrDefault(a => a.AccountType == AccountType.Revenue && (a.AccountName.Contains("Sales", StringComparison.OrdinalIgnoreCase) || a.AccountName.Contains("Revenue", StringComparison.OrdinalIgnoreCase)))?.Id;
             company.DefaultExpenseAccountId = leafAccounts.FirstOrDefault(a => a.AccountType == AccountType.Expense && (a.AccountName.Contains("Cost of Goods", StringComparison.OrdinalIgnoreCase) || a.AccountName.Contains("Operating", StringComparison.OrdinalIgnoreCase)))?.Id;
             company.DefaultTaxPayableAccountId = leafAccounts.FirstOrDefault(a => a.AccountSubType == AccountSubType.TaxPayable || a.AccountName.Contains("SST", StringComparison.OrdinalIgnoreCase))?.Id;
@@ -256,6 +259,32 @@ public class ChartOfAccountsImportService : DomainService
         }
 
         return createdAccounts.Count;
+    }
+
+    /// <summary>
+    /// Selects a default Receivable or Payable leaf account matching the company's currency
+    /// per ERPNext PR #62557 (<c>chart_of_accounts_importer.py: set_default_accounts</c>),
+    /// avoiding selection of foreign-currency Receivable/Payable accounts as company defaults.
+    /// </summary>
+    public static Guid? SelectDefaultAccountInCompanyCurrency(
+        IEnumerable<Account>? leafAccounts,
+        string companyCurrency,
+        AccountSubType subType,
+        string fallbackNameToken)
+    {
+        if (leafAccounts == null)
+        {
+            return null;
+        }
+
+        var currency = (companyCurrency ?? string.Empty).Trim();
+        return leafAccounts
+            .FirstOrDefault(a => !a.IsGroup
+                && string.Equals((a.Currency ?? string.Empty).Trim(), currency, StringComparison.OrdinalIgnoreCase)
+                && (a.AccountSubType == subType
+                    || (!string.IsNullOrWhiteSpace(fallbackNameToken)
+                        && a.AccountName.Contains(fallbackNameToken, StringComparison.OrdinalIgnoreCase))))
+            ?.Id;
     }
 
     /// <summary>
