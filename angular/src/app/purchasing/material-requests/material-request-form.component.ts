@@ -14,6 +14,7 @@ import { ItemDetailsService } from '../../proxy/inventory/item-details.service';
 import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import type { CompanyDto } from '../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -72,7 +73,7 @@ export class MaterialRequestFormComponent implements OnInit {
     this.form = this.fb.group({
       companyId: ['', Validators.required],
       requestType: [0, Validators.required],
-      requestDate: [new Date().toISOString().split('T')[0], Validators.required],
+      requestDate: [todayLocalDate(), Validators.required],
       requiredByDate: [''],
       sourceWarehouseId: [''],
       targetWarehouseId: [''],

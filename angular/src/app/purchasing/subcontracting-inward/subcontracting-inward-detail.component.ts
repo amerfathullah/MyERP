@@ -16,6 +16,7 @@ import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/v
 import { SubcontractingInwardOrderService } from '../../proxy/purchasing/subcontracting-inward-order.service';
 import type { SubcontractingInwardOrderActionSummaryDto } from '../../proxy/purchasing/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-subcontracting-inward-detail',
@@ -380,7 +381,7 @@ export class SubcontractingInwardDetailComponent implements OnInit {
     if (!items.length) return;
     this.isCreatingReceipt.set(true);
     this.scioService.receiveItems(this.orderId, {
-      postingDate: new Date().toISOString().split('T')[0],
+      postingDate: todayLocalDate(),
       items: items.map(i => ({
         subcontractingInwardOrderItemId: i.subcontractingInwardOrderItemId,
         itemId: i.itemId,

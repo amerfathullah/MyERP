@@ -14,6 +14,7 @@ import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-subcontracting-inward-form',
@@ -194,7 +195,7 @@ export class SubcontractingInwardFormComponent implements OnInit {
   form: FormGroup = this.fb.group({
     companyId: ['', Validators.required],
     supplierId: ['', Validators.required],
-    orderDate: [new Date().toISOString().substring(0, 10), Validators.required],
+    orderDate: [todayLocalDate(), Validators.required],
     currencyCode: [this.companyContext.currentCurrency?.() || 'MYR', Validators.required],
     salesOrderId: [''],
     subcontractingOrderId: [''],

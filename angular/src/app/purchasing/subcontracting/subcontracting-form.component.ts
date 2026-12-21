@@ -13,6 +13,7 @@ import type { SubcontractingBomItemsDto } from '../../proxy/manufacturing/models
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface ScoFormItem {
   itemId: string;
@@ -175,7 +176,7 @@ export class SubcontractingFormComponent implements OnInit {
 
   form = {
     supplierId: '',
-    orderDate: new Date().toISOString().substring(0, 10),
+    orderDate: todayLocalDate(),
     purchaseOrderId: '',
     notes: '',
     items: [{ itemId: '', itemName: '', qty: 1, rate: 0, bomId: '', warehouseId: '' }] as ScoFormItem[],

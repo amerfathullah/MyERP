@@ -2009,6 +2009,168 @@ public class WorkOrderManager : DomainService
 
         return previousBomId != currentBomId || previousUseMultiLevelBom != currentUseMultiLevelBom;
     }
+
+    /// <summary>
+    /// Floors a plant-run quantity with epsilon guard (<c>1e-6</c>) to whole units or 3-decimal precision
+    /// per ERPNext PR #63842 (<c>work_order/services/plant_run/flow.py: floor_qty / math_floor</c>).
+    /// </summary>
+    public static decimal FloorPlantQty(decimal qty, bool mustBeWholeNumber)
+    {
+        return mustBeWholeNumber
+            ? Math.Floor(qty + 0.000001m)
+            : Math.Floor(qty * 1000m + 0.000001m) / 1000m;
+    }
+
+    /// <summary>
+    /// Ceils a plant-run quantity with epsilon guard (<c>1e-6</c>) to whole units or 3-decimal precision
+    /// per ERPNext PR #63842 (<c>work_order/services/plant_run/flow.py: ceil_qty / math_ceil</c>).
+    /// </summary>
+    public static decimal CeilPlantQty(decimal qty, bool mustBeWholeNumber)
+    {
+        return mustBeWholeNumber
+            ? Math.Ceiling(qty - 0.000001m)
+            : Math.Ceiling(qty * 1000m - 0.000001m) / 1000m;
+    }
+
+    /// <summary>
+    /// Computes the remaining closing quantity for a Work Order on the Plant Floor
+    /// per ERPNext PR #63842 (<c>PlantFlow.get_closing_qty</c>).
+    /// </summary>
+    public static decimal ComputePlantClosingQty(
+        decimal workOrderQty,
+        decimal producedQty,
+        decimal processLossQty,
+        bool mustBeWholeNumber)
+    {
+        var remaining = workOrderQty - producedQty - processLossQty;
+        return Math.Max(0m, CeilPlantQty(remaining, mustBeWholeNumber));
+    }
+
+    /// <summary>
+    /// Computes the upstream-constrained output limit for a Plant Floor stage
+    /// per ERPNext PR #63842 (<c>PlantFlow.get_output_limit</c>):
+    /// returns <c>null</c> when no earlier stages exist; otherwise returns
+    /// <c>floor_qty(min(earlier.MadeQty * stageOpQty / earlier.OpQty) - consumedOffset)</c>,
+    /// where <c>consumedOffset</c> is <paramref name="stageDoneQty"/> when semi-finished goods are skipped
+    /// and <paramref name="stageCompletedQty"/> otherwise.
+    /// </summary>
+    public static decimal? ComputePlantOutputLimit(
+        decimal stageOperationQty,
+        bool skipsSemiFinishedGoods,
+        decimal stageDoneQty,
+        decimal stageCompletedQty,
+        IReadOnlyList<(decimal MadeQty, decimal OperationQty)>? earlierStages)
+    {
+        if (earlierStages == null || earlierStages.Count == 0)
+        {
+            return null;
+        }
+
+        var minLimit = decimal.MaxValue;
+        foreach (var earlier in earlierStages)
+        {
+            var scaled = earlier.OperationQty > 0m
+                ? earlier.MadeQty * stageOperationQty / earlier.OperationQty
+                : 0m;
+            if (scaled < minLimit)
+            {
+                minLimit = scaled;
+            }
+        }
+
+        var offset = skipsSemiFinishedGoods ? stageDoneQty : stageCompletedQty;
+        return FloorPlantQty(minLimit - offset, mustBeWholeNumber: false);
+    }
+
+    /// <summary>
+    /// Computes weight-weighted lot share of passed inputs against planned inputs for a Plant Floor stage
+    /// per ERPNext PR #63842 (<c>PlantFlow.get_lot_share</c>): returns <c>1</c> when a stage has no
+    /// upstream semi-finished inputs.
+    /// </summary>
+    public static decimal ComputePlantLotShare(
+        IReadOnlyList<(decimal PlannedQty, decimal PassedQty, decimal WeightFactor)>? inputs)
+    {
+        if (inputs == null || inputs.Count == 0)
+        {
+            return 1m;
+        }
+
+        var plannedWeight = 0m;
+        var passedWeight = 0m;
+        foreach (var (plannedQty, passedQty, weightFactor) in inputs)
+        {
+            var factor = weightFactor > 0m ? weightFactor : 1m;
+            plannedWeight += plannedQty / factor;
+            passedWeight += passedQty / factor;
+        }
+
+        return plannedWeight > 0m ? passedWeight / plannedWeight : 0m;
+    }
+
+    /// <summary>
+    /// Computes planned lot output for a Plant Floor stage respecting whole-number UOM rounding and
+    /// upstream stage output limit per ERPNext PR #63842 (<c>PlantFlow.get_planned_output</c>).
+    /// </summary>
+    public static decimal ComputePlantPlannedOutput(
+        decimal stageOperationQty,
+        decimal doneShare,
+        decimal lotShare,
+        decimal doneQty,
+        decimal? outputLimit,
+        bool mustBeWholeNumber)
+    {
+        var total = stageOperationQty * (doneShare + lotShare);
+        var planned = FloorPlantQty(total, mustBeWholeNumber) - doneQty;
+        var bounded = outputLimit.HasValue ? Math.Min(planned, outputLimit.Value) : planned;
+        return FloorPlantQty(Math.Max(bounded, 0m), mustBeWholeNumber);
+    }
+
+    /// <summary>
+    /// Evaluates whether a Plant Floor stage has available input and is complete
+    /// per ERPNext PR #63842 (<c>PlantFlow.has_input</c> &amp; <c>PlantFlow.is_done</c>).
+    /// </summary>
+    public static (bool HasInput, bool IsDone) EvaluatePlantStageFlowState(
+        bool hasAnyCards,
+        bool hasOpenCard,
+        bool waitsForEarlierStages,
+        decimal? outputLimit,
+        bool allEarlierStagesDone,
+        IReadOnlyList<(decimal MadeQty, decimal WaitingQty, bool SourceStageDone)>? upstreamInputs)
+    {
+        const decimal epsilon = 0.001m;
+
+        bool hasInput;
+        if (waitsForEarlierStages)
+        {
+            hasInput = (outputLimit ?? 0m) > epsilon;
+        }
+        else if (upstreamInputs == null || upstreamInputs.Count == 0)
+        {
+            hasInput = true;
+        }
+        else
+        {
+            hasInput = upstreamInputs.All(u => u.MadeQty > 0m)
+                && upstreamInputs.Any(u => u.WaitingQty > epsilon);
+        }
+
+        bool isDone;
+        if (!hasAnyCards || hasOpenCard)
+        {
+            isDone = false;
+        }
+        else if (waitsForEarlierStages)
+        {
+            isDone = allEarlierStagesDone && !hasInput;
+        }
+        else
+        {
+            isDone = upstreamInputs == null
+                || upstreamInputs.All(u => u.SourceStageDone && u.WaitingQty <= epsilon);
+        }
+
+        return (hasInput, isDone);
+    }
 }
 
 public sealed record WorkOrderOperationCostInput(

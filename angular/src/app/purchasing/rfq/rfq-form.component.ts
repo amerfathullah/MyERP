@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { RequestForQuotationService } from '../../proxy/purchasing/request-for-quotation.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-rfq-form',
   standalone: true,
@@ -84,7 +85,7 @@ export class RfqFormComponent {
   saving = false;
   isDirty = false;
   form: any = {
-    transactionDate: new Date().toISOString().split('T')[0],
+    transactionDate: todayLocalDate(),
     currencyCode: this.companyContext.currentCurrency?.() || 'MYR',
     messageForSupplier: '',
     items: [{ itemId: '', description: '', qty: 1, uom: 'Unit' }],
