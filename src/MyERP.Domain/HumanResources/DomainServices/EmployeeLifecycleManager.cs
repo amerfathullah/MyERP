@@ -331,4 +331,40 @@ public class EmployeeLifecycleManager : DomainService
     {
         return userEmailChanged && ResolvePreferredEmailField(preferredContactEmail) == "UserId";
     }
+
+    /// <summary>
+    /// Returns the email of a linked User excluding standard system accounts (<c>Administrator</c>, <c>Guest</c>)
+    /// per ERPNext PR #69638 (<c>employee.py: get_linked_user_email</c>).
+    /// </summary>
+    public static string? ResolveLinkedUserEmail(string? userId, string? userEmail)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return null;
+        }
+
+        var trimmedUser = userId.Trim();
+        if (string.Equals(trimmedUser, "Administrator", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmedUser, "Guest", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return string.IsNullOrWhiteSpace(userEmail) ? null : userEmail.Trim();
+    }
+
+    /// <summary>
+    /// Resolves an Employee's contact email in priority order: linked User email (excluding standard users),
+    /// personal email, then company email per ERPNext PR #69638 (<c>employee.py: get_employee_email</c>).
+    /// </summary>
+    public static string? ResolveEmployeeEmail(
+        string? userId,
+        string? userEmail,
+        string? personalEmail,
+        string? companyEmail)
+    {
+        return ResolveLinkedUserEmail(userId, userEmail)
+            ?? (string.IsNullOrWhiteSpace(personalEmail) ? null : personalEmail.Trim())
+            ?? (string.IsNullOrWhiteSpace(companyEmail) ? null : companyEmail.Trim());
+    }
 }

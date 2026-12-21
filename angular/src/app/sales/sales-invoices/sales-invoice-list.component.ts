@@ -18,6 +18,7 @@ import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
 import type { SalesInvoiceListSummaryDto } from '../../proxy/sales/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-invoice-list',
@@ -224,7 +225,7 @@ export class SalesInvoiceListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isBulkProcessing = false;
-        this.toaster.error(this.extractErrorMessage(err, '::BulkOperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::BulkOperationFailed')));
       },
     });
   }
@@ -250,7 +251,7 @@ export class SalesInvoiceListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isBulkProcessing = false;
-        this.toaster.error(this.extractErrorMessage(err, '::BulkOperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::BulkOperationFailed')));
       },
     });
   }
@@ -312,7 +313,7 @@ export class SalesInvoiceListComponent implements OnInit {
         },
         error: (err: any) => {
           this.isBulkProcessing = false;
-          this.toaster.error(this.extractErrorMessage(err, '::LhdnBatchSubmitFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::LhdnBatchSubmitFailed')));
         },
       });
     }
@@ -344,17 +345,11 @@ export class SalesInvoiceListComponent implements OnInit {
         },
         error: (err: any) => {
           this.isBulkProcessing = false;
-          this.toaster.error(this.extractErrorMessage(err, '::FailedToConsolidateInvoices'), '::ConsolidateInvoices');
+          this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::FailedToConsolidateInvoices')), '::ConsolidateInvoices');
         }
       });
     }
 
-    private extractErrorMessage(err: any, fallbackKey: string): string {
-      return err?.error?.error?.data?.detail
-        || err?.error?.error?.message
-        || this.l.instant(fallbackKey);
-    }
-  
     // ── Outstanding & Overdue Helpers ──
 
   getOutstanding(inv: any): number {

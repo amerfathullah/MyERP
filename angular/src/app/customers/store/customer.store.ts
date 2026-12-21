@@ -6,6 +6,7 @@ import { pipe, switchMap, tap, catchError, EMPTY } from 'rxjs';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import type { CustomerDto, CreateUpdateCustomerDto, GetCustomerListDto } from '../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type CustomerEntity = CustomerDto & { id: EntityId };
 
@@ -38,7 +39,7 @@ export const CustomerStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(extractErrorMessage(err, '::FailedToLoad'));
+          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -55,7 +56,7 @@ export const CustomerStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(extractErrorMessage(err, '::CreateFailed'));
+          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
           return EMPTY;
         }),
       )
@@ -72,7 +73,7 @@ export const CustomerStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(extractErrorMessage(err, '::UpdateFailed'));
+          toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
           return EMPTY;
         }),
       )
@@ -88,7 +89,7 @@ export const CustomerStore = signalStore(
           }),
         )),
         catchError((err) => {
-          toaster.error(extractErrorMessage(err, '::DeleteFailed'));
+          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
           return EMPTY;
         }),
       )
@@ -102,10 +103,3 @@ export const CustomerStore = signalStore(
     },
   })),
 );
-
-function extractErrorMessage(err: any, fallback: string): string {
-  return err?.error?.error?.data?.detail
-    || err?.error?.error?.data?.reason
-    || err?.error?.error?.message
-    || fallback;
-}

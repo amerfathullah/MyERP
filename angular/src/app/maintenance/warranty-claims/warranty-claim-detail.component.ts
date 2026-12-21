@@ -8,6 +8,7 @@ import { WarrantyClaimService } from '../../proxy/maintenance/warranty-claim.ser
 import type { WarrantyClaimDto } from '../../proxy/maintenance/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-warranty-claim-detail',
@@ -159,7 +160,7 @@ export class WarrantyClaimDetailComponent implements OnInit {
       next: (c: any) => { this.claim.set(c); this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoad'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l('::FailedToLoad')));
       }
     });
   }
@@ -170,7 +171,7 @@ export class WarrantyClaimDetailComponent implements OnInit {
   startWork() {
     this.claimService.startWork(this.claimId).subscribe({
       next: () => { this.toaster.success(this.l('::WorkStarted')); this.loadClaim(); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l('::OperationFailed')))
     });
   }
 
@@ -179,7 +180,7 @@ export class WarrantyClaimDetailComponent implements OnInit {
   closeClaim(resolution: string) {
     this.claimService.close(this.claimId, resolution).subscribe({
       next: () => { this.toaster.success(this.l('::ClaimClosed')); this.showResolutionPrompt.set(false); this.loadClaim(); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l('::OperationFailed')))
     });
   }
 
@@ -188,7 +189,7 @@ export class WarrantyClaimDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.claimService.cancel(this.claimId).subscribe({
         next: () => { this.toaster.success(this.l('::SuccessfullyCancelled')); this.loadClaim(); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l('::OperationFailed')))
       });
     });
   }
@@ -204,17 +205,10 @@ export class WarrantyClaimDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.creatingVisit.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l('::OperationFailed')));
       }
     });
   }
 
   private l(key: string): string { return this.localization.instant(key); }
-
-  private extractErrorMessage(err: any, fallbackKey: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || this.l(fallbackKey);
-  }
 }

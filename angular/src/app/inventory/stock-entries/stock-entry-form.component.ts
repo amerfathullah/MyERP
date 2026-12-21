@@ -18,6 +18,7 @@ import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.dir
 import { BarcodeScannerComponent, ScanEvent } from '../../shared/components/barcode-scanner/barcode-scanner.component';
 import { ItemPickerComponent } from '../../shared/components/item-picker/item-picker.component';
 import type { ItemDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 // Map display labels → numeric enum values for API
 const ENTRY_TYPE_TO_ENUM: Record<string, number> = {
@@ -130,11 +131,11 @@ export class StockEntryFormComponent implements OnInit {
     const cid = companyId || this.form?.get('companyId')?.value || this.companyContext?.currentCompanyId?.() || undefined;
     this.mfgService.getWorkOrderList({ companyId: cid, maxResultCount: 100, skipCount: 0, sorting: '' } as any).subscribe({
       next: (res: any) => this.workOrders.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     this.mfgService.getBomList({ companyId: cid, maxResultCount: 100, skipCount: 0, sorting: '' } as any).subscribe({
       next: (res: any) => this.boms.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -268,7 +269,7 @@ export class StockEntryFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoadingBOM = false;
-        this.toaster.warn(this.extractErrorMessage(err, '::CouldNotLoadBomItems'));
+        this.toaster.warn(extractAbpErrorMessage(err, '::CouldNotLoadBomItems'));
       },
     });
   }
@@ -304,7 +305,7 @@ export class StockEntryFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoadingBOM = false;
-        this.toaster.warn(this.extractErrorMessage(err, '::CouldNotLoadBomItems'));
+        this.toaster.warn(extractAbpErrorMessage(err, '::CouldNotLoadBomItems'));
       },
     });
   }
@@ -354,7 +355,7 @@ export class StockEntryFormComponent implements OnInit {
         this.toaster.success('::ItemsLoadedFromMaterialRequest', undefined, { messageLocalizationParams: [String(result.items?.length ?? 0)] });
       },
       error: (err: any) => {
-        this.toaster.warn(this.extractErrorMessage(err, '::CouldNotLoadMaterialRequestItems'));
+        this.toaster.warn(extractAbpErrorMessage(err, '::CouldNotLoadMaterialRequestItems'));
       },
     });
   }
@@ -600,7 +601,7 @@ export class StockEntryFormComponent implements OnInit {
           }
         }
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -684,12 +685,12 @@ export class StockEntryFormComponent implements OnInit {
     if (this.isEditMode) {
       this.service.update(this.entityId!, dto).subscribe({
         next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullyUpdated'); this.router.navigate(['/inventory/stock-entries', this.entityId]); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::UpdateFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::UpdateFailed')),
       });
     } else {
       this.service.create(dto).subscribe({
         next: () => { this.form.markAsPristine(); this.toaster.success('::SuccessfullyCreated'); this.router.navigate(['/inventory/stock-entries']); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::CreateFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::CreateFailed')),
       });
     }
   }
@@ -697,13 +698,5 @@ export class StockEntryFormComponent implements OnInit {
   cancel(): void {
     this.router.navigate(['/inventory/stock-entries']);
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   hasUnsavedChanges(): boolean { return this.form.dirty; }
 }

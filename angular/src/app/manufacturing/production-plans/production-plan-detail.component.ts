@@ -13,6 +13,7 @@ import { ProductionPlanService } from '../../proxy/manufacturing/production-plan
 import type { PooledBinDetailsDto, ProductionPlanSummaryDto, ProductionPlanVisualizerDto } from '../../proxy/manufacturing/models';
 
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-production-plan-detail',
@@ -71,7 +72,7 @@ export class ProductionPlanDetailComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 
   private localization = inject(LocalizationService);
@@ -112,7 +113,7 @@ export class ProductionPlanDetailComponent implements OnInit {
         this.loadingBinItemId.set(null);
         this.pooledBins.update(map => ({ ...map, [mr.itemId]: details }));
       },
-      error: (err: any) => { this.loadingBinItemId.set(null); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.loadingBinItemId.set(null); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -207,16 +208,9 @@ export class ProductionPlanDetailComponent implements OnInit {
         this.downloadingMaterials.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToDownloadRawMaterials'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToDownloadRawMaterials'));
         this.downloadingMaterials.set(false);
       },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

@@ -13,6 +13,7 @@ import { PosOpeningService } from '../../proxy/sales/pos-opening.service';
 import { ModeOfPaymentService } from '../../proxy/accounting/mode-of-payment.service';
 import type { PosClosingInvoiceDto, PosOpeningDto } from '../../proxy/sales/models';
 import type { ModeOfPaymentDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-pos-closing-form',
@@ -186,12 +187,12 @@ export class PosClosingFormComponent implements OnInit {
       next: (res) => {
         this.openEntries.set(((res.items || []) as PosOpeningDto[]).filter(e => e.status === 'Open'));
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
 
     this.modeOfPaymentService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: (res) => this.modesOfPayment.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
 
     this.addPayment(); // Start with one payment row
@@ -207,7 +208,7 @@ export class PosClosingFormComponent implements OnInit {
 
     this.service.getUnconsolidatedInvoices(openingId).subscribe({
       next: (invoices) => this.shiftInvoices.set(invoices ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
 
     this.service.calculateExpectedAmounts(openingId).subscribe({
@@ -224,7 +225,7 @@ export class PosClosingFormComponent implements OnInit {
         if (this.paymentsArray.length === 0) this.addPayment();
         this.recalculateTotals();
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -309,7 +310,7 @@ export class PosClosingFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.saving.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::SaveFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
       },
     });
   }
@@ -321,10 +322,4 @@ export class PosClosingFormComponent implements OnInit {
   hasUnsavedChanges() { return this.form.dirty; }
 
   private l(key: string): string { return this.localization.instant(key); }
-
-  private extractErrorMessage(err: any, fallbackKey: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.message
-      || fallbackKey;
-  }
 }

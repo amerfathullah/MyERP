@@ -19,6 +19,7 @@ import type {
 } from '../../../proxy/inventory/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function buildStockValuationComparisonCsvRows(
   rows: StockValuationComparisonRowDto[] | undefined,
@@ -158,7 +159,7 @@ export class StockValuationComparisonComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: (err: any) => {
-          this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadStockValuationComparison'));
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadStockValuationComparison'));
           this.isLoading.set(false);
         },
       });
@@ -222,18 +223,10 @@ export class StockValuationComparisonComponent implements OnInit {
         },
         error: (err: any) => {
           this.isReposting.set(false);
-          this.toaster.error(this.extractErrorMessage(err, '::FailedToQueueRepostEntries'));
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToQueueRepostEntries'));
         },
       });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   hasNonZero(val: number | undefined | null): boolean {
     return (val ?? 0) !== 0;
   }

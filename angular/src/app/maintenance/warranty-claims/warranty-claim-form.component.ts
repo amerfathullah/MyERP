@@ -12,6 +12,7 @@ import { SerialNoService } from '../../proxy/inventory/serial-no.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-warranty-claim-form',
@@ -146,7 +147,7 @@ export class WarrantyClaimFormComponent implements OnInit {
     const companyId = this.companyContext.selectedCompanyId() || '00000000-0000-0000-0000-000000000001';
     this.form.patchValue({ companyId });
 
-    const onLookupError = (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+    const onLookupError = (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
 
     this.customerService.getList({ maxResultCount: 1000, skipCount: 0 } as any).subscribe({
       next: (res: any) => this.customers.set(res.items || []),
@@ -173,7 +174,7 @@ export class WarrantyClaimFormComponent implements OnInit {
 
     this.serialNoService.getList({ maxResultCount: 100, skipCount: 0, itemId } as any).subscribe({
       next: (res: any) => this.serialNumbers.set(res.items || []),
-      error: (err: any) => { this.serialNumbers.set([]); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); }
+      error: (err: any) => { this.serialNumbers.set([]); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
   }
 
@@ -205,15 +206,8 @@ export class WarrantyClaimFormComponent implements OnInit {
       },
       error: (err) => {
         this.isSaving.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToCreateWarrantyClaim'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreateWarrantyClaim'));
       }
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

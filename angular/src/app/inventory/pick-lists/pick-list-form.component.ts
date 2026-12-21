@@ -13,6 +13,7 @@ import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-pick-list-form',
@@ -247,18 +248,10 @@ export class PickListFormComponent implements OnInit {
       },
       error: (err: any) => {
         if (this.itemsArray.length === 0) this.addItem();
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   addItem() {
     this.itemsArray.push(this.fb.group({
       itemId: ['', Validators.required],
@@ -329,7 +322,7 @@ export class PickListFormComponent implements OnInit {
       },
       error: (err) => {
         this.saving.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToSavePickList'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSavePickList'));
       },
     });
   }

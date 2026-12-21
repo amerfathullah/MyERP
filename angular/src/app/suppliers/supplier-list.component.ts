@@ -10,6 +10,7 @@ import { SupplierService } from '../proxy/purchasing/supplier.service';
 import type { SupplierDto } from '../proxy/purchasing/models';
 
 import { PaginationComponent, type PageEvent } from '../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-supplier-list',
@@ -82,16 +83,9 @@ export class SupplierListComponent implements OnInit {
       if (status === Confirmation.Status.confirm) {
         this.supplierService.delete(id).subscribe({
           next: () => { this.suppliers = this.suppliers.filter(s => s.id !== id); this.totalCount--; },
-          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
         });
       }
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

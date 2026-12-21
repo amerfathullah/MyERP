@@ -5,6 +5,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { EInvoiceSettingsService } from '../../proxy/einvoice/einvoice-settings.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-einvoice-settings',
@@ -184,7 +185,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         if (res.environment) this.credentials.environment = res.environment;
         this.isLoading.set(false);
       },
-      error: (err: any) => { this.isLoading.set(false); this.toaster.error(this.extractError(err, '::OperationFailed')); },
+      error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -201,7 +202,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.isSaving.set(false);
         this.loadStatus();
       },
-      error: (err: any) => { this.isSaving.set(false); this.toaster.error(this.extractError(err, '::SaveFailed')); },
+      error: (err: any) => { this.isSaving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')); },
     });
   }
 
@@ -217,7 +218,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.isConnecting.set(false);
         this.loadStatus();
       },
-      error: (err: any) => { this.isConnecting.set(false); this.toaster.error(this.extractError(err, '::ConnectionFailed')); },
+      error: (err: any) => { this.isConnecting.set(false); this.toaster.error(extractAbpErrorMessage(err, '::ConnectionFailed')); },
     });
   }
 
@@ -246,7 +247,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.certPassword = '';
         this.loadStatus();
       },
-      error: (err: any) => { this.isUploading.set(false); this.toaster.error(this.extractError(err, '::UploadFailed')); },
+      error: (err: any) => { this.isUploading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::UploadFailed')); },
     });
   }
 
@@ -255,15 +256,7 @@ export class EInvoiceSettingsComponent implements OnInit {
     this.searchResult.set(null);
     this.einvoiceService.searchTaxpayer(this.searchIdType, this.searchIdValue.trim()).subscribe({
       next: (res) => { this.searchResult.set(res); this.isSearching.set(false); },
-      error: (err: any) => { this.isSearching.set(false); this.toaster.error(this.extractError(err, '::OperationFailed')); },
+      error: (err: any) => { this.isSearching.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
-  }
-
-  private extractError(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || err?.error?.message
-      || fallback;
   }
 }

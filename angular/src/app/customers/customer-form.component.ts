@@ -20,6 +20,7 @@ import type { AccountDto } from '../proxy/accounting/models';
 import { AutoValidationDirective } from '../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../shared/directives/save-shortcut.directive';
 import { CompanyRestrictionComponent } from '../shared/components/company-restriction/company-restriction.component';
+import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-customer-form',
@@ -141,7 +142,7 @@ export class CustomerFormComponent implements OnInit {
       }
     });
 
-    const onLookupError = (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+    const onLookupError = (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe({ next: res => this.companies.set(res.items ?? []), error: onLookupError });
@@ -211,7 +212,7 @@ export class CustomerFormComponent implements OnInit {
         this.toaster.success(this.isEditMode ? '::CustomerUpdated' : '::CustomerCreated');
         this.router.navigate(['/customers']);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
   }
 
@@ -244,17 +245,10 @@ export class CustomerFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.searchingTaxpayer.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::TaxpayerVerificationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::TaxpayerVerificationFailed'));
       }
     });
   }
 
   hasUnsavedChanges(): boolean { return this.form.dirty; }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
 }

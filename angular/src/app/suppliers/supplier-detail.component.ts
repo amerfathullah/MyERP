@@ -18,6 +18,7 @@ import { BreadcrumbComponent } from '../shared/components/breadcrumb/breadcrumb.
 import { ActivityLogComponent } from '../shared/components/activity-log/activity-log.component';
 import { AddressManagerComponent } from '../shared/components/address-manager/address-manager.component';
 import { ContactManagerComponent } from '../shared/components/contact-manager/contact-manager.component';
+import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-supplier-detail',
@@ -947,7 +948,7 @@ export class SupplierDetailComponent implements OnInit {
   private loadDashboard(): void {
     this.partyDashboardService.getSupplierDashboard(this.entityId).subscribe({
       next: (data) => this.dashboard.set(data),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -965,7 +966,7 @@ export class SupplierDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -1067,7 +1068,7 @@ export class SupplierDetailComponent implements OnInit {
         this.overview.set(data);
         this.overviewLoading.set(false);
       },
-      error: (err: any) => { this.overviewLoading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.overviewLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -1086,7 +1087,7 @@ export class SupplierDetailComponent implements OnInit {
         this.transactions.set(data ?? []);
         this.transactionsLoading.set(false);
       },
-      error: (err: any) => { this.transactionsLoading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.transactionsLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -1115,14 +1116,14 @@ export class SupplierDetailComponent implements OnInit {
         );
         this.outstandingLoading.set(false);
       },
-      error: (err: any) => { this.outstandingLoading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.outstandingLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
   private loadPerformance() {
     this.partyPerformanceService.getSupplierPerformance(this.entityId).subscribe({
       next: (data: any) => { this.performance.set(data); this.performanceLoading.set(false); },
-      error: (err: any) => { this.performanceLoading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.performanceLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -1142,12 +1143,5 @@ export class SupplierDetailComponent implements OnInit {
 
   getHoldLabel(holdType: SupplierHoldType): string {
     return ['None', 'All', 'Invoices', 'Payments'][holdType] ?? 'None';
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

@@ -11,6 +11,7 @@ import { InstallationNoteService } from '../../proxy/sales/installation-note.ser
 import { DeliveryNoteService } from '../../proxy/sales/delivery-note.service';
 import type { CreateInstallationNoteDto, InstallationNoteItemDto } from '../../proxy/sales/models';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-installation-note-form',
@@ -120,7 +121,7 @@ export class InstallationNoteFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading = false;
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
       },
     });
   }
@@ -142,18 +143,9 @@ export class InstallationNoteFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.isSaving = false;
-        this.toaster.error(this.extractErrorMessage(err, '::SaveFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
       },
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || err?.message
-      || fallback;
-  }
-
   private l(key: string): string { return this.localization.instant(key); }
 }

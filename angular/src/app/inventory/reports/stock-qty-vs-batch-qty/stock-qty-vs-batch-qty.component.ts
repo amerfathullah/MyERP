@@ -15,6 +15,7 @@ import type {
 } from '../../../proxy/inventory/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function buildStockQtyVsBatchCsvRows(
   rows: StockQtyVsBatchQtyRowDto[] | undefined,
@@ -239,7 +240,7 @@ export class StockQtyVsBatchQtyComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: (err: any) => {
-          this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadStockQtyVsBatchQtyReport'));
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadStockQtyVsBatchQtyReport'));
           this.isLoading.set(false);
         },
       });
@@ -275,18 +276,10 @@ export class StockQtyVsBatchQtyComponent implements OnInit {
       },
       error: (err: any) => {
         this.isReconciling.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToReconcileBatchStockQuantities'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToReconcileBatchStockQuantities'));
       },
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   exportCsv(): void {
     const rows = buildStockQtyVsBatchCsvRows(this.report()?.rows);
     if (rows.length === 0) return;

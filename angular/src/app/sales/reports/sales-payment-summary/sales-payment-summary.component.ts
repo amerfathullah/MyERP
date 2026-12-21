@@ -12,6 +12,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 
 import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 export function filterPaymentSummaryRows(rows: SalesPaymentSummaryRowDto[], term: string): SalesPaymentSummaryRowDto[] {
   const q = term.trim().toLowerCase();
   if (!q) return rows;
@@ -190,7 +191,7 @@ export class SalesPaymentSummaryComponent implements OnInit {
           this.loadWarehouses(this.companyId);
           if (this.companyId) this.loadReport();
         },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
       });
     }
   }
@@ -199,7 +200,7 @@ export class SalesPaymentSummaryComponent implements OnInit {
     const cid = companyId || this.companyContext.currentCompanyId() || this.companyId || undefined;
     this.warehouseService.getList({ companyId: cid, maxResultCount: 100 } as any).subscribe({
       next: res => this.warehouses.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -219,19 +220,10 @@ export class SalesPaymentSummaryComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || err?.message
-      || fallback;
-  }
-
   exportCsv(): void {
     const rows = this.filteredRows();
     if (rows.length === 0) return;

@@ -10,6 +10,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { TimesheetService } from '../../proxy/projects/timesheet.service';
 import type { UnbilledTimesheetSummaryDto } from '../../proxy/projects/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface CustomerOption {
   id: string;
@@ -67,7 +68,7 @@ export class TimesheetBillingComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoad'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
       },
     });
   }
@@ -94,15 +95,8 @@ export class TimesheetBillingComponent implements OnInit {
       },
       error: (err: any) => {
         this.isBilling.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToCreate'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreate'));
       },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

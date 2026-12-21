@@ -10,6 +10,7 @@ import { CustomerService } from '../../proxy/sales/customer.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { QualityFeedbackDocumentType } from '../../proxy/inventory/quality-feedback-document-type.enum';
 import type { CreateQualityFeedbackDto, QualityFeedbackTemplateDto } from '../../proxy/inventory/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-quality-feedback-form',
@@ -134,7 +135,7 @@ export class QualityFeedbackFormComponent implements OnInit {
         const fallback = this.templates().find((t) => t.id === this.templateId);
         this.parameterRows = (fallback?.parameters ?? []).map((p) => ({ parameter: p.parameter, rating: 3, remarks: '' }));
         if (!fallback?.parameters?.length) {
-          this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData'));
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
         }
       },
     });
@@ -159,15 +160,8 @@ export class QualityFeedbackFormComponent implements OnInit {
       next: () => this.router.navigate(['/inventory/quality-feedback']),
       error: (err: any) => {
         this.saving = false;
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToSaveQualityFeedback'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveQualityFeedback'));
       },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

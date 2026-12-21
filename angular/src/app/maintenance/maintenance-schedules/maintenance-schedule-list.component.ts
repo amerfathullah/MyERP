@@ -11,6 +11,7 @@ import { PaginationComponent, PageEvent } from '../../shared/components/paginati
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-maintenance-schedule-list',
@@ -48,7 +49,7 @@ export class MaintenanceScheduleListComponent implements OnInit {
         (res.items ?? []).forEach((i: any) => { map[i.id] = i.itemCode || i.itemName || i.id; });
         this.itemNames.set(map);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
     this.customerService.getList({ maxResultCount: 200 } as any).subscribe({
       next: (res) => {
@@ -56,7 +57,7 @@ export class MaintenanceScheduleListComponent implements OnInit {
         (res.items ?? []).forEach((c: any) => { map[c.id] = c.customerName || c.name || c.id; });
         this.customerNames.set(map);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -84,7 +85,7 @@ export class MaintenanceScheduleListComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -105,7 +106,7 @@ export class MaintenanceScheduleListComponent implements OnInit {
         this.toaster.success('::SuccessfullySubmitted');
         this.loadData();
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -121,12 +122,5 @@ export class MaintenanceScheduleListComponent implements OnInit {
   getPeriodicityLabel(periodicity: string | undefined): string {
     if (!periodicity) return '—';
     return periodicity;
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

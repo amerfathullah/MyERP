@@ -8,6 +8,7 @@ import type { BomDto } from '../../proxy/manufacturing/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bom-detail',
@@ -226,7 +227,7 @@ export class BomDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isUpdatingCost.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -242,23 +243,15 @@ export class BomDetailComponent implements OnInit {
         },
         error: (err: any) => {
           this.isDeleting.set(false);
-          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   private loadBom(): void {
     this.manufacturingService.getBom(this.bomId).subscribe({
       next: (data) => this.bom.set(data),
-      error: (err: any) => { this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); this.router.navigate(['/manufacturing/bom']); }
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.router.navigate(['/manufacturing/bom']); }
     });
   }
 }

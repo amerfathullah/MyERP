@@ -168,6 +168,26 @@ public class LeadManager : DomainService
 
         return Array.Empty<Guid>();
     }
+
+    /// <summary>
+    /// Validates that a Lead's email address does not match the Lead Owner user's email address
+    /// (comparing against the owner's email rather than opaque user ID) per ERPNext PR #69638
+    /// (<c>lead.py: validate_email_id</c>).
+    /// </summary>
+    public static void ValidateLeadEmailNotOwnerEmail(string? leadEmail, string? leadOwnerEmail)
+    {
+        if (string.IsNullOrWhiteSpace(leadEmail) || string.IsNullOrWhiteSpace(leadOwnerEmail))
+        {
+            return;
+        }
+
+        if (string.Equals(leadEmail.Trim(), leadOwnerEmail.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "email")
+                .WithData("detail", "Lead Owner cannot be same as the Lead Email Address.");
+        }
+    }
 }
 
 public readonly record struct CrmNoteKey(string Note, string AddedBy, DateTime AddedOn);

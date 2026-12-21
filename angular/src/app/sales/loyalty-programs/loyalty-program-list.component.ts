@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { LoyaltyProgramService } from '../../proxy/sales/loyalty-program.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-loyalty-program-list',
@@ -77,18 +78,10 @@ export class LoyaltyProgramListComponent implements OnInit {
       next: res => { this.programs = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
       error: (err: any) => {
         this.isLoading = false;
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
       },
     });
   }
 
   onPageChange(e: PageEvent) { this.currentPage = e.pageIndex; this.loadData(); }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || err?.message
-      || fallback;
-  }
 }

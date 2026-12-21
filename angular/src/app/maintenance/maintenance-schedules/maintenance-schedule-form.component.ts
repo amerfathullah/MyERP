@@ -10,6 +10,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { ToasterService } from '@abp/ng.theme.shared';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-maintenance-schedule-form',
@@ -63,14 +64,14 @@ export class MaintenanceScheduleFormComponent implements OnInit {
     const companyId = this.form?.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
     this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe({
       next: (res) => this.items.set((res.items ?? []).map((i: any) => ({ id: i.id, name: i.itemCode || i.itemName || i.id }))),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
   private loadCustomers() {
     this.customerService.getList({ maxResultCount: 200 } as any).subscribe({
       next: (res) => this.customers.set((res.items ?? []).map((c: any) => ({ id: c.id, name: c.customerName || c.name || c.id }))),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -96,19 +97,12 @@ export class MaintenanceScheduleFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.saving.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
 
   hasUnsavedChanges(): boolean {
     return this.form.dirty && !this.saving();
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

@@ -22,6 +22,7 @@ import type { TaxWithholdingCategoryDto } from '../proxy/tax/models';
 import { AutoValidationDirective } from '../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../shared/directives/save-shortcut.directive';
 import { CompanyRestrictionComponent } from '../shared/components/company-restriction/company-restriction.component';
+import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-supplier-form',
@@ -138,7 +139,7 @@ export class SupplierFormComponent implements OnInit {
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
 
-    const onLookupError = (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+    const onLookupError = (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe({ next: res => this.companies.set(res.items ?? []), error: onLookupError });
@@ -203,7 +204,7 @@ export class SupplierFormComponent implements OnInit {
         this.toaster.success(this.isEditMode ? '::SupplierUpdated' : '::SupplierCreated');
         this.router.navigate(['/suppliers']);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
   }
 
@@ -236,17 +237,10 @@ export class SupplierFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.searchingTaxpayer.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::TaxpayerVerificationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::TaxpayerVerificationFailed'));
       }
     });
   }
 
   hasUnsavedChanges(): boolean { return this.form.dirty; }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
 }

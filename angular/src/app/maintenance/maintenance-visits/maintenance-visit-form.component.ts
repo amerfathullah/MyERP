@@ -8,6 +8,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-maintenance-visit-form',
@@ -120,7 +121,7 @@ export class MaintenanceVisitFormComponent implements OnInit {
   }
 
   ngOnInit() {
-    const onError = (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+    const onError = (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
     this.customerService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (r) => this.customers.set(r.items ?? []), error: onError
     });
@@ -193,14 +194,7 @@ export class MaintenanceVisitFormComponent implements OnInit {
         this.toaster.success('MyERP::SuccessfullySaved');
         this.router.navigate(['../'], { relativeTo: this.route });
       },
-      error: (err) => { this.saving = false; this.toaster.error(this.extractErrorMessage(err, '::FailedToSaveMaintenanceVisit')); },
+      error: (err) => { this.saving = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveMaintenanceVisit')); },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

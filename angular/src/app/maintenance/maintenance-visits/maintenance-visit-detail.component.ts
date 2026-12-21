@@ -8,6 +8,7 @@ import { CustomerService } from '../../proxy/sales/customer.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-maintenance-visit-detail',
@@ -110,14 +111,14 @@ export class MaintenanceVisitDetailComponent implements OnInit {
         this.visit.set(v);
         if (v.customerId) this.loadCustomerName(v.customerId);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   private loadCustomerName(id: string) {
     this.customerService.get(id).subscribe({
       next: (c: any) => this.customerName.set(c.name || c.id),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -129,7 +130,7 @@ export class MaintenanceVisitDetailComponent implements OnInit {
             this.visit.set(v);
             this.toaster.success('MyERP::SuccessfullyCompleted');
           },
-          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       }
     });
@@ -143,7 +144,7 @@ export class MaintenanceVisitDetailComponent implements OnInit {
             this.visit.set(v);
             this.toaster.success('MyERP::SuccessfullySaved');
           },
-          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       }
     });
@@ -157,7 +158,7 @@ export class MaintenanceVisitDetailComponent implements OnInit {
             this.visit.set(v);
             this.toaster.success('MyERP::SuccessfullyCancelled');
           },
-          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       }
     });
@@ -177,12 +178,5 @@ export class MaintenanceVisitDetailComponent implements OnInit {
       case 'Unscheduled': return 'bg-warning text-dark';
       default: return 'bg-info text-white';
     }
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

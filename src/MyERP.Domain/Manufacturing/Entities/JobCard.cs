@@ -874,6 +874,29 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return isMovableStatus && taskProjectId == waitsForProjectId;
     }
+
+    /// <summary>
+    /// Computes remaining quantity left to manufacture on a Job Card per ERPNext PR #71131
+    /// (<c>JobCard.qty_left_to_manufacture</c>): <c>qtyToProduce - manufacturedQty - consumedProcessLoss</c>.
+    /// </summary>
+    public static decimal GetQtyLeftToManufacture(
+        decimal qtyToProduce,
+        decimal manufacturedQty,
+        decimal consumedProcessLoss)
+    {
+        return qtyToProduce - manufacturedQty - consumedProcessLoss;
+    }
+
+    /// <summary>
+    /// Computes unbooked process loss quantity on a Job Card per ERPNext PR #71131
+    /// (<c>JobCard.unbooked_process_loss_qty</c>): <c>max(processLossQty - consumedProcessLoss, 0)</c>.
+    /// </summary>
+    public static decimal GetUnbookedProcessLossQty(
+        decimal processLossQty,
+        decimal consumedProcessLoss)
+    {
+        return Math.Max(processLossQty - consumedProcessLoss, 0m);
+    }
 }
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>

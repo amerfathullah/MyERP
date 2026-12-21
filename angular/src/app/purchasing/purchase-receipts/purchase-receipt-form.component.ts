@@ -15,6 +15,7 @@ import type { CreatePurchaseReceiptDto, PurchaseOrderDto } from '../../proxy/pur
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-purchase-receipt-form',
@@ -163,19 +164,11 @@ export class PurchaseReceiptFormComponent implements OnInit {
         this.isLoadingPOItems.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, this.l.instant('::FailedToLoad')));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::FailedToLoad')));
         this.isLoadingPOItems.set(false);
       },
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   /**
    * ERPNext's "Apply Putaway Rule" on Purchase Receipt: asks the backend which warehouses should
    * receive each item given the configured rules' priority and remaining capacity, then rewrites

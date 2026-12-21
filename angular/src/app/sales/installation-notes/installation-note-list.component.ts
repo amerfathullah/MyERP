@@ -8,6 +8,7 @@ import { InstallationNoteService } from '../../proxy/sales/installation-note.ser
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-installation-note-list',
@@ -87,7 +88,7 @@ export class InstallationNoteListComponent implements OnInit {
       next: res => { this.notes = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
       error: (err: any) => {
         this.isLoading = false;
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
       },
     });
   }
@@ -97,12 +98,4 @@ export class InstallationNoteListComponent implements OnInit {
   }
 
   onPageChange(e: PageEvent) { this.currentPage = e.pageIndex; this.loadData(); }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || err?.message
-      || fallback;
-  }
 }

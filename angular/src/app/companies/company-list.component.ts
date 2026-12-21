@@ -9,6 +9,7 @@ import { StatusBadgeComponent } from '../shared/components/status-badge/status-b
 import { CompanyService } from '../proxy/core/company.service';
 import type { CompanyDto } from '../proxy/core/models';
 import { PaginationComponent, type PageEvent } from '../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-company-list',
@@ -84,16 +85,9 @@ export class CompanyListComponent implements OnInit {
         },
         error: (err: any) => {
           this.repairingCompanyId.set(null);
-          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

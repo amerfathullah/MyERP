@@ -8,6 +8,7 @@ import type { WarehouseWiseStockBalanceReportDto, WarehouseStockBalanceItemDto }
 import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -270,7 +271,7 @@ export class WarehouseWiseStockBalanceComponent implements OnInit {
       },
       error: (err: any) => {
         this.warehouses.set([]);
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadData'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
       },
     });
   }
@@ -295,18 +296,10 @@ export class WarehouseWiseStockBalanceComponent implements OnInit {
         error: (err: any) => {
           this.data.set(null);
           this.isLoading.set(false);
-          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   exportCsv() {
     const items = this.filteredItems();
     if (!items || items.length === 0) return;

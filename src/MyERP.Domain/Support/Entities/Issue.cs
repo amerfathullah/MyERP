@@ -332,4 +332,54 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
             AgreementStatus = AgreementStatus.Failed;
         }
     }
+
+    /// <summary>
+    /// Resolves an Issue's <c>RaisedBy</c> email address per ERPNext PR #69638 (<c>issue.py: validate</c>):
+    /// - A <c>Guest</c> keeps the email address they typed.
+    /// - An authenticated user gets their email (not opaque user ID) populated when <c>RaisedBy</c>
+    ///   is empty or when creating a new issue via web form.
+    /// </summary>
+    public static string? ResolveRaisedByEmail(
+        string? currentRaisedBy,
+        string? sessionUserId,
+        string? sessionUserEmail,
+        bool isWebFormNew = false)
+    {
+        var isGuest = string.IsNullOrWhiteSpace(sessionUserId)
+            || string.Equals(sessionUserId.Trim(), "Guest", StringComparison.OrdinalIgnoreCase);
+        if (!isGuest && (string.IsNullOrWhiteSpace(currentRaisedBy) || isWebFormNew))
+        {
+            return string.IsNullOrWhiteSpace(sessionUserEmail) ? currentRaisedBy : sessionUserEmail.Trim();
+        }
+
+        return currentRaisedBy;
+    }
+
+    /// <summary>
+    /// Evaluates website/portal permission on an Issue by comparing <paramref name="raisedByEmail"/>
+    /// against the user's email address (not raw user ID) per ERPNext PR #69638
+    /// (<c>issue.py: has_website_permission</c>).
+    /// </summary>
+    public static bool HasWebsitePermission(
+        string? raisedByEmail,
+        string? userId,
+        string? userEmail,
+        bool belongsToSameCustomer,
+        bool isReadPermission)
+    {
+        if (string.IsNullOrWhiteSpace(userId)
+            || string.Equals(userId.Trim(), "Guest", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(raisedByEmail)
+            && !string.IsNullOrWhiteSpace(userEmail)
+            && string.Equals(raisedByEmail.Trim(), userEmail.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return isReadPermission && belongsToSameCustomer;
+    }
 }

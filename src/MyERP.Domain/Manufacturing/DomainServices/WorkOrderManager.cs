@@ -2705,7 +2705,115 @@ public class WorkOrderManager : DomainService
 
         return (options, hint);
     }
+
+    /// <summary>
+    /// Returns whether a Work Order uses a WIP warehouse per ERPNext PR #71131
+    /// (<c>WorkOrder.uses_wip_warehouse</c>): true unless <paramref name="skipTransfer"/> is set
+    /// without <paramref name="fromWipWarehouse"/>.
+    /// </summary>
+    public static bool UsesWipWarehouse(bool skipTransfer, bool fromWipWarehouse)
+    {
+        return !skipTransfer || fromWipWarehouse;
+    }
+
+    /// <summary>
+    /// Resolves the manufacture Stock Entry source warehouse for a Work Order per ERPNext PR #71131
+    /// (<c>mapper.py: _set_stock_entry_warehouses</c>).
+    /// </summary>
+    public static Guid? ResolveManufactureSourceWarehouse(
+        bool skipTransfer,
+        bool fromWipWarehouse,
+        Guid? wipWarehouseId,
+        Guid? sourceWarehouseId)
+    {
+        return UsesWipWarehouse(skipTransfer, fromWipWarehouse) ? wipWarehouseId : sourceWarehouseId;
+    }
+
+    /// <summary>
+    /// Resolves a Job Card's effective WIP warehouse from Work Order and operation row defaults
+    /// per ERPNext PR #71131 (<c>mapper.py: _job_card_warehouse_values</c>).
+    /// </summary>
+    public static Guid? ResolveJobCardWipWarehouse(
+        bool trackSemiFinishedGoods,
+        bool skipTransfer,
+        bool fromWipWarehouse,
+        Guid? workOrderWipWarehouseId,
+        Guid? workOrderSourceWarehouseId,
+        Guid? operationWipWarehouseId,
+        Guid? operationSourceWarehouseId)
+    {
+        var usesWip = UsesWipWarehouse(skipTransfer, fromWipWarehouse);
+        if (trackSemiFinishedGoods && usesWip && operationWipWarehouseId.HasValue)
+        {
+            return operationWipWarehouseId;
+        }
+
+        if (usesWip)
+        {
+            return workOrderWipWarehouseId ?? operationWipWarehouseId;
+        }
+
+        return workOrderSourceWarehouseId ?? operationSourceWarehouseId;
+    }
+
+    /// <summary>
+    /// Resolves the backflush basis (<c>BOM</c> vs <c>Material Transferred for Manufacture</c>) by
+    /// picking the first non-empty BOM-level setting across candidate BOMs before falling back to
+    /// Manufacturing Settings per ERPNext PR #71131 (<c>bom.py: get_backflush_based_on</c>).
+    /// </summary>
+    public static string? ResolveBackflushBasedOn(
+        IEnumerable<string?>? bomBackflushSettings,
+        string? manufacturingSettingsFallback)
+    {
+        if (bomBackflushSettings != null)
+        {
+            foreach (var candidate in bomBackflushSettings)
+            {
+                if (!string.IsNullOrWhiteSpace(candidate))
+                {
+                    return candidate.Trim();
+                }
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(manufacturingSettingsFallback)
+            ? null
+            : manufacturingSettingsFallback.Trim();
+    }
+
+    /// <summary>
+    /// Sums process loss quantities of non-finished-good Work Order operations sequenced strictly after
+    /// <paramref name="currentOperationId"/> directly from operation rows per ERPNext PR #71131
+    /// (<c>carried_cost.py: CarriedCost.get_later_loss</c>).
+    /// </summary>
+    public static decimal GetLaterOperationProcessLoss(
+        Guid currentOperationId,
+        IReadOnlyList<WorkOrderOperationLossRow>? operations)
+    {
+        if (operations == null || operations.Count == 0)
+        {
+            return 0m;
+        }
+
+        var seqById = new Dictionary<Guid, int>(operations.Count);
+        foreach (var row in operations)
+        {
+            seqById[row.OperationId] = row.SequenceId > 0 ? row.SequenceId : row.RowIndex;
+        }
+
+        var currentSeq = seqById.TryGetValue(currentOperationId, out var seq) ? seq : 0;
+        return operations
+            .Where(row => !row.HasFinishedGood && seqById[row.OperationId] > currentSeq)
+            .Sum(row => row.ProcessLossQty);
+    }
 }
+
+public readonly record struct WorkOrderOperationLossRow(
+    Guid OperationId,
+    int RowIndex,
+    int SequenceId,
+    bool HasFinishedGood,
+    decimal ProcessLossQty);
 
 public readonly record struct PlantMachineOption(string Workstation, bool IsFree);
 

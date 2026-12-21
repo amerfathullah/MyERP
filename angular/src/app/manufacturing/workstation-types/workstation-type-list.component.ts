@@ -6,6 +6,7 @@ import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme
 import { WorkstationTypeService } from '../../proxy/manufacturing/workstation-type.service';
 import type { WorkstationTypeDto } from '../../proxy/manufacturing/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 /**
  * Workstation Type master — a reusable operating-cost template shared by multiple
@@ -147,7 +148,7 @@ export class WorkstationTypeListComponent implements OnInit {
     this.loading = true;
     this.service.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.types = res.items ?? []; this.loading = false; },
-      error: (err: any) => { this.loading = false; this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.loading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -202,7 +203,7 @@ export class WorkstationTypeListComponent implements OnInit {
         this.loadTypes();
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.saving = false;
       },
     });
@@ -217,15 +218,8 @@ export class WorkstationTypeListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadTypes(); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

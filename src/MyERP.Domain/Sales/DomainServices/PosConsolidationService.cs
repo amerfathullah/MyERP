@@ -363,6 +363,58 @@ public class PosConsolidationService : DomainService
 
         return IsConsolidatedInvoiceMadeByMergeLog(isConsolidated, linkedSourcePosInvoiceIds, mergeLogPosInvoiceIds);
     }
+
+    /// <summary>
+    /// Formats a user identifier for human-facing validation messages (preferring email or display name
+    /// over opaque user IDs) per ERPNext PR #69639 (<c>get_user_display_id</c>).
+    /// </summary>
+    public static string FormatUserDisplayId(string? email, string? displayName, string? userId)
+    {
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            return email.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(displayName))
+        {
+            return displayName.Trim();
+        }
+
+        return userId?.Trim() ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Builds the POS Closing Entry cashier-mismatch validation message referencing the closing entry's
+    /// configured cashier (<paramref name="closingEntryUserDisplay"/>, NOT the document creator/owner)
+    /// per ERPNext PR #69639 (<c>pos_closing_entry.py</c>).
+    /// </summary>
+    public static string FormatPosClosingCashierMismatchMessage(
+        bool isSalesInvoice,
+        string? closingEntryUserEmail,
+        string? closingEntryUserName,
+        string? closingEntryUserId)
+    {
+        var label = isSalesInvoice ? "Sales Invoice" : "POS Invoice";
+        var display = FormatUserDisplayId(closingEntryUserEmail, closingEntryUserName, closingEntryUserId);
+        return $"{label} isn't created by user {display}";
+    }
+
+    /// <summary>
+    /// Filters out blank user rows from POS Profile <c>ApplicableForUsers</c> before default-profile
+    /// uniqueness checks per ERPNext PR #69639 (<c>pos_profile.py: validate_default_profile</c>).
+    /// </summary>
+    public static IReadOnlyList<string> FilterConfiguredPosProfileUserIds(IEnumerable<string?>? userIds)
+    {
+        if (userIds == null)
+        {
+            return Array.Empty<string>();
+        }
+
+        return userIds
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Select(u => u!.Trim())
+            .ToList();
+    }
 }
 
 /// <summary>
