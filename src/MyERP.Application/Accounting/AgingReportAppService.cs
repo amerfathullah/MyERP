@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Accounting.DomainServices;
@@ -6,6 +7,7 @@ using MyERP.Notification.Entities;
 using MyERP.Notification;
 using MyERP.Permissions;
 using Microsoft.AspNetCore.Authorization;
+using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 
@@ -164,5 +166,47 @@ public class AgingReportAppService : ApplicationService, IAgingReportAppService
 
         await _notificationRepo.InsertAsync(notification);
         return true;
+    }
+
+    private static readonly Dictionary<string, string> DefaultPartyTypeAccountTypes =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Customer"] = "Receivable",
+            ["Student"] = "Receivable",
+            ["Patient"] = "Receivable",
+            ["Member"] = "Receivable",
+            ["Supplier"] = "Payable",
+            ["Employee"] = "Payable",
+            ["Shareholder"] = "Payable",
+        };
+
+    /// <summary>
+    /// Validates that a consolidated AR/AP report's <paramref name="partyType"/> filter belongs to the
+    /// report's <paramref name="reportAccountType"/> (<c>Receivable</c> or <c>Payable</c>) on the server
+    /// per ERPNext PR #71531 (<c>consolidated_accounts_receivable.validate_party_type</c> &amp;
+    /// <c>consolidated_accounts_receivable_summary.py</c>).
+    /// </summary>
+    public static void ValidateConsolidatedReportPartyType(
+        string? partyType,
+        string reportAccountType,
+        IReadOnlyDictionary<string, string>? partyTypeAccountTypeMap = null)
+    {
+        if (string.IsNullOrWhiteSpace(partyType))
+        {
+            return;
+        }
+
+        var trimmedPartyType = partyType.Trim();
+        var map = partyTypeAccountTypeMap ?? DefaultPartyTypeAccountTypes;
+        var matched = map.TryGetValue(trimmedPartyType, out var actualAccountType)
+            && string.Equals(actualAccountType, reportAccountType, StringComparison.OrdinalIgnoreCase);
+
+        if (!matched)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("partyType", trimmedPartyType)
+                .WithData("accountType", reportAccountType)
+                .WithData("detail", $"{trimmedPartyType} is not a Party Type with the account type {reportAccountType}.");
+        }
     }
 }

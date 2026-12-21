@@ -359,7 +359,47 @@ public class AccountingDimensionService : DomainService
     {
         return !string.IsNullOrWhiteSpace(dimensionFieldName) && !isCustomField;
     }
+
+    /// <summary>
+    /// Builds an Accounting Dimension offsetting GL entry by dividing and swapping BOTH company-currency
+    /// amounts AND transaction-currency amounts across <paramref name="numberOfDimensions"/>
+    /// per ERPNext PR #71771 (<c>general_ledger.make_acc_dimensions_offsetting_entry</c>).
+    /// </summary>
+    public static DimensionOffsettingGlAmount CreateDimensionOffsettingAmounts(
+        decimal sourceDebit,
+        decimal sourceCredit,
+        decimal sourceDebitInTransactionCurrency,
+        decimal sourceCreditInTransactionCurrency,
+        int numberOfDimensions,
+        int precision = 2)
+    {
+        var divisor = numberOfDimensions > 0 ? numberOfDimensions : 1;
+        var offsetDebit = sourceCredit != 0m ? Math.Round(sourceCredit / divisor, precision, MidpointRounding.AwayFromZero) : 0m;
+        var offsetCredit = sourceDebit != 0m ? Math.Round(sourceDebit / divisor, precision, MidpointRounding.AwayFromZero) : 0m;
+        var offsetDebitTx = sourceCreditInTransactionCurrency != 0m
+            ? Math.Round(sourceCreditInTransactionCurrency / divisor, precision, MidpointRounding.AwayFromZero)
+            : 0m;
+        var offsetCreditTx = sourceDebitInTransactionCurrency != 0m
+            ? Math.Round(sourceDebitInTransactionCurrency / divisor, precision, MidpointRounding.AwayFromZero)
+            : 0m;
+
+        return new DimensionOffsettingGlAmount(
+            Debit: offsetDebit,
+            Credit: offsetCredit,
+            DebitInAccountCurrency: offsetDebit,
+            CreditInAccountCurrency: offsetCredit,
+            DebitInTransactionCurrency: offsetDebitTx,
+            CreditInTransactionCurrency: offsetCreditTx);
+    }
 }
+
+public readonly record struct DimensionOffsettingGlAmount(
+    decimal Debit,
+    decimal Credit,
+    decimal DebitInAccountCurrency,
+    decimal CreditInAccountCurrency,
+    decimal DebitInTransactionCurrency,
+    decimal CreditInTransactionCurrency);
 
 public readonly record struct GeneralLedgerDimensionColumn(
     string FieldName,

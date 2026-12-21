@@ -2144,6 +2144,11 @@ public class SerialBatchBundleValidationService : DomainService
         "Stock Entry",
         "StockReconciliation",
         "Stock Reconciliation",
+        // Per ERPNext PR #71876: purchase returns cannot take a batch reserved for a Sales Order
+        "PurchaseReceipt",
+        "Purchase Receipt",
+        "PurchaseInvoice",
+        "Purchase Invoice",
     };
 
     /// <summary>
@@ -2475,7 +2480,215 @@ public class SerialBatchBundleValidationService : DomainService
         var details = string.Join(", ", futureEntries.Select(e => $"{e.Number} in {e.VoucherType} {e.VoucherNo}"));
         return $"{header} ({details})";
     }
+
+    /// <summary>
+    /// Computes per-<c>(BatchId, WarehouseId)</c> own-voucher IDs as the INTERSECTION of source order IDs
+    /// across every outward row consuming that batch in that warehouse per ERPNext PR #71865
+    /// (<c>SerialBatchValidationService.get_own_vouchers</c>).
+    /// Prevents a multi-order Delivery Note or Sales Invoice fulfilling SO-1 and SO-2 from consuming a
+    /// batch reserved exclusively for SO-1 on SO-2's row.
+    /// </summary>
+    public static Dictionary<(Guid BatchId, Guid WarehouseId), HashSet<Guid>> ResolveOwnVouchersPerOutwardBatchKey(
+        IEnumerable<OutwardBatchRowUsage>? outwardRows)
+    {
+        var result = new Dictionary<(Guid BatchId, Guid WarehouseId), HashSet<Guid>>();
+        if (outwardRows == null)
+        {
+            return result;
+        }
+
+        foreach (var group in outwardRows
+            .Where(r => r.IsSubmitted && r.BatchId != Guid.Empty && r.WarehouseId != Guid.Empty)
+            .GroupBy(r => (r.BatchId, r.WarehouseId)))
+        {
+            if (group.Sum(r => r.Qty) >= 0m)
+            {
+                continue;
+            }
+
+            var outwardRowVouchers = group
+                .Where(r => r.Qty < 0m)
+                .Select(r => new HashSet<Guid>((r.LinkedOrderIds ?? Array.Empty<Guid>()).Where(id => id != Guid.Empty)))
+                .ToList();
+
+            if (outwardRowVouchers.Count == 0)
+            {
+                result[group.Key] = new HashSet<Guid>();
+                continue;
+            }
+
+            var intersection = new HashSet<Guid>(outwardRowVouchers[0]);
+            for (int i = 1; i < outwardRowVouchers.Count; i++)
+            {
+                intersection.IntersectWith(outwardRowVouchers[i]);
+            }
+
+            result[group.Key] = intersection;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Row-aware reserved batch conflict check combining PR #71876 (Purchase Returns) and PR #71865
+    /// (per-batch-warehouse intersection of own vouchers across outward rows).
+    /// </summary>
+    public static void ValidateReservedBatchConflictByRow(
+        string voucherType,
+        DateTime voucherPostingDateTime,
+        DateTime currentDateTime,
+        IEnumerable<OutwardBatchRowUsage>? outwardRows,
+        IEnumerable<ReservedBatchAllocationSnapshot>? reservations,
+        IReadOnlyDictionary<(Guid BatchId, Guid WarehouseId), decimal>? balanceAtCheckStartByKey,
+        IEnumerable<FutureBatchLedgerMovement>? futureMovements = null,
+        int precision = 4)
+    {
+        if (string.IsNullOrWhiteSpace(voucherType) || !ReservedBatchCheckedVoucherTypes.Contains(voucherType))
+        {
+            return;
+        }
+
+        var ownByKey = ResolveOwnVouchersPerOutwardBatchKey(outwardRows);
+        if (ownByKey.Count == 0 || reservations == null)
+        {
+            return;
+        }
+
+        var outstandingByKey = new Dictionary<(Guid BatchId, Guid WarehouseId), decimal>();
+        foreach (var res in reservations)
+        {
+            var key = (res.BatchId, res.WarehouseId);
+            if (!ownByKey.TryGetValue(key, out var ownVouchers))
+            {
+                continue;
+            }
+
+            if (res.VoucherId != Guid.Empty && ownVouchers.Contains(res.VoucherId))
+            {
+                continue;
+            }
+
+            var outstanding = res.ReservedQty - res.DeliveredQty;
+            if (outstanding <= 0m)
+            {
+                continue;
+            }
+
+            outstandingByKey[key] = outstandingByKey.GetValueOrDefault(key, 0m) + outstanding;
+        }
+
+        if (outstandingByKey.Count == 0)
+        {
+            return;
+        }
+
+        var fromDateTime = voucherPostingDateTime > currentDateTime ? voucherPostingDateTime : currentDateTime;
+        var futureList = futureMovements?.ToList();
+
+        foreach (var (key, reservedQty) in outstandingByKey)
+        {
+            var roundedReserved = Math.Round(reservedQty, precision, MidpointRounding.AwayFromZero);
+            if (roundedReserved <= 0m)
+            {
+                continue;
+            }
+
+            var balanceAtFrom = balanceAtCheckStartByKey != null && balanceAtCheckStartByKey.TryGetValue(key, out var bal)
+                ? bal
+                : 0m;
+
+            var lowestQty = GetLowestBatchQtyAfter(key.BatchId, key.WarehouseId, fromDateTime, balanceAtFrom, futureList);
+            var roundedLowest = Math.Round(lowestQty, precision, MidpointRounding.AwayFromZero);
+
+            if (roundedLowest < roundedReserved)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.InsufficientStock)
+                    .WithData("batchId", key.BatchId)
+                    .WithData("warehouseId", key.WarehouseId)
+                    .WithData("reservedQty", roundedReserved)
+                    .WithData("availableQty", roundedLowest)
+                    .WithData("detail",
+                        $"Batch {key.BatchId} in warehouse {key.WarehouseId} has {roundedReserved} reserved for another order, leaving only {roundedLowest} available.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Blocks submitting an Inward Serial and Batch Bundle when any of its serial numbers already exist
+    /// in another submitted, non-cancelled Inward bundle belonging to the same voucher row (e.g. accepted
+    /// warehouse bundle and rejected warehouse bundle on the same Purchase Receipt row)
+    /// per ERPNext PR #71882 (<c>BundleValidation.validate_serial_nos_in_same_row</c>).
+    /// </summary>
+    public static void ValidateSerialNosNotDuplicatedInSameRowInwardBundles(
+        Guid currentBundleId,
+        string voucherType,
+        Guid voucherId,
+        Guid voucherDetailId,
+        IEnumerable<string>? currentBundleSerialNos,
+        IEnumerable<RowInwardBundleSerialSnapshot>? siblingBundles)
+    {
+        if (currentBundleSerialNos == null || siblingBundles == null)
+        {
+            return;
+        }
+
+        var currentSerialSet = new HashSet<string>(
+            currentBundleSerialNos.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+
+        if (currentSerialSet.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var sibling in siblingBundles)
+        {
+            if (sibling.BundleId == currentBundleId
+                || !sibling.IsSubmitted
+                || sibling.IsCancelled
+                || !string.Equals(sibling.TypeOfTransaction, "Inward", StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(sibling.VoucherType, voucherType, StringComparison.OrdinalIgnoreCase)
+                || sibling.VoucherId != voucherId
+                || sibling.VoucherDetailId != voucherDetailId)
+            {
+                continue;
+            }
+
+            foreach (var sn in sibling.SerialNos ?? Array.Empty<string>())
+            {
+                var trimmed = sn?.Trim();
+                if (!string.IsNullOrEmpty(trimmed) && currentSerialSet.Contains(trimmed))
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("serialNo", trimmed)
+                        .WithData("warehouseId", sibling.WarehouseId)
+                        .WithData("detail", $"Serial No {trimmed} is already present in the warehouse {sibling.WarehouseName ?? sibling.WarehouseId.ToString()}.");
+                }
+            }
+        }
+    }
 }
+
+/// <summary>Outward batch bundle row with its linked order IDs for per-row own-voucher intersection (ERPNext PR #71865).</summary>
+public readonly record struct OutwardBatchRowUsage(
+    Guid BatchId,
+    Guid WarehouseId,
+    decimal Qty,
+    IReadOnlyCollection<Guid>? LinkedOrderIds,
+    bool IsSubmitted = true);
+
+/// <summary>Sibling Inward bundle snapshot on the same voucher detail row for duplicate serial validation (ERPNext PR #71882).</summary>
+public readonly record struct RowInwardBundleSerialSnapshot(
+    Guid BundleId,
+    string VoucherType,
+    Guid VoucherId,
+    Guid VoucherDetailId,
+    Guid WarehouseId,
+    string? WarehouseName,
+    string TypeOfTransaction,
+    bool IsSubmitted,
+    bool IsCancelled,
+    IReadOnlyCollection<string>? SerialNos);
 
 /// <summary>Submitted bundle entry used to identify net-outward (Batch, Warehouse) keys (ERPNext PR #71611/#71612).</summary>
 public readonly record struct VoucherBatchBundleEntry(

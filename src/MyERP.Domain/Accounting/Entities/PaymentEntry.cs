@@ -307,6 +307,50 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     }
 
     /// <summary>
+    /// Filters out zero-allocated reference rows while preserving existing <c>Idx</c> values on submitted/posted
+    /// Payment Entries (re-indexing <c>1..N</c> ONLY on Draft) per ERPNext PR #70678
+    /// (<c>PaymentEntry.remove_unallocated_references</c>), because Exchange Gain/Loss journals reference
+    /// submitted Payment Entry rows by <c>Idx</c>.
+    /// </summary>
+    public static IReadOnlyList<(Guid ReferenceId, int Idx, decimal AllocatedAmount)> FilterAllocatedReferencesPreservingSubmittedIndices(
+        IEnumerable<(Guid ReferenceId, int Idx, decimal AllocatedAmount)>? rows,
+        DocumentStatus status)
+    {
+        var allocated = (rows ?? Enumerable.Empty<(Guid, int, decimal)>())
+            .Where(r => r.AllocatedAmount != 0m)
+            .ToList();
+
+        if (status == DocumentStatus.Draft)
+        {
+            for (int i = 0; i < allocated.Count; i++)
+            {
+                allocated[i] = (allocated[i].ReferenceId, i + 1, allocated[i].AllocatedAmount);
+            }
+        }
+
+        return allocated;
+    }
+
+    /// <summary>
+    /// Computes the next reference row index as <c>max(existingIndices) + 1</c> (or 1 when empty) so
+    /// reconciliation appends do not collide with preserved indices per ERPNext PR #70678
+    /// (<c>accounts/utils.py: update_reference_in_payment_entry</c>).
+    /// </summary>
+    public static int GetNextReferenceRowIndex(IEnumerable<int>? existingIndices)
+    {
+        var max = 0;
+        if (existingIndices != null)
+        {
+            foreach (var idx in existingIndices)
+            {
+                if (idx > max) max = idx;
+            }
+        }
+
+        return max + 1;
+    }
+
+    /// <summary>
     /// Amount not allocated to any invoice/order. 
     /// UnallocatedAmount = PaidAmount - sum(References.AllocatedAmount) - SignedIncludedTaxes.
     /// Positive value means excess payment (advance/on-account).

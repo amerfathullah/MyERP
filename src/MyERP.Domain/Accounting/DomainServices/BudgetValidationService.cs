@@ -197,6 +197,48 @@ public class BudgetValidationService : DomainService
         }
     }
 
+    /// <summary>
+    /// Returns true only when the GL rows for an expense account/dimension net to a positive expense
+    /// increase (<c>SUM(debit - credit) &gt; 0</c>) per ERPNext PR #71700 (<c>budget.py</c> &amp;
+    /// <c>budget_controller.py: raises_expense</c>). Credits, refunds, and reversals that reduce expense
+    /// are allowed even when the budget is already exceeded.
+    /// </summary>
+    public static bool ShouldValidateBudgetForGlRows(
+        IEnumerable<(decimal Debit, decimal Credit)>? glRows,
+        int precision = 2)
+    {
+        if (glRows == null)
+        {
+            return false;
+        }
+
+        var netExpense = glRows.Sum(r => r.Debit - r.Credit);
+        return Math.Round(netExpense, precision, MidpointRounding.AwayFromZero) > 0m;
+    }
+
+    /// <summary>
+    /// Computes the unbilled share of a Purchase Order row's net amount in company currency after
+    /// additional discount per ERPNext PR #70723 (<c>budget.get_unbilled_order_amount</c>):
+    /// - When <paramref name="rowAmount"/> is 0 (e.g. a return left billed below zero), returns
+    ///   <c>(rowAmount - rowBilledAmount) * exchangeRate</c>.
+    /// - Otherwise returns <c>(rowAmount - rowBilledAmount) * rowBaseNetAmount / rowAmount</c>.
+    /// </summary>
+    public static decimal CalculateUnbilledPurchaseOrderBudgetAmount(
+        decimal rowAmount,
+        decimal rowBilledAmount,
+        decimal rowBaseNetAmount,
+        decimal orderExchangeRate = 1m)
+    {
+        var unbilled = rowAmount - rowBilledAmount;
+        var rate = orderExchangeRate > 0m ? orderExchangeRate : 1m;
+        if (rowAmount == 0m)
+        {
+            return unbilled * rate;
+        }
+
+        return unbilled * rowBaseNetAmount / rowAmount;
+    }
+
     private async Task<Dictionary<Guid, decimal>> GetActualSpendAsync(
         Guid companyId, Guid fiscalYearId, Guid? tenantId)
     {
@@ -286,6 +328,9 @@ public class BudgetValidationService : DomainService
             foreach (var po in activePos)
             {
                 var conversionRate = po.ExchangeRate > 0 ? po.ExchangeRate : 1m;
+                var grossOrderSum = po.Items.Sum(i => i.LineTotal);
+                var discountedOrderNet = Math.Max(0m, grossOrderSum - po.DiscountAmount);
+                var discountFactor = grossOrderSum > 0m ? discountedOrderNet / grossOrderSum : 1m;
                 foreach (var item in po.Items)
                 {
                     // Per ERPNext PR #61988 (commit b5a4734a8d): skip closed PO item rows in budget commitments
@@ -301,8 +346,16 @@ public class BudgetValidationService : DomainService
 
                     if (accId.HasValue && accId.Value != Guid.Empty)
                     {
-                        // Per ERPNext PR #59161 (commit 5dec6d6464): convert foreign currency PO unbilled amount to company currency
-                        result[accId.Value] = result.GetValueOrDefault(accId.Value, 0m) + (unbilledQty * item.UnitPrice * conversionRate);
+                        // Per ERPNext PR #59161 & PR #70723: convert unbilled PO commitment to company currency
+                        // using the row's net amount AFTER additional discount.
+                        var rowBaseNet = item.LineTotal * discountFactor * conversionRate;
+                        var billedAmount = item.BilledQty * item.UnitPrice;
+                        var unbilledCommitment = CalculateUnbilledPurchaseOrderBudgetAmount(
+                            item.LineTotal,
+                            billedAmount,
+                            rowBaseNet,
+                            conversionRate);
+                        result[accId.Value] = result.GetValueOrDefault(accId.Value, 0m) + unbilledCommitment;
                     }
                 }
             }
