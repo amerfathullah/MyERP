@@ -21,6 +21,7 @@ import type { CompanyDto } from '../../proxy/core/models';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { LinkPickerComponent } from '../../shared/components/link-picker/link-picker.component';
 import { map, Observable } from 'rxjs';
 
@@ -87,7 +88,7 @@ export class JournalEntryFormComponent implements OnInit {
   form = this.fb.group({
     companyId: [''],
     voucherType: [0],
-    entryDate: [new Date().toISOString().split('T')[0], Validators.required],
+    entryDate: [todayLocalDate(), Validators.required],
     reference: [''],
     narration: [''],
     // Per ERPNext Journal Entry: rows on an account in another currency need this switched on.

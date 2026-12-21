@@ -21,6 +21,7 @@ import { TaxAddDeduct } from '../../proxy/accounting/tax-add-deduct.enum';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-payment-entry-form',
@@ -172,7 +173,7 @@ export class PaymentEntryFormComponent implements OnInit {
   form = this.fb.group({
     companyId: ['', Validators.required],
     paymentType: ['Receive', Validators.required],
-    paymentDate: [new Date().toISOString().split('T')[0], Validators.required],
+    paymentDate: [todayLocalDate(), Validators.required],
     amount: [0, [Validators.required, Validators.min(0.01)]],
     paidFromAccount: ['', Validators.required],
     paidToAccount: ['', Validators.required],
@@ -452,7 +453,7 @@ export class PaymentEntryFormComponent implements OnInit {
       this.form.patchValue({ exchangeRate: 1 });
       return;
     }
-    const date = this.form.get('paymentDate')?.value || new Date().toISOString().split('T')[0];
+    const date = this.form.get('paymentDate')?.value || todayLocalDate();
     this.currencyExchangeService.getRate(fromCurrency, companyCurrency, date).subscribe({
       next: (res: any) => {
         if (res?.rate) {
@@ -653,7 +654,7 @@ export class PaymentEntryFormComponent implements OnInit {
       return;
     }
 
-    const date = this.form.get('paymentDate')?.value || new Date().toISOString().split('T')[0];
+    const date = this.form.get('paymentDate')?.value || todayLocalDate();
     this.currencyExchangeService.getRate(partyCurrency, bankCurrency, date).subscribe({
       next: (res: any) => {
         const rate = res?.rate ?? 1;

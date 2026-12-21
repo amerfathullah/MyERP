@@ -14,6 +14,7 @@ import type { CreatePurchaseReceiptDto, PurchaseOrderDto } from '../../proxy/pur
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-purchase-receipt-form',
@@ -51,7 +52,7 @@ export class PurchaseReceiptFormComponent implements OnInit {
     companyId: ['', Validators.required],
     supplierId: ['', Validators.required],
     warehouseId: ['', Validators.required],
-    postingDate: [new Date().toISOString().split('T')[0], Validators.required],
+    postingDate: [todayLocalDate(), Validators.required],
     purchaseOrderId: [''],
     supplierDeliveryNote: [''],
     isReturn: [false],

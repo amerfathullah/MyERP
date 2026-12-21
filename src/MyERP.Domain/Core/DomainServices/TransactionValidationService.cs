@@ -1475,4 +1475,174 @@ public class TransactionValidationService : DomainService
                 .WithData("detail", $"Currency must be same as {docType} {returnAgainstReference} ({originalCurrency}).");
         }
     }
+
+    /// <summary>
+    /// Resolves overflow validation vs warning policy for StatusUpdater links per ERPNext PR #70305
+    /// (<c>status_updater.py</c>, <c>purchase_order.py</c>, <c>pick_list.py</c>,
+    /// <c>purchase_receipt.py</c>, <c>purchase_invoice.py</c>, <c>subcontracting_receipt.py</c>):
+    /// - Replaces coarse <c>validate_qty=False</c> with granular <c>validate_overflow=False</c> so
+    ///   non-overflow checks remain active.
+    /// - <c>PurchaseOrder -> SupplierQuotation</c>: Supplier Quotation is a price offer, so ordering
+    ///   above quoted qty is allowed (<c>ValidateOverflow = false</c>) with a warning (<c>WarnOnOverflow = true</c>).
+    /// - <c>PickList / PurchaseReceipt / PurchaseInvoice -> MaterialRequest</c> and return
+    ///   <c>SubcontractingReceipt -> SubcontractingReceipt</c> skip overflow (<c>ValidateOverflow = false</c>).
+    /// - Allowance-rule messaging applies to all target doctypes except <c>Packed Item</c>.
+    /// </summary>
+    public static StatusUpdaterOverflowPolicy EvaluateStatusUpdaterOverflowPolicy(
+        string? sourceDocType,
+        string? targetDocType,
+        bool isReturn = false)
+    {
+        var source = NormalizeDocType(sourceDocType);
+        var target = NormalizeDocType(targetDocType);
+
+        var enforceAllowanceRules = !string.Equals(target, "PackedItem", StringComparison.OrdinalIgnoreCase);
+
+        if (string.Equals(source, "PurchaseOrder", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(target, "SupplierQuotation", StringComparison.OrdinalIgnoreCase))
+        {
+            return new StatusUpdaterOverflowPolicy(
+                ValidateOverflow: false,
+                WarnOnOverflow: true,
+                EnforceAllowanceRules: enforceAllowanceRules);
+        }
+
+        var skipOverflow =
+            (string.Equals(target, "MaterialRequest", StringComparison.OrdinalIgnoreCase)
+                && (string.Equals(source, "PickList", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(source, "PurchaseReceipt", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(source, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase)))
+            || (isReturn
+                && string.Equals(source, "SubcontractingReceipt", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(target, "SubcontractingReceipt", StringComparison.OrdinalIgnoreCase));
+
+        return new StatusUpdaterOverflowPolicy(
+            ValidateOverflow: !skipOverflow,
+            WarnOnOverflow: false,
+            EnforceAllowanceRules: enforceAllowanceRules);
+    }
+
+    /// <summary>
+    /// Determines whether overflow warnings should be emitted per ERPNext PR #70305
+    /// (<c>purchase_order.py: validate</c> and <c>child_item_update.py: ChildItemUpdater</c>):
+    /// runs on Draft save, and during submitted <c>Update Items</c> whenever qty, row set, or
+    /// conversion factor changed.
+    /// </summary>
+    public static bool ShouldWarnAboutOverflow(
+        bool isDraftSave,
+        bool isUpdateItems,
+        bool anyQtyChanged,
+        bool itemsAddedOrRemoved,
+        bool anyConversionFactorChanged)
+    {
+        return isDraftSave || (isUpdateItems && (anyQtyChanged || itemsAddedOrRemoved || anyConversionFactorChanged));
+    }
+
+    /// <summary>
+    /// Builds non-blocking overflow warnings for target rows where ordering above target qty is
+    /// permitted (e.g. Purchase Order against Supplier Quotation) per ERPNext PR #70305
+    /// (<c>status_updater.py: warn_about_rows_over_target_qty</c>):
+    /// - Aggregates rows by target row ID and orders warnings by first source row index.
+    /// - Adds current document row quantities only when <paramref name="isDraft"/> is true
+    ///   (submitted documents are already counted in <c>CurrentFulfilledQty</c>).
+    /// </summary>
+    public static IReadOnlyList<TargetQtyOverflowWarning> BuildTargetQtyOverflowWarnings(
+        bool isDraft,
+        string targetParentDocType,
+        IEnumerable<TargetQtyOverflowSourceRow>? sourceRows,
+        IReadOnlyDictionary<Guid, TargetQtyOverflowSnapshot>? targetsById,
+        int precision = 3)
+    {
+        if (sourceRows == null || targetsById == null || targetsById.Count == 0)
+        {
+            return Array.Empty<TargetQtyOverflowWarning>();
+        }
+
+        var rowsByTarget = new Dictionary<Guid, List<TargetQtyOverflowSourceRow>>();
+        foreach (var row in sourceRows)
+        {
+            if (row.TargetRowId == Guid.Empty)
+            {
+                continue;
+            }
+
+            if (!rowsByTarget.TryGetValue(row.TargetRowId, out var list))
+            {
+                list = new List<TargetQtyOverflowSourceRow>();
+                rowsByTarget[row.TargetRowId] = list;
+            }
+
+            list.Add(row);
+        }
+
+        if (rowsByTarget.Count == 0)
+        {
+            return Array.Empty<TargetQtyOverflowWarning>();
+        }
+
+        var warnings = new List<TargetQtyOverflowWarning>();
+        var orderedTargets = rowsByTarget
+            .Where(kv => targetsById.ContainsKey(kv.Key))
+            .OrderBy(kv => kv.Value[0].RowIdx);
+
+        foreach (var (targetRowId, rows) in orderedTargets)
+        {
+            var target = targetsById[targetRowId];
+            var totalFulfilled = target.CurrentFulfilledQty;
+            if (isDraft)
+            {
+                totalFulfilled += rows.Sum(r => r.Qty);
+            }
+
+            var overQty = Math.Round(totalFulfilled - target.TargetRefQty, precision, MidpointRounding.AwayFromZero);
+            if (overQty > 0m)
+            {
+                var firstRow = rows[0];
+                var message =
+                    $"Row #{firstRow.RowIdx}: Item {firstRow.ItemCode} exceeds the quantity in {targetParentDocType} {target.ParentNumber} by {overQty} {firstRow.Uom}, counting all documents made against it.";
+                warnings.Add(new TargetQtyOverflowWarning(
+                    firstRow.RowIdx,
+                    firstRow.ItemCode,
+                    targetParentDocType,
+                    target.ParentNumber,
+                    overQty,
+                    firstRow.Uom,
+                    message));
+            }
+        }
+
+        return warnings;
+    }
+
+    private static string NormalizeDocType(string? docType)
+    {
+        return (docType ?? string.Empty).Replace(" ", string.Empty).Trim();
+    }
 }
+
+public sealed record StatusUpdaterOverflowPolicy(
+    bool ValidateOverflow,
+    bool WarnOnOverflow,
+    bool EnforceAllowanceRules);
+
+public sealed record TargetQtyOverflowSourceRow(
+    int RowIdx,
+    Guid TargetRowId,
+    string ItemCode,
+    decimal Qty,
+    string Uom);
+
+public sealed record TargetQtyOverflowSnapshot(
+    Guid TargetRowId,
+    string ParentNumber,
+    decimal TargetRefQty,
+    decimal CurrentFulfilledQty);
+
+public sealed record TargetQtyOverflowWarning(
+    int RowIdx,
+    string ItemCode,
+    string TargetParentDocType,
+    string TargetParentNumber,
+    decimal OverQty,
+    string Uom,
+    string Message);

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using Volo.Abp;
 using Volo.Abp.Domain.Services;
 
 namespace MyERP.Inventory.DomainServices;
@@ -511,6 +513,121 @@ public class StockLedgerAuditService : DomainService
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Validates Valuation Rate Breakdown access in strict order per ERPNext PR #70440
+    /// (<c>valuation_rate_breakdown.py: check_access</c>):
+    /// 1) Read permission on <c>Stock Ledger Entry</c>.
+    /// 2) For <c>Item</c> and <c>Warehouse</c>: checks record existence BEFORE read permission so missing
+    ///    records fail with <c>EntityNotFound</c> rather than a permission error, HTML-escaping record names
+    ///    in the error message.
+    /// </summary>
+    public static void ValidateValuationBreakdownAccess(
+        bool hasSleReadPermission,
+        string? itemCode,
+        bool itemExists,
+        bool hasItemReadPermission,
+        string? warehouseName,
+        bool warehouseExists,
+        bool hasWarehouseReadPermission)
+    {
+        if (!hasSleReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Not permitted to read Stock Ledger Entry.");
+        }
+
+        ValidateValuationBreakdownTarget("Item", itemCode, itemExists, hasItemReadPermission);
+        ValidateValuationBreakdownTarget("Warehouse", warehouseName, warehouseExists, hasWarehouseReadPermission);
+    }
+
+    private static void ValidateValuationBreakdownTarget(
+        string docType,
+        string? name,
+        bool exists,
+        bool hasReadPermission)
+    {
+        var escapedName = WebUtility.HtmlEncode(name ?? string.Empty);
+        if (!exists)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound)
+                .WithData("docType", docType)
+                .WithData("name", escapedName)
+                .WithData("detail", $"{docType} {escapedName} does not exist");
+        }
+
+        if (!hasReadPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("docType", docType)
+                .WithData("name", escapedName)
+                .WithData("detail", $"Not permitted to read {docType} {escapedName}.");
+        }
+    }
+
+    /// <summary>
+    /// Validates a repost-from Stock Ledger Entry target per ERPNext PR #70440
+    /// (<c>valuation_rate_breakdown.py: repost_from_entry</c>), HTML-escaping the entry identifier.
+    /// </summary>
+    public static void ValidateValuationBreakdownRepostEntry(
+        string? entryName,
+        bool entryExists,
+        bool isCancelled)
+    {
+        if (!entryExists || isCancelled)
+        {
+            var escapedEntry = WebUtility.HtmlEncode(entryName ?? string.Empty);
+            throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound)
+                .WithData("entry", escapedEntry)
+                .WithData("detail", $"Stock Ledger Entry {escapedEntry} does not exist");
+        }
+    }
+
+    /// <summary>
+    /// Validates that a focused Batch or Serial No belongs to the requested Item per ERPNext PR #70440
+    /// (<c>valuation_rate_breakdown.py: get_focus</c>), HTML-escaping both names in error messages.
+    /// </summary>
+    public static void ValidateValuationBreakdownFocusBelongsToItem(
+        string focusDocType,
+        string? focusName,
+        string? itemCode,
+        bool focusExists,
+        string? focusItemCode)
+    {
+        if (!focusExists || !string.Equals(focusItemCode, itemCode, StringComparison.Ordinal))
+        {
+            var escapedFocus = WebUtility.HtmlEncode(focusName ?? string.Empty);
+            var escapedItem = WebUtility.HtmlEncode(itemCode ?? string.Empty);
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("docType", focusDocType)
+                .WithData("name", escapedFocus)
+                .WithData("itemCode", escapedItem)
+                .WithData("detail", $"{focusDocType} {escapedFocus} does not belong to item {escapedItem}");
+        }
+    }
+
+    /// <summary>
+    /// Validates that an anchor Stock Ledger Entry belongs to the requested Item and Warehouse
+    /// per ERPNext PR #70440 (<c>valuation_rate_breakdown.py: get_anchor</c>), HTML-escaping the entry name.
+    /// </summary>
+    public static void ValidateValuationBreakdownAnchor(
+        string? entryName,
+        bool anchorExists,
+        string? anchorItemCode,
+        string? anchorWarehouse,
+        string? expectedItemCode,
+        string? expectedWarehouse)
+    {
+        if (!anchorExists
+            || !string.Equals(anchorItemCode, expectedItemCode, StringComparison.Ordinal)
+            || !string.Equals(anchorWarehouse, expectedWarehouse, StringComparison.Ordinal))
+        {
+            var escapedEntry = WebUtility.HtmlEncode(entryName ?? string.Empty);
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("entry", escapedEntry)
+                .WithData("detail", $"Stock Ledger Entry {escapedEntry} does not belong to this item and warehouse");
+        }
     }
 }
 

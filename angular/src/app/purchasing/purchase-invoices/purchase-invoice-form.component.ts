@@ -15,6 +15,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { PaymentTermsTemplateService } from '../../proxy/accounting/payment-terms-template.service';
 import type { CreatePurchaseInvoiceDto } from '../../proxy/purchasing/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -96,7 +97,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
     supplierName: [''],
     supplierTin: [''],
     supplierInvoiceNumber: [''],
-    issueDate: [new Date().toISOString().split('T')[0], Validators.required],
+    issueDate: [todayLocalDate(), Validators.required],
     dueDate: [''],
     paymentTermsTemplateId: [''],
     priceListId: [''],
@@ -288,7 +289,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
             companyId: source.companyId,
             supplierId: source.supplierId,
             supplierTin: source.supplierTin,
-            issueDate: new Date().toISOString().split('T')[0],
+            issueDate: todayLocalDate(),
             currencyCode: source.currencyCode,
             notes: `Debit Note against ${source.invoiceNumber}`,
             isReturn: true,
@@ -351,7 +352,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
       return;
     }
     this.isMultiCurrency.set(true);
-    const issueDate = this.form.get('issueDate')?.value || new Date().toISOString().split('T')[0];
+    const issueDate = this.form.get('issueDate')?.value || todayLocalDate();
     this.currencyExchangeService.getRate(currency, baseCurrency, issueDate).subscribe({
       next: (result) => {
         if (result?.rate) {

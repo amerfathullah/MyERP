@@ -24,6 +24,7 @@ import { PurchaseInvoicePrintLayoutComponent } from '../../shared/components/pur
 import { CompanyCurrencyPipe } from '../../shared/pipes/company-currency.pipe';
 import type { PurchaseInvoiceDto } from '../../proxy/purchasing/models';
 import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-purchase-invoice-detail',
@@ -67,7 +68,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
   // Quick Payment Dialog state
   showQuickPayment = signal(false);
   quickPaymentAmount = signal(0);
-  quickPaymentDate = signal(new Date().toISOString().substring(0, 10));
+  quickPaymentDate = signal(todayLocalDate());
   quickPaymentReference = signal('');
   quickPaymentMode = signal('');
   isProcessingPayment = signal(false);
@@ -467,7 +468,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
   openQuickPayment(): void {
     const outstanding = this.getOutstandingAmount();
     this.quickPaymentAmount.set(outstanding);
-    this.quickPaymentDate.set(new Date().toISOString().substring(0, 10));
+    this.quickPaymentDate.set(todayLocalDate());
     this.quickPaymentReference.set('');
     this.quickPaymentMode.set('');
     this.showQuickPayment.set(true);

@@ -25,6 +25,7 @@ import { PriceListService } from '../../proxy/inventory/price-list.service';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { ItemPickerComponent } from '../../shared/components/item-picker/item-picker.component';
 import { LinkPickerComponent } from '../../shared/components/link-picker/link-picker.component';
 import { distinctUntilChanged, map, Observable } from 'rxjs';
@@ -84,7 +85,7 @@ export class PurchaseOrderFormComponent implements OnInit {
   form = this.fb.group({
     companyId: ['', Validators.required],
     supplierId: ['', Validators.required],
-    orderDate: [new Date().toISOString().split('T')[0], Validators.required],
+    orderDate: [todayLocalDate(), Validators.required],
     expectedDeliveryDate: [''],
     currencyCode: [this.companyContext.currentCurrency?.() || 'MYR'],
     exchangeRate: [1],
@@ -358,7 +359,7 @@ export class PurchaseOrderFormComponent implements OnInit {
       return;
     }
     this.isMultiCurrency.set(true);
-    const orderDate = this.form.get('orderDate')?.value || new Date().toISOString().split('T')[0];
+    const orderDate = this.form.get('orderDate')?.value || todayLocalDate();
     this.currencyExchangeService.getRate(currency, baseCurrency, orderDate).subscribe({
       next: (result) => {
         if (result?.rate) {
