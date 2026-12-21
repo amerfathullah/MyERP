@@ -146,7 +146,7 @@
                           </button>
                         }
                         @if (c.qrCodeUrl) {
-                          <a [href]="c.qrCodeUrl" target="_blank" class="btn btn-outline-info" [title]="'::VerifyOnLhdn' | abpLocalization">
+                          <a [href]="c.qrCodeUrl" target="_blank" rel="noopener noreferrer" class="btn btn-outline-info" [title]="'::VerifyOnLhdn' | abpLocalization">
                             <i class="fa fa-qrcode"></i>
                           </a>
                         }

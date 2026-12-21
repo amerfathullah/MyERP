@@ -31,7 +31,7 @@
             </select>
           </div>
         }
-        <button class="btn btn-primary" (click)="generate()" [disabled]="isLoading()">
+        <button type="button" class="btn btn-primary" (click)="generate()" [disabled]="isLoading()">
           <i class="fa fa-sync me-1" [class.fa-spin]="isLoading()"></i>{{ '::Generate' | abpLocalization }}
         </button>
       </form>

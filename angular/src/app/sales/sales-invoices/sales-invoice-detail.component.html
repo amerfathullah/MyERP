@@ -568,7 +568,7 @@
             <!-- QR Code (when LHDN has provided longId) -->
             @if (invoice.lhdnLongId) {
               <div class="col-auto">
-                <a [href]="getLhdnVerificationUrl()" target="_blank" [title]="'::VerifyOnLhdn' | abpLocalization">
+                <a [href]="getLhdnVerificationUrl()" target="_blank" rel="noopener noreferrer" [title]="'::VerifyOnLhdn' | abpLocalization">
                   <img [src]="getLhdnQrCodeUrl()" alt="LHDN QR" width="96" height="96" class="border rounded" />
                 </a>
               </div>
@@ -588,7 +588,7 @@
               }
               @if (invoice.lhdnLongId) {
                 <div>
-                  <a [href]="getLhdnVerificationUrl()" target="_blank" class="btn btn-sm btn-outline-primary mt-1">
+                  <a [href]="getLhdnVerificationUrl()" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary mt-1">
                     <i class="fa fa-external-link-alt me-1"></i>{{ '::VerifyOnLhdn' | abpLocalization }}
                   </a>
                 </div>

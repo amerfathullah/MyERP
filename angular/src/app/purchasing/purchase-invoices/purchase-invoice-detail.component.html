@@ -461,7 +461,7 @@
           <div class="row align-items-center">
             @if ($any(invoice).lhdnLongId) {
               <div class="col-auto">
-                <a [href]="getLhdnVerificationUrl()" target="_blank" [title]="'::VerifyOnLhdn' | abpLocalization">
+                <a [href]="getLhdnVerificationUrl()" target="_blank" rel="noopener noreferrer" [title]="'::VerifyOnLhdn' | abpLocalization">
                   <img [src]="getLhdnQrCodeUrl()" alt="LHDN QR" width="96" height="96" class="border rounded" />
                 </a>
               </div>
@@ -486,7 +486,7 @@
               }
               @if ($any(invoice).lhdnLongId) {
                 <div class="mt-2">
-                  <a [href]="getLhdnVerificationUrl()" target="_blank" class="btn btn-sm btn-outline-primary">
+                  <a [href]="getLhdnVerificationUrl()" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary">
                     <i class="fa fa-external-link-alt me-1"></i>{{ '::VerifyOnLhdn' | abpLocalization }}
                   </a>
                 </div>

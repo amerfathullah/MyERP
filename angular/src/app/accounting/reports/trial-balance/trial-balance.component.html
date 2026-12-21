@@ -74,7 +74,7 @@
           </div>
         </div>
         <div class="col-md-2 align-self-end">
-          <button class="btn btn-primary btn-sm w-100" (click)="generate()" [disabled]="isLoading()">
+          <button type="button" class="btn btn-primary btn-sm w-100" (click)="generate()" [disabled]="isLoading()">
             @if (isLoading()) {
               <span class="spinner-border spinner-border-sm"></span>
             } @else {
@@ -85,7 +85,7 @@
         </div>
         @if (data().length > 0) {
           <div class="col-md-2 align-self-end">
-            <button class="btn btn-outline-secondary btn-sm w-100" (click)="exportCsv()">
+            <button type="button" class="btn btn-outline-secondary btn-sm w-100" (click)="exportCsv()">
               <i class="fa fa-download"></i> {{ '::ExportCSV' | abpLocalization }}
             </button>
           </div>

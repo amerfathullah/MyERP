@@ -2899,6 +2899,183 @@ public class SerialBatchBundleValidationService : DomainService
 
         return inUseByItem;
     }
+
+    /// <summary>
+    /// Computes effective stock quantity for a document row whose <c>StockQty</c> may not yet be populated
+    /// (e.g. API-inserted rows) per ERPNext PR #65436 (<c>get_item_details.py: get_row_stock_qty</c>).
+    /// </summary>
+    public static decimal ResolveRowStockQty(
+        decimal qty,
+        decimal? stockQty,
+        decimal? conversionFactor = null,
+        decimal? uomConversionFactor = null)
+    {
+        if (stockQty.HasValue && stockQty.Value != 0m)
+        {
+            return stockQty.Value;
+        }
+
+        var factor = conversionFactor.HasValue && conversionFactor.Value > 0m
+            ? conversionFactor.Value
+            : (uomConversionFactor.HasValue && uomConversionFactor.Value > 0m ? uomConversionFactor.Value : 1m);
+
+        return qty * factor;
+    }
+
+    /// <summary>
+    /// Deducts batch quantities already assigned on earlier rows of a document (including rows without
+    /// pre-populated <c>StockQty</c>) from the available batch pool and drops depleted batches per ERPNext PR #65436
+    /// (<c>get_item_details.py: filter_batches</c>).
+    /// </summary>
+    public static void FilterAvailableBatchesByDocumentRows(
+        IDictionary<string, decimal> availableBatches,
+        IEnumerable<(string? BatchNo, decimal Qty, decimal? StockQty, decimal? ConversionFactor, decimal? UomConversionFactor)>? rows,
+        int precision = 4)
+    {
+        if (availableBatches == null || rows == null)
+        {
+            return;
+        }
+
+        foreach (var (batchNo, qty, stockQty, conversionFactor, uomConversionFactor) in rows)
+        {
+            if (string.IsNullOrWhiteSpace(batchNo))
+            {
+                continue;
+            }
+
+            var key = batchNo.Trim();
+            if (!availableBatches.TryGetValue(key, out var currentQty))
+            {
+                continue;
+            }
+
+            var rowStockQty = ResolveRowStockQty(qty, stockQty, conversionFactor, uomConversionFactor);
+            var remaining = Math.Round(currentQty - rowStockQty, precision, MidpointRounding.AwayFromZero);
+            if (remaining <= 0m)
+            {
+                availableBatches.Remove(key);
+            }
+            else
+            {
+                availableBatches[key] = remaining;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Collects negative outward batch quantities already taken by rows with explicit <c>BatchNo</c>
+    /// (excluding rows already holding a bundle, and excluding Packed Item rows without
+    /// <c>UseSerialBatchFields</c>) per ERPNext PRs #65353 and #65376
+    /// (<c>serial_batch_bundle_service.py: get_batches_used_in_rows</c>).
+    /// </summary>
+    public static IReadOnlyDictionary<(string BatchNo, Guid WarehouseId), decimal> CollectBatchesUsedByEarlierRows(
+        IEnumerable<(bool IsPackedRow, Guid? SerialAndBatchBundleId, string? BatchNo, Guid WarehouseId, bool UseSerialBatchFields, decimal Qty, decimal StockQty)>? rows)
+    {
+        var used = new Dictionary<(string BatchNo, Guid WarehouseId), decimal>();
+        if (rows == null)
+        {
+            return used;
+        }
+
+        foreach (var row in rows)
+        {
+            if (row.SerialAndBatchBundleId.HasValue && row.SerialAndBatchBundleId.Value != Guid.Empty)
+            {
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(row.BatchNo))
+            {
+                continue;
+            }
+
+            // A packed row without UseSerialBatchFields gets an auto-picked bundle that ignores its batch_no
+            if (row.IsPackedRow && !row.UseSerialBatchFields)
+            {
+                continue;
+            }
+
+            var qty = row.IsPackedRow ? row.Qty : row.StockQty;
+            var key = (row.BatchNo.Trim(), row.WarehouseId);
+            used[key] = used.GetValueOrDefault(key, 0m) - qty;
+        }
+
+        return used;
+    }
+
+    /// <summary>
+    /// Determines whether POS Invoice auto-picking should ignore the current voucher's own reserved batch qty
+    /// because it is already included in <c>already_picked_batches</c> per ERPNext PR #65353
+    /// (<c>serial_batch_bundle.py: SerialBatchCreation</c>).
+    /// </summary>
+    public static bool ShouldIgnoreOwnVoucherForPosAlreadyPickedBatches(
+        string? voucherType,
+        bool hasAlreadyPickedBatches)
+    {
+        if (!hasAlreadyPickedBatches || string.IsNullOrWhiteSpace(voucherType))
+        {
+            return false;
+        }
+
+        var normalized = voucherType.Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        return normalized.Equals("POSInvoice", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Determines whether newly auto-picked batch entries should be added to the running
+    /// <c>picked_batches</c> pool per ERPNext PR #65353: returns <c>false</c> when the row already
+    /// carried its own <c>BatchNo</c> (which was pre-counted before auto-picking).
+    /// </summary>
+    public static bool ShouldAddAutoPickedBatchEntriesToPool(string? rowBatchNo)
+    {
+        return string.IsNullOrWhiteSpace(rowBatchNo);
+    }
+
+    /// <summary>
+    /// Collects serial numbers and batch quantities held by draft Outward Serial and Batch Bundles
+    /// attached to the same voucher's rows (main items and packed items) so submit-time auto-picking
+    /// skips them per ERPNext PR #65309 (<c>serial_batch_bundle.py: get_entries_held_by_voucher</c>).
+    /// </summary>
+    public static (IReadOnlyList<string> IgnoreSerialNos, IReadOnlyDictionary<(string BatchNo, Guid WarehouseId), decimal> AlreadyPickedBatches)
+        CollectEntriesHeldByVoucherDraftBundles(
+            decimal sleActualQty,
+            Guid itemId,
+            IEnumerable<(Guid BundleId, Guid ItemId, string TypeOfTransaction, bool IsDraft, Guid WarehouseId, string? SerialNo, string? BatchNo, decimal Qty)>? bundleEntries,
+            IReadOnlySet<Guid>? voucherRowBundleIds)
+    {
+        var ignoreSerials = new List<string>();
+        var heldBatches = new Dictionary<(string BatchNo, Guid WarehouseId), decimal>();
+
+        if (sleActualQty > 0m || bundleEntries == null || voucherRowBundleIds == null || voucherRowBundleIds.Count == 0)
+        {
+            return (ignoreSerials, heldBatches);
+        }
+
+        foreach (var entry in bundleEntries)
+        {
+            if (!entry.IsDraft
+                || entry.ItemId != itemId
+                || !voucherRowBundleIds.Contains(entry.BundleId)
+                || !string.Equals(entry.TypeOfTransaction, "Outward", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(entry.SerialNo))
+            {
+                ignoreSerials.Add(entry.SerialNo.Trim());
+            }
+
+            if (!string.IsNullOrWhiteSpace(entry.BatchNo))
+            {
+                var key = (entry.BatchNo.Trim(), entry.WarehouseId);
+                heldBatches[key] = heldBatches.GetValueOrDefault(key, 0m) + entry.Qty;
+            }
+        }
+
+        return (ignoreSerials, heldBatches);
+    }
 }
 
 public readonly record struct PickListBundleEntry(

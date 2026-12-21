@@ -3759,6 +3759,44 @@ public class StockReservationManager : DomainService
             serialNosInStock,
             pickListPendingStockQty);
     }
+
+    /// <summary>
+    /// Drops serial numbers already taken by earlier deliveries of a partially delivered Pick List row
+    /// using case-insensitive <c>(ItemId, SerialNoLower, WarehouseId)</c> membership per ERPNext PR #65351
+    /// (<c>pick_list/mapper.py: get_pending_serial_nos</c>). Returns all row serial numbers untouched when
+    /// <paramref name="deliveredQty"/> is zero.
+    /// </summary>
+    public static IReadOnlyList<string> FilterUndeliveredPickListSerialNos(
+        decimal deliveredQty,
+        Guid itemId,
+        Guid warehouseId,
+        IEnumerable<string>? rowSerialNos,
+        IReadOnlySet<(Guid ItemId, string SerialNoLower, Guid WarehouseId)>? serialNosInStock)
+    {
+        if (rowSerialNos == null)
+        {
+            return Array.Empty<string>();
+        }
+
+        var trimmed = rowSerialNos
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s.Trim())
+            .ToList();
+
+        if (deliveredQty <= 0m)
+        {
+            return trimmed;
+        }
+
+        if (serialNosInStock == null || serialNosInStock.Count == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        return trimmed
+            .Where(sn => serialNosInStock.Contains((itemId, sn.ToLowerInvariant(), warehouseId)))
+            .ToList();
+    }
 }
 
 public readonly record struct PickListPackedComponentRow(

@@ -9,7 +9,7 @@
           <input type="checkbox" class="form-check-input" id="includeComparison" formControlName="includeComparison" />
           <label class="form-check-label" for="includeComparison">{{ '::ComparePreviousPeriod' | abpLocalization }}</label>
         </div>
-        <button class="btn btn-primary" (click)="generate()">
+        <button type="button" class="btn btn-primary" (click)="generate()">
           <i class="fa fa-sync me-1"></i>{{ '::Generate' | abpLocalization }}</button>
       </form>
     </div>
