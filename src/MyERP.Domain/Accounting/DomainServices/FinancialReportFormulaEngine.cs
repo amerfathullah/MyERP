@@ -537,6 +537,74 @@ public class FinancialReportFormulaEngine : DomainService
             && !isExchangeGainOrLoss
             && !showAmountInCompanyCurrency;
     }
+
+    /// <summary>
+    /// Determines whether an account row is an outermost group of <paramref name="targetAccountType"/>
+    /// (i.e. <c>IsGroup == true</c>, matches <paramref name="targetAccountType"/>, and no ancestor group
+    /// shares that same <paramref name="targetAccountType"/>) per ERPNext PR #60891
+    /// (<c>financial_ratios.py: is_outermost_group_of_type</c>).
+    /// </summary>
+    public static bool IsOutermostGroupOfAccountType(
+        Guid accountId,
+        IReadOnlyDictionary<Guid, (Guid? ParentAccountId, bool IsGroup, string? AccountTypeLabel)> accountsById,
+        string targetAccountType)
+    {
+        if (!accountsById.TryGetValue(accountId, out var entry)
+            || !entry.IsGroup
+            || !string.Equals(entry.AccountTypeLabel, targetAccountType, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var visited = new HashSet<Guid> { accountId };
+        var parentId = entry.ParentAccountId;
+        while (parentId.HasValue && parentId.Value != Guid.Empty && visited.Add(parentId.Value))
+        {
+            if (!accountsById.TryGetValue(parentId.Value, out var parent))
+            {
+                break;
+            }
+
+            if (string.Equals(parent.AccountTypeLabel, targetAccountType, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            parentId = parent.ParentAccountId;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Sums balances across ALL sibling outermost groups sharing <paramref name="targetAccountType"/>
+    /// instead of overwriting with only the last group per ERPNext PR #60891 (<c>financial_ratios.py</c>).
+    /// </summary>
+    public static decimal SumOutermostAccountTypeGroupBalances(
+        IEnumerable<(Guid AccountId, Guid? ParentAccountId, bool IsGroup, string? AccountTypeLabel, decimal Balance)>? accounts,
+        string targetAccountType)
+    {
+        if (accounts == null)
+        {
+            return 0m;
+        }
+
+        var list = accounts.ToList();
+        var lookup = list.ToDictionary(
+            a => a.AccountId,
+            a => (a.ParentAccountId, a.IsGroup, a.AccountTypeLabel));
+
+        decimal total = 0m;
+        foreach (var acc in list)
+        {
+            if (IsOutermostGroupOfAccountType(acc.AccountId, lookup, targetAccountType))
+            {
+                total += acc.Balance;
+            }
+        }
+
+        return total;
+    }
 }
 
 /// <summary>Result of executing a financial report template.</summary>

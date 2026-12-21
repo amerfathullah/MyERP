@@ -270,6 +270,50 @@ public class LeadManager : DomainService
 
         return matches;
     }
+
+    /// <summary>
+    /// Validates that an Opportunity's Contact and Address remain linked to the Opportunity's party
+    /// whenever either link or the party changes per ERPNext PR #60177 (<c>opportunity.py: validate_party_contact_and_address</c>).
+    /// </summary>
+    public static void ValidateOpportunityContactAndAddressLinkedToParty(
+        string partyType,
+        string partyName,
+        bool partyChanged,
+        (string? Name, bool Changed, bool IsLinkedToParty) contact,
+        (string? Name, bool Changed, bool IsLinkedToParty) address)
+    {
+        if (string.IsNullOrWhiteSpace(partyName))
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(contact.Name) && (contact.Changed || partyChanged) && !contact.IsLinkedToParty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Contact {contact.Name.Trim()} is not linked to {partyType} {partyName.Trim()}.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(address.Name) && (address.Changed || partyChanged) && !address.IsLinkedToParty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Address {address.Name.Trim()} is not linked to {partyType} {partyName.Trim()}.");
+        }
+    }
+
+    /// <summary>
+    /// Strips HTML tags from public Contact Us form subjects per ERPNext PR #60809
+    /// (<c>templates/utils.py: send_message</c>) to prevent HTML injection in Lead/Opportunity subjects.
+    /// </summary>
+    public static string SanitizeContactFormSubject(string? subject)
+    {
+        if (string.IsNullOrWhiteSpace(subject))
+        {
+            return "Website Query";
+        }
+
+        var stripped = System.Text.RegularExpressions.Regex.Replace(subject, "<[^>]*>", string.Empty).Trim();
+        return string.IsNullOrEmpty(stripped) ? "Website Query" : stripped;
+    }
 }
 
 public readonly record struct CrmNoteKey(string Note, string AddedBy, DateTime AddedOn);

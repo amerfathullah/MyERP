@@ -574,6 +574,21 @@ public class AccountingDimensionService : DomainService
             .Where(f => !isFilterDisabled(f) && !isDimensionDisabled(f))
             .ToList();
     }
+
+    /// <summary>
+    /// Determines whether an Accounting Dimension save should run fieldname conflict validation
+    /// per ERPNext PR #61097 (<c>accounting_dimension.py: validate</c>): only when creating or when
+    /// <c>Fieldname</c> actually changed so harmless re-saves do not trigger false conflict warnings.
+    /// </summary>
+    public static bool ShouldValidateDimensionFieldnameConflict(
+        string? previousFieldname,
+        string? currentFieldname)
+    {
+        return !string.Equals(
+            previousFieldname?.Trim() ?? string.Empty,
+            currentFieldname?.Trim() ?? string.Empty,
+            StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 public readonly record struct DimensionOffsettingGlAmount(

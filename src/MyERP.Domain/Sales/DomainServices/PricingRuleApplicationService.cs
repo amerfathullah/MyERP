@@ -569,6 +569,68 @@ public class PricingRuleApplicationService : DomainService
             ? itemPriceCurrency.Trim()
             : (companyDefaultCurrency ?? string.Empty).Trim();
     }
+
+    /// <summary>
+    /// Evaluates stacked item-level <c>Price</c> pricing rules in ERPNext PR #60522 deterministic 3-pass
+    /// order (<c>Rate</c> → <c>Margin</c> → <c>Discount</c>) and preserves flat <c>Discount Amount</c> rules
+    /// by zeroing <c>DiscountPercentage</c> and setting <c>PricingRuleFor = "Discount Amount"</c> so quantity
+    /// edits do not drift via rounded percentage recalculation.
+    /// </summary>
+    public static (decimal DiscountPercentage, decimal DiscountAmount, string? PricingRuleFor, IReadOnlyList<string> ExecutionOrder)
+        EvaluateOrderedItemPriceRulesPreservingFlatDiscount(
+            IEnumerable<(string RuleName, string RateOrDiscount, bool HasMargin, decimal DiscountPercentage, decimal DiscountAmount)>? priceRules)
+    {
+        var order = new List<string>();
+        if (priceRules == null)
+        {
+            return (0m, 0m, null, order);
+        }
+
+        var list = priceRules.ToList();
+        decimal discountPct = 0m;
+        decimal discountAmt = 0m;
+        string? pricingRuleFor = null;
+
+        // Pass 1: Rate rules
+        foreach (var r in list.Where(x => string.Equals(x.RateOrDiscount, "Rate", StringComparison.OrdinalIgnoreCase)))
+        {
+            order.Add($"Rate:{r.RuleName}");
+            pricingRuleFor = "Rate";
+        }
+
+        // Pass 2: Margin rules
+        foreach (var r in list.Where(x => x.HasMargin))
+        {
+            order.Add($"Margin:{r.RuleName}");
+        }
+
+        // Pass 3: Discount rules (non-Rate)
+        foreach (var r in list.Where(x => !string.Equals(x.RateOrDiscount, "Rate", StringComparison.OrdinalIgnoreCase)))
+        {
+            order.Add($"Discount:{r.RuleName}");
+            pricingRuleFor = r.RateOrDiscount;
+            if (string.Equals(r.RateOrDiscount, "Discount Percentage", StringComparison.OrdinalIgnoreCase))
+            {
+                discountPct += r.DiscountPercentage;
+            }
+            else if (string.Equals(r.RateOrDiscount, "Discount Amount", StringComparison.OrdinalIgnoreCase))
+            {
+                discountAmt += r.DiscountAmount;
+            }
+        }
+
+        // Preserve flat discounts instead of recalculating from a rounded percentage
+        if (list.Any(r => string.Equals(r.RateOrDiscount, "Discount Amount", StringComparison.OrdinalIgnoreCase) && r.DiscountAmount != 0m))
+        {
+            discountPct = 0m;
+            if (string.Equals(pricingRuleFor, "Discount Percentage", StringComparison.OrdinalIgnoreCase))
+            {
+                pricingRuleFor = "Discount Amount";
+            }
+        }
+
+        return (discountPct, discountAmt, pricingRuleFor, order);
+    }
 }
 
 public readonly record struct PricingRuleRequestRow(

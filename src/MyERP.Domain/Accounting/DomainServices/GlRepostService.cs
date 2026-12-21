@@ -400,6 +400,28 @@ public class GlRepostService : DomainService
     /// <summary>Checks if a voucher type is eligible for GL repost.</summary>
     public static bool IsRepostAllowed(string voucherType)
         => AllowedVoucherTypes.Contains(voucherType);
+
+    /// <summary>
+    /// Filters voucher-wise GL entries for repost comparison by excluding cancelled entries
+    /// (<c>IsCancelled == false</c>) and keeping only entries on or after <paramref name="fromPostingDate"/>
+    /// per ERPNext PR #60590 (<c>accounts/utils.py: get_voucherwise_gl_entries</c>).
+    /// </summary>
+    public static IReadOnlyList<T> FilterActiveVoucherGlEntriesForRepostComparison<T>(
+        IEnumerable<T>? entries,
+        DateTime fromPostingDate,
+        Func<T, bool> isCancelledSelector,
+        Func<T, DateTime> postingDateSelector)
+    {
+        if (entries == null)
+        {
+            return Array.Empty<T>();
+        }
+
+        var cutoff = fromPostingDate.Date;
+        return entries
+            .Where(e => !isCancelledSelector(e) && postingDateSelector(e).Date >= cutoff)
+            .ToList();
+    }
 }
 
 /// <summary>

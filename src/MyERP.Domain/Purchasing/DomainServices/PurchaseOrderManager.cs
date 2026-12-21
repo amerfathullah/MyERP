@@ -798,6 +798,12 @@ public class PurchaseOrderManager : DomainService
 
         return rawStockQty;
     }
+
+    /// <summary>
+    /// Indicates that imported supplier invoice XML files must be stored as private files
+    /// per ERPNext PR #61043 (<c>import_supplier_invoice.py</c>).
+    /// </summary>
+    public static bool ShouldStoreImportedSupplierInvoiceXmlAsPrivate() => true;
 }
 
 /// <summary>Summary of overdue items in a Purchase Order.</summary>

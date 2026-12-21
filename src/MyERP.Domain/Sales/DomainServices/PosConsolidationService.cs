@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using MyERP.Sales.Entities;
+using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
 
@@ -478,6 +479,60 @@ public class PosConsolidationService : DomainService
             TargetUserId: string.IsNullOrWhiteSpace(cashierUserId) ? null : cashierUserId.Trim(),
             Operation: "Closed",
             Creation: closingCreatedAt);
+    }
+
+    /// <summary>
+    /// Validates POS Profile <c>WriteOffAccount</c> and <c>WriteOffCostCenter</c> settings per ERPNext PR #60591
+    /// (<c>pos_profile.py: validate_write_off_settings</c>): both must belong to the profile's company,
+    /// neither may be a group, and <c>WriteOffAccount</c> must be a Profit and Loss account (<c>Revenue</c> or <c>Expense</c>).
+    /// </summary>
+    public static void ValidatePosProfileWriteOffSettings(
+        Guid profileCompanyId,
+        (Guid AccountId, Guid CompanyId, bool IsGroup, Accounting.AccountType AccountType)? writeOffAccount,
+        (Guid CostCenterId, Guid CompanyId, bool IsGroup)? writeOffCostCenter)
+    {
+        if (writeOffAccount.HasValue)
+        {
+            var acc = writeOffAccount.Value;
+            if (acc.CompanyId != profileCompanyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("field", "WriteOffAccount")
+                    .WithData("detail", "Write Off Account does not belong to the POS Profile Company.");
+            }
+
+            if (acc.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("field", "WriteOffAccount")
+                    .WithData("detail", "Write Off Account cannot be a group.");
+            }
+
+            if (acc.AccountType is not (Accounting.AccountType.Revenue or Accounting.AccountType.Expense))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("field", "WriteOffAccount")
+                    .WithData("detail", "Write Off Account must be a Profit and Loss account.");
+            }
+        }
+
+        if (writeOffCostCenter.HasValue)
+        {
+            var cc = writeOffCostCenter.Value;
+            if (cc.CompanyId != profileCompanyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("field", "WriteOffCostCenter")
+                    .WithData("detail", "Write Off Cost Center does not belong to the POS Profile Company.");
+            }
+
+            if (cc.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("field", "WriteOffCostCenter")
+                    .WithData("detail", "Write Off Cost Center cannot be a group.");
+            }
+        }
     }
 }
 
