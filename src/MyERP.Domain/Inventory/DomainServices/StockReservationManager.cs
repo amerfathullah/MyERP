@@ -3377,7 +3377,59 @@ public class StockReservationManager : DomainService
 
         return allocatedByReservation;
     }
+
+    /// <summary>
+    /// Computes delivered quantity per Sales Order <c>Packed Item</c> row as its proportional share
+    /// of the parent bundle <c>Sales Order Item</c>'s delivered quantity per ERPNext PR #70323
+    /// (<c>packed_item.py: get_delivered_qty_of_packed_items</c>):
+    /// <c>deliveredQty * conversionFactor * packedQty / (soItemStockQty || 1)</c>.
+    /// </summary>
+    public static Dictionary<Guid, decimal> GetDeliveredQtyOfPackedItems(
+        IReadOnlyList<PackedItemDeliveryInput>? packedItems)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        if (packedItems == null || packedItems.Count == 0)
+        {
+            return result;
+        }
+
+        foreach (var row in packedItems)
+        {
+            var denominator = row.ParentSalesOrderItemStockQty != 0m ? row.ParentSalesOrderItemStockQty : 1m;
+            var conversion = row.ParentConversionFactor != 0m ? row.ParentConversionFactor : 1m;
+            result[row.PackedItemId] = row.ParentDeliveredQty * conversion * row.PackedItemQty / denominator;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Computes the remaining pending stock quantity on a Sales Order row (either a normal
+    /// <c>Sales Order Item</c> or a Product Bundle <c>Packed Item</c>) that is neither delivered
+    /// nor held by other Stock Reservation Entries per ERPNext PR #70323
+    /// (<c>StockReservationEntry.get_sales_order_row_pending_qty</c>).
+    /// </summary>
+    public static decimal GetSalesOrderRowPendingQty(
+        decimal rowQty,
+        decimal deliveredQty,
+        decimal conversionFactor,
+        decimal otherReservedQty,
+        bool isPackedItem = false)
+    {
+        var pendingBeforeReservation = isPackedItem
+            ? rowQty - deliveredQty
+            : rowQty - deliveredQty * (conversionFactor != 0m ? conversionFactor : 1m);
+
+        return pendingBeforeReservation - otherReservedQty;
+    }
 }
+
+public readonly record struct PackedItemDeliveryInput(
+    Guid PackedItemId,
+    decimal PackedItemQty,
+    decimal ParentSalesOrderItemStockQty,
+    decimal ParentDeliveredQty,
+    decimal ParentConversionFactor = 1m);
 
 public readonly record struct SubcontractingUnreserveDialogRow(
     Guid StockReservationEntryId,

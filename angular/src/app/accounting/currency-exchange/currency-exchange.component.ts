@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { CurrencyExchangeService } from '../../proxy/accounting/currency-exchange.service';
 import type { CurrencyExchangeDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-currency-exchange',
@@ -100,7 +101,7 @@ export class CurrencyExchangeComponent implements OnInit {
     fromCurrency: [this.getDefaultFromCurrency(), [Validators.required, Validators.maxLength(3)]],
     toCurrency: [this.companyContext.currentCurrency?.() || 'MYR', [Validators.required, Validators.maxLength(3)]],
     exchangeRate: [4.5, [Validators.required, Validators.min(0.000001)]],
-    date: [new Date().toISOString().split('T')[0], Validators.required],
+    date: [todayLocalDate(), Validators.required],
   });
 
   private getDefaultFromCurrency(): string {

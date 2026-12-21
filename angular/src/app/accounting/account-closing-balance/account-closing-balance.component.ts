@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { formatLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface ClosingBalanceItem {
   accountName: string;
@@ -157,7 +158,7 @@ export class AccountClosingBalanceComponent implements OnInit {
     // Default to current month
     const now = new Date();
     this.period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    this.closingDate = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+    this.closingDate = formatLocalDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     this.loadStatus();
   }
 

@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { CashierClosingService } from '../../proxy/accounting/cashier-closing.service';
 import type { CashierClosingDto } from '../../proxy/accounting/models';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-cashier-closing-detail',
@@ -159,7 +160,7 @@ export class CashierClosingDetailComponent implements OnInit {
   netAmountDisplay = 0;
 
   constructor() {
-    const today = new Date().toISOString().split('T')[0];
+    const today = todayLocalDate();
     this.form = this.fb.group({
       date: [today, Validators.required],
       fromTime: ['08:00:00', Validators.required],

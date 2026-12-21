@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface MonthEndCheck {
   name: string;
@@ -163,7 +164,7 @@ export class MonthEndCloseComponent {
   private confirmation = inject(ConfirmationService);
   private companyContext = inject(CompanyContextService);
 
-  periodEndDate = new Date().toISOString().split('T')[0];
+  periodEndDate = todayLocalDate();
   freezeDate = '';
   loading = signal(false);
   readiness = signal<ReadinessResult | null>(null);

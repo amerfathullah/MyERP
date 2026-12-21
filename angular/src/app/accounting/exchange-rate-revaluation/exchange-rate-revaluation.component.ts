@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ExchangeRateRevaluationService } from '../../proxy/accounting/exchange-rate-revaluation.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-exchange-rate-revaluation',
@@ -119,7 +120,7 @@ export class ExchangeRateRevaluationComponent implements OnInit {
   private confirmation = inject(ConfirmationService);
   private companyContext = inject(CompanyContextService);
 
-  postingDate = new Date().toISOString().slice(0, 10);
+  postingDate = todayLocalDate();
   roundingAllowance = 0.05;
   eligibleAccounts: any[] = [];
   revaluations: any[] = [];

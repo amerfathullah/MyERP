@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { CurrencyExchangeSettingsService } from '../../proxy/accounting/currency-exchange-settings.service';
 import type { TestCurrencyExchangeApiResponseDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-currency-exchange-settings',
@@ -266,7 +267,7 @@ export class CurrencyExchangeSettingsComponent implements OnInit {
     this.service.testConnection({
       fromCurrency,
       toCurrency,
-      transactionDate: new Date().toISOString().split('T')[0],
+      transactionDate: todayLocalDate(),
     }).subscribe({
       next: (res) => {
         this.testResult = res;

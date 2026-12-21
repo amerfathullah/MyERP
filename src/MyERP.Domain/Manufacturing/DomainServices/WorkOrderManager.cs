@@ -2443,7 +2443,161 @@ public class WorkOrderManager : DomainService
         var runningSince = currentStart.HasValue && !currentEnd.HasValue ? currentStart : null;
         return (worked, runningSince);
     }
+
+    /// <summary>
+    /// Resolves matching <c>Sales Order Item</c> and Product Bundle <c>Packed Item</c> rows eligible for
+    /// Work Order stock reservation per ERPNext PR #70323 (<c>WorkOrderStockReservation.get_sales_order_rows</c>
+    /// and <c>get_so_details</c>):
+    /// - Returns empty when the Sales Order itself is Closed.
+    /// - Prefers <paramref name="productionPlanSalesOrderPackedItemId"/> over <paramref name="salesOrderItemId"/>.
+    /// - Matches packed items by either <c>PackedItemId == selectedRowId</c> or <c>ParentDetailId == selectedRowId</c>.
+    /// - Excludes closed SO rows and packed items belonging to closed SO rows unless
+    ///   <paramref name="keepClosedSelectedRow"/> is true and an explicit row was selected.
+    /// </summary>
+    public static IReadOnlyList<WorkOrderReservationSoRow> ResolveWorkOrderSalesOrderRowsForReservation(
+        string? salesOrderStatus,
+        Guid productionItemId,
+        Guid? salesOrderItemId,
+        Guid? productionPlanSalesOrderPackedItemId,
+        IReadOnlyList<WorkOrderReservationSoRow>? salesOrderItems,
+        IReadOnlyList<WorkOrderReservationSoRow>? packedItems,
+        bool keepClosedSelectedRow = false)
+    {
+        if (string.Equals(salesOrderStatus?.Trim(), "Closed", StringComparison.OrdinalIgnoreCase))
+        {
+            return Array.Empty<WorkOrderReservationSoRow>();
+        }
+
+        var selectedRowId = productionPlanSalesOrderPackedItemId ?? salesOrderItemId;
+
+        var matchedSo = (salesOrderItems ?? Array.Empty<WorkOrderReservationSoRow>())
+            .Where(r => !r.IsPackedItem
+                && r.ItemId == productionItemId
+                && (!selectedRowId.HasValue || r.RowId == selectedRowId.Value))
+            .ToList();
+
+        var matchedPacked = (packedItems ?? Array.Empty<WorkOrderReservationSoRow>())
+            .Where(r => r.IsPackedItem
+                && r.ItemId == productionItemId
+                && (!selectedRowId.HasValue
+                    || r.RowId == selectedRowId.Value
+                    || r.ParentDetailId == selectedRowId.Value))
+            .ToList();
+
+        if (!(keepClosedSelectedRow && selectedRowId.HasValue))
+        {
+            matchedSo = matchedSo.Where(r => !r.IsClosed).ToList();
+            matchedPacked = matchedPacked.Where(r => !r.IsClosed && !r.IsParentRowClosed).ToList();
+        }
+
+        matchedSo.AddRange(matchedPacked);
+        return matchedSo;
+    }
+
+    /// <summary>
+    /// Validates that a Work Order's Finished Goods warehouse matches one of the Sales Order item or
+    /// Product Bundle packed-item warehouses per ERPNext PR #70323 (<c>WorkOrderStockReservation</c>).
+    /// </summary>
+    public static void ValidateWorkOrderFgWarehouseAgainstSalesOrder(
+        Guid? fgWarehouseId,
+        IReadOnlyList<WorkOrderReservationSoRow> matchedRows)
+    {
+        var allowedWarehouses = matchedRows
+            .Where(r => r.WarehouseId.HasValue)
+            .Select(r => r.WarehouseId!.Value)
+            .Distinct()
+            .ToList();
+
+        if (allowedWarehouses.Count > 0 && (!fgWarehouseId.HasValue || !allowedWarehouses.Contains(fgWarehouseId.Value)))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("fgWarehouseId", fgWarehouseId?.ToString() ?? string.Empty)
+                .WithData("detail", "Finished Goods Warehouse must match one of the Sales Order item or packed item warehouses.");
+        }
+    }
+
+    /// <summary>
+    /// Resolves the item ID, displayed available quantity, and post-selection refresh behavior when
+    /// choosing an alternate item in Work Order <c>required_items</c> per ERPNext PR #72104
+    /// (<c>work_order.js</c> &amp; <c>utils.js: select_alternate_items</c>):
+    /// - Uses <c>alternateItemId ?? itemId</c> on both alternate-item and warehouse change events.
+    /// - Reads <c>available_qty_at_source_warehouse</c> when configured, falling back to <c>actual_qty</c>.
+    /// - Always triggers source-warehouse qty refresh after selection even if the warehouse did not change.
+    /// </summary>
+    public static AlternateItemStockLookupResult ResolveAlternateItemStockLookup(
+        Guid itemId,
+        Guid? alternateItemId,
+        Guid? warehouseId,
+        decimal availableQtyAtSourceWarehouse,
+        decimal actualQty,
+        bool useAvailableQtyAtSourceWarehouseField = true)
+    {
+        var effectiveItemId = alternateItemId.HasValue && alternateItemId.Value != Guid.Empty
+            ? alternateItemId.Value
+            : itemId;
+        var canQueryStock = effectiveItemId != Guid.Empty && warehouseId.HasValue && warehouseId.Value != Guid.Empty;
+        var initialDisplayedQty = useAvailableQtyAtSourceWarehouseField ? availableQtyAtSourceWarehouse : actualQty;
+
+        return new AlternateItemStockLookupResult(
+            EffectiveItemId: effectiveItemId,
+            CanQueryStock: canQueryStock,
+            InitialDisplayedQty: initialDisplayedQty,
+            ShouldTriggerSourceWarehouseRefresh: true);
+    }
+
+    /// <summary>
+    /// Formats the Plant Run machine holding label without rendering <c>"null"</c> when a stage has
+    /// no output item per ERPNext PR #71101 (<c>PlantRun.vue: holding</c>).
+    /// </summary>
+    public static string FormatPlantStageHoldingLabel(
+        decimal weight,
+        bool isBusy,
+        string? machineVerb,
+        decimal plannedOutputQty,
+        string? outputUom,
+        string? outputItemName,
+        string weightUom)
+    {
+        if (weight < 1m && isBusy)
+        {
+            var verb = string.IsNullOrWhiteSpace(machineVerb) ? "Running" : machineVerb.Trim();
+            var uom = outputUom?.Trim() ?? string.Empty;
+            return string.IsNullOrEmpty(uom)
+                ? $"{verb} · {plannedOutputQty}"
+                : $"{verb} · {plannedOutputQty} {uom}";
+        }
+
+        if (weight < 1m)
+        {
+            return "Empty";
+        }
+
+        var roundedWeight = Math.Round(weight, 0, MidpointRounding.AwayFromZero);
+        var amount = string.IsNullOrWhiteSpace(weightUom)
+            ? $"{roundedWeight}"
+            : $"{roundedWeight} {weightUom.Trim()}";
+        var item = isBusy ? machineVerb?.Trim() : outputItemName?.Trim();
+        return string.IsNullOrWhiteSpace(item) ? amount : $"{item} · {amount}";
+    }
 }
+
+public sealed record WorkOrderReservationSoRow(
+    Guid RowId,
+    Guid ItemId,
+    Guid? WarehouseId,
+    decimal StockQty,
+    decimal DeliveredQty,
+    decimal ReservedQty,
+    bool IsPackedItem = false,
+    Guid? ParentDetailId = null,
+    bool IsClosed = false,
+    bool IsParentRowClosed = false);
+
+public readonly record struct AlternateItemStockLookupResult(
+    Guid EffectiveItemId,
+    bool CanQueryStock,
+    decimal InitialDisplayedQty,
+    bool ShouldTriggerSourceWarehouseRefresh);
 
 public sealed record PlantLotInput(
     decimal OperationQty,

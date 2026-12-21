@@ -10,6 +10,7 @@ import { InvoiceDiscountingService } from '../../proxy/accounting/invoice-discou
 import { AccountService } from '../../proxy/accounting/account.service';
 import type { AccountDto } from '../../proxy/accounting/models';
 import type { InvoiceDiscountingDto, InvoiceForDiscountingDto } from '../../proxy/accounting/models';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 const STATUS = ['Draft', 'Sanctioned', 'Disbursed', 'Settled', 'Cancelled'] as const;
 
@@ -257,7 +258,7 @@ export class InvoiceDiscountingComponent implements OnInit {
   STATUS = STATUS;
 
   draft = {
-    postingDate: new Date().toISOString().substring(0, 10),
+    postingDate: todayLocalDate(),
     shortTermLoanAccountId: '',
     bankAccountId: '',
     bankChargesAccountId: '',
@@ -266,7 +267,7 @@ export class InvoiceDiscountingComponent implements OnInit {
     accountsReceivableUnpaidAccountId: '',
   };
 
-  submitForm = { loanStartDate: new Date().toISOString().substring(0, 10), loanPeriodDays: 90 };
+  submitForm = { loanStartDate: todayLocalDate(), loanPeriodDays: 90 };
   disburseForm = { bankCharges: 0 };
 
   ngOnInit() {

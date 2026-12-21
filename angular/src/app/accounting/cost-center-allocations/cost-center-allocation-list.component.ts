@@ -6,6 +6,7 @@ import { CostCenterService } from '../../proxy/accounting/cost-center.service';
 import { CostCenterAllocationService } from '../../proxy/accounting/cost-center-allocation.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface AllocationEntry {
   id?: string;
@@ -175,7 +176,7 @@ export class CostCenterAllocationListComponent implements OnInit {
 
   newAllocation = {
     mainCostCenterId: '',
-    validFrom: new Date().toISOString().split('T')[0],
+    validFrom: todayLocalDate(),
     entries: [{ childCostCenterId: '', percentage: 0 }] as AllocationEntry[]
   };
 
@@ -227,7 +228,7 @@ export class CostCenterAllocationListComponent implements OnInit {
       next: () => {
         this.toaster.success('::SuccessfullyCreated');
         this.showCreateForm = false;
-        this.newAllocation = { mainCostCenterId: '', validFrom: new Date().toISOString().split('T')[0], entries: [{ childCostCenterId: '', percentage: 0 }] };
+        this.newAllocation = { mainCostCenterId: '', validFrom: todayLocalDate(), entries: [{ childCostCenterId: '', percentage: 0 }] };
         this.loadAllocations();
       },
       error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))

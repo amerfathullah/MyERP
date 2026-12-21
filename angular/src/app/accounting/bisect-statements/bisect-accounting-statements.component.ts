@@ -7,6 +7,7 @@ import { BisectAccountingStatementsService } from '../../proxy/accounting/bisect
 import { CompanyService } from '../../proxy/core/company.service';
 import { BisectAlgorithm } from '../../proxy/accounting/bisect-algorithm.enum';
 import type { BisectAccountingStatementsDto, BisectNodeDto } from '../../proxy/accounting/models';
+import { formatLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-bisect-accounting-statements',
@@ -206,8 +207,8 @@ export class BisectAccountingStatementsComponent implements OnInit {
     const yearStart = new Date(today.getFullYear(), 0, 1);
     this.form = this.fb.group({
       companyId: ['', Validators.required],
-      fromDate: [yearStart.toISOString().split('T')[0], Validators.required],
-      toDate: [today.toISOString().split('T')[0], Validators.required],
+      fromDate: [formatLocalDate(yearStart), Validators.required],
+      toDate: [formatLocalDate(today), Validators.required],
       algorithm: [BisectAlgorithm.BFS, Validators.required],
     });
   }

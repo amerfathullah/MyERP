@@ -14,6 +14,7 @@ import { AssetActivityService } from '../../proxy/assets/asset-activity.service'
 import { AssetMaintenanceService } from '../../proxy/assets/asset-maintenance.service';
 import { AssetMaintenanceLogService } from '../../proxy/assets/asset-maintenance-log.service';
 import { AssetActivityType, assetActivityTypeOptions } from '../../proxy/assets/asset-activity-type.enum';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { AccountService } from '../../proxy/accounting/account.service';
 import type { AccountDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -314,13 +315,13 @@ export class AssetDetailComponent implements OnInit {
   accounts: AccountDto[] = [];
   private allAccounts: AccountDto[] = [];
   showSellForm = false;
-  sellForm = { disposalDate: new Date().toISOString().substring(0, 10), amount: 0, settlementAccountId: '' };
+  sellForm = { disposalDate: todayLocalDate(), amount: 0, settlementAccountId: '' };
   showSplitForm = false;
   splitQty = 1;
   showActivityForm = false;
   activityForm = {
     activityType: AssetActivityType.Repaired,
-    transactionDate: new Date().toISOString().substring(0, 10),
+    transactionDate: todayLocalDate(),
     subject: '',
     details: '',
   };
@@ -421,7 +422,7 @@ export class AssetDetailComponent implements OnInit {
       next: a => this.asset.set(a),
       error: (err: any) => this.handleError(err),
     });
-    const today = new Date().toISOString().substring(0, 10);
+    const today = todayLocalDate();
     switch (name) {
       case 'submit':
         this.service.submit(id).subscribe({ next: reload, error: (err: any) => this.handleError(err) });

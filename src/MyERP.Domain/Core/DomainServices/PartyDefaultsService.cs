@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using MyERP.Core.Entities;
 using Volo.Abp.Domain.Repositories;
@@ -53,4 +55,95 @@ public class PartyDefaultsService : DomainService
 
         return address ?? await GetPrimaryAddressAsync(partyType, partyId);
     }
+
+    /// <summary>
+    /// Resolves the canonical Country name for a regional address template filename by matching its
+    /// <c>.html</c>-stripped stem against scrubbed (<c>snake_case</c>) Country records instead of naive
+    /// title-casing per ERPNext PR #72052 (<c>regional/address_template/setup.py: get_address_templates</c>).
+    /// Falls back to the stripped stem when no canonical country matches.
+    /// </summary>
+    public static string ResolveAddressTemplateCountryName(
+        string fileName,
+        IEnumerable<string>? canonicalCountries)
+    {
+        var stem = (fileName ?? string.Empty).Trim();
+        if (stem.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+        {
+            stem = stem[..^5];
+        }
+
+        if (canonicalCountries != null)
+        {
+            var scrubbedLookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var country in canonicalCountries)
+            {
+                if (string.IsNullOrWhiteSpace(country)) continue;
+                var scrubbed = ScrubCountryName(country);
+                scrubbedLookup.TryAdd(scrubbed, country.Trim());
+            }
+
+            if (scrubbedLookup.TryGetValue(stem, out var exact))
+            {
+                return exact;
+            }
+        }
+
+        return stem;
+    }
+
+    private static string ScrubCountryName(string country)
+    {
+        return Regex.Replace(country.Trim().ToLowerInvariant(), @"[\s-]+", "_");
+    }
+
+    /// <summary>
+    /// Upserts a regional Address Template and enforces the single-default invariant per ERPNext PR #72054
+    /// (<c>regional/address_template/setup.py: update_address_template</c>): when saving a template with
+    /// <paramref name="isDefault"/> set to <c>true</c>, unsets <c>IsDefault</c> on all other templates so
+    /// only one default Address Template remains active.
+    /// </summary>
+    public static IReadOnlyList<AddressTemplateEntry> UpsertAddressTemplateWithSingleDefault(
+        IEnumerable<AddressTemplateEntry>? existingTemplates,
+        string country,
+        string templateHtml,
+        bool isDefault)
+    {
+        var list = (existingTemplates ?? Enumerable.Empty<AddressTemplateEntry>()).ToList();
+        var normalizedCountry = (country ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(normalizedCountry))
+        {
+            return list;
+        }
+
+        if (isDefault)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].IsDefault)
+                {
+                    list[i] = list[i] with { IsDefault = false };
+                }
+            }
+        }
+
+        var existingIndex = list.FindIndex(t =>
+            string.Equals(t.Country, normalizedCountry, StringComparison.OrdinalIgnoreCase));
+        var updated = new AddressTemplateEntry(normalizedCountry, templateHtml ?? string.Empty, isDefault);
+
+        if (existingIndex >= 0)
+        {
+            list[existingIndex] = updated;
+        }
+        else
+        {
+            list.Add(updated);
+        }
+
+        return list;
+    }
 }
+
+public sealed record AddressTemplateEntry(
+    string Country,
+    string TemplateHtml,
+    bool IsDefault);

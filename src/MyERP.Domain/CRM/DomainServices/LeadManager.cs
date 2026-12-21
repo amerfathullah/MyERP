@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.CRM.Entities;
@@ -91,7 +92,91 @@ public class LeadManager : DomainService
             CompanyName = lead.CompanyName,
         };
     }
+
+    /// <summary>
+    /// Resolves <c>AddedBy</c> and <c>AddedOn</c> authorship on CRM Notes per ERPNext PRs #72114 &amp; #72160
+    /// (<c>crm/utils.py: CRMNote.set_note_authors</c> &amp; <c>get_lead_notes</c>):
+    /// - Existing saved notes always keep their original <c>(AddedBy, AddedOn)</c> (preventing spoofing on edit).
+    /// - Newly added notes keep supplied <c>(AddedBy, AddedOn)</c> ONLY when both are set and the exact
+    ///   <c>(Note, AddedBy, AddedOn)</c> exists on a source Lead of the document; otherwise stamps
+    ///   <paramref name="currentUser"/> and <paramref name="now"/>.
+    /// </summary>
+    public static IReadOnlyList<CrmNoteAuthorState> ResolveCrmNoteAuthors(
+        IReadOnlyList<CrmNoteAuthorState>? currentNotes,
+        IReadOnlyDictionary<Guid, CrmNoteAuthorState>? previousSavedNotes,
+        IReadOnlySet<CrmNoteKey>? sourceLeadNoteKeys,
+        string currentUser,
+        DateTime now)
+    {
+        if (currentNotes == null || currentNotes.Count == 0)
+        {
+            return Array.Empty<CrmNoteAuthorState>();
+        }
+
+        var result = new List<CrmNoteAuthorState>(currentNotes.Count);
+        foreach (var row in currentNotes)
+        {
+            if (row.NoteId != Guid.Empty
+                && previousSavedNotes != null
+                && previousSavedNotes.TryGetValue(row.NoteId, out var saved))
+            {
+                result.Add(row with { AddedBy = saved.AddedBy, AddedOn = saved.AddedOn });
+                continue;
+            }
+
+            var isCopiedFromSourceLead = !string.IsNullOrWhiteSpace(row.AddedBy)
+                && row.AddedOn.HasValue
+                && sourceLeadNoteKeys != null
+                && sourceLeadNoteKeys.Contains(new CrmNoteKey(row.Note ?? string.Empty, row.AddedBy.Trim(), row.AddedOn.Value));
+
+            if (isCopiedFromSourceLead)
+            {
+                result.Add(row);
+            }
+            else
+            {
+                result.Add(row with { AddedBy = currentUser, AddedOn = now });
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Extracts the source Lead IDs eligible for copied CRM Note authorship lookup per ERPNext PR #72160
+    /// (<c>Opportunity.get_source_leads</c> &amp; <c>Prospect.get_source_leads</c>).
+    /// </summary>
+    public static IReadOnlyList<Guid> GetSourceLeadIdsForCrmNotes(
+        string? documentType,
+        string? opportunityFrom = null,
+        Guid? partyId = null,
+        IEnumerable<Guid>? prospectLeadIds = null)
+    {
+        if (string.Equals(documentType?.Trim(), "Opportunity", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Equals(opportunityFrom?.Trim(), "Lead", StringComparison.OrdinalIgnoreCase)
+                && partyId.HasValue && partyId.Value != Guid.Empty
+                ? new[] { partyId.Value }
+                : Array.Empty<Guid>();
+        }
+
+        if (string.Equals(documentType?.Trim(), "Prospect", StringComparison.OrdinalIgnoreCase))
+        {
+            return prospectLeadIds?.Where(id => id != Guid.Empty).Distinct().ToList()
+                ?? (IReadOnlyList<Guid>)Array.Empty<Guid>();
+        }
+
+        return Array.Empty<Guid>();
+    }
 }
+
+public readonly record struct CrmNoteKey(string Note, string AddedBy, DateTime AddedOn);
+
+public sealed record CrmNoteAuthorState(
+    Guid NoteId,
+    string Note,
+    string? AddedBy,
+    DateTime? AddedOn);
 
 /// <summary>
 /// Contact creation data derived from a Lead.

@@ -9,6 +9,7 @@ import { CompanyService } from '../../proxy/core/company.service';
 import { AccountService } from '../../proxy/accounting/account.service';
 import { DeferredAccountingType } from '../../proxy/accounting/deferred-accounting-type.enum';
 import type { DeferredAccountingPreviewDto, ProcessDeferredAccountingDto } from '../../proxy/accounting/models';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-process-deferred-accounting-detail',
@@ -178,7 +179,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
   private allAccounts: any[] = [];
 
   constructor() {
-    const today = new Date().toISOString().split('T')[0];
+    const today = todayLocalDate();
     this.form = this.fb.group({
       companyId: ['', Validators.required],
       type: [DeferredAccountingType.Income, Validators.required],

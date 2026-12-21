@@ -10,6 +10,7 @@ import { CustomerService } from '../../proxy/sales/customer.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { DocumentEmailService } from '../../proxy/sales/document-email.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 import type {
   BatchStatementOfAccountsResultDto,
   PartyStatementSummaryDto,
@@ -457,8 +458,8 @@ export class StatementOfAccountsComponent implements OnInit {
   partyId = '';
   includeZeroBalance = false;
   includeAging = true;
-  fromDate = new Date(new Date().getFullYear(), 0, 1).toISOString().substring(0, 10);
-  toDate = new Date().toISOString().substring(0, 10);
+  fromDate = firstDayOfYearLocalDate();
+  toDate = todayLocalDate();
   today = new Date();
 
   showEmailDialog = signal(false);

@@ -11,6 +11,7 @@ import { CustomerService } from '../../proxy/sales/customer.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import type { AccountDto, OpeningStatusDto } from '../../proxy/accounting/models';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-opening-balance',
@@ -245,7 +246,7 @@ export class OpeningBalanceComponent implements OnInit {
   status = signal<OpeningStatusDto | null>(null);
   bsAccounts = signal<AccountDto[]>([]);
   saving = signal(false);
-  invoicePostingDate = new Date().toISOString().split('T')[0];
+  invoicePostingDate = todayLocalDate();
   invoiceType: 'sales' | 'purchase' = 'sales';
 
   items = signal<{ id: string; itemCode: string; itemName: string }[]>([]);
@@ -255,7 +256,7 @@ export class OpeningBalanceComponent implements OnInit {
   savingInvoices = signal(false);
 
   jeForm = this.fb.group({
-    postingDate: [new Date().toISOString().split('T')[0], Validators.required],
+    postingDate: [todayLocalDate(), Validators.required],
     remarks: [''],
     lines: this.fb.array([])
   });

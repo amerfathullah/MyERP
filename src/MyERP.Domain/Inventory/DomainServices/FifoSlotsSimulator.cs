@@ -232,6 +232,97 @@ public class FifoSlotsSimulator
         return results;
     }
 
+    /// <summary>
+    /// Determines whether a Stock Closing Balance row can carry and seed a precomputed FIFO ageing queue
+    /// per ERPNext PR #71757 (<c>stock_closing_entry.py</c> &amp; <c>stock_ageing.py: FIFOSlots</c>):
+    /// only non-batch rows without inventory-dimension keys store closing FIFO queues.
+    /// </summary>
+    public static bool CanUseClosingBalanceFifoQueue(bool hasInventoryDimensionKey, bool hasBatchNo)
+    {
+        return !hasInventoryDimensionKey && !hasBatchNo;
+    }
+
+    /// <summary>
+    /// Seeds a Stock Ageing FIFO queue from the latest Stock Closing Balance and replays only subsequent
+    /// Stock Ledger Entries after <paramref name="closingDate"/> per ERPNext PR #71757
+    /// (<c>stock_ageing.py: FIFOSlots</c>), producing identical ageing buckets without rescanning history
+    /// prior to the closing date.
+    /// </summary>
+    public static List<ItemAgeingResult> SimulateFromClosingBalance(
+        IReadOnlyList<ClosingBalanceFifoSeed>? closingSeeds,
+        DateTime closingDate,
+        IEnumerable<SimulationEntry>? postClosingEntries,
+        DateTime toDate,
+        bool showWarehouseWise = true,
+        string? rangeString = null)
+    {
+        var syntheticEntries = new List<SimulationEntry>();
+
+        if (closingSeeds != null)
+        {
+            foreach (var seed in closingSeeds)
+            {
+                if (seed.ActualQty == 0m) continue;
+
+                var canUseStoredQueue = CanUseClosingBalanceFifoQueue(seed.HasInventoryDimensionKey, seed.HasBatchNo)
+                    && seed.FifoQueue != null
+                    && seed.FifoQueue.Count > 0
+                    && Math.Round(seed.FifoQueue.Sum(s => s.Qty) - seed.ActualQty, 6, MidpointRounding.AwayFromZero) == 0m;
+
+                if (canUseStoredQueue)
+                {
+                    foreach (var slot in seed.FifoQueue!)
+                    {
+                        if (slot.Qty == 0m) continue;
+                        syntheticEntries.Add(new SimulationEntry
+                        {
+                            ItemId = seed.ItemId,
+                            WarehouseId = seed.WarehouseId,
+                            PostingDate = slot.Date.Date,
+                            CreationTime = slot.Date.Date,
+                            ActualQty = slot.Qty,
+                            StockValueDifference = slot.StockValue,
+                            ValuationRate = slot.Qty != 0m ? slot.StockValue / slot.Qty : seed.ValuationRate,
+                            ValuationMethod = seed.ValuationMethod,
+                        });
+                    }
+                }
+                else
+                {
+                    syntheticEntries.Add(new SimulationEntry
+                    {
+                        ItemId = seed.ItemId,
+                        WarehouseId = seed.WarehouseId,
+                        PostingDate = closingDate.Date,
+                        CreationTime = closingDate.Date,
+                        ActualQty = seed.ActualQty,
+                        StockValueDifference = seed.StockValue,
+                        ValuationRate = seed.ValuationRate,
+                        ValuationMethod = seed.ValuationMethod,
+                    });
+                }
+            }
+        }
+
+        if (postClosingEntries != null)
+        {
+            syntheticEntries.AddRange(postClosingEntries.Where(e => e.PostingDate.Date > closingDate.Date));
+        }
+
+        return Simulate(syntheticEntries, toDate, showWarehouseWise, rangeString);
+    }
+
+    public sealed record ClosingBalanceFifoSeed(
+        Guid ItemId,
+        Guid WarehouseId,
+        decimal ActualQty,
+        decimal StockValue,
+        decimal ValuationRate,
+        IReadOnlyList<StockSlot>? FifoQueue = null,
+        bool HasInventoryDimensionKey = false,
+        bool HasBatchNo = false,
+        string ValuationMethod = "FIFO");
+
     private static void AddInward(
         SimulationEntry entry,
         List<StockSlot> queue,

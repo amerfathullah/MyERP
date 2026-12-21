@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { FinancialReportTemplateService } from '../../proxy/accounting/financial-report-template.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { formatLocalDate } from '../../shared/utils/date-defaults.util';
 import type {
   AccountFilterRowDto,
   FilteredAccountDto,
@@ -79,7 +80,7 @@ export class FinancialReportExecuteComponent implements OnInit {
   }
 
   private formatDate(d: Date): string {
-    return d.toISOString().split('T')[0];
+    return formatLocalDate(d);
   }
 
   run(): void {
