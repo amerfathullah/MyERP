@@ -744,4 +744,23 @@ public class AssetLifecycleManager : DomainService
 
         return assigneeEmail.Trim();
     }
+
+    /// <summary>
+    /// Computes proportionally scaled purchase and total asset amounts for an asset split without
+    /// double-scaling <c>PurchaseAmount</c> when mutating the existing asset in place per ERPNext PR #61942
+    /// (<c>asset/mapper.py: set_split_asset_values</c>): assigns <c>PurchaseAmount = NetPurchaseAmount</c>.
+    /// </summary>
+    public static (decimal NetPurchaseAmount, decimal PurchaseAmount, decimal AdditionalAssetCost, decimal TotalAssetCost)
+        CalculateSplitAssetAmounts(
+            decimal existingNetPurchaseAmount,
+            decimal existingAdditionalAssetCost,
+            decimal scalingFactor,
+            int precision = 2)
+    {
+        var netPurchase = Math.Round(existingNetPurchaseAmount * scalingFactor, precision, MidpointRounding.AwayFromZero);
+        var purchase = netPurchase;
+        var additional = Math.Round(existingAdditionalAssetCost * scalingFactor, precision, MidpointRounding.AwayFromZero);
+        var total = Math.Round(netPurchase + additional, precision, MidpointRounding.AwayFromZero);
+        return (netPurchase, purchase, additional, total);
+    }
 }

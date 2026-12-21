@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Net;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
@@ -116,7 +117,7 @@ public class ChequePrintTemplate : FullAuditedAggregateRoot<Guid>, IMultiTenant
             {{{{ reference_date }}}}
         </span>
         <span style=""top:{accNoTop}cm;left:{accNoLeft}cm; position: absolute; min-width: 6cm;"">
-            {{{{ account_no }}}}
+            {{{{ bank_account_no }}}}
         </span>
         <span style=""top:{payerTop}cm;left: {payerLeft}cm; position: absolute; min-width: 6cm;"">
             {{{{ party_name }}}}
@@ -132,5 +133,35 @@ public class ChequePrintTemplate : FullAuditedAggregateRoot<Guid>, IMultiTenant
         </span>
     </div>
 </div>";
+    }
+
+    /// <summary>
+    /// Resolves the cheque amount and currency in the bank account's currency (rather than company currency)
+    /// per ERPNext PR #62638 (<c>cheque_print_template.py</c>):
+    /// <c>Receive</c> uses <paramref name="receivedAmount"/> and <paramref name="paidToAccountCurrency"/>;
+    /// <c>Pay</c> / other payment types use <paramref name="paidAmount"/> and <paramref name="paidFromAccountCurrency"/>.
+    /// </summary>
+    public static (decimal Amount, string Currency) ResolveChequePrintAmountAndCurrency(
+        string? paymentType,
+        decimal paidAmount,
+        decimal receivedAmount,
+        string paidFromAccountCurrency,
+        string paidToAccountCurrency)
+    {
+        if (string.Equals(paymentType?.Trim(), "Receive", StringComparison.OrdinalIgnoreCase))
+        {
+            return (receivedAmount, paidToAccountCurrency);
+        }
+
+        return (paidAmount, paidFromAccountCurrency);
+    }
+
+    /// <summary>
+    /// HTML-escapes the bank account number for safe cheque template rendering per ERPNext PR #62631
+    /// (<c>{{ (doc.bank_account_no or '') | e }}</c>).
+    /// </summary>
+    public static string FormatEscapedBankAccountNo(string? bankAccountNo)
+    {
+        return WebUtility.HtmlEncode(bankAccountNo ?? string.Empty);
     }
 }

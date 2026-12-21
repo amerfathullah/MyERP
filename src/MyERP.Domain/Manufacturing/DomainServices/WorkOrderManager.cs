@@ -2941,6 +2941,38 @@ public class WorkOrderManager : DomainService
 
         return (scheduledTimeLogs[0].FromTime, scheduledTimeLogs[^1].ToTime);
     }
+
+    /// <summary>
+    /// Consumes remaining projected/available sub-assembly stock across multiple Production Plan rows
+    /// per ERPNext PR #62780 (<c>production_plan/services/sub_assembly_queries.py: _consume_projected_qty</c>):
+    /// mutates <paramref name="availableStockByItem"/> across every row (instead of only the first row
+    /// referencing a sub-assembly item) until available stock reaches zero, returning the net shortfall to produce.
+    /// </summary>
+    public static decimal ConsumeAvailableSubAssemblyStockForPlanRow(
+        Guid subAssemblyItemId,
+        decimal requiredQty,
+        bool skipAvailableSubAssemblyItems,
+        IDictionary<Guid, decimal> availableStockByItem)
+    {
+        if (!skipAvailableSubAssemblyItems || requiredQty <= 0m || availableStockByItem == null)
+        {
+            return requiredQty;
+        }
+
+        if (!availableStockByItem.TryGetValue(subAssemblyItemId, out var availableQty) || availableQty <= 0m)
+        {
+            return requiredQty;
+        }
+
+        if (availableQty >= requiredQty)
+        {
+            availableStockByItem[subAssemblyItemId] = availableQty - requiredQty;
+            return 0m;
+        }
+
+        availableStockByItem[subAssemblyItemId] = 0m;
+        return requiredQty - availableQty;
+    }
 }
 
 public readonly record struct PlanWorkOrderOperationCoverage(

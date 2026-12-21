@@ -339,4 +339,57 @@ public class SalesOrderManager : DomainService
                 .WithData("detail", "Validity period of this quotation has ended.");
         }
     }
+
+    /// <summary>
+    /// Blocks merging a Quotation into a target document that already has item rows when Company,
+    /// Currency, or Customer differs per ERPNext PR #62599 (<c>quotation/mapper.py: validate_target_header</c>).
+    /// </summary>
+    public static void ValidateQuotationMergeIntoTargetHeader(
+        string sourceQuotationName,
+        bool targetHasItems,
+        Guid? targetCompanyId,
+        Guid? sourceCompanyId,
+        string? targetCurrency,
+        string? sourceCurrency,
+        Guid? targetCustomerId,
+        Guid? sourceCustomerId)
+    {
+        if (!targetHasItems)
+        {
+            return;
+        }
+
+        if (targetCompanyId.HasValue && sourceCompanyId.HasValue
+            && targetCompanyId.Value != Guid.Empty && sourceCompanyId.Value != Guid.Empty
+            && targetCompanyId.Value != sourceCompanyId.Value)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Cannot add Quotation {sourceQuotationName}: its Company {sourceCompanyId.Value} does not match {targetCompanyId.Value} already in this document.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetCurrency) && !string.IsNullOrWhiteSpace(sourceCurrency)
+            && !string.Equals(targetCurrency.Trim(), sourceCurrency.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Cannot add Quotation {sourceQuotationName}: its Currency {sourceCurrency.Trim()} does not match {targetCurrency.Trim()} already in this document.");
+        }
+
+        if (targetCustomerId.HasValue && sourceCustomerId.HasValue
+            && targetCustomerId.Value != Guid.Empty && sourceCustomerId.Value != Guid.Empty
+            && targetCustomerId.Value != sourceCustomerId.Value)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Cannot add Quotation {sourceQuotationName}: its Customer {sourceCustomerId.Value} does not match {targetCustomerId.Value} already in this document.");
+        }
+    }
+
+    /// <summary>
+    /// Indicates whether Sales Order Update Items should recompute linked Quotation <c>ordered_qty</c>
+    /// per ERPNext PR #62599 (<c>child_item_update.py</c>): returns <c>true</c> whenever items are updated
+    /// or deleted on a Sales Order so Quotation ordered quantities stay synchronized.
+    /// </summary>
+    public static bool ShouldRecomputeQuotationOrderedQtyOnSalesOrderUpdateItems(
+        bool hasUpdatedItems,
+        bool hasDeletedQuotationItems)
+        => hasUpdatedItems || hasDeletedQuotationItems;
 }

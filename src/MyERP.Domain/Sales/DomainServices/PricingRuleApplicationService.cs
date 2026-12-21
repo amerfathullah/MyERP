@@ -490,6 +490,73 @@ public class PricingRuleApplicationService : DomainService
 
         return rules.Any();
     }
+
+    /// <summary>
+    /// Evaluates transaction-level <c>Price</c> pricing rules while preserving manual document discounts
+    /// when a coupon-code-based rule is not matched per ERPNext PR #62694 (<c>pricing_rule/utils.py</c>):
+    /// only updates <c>ApplyDiscountOn</c> and discount fields when a rule actually applies (non-coupon
+    /// or matching selected coupon), never resetting manual discounts to 0 when no coupon is linked.
+    /// </summary>
+    public static (string? ApplyDiscountOn, decimal AdditionalDiscountPercentage, decimal DiscountAmount, bool RuleApplied)
+        ApplyTransactionDiscountRulePreservingManual(
+            string? currentApplyDiscountOn,
+            decimal currentAdditionalDiscountPercentage,
+            decimal currentDiscountAmount,
+            bool isCouponCodeBased,
+            Guid? ruleId,
+            Guid? selectedCouponLinkedRuleId,
+            string? ruleApplyDiscountOn,
+            decimal? ruleDiscountPercentage,
+            decimal? ruleDiscountAmount)
+    {
+        var shouldApply = !isCouponCodeBased
+            || (ruleId.HasValue && selectedCouponLinkedRuleId.HasValue && ruleId.Value == selectedCouponLinkedRuleId.Value);
+
+        if (!shouldApply)
+        {
+            return (currentApplyDiscountOn, currentAdditionalDiscountPercentage, currentDiscountAmount, false);
+        }
+
+        var nextApplyOn = !string.IsNullOrWhiteSpace(ruleApplyDiscountOn) ? ruleApplyDiscountOn : currentApplyDiscountOn;
+        var hasPct = ruleDiscountPercentage.HasValue && ruleDiscountPercentage.Value != 0m;
+        var hasAmt = ruleDiscountAmount.HasValue && ruleDiscountAmount.Value != 0m;
+
+        if (!hasPct && !hasAmt)
+        {
+            return (nextApplyOn, currentAdditionalDiscountPercentage, currentDiscountAmount, true);
+        }
+
+        var nextPct = hasPct ? ruleDiscountPercentage!.Value : 0m;
+        var nextAmt = hasAmt ? ruleDiscountAmount!.Value : 0m;
+        return (nextApplyOn, nextPct, nextAmt, true);
+    }
+
+    /// <summary>
+    /// Validates that <paramref name="transactionType"/> is strictly <c>buying</c> or <c>selling</c>
+    /// per ERPNext PR #62740 (<c>pricing_rule/utils.py: _get_pricing_rules</c>).
+    /// </summary>
+    public static string ValidatePricingRuleTransactionType(string? transactionType)
+    {
+        var normalized = transactionType?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (normalized != "buying" && normalized != "selling")
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("transactionType", transactionType ?? string.Empty)
+                .WithData("detail", "Invalid Transaction Type");
+        }
+
+        return normalized;
+    }
+
+    /// <summary>
+    /// Preserves the normalized context <c>TransactionType</c> when merging child row fields into
+    /// price-list evaluation context per ERPNext PR #62740 (<c>get_item_details.py: _apply_price_list</c>).
+    /// </summary>
+    public static string NormalizePriceListRowTransactionType(string contextTransactionType, string? rowTransactionType)
+    {
+        _ = rowTransactionType;
+        return ValidatePricingRuleTransactionType(contextTransactionType);
+    }
 }
 
 public readonly record struct PricingRuleRequestRow(

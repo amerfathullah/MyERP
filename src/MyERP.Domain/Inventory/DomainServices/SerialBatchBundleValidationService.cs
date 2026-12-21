@@ -3076,6 +3076,31 @@ public class SerialBatchBundleValidationService : DomainService
 
         return (ignoreSerials, heldBatches);
     }
+
+    /// <summary>
+    /// Determines whether a row's serial/batch selector should filter batches as Inward per ERPNext PR #62842
+    /// (<c>serial_no_batch_selector.js</c>): returns <c>true</c> for non-return Purchase Receipt / Purchase Invoice
+    /// rows, or for ANY Stock Entry row without a source warehouse (<c>sourceWarehouseId == null</c>).
+    /// </summary>
+    public static bool IsInwardBatchSelectionRow(
+        string? doctype,
+        bool isReturn,
+        Guid? sourceWarehouseId)
+    {
+        var normalized = (doctype ?? string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        if (!isReturn && (normalized.Equals("PurchaseReceipt", StringComparison.OrdinalIgnoreCase)
+                       || normalized.Equals("PurchaseInvoice", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        if (normalized.Equals("StockEntry", StringComparison.OrdinalIgnoreCase))
+        {
+            return !sourceWarehouseId.HasValue || sourceWarehouseId.Value == Guid.Empty;
+        }
+
+        return false;
+    }
 }
 
 public readonly record struct PickListBundleEntry(
