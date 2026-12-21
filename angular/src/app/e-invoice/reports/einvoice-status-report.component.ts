@@ -10,6 +10,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { LhdnStatusBadgeComponent } from '../../shared/components/lhdn-status-badge/lhdn-status-badge.component';
 import type { LhdnStatusReportItemDto, LhdnVatReportDto } from '../../proxy/einvoice/models';
 import { firstDayOfYearLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-einvoice-status-report',
@@ -113,11 +114,7 @@ export class EinvoiceStatusReportComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    const reason = err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || err?.error?.message;
-    this.toaster?.error(reason || '::FailedToLoadEInvoiceReport');
+    this.toaster?.error(extractAbpErrorMessage(err, '::FailedToLoadEInvoiceReport'));
   }
 }
 

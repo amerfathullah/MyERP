@@ -7,6 +7,7 @@ import { PosOpeningService } from '../../proxy/sales/pos-opening.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-pos-opening-detail',
@@ -128,7 +129,7 @@ export class PosOpeningDetailComponent implements OnInit {
     this.service.get(this.entryId).subscribe({
       next: (data) => this.entry.set(data),
       error: (err: any) => this.toaster.error(
-        err?.error?.error?.data?.detail || err?.error?.error?.message || this.l('::FailedToLoad')),
+        extractAbpErrorMessage(err, this.l('::FailedToLoad'))),
     });
   }
 
@@ -140,7 +141,7 @@ export class PosOpeningDetailComponent implements OnInit {
           this.toaster.success(this.l('::SuccessfullyCancelled'));
           this.loadEntry();
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? this.l('::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l('::OperationFailed'))),
       });
     });
   }

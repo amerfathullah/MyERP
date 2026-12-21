@@ -95,7 +95,7 @@ export class SubscriptionDetailComponent implements OnInit {
             this.toaster.success(this.l('::SuccessfullyCancelled'));
           }
         },
-        error: (err: any) => this.toaster.error(err?.error?.error?.message || this.l('::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l('::OperationFailed'))),
       });
     });
   }
@@ -107,7 +107,7 @@ export class SubscriptionDetailComponent implements OnInit {
         this.load();
         this.toaster.success(this.l('::InvoiceCreated') + `: ${result.invoiceNumber} (${result.grandTotal})`);
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || this.l('::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l('::OperationFailed'))),
     });
   }
 
@@ -122,7 +122,7 @@ export class SubscriptionDetailComponent implements OnInit {
           this.toaster.info(this.l('::NoCatchUpInvoicesNeeded'));
         }
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || this.l('::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l('::OperationFailed'))),
     });
   }
 

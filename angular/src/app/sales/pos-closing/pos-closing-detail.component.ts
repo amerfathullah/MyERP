@@ -188,7 +188,7 @@ export class PosClosingDetailComponent implements OnInit {
     this.service.get(this.entryId).subscribe({
       next: (data) => this.entry.set(data),
       error: (err: any) => this.toaster.error(
-        err?.error?.error?.data?.detail || err?.error?.error?.message || this.l('::FailedToLoad')),
+        extractAbpErrorMessage(err, this.l('::FailedToLoad'))),
     });
   }
 

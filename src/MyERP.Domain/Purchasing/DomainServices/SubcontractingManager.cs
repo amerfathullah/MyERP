@@ -4020,7 +4020,122 @@ public class SubcontractingManager : DomainService
         Search(0, 0, 0m);
         return best ?? bomRowsByQty.Take(k).ToList();
     }
+
+    /// <summary>
+    /// Builds flattened Subcontract Order Summary rows while preserving order item rows that have no
+    /// supplied raw materials (e.g. job worker sources all materials) per ERPNext PR #67408
+    /// (<c>subcontract_order_summary.py: get_subcontracted_data</c>).
+    /// </summary>
+    public static IReadOnlyList<SubcontractOrderSummaryRow<TOrderItem, TSuppliedItem>> BuildSubcontractOrderSummaryRows<TOrderItem, TSuppliedItem>(
+        IEnumerable<(TOrderItem OrderItem, IReadOnlyList<TSuppliedItem>? SuppliedItems)>? orders)
+    {
+        var rows = new List<SubcontractOrderSummaryRow<TOrderItem, TSuppliedItem>>();
+        if (orders == null)
+        {
+            return rows;
+        }
+
+        foreach (var (orderItem, suppliedItems) in orders)
+        {
+            if (suppliedItems == null || suppliedItems.Count == 0)
+            {
+                rows.Add(new SubcontractOrderSummaryRow<TOrderItem, TSuppliedItem>(
+                    orderItem,
+                    SuppliedItem: default,
+                    IsFirstRowForOrderItem: true));
+                continue;
+            }
+
+            for (int i = 0; i < suppliedItems.Count; i++)
+            {
+                rows.Add(new SubcontractOrderSummaryRow<TOrderItem, TSuppliedItem>(
+                    orderItem,
+                    suppliedItems[i],
+                    IsFirstRowForOrderItem: i == 0));
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Distributes <paramref name="totalAdditionalCosts"/> across non-secondary, non-valuation finished-good
+    /// rows using cumulative-weight rounding so per-row rounded shares sum exactly to
+    /// <paramref name="totalAdditionalCosts"/> with no negative share drift per ERPNext PR #67401
+    /// (<c>SubcontractingController.calculate_additional_costs</c>).
+    /// Throws <see cref="MyERPDomainErrorCodes.ValidationFailed"/> when <paramref name="totalAdditionalCosts"/>
+    /// is non-zero and total distribution weight is zero.
+    /// </summary>
+    public static IReadOnlyDictionary<Guid, (decimal Share, decimal AdditionalCostPerQty)> CalculateAdditionalCostPerQty(
+        decimal totalAdditionalCosts,
+        string distributeBasedOn,
+        IReadOnlyList<SubcontractingAdditionalCostRow>? rows,
+        int precision = 2)
+    {
+        var result = new Dictionary<Guid, (decimal Share, decimal AdditionalCostPerQty)>();
+        if (rows == null || rows.Count == 0)
+        {
+            return result;
+        }
+
+        var fgRows = rows
+            .Where(r => !r.IsSecondaryItem && !r.HasValuationType)
+            .ToList();
+
+        foreach (var row in fgRows)
+        {
+            result[row.RowId] = (0m, 0m);
+        }
+
+        if (totalAdditionalCosts == 0m)
+        {
+            return result;
+        }
+
+        var basedOnAmount = string.Equals(distributeBasedOn?.Trim(), "Amount", StringComparison.OrdinalIgnoreCase);
+        var weights = fgRows
+            .Select(r => basedOnAmount ? r.Amount : r.CostingQty)
+            .ToList();
+        var totalWeight = weights.Sum();
+
+        if (totalWeight == 0m)
+        {
+            var basisLabel = basedOnAmount ? "Amount" : (string.IsNullOrWhiteSpace(distributeBasedOn) ? "Qty" : distributeBasedOn.Trim());
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("basis", basisLabel)
+                .WithData("detail",
+                    $"Cannot distribute Additional Costs based on {basisLabel}, as the finished goods have zero {basisLabel}.");
+        }
+
+        decimal allocated = 0m;
+        decimal cumulativeWeight = 0m;
+        for (int i = 0; i < fgRows.Count; i++)
+        {
+            var row = fgRows[i];
+            cumulativeWeight += weights[i];
+            var cumulativeShare = Math.Round(totalAdditionalCosts * cumulativeWeight / totalWeight, precision, MidpointRounding.AwayFromZero);
+            var share = Math.Round(cumulativeShare - allocated, precision, MidpointRounding.AwayFromZero);
+            allocated = cumulativeShare;
+
+            var perQty = row.CostingQty != 0m ? share / row.CostingQty : 0m;
+            result[row.RowId] = (share, perQty);
+        }
+
+        return result;
+    }
 }
+
+public readonly record struct SubcontractOrderSummaryRow<TOrderItem, TSuppliedItem>(
+    TOrderItem OrderItem,
+    TSuppliedItem? SuppliedItem,
+    bool IsFirstRowForOrderItem);
+
+public sealed record SubcontractingAdditionalCostRow(
+    Guid RowId,
+    decimal Amount,
+    decimal CostingQty,
+    bool IsSecondaryItem = false,
+    bool HasValuationType = false);
 
 public sealed record InwardSecondaryItemReconciliationResult(
     IReadOnlyDictionary<Guid, decimal> UpdatedProducedQtyByRowId,

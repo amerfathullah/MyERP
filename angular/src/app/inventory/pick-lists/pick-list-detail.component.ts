@@ -9,7 +9,7 @@ import type { PendingTransferDto, PickAllocationResultDto, PickListDto, StockAva
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
-import { extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
+import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-pick-list-detail',
@@ -351,7 +351,7 @@ export class PickListDetailComponent implements OnInit {
         }
       },
       error: (err: any) => this.toaster.error(
-        err?.error?.error?.data?.detail || err?.error?.error?.message || this.l('::FailedToLoad')),
+        extractAbpErrorMessage(err, this.l('::FailedToLoad'))),
     });
   }
 
@@ -366,7 +366,7 @@ export class PickListDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isReserving.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || this.l('::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, this.l('::OperationFailed')));
       },
     });
   }
@@ -384,7 +384,7 @@ export class PickListDetailComponent implements OnInit {
         },
         error: (err: any) => {
           this.isReserving.set(false);
-          this.toaster.error(err?.error?.error?.message || this.l('::OperationFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, this.l('::OperationFailed')));
         },
       });
     });

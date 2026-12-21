@@ -212,7 +212,7 @@ export class JournalEntryFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.loadingDocTemplate.set(false);
-        this.toaster.error(err?.error?.error?.data?.detail ?? err?.error?.error?.message ?? '::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }

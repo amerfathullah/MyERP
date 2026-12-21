@@ -113,7 +113,7 @@ export class PurchaseReceiptFormComponent implements OnInit {
         const pos = (res.items ?? []).filter((po: any) => po.supplierId === supplierId);
         this.availablePOs.set(pos);
       },
-      error: (err: any) => { this.availablePOs.set([]); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.availablePOs.set([]); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -210,7 +210,7 @@ export class PurchaseReceiptFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.isApplyingPutaway.set(false);
-        this.toaster.error(err?.error?.error?.message ?? '::FailedToLoad');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
       },
     });
   }
@@ -485,7 +485,7 @@ export class PurchaseReceiptFormComponent implements OnInit {
           this.toaster.success('::SuccessfullyUpdated');
           this.router.navigate(['/purchasing/receipts', this.entityId]);
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message ?? '::FailedToUpdate'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToUpdate')),
       });
     } else {
       this.service.create(dto).subscribe({
@@ -494,7 +494,7 @@ export class PurchaseReceiptFormComponent implements OnInit {
           this.toaster.success('::SuccessfullyCreated');
           this.router.navigate(['/purchasing/receipts']);
         },
-        error: (err) => this.toaster.error(err?.error?.error?.message ?? '::FailedToCreate'),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreate')),
       });
     }
   }

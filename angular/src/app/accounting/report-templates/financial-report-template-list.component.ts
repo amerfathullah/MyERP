@@ -180,14 +180,14 @@ export class FinancialReportTemplateListComponent implements OnInit {
         this.newDescription = '';
         this.load();
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   toggle(t: FinancialReportTemplateDto) {
     this.templateService.toggle(t.id!).subscribe({
       next: () => this.load(),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 

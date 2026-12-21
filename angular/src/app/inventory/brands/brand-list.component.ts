@@ -185,7 +185,7 @@ export class BrandListComponent implements OnInit {
     this.loading.set(true);
     this.brandService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.brands.set((res.items ?? []) as any); this.loading.set(false); },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(err?.error?.error?.message || '::OperationFailed'); },
+      error: (err: any) => { this.loading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -195,7 +195,7 @@ export class BrandListComponent implements OnInit {
       next: res => this.warehouses.set(
         (res.items ?? []).filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))
       ),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -205,7 +205,7 @@ export class BrandListComponent implements OnInit {
       next: res => this.accounts.set(
         (res.items ?? []).filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
       ),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 

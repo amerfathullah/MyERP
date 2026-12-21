@@ -214,11 +214,11 @@ export class StockQtyVsBatchQtyComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId() ?? undefined;
     this.warehouseService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: res => this.warehouses.set((res.items ?? []).filter(w => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId))),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     this.itemService.getList({ skipCount: 0, maxResultCount: 500, companyId, hasBatchNo: true }).subscribe({
       next: res => this.batchItems.set((res.items ?? []).filter(i => i.hasBatchNo)),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     this.loadData();
   }

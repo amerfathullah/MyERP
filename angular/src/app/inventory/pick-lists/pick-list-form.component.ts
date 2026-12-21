@@ -166,7 +166,7 @@ export class PickListFormComponent implements OnInit {
         this.allWarehouses = res.items || [];
         this.warehouses.set(this.filterPickableWarehouses(this.allWarehouses));
       },
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -174,7 +174,7 @@ export class PickListFormComponent implements OnInit {
     const cid = companyId || this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
     this.itemService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500 } as any).subscribe({
       next: (res: any) => this.availableItems.set(res.items || []),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -182,7 +182,7 @@ export class PickListFormComponent implements OnInit {
     const cid = companyId || this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
     this.salesOrderProxyService.getList({ companyId: cid, skipCount: 0, maxResultCount: 100 } as any).subscribe({
       next: (res: any) => this.salesOrders.set(this.filterEligibleSalesOrders(res.items || [])),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -196,7 +196,7 @@ export class PickListFormComponent implements OnInit {
 
     this.customerService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: (res: any) => this.customers.set((res.items || []).map((c: any) => ({ id: c.id, name: c.name || c.customerName }))),
-      error: (err: any) => this.toaster.error(err?.error?.error?.message || '::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     const initialCompanyId = this.form.get('companyId')?.value;
     this.loadItems(initialCompanyId);

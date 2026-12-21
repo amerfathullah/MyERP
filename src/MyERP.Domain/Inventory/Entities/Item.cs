@@ -711,6 +711,43 @@ public class Item : FullAuditedAggregateRoot<Guid>, IMultiTenant
             }
         }
     }
+
+    /// <summary>
+    /// Prevents removing any UOM from an Item's UOM conversion table while an active Item Price still
+    /// references that UOM per ERPNext PR #67693 (<c>item.py: validate_removed_uoms_not_in_item_price</c>).
+    /// </summary>
+    public static void ValidateRemovedUomsNotInItemPrice(
+        IEnumerable<string>? previousUoms,
+        IEnumerable<string>? currentUoms,
+        IReadOnlyDictionary<string, string>? itemPriceNameByUom)
+    {
+        if (previousUoms == null || itemPriceNameByUom == null || itemPriceNameByUom.Count == 0)
+        {
+            return;
+        }
+
+        var currentSet = new HashSet<string>(
+            (currentUoms ?? Array.Empty<string>())
+                .Where(u => !string.IsNullOrWhiteSpace(u))
+                .Select(u => u.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var prev in previousUoms)
+        {
+            if (string.IsNullOrWhiteSpace(prev)) continue;
+            var uom = prev.Trim();
+            if (currentSet.Contains(uom)) continue;
+
+            if (itemPriceNameByUom.TryGetValue(uom, out var priceName) && !string.IsNullOrWhiteSpace(priceName))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("uom", uom)
+                    .WithData("itemPrice", priceName)
+                    .WithData("detail",
+                        $"UOM {uom} cannot be removed from the Item as Item Price {priceName} uses it.");
+            }
+        }
+    }
 }
 
 public readonly record struct ItemRestrictedFieldSnapshot(

@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { BomDto, BomDiffResultDto, BomRowChangedDto, BomFieldChangeDto, BomChildRowDiffDto } from '../../proxy/manufacturing/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface FlattenedRowChange {
   rowIndex: number;
@@ -421,7 +422,7 @@ export class BomComparisonToolComponent implements OnInit {
       .getBomList({ skipCount: 0, maxResultCount: 1000, sorting: 'bomNumber', companyId } as any)
       .subscribe({
         next: (res) => this.boms.set(res.items ?? []),
-        error: (err: any) => this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || err?.error?.message || err?.message || '::DefaultErrorMessage'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DefaultErrorMessage')),
       });
   }
 
@@ -460,7 +461,7 @@ export class BomComparisonToolComponent implements OnInit {
         },
         error: (err: any) => {
           this.isSubmitting.set(false);
-          this.toaster.error(err?.error?.error?.data?.detail || err?.error?.error?.message || err?.error?.message || err?.message || '::DefaultErrorMessage');
+          this.toaster.error(extractAbpErrorMessage(err, '::DefaultErrorMessage'));
         },
       });
   }

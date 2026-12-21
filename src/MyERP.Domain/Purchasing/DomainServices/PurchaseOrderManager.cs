@@ -737,6 +737,34 @@ public class PurchaseOrderManager : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Resolves the default supplier from item defaults (checking each item's default supplier, then its
+    /// item group's default supplier) and stops at the FIRST non-empty supplier found per ERPNext PR #67435
+    /// (<c>BuyingController.set_supplier_from_item_default</c>).
+    /// </summary>
+    public static Guid? ResolveDefaultSupplierFromItemDefaults(
+        IEnumerable<(Guid? ItemDefaultSupplierId, Guid? ItemGroupDefaultSupplierId)>? itemDefaults)
+    {
+        if (itemDefaults == null)
+        {
+            return null;
+        }
+
+        foreach (var (itemSupplier, groupSupplier) in itemDefaults)
+        {
+            var resolved = (itemSupplier.HasValue && itemSupplier.Value != Guid.Empty)
+                ? itemSupplier
+                : ((groupSupplier.HasValue && groupSupplier.Value != Guid.Empty) ? groupSupplier : null);
+
+            if (resolved.HasValue)
+            {
+                return resolved;
+            }
+        }
+
+        return null;
+    }
 }
 
 /// <summary>Summary of overdue items in a Purchase Order.</summary>
