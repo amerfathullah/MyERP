@@ -127,4 +127,24 @@ export class BankStatementImportComponent implements OnInit {
       || err?.error?.error?.message
       || fallback;
   }
+
+  /**
+   * Formats imported CSV column headers and error/traceback strings as escaped plain text
+   * per ERPNext PR #71796 (bank_statement_import.js), preventing HTML/script injection when
+   * rendering raw statement headers or backend tracebacks.
+   */
+  escapeHtmlText(raw: string | null | undefined): string {
+    if (!raw) return '';
+    return raw
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  formatColumnWarningHeader(columnNumber: number, headerTitle: string | null | undefined): string {
+    const escapedHeader = this.escapeHtmlText(headerTitle ?? '');
+    return `Column ${columnNumber} (${escapedHeader})`;
+  }
 }

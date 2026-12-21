@@ -516,6 +516,42 @@ public class DeliveryNote : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
             }
         }
     }
+
+    /// <summary>
+    /// Computes the remaining creditable return quantity in stock units per ERPNext PR #69453
+    /// (<c>delivery_note/services/billing_status.py: get_creditable_qty</c>):
+    /// - Credits the full return stock qty when rounded <paramref name="billedAmount"/> matches rounded
+    ///   <paramref name="deliveredAmount"/> (avoiding rounding shortfalls on split/discounted invoices).
+    /// - Deducts <paramref name="alreadyCreditedStockQty"/> so a sales return is never credited twice.
+    /// </summary>
+    public static decimal CalculateRemainingCreditableReturnStockQty(
+        decimal returnStockQty,
+        decimal deliveredStockQty,
+        decimal billedStockQty,
+        decimal billedAmount,
+        decimal deliveredAmount,
+        decimal alreadyCreditedStockQty,
+        int qtyPrecision = 4,
+        int amountPrecision = 2)
+    {
+        var absReturn = Math.Abs(returnStockQty);
+        var absDelivered = Math.Abs(deliveredStockQty);
+        if (absReturn <= 0m || absDelivered <= 0m)
+        {
+            return 0m;
+        }
+
+        var isFullyBilledByAmount = deliveredAmount != 0m
+            && Math.Round(Math.Abs(billedAmount), amountPrecision, MidpointRounding.AwayFromZero)
+                >= Math.Round(Math.Abs(deliveredAmount), amountPrecision, MidpointRounding.AwayFromZero);
+
+        var maxCreditableFromBilling = isFullyBilledByAmount
+            ? absReturn
+            : Math.Min(absReturn, Math.Max(0m, Math.Abs(billedStockQty)));
+
+        var remaining = maxCreditableFromBilling - Math.Max(0m, Math.Abs(alreadyCreditedStockQty));
+        return Math.Max(0m, Math.Round(remaining, qtyPrecision, MidpointRounding.AwayFromZero));
+    }
 }
 
 /// <summary>Row projection for Delivery Note packing-slip eligibility and validation (ERPNext PR #71854).</summary>

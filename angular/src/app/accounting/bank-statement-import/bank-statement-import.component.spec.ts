@@ -54,4 +54,16 @@ describe('BankStatementImportComponent', () => {
     expect(toasterMock.error).toHaveBeenCalledWith('Malformed MT940 :61: tag');
     expect(comp.result()?.errors).toEqual(['Malformed MT940 :61: tag']);
   });
+
+  it('escapes HTML in imported CSV column headers and tracebacks as plain text (PR #71796)', () => {
+    const comp = createComponent();
+
+    expect(comp.formatColumnWarningHeader(2, '<img src=x onerror=alert(1)>')).toBe(
+      'Column 2 (&lt;img src=x onerror=alert(1)&gt;)',
+    );
+    expect(comp.formatColumnWarningHeader(3, null)).toBe('Column 3 ()');
+    expect(comp.escapeHtmlText('Error: <script>"bad"&\'x\'</script>')).toBe(
+      'Error: &lt;script&gt;&quot;bad&quot;&amp;&#39;x&#39;&lt;/script&gt;',
+    );
+  });
 });

@@ -381,6 +381,34 @@ public class AccountBalanceService : DomainService
         var endMonth = (((date.Month - 1) / 3) + 1) * 3;
         return new DateTime(date.Year, endMonth, DateTime.DaysInMonth(date.Year, endMonth));
     }
+
+    /// <summary>
+    /// Resolves the Account Balance Timeline <c>fromDate</c> from <paramref name="timespan"/> across ALL
+    /// timegrains (Daily, Weekly, Monthly, Quarterly, Yearly) per ERPNext PR #71447
+    /// (<c>account_balance_timeline.py: get</c>), removing the previous Monthly/Quarterly-only gate so
+    /// every interval over the requested timespan is plotted.
+    /// </summary>
+    public static DateTime ResolveTimelineFromDateForTimespan(
+        DateTime toDate,
+        string? timespan,
+        DateTime? explicitFromDate = null)
+    {
+        if (explicitFromDate.HasValue)
+        {
+            return explicitFromDate.Value.Date;
+        }
+
+        var end = toDate.Date;
+        return (timespan ?? string.Empty).Trim() switch
+        {
+            "Last Week" => end.AddDays(-7),
+            "Last Month" => end.AddMonths(-1),
+            "Last Quarter" => end.AddMonths(-3),
+            "Last 6 Months" => end.AddMonths(-6),
+            "Last Year" => end.AddYears(-1),
+            _ => end.AddYears(-1),
+        };
+    }
 }
 
 /// <summary>

@@ -685,6 +685,47 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
                     $"Finished Good Quantity {requestedFg} is more than the {coveredQty} that the returned components cover. Set it to {coveredQty} or less.");
         }
     }
+
+    /// <summary>
+    /// Returns true only when a time log has been started (<c>FromTime != default</c>) and not yet
+    /// stopped (<c>ToTime == default</c>) per ERPNext PR #71764 (<c>JobCard.has_open_time_log</c>).
+    /// </summary>
+    public bool HasOpenTimeLog => _timeLogs.Any(tl => tl.FromTime != default && tl.ToTime == default);
+
+    /// <summary>
+    /// Refuses completing a Job Card with an <c>endTime</c> when the card has sub-operations and no
+    /// running time log per ERPNext PR #71764 (<c>JobCard.validate_sub_operation_has_open_time_log</c>),
+    /// preventing completed quantity from being silently added onto another sub-operation's latest log.
+    /// </summary>
+    public void ValidateSubOperationCompletionHasOpenTimeLog(bool hasEndTime, bool hasSubOperations)
+    {
+        if (!hasEndTime || !hasSubOperations || HasOpenTimeLog)
+        {
+            return;
+        }
+
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("jobCardId", Id)
+            .WithData("detail",
+                $"Job Card {Id} has no running time log. Start the job, or add a time log with a From Time, then complete it.");
+    }
+
+    /// <summary>
+    /// Computes the updated <c>CompletedQty</c> for an end-time completion when no time log is currently
+    /// open per ERPNext PR #71764 (<c>JobCard.get_completion_qty</c>):
+    /// adds <paramref name="cycleQty"/> onto the latest time log's existing <c>CompletedQty</c> so
+    /// earlier cycles are preserved rather than overwritten.
+    /// </summary>
+    public decimal ResolveEndTimeCompletionQty(bool hasEndTime, decimal cycleQty, int precision = 4)
+    {
+        if (!hasEndTime || _timeLogs.Count == 0)
+        {
+            return Math.Round(cycleQty, precision, MidpointRounding.AwayFromZero);
+        }
+
+        var latest = _timeLogs[^1];
+        return Math.Round(latest.CompletedQty + cycleQty, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>

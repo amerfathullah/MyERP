@@ -2667,6 +2667,28 @@ public class SerialBatchBundleValidationService : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Returns true when outward batch future-quantity validation must be deferred from bundle submit
+    /// until the parent voucher finishes posting its inward/target legs per ERPNext PR #72038
+    /// (<c>BundleBatchStock.is_checked_by_voucher</c>):
+    /// defers for <c>Stock Reconciliation</c> and submitted <c>Stock Entry</c> documents.
+    /// </summary>
+    public static bool IsOutwardBatchCheckDeferredToVoucher(string? voucherType, bool isSubmitted)
+    {
+        if (string.IsNullOrWhiteSpace(voucherType))
+        {
+            return false;
+        }
+
+        var normalized = voucherType.Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        if (normalized.Equals("StockReconciliation", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return isSubmitted && normalized.Equals("StockEntry", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 /// <summary>Outward batch bundle row with its linked order IDs for per-row own-voucher intersection (ERPNext PR #71865).</summary>

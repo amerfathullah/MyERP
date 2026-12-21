@@ -368,6 +368,45 @@ public class RepostItemValuation : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return renamed;
     }
+
+    /// <summary>
+    /// Returns true only when this Repost Item Valuation has reached <see cref="RepostStatus.Completed"/>
+    /// so later overlapping reposts are skipped only after completion (never after failure or partial
+    /// checkpoint progress) per ERPNext PR #71893 (<c>_execute_reposting_entry</c>).
+    /// </summary>
+    public static bool ShouldDeduplicateSimilarReposts(RepostStatus currentStatus)
+    {
+        return currentStatus == RepostStatus.Completed;
+    }
+
+    /// <summary>
+    /// Resolves the remaining stock vouchers for a resumable GL repost checkpoint per ERPNext PR #71893
+    /// (<c>repost_gle_for_stock_vouchers</c> &amp; <c>get_stock_vouchers_to_repost_gl</c>):
+    /// reuses the persisted <paramref name="savedVouchers"/> list whenever present so checkpoint index
+    /// offsets stay aligned across restarts, flags <c>ShouldPersistVoucherList</c> when a fresh sorted
+    /// list exceeds <paramref name="chunkSize"/>, and slices from <paramref name="glRepostingIndex"/>.
+    /// </summary>
+    public static (IReadOnlyList<(string VoucherType, Guid VoucherId)> RemainingVouchers, bool ShouldPersistVoucherList)
+        ResolveGlRepostingVoucherSlice(
+            IReadOnlyList<(string VoucherType, Guid VoucherId)>? savedVouchers,
+            IReadOnlyList<(string VoucherType, Guid VoucherId)>? freshlySortedVouchers,
+            int glRepostingIndex,
+            int chunkSize = 50)
+    {
+        bool hasSaved = savedVouchers != null && savedVouchers.Count > 0;
+        var source = hasSaved
+            ? savedVouchers!
+            : (freshlySortedVouchers ?? Array.Empty<(string, Guid)>());
+
+        var shouldPersist = !hasSaved && source.Count > chunkSize;
+        var startIndex = Math.Max(0, glRepostingIndex);
+        if (startIndex >= source.Count)
+        {
+            return (Array.Empty<(string, Guid)>(), shouldPersist);
+        }
+
+        return (source.Skip(startIndex).ToList(), shouldPersist);
+    }
 }
 
 public sealed record RepostSleCandidate(

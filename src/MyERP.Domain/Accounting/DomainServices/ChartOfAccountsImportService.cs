@@ -501,6 +501,81 @@ public class ChartOfAccountsImportService : DomainService
             suffix++;
         return $"5800-{suffix}";
     }
+
+    /// <summary>
+    /// Builds an imported Chart of Accounts parent-to-children forest in O(N), placing each account once
+    /// while detecting self-parent and multi-node circular references per ERPNext PR #72115
+    /// (<c>chart_of_accounts_importer.py: build_forest</c>).
+    /// </summary>
+    public static Dictionary<string, List<string>> BuildAccountForestOnce(
+        IReadOnlyList<CoaTemplateRow>? rows)
+    {
+        var childrenByParent = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        if (rows == null || rows.Count == 0)
+        {
+            return childrenByParent;
+        }
+
+        var parentByCode = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            parentByCode[row.AccountCode] = string.IsNullOrWhiteSpace(row.ParentCode) ? null : row.ParentCode.Trim();
+        }
+
+        var placed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        const string RootKey = "";
+
+        foreach (var row in rows)
+        {
+            var path = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string? current = row.AccountCode;
+
+            while (!string.IsNullOrEmpty(current) && !placed.Contains(current))
+            {
+                if (!seen.Add(current))
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("accountCode", current)
+                        .WithData("detail", $"Circular reference found for account {current}.");
+                }
+
+                path.Add(current);
+                if (!parentByCode.TryGetValue(current, out var parent))
+                {
+                    break;
+                }
+
+                if (!string.IsNullOrEmpty(parent) && string.Equals(parent, current, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("accountCode", current)
+                        .WithData("detail", $"Circular reference found for account {current}.");
+                }
+
+                current = parent;
+            }
+
+            for (int i = path.Count - 1; i >= 0; i--)
+            {
+                var node = path[i];
+                var parent = parentByCode.TryGetValue(node, out var p) && !string.IsNullOrEmpty(p) && placed.Contains(p)
+                    ? p
+                    : RootKey;
+
+                if (!childrenByParent.TryGetValue(parent, out var siblings))
+                {
+                    siblings = new List<string>();
+                    childrenByParent[parent] = siblings;
+                }
+
+                siblings.Add(node);
+                placed.Add(node);
+            }
+        }
+
+        return childrenByParent;
+    }
 }
 
 /// <summary>
