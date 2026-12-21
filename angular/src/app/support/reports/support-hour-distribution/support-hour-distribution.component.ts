@@ -13,6 +13,7 @@ import type {
 } from '../../../proxy/support/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function buildSupportHourCsvRows(
   rows: SupportHourDistributionRowDto[] | undefined,
@@ -45,8 +46,8 @@ export class SupportHourDistributionComponent implements OnInit {
 
   filters = this.fb.group({
     companyId: ['', Validators.required],
-    fromDate: [new Date(Date.now() - 6 * 86400000).toISOString().split('T')[0]],
-    toDate: [new Date().toISOString().split('T')[0]],
+    fromDate: [formatLocalDate(new Date(Date.now() - 6 * 86400000))],
+    toDate: [todayLocalDate()],
   });
 
   companies = signal<CompanyDto[]>([]);

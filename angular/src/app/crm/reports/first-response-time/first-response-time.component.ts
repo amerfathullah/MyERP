@@ -11,6 +11,7 @@ import type {
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function computeOverallAverageResponseSeconds(
   rows: FirstResponseTimeRowDto[] | undefined,
@@ -158,9 +159,8 @@ export class FirstResponseTimeComponent implements OnInit {
   ngOnInit(): void {
     this.companyContext.load();
     const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    this.fromDate = monthStart.toISOString().slice(0, 10);
-    this.toDate = now.toISOString().slice(0, 10);
+    this.fromDate = firstDayOfMonthLocalDate(now);
+    this.toDate = todayLocalDate(now);
     this.loadReport();
   }
 

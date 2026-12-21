@@ -8,6 +8,7 @@ import type { IssuedItemsAgainstWorkOrderReportDto, IssuedItemsAgainstWorkOrderR
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { formatLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   standalone: true,
@@ -157,8 +158,8 @@ export class IssuedItemsAgainstWorkOrderComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
-  fromDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  toDate = new Date().toISOString().slice(0, 10);
+  fromDate = formatLocalDate(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
+  toDate = todayLocalDate();
 
   data = signal<IssuedItemsAgainstWorkOrderReportDto | null>(null);
   isLoading = signal<boolean>(false);

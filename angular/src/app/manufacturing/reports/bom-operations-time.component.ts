@@ -8,6 +8,7 @@ import type { BomOperationsTimeReportDto } from '../../proxy/manufacturing/model
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   standalone: true,
@@ -166,6 +167,6 @@ export class BomOperationsTimeComponent implements OnInit {
       'SubAssemblyBomCount',
     ];
 
-    exportToCsv(`bom-operations-time-${new Date().toISOString().substring(0, 10)}.csv`, exportRows, columns);
+    exportToCsv(`bom-operations-time-${todayLocalDate()}.csv`, exportRows, columns);
   }
 }

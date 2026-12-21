@@ -14,6 +14,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   standalone: true,
@@ -351,7 +352,7 @@ export class ProductionPlanningReportComponent implements OnInit {
     ];
 
     exportToCsv(
-      `production-planning-report-${new Date().toISOString().slice(0, 10)}.csv`,
+      `production-planning-report-${todayLocalDate()}.csv`,
       rows,
       columns
     );

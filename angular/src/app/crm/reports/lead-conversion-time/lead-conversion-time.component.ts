@@ -15,6 +15,7 @@ import type {
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function buildLeadConversionCsvRows(
   rows: LeadConversionTimeRowDto[] | undefined,
@@ -46,8 +47,8 @@ export class LeadConversionTimeComponent implements OnInit {
 
   filters = this.fb.group({
     companyId: ['', Validators.required],
-    fromDate: [new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0]],
-    toDate: [new Date().toISOString().split('T')[0]],
+    fromDate: [firstDayOfYearLocalDate()],
+    toDate: [todayLocalDate()],
   });
 
   companies = signal<CompanyDto[]>([]);

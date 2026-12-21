@@ -11,6 +11,7 @@ import type {
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function filterCampaignRows(
   rows: CampaignEfficiencyRowDto[] | undefined,
@@ -221,9 +222,8 @@ export class CampaignEfficiencyComponent implements OnInit {
   ngOnInit(): void {
     this.companyContext.load();
     const now = new Date();
-    const yearStart = new Date(now.getFullYear(), 0, 1);
-    this.fromDate = yearStart.toISOString().slice(0, 10);
-    this.toDate = now.toISOString().slice(0, 10);
+    this.fromDate = firstDayOfYearLocalDate(now);
+    this.toDate = todayLocalDate(now);
     this.loadReport();
   }
 

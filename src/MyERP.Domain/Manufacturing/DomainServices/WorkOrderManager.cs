@@ -2579,7 +2579,135 @@ public class WorkOrderManager : DomainService
         var item = isBusy ? machineVerb?.Trim() : outputItemName?.Trim();
         return string.IsNullOrWhiteSpace(item) ? amount : $"{item} · {amount}";
     }
+
+    // ── PR #71685 (Part 3): Plant Run machine switching, held workstations, and free-machine hints ──
+
+    /// <summary>
+    /// Validates switching a Plant Run Job Card to a different machine per ERPNext PR #71685
+    /// (<c>plant_run/actions.py: PlantRun.change_workstation</c>):
+    /// blocks switching after time logs have started and restricts targets to alternative workstations
+    /// of the same Workstation Type.
+    /// </summary>
+    public static void ValidatePlantWorkstationChange(
+        string operationName,
+        bool hasTimeLogs,
+        string targetWorkstation,
+        IReadOnlyList<string> alternativeWorkstations)
+    {
+        if (hasTimeLogs)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"The machine of {operationName} can be changed only before it starts");
+        }
+
+        if (string.IsNullOrWhiteSpace(targetWorkstation)
+            || alternativeWorkstations == null
+            || !alternativeWorkstations.Contains(targetWorkstation.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"{targetWorkstation} cannot do {operationName}. Select a machine of the same Workstation Type.");
+        }
+    }
+
+    /// <summary>
+    /// Identifies workstations unavailable right now because they are in <c>"Problem"</c> (breakdown) status
+    /// or filled to production capacity by other draft <c>Work In Progress</c>/<c>On Hold</c> Job Cards
+    /// per ERPNext PR #71685 (<c>plant_run/actions.py: get_held_workstations</c>).
+    /// </summary>
+    public static HashSet<string> GetHeldPlantWorkstations(
+        IEnumerable<string> candidateWorkstations,
+        IReadOnlySet<string>? brokenWorkstations,
+        IReadOnlyDictionary<string, int>? capacityByWorkstation,
+        IEnumerable<(Guid JobCardId, string Workstation, string Status, bool IsDraft)>? activeCards,
+        Guid excludeJobCardId)
+    {
+        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var candidates = new HashSet<string>(
+            (candidateWorkstations ?? Enumerable.Empty<string>()).Where(w => !string.IsNullOrWhiteSpace(w)).Select(w => w.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+
+        if (brokenWorkstations != null)
+        {
+            foreach (var ws in brokenWorkstations)
+            {
+                if (!string.IsNullOrWhiteSpace(ws) && candidates.Contains(ws.Trim()))
+                {
+                    held.Add(ws.Trim());
+                }
+            }
+        }
+
+        if (activeCards != null)
+        {
+            var runningCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var card in activeCards)
+            {
+                if (!card.IsDraft || card.JobCardId == excludeJobCardId || string.IsNullOrWhiteSpace(card.Workstation))
+                {
+                    continue;
+                }
+
+                var ws = card.Workstation.Trim();
+                if (!candidates.Contains(ws)) continue;
+
+                var st = card.Status?.Trim() ?? string.Empty;
+                if (string.Equals(st, "Work In Progress", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(st, "WorkInProgress", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(st, "On Hold", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(st, "OnHold", StringComparison.OrdinalIgnoreCase))
+                {
+                    runningCounts[ws] = runningCounts.GetValueOrDefault(ws, 0) + 1;
+                }
+            }
+
+            foreach (var (ws, count) in runningCounts)
+            {
+                var capacity = capacityByWorkstation != null && capacityByWorkstation.TryGetValue(ws, out var cap) && cap > 0
+                    ? cap
+                    : 1;
+                if (count >= capacity)
+                {
+                    held.Add(ws);
+                }
+            }
+        }
+
+        return held;
+    }
+
+    /// <summary>
+    /// Builds Plant Run machine picker options and an actionable free-machines hint when the current
+    /// machine is busy/broken per ERPNext PR #71685 (<c>PlantRun.get_machine_options</c> &amp;
+    /// <c>get_free_machines_hint</c>).
+    /// </summary>
+    public static (IReadOnlyList<PlantMachineOption> Options, string FreeMachinesHint) BuildPlantMachineOptionsAndHint(
+        string? currentWorkstation,
+        IReadOnlyList<string> alternativeWorkstations,
+        IReadOnlySet<string> freeWorkstationsAtNow,
+        IReadOnlySet<string> heldWorkstations)
+    {
+        var options = (alternativeWorkstations ?? Array.Empty<string>())
+            .Where(w => !string.IsNullOrWhiteSpace(w))
+            .Select(w => w.Trim())
+            .Select(w => new PlantMachineOption(
+                Workstation: w,
+                IsFree: freeWorkstationsAtNow.Contains(w) && !heldWorkstations.Contains(w)))
+            .ToList();
+
+        var freeAlternatives = options
+            .Where(o => o.IsFree && !string.Equals(o.Workstation, currentWorkstation?.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Select(o => o.Workstation)
+            .ToList();
+
+        var hint = freeAlternatives.Count == 0
+            ? string.Empty
+            : $"Free machines of the same type: {string.Join(", ", freeAlternatives)}. Select one in Machine and start again.";
+
+        return (options, hint);
+    }
 }
+
+public readonly record struct PlantMachineOption(string Workstation, bool IsFree);
 
 public sealed record WorkOrderReservationSoRow(
     Guid RowId,

@@ -14,6 +14,7 @@ import type { LeadDetailsReportDto, LeadDetailsRowDto } from '../../../proxy/crm
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function buildLeadDetailsCsvRows(
   rows: LeadDetailsRowDto[] | undefined,
@@ -59,8 +60,8 @@ export class LeadDetailsComponent implements OnInit {
     status: [null as LeadStatus | null],
     source: [null as LeadSource | null],
     country: [''],
-    fromDate: [new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0]],
-    toDate: [new Date().toISOString().split('T')[0]],
+    fromDate: [firstDayOfYearLocalDate()],
+    toDate: [todayLocalDate()],
   });
 
   companies = signal<CompanyDto[]>([]);

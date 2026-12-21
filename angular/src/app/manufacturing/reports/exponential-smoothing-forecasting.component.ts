@@ -15,6 +15,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { formatLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   standalone: true,
@@ -287,8 +288,8 @@ export class ExponentialSmoothingForecastingComponent implements OnInit {
   basedOnDocument = 'Sales Order';
   basedOnField = 'Qty';
   periodicity = 'Monthly';
-  fromDate = new Date().toISOString().slice(0, 10);
-  toDate = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+  fromDate = todayLocalDate();
+  toDate = formatLocalDate(new Date(Date.now() + 90 * 86400000));
   noOfYears = 1;
   smoothingConstant = 0.5;
   itemId: string | null = null;
@@ -369,7 +370,7 @@ export class ExponentialSmoothingForecastingComponent implements OnInit {
 
     const headers = Object.keys(flattened[0]);
     exportToCsv(
-      `exponential-smoothing-forecast-${new Date().toISOString().slice(0, 10)}.csv`,
+      `exponential-smoothing-forecast-${todayLocalDate()}.csv`,
       flattened,
       headers
     );

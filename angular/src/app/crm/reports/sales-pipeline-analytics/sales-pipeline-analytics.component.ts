@@ -16,6 +16,7 @@ import type {
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { firstDayOfYearLocalDate, formatLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function buildPipelineAnalyticsCsvRows(
   rows: SalesPipelineAnalyticsRowDto[] | undefined,
@@ -56,8 +57,8 @@ export class SalesPipelineAnalyticsComponent implements OnInit {
     range: ['Monthly'],
     opportunityType: [null as OpportunityType | null],
     status: [null as OpportunityStatus | null],
-    fromDate: [new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0]],
-    toDate: [new Date(new Date().getFullYear(), 11, 31).toISOString().split('T')[0]],
+    fromDate: [firstDayOfYearLocalDate()],
+    toDate: [formatLocalDate(new Date(new Date().getFullYear(), 11, 31))],
   });
 
   companies = signal<CompanyDto[]>([]);

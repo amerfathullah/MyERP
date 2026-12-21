@@ -852,6 +852,28 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return free;
     }
+
+    /// <summary>
+    /// Determines whether <c>ExpectedStartDate</c> and <c>ExpectedEndDate</c> are read-only on a Job Card
+    /// per ERPNext PR #71811 (<c>job_card.json: read_only_depends_on</c>): dates are locked whenever
+    /// scheduled time logs exist so capacity-planned schedules cannot be overwritten manually.
+    /// </summary>
+    public static bool AreExpectedDatesReadOnly(int scheduledTimeLogCount) => scheduledTimeLogCount > 0;
+
+    /// <summary>
+    /// Determines whether dragging a dependency in Gantt should cascade-reschedule a waiting Task
+    /// per ERPNext PR #71811 (<c>task_calendar.js: gantt_moves_waiting</c>):
+    /// only <c>Open</c>, <c>Working</c>, or <c>Overdue</c> tasks in the same project move.
+    /// </summary>
+    public static bool ShouldGanttMoveWaitingTask(string? taskStatus, Guid? taskProjectId, Guid? waitsForProjectId)
+    {
+        var normalized = taskStatus?.Trim() ?? string.Empty;
+        var isMovableStatus = string.Equals(normalized, "Open", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "Working", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "Overdue", StringComparison.OrdinalIgnoreCase);
+
+        return isMovableStatus && taskProjectId == waitsForProjectId;
+    }
 }
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>

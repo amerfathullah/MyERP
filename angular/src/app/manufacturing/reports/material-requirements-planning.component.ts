@@ -13,6 +13,7 @@ import { MrpBucketSize } from '../../proxy/manufacturing/mrp-bucket-size.enum';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { formatLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   standalone: true,
@@ -285,10 +286,10 @@ export class MaterialRequirementsPlanningComponent implements OnInit {
 
   ngOnInit(): void {
     const today = new Date();
-    this.fromDate = today.toISOString().substring(0, 10);
+    this.fromDate = formatLocalDate(today);
     const threeMonthsLater = new Date(today);
     threeMonthsLater.setMonth(today.getMonth() + 3);
-    this.toDate = threeMonthsLater.toISOString().substring(0, 10);
+    this.toDate = formatLocalDate(threeMonthsLater);
 
     this.loadData();
   }

@@ -7,6 +7,7 @@ import { ProductionAnalyticsService } from '../../proxy/manufacturing/production
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { formatLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   standalone: true,
@@ -162,8 +163,8 @@ export class ProductionAnalyticsComponent implements OnInit {
   data = signal<any>(null);
   isLoading = signal(false);
 
-  fromDate = new Date(new Date().getFullYear(), new Date().getMonth() - 2, 1).toISOString().substring(0, 10);
-  toDate = new Date().toISOString().substring(0, 10);
+  fromDate = formatLocalDate(new Date(new Date().getFullYear(), new Date().getMonth() - 2, 1));
+  toDate = todayLocalDate();
 
   ngOnInit() {
     this.loadData();

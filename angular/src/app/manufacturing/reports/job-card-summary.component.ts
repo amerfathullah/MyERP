@@ -9,6 +9,7 @@ import { JobCardStatus, jobCardStatusOptions } from '../../proxy/manufacturing/j
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { formatLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   standalone: true,
@@ -229,8 +230,8 @@ export class JobCardSummaryComponent implements OnInit {
     const today = new Date();
     const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
 
-    this.fromDate = startOfMonth.toISOString().substring(0, 10);
-    this.toDate = today.toISOString().substring(0, 10);
+    this.fromDate = formatLocalDate(startOfMonth);
+    this.toDate = formatLocalDate(today);
 
     this.loadData();
   }

@@ -10,6 +10,7 @@ import type { CompanyDto } from '../../../proxy/core/models';
 import type { IssueSummaryReportDto, IssueSummaryRowDto } from '../../../proxy/support/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function buildIssueSummaryCsvRows(
   rows: IssueSummaryRowDto[] | undefined,
@@ -49,8 +50,8 @@ export class IssueSummaryComponent implements OnInit {
   filters = this.fb.group({
     companyId: ['', Validators.required],
     basedOn: ['Customer'],
-    fromDate: [new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]],
-    toDate: [new Date().toISOString().split('T')[0]],
+    fromDate: [firstDayOfMonthLocalDate()],
+    toDate: [todayLocalDate()],
     priority: [''],
   });
 
