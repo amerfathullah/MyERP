@@ -513,6 +513,179 @@ public class DeferredAccountingService : DomainService
         return count;
     }
 
+    /// <summary>
+    /// Books a planned batch of deferred entries with per-entry fault isolation per ERPNext PRs #71570 &amp; #71589:
+    /// - Runs each entry inside an isolated action so a failure rolls back ONLY that posting (never earlier entries).
+    /// - Stops further periods ONLY for the <see cref="DeferredBookingEntry.RowId"/> that failed, while sibling
+    ///   rows on the same invoice and other invoices continue booking normally.
+    /// </summary>
+    public async Task<DeferredBookingBatchResult> BookWithFaultIsolationAsync(
+        IReadOnlyList<DeferredBookingEntry> plan,
+        Guid companyId,
+        Guid? tenantId,
+        bool isRevenue,
+        Guid? deferredProcessId = null,
+        Func<DeferredBookingEntry, Func<Task>, Task>? executeEntryIsolated = null)
+    {
+        var result = new DeferredBookingBatchResult();
+        if (plan == null || plan.Count == 0)
+            return result;
+
+        var company = await _companyRepository.GetAsync(companyId);
+        var counterAccountId = (isRevenue ? company.DefaultIncomeAccountId : company.DefaultExpenseAccountId)
+            ?? throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
+                .WithData("reason", isRevenue
+                    ? "No income account configured. Set Default Income Account in Company settings."
+                    : "No expense account configured. Set Default Expense Account in Company settings.");
+
+        var settings = await GetSettingsAsync();
+        var leaveAsDraft = settings is { BookDeferredEntriesViaJournalEntry: true, SubmitJournalEntries: false };
+
+        var fiscalYears = (await _fiscalYearRepository.GetQueryableAsync())
+            .Where(f => f.CompanyId == companyId)
+            .ToList();
+
+        var failedRowIds = new HashSet<Guid>();
+
+        foreach (var entry in plan)
+        {
+            // PR #71570: stop booking remaining periods ONLY for the row that already failed
+            if (failedRowIds.Contains(entry.RowId))
+            {
+                result.SkippedCount++;
+                continue;
+            }
+
+            async Task PostEntryAsync()
+            {
+                var postingDate = entry.PostingDate.Date;
+                var coveringYears = fiscalYears
+                    .Where(f => f.StartDate.Date <= postingDate && f.EndDate.Date >= postingDate)
+                    .ToList();
+                var fiscalYear = coveringYears.FirstOrDefault(f => !f.IsClosed);
+                if (fiscalYear == null)
+                {
+                    var closedFy = coveringYears.FirstOrDefault();
+                    throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                        .WithData("reason", closedFy != null
+                            ? $"Fiscal year '{closedFy.Name}' is closed for posting date {postingDate:yyyy-MM-dd}."
+                            : $"No fiscal year covers posting date {postingDate:yyyy-MM-dd}. Create a fiscal year for this period.");
+                }
+
+                var journal = new JournalEntry(GuidGenerator.Create(), companyId, fiscalYear.Id, entry.PostingDate, tenantId)
+                {
+                    ReferenceType = isRevenue ? RevenueReferenceType : ExpenseReferenceType,
+                    ReferenceId = entry.InvoiceId,
+                    ReferenceNumber = entry.InvoiceNumber,
+                    VoucherType = isRevenue ? JournalEntryVoucherType.DeferredRevenue : JournalEntryVoucherType.DeferredExpense,
+                    IsMultiCurrency = entry.ExchangeRate != 1m,
+                };
+
+                var description = $"{(isRevenue ? "Deferred Revenue" : "Deferred Expense")}: {entry.InvoiceNumber} - {entry.Description}";
+                var deferredIsDebit = isRevenue ? entry.BaseAmount > 0 : entry.BaseAmount < 0;
+                journal.AddLine(BuildLine(journal.Id, entry.DeferredAccountId, entry, deferredIsDebit, description, deferredProcessId));
+                journal.AddLine(BuildLine(journal.Id, counterAccountId, entry, !deferredIsDebit, description, deferredProcessId));
+
+                journal.Validate();
+                if (!leaveAsDraft) journal.Post();
+                await _journalEntryRepository.InsertAsync(journal);
+            }
+
+            try
+            {
+                if (executeEntryIsolated != null)
+                {
+                    await executeEntryIsolated(entry, PostEntryAsync);
+                }
+                else
+                {
+                    await PostEntryAsync();
+                }
+
+                result.BookedCount++;
+            }
+            catch (Exception ex)
+            {
+                failedRowIds.Add(entry.RowId);
+                result.Failures.Add(new DeferredBookingFailure(
+                    entry.InvoiceId,
+                    entry.InvoiceNumber,
+                    entry.RowId,
+                    entry.PostingDate,
+                    ex.Message));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Determines whether a credit note return row must reverse discount accounting on the deferred revenue
+    /// account rather than the income account per ERPNext PR #70222 (<c>SalesInvoiceGLComposer.reverses_discount_in_deferred_revenue</c>).
+    /// True only when the original invoice's posted GL credited the deferred revenue account with more than
+    /// the sum of its deferred items' base net amounts (legacy invoices posted before discounts went to income).
+    /// </summary>
+    public static bool ReversesDiscountInDeferredRevenue(
+        bool isReturn,
+        bool rowPostsToDeferredAccount,
+        Guid deferredRevenueAccountId,
+        decimal originalPostedDeferredCreditNet,
+        decimal originalDeferredItemsBaseNetSum,
+        int precision = 2)
+    {
+        if (!isReturn || !rowPostsToDeferredAccount || deferredRevenueAccountId == Guid.Empty)
+        {
+            return false;
+        }
+
+        return Math.Round(originalPostedDeferredCreditNet - originalDeferredItemsBaseNetSum, precision, MidpointRounding.AwayFromZero) > 0m;
+    }
+
+    /// <summary>
+    /// Splits a deferred revenue Sales Invoice row's GL credit and resolves the discount-offset account
+    /// when discount accounting is enabled per ERPNext PR #70222 (<c>SalesInvoiceGLComposer</c>):
+    /// - Deferred revenue recognizes only the net amount, so any discount added back (<c>gross - net</c>)
+    ///   is credited to the item's <paramref name="incomeAccountId"/> instead of <paramref name="deferredRevenueAccountId"/>,
+    ///   and the item discount debit offsets <paramref name="incomeAccountId"/> directly.
+    /// - When <paramref name="reversesDiscountInDeferredRevenue"/> is true (return against a legacy invoice
+    ///   whose deferred account carried the discount), both the full credit reversal and the discount offset
+    ///   target <paramref name="deferredRevenueAccountId"/> so the deferred account clears to zero.
+    /// </summary>
+    public static DeferredRevenueDiscountAllocation ResolveDeferredRevenueDiscountAllocation(
+        bool enableDeferredRevenue,
+        Guid incomeAccountId,
+        Guid? deferredRevenueAccountId,
+        Guid effectiveItemAccountId,
+        decimal grossAmount,
+        decimal grossBaseAmount,
+        decimal netAmount,
+        decimal baseNetAmount,
+        bool reversesDiscountInDeferredRevenue = false,
+        int precision = 2)
+    {
+        var discountOffsetAccountId = reversesDiscountInDeferredRevenue && deferredRevenueAccountId.HasValue
+            ? deferredRevenueAccountId.Value
+            : incomeAccountId;
+
+        if (enableDeferredRevenue
+            && deferredRevenueAccountId is { } deferredId
+            && effectiveItemAccountId == deferredId
+            && Math.Round(grossBaseAmount - baseNetAmount, precision, MidpointRounding.AwayFromZero) != 0m
+            && !reversesDiscountInDeferredRevenue)
+        {
+            var entries = new List<DeferredRevenueGlCreditSplit>
+            {
+                new(deferredId, netAmount, baseNetAmount),
+                new(incomeAccountId, grossAmount - netAmount, grossBaseAmount - baseNetAmount),
+            };
+            return new DeferredRevenueDiscountAllocation(discountOffsetAccountId, entries);
+        }
+
+        return new DeferredRevenueDiscountAllocation(
+            discountOffsetAccountId,
+            new List<DeferredRevenueGlCreditSplit> { new(effectiveItemAccountId, grossAmount, grossBaseAmount) });
+    }
+
     private async Task<int> BookAsync(
         List<DeferredBookingEntry> plan, Guid companyId, Guid? tenantId, bool isRevenue, Guid? deferredProcessId = null)
     {
@@ -664,10 +837,12 @@ public class DeferredAccountingService : DomainService
         decimal netAmount,
         decimal baseNetAmount,
         string basedOn,
-        DateTime postingDate)
+        DateTime postingDate,
+        int glPrecision = 2)
         => WalkPeriods(
                 serviceStartDate.Date, serviceEndDate.Date, serviceStopDate?.Date, netAmount, baseNetAmount,
-                basedOn, postingDate.Date, previousPostingDate: null, alreadyBooked: 0m, alreadyBookedBase: 0m)
+                basedOn, postingDate.Date, previousPostingDate: null, alreadyBooked: 0m, alreadyBookedBase: 0m,
+                glPrecision: glPrecision)
             .ToList();
 
     /// <summary>
@@ -684,16 +859,20 @@ public class DeferredAccountingService : DomainService
         string basedOn,
         DateTime? previousPostingDate,
         decimal alreadyBooked,
-        decimal alreadyBookedBase)
+        decimal alreadyBookedBase,
+        int glPrecision = 2)
         => WalkPeriods(
                 serviceStartDate.Date, serviceEndDate.Date, serviceStopDate?.Date,
                 netAmount, baseNetAmount, basedOn, serviceEndDate.Date,
-                previousPostingDate?.Date, alreadyBooked, alreadyBookedBase)
+                previousPostingDate?.Date, alreadyBooked, alreadyBookedBase,
+                glPrecision: glPrecision)
             .ToList();
 
     /// <summary>
     /// Booking periods still open for a row, each with its amount, given what is already booked.
-    /// A period whose amount comes out at zero is skipped but still moves the schedule on.
+    /// Per ERPNext PR #71590: a period whose transaction amount is zero OR whose base amount rounds
+    /// to zero at GL precision posts no GL entry and advances <paramref name="previousPostingDate"/>
+    /// to the period end so the period is not retried.
     /// </summary>
     private static IEnumerable<DeferredBookingPeriod> WalkPeriods(
         DateTime serviceStartDate,
@@ -705,7 +884,8 @@ public class DeferredAccountingService : DomainService
         DateTime postingDate,
         DateTime? previousPostingDate,
         decimal alreadyBooked,
-        decimal alreadyBookedBase)
+        decimal alreadyBookedBase,
+        int glPrecision = 2)
     {
         while (true)
         {
@@ -716,7 +896,8 @@ public class DeferredAccountingService : DomainService
                 basedOn, netAmount, baseNetAmount, alreadyBooked, alreadyBookedBase,
                 serviceStartDate, serviceEndDate, period.Value.Start, period.Value.End, period.Value.IsLast);
 
-            if (amount != 0 && baseAmount != 0)
+            var roundedBase = Math.Round(baseAmount, glPrecision, MidpointRounding.AwayFromZero);
+            if (amount != 0m && roundedBase != 0m)
             {
                 yield return new DeferredBookingPeriod(period.Value.Start, period.Value.End, period.Value.IsLast, amount, baseAmount);
                 alreadyBooked += amount;
@@ -1156,3 +1337,31 @@ public class DeferredBookingEntry
     /// <summary>True for the entry that closes the row out.</summary>
     public bool IsLast { get; set; }
 }
+
+/// <summary>Single failed deferred booking entry recorded during fault-isolated batch booking (ERPNext PRs #71570/#71589).</summary>
+public readonly record struct DeferredBookingFailure(
+    Guid InvoiceId,
+    string InvoiceNumber,
+    Guid RowId,
+    DateTime PostingDate,
+    string ErrorMessage);
+
+/// <summary>Aggregate outcome of a fault-isolated deferred booking run (ERPNext PRs #71570/#71589).</summary>
+public sealed class DeferredBookingBatchResult
+{
+    public int BookedCount { get; set; }
+    public int SkippedCount { get; set; }
+    public List<DeferredBookingFailure> Failures { get; } = new();
+    public bool HasErrors => Failures.Count > 0;
+}
+
+/// <summary>Single GL credit leg for a deferred revenue row when discount accounting splits discount out to income (ERPNext PR #70222).</summary>
+public readonly record struct DeferredRevenueGlCreditSplit(
+    Guid AccountId,
+    decimal Amount,
+    decimal BaseAmount);
+
+/// <summary>Resolved discount offset account and revenue credit splits for a deferred revenue item (ERPNext PR #70222).</summary>
+public sealed record DeferredRevenueDiscountAllocation(
+    Guid DiscountOffsetAccountId,
+    IReadOnlyList<DeferredRevenueGlCreditSplit> CreditEntries);

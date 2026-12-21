@@ -25,6 +25,7 @@ import type { ItemDto, WarehouseDto } from '../../proxy/inventory/models';
 import type { ProjectDto } from '../../proxy/projects/models';
 import type { PurchaseInvoiceDto } from '../../proxy/purchasing/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-asset-repair-form',
@@ -297,7 +298,7 @@ export class AssetRepairFormComponent implements OnInit {
 
   form = this.fb.group({
     assetId: ['', Validators.required],
-    failureDate: [new Date().toISOString().split('T')[0], Validators.required],
+    failureDate: [todayLocalDate(), Validators.required],
     completionDate: [null as string | null],
     repairDescription: [''],
     actionsPerformed: [''],

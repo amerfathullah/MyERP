@@ -886,10 +886,11 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
     public async Task<BankReconciliationStatementDto> GetReconciliationStatementAsync(
         GetBankReconciliationStatementInput input)
     {
-        // Step 1: Get bank GL account and currencies
+        // Step 1: Get and validate bank/cash GL account and currencies (ERPNext PR #71534)
         var accountRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Account, Guid>>();
         var account = await accountRepo.FindAsync(input.BankAccountId);
-        var accountName = account?.AccountName ?? "Bank Account";
+        ValidateBankOrCashAccountFilter(account, input.CompanyId, input.BankAccountId);
+        var accountName = account!.AccountName ?? "Bank Account";
 
         var companyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Core.Entities.Company, Guid>>();
         var company = await companyRepo.FindAsync(input.CompanyId);
@@ -1047,18 +1048,19 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
     /// Cheques and Deposits Incorrectly Cleared report:
     /// Returns posted Payment Entries and non-opening Journal Entries touching the bank account
     /// where PostingDate &gt; ReportDate and ClearanceDate &lt;= ReportDate.
-    /// Per ERPNext accounts/report/cheques_and_deposits_incorrectly_cleared.
+    /// Per ERPNext accounts/report/cheques_and_deposits_incorrectly_cleared (PR #71534 validates account filter).
     /// </summary>
     public async Task<List<BankStatementEntryDto>> GetIncorrectlyClearedEntriesAsync(
         GetBankReconciliationStatementInput input)
     {
         var accountRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Account, Guid>>();
         var account = await accountRepo.FindAsync(input.BankAccountId);
+        ValidateBankOrCashAccountFilter(account, input.CompanyId, input.BankAccountId);
 
         var companyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Core.Entities.Company, Guid>>();
         var company = await companyRepo.FindAsync(input.CompanyId);
         var companyCurrency = company?.CurrencyCode ?? "MYR";
-        var bankCurrency = account?.Currency ?? companyCurrency;
+        var bankCurrency = account!.Currency ?? companyCurrency;
 
         var jeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<JournalEntry, Guid>>();
         var jeLineRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<JournalEntryLine, Guid>>();
@@ -1071,6 +1073,30 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             peQuery.ToList(),
             jeRepo,
             jeLineRepo);
+    }
+
+    /// <summary>
+    /// Validates that the account filter for Bank Reconciliation Statement and Cheques &amp; Deposits Incorrectly
+    /// Cleared is an enabled, non-group Bank or Cash ledger belonging to the selected Company
+    /// per ERPNext PR #71534 (<c>bank_reconciliation_statement.validate_account</c>).
+    /// </summary>
+    public static void ValidateBankOrCashAccountFilter(Account? account, Guid companyId, Guid accountId)
+    {
+        var isBankOrCash = account != null
+            && (account.AccountSubType == AccountSubType.BankAccount || account.AccountSubType == AccountSubType.CashAccount);
+
+        if (account == null
+            || !isBankOrCash
+            || account.IsGroup
+            || !account.IsActive
+            || (companyId != Guid.Empty && account.CompanyId != companyId))
+        {
+            var label = account?.AccountName ?? accountId.ToString();
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("accountId", accountId)
+                .WithData("companyId", companyId)
+                .WithData("detail", $"{label} must be an enabled Bank or Cash account of the selected Company that is not a group.");
+        }
     }
 
     private async Task<List<BankStatementEntryDto>> CollectIncorrectlyClearedEntriesAsync(

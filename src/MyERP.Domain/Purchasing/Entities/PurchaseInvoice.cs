@@ -733,6 +733,39 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
             Math.Round(amount, amountPrecision, MidpointRounding.AwayFromZero));
     }
 
+    /// <summary>
+    /// Aggregates submitted invoiced quantity per Purchase Receipt item row while excluding receipt-neutral
+    /// debit notes (<c>IsReturn == true &amp;&amp; !UpdateBilledAmountInPurchaseReceipt</c>) per ERPNext PR #72158
+    /// (commit <c>d327320e4b</c>, <c>purchase_receipt/mapper.py: get_invoiced_qty_map</c>).
+    /// Ensures a credit/debit note that does not touch the Purchase Receipt does not reduce invoiced qty
+    /// and re-open already-invoiced receipt quantity for duplicate invoicing.
+    /// </summary>
+    public static Dictionary<Guid, decimal> CalculateInvoicedQtyByPurchaseReceiptItem(
+        IEnumerable<(Guid PurchaseReceiptItemId, decimal Qty, bool IsSubmitted, bool IsReturn, bool UpdateBilledAmountInPurchaseReceipt)> invoiceRows,
+        int qtyPrecision = 4)
+    {
+        var map = new Dictionary<Guid, decimal>();
+        foreach (var row in invoiceRows ?? Enumerable.Empty<(Guid, decimal, bool, bool, bool)>())
+        {
+            if (!row.IsSubmitted || row.PurchaseReceiptItemId == Guid.Empty)
+            {
+                continue;
+            }
+
+            if (row.IsReturn && !row.UpdateBilledAmountInPurchaseReceipt)
+            {
+                continue;
+            }
+
+            map[row.PurchaseReceiptItemId] = Math.Round(
+                map.GetValueOrDefault(row.PurchaseReceiptItemId, 0m) + row.Qty,
+                qtyPrecision,
+                MidpointRounding.AwayFromZero);
+        }
+
+        return map;
+    }
+
     private void RecalculateTotals()
     {
         NetTotal = _items.Sum(i => i.LineTotal);

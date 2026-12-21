@@ -1081,6 +1081,31 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         }
     }
 
+    /// <summary>
+    /// Computes and assigns <see cref="LoyaltyRedemptionAmount"/> (and <see cref="LoyaltyPointsRedeemed"/>)
+    /// before invoice totals and outstanding amounts are calculated per ERPNext PR #71713
+    /// (<c>SalesInvoice.set_loyalty_amount</c>, commit <c>65711a1198</c>).
+    /// Skips consolidated invoices and invoices where loyalty redemption is disabled or zero points are redeemed.
+    /// </summary>
+    public decimal SetLoyaltyAmountBeforeTotals(
+        bool redeemLoyaltyPoints,
+        int loyaltyPointsToRedeem,
+        decimal conversionFactor,
+        decimal? exchangeRate = null,
+        int precision = 2)
+    {
+        if (!redeemLoyaltyPoints || loyaltyPointsToRedeem <= 0 || IsConsolidated || conversionFactor <= 0m)
+        {
+            return LoyaltyRedemptionAmount;
+        }
+
+        var baseRedemption = loyaltyPointsToRedeem * conversionFactor;
+        var fx = (exchangeRate ?? ExchangeRate) > 0m ? (exchangeRate ?? ExchangeRate) : 1m;
+        LoyaltyPointsRedeemed = loyaltyPointsToRedeem;
+        LoyaltyRedemptionAmount = Math.Round(baseRedemption / fx, precision, MidpointRounding.AwayFromZero);
+        return LoyaltyRedemptionAmount;
+    }
+
     private void RecalculateTotals()
     {
         NetTotal = _items.Sum(i => i.LineTotal);

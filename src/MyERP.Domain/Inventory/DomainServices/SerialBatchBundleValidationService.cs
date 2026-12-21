@@ -2377,6 +2377,104 @@ public class SerialBatchBundleValidationService : DomainService
 
         return isSubmitted && string.Equals(normalized, "StockEntry", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Resolves serial numbers and batches that are unchanged across a Stock Reconciliation row and may be
+    /// ignored when checking for future transactions per ERPNext PR #72314 (commits 81195f6bd5 &amp; 9e0e7ecdca,
+    /// <c>BundleFutureTransactions.get_ignore_serial_batch_for_stock_reco</c> &amp; <c>get_stock_reco_details</c>):
+    /// - When cancelling a Stock Reconciliation, only <c>newSerialNos ∩ currentSerialNos</c> are ignored;
+    ///   serial numbers REMOVED by the reconciliation (present in <paramref name="currentBundleSerialNos"/>
+    ///   but absent from the reconciled inward bundle) are NOT ignored so cancellation is blocked if those
+    ///   serial numbers were used in later transactions.
+    /// - If cancellation already cleared the row's <c>SerialAndBatchBundleId</c> link, callers pass the
+    ///   submitted Inward bundle's serial numbers via <paramref name="fallbackInwardBundleSerialNos"/>.
+    /// </summary>
+    public static (HashSet<string> IgnoreSerialNos, HashSet<string> IgnoreBatchNos) GetIgnoredSerialsAndBatchesForStockReconciliation(
+        bool hasSerialNo,
+        bool hasBatchNo,
+        bool isCancelled,
+        IEnumerable<string>? currentBundleSerialNos,
+        IEnumerable<string>? newBundleSerialNos,
+        IEnumerable<string>? currentBundleBatchNos = null,
+        IEnumerable<string>? newBundleBatchNos = null,
+        IEnumerable<string>? fallbackInwardBundleSerialNos = null)
+    {
+        var currentSerials = new HashSet<string>(
+            (currentBundleSerialNos ?? Array.Empty<string>()).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+        var currentBatches = new HashSet<string>(
+            (currentBundleBatchNos ?? Array.Empty<string>()).Where(b => !string.IsNullOrWhiteSpace(b)).Select(b => b.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+
+        var resolvedNewSerialSource = newBundleSerialNos != null && newBundleSerialNos.Any()
+            ? newBundleSerialNos
+            : fallbackInwardBundleSerialNos;
+        var newSerials = hasSerialNo
+            ? new HashSet<string>(
+                (resolvedNewSerialSource ?? Array.Empty<string>()).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()),
+                StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (isCancelled)
+        {
+            var keptSerials = new HashSet<string>(newSerials, StringComparer.OrdinalIgnoreCase);
+            keptSerials.IntersectWith(currentSerials);
+            return (keptSerials, currentBatches);
+        }
+
+        var newBatches = !hasSerialNo && hasBatchNo
+            ? new HashSet<string>(
+                (newBundleBatchNos ?? Array.Empty<string>()).Where(b => !string.IsNullOrWhiteSpace(b)).Select(b => b.Trim()),
+                StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var intersectedSerials = new HashSet<string>(newSerials, StringComparer.OrdinalIgnoreCase);
+        intersectedSerials.IntersectWith(currentSerials);
+
+        var intersectedBatches = new HashSet<string>(newBatches, StringComparer.OrdinalIgnoreCase);
+        intersectedBatches.IntersectWith(currentBatches);
+
+        return (intersectedSerials, intersectedBatches);
+    }
+
+    /// <summary>
+    /// Formats the error message listing serial numbers or batches that exist in later transactions
+    /// per ERPNext PR #72314 (commit a58acec563, <c>BundleFutureTransactions.get_future_entries_message</c>).
+    /// Distinguishes all-Stock-Reconciliation future entries, cancellation blocks, and backdated post blocks,
+    /// naming every conflicting serial/batch and its later transaction.
+    /// </summary>
+    public static string BuildFutureTransactionErrorMessage(
+        bool hasSerialNo,
+        bool isCancelled,
+        IReadOnlyList<(string Number, string VoucherType, string VoucherNo)> futureEntries)
+    {
+        if (futureEntries == null || futureEntries.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var label = hasSerialNo ? "Serial Nos" : "Batches";
+        var allStockReco = futureEntries.All(e =>
+            string.Equals(e.VoucherType?.Replace(" ", string.Empty, StringComparison.Ordinal).Trim(),
+                "StockReconciliation", StringComparison.OrdinalIgnoreCase));
+
+        string header;
+        if (allStockReco)
+        {
+            header = "Since the stock reconciliation exists for future dates, cancel it first. For Serial/Batch, if you want to make a backdated transaction, avoid using stock reconciliation.";
+        }
+        else if (isCancelled)
+        {
+            header = $"You cannot cancel this transaction because the {label} below are used in later transactions. Cancel those transactions first.";
+        }
+        else
+        {
+            header = $"You cannot post this backdated transaction because the {label} below are used in later transactions. Cancel those transactions first, or post this transaction after them.";
+        }
+
+        var details = string.Join(", ", futureEntries.Select(e => $"{e.Number} in {e.VoucherType} {e.VoucherNo}"));
+        return $"{header} ({details})";
+    }
 }
 
 /// <summary>Submitted bundle entry used to identify net-outward (Batch, Warehouse) keys (ERPNext PR #71611/#71612).</summary>

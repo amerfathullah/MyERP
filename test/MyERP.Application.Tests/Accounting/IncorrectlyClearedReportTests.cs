@@ -224,6 +224,35 @@ public abstract class IncorrectlyClearedReportTests<TStartupModule> : MyERPAppli
         });
     }
 
+    [Fact]
+    public async Task GetIncorrectlyClearedEntriesAndStatement_RejectsNonBankOrCashAccountFilter_PR71534()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
+            var appService = GetRequiredService<IBankReconciliationAppService>();
+
+            var company = await companyRepo.InsertAsync(
+                new Company(Guid.NewGuid(), "Invalid Filter Bank Recon Co"), autoSave: true);
+            var debtors = await accountRepo.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "1200-INV", "Debtors", AccountType.Asset)
+                {
+                    AccountSubType = AccountSubType.AccountsReceivable
+                }, autoSave: true);
+
+            var input = new GetBankReconciliationStatementInput
+            {
+                CompanyId = company.Id,
+                BankAccountId = debtors.Id,
+                ReportDate = new DateTime(2026, 11, 18)
+            };
+
+            await Should.ThrowAsync<Volo.Abp.BusinessException>(() => appService.GetIncorrectlyClearedEntriesAsync(input));
+            await Should.ThrowAsync<Volo.Abp.BusinessException>(() => appService.GetReconciliationStatementAsync(input));
+        });
+    }
+
     private static void SetClearanceDateDirect<TEntity>(TEntity entity, DateTime clearanceDate)
     {
         var prop = typeof(TEntity).GetProperty("ClearanceDate", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);

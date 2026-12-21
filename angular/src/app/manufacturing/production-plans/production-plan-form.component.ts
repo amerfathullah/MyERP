@@ -13,6 +13,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import type { CreateProductionPlanDto } from '../../proxy/manufacturing/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 
@@ -51,7 +52,7 @@ export class ProductionPlanFormComponent implements OnInit {
 
   form = this.fb.group({
     companyId: ['', Validators.required],
-    postingDate: [new Date().toISOString().split('T')[0], Validators.required],
+    postingDate: [todayLocalDate(), Validators.required],
     forWarehouseId: [''],
     subAssemblyWarehouseId: [''],
     rawMaterialGroupWarehouseId: [''],

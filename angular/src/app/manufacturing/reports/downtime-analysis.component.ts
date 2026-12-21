@@ -8,6 +8,7 @@ import type { DowntimeAnalysisReportDto } from '../../proxy/manufacturing/models
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   standalone: true,
@@ -187,9 +188,8 @@ export class DowntimeAnalysisComponent implements OnInit {
 
   ngOnInit(): void {
     const now = new Date();
-    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
-    this.fromDate = firstDay.toISOString().substring(0, 10);
-    this.toDate = now.toISOString().substring(0, 10);
+    this.fromDate = firstDayOfMonthLocalDate(now);
+    this.toDate = todayLocalDate(now);
     this.loadData();
   }
 

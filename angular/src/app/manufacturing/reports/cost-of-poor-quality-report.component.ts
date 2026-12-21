@@ -8,6 +8,7 @@ import { CostOfPoorQualityReportDto } from '../../proxy/manufacturing/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   standalone: true,
@@ -151,9 +152,8 @@ export class CostOfPoorQualityReportComponent implements OnInit {
 
   ngOnInit(): void {
     const today = new Date();
-    const firstDayOfYear = new Date(today.getFullYear(), 0, 1);
-    this.fromDate = firstDayOfYear.toISOString().split('T')[0];
-    this.toDate = today.toISOString().split('T')[0];
+    this.fromDate = firstDayOfYearLocalDate(today);
+    this.toDate = todayLocalDate(today);
     this.loadData();
   }
 
@@ -196,7 +196,7 @@ export class CostOfPoorQualityReportComponent implements OnInit {
     }));
 
     exportToCsv(
-      `Cost_of_Poor_Quality_${new Date().toISOString().split('T')[0]}.csv`,
+      `Cost_of_Poor_Quality_${todayLocalDate()}.csv`,
       exportRows,
       [
         'workOrderNumber',
