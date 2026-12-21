@@ -85,7 +85,7 @@ export class ShippingRuleListComponent implements OnInit {
     this.isLoading = true;
     this.shippingRuleService.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, sorting: '' } as any).subscribe({
       next: res => { this.rules = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
+      error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')); },
     });
   }
 

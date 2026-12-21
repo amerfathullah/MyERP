@@ -103,13 +103,13 @@ export class SalesOrderFormComponent implements OnInit {
     });
 
     this.supplierService.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any)
-      .subscribe({ next: res => this.suppliers.set((res.items ?? []).map((s: any) => ({ id: s.id, name: s.supplierName ?? s.name }))), error: () => this.toaster.error('::FailedToLoadData') });
+      .subscribe({ next: res => this.suppliers.set((res.items ?? []).map((s: any) => ({ id: s.id, name: s.supplierName ?? s.name }))), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')) });
 
     this.paymentTermsService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
-      .subscribe({ next: res => this.paymentTermsTemplates.set(res.items ?? []), error: () => this.toaster.error('::FailedToLoadData') });
+      .subscribe({ next: res => this.paymentTermsTemplates.set(res.items ?? []), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')) });
 
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
-      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: () => this.toaster.error('::FailedToLoadData') });
+      .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')) });
 
     this.taxCategoryService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
       .subscribe({ next: res => {
@@ -119,7 +119,7 @@ export class SalesOrderFormComponent implements OnInit {
         if (!this.isEditMode && categories.length > 0) {
           this.onTaxCategoryChanged(categories[0].id);
         }
-      }, error: () => this.toaster.error('::FailedToLoadData') });
+      }, error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')) });
 
     if (this.isEditMode) {
       this.soService.get(this.entityId!).subscribe(so => {
@@ -168,7 +168,7 @@ export class SalesOrderFormComponent implements OnInit {
           this.form.patchValue({ paymentTermsTemplateId: details.defaultPaymentTermsTemplateId });
         }
       },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -222,7 +222,7 @@ export class SalesOrderFormComponent implements OnInit {
           this.selectedTaxRules.set(res.items ?? []);
           this.recalculate();
         },
-        error: () => { this.selectedTaxRules.set([]); this.recalculate(); this.toaster.error('::FailedToLoadData'); },
+        error: (err: any) => { this.selectedTaxRules.set([]); this.recalculate(); this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')); },
       });
   }
 

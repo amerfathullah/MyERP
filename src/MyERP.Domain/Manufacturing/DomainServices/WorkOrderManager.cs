@@ -2831,7 +2831,82 @@ public class WorkOrderManager : DomainService
 
         return latest;
     }
+
+    /// <summary>
+    /// Determines whether a Stock Entry row counts as consumed raw material when generating a BOM from
+    /// a Work Order per ERPNext PR #67349 (<c>work_order.py: make_bom</c>):
+    /// includes both <see cref="StockEntryType.Manufacture"/> and
+    /// <see cref="StockEntryType.MaterialConsumptionForManufacture"/> submitted rows with no target warehouse.
+    /// </summary>
+    public static bool IsConsumedMaterialStockEntryForBomFromWorkOrder(
+        StockEntryType entryType,
+        bool isSubmitted,
+        Guid? targetWarehouseId)
+    {
+        if (!isSubmitted || (targetWarehouseId.HasValue && targetWarehouseId.Value != Guid.Empty))
+        {
+            return false;
+        }
+
+        return entryType is StockEntryType.Manufacture or StockEntryType.MaterialConsumptionForManufacture;
+    }
+
+    /// <summary>
+    /// Determines which <c>(ProductionPlanId, PlanRowId, OperationId)</c> schedule blocks are fully
+    /// covered by Job Cards carrying booked load per ERPNext PR #67157 (<c>scheduling/loaders.py</c>):
+    /// - Evaluates required qty net of upstream process loss (<c>OperationQty - UpstreamProcessLoss</c>)
+    ///   per individual Work Order (<c>(Plan, PlanRow, Operation, WorkOrder)</c>).
+    /// - Marks a plan-row operation as covered only when EVERY Work Order on that plan row and operation
+    ///   has carried Job Card qty &gt;= its net required qty at field precision.
+    /// </summary>
+    public static HashSet<(Guid ProductionPlanId, Guid PlanRowId, Guid OperationId)> GetCoveredPlanRowOperations(
+        IEnumerable<PlanWorkOrderOperationCoverage>? workOrderOperations,
+        int precision = 4)
+    {
+        var covered = new HashSet<(Guid, Guid, Guid)>();
+        if (workOrderOperations == null)
+        {
+            return covered;
+        }
+
+        var requiredByWoKey = new Dictionary<(Guid PlanId, Guid PlanRowId, Guid OperationId, Guid WorkOrderId), decimal>();
+        var carriedByWoKey = new Dictionary<(Guid PlanId, Guid PlanRowId, Guid OperationId, Guid WorkOrderId), decimal>();
+
+        foreach (var row in workOrderOperations)
+        {
+            var woKey = (row.ProductionPlanId, row.PlanRowId, row.OperationId, row.WorkOrderId);
+            var netRequired = row.OperationQty - row.UpstreamProcessLoss;
+            requiredByWoKey[woKey] = requiredByWoKey.GetValueOrDefault(woKey, 0m) + netRequired;
+            carriedByWoKey[woKey] = carriedByWoKey.GetValueOrDefault(woKey, 0m) + row.CarriedJobCardQty;
+        }
+
+        var shortKeys = new HashSet<(Guid, Guid, Guid)>();
+        foreach (var (woKey, requiredQty) in requiredByWoKey)
+        {
+            var planOpKey = (woKey.PlanId, woKey.PlanRowId, woKey.OperationId);
+            covered.Add(planOpKey);
+
+            var carriedRounded = Math.Round(carriedByWoKey.GetValueOrDefault(woKey, 0m), precision, MidpointRounding.AwayFromZero);
+            var requiredRounded = Math.Round(requiredQty, precision, MidpointRounding.AwayFromZero);
+            if (carriedRounded < requiredRounded)
+            {
+                shortKeys.Add(planOpKey);
+            }
+        }
+
+        covered.ExceptWith(shortKeys);
+        return covered;
+    }
 }
+
+public readonly record struct PlanWorkOrderOperationCoverage(
+    Guid ProductionPlanId,
+    Guid PlanRowId,
+    Guid OperationId,
+    Guid WorkOrderId,
+    decimal OperationQty,
+    decimal UpstreamProcessLoss,
+    decimal CarriedJobCardQty);
 
 public readonly record struct WorkOrderOperationLossRow(
     Guid OperationId,

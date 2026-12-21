@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { SalesPersonService } from '../../proxy/sales/sales-person.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-sales-person-list',
@@ -82,7 +83,7 @@ export class SalesPersonListComponent implements OnInit {
     this.isLoading = true;
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, sorting: '' }).subscribe({
       next: res => { this.persons = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
+      error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')); },
     });
   }
 

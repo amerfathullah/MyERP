@@ -169,13 +169,13 @@ export class SalesPartnerListComponent implements OnInit {
           this.totalCount = res.totalCount ?? filtered.length;
           this.isLoading = false;
         },
-        error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
+        error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')); },
       });
       return;
     }
     this.partnerService.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, sorting: '', filter: this.searchTerm || undefined } as any).subscribe({
       next: res => { this.partners = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
-      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
+      error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')); },
     });
   }
 

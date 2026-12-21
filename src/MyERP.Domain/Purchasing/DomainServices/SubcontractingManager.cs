@@ -4123,6 +4123,38 @@ public class SubcontractingManager : DomainService
 
         return result;
     }
+
+    /// <summary>
+    /// Computes a Subcontracting Order raw material's rate in company currency and stock UOM from a BOM Item
+    /// (<c>base_rate / conversion_factor</c>) per ERPNext PR #67363 (<c>subcontracting_controller.py</c>).
+    /// </summary>
+    public static decimal CalculateBomItemRateInCompanyCurrencyAndStockUom(
+        decimal bomItemBaseRate,
+        decimal conversionFactor,
+        int precision = 4)
+    {
+        var factor = conversionFactor != 0m ? conversionFactor : 1m;
+        return Math.Round(bomItemBaseRate / factor, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Computes a Subcontracting Order item's raw material cost per unit in company currency
+    /// (<c>sum(rm.base_rate * rm.qty) / bom.quantity</c>) per ERPNext PR #67363
+    /// (<c>SubcontractingOrder.calculate_supplied_items_qty_and_amount</c>).
+    /// </summary>
+    public static decimal CalculateSubcontractOrderRmCostPerQty(
+        decimal bomQuantity,
+        IEnumerable<(decimal BaseRate, decimal Qty)>? bomItems,
+        int precision = 4)
+    {
+        if (bomQuantity == 0m || bomItems == null)
+        {
+            return 0m;
+        }
+
+        var totalBaseRmCost = bomItems.Sum(i => i.BaseRate * i.Qty);
+        return Math.Round(totalBaseRmCost / bomQuantity, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public readonly record struct SubcontractOrderSummaryRow<TOrderItem, TSuppliedItem>(

@@ -191,7 +191,7 @@ export class SupplierQuotationDetailComponent implements OnInit {
             this.toaster.success('::PurchaseOrderCreated');
             this.router.navigate(['/purchasing/orders', po.id]);
           },
-          error: (err: any) => this.toaster.error(err?.error?.error?.data?.reason || extractAbpErrorMessage(err, '::ConversionFailed')),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed')),
         });
         break;
       case 'cancel':

@@ -390,7 +390,7 @@ export class SalesOrderDetailComponent implements OnInit {
         this.initiateConversion('SalesInvoice', () => {
           this.conversionService.convertSalesOrderToSalesInvoice(id).subscribe({
             next: (inv) => this.router.navigate(['/sales/invoices', inv.id]),
-            error: (err) => this.toaster.error(err?.error?.error?.data?.reason || extractAbpErrorMessage(err, '::ConversionFailed')),
+            error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed')),
           });
         });
         break;
@@ -731,7 +731,7 @@ export class SalesOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.isCreatingPO.set(false);
-        this.toaster.error(err?.error?.error?.data?.reason || extractAbpErrorMessage(err, '::ConversionFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed'));
       },
     });
   }
@@ -761,7 +761,7 @@ export class SalesOrderDetailComponent implements OnInit {
         },
         error: (err) => {
           this.isCreatingDN.set(false);
-          this.toaster.error(err?.error?.error?.data?.reason || extractAbpErrorMessage(err, '::ConversionFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed'));
         },
       });
     });
@@ -780,7 +780,7 @@ export class SalesOrderDetailComponent implements OnInit {
         },
         error: (err) => {
           this.isCreatingDN.set(false);
-          this.toaster.error(err?.error?.error?.data?.reason || extractAbpErrorMessage(err, '::ConversionFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed'));
         },
       });
     });
@@ -802,7 +802,7 @@ export class SalesOrderDetailComponent implements OnInit {
         },
         error: (err) => {
           this.isCreatingDN.set(false);
-          this.toaster.error(err?.error?.error?.data?.reason || extractAbpErrorMessage(err, '::ConversionFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, '::ConversionFailed'));
         },
       });
     });

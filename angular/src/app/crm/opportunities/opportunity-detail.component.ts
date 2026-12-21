@@ -342,7 +342,7 @@ export class OpportunityDetailComponent implements OnInit {
     this.isUpdatingStatus.set(true);
     this.service.declareLost(id, reason).subscribe({
       next: (o) => { this.opp.set(o); this.isUpdatingStatus.set(false); this.showLostReasonPrompt.set(false); this.toaster.success('::SuccessfullyUpdated'); },
-      error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(err?.error?.error?.data?.reason ?? extractAbpErrorMessage(err, '::OperationFailed')); },
+      error: (err) => { this.isUpdatingStatus.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 

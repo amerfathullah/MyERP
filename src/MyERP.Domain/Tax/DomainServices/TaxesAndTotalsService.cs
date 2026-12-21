@@ -1351,6 +1351,21 @@ public class TaxesAndTotalsService : DomainService
 
         updateItemWiseTaxDetails = false;
     }
+
+    /// <summary>
+    /// Determines whether tax/total calculations should apply POS merge-log consolidation shortcuts
+    /// per ERPNext PR #66913 (<c>taxes_and_totals.py</c>):
+    /// trusts ONLY the server-controlled <paramref name="mergeLogConsolidationFlag"/> and ignores any
+    /// untrusted document field <paramref name="docIsConsolidatedField"/> so spoofed client payloads
+    /// cannot bypass item tax template validation, item value calculation, or POS rounding/write-off rules.
+    /// </summary>
+    public static bool ShouldTrustMergeLogConsolidationFlag(
+        bool docIsConsolidatedField,
+        bool mergeLogConsolidationFlag)
+    {
+        _ = docIsConsolidatedField;
+        return mergeLogConsolidationFlag;
+    }
 }
 
 /// <summary>

@@ -10,6 +10,7 @@ import { PromotionalSchemeService } from '../../proxy/sales/promotional-scheme.s
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { pricingRuleApplyOnOptions } from '../../proxy/sales/pricing-rule-apply-on.enum';
 import type { PromotionalSchemeDto } from '../../proxy/sales/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-promotional-scheme-list',
@@ -116,7 +117,7 @@ export class PromotionalSchemeListComponent implements OnInit {
         this.totalCount = result.totalCount ?? 0;
         this.isLoading = false;
       },
-      error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
+      error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')); },
     });
   }
 
