@@ -1297,6 +1297,52 @@ public class DeferredAccountingService : DomainService
         public Guid? CostCenterId { get; init; }
         public Guid? ProjectId { get; init; }
     }
+
+    /// <summary>
+    /// Resolves the start date for simulating unbooked future deferred revenue/expense entries
+    /// per ERPNext PR #60039 (<c>deferred_revenue_and_expense.py</c>):
+    /// starts on <paramref name="serviceStartDate"/> when no entries have been booked yet (from day one,
+    /// including single-day services where start == end), otherwise <c>lastBookedEntryDate + 1 day</c>;
+    /// returns <c>null</c> once past <paramref name="serviceEndDate"/>.
+    /// </summary>
+    public static DateTime? ResolveDeferredForecastStartDate(
+        DateTime serviceStartDate,
+        DateTime serviceEndDate,
+        DateTime? lastBookedEntryDate)
+    {
+        var forecastStart = lastBookedEntryDate.HasValue
+            ? lastBookedEntryDate.Value.Date.AddDays(1)
+            : serviceStartDate.Date;
+
+        return forecastStart <= serviceEndDate.Date ? forecastStart : null;
+    }
+
+    /// <summary>
+    /// Computes a simulated deferred recognition period amount while guarding against zero
+    /// <paramref name="actualMonths"/> (e.g. single-day services) per ERPNext PR #60039
+    /// (<c>deferred_revenue_and_expense.py</c>), returning the full remaining unbooked amount
+    /// instead of dividing by zero.
+    /// </summary>
+    public static decimal CalculateDeferredForecastPeriodAmount(
+        decimal baseNetAmount,
+        decimal alreadyBookedAmount,
+        decimal actualMonths,
+        int precision = 2)
+    {
+        var remaining = baseNetAmount - alreadyBookedAmount;
+        if (actualMonths <= 0m)
+        {
+            return Math.Round(remaining, precision, MidpointRounding.AwayFromZero);
+        }
+
+        var periodAmount = baseNetAmount / actualMonths;
+        if (periodAmount + alreadyBookedAmount > baseNetAmount)
+        {
+            periodAmount = remaining;
+        }
+
+        return Math.Round(periodAmount, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 /// <summary>One booking period of a deferred row and the amount it carries.</summary>

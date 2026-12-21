@@ -4235,6 +4235,20 @@ public class SubcontractingManager : DomainService
                     $"The Batch No {string.Join(", ", incorrect)} has not been supplied against the {orderDocType} {orderName}.");
         }
     }
+
+    /// <summary>
+    /// Resolves the currency of a Purchase Receipt created from a Subcontracting Receipt per ERPNext PR #60714
+    /// (<c>subcontracting_receipt/mapper.py: make_purchase_receipt</c>): preserves the linked Purchase Order's
+    /// currency instead of overwriting it with the company's default currency.
+    /// </summary>
+    public static string ResolvePurchaseReceiptCurrencyFromSubcontractingReceipt(
+        string? purchaseOrderCurrency,
+        string companyDefaultCurrency)
+    {
+        return !string.IsNullOrWhiteSpace(purchaseOrderCurrency)
+            ? purchaseOrderCurrency.Trim()
+            : (companyDefaultCurrency ?? string.Empty).Trim();
+    }
 }
 
 public readonly record struct SubcontractOrderSummaryRow<TOrderItem, TSuppliedItem>(

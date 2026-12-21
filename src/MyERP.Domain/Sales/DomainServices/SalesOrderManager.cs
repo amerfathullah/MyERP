@@ -440,4 +440,39 @@ public class SalesOrderManager : DomainService
             ? selectedCompanyCurrency.Trim()
             : (defaultCompanyCurrency ?? string.Empty).Trim();
     }
+
+    /// <summary>
+    /// Determines whether a Sales Invoice item row counts toward billed quantity in Sales Order Analysis
+    /// per ERPNext PR #60788 (<c>sales_order_analysis.py</c>): excludes credit notes (<paramref name="isReturn"/>)
+    /// unless <paramref name="updateBilledAmountInSalesOrder"/> is enabled so billed qty matches billed amount.
+    /// </summary>
+    public static bool ShouldCountInvoiceRowAsBilledInOrderAnalysis(
+        bool isReturn,
+        bool updateBilledAmountInSalesOrder)
+        => !isReturn || updateBilledAmountInSalesOrder;
+
+    /// <summary>
+    /// Computes delivery delay days for a Sales Order Analysis row per ERPNext PR #60788
+    /// (<c>sales_order_analysis.py</c>): returns <c>0</c> for Completed, To Bill, or Closed orders
+    /// and for closed item rows; otherwise returns <c>(today - deliveryDate).Days</c>.
+    /// </summary>
+    public static int CalculateSalesOrderAnalysisDelayDays(
+        string? orderStatus,
+        bool rowIsClosed,
+        DateTime deliveryDate,
+        DateTime today)
+    {
+        var normalized = (orderStatus ?? string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        var noDelay = rowIsClosed
+            || normalized.Equals("Completed", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("ToBill", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("Closed", StringComparison.OrdinalIgnoreCase);
+
+        if (noDelay)
+        {
+            return 0;
+        }
+
+        return (today.Date - deliveryDate.Date).Days;
+    }
 }

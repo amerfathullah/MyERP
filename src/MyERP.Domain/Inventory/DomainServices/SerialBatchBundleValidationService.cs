@@ -3101,6 +3101,49 @@ public class SerialBatchBundleValidationService : DomainService
 
         return false;
     }
+
+    /// <summary>
+    /// Returns the default <c>ToDate</c> for the Batch Item Expiry Status report (<c>today + 30 days</c>)
+    /// per ERPNext PR #60835 (<c>batch_item_expiry_status.js</c>).
+    /// </summary>
+    public static DateTime GetDefaultBatchExpiryReportToDate(DateTime today) => today.Date.AddDays(30);
+
+    /// <summary>
+    /// Filters active positive-qty batches for the Batch Item Expiry Status report by <c>ExpiryDate</c>
+    /// within <c>[fromDate, toDate]</c> (rather than batch creation date) and orders by
+    /// <c>(ExpiryDate, CreationTime)</c> per ERPNext PR #60835 (<c>batch_item_expiry_status.py</c>).
+    /// </summary>
+    public static IReadOnlyList<(string BatchNo, DateTime ExpiryDate, DateTime CreationTime, decimal BatchQty)>
+        FilterBatchesByExpiryWindow(
+            IEnumerable<(string BatchNo, bool IsDisabled, decimal BatchQty, DateTime? ExpiryDate, DateTime CreationTime)>? batches,
+            DateTime fromDate,
+            DateTime toDate)
+    {
+        if (batches == null)
+        {
+            return Array.Empty<(string, DateTime, DateTime, decimal)>();
+        }
+
+        var from = fromDate.Date;
+        var to = toDate.Date;
+        return batches
+            .Where(b => !b.IsDisabled
+                && b.BatchQty > 0m
+                && b.ExpiryDate.HasValue
+                && b.ExpiryDate.Value.Date >= from
+                && b.ExpiryDate.Value.Date <= to)
+            .OrderBy(b => b.ExpiryDate!.Value.Date)
+            .ThenBy(b => b.CreationTime)
+            .Select(b => (b.BatchNo, b.ExpiryDate!.Value.Date, b.CreationTime, b.BatchQty))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Indicates whether the Available Batch Report should pre-filter <c>batch.batch_qty &gt; 0</c>
+    /// when <c>to_date == today()</c> per ERPNext PR #60833 (<c>available_batch_report.py</c>):
+    /// returns <c>false</c> so ledger balances up to <c>to_date 23:59:59</c> are always authoritative.
+    /// </summary>
+    public static bool ShouldPreFilterPositiveBatchQtyOnReportDate() => false;
 }
 
 public readonly record struct PickListBundleEntry(

@@ -938,6 +938,38 @@ public class DeliveryNoteManager : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Selects the latest positive-qty delivery row per Sales Order for the Delayed Order Report
+    /// per ERPNext PR #60838 (<c>delayed_order_report.py: get_data</c>): skips return/zero rows
+    /// (<c>Qty &lt;= 0</c>) and retains the row with the latest <c>PostingDate</c> per order.
+    /// </summary>
+    public static IReadOnlyDictionary<Guid, (Guid DeliveryNoteId, DateTime PostingDate, decimal Qty)>
+        SelectLatestPositiveDeliveryPerSalesOrder(
+            IEnumerable<(Guid SalesOrderId, Guid DeliveryNoteId, DateTime PostingDate, decimal Qty)>? deliveryRows)
+    {
+        var latest = new Dictionary<Guid, (Guid DeliveryNoteId, DateTime PostingDate, decimal Qty)>();
+        if (deliveryRows == null)
+        {
+            return latest;
+        }
+
+        foreach (var row in deliveryRows)
+        {
+            if (row.Qty <= 0m)
+            {
+                continue;
+            }
+
+            if (!latest.TryGetValue(row.SalesOrderId, out var existing)
+                || row.PostingDate.Date > existing.PostingDate.Date)
+            {
+                latest[row.SalesOrderId] = (row.DeliveryNoteId, row.PostingDate.Date, row.Qty);
+            }
+        }
+
+        return latest;
+    }
 }
 
 public sealed record ReturnDocumentRowSnapshot(

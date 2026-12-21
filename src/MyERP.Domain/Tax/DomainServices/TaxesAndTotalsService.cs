@@ -1438,6 +1438,13 @@ public class TaxesAndTotalsService : DomainService
 
         return (true, sourceAdditionalDiscountPercentage, sourceDiscountAmount);
     }
+
+    /// <summary>
+    /// Resolves the reference doctype governing role permissions on the Calculated Discount Mismatch report
+    /// per ERPNext PR #60041 (<c>calculated_discount_mismatch.json</c>): uses <c>"Sales Invoice"</c>
+    /// (instead of <c>"Version"</c>) so Accounts User and Accounts Manager roles can execute the report.
+    /// </summary>
+    public static string GetCalculatedDiscountMismatchReferenceDocType() => "Sales Invoice";
 }
 
 /// <summary>
