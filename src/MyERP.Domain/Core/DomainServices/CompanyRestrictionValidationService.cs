@@ -312,4 +312,30 @@ public class CompanyRestrictionValidationService : DomainService
 
         return new HashSet<Guid>(allowedParents);
     }
+
+    /// <summary>
+    /// Validates that the caller has permission on EVERY company included in a Consolidated Financial
+    /// Statement per ERPNext PR #62722 (<c>consolidated_financial_statement.py</c>), preventing
+    /// unauthorized disclosure of subsidiary financials when a user only has access to the parent company.
+    /// </summary>
+    public static void ValidateConsolidatedCompaniesPermission(
+        IEnumerable<(Guid CompanyId, string CompanyName)>? consolidatedCompanies,
+        IReadOnlySet<Guid>? permittedCompanyIds)
+    {
+        if (consolidatedCompanies == null)
+        {
+            return;
+        }
+
+        foreach (var (companyId, companyName) in consolidatedCompanies)
+        {
+            if (permittedCompanyIds == null || !permittedCompanyIds.Contains(companyId))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyRestrictionBlocked)
+                    .WithData("companyId", companyId)
+                    .WithData("companyName", companyName)
+                    .WithData("detail", $"You do not have permission to view financial statements for Company {companyName}.");
+            }
+        }
+    }
 }

@@ -3940,6 +3940,38 @@ public class StockEntryManager : DomainService
 
         return (headerFromWarehouseId, headerToWarehouseId);
     }
+
+    /// <summary>
+    /// Clears manufacturing links (<c>WorkOrderId</c>, <c>JobCardId</c>, <c>FromBom</c>, <c>BomId</c>)
+    /// that are hidden for the selected Stock Entry purpose per ERPNext PR #62717
+    /// (<c>stock_entry.py: clear_links_hidden_for_purpose</c>).
+    /// </summary>
+    public static (Guid? WorkOrderId, Guid? JobCardId, bool FromBom, Guid? BomId) ClearManufacturingLinksHiddenForPurpose(
+        string? purpose,
+        Guid? workOrderId,
+        Guid? jobCardId,
+        bool fromBom,
+        Guid? bomId)
+    {
+        var normalized = (purpose ?? string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+
+        var isWorkOrderPurpose = normalized.Equals("MaterialTransferforManufacture", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("Manufacture", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("MaterialConsumptionforManufacture", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("Disassemble", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("Repack", StringComparison.OrdinalIgnoreCase);
+
+        var isFromBomPurpose = isWorkOrderPurpose
+            || normalized.Equals("MaterialIssue", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("SendtoSubcontractor", StringComparison.OrdinalIgnoreCase);
+
+        var resolvedWorkOrderId = isWorkOrderPurpose ? workOrderId : null;
+        var resolvedJobCardId = isWorkOrderPurpose ? jobCardId : null;
+        var resolvedFromBom = isFromBomPurpose && fromBom;
+        var resolvedBomId = isFromBomPurpose ? bomId : null;
+
+        return (resolvedWorkOrderId, resolvedJobCardId, resolvedFromBom, resolvedBomId);
+    }
 }
 
 public readonly record struct JobCardTransferredBundleEntry(

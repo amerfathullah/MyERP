@@ -2924,6 +2924,23 @@ public class WorkOrderManager : DomainService
 
         return pendingByItem.Values.Any(qty => Math.Round(qty, precision, MidpointRounding.AwayFromZero) > 0m);
     }
+
+    /// <summary>
+    /// Resolves <c>(PlannedStartTime, PlannedEndTime)</c> for a Work Order operation from its Job Card's
+    /// capacity-planned <paramref name="scheduledTimeLogs"/> per ERPNext PR #62862
+    /// (<c>work_order/services/operations.py</c>): uses the FIRST scheduled block's <c>FromTime</c>
+    /// (not the last block's) and the LAST scheduled block's <c>ToTime</c>.
+    /// </summary>
+    public static (DateTime? PlannedStartTime, DateTime? PlannedEndTime) ResolveCapacityPlannedOperationTimes(
+        IReadOnlyList<(DateTime FromTime, DateTime ToTime)>? scheduledTimeLogs)
+    {
+        if (scheduledTimeLogs == null || scheduledTimeLogs.Count == 0)
+        {
+            return (null, null);
+        }
+
+        return (scheduledTimeLogs[0].FromTime, scheduledTimeLogs[^1].ToTime);
+    }
 }
 
 public readonly record struct PlanWorkOrderOperationCoverage(

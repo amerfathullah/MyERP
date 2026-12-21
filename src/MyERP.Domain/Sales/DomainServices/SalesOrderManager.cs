@@ -315,4 +315,28 @@ public class SalesOrderManager : DomainService
         bool setPriceFromChildren,
         decimal parentRowQty)
         => setPriceFromChildren && parentRowQty != 0m;
+
+    /// <summary>
+    /// Validates whether a source Quotation has expired before mapping to a Sales Order
+    /// per ERPNext PR #62885 (<c>quotation/mapper.py: validate_quotation_expiry</c>):
+    /// guards against a missing/deleted quotation without throwing <see cref="NullReferenceException"/>,
+    /// and rejects quotations whose <c>ValidTill</c> precedes <c>TransactionDate</c> or <paramref name="today"/>.
+    /// </summary>
+    public static void ValidateQuotationExpiry(
+        bool allowExpiredQuotation,
+        (DateTime TransactionDate, DateTime? ValidTill)? quotation,
+        DateTime today)
+    {
+        if (allowExpiredQuotation || !quotation.HasValue || !quotation.Value.ValidTill.HasValue)
+        {
+            return;
+        }
+
+        var validTill = quotation.Value.ValidTill.Value.Date;
+        if (validTill < quotation.Value.TransactionDate.Date || validTill < today.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Validity period of this quotation has ended.");
+        }
+    }
 }

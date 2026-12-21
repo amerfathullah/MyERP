@@ -488,6 +488,29 @@ public class StockReconciliation : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return Math.Max(reservedStock - reconciliationCountedQty, 0m);
     }
+
+    /// <summary>
+    /// Blocks manual selection of the <c>Adjustment Entry</c> purpose on a Stock Reconciliation
+    /// per ERPNext PR #62675 (<c>valuation_adjustment.py: validate_made_from_report</c>):
+    /// <c>Adjustment Entry</c> is only permitted when created by the system from the Stock Valuation Comparison report.
+    /// </summary>
+    public static void ValidateAdjustmentEntryMadeFromReport(
+        string? purpose,
+        bool isMadeFromValuationComparison)
+    {
+        var normalized = (purpose ?? string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        if (!normalized.Equals("AdjustmentEntry", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (!isMadeFromValuationComparison)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail",
+                    "Adjustment Entry can only be used by the system from the Stock Valuation Comparison report. Users can only select the purpose Opening Stock to add opening stock, or Stock Reconciliation to update stock quantity or valuation rate.");
+        }
+    }
 }
 
 public readonly record struct StockReconciliationRowValidationInput(

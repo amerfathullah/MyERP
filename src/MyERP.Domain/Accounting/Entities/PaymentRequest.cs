@@ -257,6 +257,45 @@ public class PaymentRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
         var target = Math.Round(allocatedAmount, precision, MidpointRounding.AwayFromZero);
         return (allocations, totalAllocated == target);
     }
+
+    /// <summary>
+    /// Resolves selected payment schedule rows strictly from the reference document's own schedule
+    /// per ERPNext PR #62730 (<c>payment_request.py: get_selected_payment_schedules</c>), preventing
+    /// callers from injecting tampered schedule amounts or rows belonging to another document.
+    /// </summary>
+    public static IReadOnlyList<(Guid ScheduleRowId, decimal PaymentAmount, string Currency)>
+        ResolveSelectedPaymentSchedulesFromReference(
+            string referenceDoctype,
+            string referenceName,
+            string referenceCurrency,
+            IEnumerable<(Guid ScheduleRowId, decimal PaymentAmount)>? referenceSchedules,
+            IEnumerable<Guid>? selectedScheduleRowIds)
+    {
+        if (selectedScheduleRowIds == null)
+        {
+            return Array.Empty<(Guid, decimal, string)>();
+        }
+
+        var scheduleMap = (referenceSchedules ?? Enumerable.Empty<(Guid ScheduleRowId, decimal PaymentAmount)>())
+            .ToDictionary(s => s.ScheduleRowId, s => s.PaymentAmount);
+
+        var resolved = new Dictionary<Guid, (Guid ScheduleRowId, decimal PaymentAmount, string Currency)>();
+        foreach (var rowId in selectedScheduleRowIds)
+        {
+            if (!scheduleMap.TryGetValue(rowId, out var authoritativeAmount))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("scheduleRowId", rowId)
+                    .WithData("referenceDoctype", referenceDoctype)
+                    .WithData("referenceName", referenceName)
+                    .WithData("detail", $"Payment Schedule {rowId} does not belong to {referenceDoctype} {referenceName}.");
+            }
+
+            resolved[rowId] = (rowId, authoritativeAmount, referenceCurrency);
+        }
+
+        return resolved.Values.ToList();
+    }
 }
 
 public enum PaymentRequestStatus

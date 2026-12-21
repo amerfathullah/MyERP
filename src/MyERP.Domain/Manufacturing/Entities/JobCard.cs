@@ -897,6 +897,39 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         return Math.Max(processLossQty - consumedProcessLoss, 0m);
     }
+
+    /// <summary>
+    /// Computes <c>(ActualStartDate, ActualEndDate)</c> from Job Card time logs per ERPNext PR #62862
+    /// (<c>job_card.py: set_expected_and_actual_time</c>): clears both dates to <c>null</c> when
+    /// no time logs remain instead of leaving stale actual timestamps behind.
+    /// </summary>
+    public static (DateTime? ActualStartDate, DateTime? ActualEndDate) ResolveActualDatesFromTimeLogs(
+        IEnumerable<(DateTime? FromTime, DateTime? ToTime)>? timeLogs)
+    {
+        if (timeLogs == null)
+        {
+            return (null, null);
+        }
+
+        DateTime? minFrom = null;
+        DateTime? maxTo = null;
+        var hasAny = false;
+
+        foreach (var (fromTime, toTime) in timeLogs)
+        {
+            hasAny = true;
+            if (fromTime.HasValue && (!minFrom.HasValue || fromTime.Value < minFrom.Value))
+            {
+                minFrom = fromTime.Value;
+            }
+            if (toTime.HasValue && (!maxTo.HasValue || toTime.Value > maxTo.Value))
+            {
+                maxTo = toTime.Value;
+            }
+        }
+
+        return hasAny ? (minFrom, maxTo) : (null, null);
+    }
 }
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>

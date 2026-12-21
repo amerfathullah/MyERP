@@ -298,4 +298,31 @@ public class CostCenterAllocationService : DomainService
 
         return result;
     }
+
+    /// <summary>
+    /// Validates every child cost center row in a Cost Center Allocation belongs to the allocation's
+    /// company with row-indexed error details per ERPNext PR #62649 (<c>cost_center_allocation.py</c>).
+    /// </summary>
+    public static void ValidateAllocationChildCostCenterCompanies(
+        Guid allocationCompanyId,
+        string allocationCompanyName,
+        IEnumerable<(int RowIdx, string CostCenterName, Guid CostCenterCompanyId)>? childRows)
+    {
+        if (childRows == null)
+        {
+            return;
+        }
+
+        foreach (var (rowIdx, costCenterName, costCenterCompanyId) in childRows)
+        {
+            if (costCenterCompanyId != allocationCompanyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("rowIdx", rowIdx)
+                    .WithData("costCenter", costCenterName)
+                    .WithData("company", allocationCompanyName)
+                    .WithData("detail", $"Row {rowIdx}: Cost Center {costCenterName} does not belong to Company {allocationCompanyName}");
+            }
+        }
+    }
 }

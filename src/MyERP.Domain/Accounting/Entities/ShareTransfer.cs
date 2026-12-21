@@ -56,11 +56,20 @@ public class ShareTransfer : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
-    /// Basic field validations. Per ERPNext ShareTransfer.basic_validations.
+    /// Basic field validations. Per ERPNext ShareTransfer.basic_validations and PR #62654
+    /// (precision-aware amount validation and normalization).
     /// Cross-shareholder checks (folio numbers, existing share ranges) require repository
     /// access and live in the domain service.
     /// </summary>
-    public void Validate()
+    public void Validate() => Validate(2);
+
+    /// <summary>
+    /// Basic field validations using the specified currency <paramref name="amountPrecision"/>
+    /// per ERPNext PR #62654 (<c>share_transfer.py</c>): rounds <c>Rate * NoOfShares</c> to
+    /// <paramref name="amountPrecision"/>, rejects non-zero amounts that disagree at that precision,
+    /// and normalizes <see cref="Amount"/> to the rounded value.
+    /// </summary>
+    public void Validate(int amountPrecision)
     {
         switch (TransferType)
         {
@@ -86,8 +95,11 @@ public class ShareTransfer : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (NoOfShares <= 0)
             throw new BusinessException(MyERPDomainErrorCodes.ShareTransferCountMismatch);
 
-        if (Amount != Rate * NoOfShares)
+        var expectedAmount = Math.Round(Rate * NoOfShares, amountPrecision, MidpointRounding.AwayFromZero);
+        if (Amount != 0m && Math.Round(Amount, amountPrecision, MidpointRounding.AwayFromZero) != expectedAmount)
             throw new BusinessException(MyERPDomainErrorCodes.ShareTransferAmountMismatch);
+
+        Amount = expectedAmount;
     }
 
     public void MarkSubmitted() => Status = DocumentStatus.Submitted;
