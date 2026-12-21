@@ -243,6 +243,28 @@ public class FifoSlotsSimulator
     }
 
     /// <summary>
+    /// Clears cached stock-transfer voucher pairing state whenever <paramref name="postingDate"/>
+    /// advances per ERPNext PR #70698 (<c>stock_ageing.py: FIFOSlots</c>), preventing unbounded memory
+    /// growth when simulating Stock Ageing across large multi-year ledgers.
+    /// </summary>
+    public static bool PruneTransferCacheIfDateChanged<TKey, TValue>(
+        Dictionary<TKey, TValue> transferredItemDetails,
+        ref DateTime? lastTransferPostingDate,
+        DateTime currentPostingDate)
+        where TKey : notnull
+    {
+        var day = currentPostingDate.Date;
+        if (lastTransferPostingDate.HasValue && lastTransferPostingDate.Value == day)
+        {
+            return false;
+        }
+
+        transferredItemDetails.Clear();
+        lastTransferPostingDate = day;
+        return true;
+    }
+
+    /// <summary>
     /// Seeds a Stock Ageing FIFO queue from the latest Stock Closing Balance and replays only subsequent
     /// Stock Ledger Entries after <paramref name="closingDate"/> per ERPNext PR #71757
     /// (<c>stock_ageing.py: FIFOSlots</c>), producing identical ageing buckets without rescanning history

@@ -15,6 +15,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-sales-person-wise-transaction-summary',
   standalone: true,
@@ -278,8 +279,8 @@ export class SalesPersonWiseTransactionSummaryComponent implements OnInit {
   ngOnInit(): void {
     const now = new Date();
     const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
-    this.fromDate = firstDay.toISOString().substring(0, 10);
-    this.toDate = now.toISOString().substring(0, 10);
+    this.fromDate = formatLocalDate(firstDay);
+    this.toDate = formatLocalDate(now);
 
     this.loadSalesPersons();
     this.loadReport();
@@ -374,7 +375,7 @@ export class SalesPersonWiseTransactionSummaryComponent implements OnInit {
     }));
 
     exportToCsv(
-      `sales_person_wise_transaction_summary_${new Date().toISOString().substring(0, 10)}.csv`,
+      `sales_person_wise_transaction_summary_${todayLocalDate()}.csv`,
       dataRows,
       headers
     );

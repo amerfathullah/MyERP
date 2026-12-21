@@ -14,6 +14,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-territory-wise-sales',
   standalone: true,
@@ -238,8 +239,8 @@ export class TerritoryWiseSalesComponent implements OnInit {
     const oneMonthAgo = new Date();
     oneMonthAgo.setMonth(now.getMonth() - 1);
 
-    this.toDate = now.toISOString().slice(0, 10);
-    this.fromDate = oneMonthAgo.toISOString().slice(0, 10);
+    this.toDate = formatLocalDate(now);
+    this.fromDate = formatLocalDate(oneMonthAgo);
 
     this.loadTerritories();
     this.loadReport();

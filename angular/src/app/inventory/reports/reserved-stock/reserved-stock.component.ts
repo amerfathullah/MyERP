@@ -14,6 +14,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, LocalizationPipe],
@@ -266,8 +267,8 @@ export class ReservedStockComponent implements OnInit {
 
   selectedWarehouseId = '';
   voucherType = '';
-  fromDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-  toDate = new Date().toISOString().split('T')[0];
+  fromDate = formatLocalDate(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
+  toDate = todayLocalDate();
   searchTerm = '';
 
   filteredRows = computed(() => {
@@ -348,7 +349,7 @@ export class ReservedStockComponent implements OnInit {
     }));
 
     exportToCsv(
-      `reserved_stock_${this.toDate || new Date().toISOString().split('T')[0]}.csv`,
+      `reserved_stock_${this.toDate || todayLocalDate()}.csv`,
       exportData,
       [
         'date',

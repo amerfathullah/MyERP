@@ -19,6 +19,7 @@ import type {
 } from '../../../proxy/purchasing/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 type ReportTab = 'items' | 'materials' | 'summary';
 
 @Component({
@@ -437,8 +438,8 @@ export class SubcontractingInwardReportsComponent implements OnInit {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(today.getDate() - 30);
 
-    this.fromDate = thirtyDaysAgo.toISOString().split('T')[0];
-    this.toDate = today.toISOString().split('T')[0];
+    this.fromDate = formatLocalDate(thirtyDaysAgo);
+    this.toDate = formatLocalDate(today);
 
     this.loadSuppliers();
     this.loadActiveReport();

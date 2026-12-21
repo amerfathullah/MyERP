@@ -583,7 +583,45 @@ public class DeliveryNoteBillingStatusService : DomainService
 
         return result;
     }
+
+    /// <summary>
+    /// Unions the two indexable <c>get_earlier_credits</c> query branches (credit notes linked directly to
+    /// original Delivery Note rows UNION credit notes on returns against the parent Delivery Notes)
+    /// and deduplicates overlapping rows per ERPNext PR #72016
+    /// (<c>delivery_note/services/billing_status.py: get_earlier_credits</c>).
+    /// </summary>
+    public static IReadOnlyList<EarlierDeliveryCreditRow> UnionEarlierCreditBranches(
+        IEnumerable<EarlierDeliveryCreditRow>? linkedToOriginalRows,
+        IEnumerable<EarlierDeliveryCreditRow>? againstDeliveries)
+    {
+        var seen = new HashSet<(Guid ReturnDnItemId, Guid ReturnAgainstDnId, Guid? OrigDnItemId, Guid ItemId)>();
+        var result = new List<EarlierDeliveryCreditRow>();
+
+        void AddBranch(IEnumerable<EarlierDeliveryCreditRow>? branch)
+        {
+            if (branch == null) return;
+            foreach (var row in branch)
+            {
+                var key = (row.ReturnDnItemId, row.ReturnAgainstDnId, row.OrigDnItemId, row.ItemId);
+                if (seen.Add(key))
+                {
+                    result.Add(row);
+                }
+            }
+        }
+
+        AddBranch(linkedToOriginalRows);
+        AddBranch(againstDeliveries);
+        return result;
+    }
 }
+
+public readonly record struct EarlierDeliveryCreditRow(
+    Guid ReturnDnItemId,
+    Guid ReturnAgainstDnId,
+    Guid? OrigDnItemId,
+    Guid ItemId,
+    decimal StockQty);
 
 /// <summary>
 /// Tracks remaining direct Sales Order billing amount distributed across delivered rows in report

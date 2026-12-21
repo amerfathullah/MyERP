@@ -14,6 +14,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-stock-analytics',
   standalone: true,
@@ -328,8 +329,8 @@ export class StockAnalyticsComponent implements OnInit {
   ngOnInit(): void {
     const now = new Date();
     const startOfYear = new Date(now.getFullYear(), 0, 1);
-    this.fromDate = startOfYear.toISOString().substring(0, 10);
-    this.toDate = now.toISOString().substring(0, 10);
+    this.fromDate = formatLocalDate(startOfYear);
+    this.toDate = formatLocalDate(now);
 
     this.loadWarehouses();
     this.loadReport();

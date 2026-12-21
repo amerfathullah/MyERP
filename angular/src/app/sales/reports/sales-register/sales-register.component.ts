@@ -19,6 +19,7 @@ import type {
 import type { CompanyDto, CustomerGroupDto } from '../../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 export function buildItemWiseSalesCsvRows(
   items: ItemWiseSalesRegisterLineDto[] | undefined,
 ): Record<string, string | number>[] {
@@ -63,8 +64,8 @@ export class SalesRegisterComponent implements OnInit {
     customerGroupId: [''],
     customerId: [''],
     itemCode: [''],
-    fromDate: [new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]],
-    toDate: [new Date().toISOString().split('T')[0]],
+    fromDate: [firstDayOfMonthLocalDate()],
+    toDate: [todayLocalDate()],
     includePayments: [false],
   });
 

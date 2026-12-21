@@ -13,6 +13,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   selector: 'app-procurement-tracker',
@@ -240,8 +241,8 @@ export class ProcurementTrackerComponent implements OnInit {
     const oneMonthAgo = new Date();
     oneMonthAgo.setMonth(today.getMonth() - 1);
 
-    this.fromDate = oneMonthAgo.toISOString().substring(0, 10);
-    this.toDate = today.toISOString().substring(0, 10);
+    this.fromDate = formatLocalDate(oneMonthAgo);
+    this.toDate = formatLocalDate(today);
 
     this.loadReport();
   }
@@ -319,7 +320,7 @@ export class ProcurementTrackerComponent implements OnInit {
     ];
 
     exportToCsv(
-      `procurement-tracker-${new Date().toISOString().substring(0, 10)}.csv`,
+      `procurement-tracker-${todayLocalDate()}.csv`,
       exportRows,
       columns
     );

@@ -12,6 +12,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-billed-items-to-be-received',
   standalone: true,
@@ -225,13 +226,13 @@ export class BilledItemsToBeReceivedComponent implements OnInit {
 
   ngOnInit(): void {
     const today = new Date();
-    this.postingDate = today.toISOString().split('T')[0];
+    this.postingDate = formatLocalDate(today);
     this.loadReport();
   }
 
   resetFilters(): void {
     const today = new Date();
-    this.postingDate = today.toISOString().split('T')[0];
+    this.postingDate = formatLocalDate(today);
     this.searchTerm = '';
     this.loadReport();
   }

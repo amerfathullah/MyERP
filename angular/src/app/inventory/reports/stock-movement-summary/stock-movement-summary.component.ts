@@ -10,6 +10,7 @@ import { DatePresetsComponent } from '../../../shared/components/date-presets/da
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 interface StockMovementItem {
   itemId: string;
   itemCode: string;
@@ -205,8 +206,8 @@ export class StockMovementSummaryComponent implements OnInit {
   ngOnInit(): void {
     const now = new Date();
     const monthAgo = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate());
-    this.fromDate = monthAgo.toISOString().slice(0, 10);
-    this.toDate = now.toISOString().slice(0, 10);
+    this.fromDate = formatLocalDate(monthAgo);
+    this.toDate = formatLocalDate(now);
     this.generate();
   }
 

@@ -450,6 +450,28 @@ public class AccountBalanceService : DomainService
 
         return BalanceOnFiscalYearDecision.ReturnZero;
     }
+
+    /// <summary>
+    /// Filters adjustment GL entries fetched via a flat scalar <c>voucher_no IN (...)</c> query to
+    /// exact <c>(VoucherType, VoucherNo)</c> membership per ERPNext PR #71028
+    /// (<c>customer_ledger_summary.py</c>), avoiding Postgres stack-depth exhaustion from large
+    /// composite tuple <c>IN</c> expressions while preserving exact voucher-type disambiguation.
+    /// </summary>
+    public static IReadOnlyList<TEntry> FilterAdjustmentGlEntriesByCurrentPeriodVouchers<TEntry>(
+        IEnumerable<TEntry>? candidateEntries,
+        Func<TEntry, string> voucherTypeSelector,
+        Func<TEntry, string> voucherNoSelector,
+        IReadOnlySet<(string VoucherType, string VoucherNo)>? currentPeriodVouchers)
+    {
+        if (candidateEntries == null || currentPeriodVouchers == null || currentPeriodVouchers.Count == 0)
+        {
+            return Array.Empty<TEntry>();
+        }
+
+        return candidateEntries
+            .Where(e => currentPeriodVouchers.Contains((voucherTypeSelector(e), voucherNoSelector(e))))
+            .ToList();
+    }
 }
 
 /// <summary>

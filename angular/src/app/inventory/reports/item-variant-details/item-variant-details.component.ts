@@ -16,6 +16,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, LocalizationPipe],
@@ -352,7 +353,7 @@ export class ItemVariantDetailsComponent implements OnInit {
       'Currency',
     ];
 
-    const filename = `Item_Variant_Details_${data.templateItemCode || 'Report'}_${new Date().toISOString().slice(0, 10)}.csv`;
+    const filename = `Item_Variant_Details_${data.templateItemCode || 'Report'}_${todayLocalDate()}.csv`;
     exportToCsv(filename, exportRows, columns);
   }
 }

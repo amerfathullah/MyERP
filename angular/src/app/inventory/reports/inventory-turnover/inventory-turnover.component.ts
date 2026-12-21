@@ -8,6 +8,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 interface TurnoverItem {
   itemId: string;
   itemCode: string;
@@ -184,8 +185,8 @@ export class InventoryTurnoverComponent implements OnInit {
   ngOnInit(): void {
     const now = new Date();
     const threeMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 3, 1);
-    this.fromDate = threeMonthsAgo.toISOString().split('T')[0];
-    this.toDate = now.toISOString().split('T')[0];
+    this.fromDate = formatLocalDate(threeMonthsAgo);
+    this.toDate = formatLocalDate(now);
     this.loadReport();
   }
 

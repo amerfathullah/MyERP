@@ -14,6 +14,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-customer-ledger-summary',
   standalone: true,
@@ -254,8 +255,8 @@ export class CustomerLedgerSummaryComponent implements OnInit {
   ngOnInit(): void {
     const today = new Date();
     const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-    this.fromDate = firstDay.toISOString().split('T')[0];
-    this.toDate = today.toISOString().split('T')[0];
+    this.fromDate = formatLocalDate(firstDay);
+    this.toDate = formatLocalDate(today);
 
     this.loadCustomers();
     this.loadReport();
@@ -273,8 +274,8 @@ export class CustomerLedgerSummaryComponent implements OnInit {
   resetFilters(): void {
     const today = new Date();
     const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-    this.fromDate = firstDay.toISOString().split('T')[0];
-    this.toDate = today.toISOString().split('T')[0];
+    this.fromDate = formatLocalDate(firstDay);
+    this.toDate = formatLocalDate(today);
     this.selectedCustomerId = '';
     this.loadReport();
   }

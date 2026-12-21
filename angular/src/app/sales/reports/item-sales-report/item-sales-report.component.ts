@@ -11,6 +11,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { ItemSalesLineDto } from '../../../proxy/sales/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-item-sales-report',
   standalone: true,
@@ -30,8 +31,8 @@ export class ItemSalesReportComponent implements OnInit {
   totalQty = signal(0);
   uniqueItems = signal(0);
 
-  dateFrom = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
-  dateTo = new Date().toISOString().slice(0, 10);
+  dateFrom = formatLocalDate(new Date(Date.now() - 90 * 86400000));
+  dateTo = todayLocalDate();
 
   ngOnInit(): void {
     this.loadReport();

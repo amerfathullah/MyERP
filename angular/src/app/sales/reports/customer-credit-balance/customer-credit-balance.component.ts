@@ -9,6 +9,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-customer-credit-balance',
   standalone: true,
@@ -202,7 +203,7 @@ export class CustomerCreditBalanceComponent implements OnInit {
     }));
 
     exportToCsv(
-      `Customer_Credit_Balance_${new Date().toISOString().split('T')[0]}.csv`,
+      `Customer_Credit_Balance_${todayLocalDate()}.csv`,
       exportRows,
       [
         'customerName',

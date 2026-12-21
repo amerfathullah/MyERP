@@ -9,6 +9,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 interface SupplierPerformanceRow {
   supplierId: string;
   supplierName: string;
@@ -188,8 +189,8 @@ export class SupplierDeliveryPerformanceComponent implements OnInit {
   ngOnInit(): void {
     const now = new Date();
     const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 6, 1);
-    this.fromDate = sixMonthsAgo.toISOString().split('T')[0];
-    this.toDate = now.toISOString().split('T')[0];
+    this.fromDate = formatLocalDate(sixMonthsAgo);
+    this.toDate = formatLocalDate(now);
     this.loadReport();
   }
 

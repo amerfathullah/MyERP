@@ -10,6 +10,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, LocalizationPipe],
@@ -248,7 +249,7 @@ export class TotalStockSummaryComponent implements OnInit {
     }));
 
     exportToCsv(
-      `total_stock_summary_${new Date().toISOString().split('T')[0]}.csv`,
+      `total_stock_summary_${todayLocalDate()}.csv`,
       exportData,
       [
         'groupName',

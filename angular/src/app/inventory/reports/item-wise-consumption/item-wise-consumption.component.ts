@@ -11,6 +11,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, LocalizationPipe],
@@ -221,8 +222,8 @@ export class ItemWiseConsumptionComponent implements OnInit {
     const now = new Date();
     const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    this.fromDate = firstDay.toISOString().substring(0, 10);
-    this.toDate = now.toISOString().substring(0, 10);
+    this.fromDate = formatLocalDate(firstDay);
+    this.toDate = formatLocalDate(now);
 
     this.loadWarehouses();
     this.loadItems();

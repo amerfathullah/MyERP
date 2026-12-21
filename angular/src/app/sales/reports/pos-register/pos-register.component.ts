@@ -16,6 +16,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 export function filterPosRegisterRows(
   rows: PosRegisterRowDto[] | undefined,
   searchTerm: string,
@@ -298,8 +299,8 @@ export class PosRegisterComponent implements OnInit {
     this.companyContext.load();
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    this.fromDate = monthStart.toISOString().slice(0, 10);
-    this.toDate = now.toISOString().slice(0, 10);
+    this.fromDate = formatLocalDate(monthStart);
+    this.toDate = formatLocalDate(now);
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => {

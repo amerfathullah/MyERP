@@ -14,6 +14,7 @@ import type { ItemDto, QuickStockBalanceDto, WarehouseDto } from '../../../proxy
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-quick-stock-balance',
   standalone: true,
@@ -36,7 +37,7 @@ export class QuickStockBalanceComponent implements OnInit {
   filters = this.fb.group({
     companyId: [''],
     warehouseId: [''],
-    date: [new Date().toISOString().split('T')[0]],
+    date: [todayLocalDate()],
     itemId: [''],
     barcode: [''],
   });

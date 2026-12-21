@@ -15,6 +15,7 @@ import {
 } from '../../../proxy/inventory/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-stock-ageing',
   standalone: true,
@@ -244,7 +245,7 @@ export class StockAgeingComponent implements OnInit {
   ranges = '30, 60, 90, 120';
   showWarehouseWise = true;
   includeZeroStock = false;
-  asOfDate = new Date().toISOString().substring(0, 10);
+  asOfDate = todayLocalDate();
 
   ngOnInit() {
     const companyId = this.companyContext.currentCompanyId() || '';

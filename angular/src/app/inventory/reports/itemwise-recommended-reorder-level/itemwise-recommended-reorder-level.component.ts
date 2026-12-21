@@ -10,6 +10,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, LocalizationPipe],
@@ -262,8 +263,8 @@ export class ItemwiseRecommendedReorderLevelComponent implements OnInit {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(today.getDate() - 30);
 
-    this.fromDate = thirtyDaysAgo.toISOString().split('T')[0];
-    this.toDate = today.toISOString().split('T')[0];
+    this.fromDate = formatLocalDate(thirtyDaysAgo);
+    this.toDate = formatLocalDate(today);
 
     this.loadItemGroups();
     this.loadData();

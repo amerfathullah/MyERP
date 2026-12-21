@@ -17,6 +17,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 export function buildIncorrectSerialNoValuationCsvRows(
   rows: IncorrectSerialNoValuationRowDto[] | undefined,
 ): Record<string, string | number>[] {
@@ -53,8 +54,8 @@ export class IncorrectSerialNoValuationComponent implements OnInit {
   filters = this.fb.group({
     companyId: [''],
     itemId: [''],
-    fromDate: [this.monthAgo.toISOString().split('T')[0]],
-    toDate: [this.today.toISOString().split('T')[0]],
+    fromDate: [formatLocalDate(this.monthAgo)],
+    toDate: [formatLocalDate(this.today)],
   });
 
   companies = signal<CompanyDto[]>([]);

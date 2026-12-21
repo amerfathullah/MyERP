@@ -14,6 +14,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, LocalizationPipe],
@@ -204,7 +205,7 @@ export class WarehouseWiseItemBalanceAgeAndValueComponent implements OnInit {
   isLoading = signal(false);
 
   selectedWarehouseId = '';
-  toDate = new Date().toISOString().split('T')[0];
+  toDate = todayLocalDate();
   filterTotalZeroQty = true;
   searchTerm = '';
 
@@ -302,7 +303,7 @@ export class WarehouseWiseItemBalanceAgeAndValueComponent implements OnInit {
     });
 
     exportToCsv(
-      `warehouse_wise_item_balance_age_and_value_${new Date().toISOString().split('T')[0]}.csv`,
+      `warehouse_wise_item_balance_age_and_value_${todayLocalDate()}.csv`,
       exportData,
       columns
     );

@@ -11,6 +11,7 @@ import type { WarehouseDto } from '../../../proxy/inventory/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 export function filterPaymentSummaryRows(rows: SalesPaymentSummaryRowDto[], term: string): SalesPaymentSummaryRowDto[] {
   const q = term.trim().toLowerCase();
   if (!q) return rows;
@@ -165,8 +166,8 @@ export class SalesPaymentSummaryComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
-  fromDate = new Date(Date.now() - 30 * 86400000).toISOString().substring(0, 10);
-  toDate = new Date().toISOString().substring(0, 10);
+  fromDate = formatLocalDate(new Date(Date.now() - 30 * 86400000));
+  toDate = todayLocalDate();
   selectedWarehouseId = '';
   searchTerm = signal('');
   warehouses = signal<WarehouseDto[]>([]);

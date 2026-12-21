@@ -14,6 +14,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, LocalizationPipe],
@@ -197,7 +198,7 @@ export class AvailableBatchComponent implements OnInit {
   isLoading = signal(false);
 
   selectedWarehouseId = '';
-  toDate = new Date().toISOString().split('T')[0];
+  toDate = todayLocalDate();
   includeExpiredBatches = false;
   searchTerm = '';
 
@@ -273,7 +274,7 @@ export class AvailableBatchComponent implements OnInit {
     }));
 
     exportToCsv(
-      `available_batch_${this.toDate || new Date().toISOString().split('T')[0]}.csv`,
+      `available_batch_${this.toDate || todayLocalDate()}.csv`,
       exportData,
       [
         'itemCode',

@@ -11,6 +11,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import type { StockBalanceReportDto, StockBalanceReportRowDto } from '../../../proxy/inventory/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 export function filterMovementRows(
   rows: StockBalanceReportRowDto[] | undefined,
   searchText: string,
@@ -347,8 +348,8 @@ export class StockBalanceReportComponent implements OnInit {
   loading = signal(false);
 
   reportMode: 'snapshot' | 'movement' = 'snapshot';
-  fromDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0];
-  toDate = new Date().toISOString().split('T')[0];
+  fromDate = firstDayOfMonthLocalDate();
+  toDate = todayLocalDate();
   showDimensionWiseStock = false;
   filterWarehouseId = '';
   filterItemGroup = '';
@@ -524,7 +525,7 @@ export class StockBalanceReportComponent implements OnInit {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `stock-balance-${new Date().toISOString().split('T')[0]}.csv`;
+    a.download = `stock-balance-${todayLocalDate()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }

@@ -12,6 +12,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-received-items-to-be-billed',
   standalone: true,
@@ -207,7 +208,7 @@ export class ReceivedItemsToBeBilledComponent implements OnInit {
   report = signal<ReceivedItemsToBeBilledReportDto | null>(null);
   loading = signal<boolean>(false);
 
-  postingDate: string = new Date().toISOString().substring(0, 10);
+  postingDate: string = todayLocalDate();
   searchTerm: string = '';
 
   ngOnInit(): void {

@@ -12,6 +12,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-purchase-invoice-trends',
   standalone: true,
@@ -331,7 +332,7 @@ export class PurchaseInvoiceTrendsComponent implements OnInit {
     const today = new Date();
     const curYear = today.getFullYear();
     this.fromDate = `${curYear}-01-01`;
-    this.toDate = today.toISOString().split('T')[0];
+    this.toDate = formatLocalDate(today);
 
     this.loadReport();
   }
@@ -412,7 +413,7 @@ export class PurchaseInvoiceTrendsComponent implements OnInit {
     });
 
     exportToCsv(
-      `purchase-invoice-trends-${this.selectedPeriod.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.csv`,
+      `purchase-invoice-trends-${this.selectedPeriod.toLowerCase()}-${todayLocalDate()}.csv`,
       data,
       headers
     );

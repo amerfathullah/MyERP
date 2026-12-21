@@ -11,6 +11,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, LocalizationPipe],
@@ -263,8 +264,8 @@ export class QualityInspectionSummaryComponent implements OnInit {
     const twelveMonthsAgo = new Date();
     twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
 
-    this.fromDate = twelveMonthsAgo.toISOString().substring(0, 10);
-    this.toDate = today.toISOString().substring(0, 10);
+    this.fromDate = formatLocalDate(twelveMonthsAgo);
+    this.toDate = formatLocalDate(today);
 
     this.loadData();
   }

@@ -9,6 +9,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 export function filterInactiveSalesItems(items: InactiveSalesItemDto[], term: string): InactiveSalesItemDto[] {
   const q = term.trim().toLowerCase();
   if (!q) return items;
@@ -138,7 +139,7 @@ export class InactiveSalesItemsComponent implements OnInit {
   docType = 'Sales Order';
   daysSinceLastOrder = 90;
   searchTerm = signal('');
-  asOfDate = new Date().toISOString().substring(0, 10);
+  asOfDate = todayLocalDate();
   isLoading = signal(false);
   report = signal<InactiveSalesItemsReportDto | null>(null);
 
@@ -169,7 +170,7 @@ export class InactiveSalesItemsComponent implements OnInit {
     const items = this.filteredItems();
     if (items.length === 0) return;
     exportToCsv(
-      `Inactive-Sales-Items-${this.docType.replace(/\s+/g, '_')}-${new Date().toISOString().substring(0, 10)}`,
+      `Inactive-Sales-Items-${this.docType.replace(/\s+/g, '_')}-${todayLocalDate()}`,
       items.map(r => ({
         ItemCode: r.itemCode ?? '',
         ItemName: r.itemName ?? '',

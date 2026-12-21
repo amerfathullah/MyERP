@@ -14,6 +14,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 interface FlatBatchNode extends BatchSplitTreeNodeDto {
   hasChildren: boolean;
   expanded: boolean;
@@ -308,7 +309,7 @@ export class BatchSplitTreeComponent implements OnInit {
       'ManufacturingDate',
     ];
 
-    const filename = `Batch_Split_Tree_${new Date().toISOString().slice(0, 10)}.csv`;
+    const filename = `Batch_Split_Tree_${todayLocalDate()}.csv`;
     exportToCsv(filename, exportRows, columns);
   }
 }

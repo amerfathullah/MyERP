@@ -11,6 +11,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, LocalizationPipe],
@@ -356,6 +357,6 @@ export class RequestedItemsToTransferComponent implements OnInit {
       'Target Warehouse',
     ];
 
-    exportToCsv(`requested_items_to_be_transferred_${new Date().toISOString().split('T')[0]}.csv`, exportData, columns);
+    exportToCsv(`requested_items_to_be_transferred_${todayLocalDate()}.csv`, exportData, columns);
   }
 }

@@ -10,6 +10,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, LocalizationPipe],
@@ -276,8 +277,8 @@ export class DelayedOrderReportComponent implements OnInit {
     const today = new Date();
     const yearStart = new Date(today.getFullYear(), 0, 1);
 
-    this.fromDate = yearStart.toISOString().split('T')[0];
-    this.toDate = today.toISOString().split('T')[0];
+    this.fromDate = formatLocalDate(yearStart);
+    this.toDate = formatLocalDate(today);
 
     this.loadCustomers();
     this.loadData();

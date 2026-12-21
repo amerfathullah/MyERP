@@ -19,6 +19,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 export function filterSalesPartnerTargetVarianceRows(
   rows: SalesPartnerTargetVarianceRowDto[] | undefined,
   searchTerm: string,
@@ -355,8 +356,8 @@ export class SalesPartnerTargetVarianceComponent implements OnInit {
     const now = new Date();
     const firstDay = new Date(now.getFullYear(), 0, 1);
     const lastDay = new Date(now.getFullYear(), 11, 31);
-    this.fromDate = firstDay.toISOString().substring(0, 10);
-    this.toDate = lastDay.toISOString().substring(0, 10);
+    this.fromDate = formatLocalDate(firstDay);
+    this.toDate = formatLocalDate(lastDay);
 
     this.loadLookups();
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
@@ -467,7 +468,7 @@ export class SalesPartnerTargetVarianceComponent implements OnInit {
     }));
 
     exportToCsv(
-      `sales_partner_target_variance_${new Date().toISOString().substring(0, 10)}.csv`,
+      `sales_partner_target_variance_${todayLocalDate()}.csv`,
       dataRows,
       headers,
     );

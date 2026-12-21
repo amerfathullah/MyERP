@@ -15,6 +15,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-item-wise-sales-history',
   standalone: true,
@@ -252,8 +253,8 @@ export class ItemWiseSalesHistoryComponent implements OnInit {
     const threeMonthsAgo = new Date();
     threeMonthsAgo.setMonth(now.getMonth() - 3);
 
-    this.toDate = now.toISOString().slice(0, 10);
-    this.fromDate = threeMonthsAgo.toISOString().slice(0, 10);
+    this.toDate = formatLocalDate(now);
+    this.fromDate = formatLocalDate(threeMonthsAgo);
 
     this.loadCustomers();
     this.loadReport();

@@ -12,6 +12,7 @@ import { CompanyCurrencyPipe } from '../../../shared/pipes/company-currency.pipe
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-stock-gl-comparison',
   standalone: true,
@@ -261,13 +262,13 @@ export class StockGlComparisonComponent implements OnInit {
   private fb = inject(FormBuilder);
 
   companyId = this.fb.control('', Validators.required);
-  asOfDate = this.fb.control(new Date().toISOString().split('T')[0]);
+  asOfDate = this.fb.control(todayLocalDate());
 
   companies = signal<any[]>([]);
   result = signal<StockGlComparisonDto | null>(null);
   isLoading = signal(false);
   isReposting = signal(false);
-  repostFromDate = signal(new Date().toISOString().split('T')[0]);
+  repostFromDate = signal(todayLocalDate());
   selectedVoucherKeys = signal<Set<string>>(new Set());
 
   selectableVouchers = computed(() =>
@@ -365,7 +366,7 @@ export class StockGlComparisonComponent implements OnInit {
     this.isReposting.set(true);
     this.stockGlService.createGlRepostingEntries({
       companyId,
-      fromDate: this.repostFromDate() || this.asOfDate.value || new Date().toISOString().split('T')[0],
+      fromDate: this.repostFromDate() || this.asOfDate.value || todayLocalDate(),
       vouchers: selected.map(v => ({
         voucherType: v.voucherType!,
         voucherId: v.voucherId!,

@@ -12,6 +12,7 @@ import type { GrossProfitReportDto } from '../../../proxy/sales/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-gross-profit-report',
   standalone: true,
@@ -29,8 +30,8 @@ export class GrossProfitReportComponent implements OnInit {
 
   filters = this.fb.group({
     companyId: ['', Validators.required],
-    fromDate: [new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0], Validators.required],
-    toDate: [new Date().toISOString().split('T')[0], Validators.required],
+    fromDate: [firstDayOfMonthLocalDate(), Validators.required],
+    toDate: [todayLocalDate(), Validators.required],
     groupBy: ['Invoice', Validators.required],
   });
 

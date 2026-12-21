@@ -12,6 +12,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 import { CompanyCurrencyPipe } from '../../../shared/pipes/company-currency.pipe';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-supplier-payment-summary',
   standalone: true,
@@ -163,8 +164,8 @@ export class SupplierPaymentSummaryComponent implements OnInit {
   report = signal<SupplierPaymentSummaryReportDto | null>(null);
   loading = signal(false);
 
-  fromDate = new Date(Date.now() - 90 * 86400000).toISOString().substring(0, 10);
-  toDate = new Date().toISOString().substring(0, 10);
+  fromDate = formatLocalDate(new Date(Date.now() - 90 * 86400000));
+  toDate = todayLocalDate();
 
   ngOnInit(): void {
     this.loadReport();

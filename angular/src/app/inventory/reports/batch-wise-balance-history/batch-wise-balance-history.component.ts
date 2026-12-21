@@ -15,6 +15,7 @@ import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, LocalizationPipe],
@@ -361,7 +362,7 @@ export class BatchWiseBalanceHistoryComponent implements OnInit {
     }));
 
     exportToCsv(
-      `batch-wise-balance-history-${new Date().toISOString().slice(0, 10)}.csv`,
+      `batch-wise-balance-history-${todayLocalDate()}.csv`,
       exportData,
       [
         'ItemCode',

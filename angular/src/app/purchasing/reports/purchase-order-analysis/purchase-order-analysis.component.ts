@@ -12,6 +12,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-purchase-order-analysis',
   standalone: true,
@@ -285,8 +286,8 @@ export class PurchaseOrderAnalysisComponent implements OnInit {
   ngOnInit(): void {
     const now = new Date();
     const startOfYear = new Date(now.getFullYear(), 0, 1);
-    this.fromDate = startOfYear.toISOString().split('T')[0];
-    this.toDate = now.toISOString().split('T')[0];
+    this.fromDate = formatLocalDate(startOfYear);
+    this.toDate = formatLocalDate(now);
     this.loadReport();
   }
 
@@ -397,7 +398,7 @@ export class PurchaseOrderAnalysisComponent implements OnInit {
     }));
 
     exportToCsv(
-      `Purchase_Order_Analysis_${new Date().toISOString().split('T')[0]}.csv`,
+      `Purchase_Order_Analysis_${todayLocalDate()}.csv`,
       exportRows,
       [
         'purchaseOrderNumber',

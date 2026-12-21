@@ -12,6 +12,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-subcontracted-raw-materials-to-be-transferred',
   standalone: true,
@@ -196,8 +197,8 @@ export class SubcontractedRawMaterialsToBeTransferredComponent implements OnInit
   ngOnInit(): void {
     const now = new Date();
     const startOfYear = new Date(now.getFullYear(), 0, 1);
-    this.fromDate = startOfYear.toISOString().split('T')[0];
-    this.toDate = now.toISOString().split('T')[0];
+    this.fromDate = formatLocalDate(startOfYear);
+    this.toDate = formatLocalDate(now);
     this.loadReport();
   }
 
@@ -261,7 +262,7 @@ export class SubcontractedRawMaterialsToBeTransferredComponent implements OnInit
     }));
 
     exportToCsv(
-      `Subcontracted_Raw_Materials_To_Transfer_${new Date().toISOString().split('T')[0]}.csv`,
+      `Subcontracted_Raw_Materials_To_Transfer_${todayLocalDate()}.csv`,
       exportRows,
       [
         'subcontractOrderNumber',

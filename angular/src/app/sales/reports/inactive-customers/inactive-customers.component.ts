@@ -12,6 +12,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-inactive-customers',
   standalone: true,
@@ -208,7 +209,7 @@ export class InactiveCustomersComponent implements OnInit {
   docType = 'Sales Order';
   daysSinceLastOrder = 60;
   customerSearch = '';
-  asOfDate = new Date().toISOString().substring(0, 10);
+  asOfDate = todayLocalDate();
 
   isLoading = signal(false);
   report = signal<InactiveCustomersReportDto | null>(null);
@@ -284,7 +285,7 @@ export class InactiveCustomersComponent implements OnInit {
     }));
 
     exportToCsv(
-      `Inactive-Customers-${this.docType.replace(/\s+/g, '_')}-${new Date().toISOString().substring(0, 10)}`,
+      `Inactive-Customers-${this.docType.replace(/\s+/g, '_')}-${todayLocalDate()}`,
       rows,
       [
         'Customer',

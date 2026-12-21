@@ -1618,6 +1618,31 @@ public class TransactionValidationService : DomainService
     {
         return (docType ?? string.Empty).Replace(" ", string.Empty).Trim();
     }
+
+    /// <summary>
+    /// Converts a portal order item description from HTML to plain text, truncates to
+    /// <paramref name="maxLength"/> characters, and HTML-escapes the output per ERPNext PR #71250
+    /// (<c>templates/pages/order.html</c>) so malicious item descriptions cannot inject HTML/XSS.
+    /// </summary>
+    public static string FormatPortalOrderItemDescription(string? htmlDescription, int maxLength = 140)
+    {
+        if (string.IsNullOrWhiteSpace(htmlDescription))
+        {
+            return string.Empty;
+        }
+
+        // Decode entities first, strip tags, collapse whitespace, truncate, then HTML-encode
+        var withoutTags = System.Text.RegularExpressions.Regex.Replace(htmlDescription, "<[^>]*>", " ");
+        var decoded = System.Net.WebUtility.HtmlDecode(withoutTags);
+        var collapsed = System.Text.RegularExpressions.Regex.Replace(decoded, @"\s+", " ").Trim();
+
+        if (maxLength > 0 && collapsed.Length > maxLength)
+        {
+            collapsed = collapsed[..maxLength];
+        }
+
+        return System.Net.WebUtility.HtmlEncode(collapsed);
+    }
 }
 
 public sealed record StatusUpdaterOverflowPolicy(

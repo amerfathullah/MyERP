@@ -11,6 +11,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 import { RouterModule } from '@angular/router';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-sales-commission-report',
   standalone: true,
@@ -134,9 +135,9 @@ export class SalesCommissionReportComponent implements OnInit {
 
   ngOnInit(): void {
     const now = new Date();
-    this.toDate = now.toISOString().slice(0, 10);
+    this.toDate = formatLocalDate(now);
     const from = new Date(now.getFullYear(), now.getMonth() - 2, 1);
-    this.fromDate = from.toISOString().slice(0, 10);
+    this.fromDate = formatLocalDate(from);
     this.loadReport();
   }
 

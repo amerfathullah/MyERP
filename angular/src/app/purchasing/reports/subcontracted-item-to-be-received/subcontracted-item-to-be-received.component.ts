@@ -15,6 +15,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   selector: 'app-subcontracted-item-to-be-received',
@@ -214,8 +215,8 @@ export class SubcontractedItemToBeReceivedComponent implements OnInit {
     const oneMonthAgo = new Date();
     oneMonthAgo.setMonth(today.getMonth() - 1);
 
-    this.fromDate = oneMonthAgo.toISOString().substring(0, 10);
-    this.toDate = today.toISOString().substring(0, 10);
+    this.fromDate = formatLocalDate(oneMonthAgo);
+    this.toDate = formatLocalDate(today);
 
     this.loadSuppliers();
     this.loadReport();
@@ -291,7 +292,7 @@ export class SubcontractedItemToBeReceivedComponent implements OnInit {
     ];
 
     exportToCsv(
-      `subcontracted-items-to-be-received-${new Date().toISOString().substring(0, 10)}.csv`,
+      `subcontracted-items-to-be-received-${todayLocalDate()}.csv`,
       exportRows,
       columns
     );

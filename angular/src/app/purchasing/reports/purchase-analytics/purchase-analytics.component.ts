@@ -10,6 +10,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { PurchaseAnalyticsReportDto, PurchaseAnalyticsRowDto } from '../../../proxy/purchasing/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-purchase-analytics',
   standalone: true,
@@ -188,8 +189,8 @@ export class PurchaseAnalyticsComponent implements OnInit {
   ngOnInit(): void {
     const now = new Date();
     const threeMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 3, 1);
-    this.fromDate = threeMonthsAgo.toISOString().split('T')[0];
-    this.toDate = now.toISOString().split('T')[0];
+    this.fromDate = formatLocalDate(threeMonthsAgo);
+    this.toDate = formatLocalDate(now);
     this.loadReport();
   }
 

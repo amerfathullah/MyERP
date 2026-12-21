@@ -12,6 +12,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-item-wise-purchase-history',
   standalone: true,
@@ -197,8 +198,8 @@ export class ItemWisePurchaseHistoryComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
-  fromDate = new Date(Date.now() - 30 * 86400000).toISOString().substring(0, 10);
-  toDate = new Date().toISOString().substring(0, 10);
+  fromDate = formatLocalDate(new Date(Date.now() - 30 * 86400000));
+  toDate = todayLocalDate();
   searchTerm = '';
 
   isLoading = signal(false);
@@ -284,7 +285,7 @@ export class ItemWisePurchaseHistoryComponent implements OnInit {
     }));
 
     exportToCsv(
-      `Item-Wise-Purchase-History-${new Date().toISOString().substring(0, 10)}`,
+      `Item-Wise-Purchase-History-${todayLocalDate()}`,
       data,
       [
         'ItemCode',

@@ -16,6 +16,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 import { formatDayBookVoucherDate } from '../../../accounting/reports/day-book/day-book.component';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-sales-partner-commission-summary',
   standalone: true,
@@ -36,8 +37,8 @@ export class SalesPartnerCommissionSummaryComponent implements OnInit {
 
   selectedDocType = 'Sales Invoice';
   selectedSalesPartnerId = '';
-  fromDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0];
-  toDate = new Date().toISOString().split('T')[0];
+  fromDate = firstDayOfMonthLocalDate();
+  toDate = todayLocalDate();
 
   ngOnInit(): void {
     this.partnerService.getList({ maxResultCount: 200, skipCount: 0, sorting: '' }).subscribe({

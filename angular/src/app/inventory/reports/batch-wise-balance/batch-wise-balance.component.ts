@@ -14,6 +14,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, LocalizationPipe],
@@ -233,8 +234,8 @@ export class BatchWiseBalanceComponent implements OnInit {
   isLoading = signal(false);
 
   selectedWarehouseId = '';
-  fromDate = new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0];
-  toDate = new Date().toISOString().split('T')[0];
+  fromDate = firstDayOfYearLocalDate();
+  toDate = todayLocalDate();
   includeZeroBalance = false;
   includeExpiredBatches = true;
   searchTerm = '';
@@ -312,7 +313,7 @@ export class BatchWiseBalanceComponent implements OnInit {
     }));
 
     exportToCsv(
-      `batch_wise_balance_${this.toDate || new Date().toISOString().split('T')[0]}.csv`,
+      `batch_wise_balance_${this.toDate || todayLocalDate()}.csv`,
       exportData,
       [
         'itemName',

@@ -461,6 +461,35 @@ public class PricingRuleApplicationService : DomainService
                 r.MarginRateOrAmount))
             .ToList();
     }
+
+    /// <summary>
+    /// Fast-path gate checking whether any enabled Pricing Rule applies to
+    /// <paramref name="transactionType"/> (<c>"buying"</c> or <c>"selling"</c>) per ERPNext PR #70765
+    /// (<c>pricing_rule/utils.py: has_enabled_pricing_rules</c>) so transactions skip rule lookup
+    /// when no enabled rule exists for their direction.
+    /// </summary>
+    public static bool HasEnabledPricingRulesForTransactionType(
+        string? transactionType,
+        IEnumerable<(bool IsDisabled, bool IsBuying, bool IsSelling)>? rules)
+    {
+        if (rules == null)
+        {
+            return false;
+        }
+
+        var normalized = transactionType?.Trim() ?? string.Empty;
+        if (string.Equals(normalized, "buying", StringComparison.OrdinalIgnoreCase))
+        {
+            return rules.Any(r => !r.IsDisabled && r.IsBuying);
+        }
+
+        if (string.Equals(normalized, "selling", StringComparison.OrdinalIgnoreCase))
+        {
+            return rules.Any(r => !r.IsDisabled && r.IsSelling);
+        }
+
+        return rules.Any();
+    }
 }
 
 public readonly record struct PricingRuleRequestRow(

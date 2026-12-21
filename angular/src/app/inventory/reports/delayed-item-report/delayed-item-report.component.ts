@@ -9,6 +9,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   standalone: true,
   imports: [CommonModule, FormsModule, LocalizationPipe],
@@ -233,8 +234,8 @@ export class DelayedItemReportComponent implements OnInit {
   ngOnInit(): void {
     const today = new Date();
     const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-    this.fromDate = firstDay.toISOString().split('T')[0];
-    this.toDate = today.toISOString().split('T')[0];
+    this.fromDate = formatLocalDate(firstDay);
+    this.toDate = formatLocalDate(today);
     this.loadData();
   }
 
@@ -286,7 +287,7 @@ export class DelayedItemReportComponent implements OnInit {
     }));
 
     exportToCsv(
-      `delayed_item_report_${new Date().toISOString().split('T')[0]}.csv`,
+      `delayed_item_report_${todayLocalDate()}.csv`,
       exportData,
       [
         'voucherType',

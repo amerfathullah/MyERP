@@ -9,6 +9,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-payment-terms-status-for-sales-order',
   standalone: true,
@@ -200,8 +201,8 @@ export class PaymentTermsStatusForSalesOrderComponent implements OnInit {
   ngOnInit(): void {
     const today = new Date();
     const firstDayOfYear = new Date(today.getFullYear(), 0, 1);
-    this.fromDate = firstDayOfYear.toISOString().split('T')[0];
-    this.toDate = today.toISOString().split('T')[0];
+    this.fromDate = formatLocalDate(firstDayOfYear);
+    this.toDate = formatLocalDate(today);
     this.loadReport();
   }
 
@@ -248,7 +249,7 @@ export class PaymentTermsStatusForSalesOrderComponent implements OnInit {
     }));
 
     exportToCsv(
-      `Payment_Terms_Status_SO_${new Date().toISOString().split('T')[0]}.csv`,
+      `Payment_Terms_Status_SO_${todayLocalDate()}.csv`,
       exportRows,
       [
         'salesOrderNumber',

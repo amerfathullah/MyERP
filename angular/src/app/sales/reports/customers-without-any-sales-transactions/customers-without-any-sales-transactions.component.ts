@@ -12,6 +12,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-customers-without-any-sales-transactions',
   standalone: true,
@@ -190,7 +191,7 @@ export class CustomersWithoutAnySalesTransactionsComponent implements OnInit {
     }));
 
     exportToCsv(
-      `Customers-Without-Sales-${new Date().toISOString().substring(0, 10)}`,
+      `Customers-Without-Sales-${todayLocalDate()}`,
       rows,
       ['Customer', 'Code', 'Territory', 'CustomerGroup', 'CustomerSince']
     );
