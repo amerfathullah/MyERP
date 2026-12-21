@@ -10,6 +10,7 @@ import { CostCenterService } from '../../proxy/accounting/cost-center.service';
 import type { CompanyDto } from '../../proxy/core/models';
 import type { AccountDto, CostCenterDto } from '../../proxy/accounting/models';
 import { ValuationMethod } from '../../proxy/inventory/valuation-method.enum';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-company-settings',
@@ -113,7 +114,7 @@ export class CompanySettingsComponent implements OnInit {
     const values = this.form.getRawValue();
     this.companyService.updateSettings(company.id!, values as any).subscribe({
       next: () => { this.toaster.success('::SuccessfullySaved'); this.isLoading.set(false); },
-      error: () => { this.toaster.error('::SaveFailed'); this.isLoading.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')); this.isLoading.set(false); },
     });
   }
 }

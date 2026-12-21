@@ -139,7 +139,7 @@ export class ShipmentListComponent implements OnInit {
         this.shipments.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
       },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 

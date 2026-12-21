@@ -115,7 +115,7 @@ export class AuthorizationRuleListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.loadData();
         },
-        error: () => this.toaster.error('::Error'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Error')),
       });
     });
   }

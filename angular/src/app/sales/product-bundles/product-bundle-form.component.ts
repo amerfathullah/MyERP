@@ -127,7 +127,7 @@ export class ProductBundleFormComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe({
       next: (res) => this.availableItems.set(res.items || []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
     this.addComponent();
   }

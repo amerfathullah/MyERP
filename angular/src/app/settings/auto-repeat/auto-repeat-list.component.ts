@@ -12,6 +12,7 @@ import { PaginationComponent } from '../../shared/components/pagination/paginati
 import { RepeatFrequency } from '../../proxy/core/repeat-frequency.enum';
 import type { AutoRepeatDto, CreateAutoRepeatDto } from '../../proxy/core/models';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-auto-repeat-list',
@@ -221,9 +222,9 @@ export class AutoRepeatListComponent implements OnInit {
         this.totalCount.set(res.totalCount ?? 0);
         this.isLoading.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error('::FailedToLoad');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
       }
     });
   }
@@ -247,9 +248,9 @@ export class AutoRepeatListComponent implements OnInit {
         this.loadData();
         this.isSaving.set(false);
       },
-      error: () => {
+      error: (err: any) => {
         this.isSaving.set(false);
-        this.toaster.error('::OperationFailed');
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -257,14 +258,14 @@ export class AutoRepeatListComponent implements OnInit {
   enable(item: AutoRepeatDto): void {
     this.service.enable(item.id!).subscribe({
       next: () => { this.toaster.success('::Activated'); this.loadData(); },
-      error: () => this.toaster.error('::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   disable(item: AutoRepeatDto): void {
     this.service.disable(item.id!).subscribe({
       next: () => { this.toaster.success('::Deactivated'); this.loadData(); },
-      error: () => this.toaster.error('::OperationFailed'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -275,7 +276,7 @@ export class AutoRepeatListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(item.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
-        error: () => this.toaster.error('::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

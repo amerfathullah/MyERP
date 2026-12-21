@@ -194,17 +194,17 @@ export class SubscriptionFormComponent implements OnInit {
           this.loadItems(list[0].id);
         }
       },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
 
     this.customerService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: res => this.customers.set(res.items ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
 
     this.supplierService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe({
       next: res => this.suppliers.set(res.items ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
 
     this.loadItems(this.form.companyId);
@@ -214,7 +214,7 @@ export class SubscriptionFormComponent implements OnInit {
     const cid = companyId || this.form.companyId || this.companyContext.currentCompanyId() || undefined;
     this.itemService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500 } as any).subscribe({
       next: res => this.items.set(res.items ?? []),
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -327,7 +327,7 @@ export class SubscriptionFormComponent implements OnInit {
           }
         }
       },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -353,10 +353,10 @@ export class SubscriptionFormComponent implements OnInit {
           ? (this.costCenters().find(c => c.id === dims.costCenterId)?.name ?? dims.costCenterId)
           : '';
       },
-      error: () => {
+      error: (err: any) => {
         plan.costCenterId = null;
         plan.costCenterName = '';
-        this.toaster.error('::FailedToLoadData');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
       },
     });
   }

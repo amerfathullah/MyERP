@@ -267,7 +267,7 @@ export class AvailableStockForPackingItemsComponent implements OnInit {
       next: res => {
         this.productBundles.set(res.items || []);
       },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
 
     const companyId = this.companyContext.selectedCompanyId() || undefined;
@@ -275,7 +275,7 @@ export class AvailableStockForPackingItemsComponent implements OnInit {
       next: res => {
         this.warehouses.set(res.items || []);
       },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 

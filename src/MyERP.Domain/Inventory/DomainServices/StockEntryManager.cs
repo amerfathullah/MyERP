@@ -3903,6 +3903,21 @@ public class StockEntryManager : DomainService
 
         return (pickedSerials, pickedBatches);
     }
+
+    /// <summary>
+    /// Evaluates whether warehouse stock is sufficient for a Stock Entry or Delivery Note item availability
+    /// indicator by comparing stock quantity (<c>qty * conversionFactor</c>, NOT transaction-UOM <c>qty</c>)
+    /// against <paramref name="actualWarehouseQty"/> per ERPNext PRs #67793 &amp; #67708.
+    /// </summary>
+    public static bool HasSufficientWarehouseStockForItemIndicator(
+        decimal qty,
+        decimal conversionFactor,
+        decimal actualWarehouseQty)
+    {
+        var factor = conversionFactor != 0m ? conversionFactor : 1m;
+        var requiredStockQty = qty * factor;
+        return actualWarehouseQty >= requiredStockQty;
+    }
 }
 
 public readonly record struct JobCardTransferredBundleEntry(

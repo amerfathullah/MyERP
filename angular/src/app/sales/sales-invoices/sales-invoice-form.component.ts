@@ -224,7 +224,7 @@ export class SalesInvoiceFormComponent implements OnInit {
 
     // Load tax categories for tax template selector
     this.taxCategoryService.getList({ skipCount: 0, maxResultCount: 50, sorting: 'name asc' })
-      .subscribe({ next: res => this.taxCategories.set((res.items ?? []).filter((c: any) => c.isActive)), error: () => this.toaster.error('::FailedToLoadData') });
+      .subscribe({ next: res => this.taxCategories.set((res.items ?? []).filter((c: any) => c.isActive)), error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')) });
 
     // Load tax charges templates (selling type) and refresh when invoice company changes (PR #70992)
     this.loadTaxTemplates();
@@ -271,7 +271,7 @@ export class SalesInvoiceFormComponent implements OnInit {
         if (invoice.returnAgainstId) {
           this.service.get(invoice.returnAgainstId).subscribe({
             next: (source) => this.returnAgainstNumber.set(source.invoiceNumber ?? ''),
-            error: () => this.toaster.error('::FailedToLoadData'),
+            error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
           });
         }
       });
@@ -447,7 +447,7 @@ export class SalesInvoiceFormComponent implements OnInit {
           this.selectedTaxRules.set(rules);
           this.recalculate();
         },
-        error: () => this.toaster.error('::FailedToLoadData'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
       });
   }
 
@@ -464,7 +464,7 @@ export class SalesInvoiceFormComponent implements OnInit {
           this.allWarehouses = (res.items ?? []).filter((w: any) => !w.isGroup);
           this.applyCompanyWarehouseFilter();
         },
-        error: () => this.toaster.error('::FailedToLoadData'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
       });
   }
 
@@ -492,7 +492,7 @@ export class SalesInvoiceFormComponent implements OnInit {
             if (defaultTmpl) this.applyTaxTemplate(defaultTmpl);
           }
         },
-        error: () => this.toaster.error('::FailedToLoadData'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
       });
       return;
     }
@@ -507,15 +507,15 @@ export class SalesInvoiceFormComponent implements OnInit {
               const target = def ?? templates.find((t: any) => t.isDefault);
               if (target && !this.isReturnAgainst()) this.applyTaxTemplate(target);
             },
-            error: () => {
+            error: (err: any) => {
               const fallback = templates.find((t: any) => t.isDefault);
               if (fallback && !this.isReturnAgainst()) this.applyTaxTemplate(fallback);
-              this.toaster.error('::FailedToLoadData');
+              this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
             },
           });
         }
       },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -576,11 +576,11 @@ export class SalesInvoiceFormComponent implements OnInit {
         if (companyId && !this.isEditMode && !this.isReturnAgainst() && details.taxCategoryId) {
           this.taxTemplateService.getDefault(companyId, TaxTemplateType.Selling, details.taxCategoryId).subscribe({
             next: def => { if (def && !this.isReturnAgainst()) this.applyTaxTemplate(def); },
-            error: () => this.toaster.error('::FailedToLoadData'),
+            error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
           });
         }
       },
-      error: () => this.toaster.error('::FailedToLoadData'),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
@@ -782,9 +782,9 @@ export class SalesInvoiceFormComponent implements OnInit {
           this.form.patchValue({ exchangeRate: result.rate });
         }
       },
-      error: () => {
+      error: (err: any) => {
         // Non-blocking: user can manually enter exchange rate
-        this.toaster.error('::FailedToLoadData');
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
       },
     });
   }

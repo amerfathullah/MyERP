@@ -1643,6 +1643,22 @@ public class TransactionValidationService : DomainService
 
         return System.Net.WebUtility.HtmlEncode(collapsed);
     }
+
+    /// <summary>
+    /// Validates that a Sales Partner <paramref name="commissionRate"/> lies within <c>[0, 100]</c>
+    /// per ERPNext PR #67436 (<c>sales_common.js: calculate_commission</c>), rejecting both negative
+    /// rates and rates above 100%.
+    /// </summary>
+    public static void ValidateCommissionRateRange(decimal commissionRate, string fieldLabel = "Commission Rate")
+    {
+        if (commissionRate < 0m || commissionRate > 100m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", fieldLabel)
+                .WithData("value", commissionRate)
+                .WithData("detail", $"{fieldLabel} must be between 0 and 100.");
+        }
+    }
 }
 
 public sealed record StatusUpdaterOverflowPolicy(

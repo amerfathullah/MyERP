@@ -287,7 +287,7 @@ export class PartySpecificItemListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.ruleService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadRules(); },
-        error: () => this.toaster.error('::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

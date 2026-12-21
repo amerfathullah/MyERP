@@ -298,7 +298,7 @@ export class AddressManagerComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.addressService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadAddresses(); },
-        error: () => this.toaster.error('::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

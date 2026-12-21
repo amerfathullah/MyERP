@@ -72,7 +72,7 @@ export class SubscriptionDetailComponent implements OnInit {
 
   load() {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.service.get(id).subscribe({ next: (r) => this.d = r, error: () => this.toaster.error('::FailedToLoadData') });
+    this.service.get(id).subscribe({ next: (r) => this.d = r, error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')) });
   }
 
   advancePeriod() {

@@ -3449,6 +3449,57 @@ public class StockReservationManager : DomainService
     {
         return isDirectUserCall;
     }
+
+    /// <summary>
+    /// Allocates kept stale <c>Packed Item</c> rows for a bundle component across its Pick List locations
+    /// (one packed row per Pick List location using <c>location.PackQty</c>, or a single row with full
+    /// <c>qtyPerUnit * bundleStockQty</c> when no Pick List locations exist) per ERPNext PR #67622
+    /// (<c>packed_item.py: get_kept_component_rows</c>).
+    /// </summary>
+    public static IReadOnlyList<(Guid StaleRowId, decimal Qty)> MatchKeptPackedComponentRows(
+        decimal qtyPerUnit,
+        decimal bundleStockQty,
+        IReadOnlyList<Guid>? staleRowIds,
+        IReadOnlyList<(Guid? PreferredStaleRowId, decimal PackQty)>? pickListLocations,
+        int precision = 4)
+    {
+        var kept = new List<(Guid StaleRowId, decimal Qty)>();
+        if (staleRowIds == null || staleRowIds.Count == 0)
+        {
+            return kept;
+        }
+
+        var remaining = new List<Guid>(staleRowIds);
+        var fullQty = Math.Round(qtyPerUnit * bundleStockQty, precision, MidpointRounding.AwayFromZero);
+
+        if (pickListLocations == null || pickListLocations.Count == 0)
+        {
+            kept.Add((remaining[0], fullQty));
+            return kept;
+        }
+
+        foreach (var location in pickListLocations)
+        {
+            if (remaining.Count == 0)
+            {
+                break;
+            }
+
+            var matchIdx = location.PreferredStaleRowId.HasValue
+                ? remaining.IndexOf(location.PreferredStaleRowId.Value)
+                : -1;
+            if (matchIdx < 0)
+            {
+                matchIdx = 0;
+            }
+
+            var chosen = remaining[matchIdx];
+            remaining.RemoveAt(matchIdx);
+            kept.Add((chosen, Math.Round(location.PackQty, precision, MidpointRounding.AwayFromZero)));
+        }
+
+        return kept;
+    }
 }
 
 public readonly record struct PackedItemDeliveryInput(

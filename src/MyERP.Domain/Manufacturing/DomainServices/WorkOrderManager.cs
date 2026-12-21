@@ -2897,6 +2897,33 @@ public class WorkOrderManager : DomainService
         covered.ExceptWith(shortKeys);
         return covered;
     }
+
+    /// <summary>
+    /// Determines whether a submitted Closed or Completed Work Order still has unconsumed transferred
+    /// components eligible for Return Components per ERPNext PR #67347 (<c>work_order.js</c>):
+    /// aggregates <c>TransferredQty - ConsumedQty</c> per item across all required-item rows
+    /// (since <c>ConsumedQty</c> already includes <c>ReturnedQty</c> and transfers/consumption can
+    /// split across warehouse rows of the same item).
+    /// </summary>
+    public static bool HasPendingComponentsToReturn(
+        bool isSubmitted,
+        WorkOrderStatus status,
+        IEnumerable<(Guid ItemId, decimal TransferredQty, decimal ConsumedQty)>? requiredItems,
+        int precision = 4)
+    {
+        if (!isSubmitted || status is not (WorkOrderStatus.Closed or WorkOrderStatus.Completed) || requiredItems == null)
+        {
+            return false;
+        }
+
+        var pendingByItem = new Dictionary<Guid, decimal>();
+        foreach (var (itemId, transferredQty, consumedQty) in requiredItems)
+        {
+            pendingByItem[itemId] = pendingByItem.GetValueOrDefault(itemId, 0m) + transferredQty - consumedQty;
+        }
+
+        return pendingByItem.Values.Any(qty => Math.Round(qty, precision, MidpointRounding.AwayFromZero) > 0m);
+    }
 }
 
 public readonly record struct PlanWorkOrderOperationCoverage(

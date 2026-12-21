@@ -259,7 +259,7 @@ export class ContactManagerComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.contactService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadContacts(); },
-        error: () => this.toaster.error('::OperationFailed'),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

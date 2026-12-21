@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { SubscriptionService } from '../../proxy/sales/subscription.service';
 import type { SubscriptionDto } from '../../proxy/sales/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-subscription-list',
@@ -79,7 +80,7 @@ export class SubscriptionListComponent implements OnInit {
     this.service.getList(params)
       .subscribe({
         next: (r) => { this.subscriptions = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; },
-        error: () => { this.isLoading = false; this.toaster.error('::FailedToLoadData'); },
+        error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')); },
       });
   }
 
