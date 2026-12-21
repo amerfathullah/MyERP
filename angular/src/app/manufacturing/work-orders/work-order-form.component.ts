@@ -12,6 +12,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import type { CreateWorkOrderDto } from '../../proxy/manufacturing/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -53,7 +54,7 @@ export class WorkOrderFormComponent implements OnInit {
     sourceWarehouseId: [''],
     wipWarehouseId: [''],
     fgWarehouseId: [''],
-    plannedStartDate: [new Date().toISOString().split('T')[0]],
+    plannedStartDate: [todayLocalDate()],
     plannedEndDate: [''],
     notes: [''],
   });

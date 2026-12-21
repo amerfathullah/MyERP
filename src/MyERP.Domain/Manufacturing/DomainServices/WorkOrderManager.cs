@@ -2171,7 +2171,324 @@ public class WorkOrderManager : DomainService
 
         return (hasInput, isDone);
     }
+
+    /// <summary>
+    /// Evaluates a Plant Floor lot submission (for-quantity closing override, dynamic balance-ingredient
+    /// shift compensation, waiting-qty &amp; stock validation, and ±formula-tolerance variance checks)
+    /// per ERPNext PR #63842 (<c>work_order/services/plant_run/lot.py: Lot</c>).
+    /// </summary>
+    public static PlantLotEvaluationResult EvaluatePlantLot(PlantLotInput input)
+    {
+        const decimal epsilon = 0.001m;
+
+        var forQuantity = (input.IsLastLot && input.IsPackingStage)
+            ? Math.Max(input.OutputQty, input.ClosingQty)
+            : input.OutputQty;
+        var scale = input.OperationQty > 0m ? input.OutputQty / input.OperationQty : 0m;
+
+        var rows = input.Items ?? Array.Empty<PlantLotItemInput>();
+        var plannedByRow = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            plannedByRow[row.RowKey] = Math.Round(row.OperationPlannedQty * scale, 3, MidpointRounding.AwayFromZero);
+        }
+
+        // First pass: resolve non-balance rows.
+        var resolved = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            if (row.IsBalanceItem && !row.IsUpstreamInput)
+            {
+                continue;
+            }
+
+            if (row.RequestedQty.HasValue)
+            {
+                resolved[row.RowKey] = row.RequestedQty.Value;
+            }
+            else
+            {
+                resolved[row.RowKey] = row.IsUpstreamInput ? 0m : plannedByRow[row.RowKey];
+            }
+        }
+
+        // Second pass: resolve balance row(s) compensating weight shift of other non-input materials.
+        foreach (var row in rows)
+        {
+            if (!row.IsBalanceItem || row.IsUpstreamInput)
+            {
+                continue;
+            }
+
+            var shift = 0m;
+            foreach (var other in rows)
+            {
+                if (other.IsUpstreamInput || other.IsBalanceItem || other.WeightFactor <= 0m)
+                {
+                    continue;
+                }
+
+                shift += (resolved[other.RowKey] - plannedByRow[other.RowKey]) / other.WeightFactor;
+            }
+
+            var balanceFactor = row.WeightFactor > 0m ? row.WeightFactor : 1m;
+            resolved[row.RowKey] = Math.Round(
+                plannedByRow[row.RowKey] - shift * balanceFactor,
+                3,
+                MidpointRounding.AwayFromZero);
+        }
+
+        string? stageError = null;
+        if (input.LotShare <= 0m || input.OutputQty <= 0m)
+        {
+            stageError = input.WaitsForEarlierStages
+                ? "Finish some of the quantity in the operations before this one first"
+                : "Pass some of the semi-finished goods to this operation first";
+        }
+
+        var rowErrors = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            var qty = resolved[row.RowKey];
+            var displayName = !string.IsNullOrWhiteSpace(row.ItemName) ? row.ItemName : row.ItemCode;
+
+            if (row.IsUpstreamInput)
+            {
+                if (qty < 0m || qty > row.WaitingQty + epsilon)
+                {
+                    rowErrors[row.RowKey] =
+                        $"Only {Math.Round(row.WaitingQty, 3, MidpointRounding.AwayFromZero)} {row.Uom} of {displayName} is waiting from {row.SourceStageName}";
+                }
+                continue;
+            }
+
+            if (qty <= 0m)
+            {
+                rowErrors[row.RowKey] = $"{displayName} needs a quantity above zero";
+                continue;
+            }
+
+            if (qty > row.InStockQty + epsilon && !row.AllowNegativeStock)
+            {
+                rowErrors[row.RowKey] =
+                    $"Only {Math.Round(row.InStockQty, 3, MidpointRounding.AwayFromZero)} {row.Uom} of {displayName} is in stock";
+                continue;
+            }
+
+            var planned = plannedByRow[row.RowKey];
+            if (!row.IsBalanceItem && planned > 0m)
+            {
+                var variance = (qty - planned) / planned * 100m;
+                if (Math.Abs(variance) > input.FormulaTolerance + 0.0001m)
+                {
+                    var roundedVariance = Math.Round(Math.Abs(variance), 1, MidpointRounding.AwayFromZero);
+                    rowErrors[row.RowKey] =
+                        $"{displayName} is {roundedVariance}% off the formula. The allowed range is ±{input.FormulaTolerance}%.";
+                }
+            }
+        }
+
+        var allErrors = new List<string>();
+        if (!string.IsNullOrWhiteSpace(stageError))
+        {
+            allErrors.Add(stageError);
+        }
+        allErrors.AddRange(rowErrors.Values);
+
+        return new PlantLotEvaluationResult(
+            input.OutputQty,
+            forQuantity,
+            resolved,
+            plannedByRow,
+            stageError,
+            rowErrors,
+            allErrors);
+    }
+
+    /// <summary>
+    /// Validates user-picked Serial/Batch selections for a Plant Floor Stock Entry
+    /// per ERPNext PR #63842 (<c>work_order/services/plant_run/picks.py: PickedSerialBatch</c>):
+    /// - Rejects picks for materials not consumed by the operation.
+    /// - Rejects picks when the row already carries an inherited <c>SerialAndBatchBundle</c>.
+    /// - Requires picked serial count or positive batch quantity sum to equal <c>Qty * ConversionFactor</c>.
+    /// </summary>
+    public static void ValidatePlantPickedSerialBatch(
+        IReadOnlyDictionary<string, PlantPickTargetRow> entryRowsByJobCardItem,
+        IReadOnlyDictionary<string, PlantSerialBatchPick>? picks,
+        int precision = 3)
+    {
+        if (picks == null || picks.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var (jobCardItemKey, pick) in picks)
+        {
+            if (!entryRowsByJobCardItem.TryGetValue(jobCardItemKey, out var row))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Serial and batch nos were picked for a material this operation does not consume");
+            }
+
+            if (!string.IsNullOrWhiteSpace(row.ExistingSerialAndBatchBundle))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("itemCode", row.ItemCode)
+                    .WithData("detail", $"{row.ItemCode} already takes its serial and batch nos from the operation before");
+            }
+
+            var serialCount = pick.SerialNos?.Count ?? 0;
+            var pickedQty = serialCount > 0
+                ? (decimal)serialCount
+                : (pick.BatchQuantities?.Values.Where(q => q > 0m).Sum() ?? 0m);
+            var requiredQty = row.Qty * (row.ConversionFactor > 0m ? row.ConversionFactor : 1m);
+
+            var roundedPicked = Math.Round(pickedQty, precision, MidpointRounding.AwayFromZero);
+            var roundedRequired = Math.Round(requiredQty, precision, MidpointRounding.AwayFromZero);
+            if (roundedPicked != roundedRequired)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("itemCode", row.ItemCode)
+                    .WithData("requiredQty", roundedRequired)
+                    .WithData("pickedQty", roundedPicked)
+                    .WithData("detail", $"Pick {roundedRequired} of {row.ItemCode}. The picked serial and batch nos add up to {roundedPicked}.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Resolves the Plant Floor UI phase (<c>done</c>, <c>waiting</c>, <c>ready</c>, <c>processing</c>)
+    /// for a stage per ERPNext PR #63842 (<c>work_order/services/plant_run/state.py: PlantRunState.get_phase</c>).
+    /// </summary>
+    public static string ResolvePlantStagePhase(
+        bool isStageDone,
+        bool hasCard,
+        bool isCardSubmitted,
+        bool hasStartedAt,
+        bool hasMaterials,
+        bool skipMaterialTransfer,
+        bool hasAnyTransferredMaterial)
+    {
+        if (isStageDone)
+        {
+            return "done";
+        }
+
+        if (!hasCard || isCardSubmitted || !hasStartedAt)
+        {
+            return "waiting";
+        }
+
+        if (hasMaterials && !skipMaterialTransfer && !hasAnyTransferredMaterial)
+        {
+            return "ready";
+        }
+
+        return "processing";
+    }
+
+    /// <summary>
+    /// Merges overlapping Job Card time-log spans across a Plant Run so concurrent parallel operations
+    /// are not double-counted, returning total elapsed <c>WorkedSeconds</c> and <c>RunningSince</c>
+    /// if any span is still open per ERPNext PR #63842 (<c>plant_run/state.py: get_union_timing</c>).
+    /// </summary>
+    public static (double WorkedSeconds, DateTime? RunningSince) ComputeUnionWorkedTiming(
+        IEnumerable<(DateTime? FromTime, DateTime? ToTime)>? timeLogs)
+    {
+        if (timeLogs == null)
+        {
+            return (0d, null);
+        }
+
+        var spans = timeLogs
+            .Where(l => l.FromTime.HasValue)
+            .Select(l => (Start: l.FromTime!.Value, End: l.ToTime))
+            .OrderBy(s => s.Start)
+            .ThenBy(s => s.End ?? DateTime.MaxValue)
+            .ToList();
+
+        double worked = 0d;
+        DateTime? currentStart = null;
+        DateTime? currentEnd = null;
+
+        foreach (var (spanStart, spanEnd) in spans)
+        {
+            if (currentStart.HasValue && (!currentEnd.HasValue || spanStart <= currentEnd.Value))
+            {
+                if (!currentEnd.HasValue || !spanEnd.HasValue)
+                {
+                    currentEnd = null;
+                }
+                else if (spanEnd.Value > currentEnd.Value)
+                {
+                    currentEnd = spanEnd.Value;
+                }
+                continue;
+            }
+
+            if (currentStart.HasValue && currentEnd.HasValue)
+            {
+                worked += (currentEnd.Value - currentStart.Value).TotalSeconds;
+            }
+
+            currentStart = spanStart;
+            currentEnd = spanEnd;
+        }
+
+        if (currentStart.HasValue && currentEnd.HasValue)
+        {
+            worked += (currentEnd.Value - currentStart.Value).TotalSeconds;
+        }
+
+        var runningSince = currentStart.HasValue && !currentEnd.HasValue ? currentStart : null;
+        return (worked, runningSince);
+    }
 }
+
+public sealed record PlantLotInput(
+    decimal OperationQty,
+    decimal LotShare,
+    decimal OutputQty,
+    decimal ClosingQty,
+    bool IsLastLot,
+    bool IsPackingStage,
+    bool WaitsForEarlierStages,
+    decimal FormulaTolerance,
+    IReadOnlyList<PlantLotItemInput> Items);
+
+public sealed record PlantLotItemInput(
+    string RowKey,
+    string ItemCode,
+    string? ItemName,
+    string Uom,
+    decimal OperationPlannedQty,
+    decimal? RequestedQty,
+    bool IsUpstreamInput = false,
+    decimal WaitingQty = 0m,
+    string? SourceStageName = null,
+    bool IsBalanceItem = false,
+    decimal WeightFactor = 1m,
+    decimal InStockQty = 0m,
+    bool AllowNegativeStock = false);
+
+public sealed record PlantLotEvaluationResult(
+    decimal OutputQty,
+    decimal ForQuantity,
+    IReadOnlyDictionary<string, decimal> ResolvedQuantities,
+    IReadOnlyDictionary<string, decimal> PlannedQuantities,
+    string? StageError,
+    IReadOnlyDictionary<string, string> RowErrors,
+    IReadOnlyList<string> AllErrors);
+
+public sealed record PlantPickTargetRow(
+    string ItemCode,
+    decimal Qty,
+    decimal ConversionFactor = 1m,
+    string? ExistingSerialAndBatchBundle = null);
+
+public sealed record PlantSerialBatchPick(
+    IReadOnlyList<string>? SerialNos = null,
+    IReadOnlyDictionary<string, decimal>? BatchQuantities = null);
 
 public sealed record WorkOrderOperationCostInput(
     Guid OperationId,

@@ -775,7 +775,7 @@ export class SalesInvoiceFormComponent implements OnInit {
       return;
     }
     this.isMultiCurrency.set(true);
-    const issueDate = this.form.get('issueDate')?.value || new Date().toISOString().split('T')[0];
+    const issueDate = this.form.get('issueDate')?.value || todayLocalDate();
     this.currencyExchangeService.getRate(currency, baseCurrency, issueDate).subscribe({
       next: (result) => {
         if (result?.rate) {
@@ -802,7 +802,7 @@ export class SalesInvoiceFormComponent implements OnInit {
       return;
     }
 
-    const issueDate = this.form.get('issueDate')?.value || new Date().toISOString().split('T')[0];
+    const issueDate = this.form.get('issueDate')?.value || todayLocalDate();
     const grandTotal = this.calcResult.grandTotal;
     const schedule: { dueDate: string; portion: number; amount: number }[] = [];
 

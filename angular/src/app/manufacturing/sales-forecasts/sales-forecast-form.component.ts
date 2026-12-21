@@ -12,6 +12,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 /**
  * Sales Forecast form — pick items + a parent warehouse, project demand rows across
@@ -145,7 +146,7 @@ export class SalesForecastFormComponent implements OnInit {
   selectedItemIds = signal<Set<string>>(new Set());
 
   form: { fromDate: string; frequency: SalesForecastFrequency; demandNumber: number; parentWarehouseId: string } = {
-    fromDate: new Date().toISOString().substring(0, 10),
+    fromDate: todayLocalDate(),
     frequency: SalesForecastFrequency.Monthly,
     demandNumber: 6,
     parentWarehouseId: '',

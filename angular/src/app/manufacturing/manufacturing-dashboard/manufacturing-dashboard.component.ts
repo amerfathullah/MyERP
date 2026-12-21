@@ -7,6 +7,7 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { ProductionScheduleComponent } from '../production-schedule/production-schedule.component';
 import { MaterialShortageSummaryComponent } from '../material-shortage-summary/material-shortage-summary.component';
@@ -381,7 +382,7 @@ export class ManufacturingDashboardComponent implements OnInit {
 
     this.mfgService.getWorkOrderList({ maxResultCount: 200, skipCount: 0, sorting: 'creationTime desc', companyId } as any).subscribe({
       next: (res: any) => {
-        const today = new Date().toISOString().substring(0, 10);
+        const today = todayLocalDate();
         const items: WoBoardItem[] = (res.items ?? []).map((wo: any) => ({
           id: wo.id,
           orderNumber: wo.orderNumber ?? wo.workOrderNumber ?? '—',

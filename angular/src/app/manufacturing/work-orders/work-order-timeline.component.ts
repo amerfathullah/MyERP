@@ -8,6 +8,7 @@ import { FormsModule } from '@angular/forms';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface WoTimelineItem {
   id: string;
@@ -49,7 +50,7 @@ export class WorkOrderTimelineComponent implements OnInit {
   dayHeaders = computed(() => {
     const days: { label: string; date: string; isWeekend: boolean; isToday: boolean }[] = [];
     const start = new Date(this.viewStartDate());
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayLocalDate();
     for (let i = 0; i < this.totalDays(); i++) {
       const d = new Date(start.getTime() + i * 86400000);
       const dateStr = d.toISOString().slice(0, 10);

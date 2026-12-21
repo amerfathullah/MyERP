@@ -11,6 +11,7 @@ import { ItemPickerComponent } from '../../../shared/components/item-picker/item
 import { LHDN_CLASSIFICATION_CODES } from '../../../shared/constants/lhdn-classification-codes';
 import type { ItemDto } from '../../../proxy/inventory/models';
 import type { BlanketOrderDto } from '../../../proxy/sales/models';
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-invoice-item-grid',
@@ -423,7 +424,7 @@ export class InvoiceItemGridComponent {
       itemId,
       qty,
       amount: qty * rate,
-      transactionDate: new Date().toISOString().split('T')[0],
+      transactionDate: todayLocalDate(),
     }).subscribe({
       next: (results) => {
         if (results && results.length > 0) {

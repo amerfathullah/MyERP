@@ -34,6 +34,7 @@ import { DocumentPrintService } from '../../proxy/core/document-print.service';
 import { downloadPdfFromResult } from '../../shared/utils/pdf-download.util';
 import type { ProformaInvoiceDto, ProformedTotalsDto, SalesOrderDto, DeliveryScheduleEntryDto, SalesTeamAllocationInputDto } from '../../proxy/sales/models';
 import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-sales-order-detail',
@@ -92,7 +93,7 @@ export class SalesOrderDetailComponent implements OnInit {
   deliverySelectionItems = signal<{ salesOrderItemId?: string; itemId: string; description: string; pendingQty: number; deliverQty: number; selected: boolean }[]>([]);
   allDeliveryItemsSelected = computed(() => this.deliverySelectionItems().length > 0 && this.deliverySelectionItems().every(i => i.selected));
   deliveryItemsReadyCount = computed(() => this.deliverySelectionItems().filter(i => i.selected && i.deliverQty > 0).length);
-  untilDeliveryDate = signal<string>(new Date().toISOString().substring(0, 10));
+  untilDeliveryDate = signal<string>(todayLocalDate());
   isCreatingDN = signal(false);
 
   // Purchase Order Selection state

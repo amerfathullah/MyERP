@@ -17,6 +17,7 @@ import type { SupplierDto } from '../../proxy/purchasing/models';
 import type { ItemDto } from '../../proxy/inventory/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface SubscriptionPlanRow {
   itemId: string;
@@ -172,7 +173,7 @@ export class SubscriptionFormComponent implements OnInit {
     partyType: 'Customer',
     partyName: '',
     billingInterval: 'Monthly',
-    startDate: new Date().toISOString().split('T')[0],
+    startDate: todayLocalDate(),
     plans: [{ itemId: '', itemName: '', qty: 1, rate: 0 }],
   };
 
