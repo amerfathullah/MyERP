@@ -2806,6 +2806,31 @@ public class WorkOrderManager : DomainService
             .Where(row => !row.HasFinishedGood && seqById[row.OperationId] > currentSeq)
             .Sum(row => row.ProcessLossQty);
     }
+
+    /// <summary>
+    /// Computes a Work Order's <c>PlannedEndDate</c> from the latest operation <c>PlannedEndTime</c>
+    /// across all operations (rather than taking only the final row) per ERPNext PR #67900
+    /// (<c>work_order/services/operations.py</c>): parallel operations share a <c>SequenceId</c>, so an
+    /// earlier row may finish later than the last row.
+    /// </summary>
+    public static DateTime? ResolvePlannedEndDate(IEnumerable<DateTime?>? operationPlannedEndTimes)
+    {
+        if (operationPlannedEndTimes == null)
+        {
+            return null;
+        }
+
+        DateTime? latest = null;
+        foreach (var endTime in operationPlannedEndTimes)
+        {
+            if (endTime.HasValue && (!latest.HasValue || endTime.Value > latest.Value))
+            {
+                latest = endTime.Value;
+            }
+        }
+
+        return latest;
+    }
 }
 
 public readonly record struct WorkOrderOperationLossRow(

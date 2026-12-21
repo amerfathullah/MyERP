@@ -8,6 +8,7 @@ import type { PaymentRequestDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { PageEvent, PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { RouterModule } from '@angular/router';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -115,17 +116,9 @@ export class PaymentRequestListComponent implements OnInit {
         this.items.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   getStatusClass(s: number) {
     return s === 0 ? 'bg-secondary' : s === 1 ? 'bg-info' : s === 2 ? 'bg-success' : 'bg-danger';
   }

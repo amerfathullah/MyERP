@@ -12,6 +12,7 @@ import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import type { AccountDto, OpeningStatusDto } from '../../proxy/accounting/models';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-opening-balance',
@@ -357,7 +358,7 @@ export class OpeningBalanceComponent implements OnInit {
       },
       error: (err: any) => {
         this.savingInvoices.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -446,15 +447,8 @@ export class OpeningBalanceComponent implements OnInit {
       },
       error: (err: any) => {
         this.saving.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

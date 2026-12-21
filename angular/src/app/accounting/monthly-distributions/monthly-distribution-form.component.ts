@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { MonthlyDistributionService } from '../../proxy/accounting/monthly-distribution.service';
 import { FiscalYearService } from '../../proxy/accounting/fiscal-year.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -126,15 +127,8 @@ export class MonthlyDistributionFormComponent implements OnInit {
       },
       error: (err) => {
         this.saving.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToSaveMonthlyDistribution'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveMonthlyDistribution'));
       },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

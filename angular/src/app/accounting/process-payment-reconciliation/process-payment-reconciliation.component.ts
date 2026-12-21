@@ -8,6 +8,7 @@ import { LoadingOverlayComponent } from '../../shared/components/loading-overlay
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ProcessPaymentReconciliationService } from '../../proxy/accounting/process-payment-reconciliation.service';
 import type { ProcessPaymentReconciliationDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS = ['Draft', 'Queued', 'Running', 'Completed', 'PartiallyReconciled', 'Failed', 'Cancelled', 'Paused'] as const;
 
@@ -153,7 +154,7 @@ export class ProcessPaymentReconciliationComponent implements OnInit {
     const cid = this.companyContext.currentCompanyId();
     this.service.getList({ companyId: cid ?? undefined, maxResultCount: 50 } as any).subscribe({
       next: res => { this.items = res.items ?? []; this.isLoading = false; },
-      error: (err: any) => { this.isLoading = false; this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -177,7 +178,7 @@ export class ProcessPaymentReconciliationComponent implements OnInit {
         this.loadData();
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.creating = false;
       },
     });
@@ -186,7 +187,7 @@ export class ProcessPaymentReconciliationComponent implements OnInit {
   submitItem(item: ProcessPaymentReconciliationDto) {
     this.service.submit(item.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.loadData(); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -195,7 +196,7 @@ export class ProcessPaymentReconciliationComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(item.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -211,31 +212,23 @@ export class ProcessPaymentReconciliationComponent implements OnInit {
           errorLog: progress.errorLog ?? i.errorLog,
         } : i);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   pauseItem(item: ProcessPaymentReconciliationDto) {
     this.service.pause(item.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullyPaused'); this.loadData(); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   resumeItem(item: ProcessPaymentReconciliationDto) {
     this.service.resume(item.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullyResumed'); this.loadData(); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   statusClass(status: number): string {
     return ['bg-secondary', 'bg-info', 'bg-warning text-dark', 'bg-success', 'bg-primary', 'bg-danger', 'bg-dark', 'bg-warning text-dark'][status] ?? 'bg-secondary';
   }

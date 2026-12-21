@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ChequePrintTemplateService } from '../../proxy/accounting/cheque-print-template.service';
 import { ChequeSize } from '../../proxy/accounting/cheque-size.enum';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-cheque-print-template-form',
@@ -295,14 +296,7 @@ export class ChequePrintTemplateFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/accounting/cheque-print-templates']);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

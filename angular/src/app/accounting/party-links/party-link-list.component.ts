@@ -8,6 +8,7 @@ import { PartyLinkService } from '../../proxy/accounting/party-link.service';
 import type { PartyLinkDto } from '../../proxy/accounting/models';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-party-link-list',
@@ -110,12 +111,12 @@ export class PartyLinkListComponent implements OnInit {
     this.customerService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any)
       .subscribe({
         next: (r) => this.customers.set(r.items ?? []),
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     this.supplierService.getList({ skipCount: 0, maxResultCount: 500, sorting: '' } as any)
       .subscribe({
         next: (r) => this.suppliers.set(r.items ?? []),
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 
@@ -123,7 +124,7 @@ export class PartyLinkListComponent implements OnInit {
     this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any)
       .subscribe({
         next: (r) => this.items.set(r.items ?? []),
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 
@@ -137,7 +138,7 @@ export class PartyLinkListComponent implements OnInit {
     if (this.form.invalid) return;
     this.service.create(this.form.getRawValue() as any).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.load(); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::CreateFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::CreateFailed')),
     });
   }
 
@@ -146,16 +147,9 @@ export class PartyLinkListComponent implements OnInit {
       if (status === 'confirm') {
         this.service.delete(item.id!).subscribe({
           next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::DeleteFailed')),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
         });
       }
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

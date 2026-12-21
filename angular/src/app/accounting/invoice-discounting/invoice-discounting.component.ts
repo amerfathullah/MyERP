@@ -11,6 +11,7 @@ import { AccountService } from '../../proxy/accounting/account.service';
 import type { AccountDto } from '../../proxy/accounting/models';
 import type { InvoiceDiscountingDto, InvoiceForDiscountingDto } from '../../proxy/accounting/models';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS = ['Draft', 'Sanctioned', 'Disbursed', 'Settled', 'Cancelled'] as const;
 
@@ -279,7 +280,7 @@ export class InvoiceDiscountingComponent implements OnInit {
           (a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid)
         );
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -290,7 +291,7 @@ export class InvoiceDiscountingComponent implements OnInit {
       next: res => { this.items = res.items ?? []; this.isLoading = false; },
       error: (err: any) => {
         this.isLoading = false;
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -311,7 +312,7 @@ export class InvoiceDiscountingComponent implements OnInit {
       },
       error: (err: any) => {
         this.loadingEligible = false;
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -344,7 +345,7 @@ export class InvoiceDiscountingComponent implements OnInit {
         this.loadData();
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.creating = false;
       },
     });
@@ -365,7 +366,7 @@ export class InvoiceDiscountingComponent implements OnInit {
   submit(item: InvoiceDiscountingDto) {
     this.invoiceDiscountingService.submit(item.id!, this.submitForm).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.submitTargetId = null; this.loadData(); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -378,14 +379,14 @@ export class InvoiceDiscountingComponent implements OnInit {
   disburse(item: InvoiceDiscountingDto) {
     this.invoiceDiscountingService.disburse(item.id!, this.disburseForm).subscribe({
       next: () => { this.toaster.success('::SuccessfullyDisbursed'); this.disburseTargetId = null; this.loadData(); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   settle(item: InvoiceDiscountingDto) {
     this.invoiceDiscountingService.settle(item.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullyClosed'); this.loadData(); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -394,19 +395,12 @@ export class InvoiceDiscountingComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.invoiceDiscountingService.cancel(item.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
 
   statusClass(status?: number): string {
     return ['bg-warning text-dark', 'bg-info', 'bg-primary', 'bg-success', 'bg-secondary'][status ?? 0];
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

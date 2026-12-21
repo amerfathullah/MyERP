@@ -10,6 +10,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { SalesInvoiceService } from '../../proxy/sales/sales-invoice.service';
 import { PurchaseInvoiceService } from '../../proxy/purchasing/purchase-invoice.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface OutstandingInvoice {
   id: string;
@@ -98,7 +99,7 @@ export class OutstandingInvoicesComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -174,12 +175,5 @@ export class OutstandingInvoicesComponent implements OnInit {
     exportToCsv(`outstanding-${this.partyType.toLowerCase()}s.csv`, this.invoices(), [
       'invoiceNumber', 'partyName', 'issueDate', 'dueDate', 'grandTotal', 'outstandingAmount', 'daysOverdue',
     ]);
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

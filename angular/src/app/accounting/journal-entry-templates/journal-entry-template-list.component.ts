@@ -8,6 +8,7 @@ import { JournalEntryTemplateService } from '../../proxy/accounting/journal-entr
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { JournalEntryTemplateDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-journal-entry-template-list',
@@ -102,7 +103,7 @@ export class JournalEntryTemplateListComponent implements OnInit {
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -112,17 +113,10 @@ export class JournalEntryTemplateListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(t.id!).subscribe({
         next: () => this.loadData(),
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::DeleteFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
       });
     });
   }
 
   onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.loadData(); }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
 }

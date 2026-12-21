@@ -6,6 +6,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { AccountingPeriodService } from '../../proxy/accounting/accounting-period.service';
 import type { AccountingPeriodDto } from '../../proxy/accounting/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -75,7 +76,7 @@ export class AccountingPeriodListComponent implements OnInit {
   loadData() {
     this.periodService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: (res) => this.periods.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -87,15 +88,8 @@ export class AccountingPeriodListComponent implements OnInit {
           this.toaster.success('::SuccessfullyClosed');
           this.loadData();
         },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

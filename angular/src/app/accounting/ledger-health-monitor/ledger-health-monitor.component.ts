@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { LedgerHealthRecordDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-ledger-health-monitor',
@@ -118,7 +119,7 @@ export class LedgerHealthMonitorComponent implements OnInit {
       next: s => {
         this.settings = { isEnabled: s.isEnabled ?? false, lookbackPeriodDays: s.lookbackPeriodDays ?? 30 };
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -130,7 +131,7 @@ export class LedgerHealthMonitorComponent implements OnInit {
       next: r => { this.records.set(r.items ?? []); this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -145,7 +146,7 @@ export class LedgerHealthMonitorComponent implements OnInit {
       lookbackPeriodDays: this.settings.lookbackPeriodDays,
     }).subscribe({
       next: () => { this.isSaving.set(false); this.toaster.success('::SuccessfullySaved'); },
-      error: (err: any) => { this.isSaving.set(false); this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')); },
+      error: (err: any) => { this.isSaving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')); },
     });
   }
 
@@ -159,14 +160,7 @@ export class LedgerHealthMonitorComponent implements OnInit {
         this.lastRunHealthy.set(result.isHealthy ?? true);
         this.loadRecords();
       },
-      error: (err: any) => { this.isRunning.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.isRunning.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

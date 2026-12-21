@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { formatLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface ClosingBalanceItem {
   accountName: string;
@@ -171,7 +172,7 @@ export class AccountClosingBalanceComponent implements OnInit {
           this.status.set(s as any);
           if ((s as any).latestPeriod) this.period = (s as any).latestPeriod;
         },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
   }
 
@@ -184,7 +185,7 @@ export class AccountClosingBalanceComponent implements OnInit {
         next: items => { this.balances.set((items as any)?.items ?? items ?? []); this.isLoading.set(false); },
         error: (err: any) => {
           this.isLoading.set(false);
-          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         }
       });
   }
@@ -204,18 +205,10 @@ export class AccountClosingBalanceComponent implements OnInit {
       },
       error: (err: any) => {
         this.isRebuilding.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   exportCsv(): void {
     const rows = this.balances().map(b => ({
       'Account Code': b.accountCode,

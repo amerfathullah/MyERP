@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { PaymentOrderService } from '../../proxy/accounting/payment-order.service';
 import type { PaymentOrderDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
 
@@ -69,7 +70,7 @@ export class PaymentOrderListComponent implements OnInit {
     this.service.getList({ companyId: companyId ?? undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any)
       .subscribe({
         next: (r) => this.items.set(r.items ?? []),
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 
@@ -85,12 +86,5 @@ export class PaymentOrderListComponent implements OnInit {
       case 'Draft': return 'bg-secondary';
       default: return 'bg-info';
     }
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

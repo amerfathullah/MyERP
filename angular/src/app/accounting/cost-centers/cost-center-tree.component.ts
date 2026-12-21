@@ -6,6 +6,7 @@ import { CostCenterService } from '../../proxy/accounting/cost-center.service';
 import type { CostCenterDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface CcNode {
   id: string;
@@ -135,7 +136,7 @@ export class CostCenterTreeComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -165,14 +166,7 @@ export class CostCenterTreeComponent implements OnInit {
     if (!this.formName) return;
     this.service.create({ name: this.formName, parentId: this.formParentId || undefined, isGroup: this.formIsGroup, companyId: this.companyContext.currentCompanyId() } as any).subscribe({
       next: () => { this.toaster.success('MyERP::SuccessfullySaved'); this.showForm = false; this.loadData(); },
-      error: (err) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

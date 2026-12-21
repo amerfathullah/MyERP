@@ -188,6 +188,25 @@ public class LeadManager : DomainService
                 .WithData("detail", "Lead Owner cannot be same as the Lead Email Address.");
         }
     }
+
+    /// <summary>
+    /// Resolves the Contact full name created during portal signup when checking whether a user's
+    /// resolved email already has a linked Contact on the alternate party type (<c>Customer</c> / <c>Supplier</c>)
+    /// per ERPNext PR #69638 (<c>portal/utils.py: create_customer_or_supplier</c>).
+    /// </summary>
+    public static string ResolvePortalPartyContactFullName(
+        string fullName,
+        string targetPartyType,
+        bool existsInAlternatePartyType)
+    {
+        var baseName = fullName?.Trim() ?? string.Empty;
+        if (!existsInAlternatePartyType || string.IsNullOrWhiteSpace(targetPartyType))
+        {
+            return baseName;
+        }
+
+        return $"{baseName}-{targetPartyType.Trim()}";
+    }
 }
 
 public readonly record struct CrmNoteKey(string Note, string AddedBy, DateTime AddedOn);

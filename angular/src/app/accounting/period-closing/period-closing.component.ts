@@ -14,6 +14,7 @@ import { AccountService } from '../../proxy/accounting/account.service';
 import { FiscalYearService } from '../../proxy/accounting/fiscal-year.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -56,7 +57,7 @@ export class PeriodClosingComponent implements OnInit {
     // Load companies for dropdown
     this.companyService.getList({ skipCount: 0, maxResultCount: 50, sorting: '' }).subscribe({
       next: (res: any) => this.companies.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     // Auto-fill companyId from context
     const cid = this.companyContext.currentCompanyId();
@@ -92,14 +93,14 @@ export class PeriodClosingComponent implements OnInit {
         (res.items ?? []).forEach((a: any) => { map[a.id] = `${a.accountCode} - ${a.accountName}`; });
         this.accountNames.set(map);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   private loadFiscalYears(companyId: string): void {
     this.fiscalYearService.getList({ companyId, skipCount: 0, maxResultCount: 50, sorting: '' } as any).subscribe({
       next: (res: any) => this.fiscalYears.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -113,7 +114,7 @@ export class PeriodClosingComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -129,7 +130,7 @@ export class PeriodClosingComponent implements OnInit {
         this.loadData();
         this.showCreateForm.set(false);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -172,7 +173,7 @@ export class PeriodClosingComponent implements OnInit {
         this.toaster.success('::SuccessfullySubmitted');
         this.loadData();
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -184,7 +185,7 @@ export class PeriodClosingComponent implements OnInit {
           this.toaster.success('::SuccessfullyCancelled');
           this.loadData();
         },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -205,15 +206,8 @@ export class PeriodClosingComponent implements OnInit {
       next: entries => this.glEntries.set(entries ?? []),
       error: (err: any) => {
         this.glEntries.set([]);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

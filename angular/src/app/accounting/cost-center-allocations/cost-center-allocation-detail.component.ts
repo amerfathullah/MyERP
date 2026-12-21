@@ -8,6 +8,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
 import { CostCenterAllocationService } from '../../proxy/accounting/cost-center-allocation.service';
 import { CostCenterService } from '../../proxy/accounting/cost-center.service';
 import type { CostCenterAllocationDto, CostCenterAllocationEntryDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface CostCenterLookup {
   id: string;
@@ -109,13 +110,6 @@ export class CostCenterAllocationDetailComponent implements OnInit {
   }
 
   private handleError(err: any) {
-    this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 }

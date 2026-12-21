@@ -9,6 +9,7 @@ import { JournalEntryTemplateService } from '../../proxy/accounting/journal-entr
 import { AccountService } from '../../proxy/accounting/account.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AccountDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const VOUCHER_TYPES: { value: number; key: string }[] = [
   { value: 0, key: 'JournalEntry' },
@@ -190,16 +191,9 @@ export class JournalEntryTemplateFormComponent implements OnInit {
         this.router.navigate(['/accounting/journal-entry-templates']);
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, '::SaveFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
         this.isSaving.set(false);
       },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

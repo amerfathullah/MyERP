@@ -10,6 +10,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { PaymentLedgerRepostResultDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const ALLOWED_TYPES = ['SalesInvoice', 'PurchaseInvoice', 'PaymentEntry', 'JournalEntry'] as const;
 
@@ -158,7 +159,7 @@ export class PaymentLedgerRepostComponent implements OnInit {
           next: res => this.voucherOptions.set((res.items ?? []).filter(i => i.id).map(i => ({ id: i.id!, label: i.invoiceNumber || i.id! }))),
           error: (err: any) => {
             this.voucherOptions.set([]);
-            this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+            this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           },
         });
         break;
@@ -167,7 +168,7 @@ export class PaymentLedgerRepostComponent implements OnInit {
           next: res => this.voucherOptions.set((res.items ?? []).filter(i => i.id).map(i => ({ id: i.id!, label: i.invoiceNumber || i.id! }))),
           error: (err: any) => {
             this.voucherOptions.set([]);
-            this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+            this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           },
         });
         break;
@@ -176,7 +177,7 @@ export class PaymentLedgerRepostComponent implements OnInit {
           next: res => this.voucherOptions.set((res.items ?? []).filter(p => p.id).map(p => ({ id: p.id!, label: p.paymentNumber || p.id! }))),
           error: (err: any) => {
             this.voucherOptions.set([]);
-            this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+            this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           },
         });
         break;
@@ -185,7 +186,7 @@ export class PaymentLedgerRepostComponent implements OnInit {
           next: res => this.voucherOptions.set((res.items ?? []).filter(j => j.id).map(j => ({ id: j.id!, label: j.entryNumber || j.id! }))),
           error: (err: any) => {
             this.voucherOptions.set([]);
-            this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+            this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           },
         });
         break;
@@ -211,7 +212,7 @@ export class PaymentLedgerRepostComponent implements OnInit {
       },
       error: (err: any) => {
         this.isProcessing.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -232,15 +233,8 @@ export class PaymentLedgerRepostComponent implements OnInit {
       },
       error: (err: any) => {
         this.isProcessing.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

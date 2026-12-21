@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using MyERP.Accounting.DomainServices;
+using MyERP.Core.Entities;
 using MyERP.Manufacturing.Entities;
 using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
@@ -369,6 +371,38 @@ public class BomValidationService : DomainService
                 .WithData("detail",
                     "Cannot disable Enable Operations & Job Cards, as there are BOMs with operations.");
         }
+    }
+
+    /// <summary>
+    /// Resolves a BOM item's expense account fallback for <paramref name="company"/> via
+    /// <see cref="CompanyDefaultAccountRegistry"/> (<c>STOCK_ADJUSTMENT</c>) when the item has no
+    /// expense account or its configured account belongs to a different company per ERPNext PR #69258
+    /// (<c>bom.py: _set_default_accounts_for_items / _get_company_fallback</c>).
+    /// Returns null when <paramref name="company"/> is null.
+    /// </summary>
+    public static Guid? ResolveBomItemCompanyFallbackAccount(
+        Company? company,
+        Guid? itemExpenseAccountId,
+        Guid? itemExpenseAccountCompanyId)
+    {
+        if (company == null)
+        {
+            return null;
+        }
+
+        var belongsToOtherCompany = itemExpenseAccountCompanyId.HasValue
+            && itemExpenseAccountCompanyId.Value != Guid.Empty
+            && itemExpenseAccountCompanyId.Value != company.Id;
+
+        if (!itemExpenseAccountId.HasValue || itemExpenseAccountId.Value == Guid.Empty || belongsToOtherCompany)
+        {
+            return CompanyDefaultAccountRegistry.ResolveDefaultAccountId(
+                company,
+                CompanyDefaultAccountRegistry.StockAdjustment,
+                required: false);
+        }
+
+        return itemExpenseAccountId.Value;
     }
 }
 

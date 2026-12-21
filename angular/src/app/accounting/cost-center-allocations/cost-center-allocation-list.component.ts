@@ -7,6 +7,7 @@ import { CostCenterAllocationService } from '../../proxy/accounting/cost-center-
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface AllocationEntry {
   id?: string;
@@ -231,14 +232,14 @@ export class CostCenterAllocationListComponent implements OnInit {
         this.newAllocation = { mainCostCenterId: '', validFrom: todayLocalDate(), entries: [{ childCostCenterId: '', percentage: 0 }] };
         this.loadAllocations();
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
   toggleActive(id: string) {
     this.costCenterAllocationService.toggleActive(id).subscribe({
       next: () => this.loadAllocations(),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -247,19 +248,12 @@ export class CostCenterAllocationListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.costCenterAllocationService.delete(id).subscribe({
         next: () => this.loadAllocations(),
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     });
   }
 
   getCostCenterName(id: string): string {
     return this.costCenters().find(cc => cc.id === id)?.name || '—';
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

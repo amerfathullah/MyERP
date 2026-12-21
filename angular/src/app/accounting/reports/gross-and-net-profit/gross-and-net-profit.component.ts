@@ -13,6 +13,7 @@ import type {
 } from '../../../proxy/accounting/models';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 export function buildGrossAndNetProfitCsvRows(
   report: GrossAndNetProfitReportDto,
@@ -95,19 +96,11 @@ export class GrossAndNetProfitComponent implements OnInit {
           this.isLoading.set(false);
         },
         error: (err: any) => {
-          this.toaster.error(this.extractErrorMessage(err, '::FailedToGenerateGrossAndNetProfitReport'));
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateGrossAndNetProfitReport'));
           this.isLoading.set(false);
         },
       });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   isHighlightRow(row: GrossAndNetProfitRowDto): boolean {
     return (
       row.rowKind === 'SectionHeader' ||

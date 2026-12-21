@@ -7,6 +7,7 @@ import { Router, RouterLink } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -208,7 +209,7 @@ export class FinancialReportTemplateListComponent implements OnInit {
       },
       error: (err: any) => {
         this.validatingId.set(null);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -223,7 +224,7 @@ export class FinancialReportTemplateListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.templateService.delete(t.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -232,14 +233,6 @@ export class FinancialReportTemplateListComponent implements OnInit {
     this.currentPage = event.pageIndex;
     this.load();
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   getReportTypeName(type: number | undefined): string {
     switch (type) {
       case 0: return 'Profit & Loss';

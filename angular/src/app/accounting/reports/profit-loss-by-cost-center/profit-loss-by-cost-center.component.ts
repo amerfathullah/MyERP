@@ -11,6 +11,7 @@ import type { ProfitLossByCostCenterDto, CostCenterPLRowDto } from '../../../pro
 import type { CompanyDto } from '../../../proxy/core/models';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { firstDayOfYearLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-profit-loss-by-cost-center',
@@ -48,7 +49,7 @@ export class ProfitLossByCostCenterComponent implements OnInit {
             this.generate();
           }
         },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
   }
 
@@ -63,18 +64,10 @@ export class ProfitLossByCostCenterComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoad'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
       }
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   getMarginColor(margin: number | undefined): string {
     if (!margin) return 'text-muted';
     if (margin >= 20) return 'text-success';

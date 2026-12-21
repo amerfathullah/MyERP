@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { CashFlowForecastService } from '../../proxy/accounting/cash-flow-forecast.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface ForecastPeriod {
   label: string;
@@ -336,7 +337,7 @@ export class CashFlowForecastComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -357,12 +358,5 @@ export class CashFlowForecastComponent implements OnInit {
       'Cumulative Balance': p.cumulativeBalance
     }));
     exportToCsv('cash-flow-forecast', rows, ['Period', 'Inflows', 'Outflows', 'Net Flow', 'Cumulative Balance']);
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

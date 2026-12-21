@@ -7,6 +7,7 @@ import { ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { PaymentOrderService } from '../../proxy/accounting/payment-order.service';
 import type { PaymentOrderDto } from '../../proxy/accounting/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
 
@@ -85,7 +86,7 @@ export class PaymentOrderDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.get(id).subscribe({
       next: (r) => this.d = r,
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -117,7 +118,7 @@ export class PaymentOrderDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.submit(id).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.load(); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SubmitFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SubmitFailed')),
     });
   }
 
@@ -127,7 +128,7 @@ export class PaymentOrderDetailComponent implements OnInit {
         const id = this.route.snapshot.paramMap.get('id')!;
         this.service.cancel(id).subscribe({
           next: () => { this.toaster.success('::SuccessfullyCancelled'); this.load(); },
-          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::CancelFailed')),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::CancelFailed')),
         });
       }
     });
@@ -155,7 +156,7 @@ export class PaymentOrderDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.generatingBankFile = false;
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -165,14 +166,7 @@ export class PaymentOrderDetailComponent implements OnInit {
     const modeOfPayment = (this.d?.references ?? []).find((r) => r.supplierId === supplierId)?.modeOfPayment ?? undefined;
     this.service.makePaymentRecords(id, { supplierId, modeOfPayment }).subscribe({
       next: () => { this.toaster.success('::JournalEntryCreated'); this.load(); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

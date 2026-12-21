@@ -12,6 +12,7 @@ import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { SalesInvoiceService } from '../../proxy/sales/sales-invoice.service';
 import { PurchaseInvoiceService } from '../../proxy/purchasing/purchase-invoice.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface LedgerEntry {
   date: string;
@@ -72,7 +73,7 @@ export class PartyLedgerComponent implements OnInit {
           name: p.customerName ?? p.supplierName ?? p.name ?? '—',
         })));
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -144,7 +145,7 @@ export class PartyLedgerComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -154,12 +155,5 @@ export class PartyLedgerComponent implements OnInit {
     exportToCsv(`${partyName}-ledger.csv`, this.entries(), [
       'date', 'voucherType', 'voucherNumber', 'debit', 'credit', 'balance',
     ]);
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

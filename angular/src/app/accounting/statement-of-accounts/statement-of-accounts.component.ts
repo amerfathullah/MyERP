@@ -17,6 +17,7 @@ import type {
   StatementOfAccountsDto,
   SupplierStatementDto,
 } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 export function buildBatchStatementCsvRows(
   statements: PartyStatementSummaryDto[] | undefined,
@@ -476,14 +477,14 @@ export class StatementOfAccountsComponent implements OnInit {
   private loadCustomers(): void {
     this.customerService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: r => this.customers.set(r.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   private loadSuppliers(): void {
     this.supplierService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: (r: any) => this.suppliers.set(r.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -517,7 +518,7 @@ export class StatementOfAccountsComponent implements OnInit {
         this.isLoading.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoad'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
         this.isLoading.set(false);
       },
     });
@@ -548,7 +549,7 @@ export class StatementOfAccountsComponent implements OnInit {
       this.statementService.getCustomerStatement(this.partyId, companyId, this.fromDate, this.toDate).subscribe({
         next: data => { this.customerResult.set(data); this.isLoading.set(false); },
         error: (err: any) => {
-          this.toaster.error(this.extractErrorMessage(err, '::FailedToLoad'));
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           this.isLoading.set(false);
         }
       });
@@ -556,7 +557,7 @@ export class StatementOfAccountsComponent implements OnInit {
       this.statementService.getSupplierStatement(this.partyId, companyId, this.fromDate, this.toDate).subscribe({
         next: data => { this.supplierResult.set(data); this.isLoading.set(false); },
         error: (err: any) => {
-          this.toaster.error(this.extractErrorMessage(err, '::FailedToLoad'));
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           this.isLoading.set(false);
         }
       });
@@ -636,19 +637,10 @@ export class StatementOfAccountsComponent implements OnInit {
       },
       error: (err: any) => {
         this.isSendingEmail.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToSendEmail'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSendEmail'));
       }
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || err?.message
-      || fallback;
-  }
-
   printStatement(): void {
     window.print();
   }

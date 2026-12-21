@@ -8,6 +8,7 @@ import { CurrencyExchangeSettingsService } from '../../proxy/accounting/currency
 import type { TestCurrencyExchangeApiResponseDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-currency-exchange-settings',
@@ -276,7 +277,7 @@ export class CurrencyExchangeSettingsComponent implements OnInit {
         this.testResult = {
           success: false,
           exchangeRate: 0,
-          errorMessage: this.extractErrorMessage(err, 'Network error'),
+          errorMessage: extractAbpErrorMessage(err, 'Network error'),
         };
       }
     });
@@ -287,14 +288,7 @@ export class CurrencyExchangeSettingsComponent implements OnInit {
       next: () => {
         this.toaster.success('::SuccessfullySaved');
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

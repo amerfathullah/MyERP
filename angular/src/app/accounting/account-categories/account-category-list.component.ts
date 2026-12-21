@@ -5,6 +5,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { AccountCategoryService } from '../../proxy/accounting/account-category.service';
 import type { AccountCategoryDto } from '../../proxy/accounting/models';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-account-category-list',
@@ -122,7 +123,7 @@ export class AccountCategoryListComponent implements OnInit {
         this.newCategory = { name: '', rootType: 'Asset', description: '' };
         this.loadData();
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -131,15 +132,8 @@ export class AccountCategoryListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm || !cat.id) return;
       this.accountCategoryService.delete(cat.id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

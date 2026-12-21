@@ -12,6 +12,7 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface BankStatementEntry {
   postingDate: string;
@@ -262,7 +263,7 @@ export class BankReconciliationStatementComponent implements OnInit {
     if (!this.financeBookService || !companyId) return;
     this.financeBookService.getList({ companyId, skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: (res) => this.financeBooks.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -302,18 +303,10 @@ export class BankReconciliationStatementComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   exportCsv(): void {
     const stmt = this.statement();
     if (!stmt) return;

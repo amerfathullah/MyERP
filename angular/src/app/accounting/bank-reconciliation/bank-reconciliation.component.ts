@@ -14,6 +14,7 @@ import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { AccountService } from '../../proxy/accounting/account.service';
 import { JournalEntryVoucherType, journalEntryVoucherTypeOptions } from '../../proxy/accounting/journal-entry-voucher-type.enum';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bank-reconciliation',
@@ -80,7 +81,7 @@ export class BankReconciliationComponent implements OnInit {
           this.onBankAccountChanged();
         }
       },
-      error: (err) => this.toaster.error(this.extractError(err, '::OperationFailed')),
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -97,7 +98,7 @@ export class BankReconciliationComponent implements OnInit {
         this.partyAccounts.set(partyAccts);
         this.allPostingAccounts.set(items);
       },
-      error: (err) => this.toaster.error(this.extractError(err, '::OperationFailed')),
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -122,7 +123,7 @@ export class BankReconciliationComponent implements OnInit {
       next: bal => this.openingBalance.set(bal),
       error: (err: any) => {
         this.openingBalance.set(null);
-        this.toaster.error(this.extractError(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -149,7 +150,7 @@ export class BankReconciliationComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractError(err, '::FailedToLoadTransactions'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadTransactions'));
       },
     });
   }
@@ -172,7 +173,7 @@ export class BankReconciliationComponent implements OnInit {
 
     this.service.getMatchCandidates(transactionId, companyId).subscribe({
       next: (candidates) => this.matchCandidates.set(candidates),
-      error: (err: any) => this.toaster.error(this.extractError(err, '::FailedToLoadMatchCandidates')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadMatchCandidates')),
     });
   }
 
@@ -192,7 +193,7 @@ export class BankReconciliationComponent implements OnInit {
         this.toaster.success('::SuccessfullyReconciled');
         this.loadSummary();
       },
-      error: (err: any) => this.toaster.error(this.extractError(err, '::ReconcileFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::ReconcileFailed')),
     });
   }
 
@@ -208,7 +209,7 @@ export class BankReconciliationComponent implements OnInit {
         this.toaster.success('::SuccessfullyUnreconciled');
         this.loadSummary();
       },
-      error: (err: any) => this.toaster.error(this.extractError(err, '::UnreconcileFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::UnreconcileFailed')),
     });
   }
 
@@ -240,7 +241,7 @@ export class BankReconciliationComponent implements OnInit {
       },
       error: (err: any) => {
         this.isMatching.set(false);
-        this.toaster.error(this.extractError(err, '::AutoMatchFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::AutoMatchFailed'));
       },
     });
   }
@@ -255,7 +256,7 @@ export class BankReconciliationComponent implements OnInit {
       next: (mirror) => {
         this.mirrorTransaction.set(mirror ?? null);
       },
-      error: (err) => this.toaster.error(this.extractError(err, '::OperationFailed')),
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -278,7 +279,7 @@ export class BankReconciliationComponent implements OnInit {
         this.loadTransactions(0, 20);
         this.loadSummary();
       },
-      error: (err: any) => this.toaster.error(this.extractError(err, '::FailedToCreateTransfer')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreateTransfer')),
     });
   }
 
@@ -398,7 +399,7 @@ export class BankReconciliationComponent implements OnInit {
       },
       error: (err) => {
         this.isCreatingPe.set(false);
-        this.toaster.error(this.extractError(err, '::FailedToCreatePaymentEntry'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreatePaymentEntry'));
       },
     });
   }
@@ -460,7 +461,7 @@ export class BankReconciliationComponent implements OnInit {
       },
       error: (err) => {
         this.isCreatingJe.set(false);
-        this.toaster.error(this.extractError(err, '::FailedToCreateJournalEntry'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreateJournalEntry'));
       },
     });
   }
@@ -511,20 +512,12 @@ export class BankReconciliationComponent implements OnInit {
       },
       error: (err: any) => {
         this.isAddingTransaction.set(false);
-        this.toaster.error(this.extractError(err, '::FailedToCreateTransfer'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreateTransfer'));
       },
     });
   }
 
   closeAddTransactionPanel(): void {
     this.showAddTransactionPanel.set(false);
-  }
-
-  private extractError(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || err?.error?.message
-      || fallback;
   }
 }

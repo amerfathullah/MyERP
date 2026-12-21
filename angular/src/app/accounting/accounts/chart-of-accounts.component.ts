@@ -11,6 +11,7 @@ import type { AccountDto, CoaTemplateRowDto } from '../../proxy/accounting/model
 import type { CompanyDto } from '../../proxy/core/models';
 import { AccountType } from '../../proxy/accounting/account-type.enum';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 export interface AccountNode {
   id: string;
@@ -148,7 +149,7 @@ export class ChartOfAccountsComponent implements OnInit {
           this.loadAccounts();
         },
         error: (err: any) => {
-          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           this.loadAccounts();
         },
       });
@@ -181,7 +182,7 @@ export class ChartOfAccountsComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -264,7 +265,7 @@ export class ChartOfAccountsComponent implements OnInit {
       },
       error: (err: any) => {
         this.merging.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -292,7 +293,7 @@ export class ChartOfAccountsComponent implements OnInit {
       },
       error: (err: any) => {
         this.loadingTemplate.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -323,18 +324,10 @@ export class ChartOfAccountsComponent implements OnInit {
       },
       error: (err: any) => {
         this.importing.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   buildTree(accounts: AccountDto[]): AccountNode[] {
     const map = new Map<string, AccountNode>();
     const roots: AccountNode[] = [];

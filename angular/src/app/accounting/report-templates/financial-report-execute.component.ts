@@ -14,6 +14,7 @@ import type {
   FinancialReportResultDto,
   FinancialReportResultRowDto,
 } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
@@ -68,7 +69,7 @@ export class FinancialReportExecuteComponent implements OnInit {
         const enabled = (res.items ?? []).filter(t => t.isEnabled);
         this.templates.set(enabled);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, this.l('::FailedToLoad'))),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l('::FailedToLoad'))),
     });
   }
 
@@ -106,7 +107,7 @@ export class FinancialReportExecuteComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, this.l('::OperationFailed')));
+        this.toaster.error(extractAbpErrorMessage(err, this.l('::OperationFailed')));
         this.loading.set(false);
       },
     });
@@ -155,7 +156,7 @@ export class FinancialReportExecuteComponent implements OnInit {
         this.loadingAccounts.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, this.l('::FailedToLoad')));
+        this.toaster.error(extractAbpErrorMessage(err, this.l('::FailedToLoad')));
         this.loadingAccounts.set(false);
       },
     });
@@ -173,12 +174,5 @@ export class FinancialReportExecuteComponent implements OnInit {
   private isHideWhenEmpty(row: FinancialReportResultRowDto): boolean {
     // The backend already filters most, but we also hide rows with no label that have zero value
     return !row.label || row.label.trim() === '';
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

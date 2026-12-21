@@ -10,6 +10,7 @@ import { AccountService } from '../../proxy/accounting/account.service';
 import { DeferredAccountingType } from '../../proxy/accounting/deferred-accounting-type.enum';
 import type { DeferredAccountingPreviewDto, ProcessDeferredAccountingDto } from '../../proxy/accounting/models';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-process-deferred-accounting-detail',
@@ -262,7 +263,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
       },
       error: (err) => {
         this.previewLoading = false;
-        this.toaster.error(this.extractErrorMessage(err, '::Failed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::Failed'));
       },
     });
   }
@@ -274,7 +275,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
           this.toaster.success('::SuccessfullySaved');
           this.router.navigate(['/accounting/process-deferred-accounting', res.id]);
         },
-        error: (err) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
       });
     } else if (this.processId) {
       this.service.update(this.processId, this.form.value).subscribe({
@@ -282,7 +283,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
           this.process = res;
           this.toaster.success('::SuccessfullySaved');
         },
-        error: (err) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
       });
     }
   }
@@ -297,7 +298,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
           this.localization.instant('::ProcessDeferredProcessed', String(res.entriesProcessed ?? 0))
         );
       },
-      error: (err) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
   }
 
@@ -311,15 +312,8 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
           this.process = res;
           this.toaster.success('::ProcessDeferredCancelled');
         },
-        error: (err) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
       });
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

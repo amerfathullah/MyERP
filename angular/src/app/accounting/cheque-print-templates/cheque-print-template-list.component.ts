@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme.shared';
 import { ChequePrintTemplateService } from '../../proxy/accounting/cheque-print-template.service';
 import { ChequePrintTemplateDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-cheque-print-template-list',
@@ -130,7 +131,7 @@ export class ChequePrintTemplateListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoadingPreview.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -149,15 +150,8 @@ export class ChequePrintTemplateListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
       });
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

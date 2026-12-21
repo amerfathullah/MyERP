@@ -12,6 +12,7 @@ import type { CompanyDto } from '../../proxy/core/models';
 import { AccountType } from '../../proxy/accounting/account-type.enum';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-account-form',
@@ -62,7 +63,7 @@ export class AccountFormComponent implements OnInit {
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe({
         next: (res) => this.companies.set(res.items ?? []),
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
 
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
@@ -111,7 +112,7 @@ export class AccountFormComponent implements OnInit {
         const items = (result.items ?? []).filter(a => a.isGroup && a.id !== this.entityId);
         this.parentAccounts.set(items);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -127,12 +128,12 @@ export class AccountFormComponent implements OnInit {
     if (this.isEditMode) {
       this.accountService.update(this.entityId!, dto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/accounting/accounts']); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
       });
     } else {
       this.accountService.create(dto).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/accounting/accounts']); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
       });
     }
   }
@@ -140,13 +141,5 @@ export class AccountFormComponent implements OnInit {
   cancel(): void {
     this.router.navigate(['/accounting/accounts']);
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   hasUnsavedChanges(): boolean { return this.form.dirty; }
 }

@@ -8,6 +8,7 @@ import { CompanyService } from '../../proxy/core/company.service';
 import { BisectAlgorithm } from '../../proxy/accounting/bisect-algorithm.enum';
 import type { BisectAccountingStatementsDto, BisectNodeDto } from '../../proxy/accounting/models';
 import { formatLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bisect-accounting-statements',
@@ -233,7 +234,7 @@ export class BisectAccountingStatementsComponent implements OnInit {
       },
       error: (err) => {
         this.loading = false;
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToBuildTree'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToBuildTree'));
       }
     });
   }
@@ -242,7 +243,7 @@ export class BisectAccountingStatementsComponent implements OnInit {
     if (!this.currentDoc) return;
     this.service.bisectLeft(this.currentDoc.id).subscribe({
       next: res => { this.currentDoc = res; },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -250,7 +251,7 @@ export class BisectAccountingStatementsComponent implements OnInit {
     if (!this.currentDoc) return;
     this.service.bisectRight(this.currentDoc.id).subscribe({
       next: res => { this.currentDoc = res; },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -258,14 +259,7 @@ export class BisectAccountingStatementsComponent implements OnInit {
     if (!this.currentDoc) return;
     this.service.moveUp(this.currentDoc.id).subscribe({
       next: res => { this.currentDoc = res; },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

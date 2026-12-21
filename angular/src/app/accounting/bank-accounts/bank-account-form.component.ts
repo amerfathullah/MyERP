@@ -12,6 +12,7 @@ import type { CustomerDto } from '../../proxy/sales/models';
 import type { SupplierDto } from '../../proxy/purchasing/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bank-account-form',
@@ -172,15 +173,15 @@ export class BankAccountFormComponent implements OnInit {
     const companyId = this.companyContext?.currentCompanyId?.() || undefined;
     this.accountService?.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set((res.items ?? []).filter(a => !a.isGroup)),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     this.customerService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.customers.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     this.supplierService?.getList({ skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
       next: res => this.suppliers.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
 
     this.editId = this.route.snapshot.paramMap.get('id');
@@ -225,14 +226,7 @@ export class BankAccountFormComponent implements OnInit {
         this.toaster.success('MyERP::SuccessfullySaved');
         this.router.navigate(['..'], { relativeTo: this.route });
       },
-      error: (err: any) => { this.saving = false; this.toaster.error(this.extractErrorMessage(err, '::FailedToSaveBankAccount')); },
+      error: (err: any) => { this.saving = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveBankAccount')); },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

@@ -8,6 +8,7 @@ import { AccountingDimensionService } from '../../proxy/accounting/accounting-di
 import { AccountService } from '../../proxy/accounting/account.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AccountingDimensionDto, AccountingDimensionFilterDto, AccountDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-accounting-dimensions',
@@ -261,7 +262,7 @@ export class AccountingDimensionsComponent implements OnInit {
     if (companyId) {
       this.accountService.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe({
         next: res => this.accounts.set((res.items ?? []).filter((a: any) => !a.isGroup)),
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     }
   }
@@ -275,13 +276,13 @@ export class AccountingDimensionsComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
     const companyId = this.companyContext.currentCompanyId() ?? undefined;
     this.dimensionService.getEnabledDimensions?.(companyId)?.subscribe({
       next: (list) => this.enabledDimensions.set(list ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -297,7 +298,7 @@ export class AccountingDimensionsComponent implements OnInit {
       },
       error: (err: any) => {
         this.saving.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -306,7 +307,7 @@ export class AccountingDimensionsComponent implements OnInit {
     const action = enable ? this.dimensionService.enable(dim.id!) : this.dimensionService.disable(dim.id!);
     action.subscribe({
       next: () => this.loadDimensions(),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -321,7 +322,7 @@ export class AccountingDimensionsComponent implements OnInit {
           }
           this.loadDimensions();
         },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     });
   }
@@ -345,7 +346,7 @@ export class AccountingDimensionsComponent implements OnInit {
       },
       error: (err: any) => {
         this.loadingFilters.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -372,7 +373,7 @@ export class AccountingDimensionsComponent implements OnInit {
       },
       error: (err: any) => {
         this.savingFilter.set(false);
-        this.toaster.error(this.extractErrorMessage(err, this.l.instant('::OperationFailed')));
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }
@@ -385,7 +386,7 @@ export class AccountingDimensionsComponent implements OnInit {
         this.toaster.success(this.l.instant('::SuccessfullyDeleted'));
         this.loadFilters(activeDim.id!);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, this.l.instant('::OperationFailed'))),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed'))),
     });
   }
 
@@ -393,12 +394,5 @@ export class AccountingDimensionsComponent implements OnInit {
     if (!accountId) return '—';
     const acc = this.accounts().find(a => a.id === accountId);
     return acc ? `${acc.accountCode ?? ''} ${acc.accountName ?? ''}`.trim() : accountId;
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

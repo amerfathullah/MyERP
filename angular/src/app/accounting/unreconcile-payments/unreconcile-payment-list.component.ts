@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { UnreconcilePaymentService } from '../../proxy/accounting/unreconcile-payment.service';
 import type { UnreconcilePaymentDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
 const VOUCHER_TYPE_LABELS = ['Payment Entry', 'Journal Entry'];
@@ -64,17 +65,10 @@ export class UnreconcilePaymentListComponent implements OnInit {
     this.service.getList({ companyId: companyId ?? undefined, skipCount: 0, maxResultCount: 200, sorting: '' } as any)
       .subscribe({
         next: (r) => this.items.set(r.items ?? []),
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 
   statusLabel(status: number | undefined): string { return STATUS_LABELS[status ?? 0] ?? 'Draft'; }
   voucherTypeLabel(type: number | undefined): string { return VOUCHER_TYPE_LABELS[type ?? 0] ?? 'Payment Entry'; }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
 }

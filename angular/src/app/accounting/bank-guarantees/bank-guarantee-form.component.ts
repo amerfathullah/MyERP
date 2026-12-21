@@ -8,6 +8,7 @@ import { BankGuaranteeType } from '../../proxy/accounting/bank-guarantee-type.en
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bank-guarantee-form',
@@ -215,15 +216,8 @@ export class BankGuaranteeFormComponent implements OnInit {
       },
       error: (err: any) => {
         this.isSaving = false;
-        this.toaster.error(this.extractErrorMessage(err, '::SaveFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
       }
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

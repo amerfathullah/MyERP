@@ -8,6 +8,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { FinancialRatiosReportDto, FinancialRatioRowDto } from '../../../proxy/accounting/models';
 import { firstDayOfYearLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-financial-ratios',
@@ -224,18 +225,10 @@ export class FinancialRatiosComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToGenerateReport'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
       },
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   getRowsByCategory(category: string): FinancialRatioRowDto[] {
     const r = this.report();
     if (!r?.rows) return [];

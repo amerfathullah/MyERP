@@ -209,4 +209,31 @@ public class DeliveryTrip : FullAuditedAggregateRoot<Guid>, IMultiTenant
             }
         }
     }
+
+    /// <summary>
+    /// Resolves a Delivery Trip driver's email address from the driver's linked User (excluding standard
+    /// system accounts) before falling back to the linked Employee's email per ERPNext PR #69638
+    /// (<c>delivery_trip.py: get_driver_email</c>).
+    /// </summary>
+    public static string? ResolveDriverEmail(
+        string? driverUserId,
+        string? driverUserEmail,
+        string? employeeUserId = null,
+        string? employeeUserEmail = null,
+        string? employeePersonalEmail = null,
+        string? employeeCompanyEmail = null)
+    {
+        var linkedDriverEmail = HumanResources.DomainServices.EmployeeLifecycleManager
+            .ResolveLinkedUserEmail(driverUserId, driverUserEmail);
+        if (!string.IsNullOrWhiteSpace(linkedDriverEmail))
+        {
+            return linkedDriverEmail;
+        }
+
+        return HumanResources.DomainServices.EmployeeLifecycleManager.ResolveEmployeeEmail(
+            employeeUserId,
+            employeeUserEmail,
+            employeePersonalEmail,
+            employeeCompanyEmail);
+    }
 }

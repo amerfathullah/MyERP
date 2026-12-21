@@ -12,6 +12,7 @@ import { shareTransferTypeOptions, ShareTransferType } from '../../proxy/account
 import { AccountService } from '../../proxy/accounting/account.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-share-transfer-form', standalone: true,
@@ -222,7 +223,7 @@ export class ShareTransferFormComponent implements OnInit {
         this.toaster.success(this.transferId ? '::SuccessfullyUpdated' : '::SuccessfullySaved');
         if (!this.transferId) this.router.navigate(['/accounting/share-transfers', r.id]);
       },
-      error: (err) => { this.saving.set(false); this.toaster.error(this.extractErrorMessage(err, '::FailedToSaveShareTransfer')); },
+      error: (err) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveShareTransfer')); },
     });
   }
 
@@ -231,7 +232,7 @@ export class ShareTransferFormComponent implements OnInit {
     this.saving.set(true);
     this.service.submit(this.transferId).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.saving.set(false); this.load(this.transferId!); },
-      error: (err: any) => { this.saving.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -242,15 +243,8 @@ export class ShareTransferFormComponent implements OnInit {
       this.saving.set(true);
       this.service.cancel(this.transferId!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.saving.set(false); this.load(this.transferId!); },
-        error: (err: any) => { this.saving.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+        error: (err: any) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
       });
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

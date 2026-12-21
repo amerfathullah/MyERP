@@ -9,6 +9,7 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { PaymentRequestService } from '../../proxy/accounting/payment-request.service';
 import type { PaymentRequestDto, PaymentRequestSubscriptionPlanDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-payment-request-detail',
@@ -193,12 +194,12 @@ export class PaymentRequestDetailComponent implements OnInit {
             next: plans => this.subscriptionPlans.set(plans ?? []),
             error: (err: any) => {
               this.subscriptionPlans.set([]);
-              this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+              this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
             },
           });
         }
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -208,7 +209,7 @@ export class PaymentRequestDetailComponent implements OnInit {
         this.toaster.success(this.l.instant('::SuccessfullySubmitted'));
         this.reload();
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -221,7 +222,7 @@ export class PaymentRequestDetailComponent implements OnInit {
         this.reload();
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.paying.set(false);
       },
     });
@@ -240,7 +241,7 @@ export class PaymentRequestDetailComponent implements OnInit {
       },
       error: (err: any) => {
         this.resendingEmail.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -253,7 +254,7 @@ export class PaymentRequestDetailComponent implements OnInit {
           this.toaster.success(this.l.instant('::SuccessfullyCancelled'));
           this.reload();
         },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -264,14 +265,7 @@ export class PaymentRequestDetailComponent implements OnInit {
         this.entity.set(r);
         this.statusNum.set(r.status ?? 0);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

@@ -11,6 +11,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { SortableHeaderComponent, type SortEvent } from '../../shared/components/sortable-header/sortable-header.component';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-payment-entry-list',
@@ -141,7 +142,7 @@ export class PaymentEntryListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isBulkProcessing = false;
-        this.toaster.error(this.extractErrorMessage(err, '::BulkOperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::BulkOperationFailed'));
       },
     });
   }
@@ -167,15 +168,8 @@ export class PaymentEntryListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isBulkProcessing = false;
-        this.toaster.error(this.extractErrorMessage(err, '::BulkOperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::BulkOperationFailed'));
       },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

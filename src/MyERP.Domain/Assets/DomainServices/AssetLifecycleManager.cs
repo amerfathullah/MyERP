@@ -697,4 +697,51 @@ public class AssetLifecycleManager : DomainService
 
         return Math.Round(grossAssetValue - accumulatedDepreciationOnDisposal, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Validates that an Asset Maintenance task assignee belongs to the configured Maintenance Team,
+    /// displaying the assignee's email or display name instead of opaque user ID in the error message
+    /// per ERPNext PR #69638 (<c>asset_maintenance.py: check_if_user_is_member_of_maintenance_team</c>).
+    /// </summary>
+    public static void ValidateMaintenanceTaskAssigneeInTeam(
+        int rowIndex,
+        string? assigneeUserId,
+        string? assigneeEmail,
+        string? assigneeDisplayName,
+        string maintenanceTeamName,
+        IReadOnlySet<string> teamMemberUserIds)
+    {
+        if (string.IsNullOrWhiteSpace(assigneeUserId))
+        {
+            return;
+        }
+
+        var trimmedUserId = assigneeUserId.Trim();
+        if (teamMemberUserIds != null && teamMemberUserIds.Contains(trimmedUserId))
+        {
+            return;
+        }
+
+        var displayId = !string.IsNullOrWhiteSpace(assigneeEmail)
+            ? assigneeEmail.Trim()
+            : (!string.IsNullOrWhiteSpace(assigneeDisplayName) ? assigneeDisplayName.Trim() : trimmedUserId);
+
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("row", rowIndex)
+            .WithData("detail", $"Row #{rowIndex}: {displayId} is not a member of the maintenance team {maintenanceTeamName}.");
+    }
+
+    /// <summary>
+    /// Resolves <c>TaskAssigneeEmail</c> for an Asset Maintenance Log from the linked User's email
+    /// (rather than storing the opaque user ID) per ERPNext PR #69638 (<c>asset_maintenance.py: update_maintenance_log</c>).
+    /// </summary>
+    public static string? ResolveMaintenanceLogAssigneeEmail(string? assigneeUserId, string? assigneeEmail)
+    {
+        if (string.IsNullOrWhiteSpace(assigneeUserId) || string.IsNullOrWhiteSpace(assigneeEmail))
+        {
+            return null;
+        }
+
+        return assigneeEmail.Trim();
+    }
 }

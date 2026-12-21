@@ -12,6 +12,7 @@ import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/v
 import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { JournalEntryService } from '../../proxy/accounting/journal-entry.service';
 import type { JournalEntryDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const VOUCHER_TYPE_LABELS: Record<number, string> = {
   0: 'Journal Entry', 1: 'Inter Company Journal Entry', 2: 'Bank Entry', 3: 'Cash Entry',
@@ -224,16 +225,8 @@ export class JournalEntryDetailComponent implements OnInit {
   }
 
   private handleError(err: any): void {
-    this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   onAction(action: string): void {
     const id = this.je()!.id!;
     switch (action) {

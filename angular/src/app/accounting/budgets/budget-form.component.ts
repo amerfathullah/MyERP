@@ -9,6 +9,7 @@ import { BudgetService } from '../../proxy/accounting/budget.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { AccountService } from '../../proxy/accounting/account.service';
 import { FiscalYearService } from '../../proxy/accounting/fiscal-year.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-budget-form', standalone: true,
   imports: [CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe],
@@ -129,17 +130,9 @@ export class BudgetFormComponent implements OnInit {
       next: () => { this.isDirty = false; this.router.navigate(['/accounting/budgets']); },
       error: (err: any) => {
         this.saving = false;
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToSaveBudget'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveBudget'));
       }
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   hasUnsavedChanges(): boolean { return this.isDirty && !this.saving; }
 }

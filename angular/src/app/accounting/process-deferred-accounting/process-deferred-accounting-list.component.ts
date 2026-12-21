@@ -9,6 +9,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { DeferredAccountingType } from '../../proxy/accounting/deferred-accounting-type.enum';
 import type { ProcessDeferredAccountingDto } from '../../proxy/accounting/models';
 import { PageEvent, PaginationComponent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-process-deferred-accounting-list',
@@ -149,17 +150,9 @@ export class ProcessDeferredAccountingListComponent implements OnInit {
         this.items = res.items || [];
         this.totalCount = res.totalCount ?? 0;
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   resetFilters() {
     this.filterText = '';
     this.selectedType = null;

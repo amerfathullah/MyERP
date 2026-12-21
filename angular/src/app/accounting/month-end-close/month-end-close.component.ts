@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface MonthEndCheck {
   name: string;
@@ -215,13 +216,6 @@ export class MonthEndCloseComponent {
   }
 
   private handleError(err: any) {
-    this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 }

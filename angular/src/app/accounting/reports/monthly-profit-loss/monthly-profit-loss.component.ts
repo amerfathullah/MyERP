@@ -8,6 +8,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { CompanyCurrencyPipe } from '../../../shared/pipes/company-currency.pipe';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { MonthlyProfitLossReportDto, MonthlyProfitLossRowDto } from '../../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-monthly-profit-loss',
@@ -47,18 +48,10 @@ export class MonthlyProfitLossComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToGenerateReport'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
       },
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   getNetProfitClass(amount: number): string {
     return amount >= 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
   }

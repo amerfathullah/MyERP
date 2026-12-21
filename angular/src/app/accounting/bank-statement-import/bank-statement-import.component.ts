@@ -8,6 +8,7 @@ import { BankAccountService } from '../../proxy/accounting/bank-account.service'
 import { BankAccountDto } from '../../proxy/accounting/models';
 import { CompanyService } from '../../proxy/core/company.service';
 import { CompanyDto } from '../../proxy/core/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bank-statement-import',
@@ -73,7 +74,6 @@ export class BankStatementImportComponent implements OnInit {
     }
   }
 
-
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (input.files && input.files.length > 0) {
@@ -113,21 +113,13 @@ export class BankStatementImportComponent implements OnInit {
         this.toaster.success('::ImportedTransactionsCount', undefined, { messageLocalizationParams: [String(res.importedCount)] });
       },
       error: (err: any) => {
-        const msg = this.extractErrorMessage(err, 'Import failed');
+        const msg = extractAbpErrorMessage(err, 'Import failed');
         this.result.set({ importedCount: 0, skippedCount: 0, errors: [msg] });
         this.toaster.error(msg);
         this.importing.set(false);
       },
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   /**
    * Formats imported CSV column headers and error/traceback strings as escaped plain text
    * per ERPNext PR #71796 (bank_statement_import.js), preventing HTML/script injection when

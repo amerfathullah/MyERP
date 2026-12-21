@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { ShareholderService } from '../../proxy/accounting/shareholder.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ShareholderDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-shareholder-form', standalone: true,
@@ -101,14 +102,7 @@ export class ShareholderFormComponent implements OnInit {
         this.toaster.success(this.shareholderId ? '::SuccessfullyUpdated' : '::SuccessfullySaved');
         this.router.navigate(['/accounting/shareholders']);
       },
-      error: (err) => { this.saving.set(false); this.toaster.error(this.extractErrorMessage(err, '::FailedToSaveShareholder')); },
+      error: (err) => { this.saving.set(false); this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveShareholder')); },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

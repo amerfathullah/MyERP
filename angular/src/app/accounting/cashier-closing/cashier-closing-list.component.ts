@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { CashierClosingService } from '../../proxy/accounting/cashier-closing.service';
 import type { CashierClosingDto } from '../../proxy/accounting/models';
 import { PageEvent, PaginationComponent } from '../../shared/components/pagination/pagination.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-cashier-closing-list',
@@ -135,7 +136,7 @@ export class CashierClosingListComponent implements OnInit {
         this.items = res.items || [];
         this.totalCount = res.totalCount ?? 0;
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -145,12 +146,5 @@ export class CashierClosingListComponent implements OnInit {
     this.toDate = null;
     this.currentPage = 0;
     this.loadList();
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

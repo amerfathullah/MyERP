@@ -9,6 +9,7 @@ import { BudgetService } from '../../proxy/accounting/budget.service';
 import type { BudgetDto } from '../../proxy/dtos/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-budget-detail',
@@ -94,13 +95,6 @@ export class BudgetDetailComponent implements OnInit {
   }
 
   private handleError(err: any) {
-    this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
+    this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
 }

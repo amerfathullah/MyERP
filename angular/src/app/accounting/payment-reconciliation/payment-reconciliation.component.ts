@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { PaymentReconciliationService } from '../../proxy/accounting/payment-reconciliation.service';
 import type { OutstandingInvoiceDto, UnreconciledPaymentDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface OutstandingInvoice {
   accountId?: string;
@@ -82,7 +83,7 @@ export class PaymentReconciliationComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
 
@@ -90,7 +91,7 @@ export class PaymentReconciliationComponent implements OnInit {
       next: (result: UnreconciledPaymentDto[]) => this.payments.set(result ?? []),
       error: (err: any) => {
         this.payments.set([]);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -152,7 +153,7 @@ export class PaymentReconciliationComponent implements OnInit {
       },
       error: (err: any) => {
         this.autoAllocating.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -193,16 +194,9 @@ export class PaymentReconciliationComponent implements OnInit {
         this.fetchOutstanding();
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, '::ReconciliationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::ReconciliationFailed'));
         this.reconciling.set(false);
       },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

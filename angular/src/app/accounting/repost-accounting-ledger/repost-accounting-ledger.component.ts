@@ -8,6 +8,7 @@ import { LoadingOverlayComponent } from '../../shared/components/loading-overlay
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { RepostAccountingLedgerService } from '../../proxy/accounting/repost-accounting-ledger.service';
 import type { RepostAccountingLedgerDto, RepostAccountingLedgerVoucherInputDto } from '../../proxy/accounting/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS = ['Draft', 'Queued', 'InProgress', 'PartiallyReposted', 'Completed', 'Failed', 'Cancelled'] as const;
 const VOUCHER_STATUS = ['Pending', 'Reposted', 'Failed', 'Skipped'] as const;
@@ -187,7 +188,7 @@ export class RepostAccountingLedgerComponent implements OnInit {
     this.loadData();
     this.service.getAllowedVoucherTypes().subscribe({
       next: types => { this.allowedTypes = types ?? []; this.pickType = this.allowedTypes[0] ?? ''; },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -196,7 +197,7 @@ export class RepostAccountingLedgerComponent implements OnInit {
     const cid = this.companyContext.currentCompanyId();
     this.service.getList({ companyId: cid ?? undefined, maxResultCount: 50 } as any).subscribe({
       next: res => { this.items = res.items ?? []; this.isLoading = false; },
-      error: (err: any) => { this.isLoading = false; this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -221,7 +222,7 @@ export class RepostAccountingLedgerComponent implements OnInit {
       },
       error: (err: any) => {
         this.resolving = false;
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -248,7 +249,7 @@ export class RepostAccountingLedgerComponent implements OnInit {
         this.loadData();
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.creating = false;
       },
     });
@@ -261,7 +262,7 @@ export class RepostAccountingLedgerComponent implements OnInit {
   submitDoc(item: RepostAccountingLedgerDto) {
     this.service.submit(item.id!).subscribe({
       next: () => { this.toaster.success('::SuccessfullySubmitted'); this.loadData(); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -270,7 +271,7 @@ export class RepostAccountingLedgerComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(item.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
@@ -278,17 +279,9 @@ export class RepostAccountingLedgerComponent implements OnInit {
   refresh(item: RepostAccountingLedgerDto) {
     this.service.get(item.id!).subscribe({
       next: dto => { this.items = this.items.map(i => i.id === dto.id ? dto : i); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
-
   statusClass(status: number): string {
     return ['bg-secondary', 'bg-info', 'bg-warning text-dark', 'bg-warning text-dark', 'bg-success', 'bg-danger', 'bg-dark'][status] ?? 'bg-secondary';
   }

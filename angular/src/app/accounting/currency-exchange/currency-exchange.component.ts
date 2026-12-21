@@ -8,6 +8,7 @@ import { CurrencyExchangeService } from '../../proxy/accounting/currency-exchang
 import type { CurrencyExchangeDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-currency-exchange',
@@ -117,7 +118,7 @@ export class CurrencyExchangeComponent implements OnInit {
         next: res => { this.rates.set(res.items ?? []); this.isLoading.set(false); },
         error: (err: any) => {
           this.isLoading.set(false);
-          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         },
       });
   }
@@ -127,7 +128,7 @@ export class CurrencyExchangeComponent implements OnInit {
     this.currencyExchangeService.create(this.form.getRawValue() as any)
       .subscribe({
         next: () => { this.toaster.success('::SuccessfullyCreated'); this.loadRates(); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToCreate')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreate')),
       });
   }
 
@@ -136,15 +137,8 @@ export class CurrencyExchangeComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.currencyExchangeService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadRates(); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::FailedToDelete')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToDelete')),
       });
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

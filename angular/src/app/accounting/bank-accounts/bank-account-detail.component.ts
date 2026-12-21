@@ -6,6 +6,7 @@ import { BankAccountService } from '../../proxy/accounting/bank-account.service'
 import { BankAccountBalanceService } from '../../proxy/accounting/bank-account-balance.service';
 import type { BankAccountBalanceDto, BankAccountDto } from '../../proxy/accounting/models';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bank-account-detail',
@@ -140,7 +141,7 @@ export class BankAccountDetailComponent implements OnInit {
     this.service.get(id).subscribe({ next: (a) => this.account.set(a) });
     this.balanceService.getAllList(id).subscribe({
       next: (list) => this.balances.set(list ?? []),
-      error: (err: any) => { this.balances.set([]); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.balances.set([]); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -150,7 +151,7 @@ export class BankAccountDetailComponent implements OnInit {
         this.account.set(a);
         this.toaster.success('MyERP::SuccessfullyUpdated');
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -162,7 +163,7 @@ export class BankAccountDetailComponent implements OnInit {
             this.account.set(a);
             this.toaster.success('MyERP::SuccessfullyUpdated');
           },
-          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       }
     });
@@ -176,16 +177,9 @@ export class BankAccountDetailComponent implements OnInit {
             this.toaster.success('MyERP::SuccessfullyDeleted');
             this.router.navigate(['..'], { relativeTo: this.route });
           },
-          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       }
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

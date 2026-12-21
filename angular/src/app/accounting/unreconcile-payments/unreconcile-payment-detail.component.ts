@@ -7,6 +7,7 @@ import { ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { UnreconcilePaymentService } from '../../proxy/accounting/unreconcile-payment.service';
 import type { UnreconcilePaymentDto } from '../../proxy/accounting/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
 const VOUCHER_TYPE_LABELS = ['Payment Entry', 'Journal Entry'];
@@ -68,7 +69,7 @@ export class UnreconcilePaymentDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.get(id).subscribe({
       next: (r) => this.d = r,
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -81,16 +82,9 @@ export class UnreconcilePaymentDetailComponent implements OnInit {
         const id = this.route.snapshot.paramMap.get('id')!;
         this.service.submit(id).subscribe({
           next: () => { this.toaster.success('::SuccessfullyUnreconciled'); this.load(); },
-          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       }
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

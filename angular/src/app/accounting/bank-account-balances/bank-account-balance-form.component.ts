@@ -8,6 +8,7 @@ import { BankAccountBalanceService } from '../../proxy/accounting/bank-account-b
 import { BankAccountService } from '../../proxy/accounting/bank-account.service';
 import { BankAccountDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bank-account-balance-form',
@@ -104,14 +105,7 @@ export class BankAccountBalanceFormComponent implements OnInit {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/accounting/bank-account-balances']);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::Failed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

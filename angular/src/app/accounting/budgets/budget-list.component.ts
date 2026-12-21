@@ -10,6 +10,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 import { BudgetService } from '../../proxy/accounting/budget.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { BudgetDto } from '../../proxy/dtos/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-budget-list',
@@ -43,7 +44,7 @@ export class BudgetListComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading = false;
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -59,12 +60,5 @@ export class BudgetListComponent implements OnInit {
 
   getTotalBudget(budget: BudgetDto): number {
     return (budget.accounts ?? []).reduce((sum, a) => sum + (a.budgetAmount ?? 0), 0);
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

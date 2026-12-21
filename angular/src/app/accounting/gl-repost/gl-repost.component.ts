@@ -5,6 +5,7 @@ import { GlRepostService } from '../../proxy/accounting/gl-repost.service';
 import { LocalizationPipe , LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface RepostResultDto {
   successCount: number;
@@ -204,7 +205,7 @@ export class GlRepostComponent {
       next: allowed => this.isVoucherTypeAllowed.set(allowed),
       error: (err: any) => {
         this.isVoucherTypeAllowed.set(null);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -214,7 +215,7 @@ export class GlRepostComponent {
       .subscribe({
         next: types => this.allowedTypes.set(types),
         error: (err: any) => {
-          this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           this.allowedTypes.set([
             'SalesInvoice', 'PurchaseInvoice',
             'JournalEntry', 'PurchaseReceipt', 'DeliveryNote', 'StockEntry'
@@ -245,7 +246,7 @@ export class GlRepostComponent {
       },
       error: (err: any) => {
         this.isProcessing.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
   }
@@ -286,15 +287,8 @@ export class GlRepostComponent {
       },
       error: (err: any) => {
         this.isProcessing.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }
