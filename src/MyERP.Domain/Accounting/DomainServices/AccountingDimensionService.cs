@@ -391,6 +391,47 @@ public class AccountingDimensionService : DomainService
             DebitInTransactionCurrency: offsetDebitTx,
             CreditInTransactionCurrency: offsetCreditTx);
     }
+
+    /// <summary>
+    /// Builds the ordered accounting dimension filter options for financial statement and
+    /// dimension-wise balance reports from user-scoped dimensions (<c>get_dimensions_for_user</c>)
+    /// per ERPNext PR #70468 (<c>financial_statements.js</c> &amp; <c>dimension_wise_accounts_balance_report.js</c>),
+    /// avoiding unfiltered <c>Accounting Dimension</c> list queries and deduplicating built-ins.
+    /// </summary>
+    public static IReadOnlyList<string> BuildReportDimensionFilterOptions(
+        IEnumerable<string>? userVisibleDimensionDocTypes,
+        bool includeBlankOption = false)
+    {
+        var options = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (includeBlankOption)
+        {
+            options.Add(string.Empty);
+        }
+
+        foreach (var builtIn in new[] { "Cost Center", "Project" })
+        {
+            if (seen.Add(builtIn))
+            {
+                options.Add(builtIn);
+            }
+        }
+
+        if (userVisibleDimensionDocTypes != null)
+        {
+            foreach (var raw in userVisibleDimensionDocTypes)
+            {
+                var docType = raw?.Trim();
+                if (!string.IsNullOrWhiteSpace(docType) && seen.Add(docType))
+                {
+                    options.Add(docType);
+                }
+            }
+        }
+
+        return options;
+    }
 }
 
 public readonly record struct DimensionOffsettingGlAmount(

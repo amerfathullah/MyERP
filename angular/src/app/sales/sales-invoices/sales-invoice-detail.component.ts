@@ -21,6 +21,7 @@ import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
 import { SalesInvoiceStore } from '../store/sales-invoice.store';
 import type { SalesInvoiceDto } from '../../proxy/sales/models';
 import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 export interface DetailWorkflowAction {
   name: string;
@@ -89,7 +90,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
   // Quick Payment Dialog state
   showQuickPayment = signal(false);
   quickPaymentAmount = signal(0);
-  quickPaymentDate = signal(new Date().toISOString().substring(0, 10));
+  quickPaymentDate = signal(todayLocalDate());
   quickPaymentReference = signal('');
   quickPaymentMode = signal('');
   isProcessingPayment = signal(false);
@@ -485,7 +486,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
   openQuickPayment(): void {
     const outstanding = this.getOutstandingAmount();
     this.quickPaymentAmount.set(outstanding);
-    this.quickPaymentDate.set(new Date().toISOString().substring(0, 10));
+    this.quickPaymentDate.set(todayLocalDate());
     this.quickPaymentReference.set('');
     this.quickPaymentMode.set('');
     this.showQuickPayment.set(true);

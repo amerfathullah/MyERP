@@ -10,6 +10,7 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
 import { InstallationNoteService } from '../../proxy/sales/installation-note.service';
 import { DeliveryNoteService } from '../../proxy/sales/delivery-note.service';
 import type { CreateInstallationNoteDto, InstallationNoteItemDto } from '../../proxy/sales/models';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-installation-note-form',
@@ -88,7 +89,7 @@ export class InstallationNoteFormComponent implements OnInit {
   deliveryNoteId = '';
   deliveryNote: any = null;
   rows: InstallationNoteItemDto[] = [];
-  installationDate = new Date().toISOString().split('T')[0];
+  installationDate = todayLocalDate();
   minDate = '';
   remarks = '';
   isLoading = false;

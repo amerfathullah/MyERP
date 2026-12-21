@@ -281,6 +281,24 @@ public class LoyaltyPointService : DomainService
     {
         return hasCustomerWritePermission;
     }
+
+    /// <summary>
+    /// Enforces document-level Customer write permission (including user permissions on the specific
+    /// Customer record, not only global Customer.Write) before updating a Customer's loyalty program
+    /// per ERPNext PR #70749 (<c>sales_invoice/services/loyalty.py: set_loyalty_program</c>).
+    /// </summary>
+    public static void ValidateCustomerDocumentWritePermissionForLoyaltyProgram(
+        Guid customerId,
+        bool hasDocumentWritePermission)
+    {
+        if (!hasDocumentWritePermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("customerId", customerId)
+                .WithData("permission", "Customer.Write")
+                .WithData("detail", $"Write permission on Customer {customerId} is required to update Loyalty Program.");
+        }
+    }
 }
 
 /// <summary>

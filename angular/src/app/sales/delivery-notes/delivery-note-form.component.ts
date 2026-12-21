@@ -16,6 +16,7 @@ import { BatchService } from '../../proxy/inventory/batch.service';
 import type { AutoPickedBatchAllocationDto } from '../../proxy/inventory/models';
 import type { SalesOrderDto } from '../../proxy/sales/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -63,7 +64,7 @@ export class DeliveryNoteFormComponent implements OnInit {
   form = this.fb.group({
     companyId: ['', Validators.required],
     customerId: ['', Validators.required],
-    postingDate: [new Date().toISOString().split('T')[0], Validators.required],
+    postingDate: [todayLocalDate(), Validators.required],
     salesOrderId: [''],
     warehouseId: ['', Validators.required],
     isReturn: [false],

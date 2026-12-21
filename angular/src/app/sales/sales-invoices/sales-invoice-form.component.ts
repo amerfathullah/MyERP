@@ -24,6 +24,7 @@ import { PriceListService } from '../../proxy/inventory/price-list.service';
 import type { CreateSalesInvoiceDto, SalesInvoiceItemDto, SalesOrderDto, SalesTeamAllocationInputDto } from '../../proxy/sales/models';
 import type { TaxRuleDto as TaxRuleModel } from '../../proxy/tax/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -112,7 +113,7 @@ export class SalesInvoiceFormComponent implements OnInit {
     customerId: ['', Validators.required],
     customerName: [''],
     buyerTin: [''],
-    issueDate: [new Date().toISOString().split('T')[0], Validators.required],
+    issueDate: [todayLocalDate(), Validators.required],
     dueDate: [''],
     paymentTermsTemplateId: [''],
     priceListId: [''],
@@ -284,7 +285,7 @@ export class SalesInvoiceFormComponent implements OnInit {
             companyId: source.companyId,
             customerId: source.customerId,
             customerName: source.customerName,
-            issueDate: new Date().toISOString().split('T')[0],
+            issueDate: todayLocalDate(),
             currencyCode: source.currencyCode,
             priceListId: source.priceListId ?? '',
           });
@@ -301,7 +302,7 @@ export class SalesInvoiceFormComponent implements OnInit {
             companyId: source.companyId,
             customerId: source.customerId,
             customerName: source.customerName,
-            issueDate: new Date().toISOString().split('T')[0],
+            issueDate: todayLocalDate(),
             currencyCode: source.currencyCode,
             notes: `Credit Note against ${source.invoiceNumber}`,
             isReturn: true,
