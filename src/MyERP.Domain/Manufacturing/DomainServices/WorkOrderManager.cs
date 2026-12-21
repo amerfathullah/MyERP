@@ -3060,6 +3060,71 @@ public class WorkOrderManager : DomainService
         occurrenceCounters[key] = idx + 1;
         return idx < list.Count ? list[idx] : list[^1];
     }
+
+    /// <summary>
+    /// Rejects Item Templates (<c>HasVariants == true</c>) on Production Plan rows per ERPNext PR #60641
+    /// (<c>production_plan.py: validate_data</c>).
+    /// </summary>
+    public static void ValidateProductionPlanItemsNotTemplates(
+        IEnumerable<(int RowIdx, string ItemCode, bool HasVariants)>? planItems)
+    {
+        if (planItems == null)
+        {
+            return;
+        }
+
+        foreach (var (rowIdx, itemCode, hasVariants) in planItems)
+        {
+            if (hasVariants)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", rowIdx)
+                    .WithData("itemCode", itemCode)
+                    .WithData("detail", $"Row #{rowIdx}: Item Template {itemCode} cannot be planned.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Applies dated incoming supply against individual <c>(DemandDate, Qty)</c> parts of a merged MRP row
+    /// per ERPNext PR #61619 (<c>master_production_schedule</c>): covers only demand parts whose date is
+    /// on or after <paramref name="supplyDate"/>, returning total quantity covered and remaining uncovered demand parts.
+    /// </summary>
+    public static (decimal CoveredQty, IReadOnlyList<(DateTime DemandDate, decimal RemainingQty)> RemainingParts)
+        CoverDatedMrpDemandParts(
+            IEnumerable<(DateTime DemandDate, decimal Qty)>? demandParts,
+            DateTime supplyDate,
+            decimal availableSupplyQty)
+    {
+        var remaining = new List<(DateTime DemandDate, decimal RemainingQty)>();
+        if (demandParts == null)
+        {
+            return (0m, remaining);
+        }
+
+        var supplyLeft = Math.Max(availableSupplyQty, 0m);
+        var covered = 0m;
+        var ordered = demandParts.OrderBy(p => p.DemandDate).ToList();
+
+        foreach (var (demandDate, qty) in ordered)
+        {
+            var need = Math.Max(qty, 0m);
+            if (supplyLeft > 0m && supplyDate.Date <= demandDate.Date && need > 0m)
+            {
+                var take = Math.Min(supplyLeft, need);
+                covered += take;
+                supplyLeft -= take;
+                need -= take;
+            }
+
+            if (need > 0m)
+            {
+                remaining.Add((demandDate, need));
+            }
+        }
+
+        return (covered, remaining);
+    }
 }
 
 public readonly record struct PlanWorkOrderOperationCoverage(

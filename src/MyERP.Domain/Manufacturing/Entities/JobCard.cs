@@ -930,6 +930,49 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return hasAny ? (minFrom, maxTo) : (null, null);
     }
+
+    /// <summary>
+    /// Computes the Workstation's effective operational status from all draft non-completed Job Cards
+    /// on that workstation plus the current card's in-memory status per ERPNext PR #61589
+    /// (<c>job_card.py: update_workstation_status</c>):
+    /// <c>"Production"</c> if any card is <c>WorkInProgress</c>, else <c>"Idle"</c> if any is <c>OnHold</c>,
+    /// else <c>"Off"</c>.
+    /// </summary>
+    public static string ResolveWorkstationStatusFromJobCards(
+        Guid currentJobCardId,
+        bool currentJobCardIsDraft,
+        JobCardStatus currentJobCardStatus,
+        IEnumerable<(Guid JobCardId, JobCardStatus Status)>? otherDraftNonCompletedCards)
+    {
+        var statuses = new HashSet<JobCardStatus>();
+        if (otherDraftNonCompletedCards != null)
+        {
+            foreach (var (cardId, status) in otherDraftNonCompletedCards)
+            {
+                if (cardId != currentJobCardId && status != JobCardStatus.Completed)
+                {
+                    statuses.Add(status);
+                }
+            }
+        }
+
+        if (currentJobCardIsDraft && currentJobCardStatus != JobCardStatus.Completed)
+        {
+            statuses.Add(currentJobCardStatus);
+        }
+
+        if (statuses.Contains(JobCardStatus.WorkInProgress))
+        {
+            return "Production";
+        }
+
+        if (statuses.Contains(JobCardStatus.OnHold))
+        {
+            return "Idle";
+        }
+
+        return "Off";
+    }
 }
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>

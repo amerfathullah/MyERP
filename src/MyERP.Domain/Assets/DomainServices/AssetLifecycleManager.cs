@@ -763,4 +763,33 @@ public class AssetLifecycleManager : DomainService
         var total = Math.Round(netPurchase + additional, precision, MidpointRounding.AwayFromZero);
         return (netPurchase, purchase, additional, total);
     }
+
+    /// <summary>
+    /// Enforces permissions required to manually create a depreciation Journal Entry per ERPNext PR #61481
+    /// (<c>asset/depreciation.py: make_depreciation_entry</c>): requires write permission on both
+    /// <c>Asset Depreciation Schedule</c> and <c>Asset</c>, plus read/create access on <c>Journal Entry</c>.
+    /// </summary>
+    public static void ValidateDepreciationEntryPermissions(
+        bool hasScheduleWritePermission,
+        bool hasAssetWritePermission,
+        bool hasJournalEntryPermission)
+    {
+        if (!hasScheduleWritePermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Not permitted to write Asset Depreciation Schedule.");
+        }
+
+        if (!hasAssetWritePermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Not permitted to write Asset.");
+        }
+
+        if (!hasJournalEntryPermission)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Not permitted to access Journal Entry.");
+        }
+    }
 }

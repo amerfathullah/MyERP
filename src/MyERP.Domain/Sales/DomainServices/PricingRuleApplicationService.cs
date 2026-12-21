@@ -557,6 +557,18 @@ public class PricingRuleApplicationService : DomainService
         _ = rowTransactionType;
         return ValidatePricingRuleTransactionType(contextTransactionType);
     }
+
+    /// <summary>
+    /// Resolves the currency used to display Buying/Selling rates in the Item Price Stock report
+    /// per ERPNext PR #61314 (<c>item_price_stock.py</c>): uses the Item Price row's own currency
+    /// when set, falling back to the company default currency.
+    /// </summary>
+    public static string ResolveItemPriceStockDisplayCurrency(string? itemPriceCurrency, string companyDefaultCurrency)
+    {
+        return !string.IsNullOrWhiteSpace(itemPriceCurrency)
+            ? itemPriceCurrency.Trim()
+            : (companyDefaultCurrency ?? string.Empty).Trim();
+    }
 }
 
 public readonly record struct PricingRuleRequestRow(

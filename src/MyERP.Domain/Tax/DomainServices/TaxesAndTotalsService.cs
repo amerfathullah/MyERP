@@ -1366,6 +1366,78 @@ public class TaxesAndTotalsService : DomainService
         _ = docIsConsolidatedField;
         return mergeLogConsolidationFlag;
     }
+
+    /// <summary>
+    /// Aggregates VAT Audit Report rows separating input (<c>Add</c>) and output (<c>Deduct</c>) VAT
+    /// for reverse-charge invoices while counting each item's taxable net amount once per
+    /// <c>(TaxRate, IsDeduct)</c> bucket per ERPNext PR #61488 (<c>vat_audit_report.py: add_item_tax</c>).
+    /// Normalizes deducted row taxable net amount sign from the item line's <c>BaseNetAmount</c> sign.
+    /// </summary>
+    public static IReadOnlyDictionary<(decimal TaxRate, bool IsDeduct), (decimal NetAmount, decimal TaxAmount, decimal GrossAmount)>
+        AggregateReverseChargeVatAuditRows(
+            IEnumerable<(Guid ItemRowId, decimal TaxRate, bool IsDeduct, decimal TaxAmount, decimal TaxableAmount, decimal ItemBaseNetAmount, bool IsZeroRated)>? rows)
+    {
+        var buckets = new Dictionary<(decimal TaxRate, bool IsDeduct), (decimal Net, decimal Tax, decimal Gross, HashSet<Guid> Items)>();
+        if (rows == null)
+        {
+            return new Dictionary<(decimal, bool), (decimal, decimal, decimal)>();
+        }
+
+        foreach (var row in rows)
+        {
+            if (row.TaxRate == 0m && !row.IsZeroRated)
+            {
+                continue;
+            }
+
+            var key = (row.TaxRate, row.IsDeduct);
+            if (!buckets.TryGetValue(key, out var acc))
+            {
+                acc = (0m, 0m, 0m, new HashSet<Guid>());
+            }
+
+            var netDelta = 0m;
+            if (acc.Items.Add(row.ItemRowId))
+            {
+                if (row.IsDeduct)
+                {
+                    var sign = row.ItemBaseNetAmount < 0m ? -1m : 1m;
+                    netDelta = Math.Abs(row.TaxableAmount) * sign;
+                }
+                else
+                {
+                    netDelta = row.TaxableAmount;
+                }
+            }
+
+            acc.Tax += row.TaxAmount;
+            acc.Net += netDelta;
+            acc.Gross += row.TaxAmount + netDelta;
+            buckets[key] = acc;
+        }
+
+        return buckets.ToDictionary(kv => kv.Key, kv => (kv.Value.Net, kv.Value.Tax, kv.Value.Gross));
+    }
+
+    /// <summary>
+    /// Determines whether source additional discounts should be applied when mapping a slice of items
+    /// onto a target document per ERPNext PR #61296 (<c>accounts_controller.py: apply_source_discount_to_mapped_items</c>):
+    /// returns <c>false</c> (and clears header additional discounts to 0) when no new rows were added.
+    /// </summary>
+    public static (bool ShouldApplySourceDiscount, decimal AdditionalDiscountPercentage, decimal DiscountAmount)
+        ResolveMappedSliceAdditionalDiscount(
+            int currentItemCount,
+            int existingItemCount,
+            decimal sourceAdditionalDiscountPercentage,
+            decimal sourceDiscountAmount)
+    {
+        if (currentItemCount <= existingItemCount)
+        {
+            return (false, 0m, 0m);
+        }
+
+        return (true, sourceAdditionalDiscountPercentage, sourceDiscountAmount);
+    }
 }
 
 /// <summary>
