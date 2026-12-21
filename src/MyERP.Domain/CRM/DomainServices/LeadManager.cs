@@ -207,6 +207,69 @@ public class LeadManager : DomainService
 
         return $"{baseName}-{targetPartyType.Trim()}";
     }
+
+    private const int PhoneNumberMatchLength = 10;
+    private const int MinimumPhoneNumberLength = 7;
+
+    /// <summary>
+    /// Extracts digits from a phone number and strips leading zeros per ERPNext PR #61489
+    /// (<c>crm/doctype/utils.py: strip_number</c>), e.g. <c>"+91 78883-83332"</c> → <c>"917888383332"</c>.
+    /// </summary>
+    public static string? StripPhoneNumberDigits(string? number)
+    {
+        if (string.IsNullOrWhiteSpace(number))
+        {
+            return null;
+        }
+
+        var digits = new string(number.Where(char.IsDigit).ToArray()).TrimStart('0');
+        return digits.Length == 0 ? null : digits;
+    }
+
+    /// <summary>
+    /// Returns the trailing 10 digits (minimum 7) used to compare Call Log phone numbers across
+    /// varying country/trunk prefixes per ERPNext PR #61489 (<c>crm/doctype/utils.py: get_phone_number_key</c>).
+    /// </summary>
+    public static string? GetNormalizedPhoneNumberKey(string? number)
+    {
+        var digits = StripPhoneNumberDigits(number);
+        if (string.IsNullOrEmpty(digits) || digits.Length < MinimumPhoneNumberLength)
+        {
+            return null;
+        }
+
+        return digits.Length <= PhoneNumberMatchLength
+            ? digits
+            : digits[^PhoneNumberMatchLength..];
+    }
+
+    /// <summary>
+    /// Matches candidate Lead/Contact records whose phone numbers normalize to the same trailing key
+    /// as <paramref name="incomingNumber"/> per ERPNext PR #61489.
+    /// </summary>
+    public static IReadOnlyList<T> MatchRecordsByPhoneNumber<T>(
+        string? incomingNumber,
+        IEnumerable<(T RecordId, string? Phone)>? candidates)
+        where T : notnull
+    {
+        var key = GetNormalizedPhoneNumberKey(incomingNumber);
+        if (key == null || candidates == null)
+        {
+            return Array.Empty<T>();
+        }
+
+        var seen = new HashSet<T>();
+        var matches = new List<T>();
+        foreach (var (recordId, phone) in candidates)
+        {
+            if (GetNormalizedPhoneNumberKey(phone) == key && seen.Add(recordId))
+            {
+                matches.Add(recordId);
+            }
+        }
+
+        return matches;
+    }
 }
 
 public readonly record struct CrmNoteKey(string Note, string AddedBy, DateTime AddedOn);

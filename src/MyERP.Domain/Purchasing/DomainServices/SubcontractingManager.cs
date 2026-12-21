@@ -4155,6 +4155,86 @@ public class SubcontractingManager : DomainService
         var totalBaseRmCost = bomItems.Sum(i => i.BaseRate * i.Qty);
         return Math.Round(totalBaseRmCost / bomQuantity, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Resolves the raw-material reserve warehouse for a Subcontracting Order supplied item row
+    /// per ERPNext PR #61583 (<c>subcontracting_controller.py: __update_reserve_warehouse</c>):
+    /// priority is header <paramref name="headerSetReserveWarehouseId"/>, then the linked Job Card item's
+    /// source warehouse, then the order item's warehouse.
+    /// </summary>
+    public static Guid? ResolveSubcontractOrderReserveWarehouse(
+        Guid? headerSetReserveWarehouseId,
+        Guid? jobCardId,
+        Guid rmItemId,
+        IReadOnlyDictionary<(Guid JobCardId, Guid ItemId), Guid?>? jobCardSourceWarehouses,
+        Guid? itemWarehouseId)
+    {
+        if (headerSetReserveWarehouseId.HasValue && headerSetReserveWarehouseId.Value != Guid.Empty)
+        {
+            return headerSetReserveWarehouseId;
+        }
+
+        if (jobCardId.HasValue
+            && jobCardId.Value != Guid.Empty
+            && jobCardSourceWarehouses != null
+            && jobCardSourceWarehouses.TryGetValue((jobCardId.Value, rmItemId), out var jcWh)
+            && jcWh.HasValue
+            && jcWh.Value != Guid.Empty)
+        {
+            return jcWh;
+        }
+
+        return itemWarehouseId;
+    }
+
+    /// <summary>
+    /// Validates that both the row's legacy <paramref name="rowBatchNo"/> AND every batch inside its
+    /// Serial and Batch Bundle were actually transferred against the Subcontracting Order
+    /// per ERPNext PR #61577 (<c>subcontracting_controller.py: __validate_batch_no</c>).
+    /// </summary>
+    public static void ValidateSubcontractConsumedBatches(
+        string orderDocType,
+        string orderName,
+        string? rowBatchNo,
+        IEnumerable<string>? bundleEntryBatchNos,
+        IReadOnlySet<string>? transferredBatches)
+    {
+        var consumed = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(rowBatchNo))
+        {
+            consumed.Add(rowBatchNo.Trim());
+        }
+
+        var hasTransferred = transferredBatches != null && transferredBatches.Count > 0;
+        if (hasTransferred && bundleEntryBatchNos != null)
+        {
+            foreach (var b in bundleEntryBatchNos)
+            {
+                if (!string.IsNullOrWhiteSpace(b))
+                {
+                    consumed.Add(b.Trim());
+                }
+            }
+        }
+
+        if (consumed.Count == 0)
+        {
+            return;
+        }
+
+        var incorrect = consumed
+            .Where(b => !hasTransferred || !transferredBatches!.Contains(b))
+            .OrderBy(b => b, StringComparer.Ordinal)
+            .ToList();
+
+        if (incorrect.Count > 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("batches", string.Join(", ", incorrect))
+                .WithData("detail",
+                    $"The Batch No {string.Join(", ", incorrect)} has not been supplied against the {orderDocType} {orderName}.");
+        }
+    }
 }
 
 public readonly record struct SubcontractOrderSummaryRow<TOrderItem, TSuppliedItem>(

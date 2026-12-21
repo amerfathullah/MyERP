@@ -3797,6 +3797,29 @@ public class StockReservationManager : DomainService
             .Where(sn => serialNosInStock.Contains((itemId, sn.ToLowerInvariant(), warehouseId)))
             .ToList();
     }
+
+    /// <summary>
+    /// Resolves the warehouse scope when checking total reserved quantity against a voucher row's limit
+    /// per ERPNext PR #61639 (<c>stock_reservation_entry.py</c>): returns <c>null</c> for Sales Orders so
+    /// reservations split across multiple warehouses still share the Sales Order row's combined limit.
+    /// </summary>
+    public static Guid? ResolveReservationLimitWarehouse(string? voucherType, Guid? warehouseId)
+    {
+        var normalized = (voucherType ?? string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        return normalized.Equals("SalesOrder", StringComparison.OrdinalIgnoreCase) ? null : warehouseId;
+    }
+
+    /// <summary>
+    /// Indicates whether reservation limit validation should scope to the source voucher row instead of
+    /// the target Sales Order row's full requirement per ERPNext PR #61639 (<c>StockReservation.get_voucher_qty</c>):
+    /// returns <c>true</c> only for <c>Stock Entry</c> and <c>Production Plan</c> sources (not Pick List).
+    /// </summary>
+    public static bool ShouldUseSourceRowReservationLimit(string? fromVoucherType)
+    {
+        var normalized = (fromVoucherType ?? string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        return normalized.Equals("StockEntry", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("ProductionPlan", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 public readonly record struct PickListPackedComponentRow(

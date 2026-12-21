@@ -426,4 +426,18 @@ public class SalesOrderManager : DomainService
         var deliveredQty = counted.Sum(i => Math.Min(i.DeliveredQty, i.Qty));
         return Math.Round(deliveredQty * 100m / totalQty, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Resolves the display currency for the Territory-wise Sales report per ERPNext PR #61524
+    /// (<c>territory_wise_sales.py: get_columns</c>): uses the selected company's currency when filtered,
+    /// falling back to the default company's currency.
+    /// </summary>
+    public static string ResolveTerritorySalesReportCurrency(
+        string? selectedCompanyCurrency,
+        string defaultCompanyCurrency)
+    {
+        return !string.IsNullOrWhiteSpace(selectedCompanyCurrency)
+            ? selectedCompanyCurrency.Trim()
+            : (defaultCompanyCurrency ?? string.Empty).Trim();
+    }
 }

@@ -3027,6 +3027,39 @@ public class WorkOrderManager : DomainService
         var isOpen = status is WorkOrderStatus.NotStarted or WorkOrderStatus.InProcess;
         return isOpen && hasSubmittedJobCard && !hasDraftJobCard && !hasIncompleteOperation;
     }
+
+    /// <summary>
+    /// Matches each Work Order Operation row to its corresponding source BOM Operation row when creating
+    /// a BOM from a Work Order per ERPNext PR #61580 (<c>work_order.py: get_source_bom_operation</c>):
+    /// prefers explicit <paramref name="explicitBomOperationId"/>; otherwise advances an occurrence counter
+    /// per <c>(BomId, OperationId)</c> so repeated operations map to their own distinct BOM rows.
+    /// </summary>
+    public static Guid? MatchWorkOrderOperationToSourceBomRow(
+        Guid? explicitBomOperationId,
+        Guid bomId,
+        Guid operationId,
+        IReadOnlySet<Guid>? availableBomOperationIds,
+        IReadOnlyDictionary<(Guid BomId, Guid OperationId), IReadOnlyList<Guid>>? sourcesByBomAndOp,
+        IDictionary<(Guid BomId, Guid OperationId), int> occurrenceCounters)
+    {
+        if (explicitBomOperationId.HasValue
+            && explicitBomOperationId.Value != Guid.Empty
+            && availableBomOperationIds != null
+            && availableBomOperationIds.Contains(explicitBomOperationId.Value))
+        {
+            return explicitBomOperationId.Value;
+        }
+
+        var key = (bomId, operationId);
+        if (sourcesByBomAndOp == null || !sourcesByBomAndOp.TryGetValue(key, out var list) || list.Count == 0)
+        {
+            return null;
+        }
+
+        occurrenceCounters.TryGetValue(key, out var idx);
+        occurrenceCounters[key] = idx + 1;
+        return idx < list.Count ? list[idx] : list[^1];
+    }
 }
 
 public readonly record struct PlanWorkOrderOperationCoverage(

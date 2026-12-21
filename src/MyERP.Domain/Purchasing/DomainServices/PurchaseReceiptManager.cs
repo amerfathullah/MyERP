@@ -2228,6 +2228,23 @@ public class PurchaseReceiptManager : DomainService
                     $"Over Billing Allowance exceeded for Purchase Receipt Item {receiptItemReference} ({itemCode}) by {excess}%.");
         }
     }
+
+    /// <summary>
+    /// Computes posted-to-replayed provision scaling factors (<c>OpenFactor</c>, <c>ReversedFactor</c>)
+    /// per ERPNext PR #61568 (<c>get_posted_to_replayed_factors</c>) so provisional accounting reversals
+    /// scale strictly to the actually posted provision balances and never over-reverse.
+    /// </summary>
+    public static (decimal OpenFactor, decimal ReversedFactor) CalculatePostedToReplayedProvisionFactors(
+        decimal postedBookedAmount,
+        decimal postedReversedAmount,
+        decimal replayedOpenAmount,
+        decimal replayedReversedAmount)
+    {
+        var openRemainingPosted = postedBookedAmount - postedReversedAmount;
+        var openFactor = replayedOpenAmount != 0m ? openRemainingPosted / replayedOpenAmount : 0m;
+        var reversedFactor = replayedReversedAmount != 0m ? postedReversedAmount / replayedReversedAmount : 0m;
+        return (openFactor, reversedFactor);
+    }
 }
 
 public readonly record struct PurchaseReceiptReturnUomRow(
