@@ -107,6 +107,21 @@ public class LedgerHealthCheckService : DomainService
 
         return report;
     }
+
+    /// <summary>
+    /// Reads cached Bisect Accounting Statement node summaries without swapping P&amp;L and Balance Sheet
+    /// values per ERPNext PR #62147 (<c>bisect_accounting_statements.py: fetch_summary_info_from_current_node</c>),
+    /// returning <c>(ProfitLossSummary, BalanceSheetSummary, Difference)</c>.
+    /// </summary>
+    public static (decimal ProfitLossSummary, decimal BalanceSheetSummary, decimal Difference) ResolveCachedBisectSummary(
+        decimal cachedProfitLossSummary,
+        decimal cachedBalanceSheetSummary)
+    {
+        return (
+            cachedProfitLossSummary,
+            cachedBalanceSheetSummary,
+            Math.Abs(cachedProfitLossSummary - cachedBalanceSheetSummary));
+    }
 }
 
 public class LedgerHealthReport

@@ -3972,6 +3972,78 @@ public class StockEntryManager : DomainService
 
         return (resolvedWorkOrderId, resolvedJobCardId, resolvedFromBom, resolvedBomId);
     }
+
+    /// <summary>
+    /// Determines whether Manufacture Stock Entry finished-good row construction should enter the
+    /// Work Order serial/batch attachment branch per ERPNext PR #62020 (<c>stock_entry/services/manufacturing.py</c>):
+    /// requires the Work Order's finished item to actually track serial or batch numbers so non-tracked
+    /// items still add their finished good row normally when <c>MakeSerialNoBatchFromWorkOrder</c> is enabled.
+    /// </summary>
+    public static bool ShouldAutoAttachWorkOrderSerialOrBatchOnFinishedGood(
+        bool hasWorkOrder,
+        bool workOrderHasSerialNo,
+        bool workOrderHasBatchNo,
+        bool makeSerialNoBatchFromWorkOrder)
+    {
+        return hasWorkOrder
+            && (workOrderHasSerialNo || workOrderHasBatchNo)
+            && makeSerialNoBatchFromWorkOrder;
+    }
+
+    /// <summary>
+    /// Returns the first non-empty candidate warehouse allowed by the caller's Warehouse User Permissions
+    /// (or the first non-empty candidate when no Warehouse restrictions exist) per ERPNext PR #61869
+    /// (<c>get_item_details.py: get_accessible_warehouse</c>).
+    /// </summary>
+    public static Guid? SelectFirstAccessibleWarehouse(
+        IEnumerable<Guid?>? candidateWarehouses,
+        IReadOnlySet<Guid>? permittedWarehouseIds)
+    {
+        if (candidateWarehouses == null)
+        {
+            return null;
+        }
+
+        var hasRestrictions = permittedWarehouseIds != null && permittedWarehouseIds.Count > 0;
+        foreach (var candidate in candidateWarehouses)
+        {
+            if (!candidate.HasValue || candidate.Value == Guid.Empty)
+            {
+                continue;
+            }
+
+            if (!hasRestrictions || permittedWarehouseIds!.Contains(candidate.Value))
+            {
+                return candidate.Value;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Validates that every referenced warehouse is allowed by the caller's Warehouse User Permissions
+    /// during stock read calls per ERPNext PR #61869 (<c>get_item_details.py: get_item_details</c>).
+    /// </summary>
+    public static void ValidateWarehouseUserPermissions(
+        IEnumerable<Guid?>? referencedWarehouses,
+        IReadOnlySet<Guid>? permittedWarehouseIds)
+    {
+        if (referencedWarehouses == null || permittedWarehouseIds == null || permittedWarehouseIds.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var wh in referencedWarehouses)
+        {
+            if (wh.HasValue && wh.Value != Guid.Empty && !permittedWarehouseIds.Contains(wh.Value))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("warehouseId", wh.Value)
+                    .WithData("detail", $"Not permitted to access Warehouse {wh.Value}.");
+            }
+        }
+    }
 }
 
 public readonly record struct JobCardTransferredBundleEntry(

@@ -1220,6 +1220,27 @@ public class InterCompanyTransactionService : DomainService
             ClearReferenceOnCancelledCounterparts: hasCancelledCounterpartPointingToThis,
             ClearReferenceOnActiveCounterpart: shouldClearActiveCounterpart);
     }
+
+    /// <summary>
+    /// Resolves whether internal-transfer line rate mismatches should throw (Stop), warn (Warn), or
+    /// be bypassed by an override role per ERPNext PR #62053 (<c>internal_transfer.py</c>, fixing the
+    /// `"None"` singleton cache-key typo that silently disabled rate checks).
+    /// </summary>
+    public static string ResolveInternalTransferSameRateEnforcement(
+        string? maintainSameRateAction,
+        bool userHasOverrideRole)
+    {
+        var action = string.IsNullOrWhiteSpace(maintainSameRateAction)
+            ? "Stop"
+            : maintainSameRateAction.Trim();
+
+        if (string.Equals(action, "Stop", StringComparison.OrdinalIgnoreCase) && userHasOverrideRole)
+        {
+            return "Warn";
+        }
+
+        return action;
+    }
 }
 
 public readonly record struct InternalReceiptItemLink(

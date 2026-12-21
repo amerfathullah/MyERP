@@ -3006,6 +3006,27 @@ public class WorkOrderManager : DomainService
         var missing = Math.Round(jobCardForQuantity - jobCardTransferredQty, precision, MidpointRounding.AwayFromZero);
         return missing > 0m ? missing : 0m;
     }
+
+    /// <summary>
+    /// Determines whether a Work Order belongs in the Shop Floor <c>Completed</c> bucket per ERPNext PR #61955
+    /// (<c>shop_floor.py: _bucket_criterion</c>): an open Work Order (<c>NotStarted</c> / <c>InProcess</c>)
+    /// moves to <c>Completed</c> only when it has submitted Job Cards, zero draft Job Cards, AND zero
+    /// incomplete Work Order operations (so partial submitted cards with remaining qty stay open).
+    /// </summary>
+    public static bool IsWorkOrderShopFloorCompleted(
+        WorkOrderStatus status,
+        bool hasSubmittedJobCard,
+        bool hasDraftJobCard,
+        bool hasIncompleteOperation)
+    {
+        if (status == WorkOrderStatus.Completed)
+        {
+            return true;
+        }
+
+        var isOpen = status is WorkOrderStatus.NotStarted or WorkOrderStatus.InProcess;
+        return isOpen && hasSubmittedJobCard && !hasDraftJobCard && !hasIncompleteOperation;
+    }
 }
 
 public readonly record struct PlanWorkOrderOperationCoverage(

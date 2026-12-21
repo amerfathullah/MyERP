@@ -481,6 +481,40 @@ public class FinancialReportFormulaEngine : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Determines whether a leaf Balance Sheet account belongs in the Cash Flow statement's
+    /// <c>Other Balance Sheet Accounts</c> operating-activity bucket per ERPNext PR #61885
+    /// (<c>cash_flow.py: get_cash_flow_accounts / get_row_accounts</c>), ensuring net cash flow
+    /// reconciles with actual Cash and Bank balance movements.
+    /// </summary>
+    public static bool IsOtherBalanceSheetCashFlowAccount(
+        AccountType accountType,
+        AccountSubType? subType,
+        bool isGroup)
+    {
+        if (isGroup || accountType is not (AccountType.Asset or AccountType.Liability or AccountType.Equity))
+        {
+            return false;
+        }
+
+        if (!subType.HasValue)
+        {
+            return true;
+        }
+
+        return subType.Value is not (
+            AccountSubType.CashAccount
+            or AccountSubType.BankAccount
+            or AccountSubType.AccountsReceivable
+            or AccountSubType.AccountsPayable
+            or AccountSubType.Stock
+            or AccountSubType.TaxPayable
+            or AccountSubType.FixedAsset
+            or AccountSubType.AccumulatedDepreciation
+            or AccountSubType.DepreciationExpense
+            or AccountSubType.CapitalWorkInProgress);
+    }
 }
 
 /// <summary>Result of executing a financial report template.</summary>

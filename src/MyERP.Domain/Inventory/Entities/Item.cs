@@ -748,6 +748,40 @@ public class Item : FullAuditedAggregateRoot<Guid>, IMultiTenant
             }
         }
     }
+
+    /// <summary>
+    /// Aggregates Item timeline heatmap counts per posting date for the trailing year while excluding
+    /// cancelled Stock Ledger Entries per ERPNext PR #61867 (<c>item.py: get_timeline_data</c>).
+    /// </summary>
+    public static Dictionary<DateTime, int> BuildItemHeatmapActivityCounts(
+        IEnumerable<(DateTime PostingDate, bool IsCancelled)>? ledgerEntries,
+        DateTime referenceDate)
+    {
+        var counts = new Dictionary<DateTime, int>();
+        if (ledgerEntries == null)
+        {
+            return counts;
+        }
+
+        var cutoff = referenceDate.Date.AddYears(-1);
+        foreach (var (postingDate, isCancelled) in ledgerEntries)
+        {
+            if (isCancelled)
+            {
+                continue;
+            }
+
+            var day = postingDate.Date;
+            if (day <= cutoff)
+            {
+                continue;
+            }
+
+            counts[day] = counts.GetValueOrDefault(day, 0) + 1;
+        }
+
+        return counts;
+    }
 }
 
 public readonly record struct ItemRestrictedFieldSnapshot(
