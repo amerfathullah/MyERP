@@ -364,7 +364,38 @@ public class ProductionPlan : FullAuditedAggregateRoot<Guid>, IMultiTenant
         var qtyAfterStockReservation = stockQty - reservedFromStock;
         var deliveredOrReservedOutput = (deliveredQty * factor) + reservedWorkOrderOutputQty;
         var pending = qtyAfterStockReservation - Math.Max(Math.Max(workOrderQty, deliveredOrReservedOutput), 0m);
-        var capped = Math.Min(pending, stockQty - productionPlanQty);
+        // Per ERPNext PR #70817 (commit 34d6f20c0f): clamp at 0 so an over-delivered SO row never plans negative qty
+        var capped = Math.Max(Math.Min(pending, stockQty - productionPlanQty), 0m);
         return Math.Round(capped, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Determines whether a Sales Order item row is eligible to be offered or planned in a
+    /// Production Plan per ERPNext PR #70817 (<c>mapper.py: sales_order_query</c> &amp;
+    /// <c>planning_queries.py: _open_so_base_query</c>):
+    /// excludes fully delivered rows (<c>deliveredQty &gt;= orderedQty</c>) in addition to closed/stopped
+    /// orders and rows already covered by stock reservations + existing production plans.
+    /// </summary>
+    public static bool IsSalesOrderRowEligibleForProductionPlan(
+        bool isSubmitted,
+        bool isRowClosed,
+        bool isOrderClosedOrStopped,
+        decimal stockQty,
+        decimal reservedFromStockQty,
+        decimal productionPlanQty,
+        decimal deliveredQty,
+        decimal orderedQty)
+    {
+        return isSubmitted
+            && !isRowClosed
+            && !isOrderClosedOrStopped
+            && (stockQty - reservedFromStockQty) > productionPlanQty
+            && deliveredQty < orderedQty;
+    }
+
+    /// <summary>
+    /// Returns the error title when a draft Production Plan's Sales Order has no items left to produce
+    /// per ERPNext PR #70817 (commit <c>204a0946e9</c>, <c>Nothing to Produce</c>).
+    /// </summary>
+    public static string NoSalesOrderItemsErrorTitle => "Nothing to Produce";
 }

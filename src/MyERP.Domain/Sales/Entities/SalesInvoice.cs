@@ -1239,6 +1239,66 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         }
     }
 
+    /// <summary>
+    /// Determines whether a Sales Invoice item row requires a linked Delivery Note when
+    /// <c>IsDeliveryNoteRequired</c> is enabled per ERPNext PR #71440
+    /// (<c>SalesInvoice.get_rows_without_delivery_note</c>):
+    /// exempts Sales Order rows marked <paramref name="salesOrderRowSkipDelivery"/> OR
+    /// <paramref name="salesOrderRowDeliveredBySupplier"/> (drop-ship items never reach a Delivery Note).
+    /// </summary>
+    public static bool DoesSalesInvoiceRowRequireDeliveryNote(
+        bool isDeliveryNoteRequired,
+        bool customerAllowsDeliveryNoteBypass,
+        bool isUpdateStock,
+        bool salesOrderRowSkipDelivery,
+        bool salesOrderRowDeliveredBySupplier)
+    {
+        if (!isDeliveryNoteRequired || customerAllowsDeliveryNoteBypass || isUpdateStock)
+        {
+            return false;
+        }
+
+        return !salesOrderRowSkipDelivery && !salesOrderRowDeliveredBySupplier;
+    }
+
+    /// <summary>
+    /// Validates mandatory Delivery Note linkage across Sales Invoice rows while exempting
+    /// <c>SkipDelivery</c> and <c>DeliveredBySupplier</c> (drop-ship) Sales Order rows
+    /// per ERPNext PR #71440.
+    /// </summary>
+    public static void ValidateMandatoryDeliveryNoteForRows(
+        bool isDeliveryNoteRequired,
+        bool customerAllowsDeliveryNoteBypass,
+        bool isUpdateStock,
+        IEnumerable<(string ItemCode, Guid? DeliveryNoteId, bool SalesOrderRowSkipDelivery, bool SalesOrderRowDeliveredBySupplier)>? rows)
+    {
+        if (!isDeliveryNoteRequired || customerAllowsDeliveryNoteBypass || isUpdateStock || rows == null)
+        {
+            return;
+        }
+
+        foreach (var row in rows)
+        {
+            if (string.IsNullOrWhiteSpace(row.ItemCode))
+            {
+                continue;
+            }
+
+            if (DoesSalesInvoiceRowRequireDeliveryNote(
+                    isDeliveryNoteRequired,
+                    customerAllowsDeliveryNoteBypass,
+                    isUpdateStock,
+                    row.SalesOrderRowSkipDelivery,
+                    row.SalesOrderRowDeliveredBySupplier)
+                && (!row.DeliveryNoteId.HasValue || row.DeliveryNoteId.Value == Guid.Empty))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("itemCode", row.ItemCode)
+                    .WithData("detail", $"Delivery Note is mandatory for Item {row.ItemCode}.");
+            }
+        }
+    }
+
     private void RecalculateTotals()
     {
         NetTotal = _items.Sum(i => i.LineTotal);

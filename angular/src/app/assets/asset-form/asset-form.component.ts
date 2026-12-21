@@ -20,6 +20,7 @@ import type { EmployeeDto } from '../../proxy/human-resources/models';
 import { FormsModule } from '@angular/forms';
 import { depreciationMethodOptions } from '../../proxy/assets/depreciation-method.enum';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { ItemPickerComponent } from '../../shared/components/item-picker/item-picker.component';
@@ -91,7 +92,7 @@ export class AssetFormComponent implements OnInit {
       purchaseReceiptItemId: [null],
       purchaseInvoiceId: [null],
       purchaseInvoiceItemId: [null],
-      purchaseDate: [new Date().toISOString().split('T')[0], Validators.required],
+      purchaseDate: [todayLocalDate(), Validators.required],
       purchaseAmount: [0, [Validators.required, Validators.min(0)]],
       additionalCost: [0, [Validators.min(0)]],
       assetQuantity: [1, [Validators.required, Validators.min(1)]],

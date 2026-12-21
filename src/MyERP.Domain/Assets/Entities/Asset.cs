@@ -1201,6 +1201,49 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", $"You do not have permission to access Asset Category {assetCategoryId}.");
         }
     }
+
+    /// <summary>
+    /// Filters Asset Maintenance Tasks strictly to the saved log's <paramref name="assetMaintenanceId"/>
+    /// per ERPNext PR #71350 (<c>asset_maintenance_log.js: setup</c>), so saved maintenance logs never
+    /// list tasks belonging to other Asset Maintenances.
+    /// </summary>
+    public static IReadOnlyList<(Guid TaskId, string TaskName)> FilterMaintenanceTasksForAssetMaintenance(
+        Guid? assetMaintenanceId,
+        IEnumerable<(Guid TaskId, Guid AssetMaintenanceId, string TaskName)>? allTasks)
+    {
+        if (!assetMaintenanceId.HasValue || assetMaintenanceId.Value == Guid.Empty || allTasks == null)
+        {
+            return Array.Empty<(Guid, string)>();
+        }
+
+        return allTasks
+            .Where(t => t.AssetMaintenanceId == assetMaintenanceId.Value)
+            .Select(t => (t.TaskId, t.TaskName))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Builds structured route query parameters for opening Asset Maintenance Logs from an Asset
+    /// Maintenance dashboard per ERPNext PR #71287 (<c>asset_maintenance.js</c>), safely preserving
+    /// asset names containing single or double quotes without inline JS string interpolation.
+    /// </summary>
+    public static Dictionary<string, string> BuildAssetMaintenanceLogRouteFilter(
+        string? assetName,
+        string? maintenanceStatus)
+    {
+        var filters = new Dictionary<string, string>();
+        if (!string.IsNullOrEmpty(assetName))
+        {
+            filters["asset_name"] = assetName;
+        }
+
+        if (!string.IsNullOrEmpty(maintenanceStatus))
+        {
+            filters["maintenance_status"] = maintenanceStatus;
+        }
+
+        return filters;
+    }
 }
 
 public readonly record struct SalvageValueSyncResult(

@@ -11,6 +11,7 @@ import { LocationService } from '../../proxy/assets/location.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AssetDto, LocationDto } from '../../proxy/assets/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-asset-movement-form',
@@ -93,7 +94,7 @@ export class AssetMovementFormComponent implements OnInit {
   form = this.fb.group({
     assetId: ['', Validators.required],
     movementType: ['Transfer', Validators.required],
-    movementDate: [new Date().toISOString().split('T')[0], Validators.required],
+    movementDate: [todayLocalDate(), Validators.required],
     sourceLocationId: [null as string | null],
     targetLocationId: [null as string | null],
     sourceEmployeeId: [null as string | null],

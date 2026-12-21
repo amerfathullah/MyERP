@@ -726,6 +726,44 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
         var latest = _timeLogs[^1];
         return Math.Round(latest.CompletedQty + cycleQty, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Validates and rounds Complete Job dialog quantities (<c>CompletedQty</c>, <c>PendingQty</c>,
+    /// <c>ProcessLossQty</c>) at <paramref name="qtyPrecision"/> per ERPNext PR #71079
+    /// (<c>job_card.js: complete_job_card</c>), preventing floating-point subtraction drift from
+    /// raising false over-completion or negative-remaining errors.
+    /// </summary>
+    public static (decimal CompletedQty, decimal PendingQty, decimal ProcessLossQty)
+        ValidateCompleteJobDialogQuantities(
+            decimal forQuantity,
+            decimal completedQty,
+            decimal pendingQty,
+            decimal processLossQty,
+            int qtyPrecision = 4)
+    {
+        var maxCompleted = Math.Round(forQuantity - processLossQty, qtyPrecision, MidpointRounding.AwayFromZero);
+        var remainingAfterLoss = Math.Round(forQuantity - completedQty - processLossQty, qtyPrecision, MidpointRounding.AwayFromZero);
+        if (remainingAfterLoss < 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("maxCompletedQty", maxCompleted)
+                .WithData("detail", $"Completed Quantity cannot be greater than {maxCompleted}.");
+        }
+
+        var maxPending = Math.Round(forQuantity - completedQty, qtyPrecision, MidpointRounding.AwayFromZero);
+        var derivedLoss = Math.Round(forQuantity - completedQty - pendingQty, qtyPrecision, MidpointRounding.AwayFromZero);
+        if (derivedLoss < 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("maxPendingQty", maxPending)
+                .WithData("detail", $"Pending Quantity cannot be greater than {maxPending}.");
+        }
+
+        return (
+            Math.Round(completedQty, qtyPrecision, MidpointRounding.AwayFromZero),
+            Math.Round(pendingQty, qtyPrecision, MidpointRounding.AwayFromZero),
+            Math.Round(processLossQty, qtyPrecision, MidpointRounding.AwayFromZero));
+    }
 }
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>

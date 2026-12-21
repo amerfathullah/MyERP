@@ -8,6 +8,7 @@ import { BankClearanceService } from '../../proxy/accounting/bank-clearance.serv
 import type { BankClearanceEntryDto } from '../../proxy/accounting/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface AccountOption {
   id: string;
@@ -143,10 +144,12 @@ export class BankClearanceComponent implements OnInit {
   searched = signal(false);
 
   selectedAccountId = '';
-  fromDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0];
-  toDate = new Date().toISOString().split('T')[0];
+  fromDate = firstDayOfMonthLocalDate();
+  toDate = todayLocalDate();
   includeCleared = false;
-  bulkClearanceDate = new Date().toISOString().split('T')[0];
+  bulkClearanceDate = todayLocalDate();
+  /** Per ERPNext PR #70670: payment entries table in Bank Clearance cannot have manual rows added. */
+  readonly canAddPaymentRows = false;
 
   allSelected = computed(() => this.entries().length > 0 && this.selectedIds().size === this.entries().length);
 

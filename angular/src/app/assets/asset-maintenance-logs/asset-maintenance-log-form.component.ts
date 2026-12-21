@@ -9,6 +9,7 @@ import { AssetMaintenanceLogService } from '../../proxy/assets/asset-maintenance
 import { AssetMaintenanceStatus } from '../../proxy/maintenance/asset-maintenance-status.enum';
 import type { AssetMaintenanceLogDto } from '../../proxy/assets/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-asset-maintenance-log-form',
@@ -139,7 +140,7 @@ export class AssetMaintenanceLogFormComponent implements OnInit {
   logId = signal<string | null>(null);
 
   form: FormGroup = this.fb.group({
-    completionDate: [new Date().toISOString().substring(0, 10), Validators.required],
+    completionDate: [todayLocalDate(), Validators.required],
     cost: [null],
     actionsPerformed: [''],
     hasCertificate: [false],
