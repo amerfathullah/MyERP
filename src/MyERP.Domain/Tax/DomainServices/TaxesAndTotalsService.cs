@@ -1445,6 +1445,26 @@ public class TaxesAndTotalsService : DomainService
     /// (instead of <c>"Version"</c>) so Accounts User and Accounts Manager roles can execute the report.
     /// </summary>
     public static string GetCalculatedDiscountMismatchReferenceDocType() => "Sales Invoice";
+
+    /// <summary>
+    /// Computes <c>(RoundedTotal, RoundingAdjustment)</c> respecting <paramref name="disableRoundedTotal"/>
+    /// per ERPNext PR #60451 (<c>transaction.js: disable_rounded_total</c>): toggling <c>disableRoundedTotal</c>
+    /// immediately zeroes both <c>RoundedTotal</c> and <c>RoundingAdjustment</c>.
+    /// </summary>
+    public static (decimal RoundedTotal, decimal RoundingAdjustment) CalculateRoundedTotalRespectingDisableToggle(
+        decimal grandTotal,
+        bool disableRoundedTotal,
+        int precision = 2)
+    {
+        if (disableRoundedTotal)
+        {
+            return (0m, 0m);
+        }
+
+        var rounded = Math.Round(grandTotal, 0, MidpointRounding.AwayFromZero);
+        var adjustment = Math.Round(rounded - grandTotal, precision, MidpointRounding.AwayFromZero);
+        return (rounded, adjustment);
+    }
 }
 
 /// <summary>

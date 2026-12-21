@@ -142,4 +142,20 @@ public class ShareTransferService : DomainService
         if (state is "Outside" or "Partial")
             throw new BusinessException(MyERPDomainErrorCodes.ShareTransferSharesDoNotExist);
     }
+
+    /// <summary>
+    /// Computes held share rows for a Shareholder Balance report while returning an empty result when
+    /// the requested shareholder does not exist per ERPNext PR #59937 (<c>share_balance.py: get_all_shares</c>).
+    /// </summary>
+    public static System.Collections.Generic.IReadOnlyList<T> ResolveShareBalanceForShareholder<T>(
+        bool shareholderExists,
+        Func<System.Collections.Generic.IReadOnlyList<T>> computeShareRows)
+    {
+        if (!shareholderExists)
+        {
+            return Array.Empty<T>();
+        }
+
+        return computeShareRows();
+    }
 }

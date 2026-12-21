@@ -122,6 +122,36 @@ public class LedgerHealthCheckService : DomainService
             cachedBalanceSheetSummary,
             Math.Abs(cachedProfitLossSummary - cachedBalanceSheetSummary));
     }
+
+    /// <summary>
+    /// Identifies active ledger vouchers whose backing document is either not submitted OR hard-deleted
+    /// per ERPNext PR #59994 (<c>invalid_ledger_entries.py: identify_cancelled_vouchers</c>):
+    /// returns every <c>(VoucherType, VoucherNo)</c> present in <paramref name="activeLedgerVouchers"/>
+    /// that is absent from <paramref name="submittedVouchers"/>, sorted by voucher number.
+    /// </summary>
+    public static IReadOnlyList<(string VoucherType, string VoucherNo)> IdentifyInvalidActiveLedgerVouchers(
+        IEnumerable<(string VoucherType, string VoucherNo)>? activeLedgerVouchers,
+        IReadOnlySet<(string VoucherType, string VoucherNo)>? submittedVouchers)
+    {
+        if (activeLedgerVouchers == null)
+        {
+            return Array.Empty<(string, string)>();
+        }
+
+        var invalid = new HashSet<(string VoucherType, string VoucherNo)>();
+        foreach (var voucher in activeLedgerVouchers)
+        {
+            if (submittedVouchers == null || !submittedVouchers.Contains(voucher))
+            {
+                invalid.Add(voucher);
+            }
+        }
+
+        return invalid
+            .OrderBy(v => v.VoucherType, StringComparer.Ordinal)
+            .ThenBy(v => v.VoucherNo, StringComparer.Ordinal)
+            .ToList();
+    }
 }
 
 public class LedgerHealthReport

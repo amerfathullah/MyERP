@@ -3125,6 +3125,24 @@ public class WorkOrderManager : DomainService
 
         return (covered, remaining);
     }
+
+    /// <summary>
+    /// Normalizes Manufacturing Settings capacity planning defaults per ERPNext PR #60544
+    /// (<c>manufacturing_settings.py</c>): defaults <c>CapacityPlanningForDays</c> to <c>30</c>
+    /// when zero/unset and <c>MinsBetweenOperations</c> to <c>10</c> when unset/negative.
+    /// </summary>
+    public static (int CapacityPlanningForDays, int MinsBetweenOperations) ResolveManufacturingCapacityPlanningDefaults(
+        int? capacityPlanningForDays,
+        int? minsBetweenOperations)
+    {
+        var days = capacityPlanningForDays.HasValue && capacityPlanningForDays.Value > 0
+            ? capacityPlanningForDays.Value
+            : 30;
+        var mins = minsBetweenOperations.HasValue && minsBetweenOperations.Value >= 0
+            ? minsBetweenOperations.Value
+            : 10;
+        return (days, mins);
+    }
 }
 
 public readonly record struct PlanWorkOrderOperationCoverage(

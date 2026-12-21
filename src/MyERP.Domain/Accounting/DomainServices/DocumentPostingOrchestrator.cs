@@ -1088,6 +1088,14 @@ public class DocumentPostingOrchestrator : DomainService
 
         return result;
     }
+
+    /// <summary>
+    /// Determines whether cancelling a large Journal Entry should enqueue a background job per ERPNext PR #60619
+    /// (<c>journal_entry.py: cancel</c>): queues only when <c>lineCount &gt; 100</c> AND the doctype's own
+    /// <paramref name="metaQueueInBackground"/> flag is NOT already set, preventing nested double-queueing.
+    /// </summary>
+    public static bool ShouldQueueJournalEntryCancelInBackground(int lineCount, bool metaQueueInBackground)
+        => lineCount > 100 && !metaQueueInBackground;
 }
 
 /// <summary>Payment allocation against a specific invoice.</summary>

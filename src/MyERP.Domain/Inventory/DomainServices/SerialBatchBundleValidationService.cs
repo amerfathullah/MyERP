@@ -3144,6 +3144,26 @@ public class SerialBatchBundleValidationService : DomainService
     /// returns <c>false</c> so ledger balances up to <c>to_date 23:59:59</c> are always authoritative.
     /// </summary>
     public static bool ShouldPreFilterPositiveBatchQtyOnReportDate() => false;
+
+    /// <summary>
+    /// Determines whether a non-serialized batch without batch-wise valuation should be valued using a
+    /// stock valuation queue (<c>FIFOValuation</c> or <c>LIFOValuation</c>) per ERPNext PR #60532
+    /// (<c>serial_and_batch_bundle.py</c>): applies to BOTH <c>FIFO</c> and <c>LIFO</c> valuation methods.
+    /// </summary>
+    public static bool ShouldUseQueueValuationForNonBatchwiseBatch(
+        bool hasSerialNo,
+        string? valuationMethod,
+        bool isNonBatchwiseValuationBatch)
+    {
+        if (hasSerialNo || !isNonBatchwiseValuationBatch)
+        {
+            return false;
+        }
+
+        var normalized = valuationMethod?.Trim() ?? string.Empty;
+        return normalized.Equals("FIFO", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("LIFO", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 public readonly record struct PickListBundleEntry(

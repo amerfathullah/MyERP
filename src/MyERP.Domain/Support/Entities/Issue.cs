@@ -382,4 +382,27 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return isReadPermission && belongsToSameCustomer;
     }
+
+    private static readonly string[] SupportHourSlotLabels =
+    {
+        "12AM - 3AM",
+        "3AM - 6AM",
+        "6AM - 9AM",
+        "9AM - 12PM",
+        "12PM - 3PM",
+        "3PM - 6PM",
+        "6PM - 9PM",
+        "9PM - 12AM"
+    };
+
+    /// <summary>
+    /// Assigns an Issue timestamp to exactly one half-open 3-hour slot <c>[start, start + 3h)</c>
+    /// per ERPNext PR #59965 (<c>support_hour_distribution.py</c>) so boundary timestamps like
+    /// <c>03:00:00</c> or <c>23:59:59</c> are neither double-counted nor dropped.
+    /// </summary>
+    public static string AssignSupportHourDistributionSlot(TimeSpan timeOfDay)
+    {
+        var hour = Math.Clamp((int)Math.Floor(timeOfDay.TotalHours), 0, 23);
+        return SupportHourSlotLabels[hour / 3];
+    }
 }

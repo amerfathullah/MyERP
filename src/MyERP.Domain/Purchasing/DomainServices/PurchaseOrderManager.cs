@@ -804,6 +804,34 @@ public class PurchaseOrderManager : DomainService
     /// per ERPNext PR #61043 (<c>import_supplier_invoice.py</c>).
     /// </summary>
     public static bool ShouldStoreImportedSupplierInvoiceXmlAsPrivate() => true;
+
+    /// <summary>
+    /// Validates that every item on a <c>Subcontracting</c> Material Request is BOTH a stock item
+    /// (<c>MaintainStock == true</c>) AND marked as subcontracted (<c>IsSubContractedItem == true</c>)
+    /// per ERPNext PR #60542 (<c>material_request.py: validate_subcontracted_items</c>).
+    /// </summary>
+    public static void ValidateSubcontractingMaterialRequestItems(
+        string? materialRequestType,
+        IEnumerable<(int RowIdx, string ItemCode, bool MaintainStock, bool IsSubContractedItem)>? items)
+    {
+        if (!string.Equals(materialRequestType?.Trim(), "Subcontracting", StringComparison.OrdinalIgnoreCase)
+            || items == null)
+        {
+            return;
+        }
+
+        foreach (var (rowIdx, itemCode, maintainStock, isSubContracted) in items)
+        {
+            if (!maintainStock || !isSubContracted)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", rowIdx)
+                    .WithData("itemCode", itemCode)
+                    .WithData("detail",
+                        $"Row #{rowIdx}: Item {itemCode} must be a stock item and a subcontracted item for a Subcontracting Material Request.");
+            }
+        }
+    }
 }
 
 /// <summary>Summary of overdue items in a Purchase Order.</summary>
