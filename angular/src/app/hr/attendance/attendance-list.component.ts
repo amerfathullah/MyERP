@@ -10,6 +10,7 @@ import { attendanceStatusOptions } from '../../proxy/human-resources/attendance-
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 /**
  * Employee Attendance — daily present/absent/half-day/on-leave record.
@@ -132,7 +133,7 @@ export class AttendanceListComponent implements OnInit {
 
   form = this.fb.group({
     employeeId: ['', Validators.required],
-    date: [new Date().toISOString().split('T')[0], Validators.required],
+    date: [todayLocalDate(), Validators.required],
     status: [0, Validators.required],
   });
 
@@ -173,7 +174,7 @@ export class AttendanceListComponent implements OnInit {
 
   openForm(): void {
     this.editingId.set(null);
-    this.form.reset({ employeeId: '', date: new Date().toISOString().split('T')[0], status: 0 });
+    this.form.reset({ employeeId: '', date: todayLocalDate(), status: 0 });
     this.showForm.set(true);
   }
 

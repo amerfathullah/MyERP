@@ -9,6 +9,7 @@ import { PurchaseOrderService } from '../../proxy/purchasing/purchase-order.serv
 import { PurchaseReceiptService } from '../../proxy/purchasing/purchase-receipt.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { formatLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-procurement-dashboard',
@@ -279,7 +280,7 @@ export class ProcurementDashboardComponent implements OnInit {
     });
 
     // Load recent receipts (last 7 days)
-    const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString().substring(0, 10);
+    const weekAgo = formatLocalDate(new Date(Date.now() - 7 * 86400000));
     this.purchaseReceiptService.getList({
       companyId: companyId || undefined,
       fromDate: weekAgo,

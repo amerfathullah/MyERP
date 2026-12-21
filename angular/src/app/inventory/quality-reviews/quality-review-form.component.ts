@@ -10,6 +10,7 @@ import { QualityGoalStore } from '../store/quality-goal.store';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import { QualityReviewStatus } from '../../proxy/inventory/quality-review-status.enum';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-quality-review-form',
@@ -156,7 +157,7 @@ export class QualityReviewFormComponent implements OnInit {
 
     this.form = this.fb.group({
       qualityGoalId: ['', Validators.required],
-      reviewDate: [new Date().toISOString().substring(0, 10), Validators.required],
+      reviewDate: [todayLocalDate(), Validators.required],
       actualValue: [null],
       status: [QualityReviewStatus.Open],
       notes: [''],

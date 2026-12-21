@@ -12,6 +12,7 @@ import type { EmployeeDto } from '../../proxy/human-resources/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -160,8 +161,8 @@ export class TimesheetFormComponent implements OnInit {
     companyId: ['', Validators.required],
     employeeId: ['', Validators.required],
     employeeName: [''],
-    startDate: [new Date().toISOString().split('T')[0], Validators.required],
-    endDate: [new Date().toISOString().split('T')[0], Validators.required],
+    startDate: [todayLocalDate(), Validators.required],
+    endDate: [todayLocalDate(), Validators.required],
     details: this.fb.array([]),
   });
 

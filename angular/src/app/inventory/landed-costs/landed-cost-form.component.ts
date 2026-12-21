@@ -12,6 +12,7 @@ import { AccountService } from '../../proxy/accounting/account.service';
 import { CostCenterService } from '../../proxy/accounting/cost-center.service';
 import { ProjectService } from '../../proxy/projects/project.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-lcv-form', standalone: true,
@@ -167,7 +168,7 @@ export class LandedCostFormComponent implements OnInit {
   });
 
   form: any = {
-    postingDate: new Date().toISOString().split('T')[0], distributionMethod: 1,
+    postingDate: todayLocalDate(), distributionMethod: 1,
     items: [] as any[],
     charges: [{ expenseAccountId: '', description: '', amount: 0, costCenterId: null, projectId: null }]
   };

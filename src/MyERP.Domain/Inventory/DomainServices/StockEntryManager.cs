@@ -990,6 +990,29 @@ public class StockEntryManager : DomainService
     }
 
     /// <summary>
+    /// Resolves whether finished-good cost allocation from BOM Secondary Items applies to a Manufacture
+    /// Stock Entry and scales <paramref name="basicRate"/> accordingly per ERPNext PR #71685
+    /// (<c>stock_entry.py</c>): applies when EITHER <paramref name="bomId"/> OR <paramref name="jobCardId"/>
+    /// is set so a plant-floor stage without its own BOM still deducts secondary-item cost allocation
+    /// from the Work Order BOM's secondary rows.
+    /// </summary>
+    public static decimal ApplyFinishedGoodCostAllocationRate(
+        decimal basicRate,
+        Guid? bomId,
+        Guid? jobCardId,
+        IReadOnlyList<StockEntryItem> items,
+        IReadOnlyList<(Guid BomSecondaryItemId, decimal CostAllocationPercentage)> bomSecondaryItems)
+    {
+        if (!bomId.HasValue && !jobCardId.HasValue)
+        {
+            return basicRate;
+        }
+
+        var fgAllocPer = ComputeFinishedGoodCostAllocationPercentage(items, bomSecondaryItems);
+        return basicRate * (fgAllocPer / 100m);
+    }
+
+    /// <summary>
     /// Validates Disassemble Stock Entry rules.
     /// Per ERPNext: Disassemble reverses a Manufacture entry — breaks FG back into components.
     /// 

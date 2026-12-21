@@ -12,6 +12,7 @@ import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { SalaryComponentService } from '../../proxy/human-resources/salary-component.service';
 import type { CreateSalarySlipDto, SalarySlipComponentInputDto } from '../../proxy/human-resources/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-salary-slip-form',
@@ -38,9 +39,9 @@ export class SalarySlipFormComponent implements OnInit {
 
   companyId = signal('');
   employeeId = signal('');
-  postingDate = signal(new Date().toISOString().split('T')[0]);
-  startDate = signal(new Date().toISOString().split('T')[0]);
-  endDate = signal(new Date().toISOString().split('T')[0]);
+  postingDate = signal(todayLocalDate());
+  startDate = signal(todayLocalDate());
+  endDate = signal(todayLocalDate());
   totalWorkingDays = signal(30);
   paymentDays = signal(30);
   leavesWithoutPay = signal(0);

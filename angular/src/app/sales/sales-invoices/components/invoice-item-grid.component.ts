@@ -11,7 +11,7 @@ import { ItemPickerComponent } from '../../../shared/components/item-picker/item
 import { LHDN_CLASSIFICATION_CODES } from '../../../shared/constants/lhdn-classification-codes';
 import type { ItemDto } from '../../../proxy/inventory/models';
 import type { BlanketOrderDto } from '../../../proxy/sales/models';
-import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-invoice-item-grid',
@@ -373,7 +373,7 @@ export class InvoiceItemGridComponent {
   private formatTransactionDate(): string | undefined {
     if (!this.transactionDate) return undefined;
     if (this.transactionDate instanceof Date) {
-      return Number.isNaN(this.transactionDate.getTime()) ? undefined : this.transactionDate.toISOString().split('T')[0];
+      return Number.isNaN(this.transactionDate.getTime()) ? undefined : formatLocalDate(this.transactionDate);
     }
     return this.transactionDate || undefined;
   }

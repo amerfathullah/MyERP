@@ -12,6 +12,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 const STATUS = ['Draft', 'Submitted', 'Cancelled'] as const;
 
@@ -111,7 +112,7 @@ export class StockClosingListComponent implements OnInit {
   createNew() {
     const cid = this.companyContext.currentCompanyId();
     if (!cid) { this.toaster.warn('::PleaseSelectCompanyFirst'); return; }
-    this.service.generate({ companyId: cid, toDate: new Date().toISOString().slice(0, 10) }).subscribe({
+    this.service.generate({ companyId: cid, toDate: todayLocalDate() }).subscribe({
       next: () => { this.toaster.success('::SuccessfullyCreated'); this.loadData(); },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });

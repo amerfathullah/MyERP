@@ -8,6 +8,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface PendingTransfer {
   stockEntryId?: string;
@@ -198,7 +199,7 @@ export class TransitTransferListComponent implements OnInit {
     if (!transfer.stockEntryId || !this.destinationWarehouseId) return;
 
     this.isReceiving.set(true);
-    const today = new Date().toISOString().split('T')[0];
+    const today = todayLocalDate();
 
     this.stockEntryService.createReceiveAtWarehouse(
       transfer.stockEntryId,

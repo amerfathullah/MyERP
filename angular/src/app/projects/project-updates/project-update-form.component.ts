@@ -8,6 +8,7 @@ import { ProjectUpdateService } from '../../proxy/projects/project-update.servic
 import { ProjectService } from '../../proxy/projects/project.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-project-update-form',
@@ -84,7 +85,7 @@ export class ProjectUpdateFormComponent implements OnInit {
   projectsList: any[] = [];
 
   constructor() {
-    const today = new Date().toISOString().substring(0, 10);
+    const today = todayLocalDate();
     this.form = this.fb.group({
       projectId: [null, Validators.required],
       date: [today, Validators.required],

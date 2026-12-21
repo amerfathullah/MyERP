@@ -24,7 +24,7 @@ import { PriceListService } from '../../proxy/inventory/price-list.service';
 import type { CreateSalesInvoiceDto, SalesInvoiceItemDto, SalesOrderDto, SalesTeamAllocationInputDto } from '../../proxy/sales/models';
 import type { TaxRuleDto as TaxRuleModel } from '../../proxy/tax/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
-import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { formatLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -811,7 +811,7 @@ export class SalesInvoiceFormComponent implements OnInit {
       dueDateObj.setDate(dueDateObj.getDate() + (term.creditDays ?? 0));
       const amount = grandTotal * (term.invoicePortion ?? 0) / 100;
       schedule.push({
-        dueDate: dueDateObj.toISOString().split('T')[0],
+        dueDate: formatLocalDate(dueDateObj),
         portion: term.invoicePortion ?? 0,
         amount: Math.round(amount * 100) / 100,
       });

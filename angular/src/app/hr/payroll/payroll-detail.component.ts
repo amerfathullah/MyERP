@@ -11,6 +11,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import type { PayrollEntryDto } from '../../proxy/human-resources/models';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -39,7 +40,7 @@ export class PayrollDetailComponent implements OnInit {
   showBankEntryDialog = false;
   isCreatingBankEntry = false;
   bankAccountId = '';
-  paymentDate = new Date().toISOString().split('T')[0];
+  paymentDate = todayLocalDate();
   paymentReference = '';
   bankAccounts = signal<any[]>([]);
   private allBankAccounts: any[] = [];

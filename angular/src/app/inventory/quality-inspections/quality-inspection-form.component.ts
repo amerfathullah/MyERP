@@ -9,6 +9,7 @@ import { QualityInspectionService } from '../../proxy/inventory';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-qi-form', standalone: true,
@@ -88,7 +89,7 @@ export class QualityInspectionFormComponent implements OnInit {
   isDirty = false;
   availableItems = signal<{ id: string; itemCode: string; itemName: string }[]>([]);
   form: any = {
-    inspectionDate: new Date().toISOString().split('T')[0], inspectionType: 0,
+    inspectionDate: todayLocalDate(), inspectionType: 0,
     sampleSize: 1, itemId: '', batchNo: '', referenceType: '', referenceId: '',
     readings: [{ specification: '', minValue: null, maxValue: null, readingValue: '', isNumeric: true }]
   };

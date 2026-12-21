@@ -8,7 +8,7 @@ import { FormsModule } from '@angular/forms';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
-import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { formatLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface WoTimelineItem {
   id: string;
@@ -53,7 +53,7 @@ export class WorkOrderTimelineComponent implements OnInit {
     const today = todayLocalDate();
     for (let i = 0; i < this.totalDays(); i++) {
       const d = new Date(start.getTime() + i * 86400000);
-      const dateStr = d.toISOString().slice(0, 10);
+      const dateStr = formatLocalDate(d);
       days.push({
         label: d.getDate().toString(),
         date: dateStr,
@@ -159,8 +159,8 @@ export class WorkOrderTimelineComponent implements OnInit {
     start.setDate(start.getDate() + days);
     const end = new Date(this.viewEndDate());
     end.setDate(end.getDate() + days);
-    this.viewStartDate.set(start.toISOString().slice(0, 10));
-    this.viewEndDate.set(end.toISOString().slice(0, 10));
+    this.viewStartDate.set(formatLocalDate(start));
+    this.viewEndDate.set(formatLocalDate(end));
     this.loadOrders();
   }
 
@@ -173,12 +173,12 @@ export class WorkOrderTimelineComponent implements OnInit {
   private getMonthStart(): string {
     const d = new Date();
     d.setDate(1);
-    return d.toISOString().slice(0, 10);
+    return formatLocalDate(d);
   }
 
   private getMonthEnd(): string {
     const d = new Date();
     d.setMonth(d.getMonth() + 1, 0);
-    return d.toISOString().slice(0, 10);
+    return formatLocalDate(d);
   }
 }

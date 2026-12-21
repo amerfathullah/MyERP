@@ -7,6 +7,7 @@ import { MaintenanceService } from '../../proxy/assets/maintenance.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CustomerService } from '../../proxy/sales/customer.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-maintenance-visit-form',
@@ -127,7 +128,7 @@ export class MaintenanceVisitFormComponent implements OnInit {
       next: (r: any) => this.schedules.set(r.items ?? []), error: onError
     });
     this.form = this.fb.group({
-      visitDate: [new Date().toISOString().substring(0, 10), Validators.required],
+      visitDate: [todayLocalDate(), Validators.required],
       maintenanceType: ['Scheduled', Validators.required],
       customerId: [null],
       maintenanceScheduleId: [null],

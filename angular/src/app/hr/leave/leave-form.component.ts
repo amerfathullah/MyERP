@@ -12,6 +12,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -158,7 +159,7 @@ export class LeaveFormComponent implements OnInit {
       this.leaveBalance.set(null);
       return;
     }
-    const asOfDate = this.form.get('fromDate')?.value || new Date().toISOString().split('T')[0];
+    const asOfDate = this.form.get('fromDate')?.value || todayLocalDate();
     this.leaveAllocationService.getBalance(employeeId, leaveTypeId, asOfDate).subscribe({
       next: bal => this.leaveBalance.set(bal),
       error: (err: any) => {

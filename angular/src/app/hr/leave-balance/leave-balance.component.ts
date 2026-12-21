@@ -9,6 +9,7 @@ import { LeaveService } from '../../proxy/human-resources/leave.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface LeaveBalanceRow {
   employeeId: string;
@@ -144,7 +145,7 @@ export class LeaveBalanceComponent implements OnInit {
   leaveTypes = signal<{ id: string; name: string }[]>([]);
 
   filterLeaveType = '';
-  asOfDate = new Date().toISOString().substring(0, 10);
+  asOfDate = todayLocalDate();
 
   totalEmployees = signal(0);
   totalAllocated = signal(0);

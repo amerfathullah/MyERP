@@ -10,6 +10,7 @@ import type { ShiftAssignmentDto, ShiftTypeDto, EmployeeDto } from '../../proxy/
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 /**
  * Shift Assignment — assigns a Shift Type to an employee for a date range.
@@ -143,7 +144,7 @@ export class ShiftAssignmentListComponent implements OnInit {
   form = this.fb.group({
     employeeId: ['', Validators.required],
     shiftTypeId: ['', Validators.required],
-    startDate: [new Date().toISOString().split('T')[0], Validators.required],
+    startDate: [todayLocalDate(), Validators.required],
     endDate: [''],
   });
 
@@ -174,7 +175,7 @@ export class ShiftAssignmentListComponent implements OnInit {
 
   openForm(): void {
     this.editingId.set(null);
-    this.form.reset({ employeeId: '', shiftTypeId: '', startDate: new Date().toISOString().split('T')[0], endDate: '' });
+    this.form.reset({ employeeId: '', shiftTypeId: '', startDate: todayLocalDate(), endDate: '' });
     this.showForm.set(true);
   }
 

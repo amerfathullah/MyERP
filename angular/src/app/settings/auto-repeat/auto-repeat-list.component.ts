@@ -11,6 +11,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { RepeatFrequency } from '../../proxy/core/repeat-frequency.enum';
 import type { AutoRepeatDto, CreateAutoRepeatDto } from '../../proxy/core/models';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-auto-repeat-list',
@@ -191,7 +192,7 @@ export class AutoRepeatListComponent implements OnInit {
     referenceDocumentType: '',
     referenceDocumentNumber: '',
     frequency: RepeatFrequency.Monthly,
-    startDate: new Date().toISOString().split('T')[0],
+    startDate: todayLocalDate(),
     endDate: null,
     notifyByEmail: false,
   };
@@ -306,7 +307,7 @@ export class AutoRepeatListComponent implements OnInit {
       referenceDocumentType: '',
       referenceDocumentNumber: '',
       frequency: RepeatFrequency.Monthly,
-      startDate: new Date().toISOString().split('T')[0],
+      startDate: todayLocalDate(),
       endDate: null,
       notifyByEmail: false,
     };

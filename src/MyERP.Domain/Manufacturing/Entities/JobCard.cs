@@ -764,6 +764,94 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
             Math.Round(pendingQty, qtyPrecision, MidpointRounding.AwayFromZero),
             Math.Round(processLossQty, qtyPrecision, MidpointRounding.AwayFromZero));
     }
+
+    /// <summary>
+    /// Determines whether a Job Card should update its Work Order's produced/operation quantity
+    /// per ERPNext PR #71685 (<c>JobCard.update_work_order_qty</c>):
+    /// when a Work Order tracks semi-finished goods and the card has no <c>SemiFgBom</c>, skip updating
+    /// final Work Order qty if the card's <paramref name="finishedGoodItemId"/> differs from the Work Order's
+    /// <paramref name="workOrderProductionItemId"/>.
+    /// </summary>
+    public static bool ShouldUpdateWorkOrderFinalQty(
+        bool hasSemiFgBom,
+        bool trackSemiFinishedGoods,
+        Guid? finishedGoodItemId,
+        Guid? workOrderProductionItemId)
+    {
+        if (!hasSemiFgBom && trackSemiFinishedGoods && finishedGoodItemId != workOrderProductionItemId)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Returns candidate workstations for auto-scheduling / reassignment, guaranteeing the Job Card's
+    /// own <paramref name="primaryWorkstation"/> is included first when absent from the workstation type's
+    /// list per ERPNext PR #71685 (<c>JobCard.get_alternative_workstations</c>).
+    /// </summary>
+    public static IReadOnlyList<string> GetAlternativeWorkstations(
+        string? primaryWorkstation,
+        IEnumerable<string>? typeWorkstations)
+    {
+        var list = (typeWorkstations ?? Enumerable.Empty<string>())
+            .Where(w => !string.IsNullOrWhiteSpace(w))
+            .Select(w => w.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(primaryWorkstation)
+            && !list.Contains(primaryWorkstation.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            list.Insert(0, primaryWorkstation.Trim());
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// Finds workstations with remaining capacity at <paramref name="fromTime"/> across BOTH active
+    /// time logs (treating open <c>ToTime == null</c> as still running) and scheduled slots per ERPNext
+    /// PR #71685 (<c>JobCard.get_workstations_free_at</c>).
+    /// </summary>
+    public static HashSet<string> GetWorkstationsFreeAt(
+        DateTime fromTime,
+        IEnumerable<string> candidateWorkstations,
+        IReadOnlyDictionary<string, int> capacityByWorkstation,
+        IEnumerable<(string Workstation, DateTime FromTime, DateTime? ToTime)>? occupiedSlots)
+    {
+        var free = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var slotsByWs = (occupiedSlots ?? Enumerable.Empty<(string, DateTime, DateTime?)>())
+            .GroupBy(s => s.Workstation, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var ws in candidateWorkstations.Where(w => !string.IsNullOrWhiteSpace(w)))
+        {
+            var trimmed = ws.Trim();
+            var capacity = capacityByWorkstation.TryGetValue(trimmed, out var cap) && cap > 0 ? cap : 1;
+            var overlappingCount = 0;
+
+            if (slotsByWs.TryGetValue(trimmed, out var slots))
+            {
+                foreach (var slot in slots)
+                {
+                    var end = slot.ToTime ?? DateTime.MaxValue;
+                    if (slot.FromTime <= fromTime && fromTime < end)
+                    {
+                        overlappingCount++;
+                    }
+                }
+            }
+
+            if (overlappingCount < capacity)
+            {
+                free.Add(trimmed);
+            }
+        }
+
+        return free;
+    }
 }
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>

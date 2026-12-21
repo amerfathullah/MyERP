@@ -9,6 +9,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface TransferLine {
   itemId: string;
@@ -115,7 +116,7 @@ export class TransitTransferNewComponent implements OnInit {
   availableItems = signal<{ id: string; itemCode: string; itemName: string }[]>([]);
   saving = false;
 
-  postingDate = new Date().toISOString().split('T')[0];
+  postingDate = todayLocalDate();
   sourceWarehouseId = '';
   destinationWarehouseId = '';
   notes = '';

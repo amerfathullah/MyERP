@@ -18,6 +18,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { CreateVariantDialogComponent } from './create-variant-dialog.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-item-detail',
@@ -863,7 +864,7 @@ export class ItemDetailComponent implements OnInit {
     const dto = {
       companyId: this.entity()?.companyId,
       entryType: 2, // MaterialTransfer
-      postingDate: new Date().toISOString().substring(0, 10),
+      postingDate: todayLocalDate(),
       items: [{
         itemId: this.entityId,
         quantity: this.transferQty,

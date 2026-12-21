@@ -9,6 +9,7 @@ import { ExpenseClaimService } from '../../proxy/human-resources';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-expense-claim-form',
   standalone: true,
@@ -90,7 +91,7 @@ export class ExpenseClaimFormComponent implements OnInit {
   isDirty = false;
   employees = signal<{ id: string; name: string }[]>([]);
   form: any = {
-    employeeId: '', postingDate: new Date().toISOString().split('T')[0],
+    employeeId: '', postingDate: todayLocalDate(),
     expenseType: 'Travel', expenses: [{ expenseDate: '', description: '', amount: 0 }]
   };
 

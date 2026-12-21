@@ -13,6 +13,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import type { CompanyDto } from '../../proxy/core/models';
 import type { ProjectTemplateDto } from '../../proxy/projects/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -50,7 +51,7 @@ export class ProjectFormComponent implements OnInit {
       companyId: ['', Validators.required],
       projectName: ['', [Validators.required, Validators.maxLength(200)]],
       description: [''],
-      expectedStartDate: [new Date().toISOString().split('T')[0]],
+      expectedStartDate: [todayLocalDate()],
       expectedEndDate: [''],
       estimatedCost: [0],
       notes: [''],

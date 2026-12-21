@@ -9,6 +9,7 @@ import { QualityManagementService } from '../../proxy/inventory/quality-manageme
 import type { QualityMeetingDto } from '../../proxy/inventory/models';
 import { QualityMeetingStatus } from '../../proxy/inventory/quality-meeting-status.enum';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-quality-meeting-form',
@@ -191,7 +192,7 @@ export class QualityMeetingFormComponent implements OnInit {
   ngOnInit() {
     this.form = this.fb.group({
       companyId: ['00000000-0000-0000-0000-000000000000'],
-      meetingDate: [new Date().toISOString().substring(0, 10), Validators.required],
+      meetingDate: [todayLocalDate(), Validators.required],
       chairperson: [''],
       attendees: [''],
       agendas: this.fb.array([]),

@@ -10,6 +10,7 @@ import { CustomerService } from '../../proxy/sales/customer.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { Confirmation, ToasterService , ConfirmationService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-warranty-claim-list',
@@ -158,7 +159,7 @@ export class WarrantyClaimListComponent implements OnInit {
   customers = signal<any[]>([]);
   items = signal<any[]>([]);
 
-  newClaim: any = { customerId: '', itemId: '', complaintDate: new Date().toISOString().split('T')[0], complaint: '' };
+  newClaim: any = { customerId: '', itemId: '', complaintDate: todayLocalDate(), complaint: '' };
 
   private statusNames = ['Open', 'Work In Progress', 'Closed', 'Cancelled'];
   private statusClasses = ['bg-primary', 'bg-info', 'bg-success', 'bg-secondary'];

@@ -481,7 +481,316 @@ public class BomCreatorService : DomainService
             stageResults,
             problems);
     }
+
+    // ── PR #71685: BOM Creator per-level routing, parallel operation sequences, and secondary items ──
+
+    /// <summary>
+    /// Groups operation indices into sequential steps where consecutive <c>IsParallel</c> rows share
+    /// the same sequence group per ERPNext PR #71685 (<c>part_stages.py: PartStages.sequences</c>).
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<int>> GroupPartStageSequences(
+        IReadOnlyList<PartStageOperationInput>? rows)
+    {
+        var sequences = new List<List<int>>();
+        if (rows == null || rows.Count == 0)
+        {
+            return sequences;
+        }
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (sequences.Count > 0 && rows[i].IsParallel)
+            {
+                sequences[^1].Add(i);
+            }
+            else
+            {
+                sequences.Add(new List<int> { i });
+            }
+        }
+
+        return sequences;
+    }
+
+    /// <summary>
+    /// Determines whether a part stage sequence tracks intermediate outputs per ERPNext PR #71685
+    /// (<c>part_stages.py: PartStages.is_tracked</c>): true when <paramref name="skipSemiFinishedGoods"/>
+    /// is enabled, any non-final row declares an <c>OutputItemCode</c>, or any row is subcontracted.
+    /// </summary>
+    public static bool IsPartStageTracked(
+        IReadOnlyList<PartStageOperationInput>? rows,
+        bool skipSemiFinishedGoods)
+    {
+        if (rows == null || rows.Count == 0)
+        {
+            return false;
+        }
+
+        if (skipSemiFinishedGoods)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].IsSubcontracted)
+            {
+                return true;
+            }
+
+            if (i < rows.Count - 1 && !string.IsNullOrWhiteSpace(rows[i].OutputItemCode))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Returns the previous sequence's operation indices whose outputs feed operation <paramref name="operationIndex"/>
+    /// per ERPNext PR #71685 (<c>part_stages.py: PartStages.get_previous_outputs</c>):
+    /// within a parallel group, ONLY the first operation in the group consumes the previous sequence's
+    /// outputs so each upstream output is consumed exactly once.
+    /// </summary>
+    public static IReadOnlyList<int> GetPreviousSequenceOutputIndices(
+        IReadOnlyList<PartStageOperationInput>? rows,
+        int operationIndex,
+        bool skipSemiFinishedGoods)
+    {
+        if (rows == null || operationIndex < 0 || operationIndex >= rows.Count)
+        {
+            return Array.Empty<int>();
+        }
+
+        if (skipSemiFinishedGoods || !IsPartStageTracked(rows, skipSemiFinishedGoods))
+        {
+            return Array.Empty<int>();
+        }
+
+        var sequences = GroupPartStageSequences(rows);
+        for (int pos = 0; pos < sequences.Count; pos++)
+        {
+            if (sequences[pos].Contains(operationIndex))
+            {
+                return pos > 0 && sequences[pos][0] == operationIndex
+                    ? sequences[pos - 1]
+                    : Array.Empty<int>();
+            }
+        }
+
+        return Array.Empty<int>();
+    }
+
+    /// <summary>
+    /// Validates that the last operation of a multi-operation stage does not have <c>IsParallel</c> set
+    /// per ERPNext PR #71685 (<c>part_stages.py: PartStages.get_problems</c>).
+    /// </summary>
+    public static string? ValidateFinalOperationNotParallel(
+        string levelName,
+        IReadOnlyList<PartStageOperationInput>? rows)
+    {
+        if (rows == null || rows.Count <= 1)
+        {
+            return null;
+        }
+
+        var sequences = GroupPartStageSequences(rows);
+        if (sequences.Count > 0 && sequences[^1].Count > 1)
+        {
+            return $"{levelName}: clear Parallel Operation on the last operation. It runs on its own, after all other operations.";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Validates BOM Creator secondary items (co-products, by-products, scrap) and process loss percentages
+    /// across design levels per ERPNext PR #71685 (<c>secondary_items.py: SecondaryItems.validate</c>):
+    /// - Process Loss % on root, parts, and secondary rows must be strictly &lt; 100.
+    /// - Secondary items must target an assembly BOM node (<c>{0}</c> for process manufacturing).
+    /// - Quantity must be &gt; 0; duplicate <c>(BomNodeId, ItemCode, SecondaryItemType)</c> rejected.
+    /// - Self-referencing secondary item rejected unless <c>ValuationType == "Valuation Rate"</c>.
+    /// - Zeroes <c>CostAllocationPer</c> unless <c>"% of Component Cost"</c> and zeroes <c>Cost</c> unless <c>"Manual"</c>.
+    /// - Total <c>CostAllocationPer</c> per BOM node cannot exceed 100%.
+    /// </summary>
+    public static IReadOnlyList<BomCreatorSecondaryItemInput> ValidateAndNormalizeSecondaryItems(
+        bool isProcessManufacturing,
+        string rootLevelName,
+        decimal rootProcessLossPercentage,
+        IReadOnlyDictionary<int, string> nodeItemCodeByNodeId,
+        IReadOnlyDictionary<int, string> levelNameByNodeId,
+        IReadOnlyDictionary<int, decimal>? partProcessLossByNodeId,
+        IReadOnlySet<int> assemblyNodeIds,
+        IReadOnlyList<BomCreatorSecondaryItemInput>? secondaryItems)
+    {
+        if (rootProcessLossPercentage >= 100m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"The Process Loss % of {rootLevelName} must be less than 100.");
+        }
+
+        if (partProcessLossByNodeId != null)
+        {
+            foreach (var (nodeId, lossPer) in partProcessLossByNodeId)
+            {
+                if (lossPer >= 100m)
+                {
+                    var name = levelNameByNodeId.TryGetValue(nodeId, out var lvl) ? lvl : nodeId.ToString();
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"The Process Loss % of {name} must be less than 100.");
+                }
+            }
+        }
+
+        var normalized = new List<BomCreatorSecondaryItemInput>();
+        if (secondaryItems == null || secondaryItems.Count == 0)
+        {
+            return normalized;
+        }
+
+        var validLevels = isProcessManufacturing ? new HashSet<int> { 0 } : new HashSet<int>(assemblyNodeIds) { 0 };
+        var seen = new HashSet<(int BomNodeId, string ItemCode, string SecondaryItemType)>();
+        var allocatedByNode = new Dictionary<int, decimal>();
+
+        for (int i = 0; i < secondaryItems.Count; i++)
+        {
+            var row = secondaryItems[i];
+            var label = $"Secondary Items row #{i + 1}";
+
+            if (!validLevels.Contains(row.BomNodeId))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"{label}: {row.ItemCode} is not made by a BOM of this design.");
+            }
+
+            if (row.Qty <= 0m)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"{label}: set the quantity of {row.ItemCode}.");
+            }
+
+            if (row.ProcessLossPer >= 100m)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"{label}: the Process Loss % must be less than 100.");
+            }
+
+            var key = (row.BomNodeId, (row.ItemCode ?? string.Empty).Trim().ToUpperInvariant(), (row.SecondaryItemType ?? string.Empty).Trim().ToUpperInvariant());
+            if (!seen.Add(key))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"{label}: {row.ItemCode} is already a {row.SecondaryItemType} of this BOM.");
+            }
+
+            var nodeItem = nodeItemCodeByNodeId.TryGetValue(row.BomNodeId, out var ni) ? ni : null;
+            if (!string.Equals(row.ValuationType?.Trim(), "Valuation Rate", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(nodeItem)
+                && string.Equals(row.ItemCode?.Trim(), nodeItem.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"{label}: the item made by the BOM cannot be its own secondary item.");
+            }
+
+            var effectiveAlloc = string.Equals(row.ValuationType?.Trim(), "% of Component Cost", StringComparison.OrdinalIgnoreCase)
+                ? row.CostAllocationPer
+                : 0m;
+            var effectiveCost = string.Equals(row.ValuationType?.Trim(), "Manual", StringComparison.OrdinalIgnoreCase)
+                ? row.Cost
+                : 0m;
+
+            allocatedByNode[row.BomNodeId] = allocatedByNode.GetValueOrDefault(row.BomNodeId, 0m) + effectiveAlloc;
+            normalized.Add(row with { CostAllocationPer = effectiveAlloc, Cost = effectiveCost });
+        }
+
+        foreach (var (nodeId, total) in allocatedByNode)
+        {
+            if (Math.Round(total, 6, MidpointRounding.AwayFromZero) > 100m)
+            {
+                var levelName = levelNameByNodeId.TryGetValue(nodeId, out var ln) ? ln : rootLevelName;
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"The secondary items of {levelName} take {Math.Round(total, 2, MidpointRounding.AwayFromZero)}% of the cost. It cannot be more than 100%.");
+            }
+        }
+
+        return normalized;
+    }
+
+    /// <summary>
+    /// Scales BOM Creator secondary item rows for a target BOM node (factor = 1 for process manufacturing
+    /// batch entries, else <paramref name="bomQuantity"/> for discrete per-unit entries) and reports any
+    /// whole-number-UOM fractional process-loss quantities per ERPNext PR #71685 (<c>secondary_items.py</c>).
+    /// </summary>
+    public static (IReadOnlyList<BomCreatorSecondaryItemInput> ScaledRows, IReadOnlyList<string> WholeNumberLossProblems)
+        BuildScaledSecondaryItemsAndCheckWholeNumberLoss(
+            bool isProcessManufacturing,
+            int nodeId,
+            string nodeItemCode,
+            decimal bomQuantity,
+            decimal nodeProcessLossPercentage,
+            IReadOnlyList<BomCreatorSecondaryItemInput>? secondaryItems,
+            IReadOnlySet<string>? wholeNumberUomItemCodes,
+            int precision = 4)
+    {
+        var factor = isProcessManufacturing ? 1m : bomQuantity;
+        var scaled = new List<BomCreatorSecondaryItemInput>();
+        var losses = new List<(string ItemCode, decimal LossQty)>();
+
+        var effectiveNodeLoss = isProcessManufacturing ? 0m : nodeProcessLossPercentage;
+        if (effectiveNodeLoss > 0m)
+        {
+            losses.Add((nodeItemCode, bomQuantity * effectiveNodeLoss / 100m));
+        }
+
+        if (secondaryItems != null)
+        {
+            foreach (var row in secondaryItems.Where(r => r.BomNodeId == nodeId))
+            {
+                var scaledQty = row.Qty * factor;
+                var scaledCost = row.Cost * factor;
+                scaled.Add(row with { Qty = scaledQty, Cost = scaledCost });
+
+                if (row.ProcessLossPer > 0m)
+                {
+                    losses.Add((row.ItemCode, scaledQty * row.ProcessLossPer / 100m));
+                }
+            }
+        }
+
+        var problems = new List<string>();
+        if (wholeNumberUomItemCodes != null && wholeNumberUomItemCodes.Count > 0)
+        {
+            foreach (var (itemCode, rawLoss) in losses)
+            {
+                var roundedLoss = Math.Round(rawLoss, precision, MidpointRounding.AwayFromZero);
+                if (wholeNumberUomItemCodes.Contains(itemCode) && roundedLoss % 1m != 0m)
+                {
+                    problems.Add($"The process loss of {itemCode} is {roundedLoss}, but its unit of measure takes only whole numbers.");
+                }
+            }
+        }
+
+        return (scaled, problems);
+    }
 }
+
+public sealed record PartStageOperationInput(
+    int OperationId,
+    string OperationName,
+    string? OutputItemCode = null,
+    bool IsParallel = false,
+    bool IsSubcontracted = false);
+
+public sealed record BomCreatorSecondaryItemInput(
+    int BomNodeId,
+    string SecondaryItemType,
+    string ItemCode,
+    decimal Qty,
+    string? Uom = null,
+    string ValuationType = "% of Component Cost",
+    decimal CostAllocationPer = 0m,
+    decimal Cost = 0m,
+    decimal ProcessLossPer = 0m);
 
 public sealed record ProcessFormulaInput(
     string FinishedGoodItemCode,

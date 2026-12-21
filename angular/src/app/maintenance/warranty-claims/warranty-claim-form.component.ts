@@ -11,6 +11,7 @@ import { ItemService } from '../../proxy/inventory/item.service';
 import { SerialNoService } from '../../proxy/inventory/serial-no.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-warranty-claim-form',
@@ -135,7 +136,7 @@ export class WarrantyClaimFormComponent implements OnInit {
     itemId: ['', Validators.required],
     serialNoId: [''],
     salesInvoiceId: [''],
-    complaintDate: [new Date().toISOString().substring(0, 10), Validators.required],
+    complaintDate: [todayLocalDate(), Validators.required],
     warrantyExpiryDate: [''],
     amcExpiryDate: [''],
     complaint: ['']

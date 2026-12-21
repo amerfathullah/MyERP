@@ -12,6 +12,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 const LOAN_STATUS = ['Draft', 'Sanctioned', 'Disbursed', 'PartiallyRepaid', 'FullyRepaid', 'Cancelled'] as const;
 const LOAN_TYPE = ['Term Loan', 'Demand Loan'] as const;
@@ -179,8 +180,8 @@ export class LoanDetailComponent implements OnInit {
   isLoading = false;
   showDisburseModal = false;
   showRepaymentModal = false;
-  disburseDate = new Date().toISOString().slice(0, 10);
-  repaymentDate = new Date().toISOString().slice(0, 10);
+  disburseDate = todayLocalDate();
+  repaymentDate = todayLocalDate();
   repaymentAmount = 0;
 
   LOAN_TYPE = LOAN_TYPE;

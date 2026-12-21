@@ -9,6 +9,7 @@ import { CustomerService } from '../../proxy/sales/customer.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface CouponCodeDto {
   id?: string;
@@ -234,7 +235,7 @@ export class CouponCodeListComponent implements OnInit {
   newCoupon: any = { couponName: '', couponType: 0, maximumUse: 0, validFrom: '', validUpto: '', pricingRuleId: '', customerId: '' };
   testCouponCode = '';
   testCustomerId = '';
-  testDate = new Date().toISOString().split('T')[0];
+  testDate = todayLocalDate();
   validatingCoupon = signal(false);
   appliedPricingRuleId = signal<string | null>(null);
 
