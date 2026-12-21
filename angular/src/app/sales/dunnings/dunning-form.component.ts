@@ -13,11 +13,13 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface OverdueInvoice {
   id: string;
   invoiceNumber: string;
   dueDate: string;
+  interestFrom?: string | null;
   grandTotal: number;
   outstandingAmount: number;
   overdueDays: number;
@@ -157,7 +159,7 @@ export class DunningFormComponent implements OnInit {
 
   form = this.fb.group({
     customerId: ['', Validators.required],
-    postingDate: [new Date().toISOString().split('T')[0], Validators.required],
+    postingDate: [todayLocalDate(), Validators.required],
     dunningLevel: [1, [Validators.required, Validators.min(1)]],
     dunningTypeId: [''],
     dunningFee: [50, [Validators.min(0)]],
@@ -231,6 +233,7 @@ export class DunningFormComponent implements OnInit {
           id,
           invoiceNumber: inv.invoiceNumber || inv.voucherNumber || '—',
           dueDate: rawDate,
+          interestFrom: inv.interestFrom ?? null,
           grandTotal,
           outstandingAmount,
           overdueDays,
@@ -262,7 +265,16 @@ export class DunningFormComponent implements OnInit {
 
   calculateInterest(inv: OverdueInvoice): number {
     const rate = this.form.value.interestRate ?? 1.5;
-    return (rate / 100 / 365) * inv.overdueDays * inv.outstandingAmount;
+    let interestDays = inv.overdueDays;
+    // Per ERPNext PR #71704 (dunning.js): charge interest only from the latest paid dunning date when present
+    if (inv.interestFrom) {
+      const postingDate = this.getPostingDate();
+      const fromDate = new Date(inv.interestFrom);
+      if (!Number.isNaN(fromDate.getTime())) {
+        interestDays = Math.max(0, Math.floor((postingDate.getTime() - fromDate.getTime()) / 86400000));
+      }
+    }
+    return (rate / 100 / 365) * interestDays * inv.outstandingAmount;
   }
 
   recalculate() {

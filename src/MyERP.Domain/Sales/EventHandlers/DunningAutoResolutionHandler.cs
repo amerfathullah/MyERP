@@ -30,16 +30,27 @@ public class DunningAutoResolutionHandler :
 {
     private readonly IRepository<Dunning, Guid> _dunningRepository;
     private readonly IRepository<SalesInvoice, Guid> _invoiceRepository;
+    private readonly IRepository<PaymentScheduleEntry, Guid>? _paymentScheduleRepository;
     private readonly ILogger<DunningAutoResolutionHandler> _logger;
 
     public DunningAutoResolutionHandler(
         IRepository<Dunning, Guid> dunningRepository,
         IRepository<SalesInvoice, Guid> invoiceRepository,
         ILogger<DunningAutoResolutionHandler> logger)
+        : this(dunningRepository, invoiceRepository, logger, null)
+    {
+    }
+
+    public DunningAutoResolutionHandler(
+        IRepository<Dunning, Guid> dunningRepository,
+        IRepository<SalesInvoice, Guid> invoiceRepository,
+        ILogger<DunningAutoResolutionHandler> logger,
+        IRepository<PaymentScheduleEntry, Guid>? paymentScheduleRepository)
     {
         _dunningRepository = dunningRepository;
         _invoiceRepository = invoiceRepository;
         _logger = logger;
+        _paymentScheduleRepository = paymentScheduleRepository;
     }
 
     private static decimal ExtractDunningPaidAmount(PaymentEntry pe, PaymentEntryTax tax, Dunning d)
@@ -109,20 +120,22 @@ public class DunningAutoResolutionHandler :
                 .ToList();
 
             var invoiceQuery = await _invoiceRepository.GetQueryableAsync();
-            var outstandingMap = invoiceQuery
+            var invoicesById = invoiceQuery
                 .Where(si => invoiceIds.Contains(si.Id))
-                .Select(si => new { si.Id, si.OutstandingAmount })
-                .ToDictionary(si => si.Id, si => si.OutstandingAmount);
+                .ToDictionary(si => si.Id);
 
-            // Check each dunning: if ALL linked invoices are fully paid AND dunning fees/interest paid, resolve it
+            // Per ERPNext PR #71703: evaluate overdue installment schedules (settling untagged payments
+            // oldest-due-first via DunningManager.ShouldAutoResolveFromLiveInvoices) rather than only whole-invoice outstanding.
+            var schedulesByInvoice = await LoadPaymentSchedulesByInvoiceAsync(invoiceIds);
+
+            // Check each dunning: if ALL overdue installments are settled AND dunning fees/interest paid, resolve it
             foreach (var dunning in submittedDunnings)
             {
-                var allPaid = dunning.OverduePayments.All(p =>
-                {
-                    var currentOutstanding = outstandingMap.TryGetValue(p.SalesInvoiceId, out var val)
-                        ? val : p.OutstandingAmount;
-                    return currentOutstanding <= 0;
-                });
+                var allPaid = DomainServices.DunningManager.ShouldAutoResolveFromLiveInvoices(
+                    dunning,
+                    invoicesById,
+                    schedulesByInvoice,
+                    dunning.Currency);
 
                 if (allPaid && dunning.UnpaidDunningAmount <= 0)
                 {
@@ -130,7 +143,7 @@ public class DunningAutoResolutionHandler :
                     await _dunningRepository.UpdateAsync(dunning);
 
                     _logger.LogInformation(
-                        "Auto-resolved Dunning {DunningId} (Level {Level}) for Customer {CustomerId} — all invoices and dunning fees paid",
+                        "Auto-resolved Dunning {DunningId} (Level {Level}) for Customer {CustomerId} — all overdue installments and dunning fees paid",
                         dunning.Id, dunning.DunningLevel, dunning.CustomerId);
                 }
             }
@@ -187,19 +200,14 @@ public class DunningAutoResolutionHandler :
                 .ToList();
 
             var invoiceQuery = await _invoiceRepository.GetQueryableAsync();
-            var outstandingMap = invoiceQuery
+            var invoicesById = invoiceQuery
                 .Where(si => invoiceIds.Contains(si.Id))
-                .Select(si => new { si.Id, si.OutstandingAmount })
-                .ToDictionary(si => si.Id, si => si.OutstandingAmount);
+                .ToDictionary(si => si.Id);
+            var schedulesByInvoice = await LoadPaymentSchedulesByInvoiceAsync(invoiceIds);
 
             foreach (var dunning in resolvedDunnings)
             {
-                var anyOwed = dunning.OverduePayments.Any(p =>
-                {
-                    var currentOutstanding = outstandingMap.TryGetValue(p.SalesInvoiceId, out var val)
-                        ? val : p.OutstandingAmount;
-                    return currentOutstanding > 0;
-                });
+                var anyOwed = HasUnpaidOverdueInstallment(dunning, invoicesById, schedulesByInvoice);
 
                 if (anyOwed || dunning.UnpaidDunningAmount > 0)
                 {
@@ -216,5 +224,47 @@ public class DunningAutoResolutionHandler :
         {
             _logger.LogWarning(ex, "Failed to handle payment cancellation for dunnings on PE {PaymentId}", pe.Id);
         }
+    }
+
+    private async Task<Dictionary<Guid, IReadOnlyList<PaymentScheduleEntry>>> LoadPaymentSchedulesByInvoiceAsync(
+        IReadOnlyCollection<Guid> invoiceIds)
+    {
+        if (_paymentScheduleRepository == null || invoiceIds.Count == 0)
+            return new Dictionary<Guid, IReadOnlyList<PaymentScheduleEntry>>();
+
+        var scheduleQuery = await _paymentScheduleRepository.GetQueryableAsync();
+        if (scheduleQuery == null)
+            return new Dictionary<Guid, IReadOnlyList<PaymentScheduleEntry>>();
+
+        return scheduleQuery
+            .Where(s => s.ParentType == "SalesInvoice" && invoiceIds.Contains(s.ParentId))
+            .ToList()
+            .GroupBy(s => s.ParentId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<PaymentScheduleEntry>)g.ToList());
+    }
+
+    private static bool HasUnpaidOverdueInstallment(
+        Dunning dunning,
+        IReadOnlyDictionary<Guid, SalesInvoice> invoicesById,
+        IReadOnlyDictionary<Guid, IReadOnlyList<PaymentScheduleEntry>> schedulesByInvoice)
+    {
+        foreach (var row in dunning.OverduePayments)
+        {
+            if (!invoicesById.TryGetValue(row.SalesInvoiceId, out var si))
+                continue;
+            if (si.Status == Core.DocumentStatus.Draft || si.Status == Core.DocumentStatus.Cancelled)
+                continue;
+
+            var invSchedules = schedulesByInvoice.TryGetValue(si.Id, out var list)
+                ? list
+                : Array.Empty<PaymentScheduleEntry>();
+
+            var currentOutstanding = DomainServices.DunningManager.GetCurrentOverdueOutstanding(
+                row, si, invSchedules, dunning.Currency, inAccountCurrency: false);
+            if (currentOutstanding > 0m)
+                return true;
+        }
+
+        return false;
     }
 }

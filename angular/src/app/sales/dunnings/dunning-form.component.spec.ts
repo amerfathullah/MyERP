@@ -39,4 +39,37 @@ describe('DunningFormComponent', () => {
     expect(comp.fetchingInvoices()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Ledger unavailable');
   });
+
+  it('charges interest only from interestFrom (last paid dunning date) when present (ERPNext PR #71704)', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: DunningService, useValue: {} },
+        { provide: DunningTypeService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PaymentReconciliationService, useValue: { getOutstandingInvoices: vi.fn().mockReturnValue(of([])) } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new DunningFormComponent());
+    comp.form.patchValue({ postingDate: '2026-12-20', interestRate: 36.5 });
+
+    // 40 overdue days since dueDate, but only 10 days since last paid dunning (2026-12-10)
+    const interest = comp.calculateInterest({
+      id: 'si-1',
+      invoiceNumber: 'SI-001',
+      dueDate: '2026-11-10',
+      interestFrom: '2026-12-10',
+      grandTotal: 1000,
+      outstandingAmount: 1000,
+      overdueDays: 40,
+      selected: true,
+    });
+
+    // 36.5% / 365 = 0.1%/day => 10 days * 1000 * 0.001 = 10 (NOT 40)
+    expect(interest).toBeCloseTo(10, 4);
+  });
 });

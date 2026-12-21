@@ -316,6 +316,80 @@ public class SubcontractingInwardOrder : FullAuditedAggregateRoot<Guid>, IMultiT
     }
 
     /// <summary>
+    /// Merges repeated customer-provided raw material BOM rows for the same finished-good row into a single
+    /// Subcontracting Inward Order received-material row by summing <c>RequiredQty</c>
+    /// per ERPNext PR #71967 (<c>SubcontractingController.create_raw_materials_supplied</c>).
+    /// </summary>
+    public static IReadOnlyList<(Guid FgItemRowId, Guid RmItemId, decimal RequiredQty)> MergeRepeatedInwardRawMaterialRows(
+        IEnumerable<(Guid FgItemRowId, Guid RmItemId, decimal RequiredQty)>? bomMaterialRows,
+        int precision = 4)
+    {
+        var merged = new List<(Guid FgItemRowId, Guid RmItemId, decimal RequiredQty)>();
+        var indexByKey = new Dictionary<(Guid FgItemRowId, Guid RmItemId), int>();
+
+        foreach (var row in bomMaterialRows ?? Enumerable.Empty<(Guid, Guid, decimal)>())
+        {
+            var key = (row.FgItemRowId, row.RmItemId);
+            if (indexByKey.TryGetValue(key, out var existingIdx))
+            {
+                var current = merged[existingIdx];
+                merged[existingIdx] = (
+                    current.FgItemRowId,
+                    current.RmItemId,
+                    Math.Round(current.RequiredQty + row.RequiredQty, precision, MidpointRounding.AwayFromZero));
+            }
+            else
+            {
+                indexByKey[key] = merged.Count;
+                merged.Add((row.FgItemRowId, row.RmItemId, Math.Round(row.RequiredQty, precision, MidpointRounding.AwayFromZero)));
+            }
+        }
+
+        return merged;
+    }
+
+    /// <summary>
+    /// Proposes customer-provided raw material quantities to receive on a Subcontracting Inward Order using
+    /// each merged row's proportional requirement per finished good stock unit
+    /// (<c>lossQty = rm.RequiredQty * fgProcessLossQty / (fgQty * fgConversionFactor)</c>)
+    /// per ERPNext PR #71967 (<c>subcontracting_inward_order.py: make_rm_stock_entry_inward</c>).
+    /// Works accurately even when the same material appeared on multiple BOM rows and was merged into one received row.
+    /// </summary>
+    public static IReadOnlyList<(Guid ScioDetailId, Guid RmItemId, decimal ProposedQty, Guid? WarehouseId)>
+        ProposeCustomerProvidedMaterialReceiptQuantitiesProportional(
+            IEnumerable<(Guid ScioDetailId, Guid RmItemId, bool IsCustomerProvidedItem, decimal RequiredQty, decimal ReceivedQty, decimal ReturnedQty, decimal FgQty, decimal FgConversionFactor, decimal FgProcessLossQty, Guid? WarehouseId)>? rmItems,
+            int precision = 4)
+    {
+        var proposals = new List<(Guid, Guid, decimal, Guid?)>();
+        if (rmItems == null)
+        {
+            return proposals;
+        }
+
+        foreach (var rm in rmItems)
+        {
+            if (rm.RequiredQty <= 0m || !rm.IsCustomerProvidedItem)
+            {
+                continue;
+            }
+
+            var fgStockQty = rm.FgQty * (rm.FgConversionFactor > 0m ? rm.FgConversionFactor : 1m);
+            var lossQty = fgStockQty > 0m
+                ? (rm.RequiredQty * rm.FgProcessLossQty / fgStockQty)
+                : 0m;
+
+            var qty = Math.Round(
+                rm.RequiredQty - rm.ReceivedQty + rm.ReturnedQty + lossQty,
+                precision,
+                MidpointRounding.AwayFromZero);
+
+            proposals.Add((rm.ScioDetailId, rm.RmItemId, Math.Max(qty, 0m), rm.WarehouseId));
+        }
+
+        return proposals;
+    }
+
+    /// <summary>
     /// Validates that no two Subcontracting Inward Order item rows link to the same
     /// <c>SalesOrderItemId</c> per ERPNext PR #67507 (<c>subcontracting_inward_order.py: validate_with_previous_doc</c>).
     /// </summary>

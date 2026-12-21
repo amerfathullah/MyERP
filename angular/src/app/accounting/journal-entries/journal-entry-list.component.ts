@@ -87,6 +87,11 @@ export class JournalEntryListComponent implements OnInit {
     this.loadData();
   }
 
+  /** Clicking an Entry Type badge filters the list to that voucher type (ERPNext PR #70681). */
+  filterByVoucherType(type: number | undefined): void {
+    this.onTypeChange(String(type ?? 0));
+  }
+
   onSort(event: SortEvent): void {
     this.sortField = event.field;
     this.sortDirection = event.direction;

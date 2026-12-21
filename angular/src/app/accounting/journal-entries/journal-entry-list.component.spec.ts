@@ -130,6 +130,24 @@ describe('JournalEntryListComponent Logic', () => {
       expect(comp.voucherTypeLabel(12, null)).toBe('Revaluation');
       expect(comp.voucherTypeLabel(0, 'je-orig-2')).toBe('Journal Entry');
     });
+
+    it('filters list by voucher type when clicking an Entry Type cell', () => {
+      const loadSpy = vi.fn();
+      const injector = Injector.create({
+        providers: [
+          { provide: JournalEntryStore, useValue: { load: loadSpy, entities: () => [], totalCount: () => 0, isLoading: () => false } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        ],
+      });
+      const comp = runInInjectionContext(injector, () => new JournalEntryListComponent());
+      comp.currentPage = 2;
+
+      comp.filterByVoucherType(12);
+
+      expect(comp.voucherTypeFilter).toBe('12');
+      expect(comp.currentPage).toBe(0);
+      expect(loadSpy).toHaveBeenCalledWith(expect.objectContaining({ voucherType: '12', skipCount: 0 }));
+    });
   });
 });
 

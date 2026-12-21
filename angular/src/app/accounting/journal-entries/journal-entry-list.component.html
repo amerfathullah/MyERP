@@ -27,7 +27,7 @@
           <app-date-presets (dateRange)="onDatePreset($event)" />
         </div>
         <div class="col-auto">
-          <select class="form-select form-select-sm" style="width: 140px;" (change)="onStatusChange($any($event.target).value)">
+          <select class="form-select form-select-sm" style="width: 140px;" [ngModel]="statusFilter" (ngModelChange)="onStatusChange($event)">
             <option value="">{{ '::AllStatuses' | abpLocalization }}</option>
             <option value="Draft">{{ '::Draft' | abpLocalization }}</option>
             <option value="Posted">{{ '::Posted' | abpLocalization }}</option>
@@ -35,7 +35,7 @@
           </select>
         </div>
         <div class="col-auto">
-          <select class="form-select form-select-sm" style="width: 160px;" (change)="onTypeChange($any($event.target).value)">
+          <select class="form-select form-select-sm" style="width: 160px;" [ngModel]="voucherTypeFilter" (ngModelChange)="onTypeChange($event)">
             <option value="">{{ '::AllTypes' | abpLocalization }}</option>
             <option value="0">{{ '::VoucherType:JournalEntry' | abpLocalization }}</option>
             <option value="2">{{ '::VoucherType:BankEntry' | abpLocalization }}</option>
@@ -109,7 +109,15 @@
                 <tr>
                   <td class="fw-medium"><a [routerLink]="['/accounting/journal-entries', row.id]" class="text-decoration-none">{{ row.entryNumber ?? '—' }}</a></td>
                   <td>{{ row.postingDate | date:'dd/MM/yyyy' }}</td>
-                  <td><span class="badge bg-light text-dark">{{ voucherTypeLabel(row.voucherType, row.reversalOfId) }}</span></td>
+                  <td>
+                    <button
+                      type="button"
+                      class="btn btn-link btn-sm p-0 text-decoration-none"
+                      (click)="filterByVoucherType(row.voucherType)"
+                      [title]="'::Filter' | abpLocalization">
+                      <span class="badge bg-light text-dark">{{ voucherTypeLabel(row.voucherType, row.reversalOfId) }}</span>
+                    </button>
+                  </td>
                   <td class="text-end font-monospace">{{ row.totalDebit | number:'1.2-2' }}</td>
                   <td><app-status-badge [status]="row.status ?? ''" /></td>
                   <td class="text-end">

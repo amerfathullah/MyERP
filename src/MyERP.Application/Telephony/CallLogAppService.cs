@@ -43,12 +43,21 @@ public class CallLogAppService : MyERPAppService, ICallLogAppService
     public async Task<CallLogDto> GetAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        var hasUnrestrictedAccess = await HasUnrestrictedCallLogAccessAsync();
+        if (!CanAccessCallLog(entity, CurrentUser.Id, hasUnrestrictedAccess, hasEmployeeUserPermission: false))
+        {
+            throw new Volo.Abp.Authorization.AbpAuthorizationException(
+                "You are only permitted to view your own call logs.");
+        }
+
         return new CallLogMapper().Map(entity);
     }
 
     public async Task<PagedResultDto<CallLogDto>> GetListAsync(GetCallLogListDto input)
     {
         var query = await _repository.GetQueryableAsync();
+        var hasUnrestrictedAccess = await HasUnrestrictedCallLogAccessAsync();
+        query = ApplyCallLogPermissionScope(query, CurrentUser.Id, hasUnrestrictedAccess, hasEmployeeUserPermission: false);
 
         if (input.CallDirection.HasValue)
         {
@@ -166,5 +175,73 @@ public class CallLogAppService : MyERPAppService, ICallLogAppService
         entity.FailCall(failureStatus);
         await _repository.UpdateAsync(entity);
         return new CallLogMapper().Map(entity);
+    }
+
+    private async Task<bool> HasUnrestrictedCallLogAccessAsync()
+    {
+        if (!CurrentUser.IsAuthenticated || !CurrentUser.Id.HasValue)
+        {
+            return true;
+        }
+
+        if (CurrentUser.IsInRole("admin"))
+        {
+            return true;
+        }
+
+        return await AuthorizationService.IsGrantedAsync(MyERPPermissions.CallLogs.Edit)
+            || await AuthorizationService.IsGrantedAsync(MyERPPermissions.CallLogs.Delete);
+    }
+
+    /// <summary>
+    /// Determines whether a user may access a specific Call Log per ERPNext PR #72116
+    /// (<c>call_log.py: has_permission</c>):
+    /// - Unrestricted users (e.g. System Manager / CallLog managers) and the call's own employee user always have access.
+    /// - Employees without Employee user permissions see ONLY their own calls, never other employees' received calls.
+    /// - Employees WITH Employee user permissions may also see received calls (<c>CallReceivedByEmployeeId != null</c>).
+    /// </summary>
+    public static bool CanAccessCallLog(
+        CallLog callLog,
+        Guid? currentUserId,
+        bool hasUnrestrictedAccess,
+        bool hasEmployeeUserPermission)
+    {
+        if (hasUnrestrictedAccess)
+        {
+            return true;
+        }
+
+        if (currentUserId.HasValue && callLog.EmployeeUserId.HasValue && callLog.EmployeeUserId.Value == currentUserId.Value)
+        {
+            return true;
+        }
+
+        return callLog.CallReceivedByEmployeeId.HasValue && hasEmployeeUserPermission;
+    }
+
+    /// <summary>
+    /// Applies Call Log visibility scoping per ERPNext PR #72116 (<c>call_log.py: get_permission_query_conditions</c>).
+    /// </summary>
+    public static IQueryable<CallLog> ApplyCallLogPermissionScope(
+        IQueryable<CallLog> query,
+        Guid? currentUserId,
+        bool hasUnrestrictedAccess,
+        bool hasEmployeeUserPermission)
+    {
+        if (hasUnrestrictedAccess)
+        {
+            return query;
+        }
+
+        if (!hasEmployeeUserPermission)
+        {
+            return currentUserId.HasValue
+                ? query.Where(x => x.EmployeeUserId == currentUserId.Value)
+                : query.Where(_ => false);
+        }
+
+        return currentUserId.HasValue
+            ? query.Where(x => x.CallReceivedByEmployeeId != null || x.EmployeeUserId == currentUserId.Value)
+            : query.Where(x => x.CallReceivedByEmployeeId != null);
     }
 }

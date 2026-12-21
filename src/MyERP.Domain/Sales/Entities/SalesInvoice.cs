@@ -943,6 +943,76 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     }
 
     /// <summary>
+    /// Adjusts payment refund rows on a POS Sales Invoice return when existing payment rows refund more than
+    /// the return's net payable total (e.g. partial POS return) per ERPNext PR #71709 (commit <c>8bcc3ea302</c>,
+    /// <c>calculate_taxes_and_totals.set_total_amount_to_default_mop</c>):
+    /// - Converts <paramref name="totalAdvance"/> from party account currency into invoice currency when they differ.
+    /// - When <c>pendingAmount = totalAmountToPay - totalPaidAmount &gt; 0</c> (both negative on a return):
+    ///   - If linked to <paramref name="returnAgainstId"/> and paid via a single non-zero payment mode, sets that
+    ///     mode's amount to <c>totalAmountToPay</c>.
+    ///   - Otherwise replaces the payment rows with the <paramref name="defaultModeOfPayment"/> at <c>totalAmountToPay</c>
+    ///     (not <c>pendingAmount</c>).
+    /// </summary>
+    public static IReadOnlyList<(string ModeOfPayment, decimal Amount, bool IsDefault)> ResolvePosReturnDefaultModeOfPayment(
+        decimal effectiveGrandTotal,
+        decimal totalAdvance,
+        decimal writeOffAmount,
+        string? partyAccountCurrency,
+        string? invoiceCurrency,
+        decimal conversionRate,
+        Guid? returnAgainstId,
+        string? defaultModeOfPayment,
+        IReadOnlyList<(string ModeOfPayment, decimal Amount, bool IsDefault)>? currentPayments,
+        int precision = 2)
+    {
+        var payments = (currentPayments ?? Array.Empty<(string, decimal, bool)>()).ToList();
+
+        var sameCurrency = string.Equals(
+            partyAccountCurrency?.Trim(),
+            invoiceCurrency?.Trim(),
+            StringComparison.OrdinalIgnoreCase);
+        var fxRate = conversionRate > 0m ? conversionRate : 1m;
+        var advanceInInvoiceCurrency = sameCurrency ? totalAdvance : (totalAdvance / fxRate);
+
+        var totalAmountToPay = Math.Round(
+            effectiveGrandTotal - advanceInInvoiceCurrency - writeOffAmount,
+            precision,
+            MidpointRounding.AwayFromZero);
+
+        var totalPaidAmount = payments.Sum(p => p.Amount);
+        var pendingAmount = Math.Round(totalAmountToPay - totalPaidAmount, precision, MidpointRounding.AwayFromZero);
+
+        if (pendingAmount <= 0m)
+        {
+            return payments;
+        }
+
+        var nonZeroIndices = payments
+            .Select((p, idx) => (p, idx))
+            .Where(x => x.p.Amount != 0m)
+            .Select(x => x.idx)
+            .ToList();
+
+        if (returnAgainstId.HasValue && returnAgainstId.Value != Guid.Empty && nonZeroIndices.Count == 1)
+        {
+            var idx = nonZeroIndices[0];
+            var existing = payments[idx];
+            payments[idx] = (existing.ModeOfPayment, totalAmountToPay, existing.IsDefault);
+            return payments;
+        }
+
+        if (!string.IsNullOrWhiteSpace(defaultModeOfPayment))
+        {
+            return new List<(string ModeOfPayment, decimal Amount, bool IsDefault)>
+            {
+                (defaultModeOfPayment.Trim(), totalAmountToPay, true)
+            };
+        }
+
+        return payments;
+    }
+
+    /// <summary>
     /// Computes POS/Sales Invoice <c>OutstandingAmount</c> using <c>changeAmount</c> in the party's
     /// receivable account currency (<paramref name="changeAmount"/> when party account currency matches
     /// invoice currency, else <paramref name="baseChangeAmount"/>) instead of multiplying by conversion rate.
