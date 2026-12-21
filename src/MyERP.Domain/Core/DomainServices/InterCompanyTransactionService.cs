@@ -1098,4 +1098,151 @@ public class InterCompanyTransactionService : DomainService
                 .WithData("detail", $"Cannot create Intercompany Sales Invoice. Purchase Invoice {purchaseInvoiceNumber} already has Sales Invoice {salesInvoiceRef}.");
         }
     }
+
+    /// <summary>
+    /// Links an internal-transfer Purchase Invoice (created from one or more Purchase Receipts) back to
+    /// the submitted Sales Invoice rows that billed their Delivery Note rows per ERPNext PR #71901
+    /// (<c>purchase_receipt/mapper.py: set_internal_sales_invoice_references</c>):
+    /// - Supports split/partially selected receipts where multiple DN rows map to the same SI row.
+    /// - Links a DN row only when billed by exactly ONE submitted positive Sales Invoice item.
+    /// - Sets header <c>InterCompanyInvoiceId</c> ONLY when all linked invoice rows (plus any existing
+    ///   header reference) belong to a single Sales Invoice; otherwise clears it to <c>null</c>.
+    /// </summary>
+    public static InternalReceiptInvoiceLinkResult ResolveInternalPurchaseInvoiceSalesReferences(
+        bool isReturn,
+        bool isInternalTransfer,
+        Guid? existingInterCompanyInvoiceId,
+        IEnumerable<InternalReceiptItemLink>? receiptItems,
+        IEnumerable<InternalPurchaseInvoiceRowInput>? purchaseInvoiceRows,
+        IEnumerable<SubmittedSalesInvoiceItemLink>? submittedSalesInvoiceItems)
+    {
+        var rowLinks = new Dictionary<Guid, Guid>();
+        if (isReturn || !isInternalTransfer || receiptItems == null || purchaseInvoiceRows == null || submittedSalesInvoiceItems == null)
+        {
+            return new InternalReceiptInvoiceLinkResult(existingInterCompanyInvoiceId, rowLinks);
+        }
+
+        var dnItemByPrItem = new Dictionary<Guid, Guid>();
+        var dnItemsBySiItem = new Dictionary<Guid, List<Guid>>();
+        foreach (var prRow in receiptItems)
+        {
+            if (prRow.DeliveryNoteItemId.HasValue && prRow.DeliveryNoteItemId.Value != Guid.Empty)
+            {
+                dnItemByPrItem[prRow.PurchaseReceiptItemId] = prRow.DeliveryNoteItemId.Value;
+                if (prRow.DeliveryNoteLinkedSalesInvoiceItemId.HasValue && prRow.DeliveryNoteLinkedSalesInvoiceItemId.Value != Guid.Empty)
+                {
+                    var siItemId = prRow.DeliveryNoteLinkedSalesInvoiceItemId.Value;
+                    if (!dnItemsBySiItem.TryGetValue(siItemId, out var dnList))
+                    {
+                        dnList = new List<Guid>();
+                        dnItemsBySiItem[siItemId] = dnList;
+                    }
+                    dnList.Add(prRow.DeliveryNoteItemId.Value);
+                }
+            }
+        }
+
+        var candidateSiItemsByDnItem = new Dictionary<Guid, List<SubmittedSalesInvoiceItemLink>>();
+        foreach (var siRow in submittedSalesInvoiceItems)
+        {
+            if (!siRow.IsSubmitted || siRow.Qty <= 0m)
+            {
+                continue;
+            }
+
+            IEnumerable<Guid> targetDnItems = siRow.DeliveryNoteItemId.HasValue && siRow.DeliveryNoteItemId.Value != Guid.Empty
+                ? new[] { siRow.DeliveryNoteItemId.Value }
+                : (dnItemsBySiItem.TryGetValue(siRow.SalesInvoiceItemId, out var mappedDnItems)
+                    ? mappedDnItems
+                    : Array.Empty<Guid>());
+
+            foreach (var dnItemId in targetDnItems)
+            {
+                if (!candidateSiItemsByDnItem.TryGetValue(dnItemId, out var list))
+                {
+                    list = new List<SubmittedSalesInvoiceItemLink>();
+                    candidateSiItemsByDnItem[dnItemId] = list;
+                }
+                list.Add(siRow);
+            }
+        }
+
+        var unambiguousByDnItem = candidateSiItemsByDnItem
+            .Where(kv => kv.Value.Count == 1)
+            .ToDictionary(kv => kv.Key, kv => kv.Value[0]);
+
+        var distinctSalesInvoices = new HashSet<Guid>();
+        foreach (var piRow in purchaseInvoiceRows)
+        {
+            if (piRow.PurchaseReceiptItemId.HasValue
+                && dnItemByPrItem.TryGetValue(piRow.PurchaseReceiptItemId.Value, out var dnItemId)
+                && unambiguousByDnItem.TryGetValue(dnItemId, out var siItem))
+            {
+                rowLinks[piRow.PurchaseInvoiceRowId] = siItem.SalesInvoiceItemId;
+                distinctSalesInvoices.Add(siItem.SalesInvoiceId);
+            }
+        }
+
+        if (existingInterCompanyInvoiceId.HasValue && existingInterCompanyInvoiceId.Value != Guid.Empty)
+        {
+            distinctSalesInvoices.Add(existingInterCompanyInvoiceId.Value);
+        }
+
+        var resolvedHeader = distinctSalesInvoices.Count == 1
+            ? distinctSalesInvoices.First()
+            : (Guid?)null;
+
+        return new InternalReceiptInvoiceLinkResult(resolvedHeader, rowLinks);
+    }
+
+    /// <summary>
+    /// Determines inter-company reference preservation and cleanup when cancelling a document
+    /// per ERPNext PR #71902 (<c>inter_company.py: unlink_inter_company_doc</c>):
+    /// - The cancelled document KEEPS its own inter-company reference so amending it stays linked.
+    /// - Any cancelled counterpart still referencing this cancelled document has its reference cleared
+    ///   so amending that counterpart cannot link a cancelled document.
+    /// - The active counterpart's reference is cleared when it points back to this cancelled document.
+    /// </summary>
+    public static InterCompanyCancelUnlinkPlan ResolveInterCompanyUnlinkOnCancel(
+        Guid cancelledDocumentId,
+        Guid? interCompanyReferenceId,
+        Guid? counterpartPointsToId,
+        bool hasCancelledCounterpartPointingToThis)
+    {
+        var shouldClearActiveCounterpart =
+            interCompanyReferenceId.HasValue
+            && interCompanyReferenceId.Value != Guid.Empty
+            && counterpartPointsToId.HasValue
+            && counterpartPointsToId.Value == cancelledDocumentId;
+
+        return new InterCompanyCancelUnlinkPlan(
+            KeepReferenceOnCancelledDocument: true,
+            ClearReferenceOnCancelledCounterparts: hasCancelledCounterpartPointingToThis,
+            ClearReferenceOnActiveCounterpart: shouldClearActiveCounterpart);
+    }
 }
+
+public readonly record struct InternalReceiptItemLink(
+    Guid PurchaseReceiptItemId,
+    Guid? DeliveryNoteItemId,
+    Guid? DeliveryNoteLinkedSalesInvoiceItemId = null);
+
+public readonly record struct InternalPurchaseInvoiceRowInput(
+    Guid PurchaseInvoiceRowId,
+    Guid? PurchaseReceiptItemId);
+
+public readonly record struct SubmittedSalesInvoiceItemLink(
+    Guid SalesInvoiceItemId,
+    Guid SalesInvoiceId,
+    Guid? DeliveryNoteItemId,
+    decimal Qty,
+    bool IsSubmitted = true);
+
+public sealed record InternalReceiptInvoiceLinkResult(
+    Guid? InterCompanyInvoiceId,
+    IReadOnlyDictionary<Guid, Guid> SalesInvoiceItemIdByPurchaseInvoiceRowId);
+
+public readonly record struct InterCompanyCancelUnlinkPlan(
+    bool KeepReferenceOnCancelledDocument,
+    bool ClearReferenceOnCancelledCounterparts,
+    bool ClearReferenceOnActiveCounterpart);

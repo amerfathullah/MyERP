@@ -634,6 +634,57 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// (<c>JobCard.produced_item</c>): the semi-finished good when set, otherwise the Work Order's production item.
     /// </summary>
     public Guid ResolveProducedItemId(Guid workOrderItemId) => FinishedGoodItemId ?? workOrderItemId;
+
+    /// <summary>
+    /// Refuses a Job Card material transfer return whose <paramref name="fgCompletedQty"/> exceeds
+    /// the finished-good quantity covered by its returned components per ERPNext PR #71765
+    /// (<c>MaterialTransferForManufactureStockEntry.validate_returned_fg_qty_within_components</c>):
+    /// <c>coveredQty = Round(max(jobCardTransferredQty * returnedStockQty / itemTransferredQty), precision)</c>.
+    /// </summary>
+    public static void ValidateReturnedFgQtyWithinComponents(
+        decimal fgCompletedQty,
+        decimal jobCardTransferredQty,
+        IEnumerable<(Guid JobCardItemId, decimal ReturnedQty, decimal ConversionFactor)>? returnRows,
+        IReadOnlyDictionary<Guid, decimal>? jobCardItemTransferredQtyById,
+        int precision = 4)
+    {
+        if (returnRows == null || jobCardItemTransferredQtyById == null || jobCardItemTransferredQtyById.Count == 0)
+        {
+            return;
+        }
+
+        var returnedStockByItem = new Dictionary<Guid, decimal>();
+        foreach (var row in returnRows)
+        {
+            if (jobCardItemTransferredQtyById.TryGetValue(row.JobCardItemId, out var itemTransferred)
+                && itemTransferred > 0m)
+            {
+                var factor = row.ConversionFactor > 0m ? row.ConversionFactor : 1m;
+                returnedStockByItem[row.JobCardItemId] =
+                    returnedStockByItem.GetValueOrDefault(row.JobCardItemId, 0m) + (row.ReturnedQty * factor);
+            }
+        }
+
+        if (returnedStockByItem.Count == 0)
+        {
+            return;
+        }
+
+        var coveredQty = Math.Round(
+            returnedStockByItem.Max(kv => jobCardTransferredQty * kv.Value / jobCardItemTransferredQtyById[kv.Key]),
+            precision,
+            MidpointRounding.AwayFromZero);
+
+        var requestedFg = Math.Round(fgCompletedQty, precision, MidpointRounding.AwayFromZero);
+        if (requestedFg > coveredQty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("fgCompletedQty", requestedFg)
+                .WithData("coveredQty", coveredQty)
+                .WithData("detail",
+                    $"Finished Good Quantity {requestedFg} is more than the {coveredQty} that the returned components cover. Set it to {coveredQty} or less.");
+        }
+    }
 }
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>

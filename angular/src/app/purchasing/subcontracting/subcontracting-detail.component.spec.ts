@@ -1,5 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { PermissionService } from '@abp/ng.core';
 import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { of } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
@@ -158,5 +159,41 @@ describe('SubcontractingDetailComponent Order Summary', () => {
 
     expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
     expect(comp.warehouses().map(w => w.id)).toEqual(['wh-c1-leaf']);
+  });
+
+  it('shows Unreserve action only when user has write permission on the order (PR #71861)', () => {
+    let canEdit = false;
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'sub-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        {
+          provide: SubcontractingService,
+          useValue: {
+            getOrder: vi.fn().mockReturnValue(of({ id: 'sub-1', orderNumber: 'SCO-001', status: 1, items: [] })),
+            getOrderSummary: vi.fn().mockReturnValue(of(null)),
+            getReceiptsForOrder: vi.fn().mockReturnValue(of([])),
+          },
+        },
+        { provide: ConfirmationService, useValue: {} },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PermissionService, useValue: { getGrantedPolicy: (p: string) => p === 'MyERP.PurchaseOrders.Edit' ? canEdit : true } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SubcontractingDetailComponent());
+    comp.ngOnInit();
+    comp.stockReservations.set([
+      { id: 'sre-1', itemId: 'rm-1', reservedQty: 10, transferredQty: 2, consumedQty: 0, deliveredQty: 0, status: 1 },
+    ]);
+
+    expect(comp.hasHeldStockReservation).toBe(true);
+    expect(comp.canUnreserveStock).toBe(false);
+    expect(comp.getActions().map(a => a.name)).not.toContain('unreserveStock');
+
+    canEdit = true;
+    expect(comp.canUnreserveStock).toBe(true);
+    expect(comp.getActions().map(a => a.name)).toContain('unreserveStock');
   });
 });

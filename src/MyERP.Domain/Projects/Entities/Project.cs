@@ -566,7 +566,114 @@ public class Project : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         return collectProgress || (projectTemplateId.HasValue && projectTemplateId.Value != Guid.Empty);
     }
+
+    /// <summary>
+    /// Two-pass template dependency mapping per ERPNext PR #71900 (<c>project.py: dependency_mapping</c>
+    /// &amp; <c>check_depends_on_value</c>):
+    /// 1. Resolves every task's <c>ParentTaskId</c> first so saving dependencies never shifts a nested group.
+    /// 2. Copies template <c>DependsOn</c> links onto each task's existing dependencies (preserving child links
+    ///    added in pass 1), deduplicating and marking <c>NeedsSave</c> only when at least one new row is added.
+    /// </summary>
+    public static IReadOnlyList<ProjectTemplateTaskMappingResult> PlanProjectTemplateDependencyMapping(
+        IReadOnlyList<ProjectTemplateTaskSpec>? templateTasks,
+        IReadOnlyList<ProjectTaskMappingState>? projectTasks)
+    {
+        if (templateTasks == null || projectTasks == null || templateTasks.Count != projectTasks.Count)
+        {
+            return Array.Empty<ProjectTemplateTaskMappingResult>();
+        }
+
+        var projectIdByTemplateId = new Dictionary<Guid, Guid>();
+        for (int i = 0; i < projectTasks.Count; i++)
+        {
+            projectIdByTemplateId[projectTasks[i].TemplateTaskId] = projectTasks[i].ProjectTaskId;
+        }
+
+        var parentByProjectTaskId = new Dictionary<Guid, Guid?>();
+        var depsByProjectTaskId = new Dictionary<Guid, List<Guid>>();
+        var initialDepCountByProjectTaskId = new Dictionary<Guid, int>();
+
+        // Pass 1: resolve every parent link across all tasks first
+        for (int i = 0; i < templateTasks.Count; i++)
+        {
+            var tmpl = templateTasks[i];
+            var proj = projectTasks[i];
+            Guid? resolvedParent = proj.ParentTaskId;
+            if (tmpl.ParentTemplateTaskId.HasValue
+                && (!resolvedParent.HasValue || resolvedParent.Value == Guid.Empty)
+                && projectIdByTemplateId.TryGetValue(tmpl.ParentTemplateTaskId.Value, out var mappedParentId))
+            {
+                resolvedParent = mappedParentId;
+            }
+
+            parentByProjectTaskId[proj.ProjectTaskId] = resolvedParent;
+            depsByProjectTaskId[proj.ProjectTaskId] = new List<Guid>(proj.ExistingDependsOnTaskIds ?? Array.Empty<Guid>());
+        }
+
+        // Simulate child tasks adding themselves to their parent group's DependsOn during pass 1
+        foreach (var (childId, parentId) in parentByProjectTaskId)
+        {
+            if (parentId.HasValue && depsByProjectTaskId.TryGetValue(parentId.Value, out var parentDeps)
+                && !parentDeps.Contains(childId))
+            {
+                parentDeps.Add(childId);
+            }
+        }
+
+        foreach (var (projId, deps) in depsByProjectTaskId)
+        {
+            initialDepCountByProjectTaskId[projId] = deps.Count;
+        }
+
+        // Pass 2: merge template dependencies without discarding child links already populated
+        var results = new List<ProjectTemplateTaskMappingResult>(projectTasks.Count);
+        for (int i = 0; i < templateTasks.Count; i++)
+        {
+            var tmpl = templateTasks[i];
+            var proj = projectTasks[i];
+            var deps = depsByProjectTaskId[proj.ProjectTaskId];
+            var existingSet = new HashSet<Guid>(deps);
+            var rowCountBefore = initialDepCountByProjectTaskId[proj.ProjectTaskId];
+
+            if (tmpl.DependsOnTemplateTaskIds != null)
+            {
+                foreach (var depTemplateId in tmpl.DependsOnTemplateTaskIds)
+                {
+                    if (projectIdByTemplateId.TryGetValue(depTemplateId, out var depProjectTaskId)
+                        && existingSet.Add(depProjectTaskId))
+                    {
+                        deps.Add(depProjectTaskId);
+                    }
+                }
+            }
+
+            results.Add(new ProjectTemplateTaskMappingResult(
+                ProjectTaskId: proj.ProjectTaskId,
+                ParentTaskId: parentByProjectTaskId[proj.ProjectTaskId],
+                DependsOnTaskIds: deps,
+                DependencySaveRequired: deps.Count > rowCountBefore));
+        }
+
+        return results;
+    }
 }
+
+public sealed record ProjectTemplateTaskSpec(
+    Guid TemplateTaskId,
+    Guid? ParentTemplateTaskId,
+    IReadOnlyList<Guid>? DependsOnTemplateTaskIds);
+
+public sealed record ProjectTaskMappingState(
+    Guid ProjectTaskId,
+    Guid TemplateTaskId,
+    Guid? ParentTaskId,
+    IReadOnlyList<Guid>? ExistingDependsOnTaskIds = null);
+
+public sealed record ProjectTemplateTaskMappingResult(
+    Guid ProjectTaskId,
+    Guid? ParentTaskId,
+    IReadOnlyList<Guid> DependsOnTaskIds,
+    bool DependencySaveRequired);
 
 public sealed record ProjectRolePermissionRule(
     string Role,

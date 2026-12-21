@@ -766,6 +766,44 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
         return map;
     }
 
+    /// <summary>
+    /// Resets receipt quantities when <c>UpdateStock</c> is off and keeps a debit note's
+    /// <c>ReceivedQty</c> aligned with its edited return quantity per ERPNext PR #72053
+    /// (<c>PurchaseInvoice.reset_receipt_qty</c>):
+    /// - When <paramref name="updateStock"/> is true, leaves quantities untouched.
+    /// - When <paramref name="purchaseReceiptItemId"/> is null, clears <c>(0, 0)</c>.
+    /// - When <paramref name="isReturn"/> is true and linked to a receipt item, sets
+    ///   <c>ReceivedQty = Round(rowQty + rowRejectedQty, qtyPrecision)</c> so <c>per_received</c>
+    ///   cannot exceed 100% after reducing return qty.
+    /// </summary>
+    public static (decimal ReceivedQty, decimal RejectedQty) ResolveReceiptQtyWhenUpdateStockDisabled(
+        bool updateStock,
+        bool isReturn,
+        Guid? purchaseReceiptItemId,
+        decimal rowQty,
+        decimal rowRejectedQty,
+        decimal currentReceivedQty,
+        int qtyPrecision = 4)
+    {
+        if (updateStock)
+        {
+            return (currentReceivedQty, rowRejectedQty);
+        }
+
+        if (!purchaseReceiptItemId.HasValue || purchaseReceiptItemId.Value == Guid.Empty)
+        {
+            return (0m, 0m);
+        }
+
+        if (isReturn)
+        {
+            var aligned = Math.Round(rowQty + rowRejectedQty, qtyPrecision, MidpointRounding.AwayFromZero);
+            return (aligned, rowRejectedQty);
+        }
+
+        return (currentReceivedQty, rowRejectedQty);
+    }
+
     private void RecalculateTotals()
     {
         NetTotal = _items.Sum(i => i.LineTotal);

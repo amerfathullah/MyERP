@@ -398,6 +398,70 @@ public class StockReconciliation : FullAuditedAggregateRoot<Guid>, IMultiTenant
         var normalizedRate = qty == 0m && hasBatchNo ? 0m : valuationRate;
         return (useSerialBatchFields, normalizedRate);
     }
+
+    /// <summary>
+    /// Returns true when a Stock Reconciliation row counts only its selected serial/batch numbers
+    /// (not the whole warehouse) per ERPNext PR #72211
+    /// (<c>stock_ledger.py: is_specific_serial_batch_count</c>).
+    /// </summary>
+    public static bool IsSpecificSerialBatchSelectionCount(
+        Guid? serialAndBatchBundleId,
+        bool reconcileAllSerialBatch)
+    {
+        return serialAndBatchBundleId.HasValue
+            && serialAndBatchBundleId.Value != Guid.Empty
+            && !reconcileAllSerialBatch;
+    }
+
+    /// <summary>
+    /// Zeroes current quantity and valuation rate when a specific serial/batch selection row has
+    /// none of its selected serial/batch numbers currently in stock per ERPNext PR #72211
+    /// (<c>stock_reconciliation.py</c>, commit <c>784d4d50ea</c>).
+    /// </summary>
+    public static (decimal CurrentQty, decimal CurrentValuationRate) ResolveSpecificSelectionOutOfStockCurrentState(
+        Guid? serialAndBatchBundleId,
+        bool reconcileAllSerialBatch,
+        bool anySelectedInStock,
+        decimal fallbackCurrentQty,
+        decimal fallbackCurrentValuationRate)
+    {
+        if (IsSpecificSerialBatchSelectionCount(serialAndBatchBundleId, reconcileAllSerialBatch) && !anySelectedInStock)
+        {
+            return (0m, 0m);
+        }
+
+        return (fallbackCurrentQty, fallbackCurrentValuationRate);
+    }
+
+    /// <summary>
+    /// Determines whether a Stock Reconciliation ledger entry resets the entire warehouse balance
+    /// (true) vs posts/replays as a stock movement (false) per ERPNext PR #72211
+    /// (<c>stock_ledger.py</c> &amp; <c>expected_valuation.py</c>):
+    /// even when <paramref name="skipSerialBatchValuation"/> is enabled, a specific serial/batch
+    /// selection row without <paramref name="reconcileAllSerialBatch"/> posts as a movement rather
+    /// than overwriting the whole warehouse balance.
+    /// </summary>
+    public static bool ShouldTreatReconciliationAsFullBalanceReset(
+        bool hasBatchNo,
+        bool hasLegacyBatchOrSerial,
+        bool hasInventoryDimensions,
+        bool hasSerialNo,
+        bool skipSerialBatchValuation,
+        Guid? serialAndBatchBundleId,
+        bool reconcileAllSerialBatch)
+    {
+        if (hasBatchNo || hasLegacyBatchOrSerial || hasInventoryDimensions)
+        {
+            return false;
+        }
+
+        if (!hasSerialNo)
+        {
+            return true;
+        }
+
+        return skipSerialBatchValuation && !IsSpecificSerialBatchSelectionCount(serialAndBatchBundleId, reconcileAllSerialBatch);
+    }
 }
 
 public readonly record struct StockReconciliationRowValidationInput(

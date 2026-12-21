@@ -80,7 +80,7 @@ public class SupportSlaBreachJob : AsyncBackgroundJob<SupportSlaBreachJobArgs>, 
             if (isBreached && (!issue.IsSlaBreach || issue.AgreementStatus != AgreementStatus.Failed))
             {
                 var wasAlreadyBreached = issue.IsSlaBreach;
-                issue.MarkSlaBreached();
+                ApplyOverdueFailurePreservingModified(issue);
                 await _issueRepository.UpdateAsync(issue);
                 if (!wasAlreadyBreached)
                 {
@@ -117,6 +117,20 @@ public class SupportSlaBreachJob : AsyncBackgroundJob<SupportSlaBreachJobArgs>, 
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Marks an overdue issue as SLA-failed while preserving its prior <see cref="Issue.LastModificationTime"/>
+    /// and <see cref="Issue.LastModifierId"/> per ERPNext PR #71189
+    /// (<c>service_level_agreement.fail_agreement_if_overdue</c>, <c>update_modified=False</c>).
+    /// </summary>
+    public static void ApplyOverdueFailurePreservingModified(Issue issue)
+    {
+        var originalModifiedTime = issue.LastModificationTime;
+        var originalModifierId = issue.LastModifierId;
+        issue.MarkSlaBreached();
+        issue.LastModificationTime = originalModifiedTime;
+        issue.LastModifierId = originalModifierId;
     }
 }
 

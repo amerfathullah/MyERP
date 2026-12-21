@@ -3,8 +3,9 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
-import { LocalizationPipe } from '@abp/ng.core';
+import { LocalizationPipe, PermissionService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
@@ -309,6 +310,7 @@ export class SubcontractingDetailComponent implements OnInit {
   private warehouseService = inject(WarehouseService);
   private stockReservationService = inject(StockReservationService, { optional: true });
   private companyContext = inject(CompanyContextService, { optional: true });
+  private permissionService = inject(PermissionService, { optional: true });
   order = signal<SubcontractingOrderDto | null>(null);
   orderSummary = signal<SubcontractingOrderSummaryDto | null>(null);
   stockReservations = signal<StockReservationEntryDto[]>([]);
@@ -405,6 +407,15 @@ export class SubcontractingDetailComponent implements OnInit {
     return this.heldStockReservations.length > 0;
   }
 
+  /**
+   * Per ERPNext PR #71861 (commit 6968367cbc): show Unreserve only to users who have write
+   * permission on the Subcontracting Order.
+   */
+  get canUnreserveStock(): boolean {
+    const canWriteOrder = this.permissionService?.getGrantedPolicy('MyERP.PurchaseOrders.Edit') ?? true;
+    return canWriteOrder && this.hasHeldStockReservation;
+  }
+
   openUnreserveModal(): void {
     // Per ERPNext commit 5e661bcf76: say there is nothing to unreserve instead of opening an empty dialog
     if (!this.hasHeldStockReservation) {
@@ -494,7 +505,7 @@ export class SubcontractingDetailComponent implements OnInit {
     this.isReturning.set(true);
     this.service.createReceiptReturn({
       returnAgainstReceiptId: against.id,
-      postingDate: new Date().toISOString().split('T')[0],
+      postingDate: todayLocalDate(),
       items: items.map(i => ({
         itemId: i.itemId,
         itemName: i.itemName,
@@ -533,7 +544,7 @@ export class SubcontractingDetailComponent implements OnInit {
     if (s === 0) actions.push({ name: 'submit', label: '::Submit', icon: 'paper-plane', color: 'primary' });
     if (s === 1 || s === 2) actions.push({ name: 'transferMaterials', label: '::TransferMaterials', icon: 'truck-arrow-right', color: 'success' });
     if (s === 1 || s === 2) actions.push({ name: 'receiveFinishedGoods', label: '::ReceiveFinishedGoods', icon: 'box-open', color: 'success' });
-    if (this.hasHeldStockReservation) actions.push({ name: 'unreserveStock', label: '::UnreserveStock', icon: 'ban', color: 'warning' });
+    if (this.canUnreserveStock) actions.push({ name: 'unreserveStock', label: '::UnreserveStock', icon: 'ban', color: 'warning' });
     if (s === 1 || s === 2) actions.push({ name: 'close', label: '::Close', icon: 'lock', color: 'dark' });
     if (s === 4) actions.push({ name: 'reopen', label: '::Reopen', icon: 'lock-open', color: 'warning' });
     if (s !== 0 && s !== 5) actions.push({ name: 'cancel', label: '::Cancel', icon: 'ban', color: 'danger' });
@@ -589,7 +600,7 @@ export class SubcontractingDetailComponent implements OnInit {
       companyId: o.companyId!,
       supplierId: o.supplierId!,
       subcontractingOrderId: o.id!,
-      postingDate: new Date().toISOString().split('T')[0],
+      postingDate: todayLocalDate(),
       warehouseId: this.receiptWarehouseId,
       supplierWarehouseId: o.supplierWarehouseId || undefined,
       items: items.map(i => ({
