@@ -677,6 +677,57 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
         return (paidAmount, basePaidAmount, remainingOutstanding);
     }
 
+    /// <summary>
+    /// Determines whether a submitted Purchase Invoice counts toward Purchase Receipt billed amount and
+    /// invoiced quantity per ERPNext commits aaf14c614b, b2b7689e47, 80abaf8385, and 00a2402839:
+    /// - Non-return invoices always count.
+    /// - Return/debit notes against a Purchase Return row always count (regardless of flag).
+    /// - Return/debit notes against a normal Purchase Receipt count ONLY when
+    ///   <paramref name="updateBilledAmountInPurchaseReceipt"/> is <c>true</c>.
+    /// </summary>
+    public static bool CountsTowardPurchaseReceiptBilling(
+        bool isReturn,
+        bool updateBilledAmountInPurchaseReceipt,
+        bool isPurchaseReturnRow = false)
+    {
+        if (!isReturn || isPurchaseReturnRow)
+        {
+            return true;
+        }
+
+        return updateBilledAmountInPurchaseReceipt;
+    }
+
+    /// <summary>
+    /// Aggregates billed quantity and billed amount against a Purchase Receipt item while excluding
+    /// receipt-neutral debit notes (<c>IsReturn == true &amp;&amp; !UpdateBilledAmountInPurchaseReceipt</c>)
+    /// on non-return receipt rows per ERPNext commits b2b7689e47 and 80abaf8385.
+    /// </summary>
+    public static (decimal BilledQty, decimal BilledAmount) CalculateReceiptBilledTotalsExcludingNeutralDebitNotes(
+        IEnumerable<(decimal Qty, decimal Amount, bool IsReturn, bool UpdateBilledAmountInPurchaseReceipt)> invoiceRows,
+        bool isPurchaseReturnRow = false,
+        int qtyPrecision = 4,
+        int amountPrecision = 2)
+    {
+        decimal qty = 0m;
+        decimal amount = 0m;
+
+        foreach (var row in invoiceRows ?? Enumerable.Empty<(decimal, decimal, bool, bool)>())
+        {
+            if (!CountsTowardPurchaseReceiptBilling(row.IsReturn, row.UpdateBilledAmountInPurchaseReceipt, isPurchaseReturnRow))
+            {
+                continue;
+            }
+
+            qty += row.Qty;
+            amount += row.Amount;
+        }
+
+        return (
+            Math.Round(qty, qtyPrecision, MidpointRounding.AwayFromZero),
+            Math.Round(amount, amountPrecision, MidpointRounding.AwayFromZero));
+    }
+
     private void RecalculateTotals()
     {
         NetTotal = _items.Sum(i => i.LineTotal);

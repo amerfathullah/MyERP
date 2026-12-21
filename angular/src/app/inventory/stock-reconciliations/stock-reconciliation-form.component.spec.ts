@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { StockReconciliationService } from '../../proxy/inventory';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -174,5 +174,54 @@ describe('StockReconciliationFormComponent', () => {
     comp.ngOnInit();
     expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     expect(comp.warehouses().map(w => w.id)).toEqual(['wh-1']);
+  });
+
+  it('clears batchNo on warehouse change and ignores stale stock balance responses (ERPNext b6320a401c, ef58f03a61)', () => {
+    const firstResponse$ = new Subject<any>();
+    const secondResponse$ = new Subject<any>();
+    const getBalanceSpy = vi.fn()
+      .mockReturnValueOnce(firstResponse$.asObservable())
+      .mockReturnValueOnce(secondResponse$.asObservable());
+
+    const injector = Injector.create({
+      providers: [
+        { provide: StockReconciliationService, useValue: { getStockBalanceFor: getBalanceSpy } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ItemService, useValue: {} },
+        { provide: WarehouseService, useValue: {} },
+        { provide: ToasterService, useValue: { error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new StockReconciliationFormComponent());
+    const row: any = {
+      itemId: 'item-1',
+      warehouseId: 'wh-1',
+      batchNo: 'BATCH-OLD',
+      currentQuantity: 0,
+      currentValuationRate: 0,
+      newQuantity: null,
+      newValuationRate: null,
+    };
+    comp.form.items = [row];
+
+    // Warehouse change clears batchNo and starts first balance lookup
+    comp.onWarehouseChanged(row);
+    expect(row.batchNo).toBeNull();
+
+    // User switches to wh-2 before wh-1 lookup resolves
+    row.warehouseId = 'wh-2';
+    comp.onWarehouseChanged(row);
+
+    // Second (newer) lookup resolves first
+    secondResponse$.next({ currentQuantity: 30, currentValuationRate: 12 });
+    expect(row.currentQuantity).toBe(30);
+    expect(row.currentValuationRate).toBe(12);
+
+    // Stale first lookup arrives late -> must be ignored
+    firstResponse$.next({ currentQuantity: 99, currentValuationRate: 99 });
+    expect(row.currentQuantity).toBe(30);
+    expect(row.currentValuationRate).toBe(12);
   });
 });

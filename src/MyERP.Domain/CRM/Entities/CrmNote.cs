@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
@@ -39,4 +41,50 @@ public class CrmNote : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         NoteText = Check.NotNullOrWhiteSpace(noteText, nameof(noteText), CrmNoteConsts.MaxNoteTextLength);
     }
+
+    /// <summary>
+    /// Resolves <c>(AddedByUserId, AddedOn)</c> for a newly added CRM note per ERPNext commit e3757ac8bf
+    /// (<c>CRMNote.set_note_author</c> / <c>get_lead_notes</c>):
+    /// preserves supplied original attribution ONLY when an identical note exists on one of the document's
+    /// <paramref name="sourceLeadIds"/> (<c>ParentType == "Lead"</c>), preventing forged or cross-lead
+    /// attribution from unrelated Leads or Opportunities.
+    /// </summary>
+    public static (Guid AddedByUserId, DateTime AddedOn) ResolveNoteAttribution(
+        string noteText,
+        Guid? suppliedAddedByUserId,
+        DateTime? suppliedAddedOn,
+        Guid currentUserId,
+        DateTime currentUtcNow,
+        IReadOnlySet<Guid>? sourceLeadIds,
+        IEnumerable<CrmNoteAttributionCandidate>? existingNotes)
+    {
+        if (suppliedAddedByUserId.HasValue
+            && suppliedAddedByUserId.Value != Guid.Empty
+            && suppliedAddedOn.HasValue
+            && sourceLeadIds != null
+            && sourceLeadIds.Count > 0
+            && existingNotes != null)
+        {
+            var matched = existingNotes.Any(n =>
+                string.Equals(n.ParentType, "Lead", StringComparison.OrdinalIgnoreCase)
+                && sourceLeadIds.Contains(n.ParentId)
+                && string.Equals(n.NoteText, noteText, StringComparison.Ordinal)
+                && n.AddedByUserId == suppliedAddedByUserId.Value
+                && n.AddedOn == suppliedAddedOn.Value);
+
+            if (matched)
+            {
+                return (suppliedAddedByUserId.Value, suppliedAddedOn.Value);
+            }
+        }
+
+        return (currentUserId, currentUtcNow);
+    }
 }
+
+public readonly record struct CrmNoteAttributionCandidate(
+    string ParentType,
+    Guid ParentId,
+    string NoteText,
+    Guid AddedByUserId,
+    DateTime AddedOn);

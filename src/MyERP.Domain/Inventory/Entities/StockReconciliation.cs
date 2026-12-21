@@ -291,7 +291,107 @@ public class StockReconciliation : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return sleIncomingRate;
     }
+
+    /// <summary>
+    /// Removes unchanged rows (including empty standard-cost rows with no prior SLE whose rate is blank,
+    /// zero, or equal to the item's standard cost per ERPNext commit cdd52d51e7) and ONLY THEN validates
+    /// that remaining serialized/batched rows have a Serial and Batch Bundle (unless using legacy fields or
+    /// reconciling all serial/batch) per ERPNext commit f1be2f124b.
+    /// </summary>
+    public static IReadOnlyList<StockReconciliationRowValidationInput> FilterUnchangedAndValidateSerialBatchBundles(
+        IReadOnlyList<StockReconciliationRowValidationInput> rows,
+        int qtyPrecision = 4,
+        int ratePrecision = 2)
+    {
+        var kept = new List<StockReconciliationRowValidationInput>();
+
+        foreach (var row in rows ?? Array.Empty<StockReconciliationRowValidationInput>())
+        {
+            var qty = Math.Round(row.Qty, qtyPrecision, MidpointRounding.AwayFromZero);
+            var bookQty = Math.Round(row.BookQty, qtyPrecision, MidpointRounding.AwayFromZero);
+            var isEmptyNoStock = qty == 0m && bookQty == 0m && Math.Abs(row.StrandedStockValue) == 0m;
+
+            bool isUnchanged;
+            if (isEmptyNoStock)
+            {
+                var expectedRate = row.HasBatchNo
+                    ? 0m
+                    : Math.Round(row.BookValuationRate, ratePrecision, MidpointRounding.AwayFromZero);
+                var rowRateRounded = row.ValuationRate.HasValue
+                    ? Math.Round(row.ValuationRate.Value, ratePrecision, MidpointRounding.AwayFromZero)
+                    : (decimal?)null;
+
+                var matchesStandardCost = !row.HasBatchNo
+                    && !row.HasPreviousSle
+                    && row.IsStandardCostItem
+                    && row.StandardCostRate.HasValue
+                    && rowRateRounded.HasValue
+                    && rowRateRounded.Value == Math.Round(row.StandardCostRate.Value, ratePrecision, MidpointRounding.AwayFromZero);
+
+                isUnchanged = !rowRateRounded.HasValue
+                    || rowRateRounded.Value == expectedRate
+                    || (rowRateRounded.Value == 0m && !row.HasPreviousSle && row.IsStandardCostItem)
+                    || matchesStandardCost;
+            }
+            else
+            {
+                var bookRateRounded = Math.Round(row.BookValuationRate, ratePrecision, MidpointRounding.AwayFromZero);
+                var rowRateRounded = row.ValuationRate.HasValue
+                    ? Math.Round(row.ValuationRate.Value, ratePrecision, MidpointRounding.AwayFromZero)
+                    : bookRateRounded;
+                isUnchanged = qty == bookQty && rowRateRounded == bookRateRounded;
+            }
+
+            if (!isUnchanged)
+            {
+                kept.Add(row);
+            }
+        }
+
+        if (kept.Count == 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "None of the items have any change in quantity or value.");
+        }
+
+        for (int i = 0; i < kept.Count; i++)
+        {
+            var row = kept[i];
+            if (row.UseSerialBatchFields
+                || row.ReconcileAllSerialBatch
+                || (row.SerialAndBatchBundleId.HasValue && row.SerialAndBatchBundleId.Value != Guid.Empty))
+            {
+                continue;
+            }
+
+            if (row.HasSerialNo || row.HasBatchNo)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("row", i + 1)
+                    .WithData("itemCode", row.ItemCode)
+                    .WithData("detail", $"Row #{i + 1}: Please add Serial and Batch Bundle for Item {row.ItemCode}.");
+            }
+        }
+
+        return kept;
+    }
 }
+
+public readonly record struct StockReconciliationRowValidationInput(
+    string ItemCode,
+    decimal Qty,
+    decimal? ValuationRate,
+    decimal BookQty,
+    decimal BookValuationRate,
+    bool HasPreviousSle,
+    decimal StrandedStockValue,
+    bool HasSerialNo,
+    bool HasBatchNo,
+    bool IsStandardCostItem,
+    decimal? StandardCostRate,
+    bool UseSerialBatchFields,
+    bool ReconcileAllSerialBatch,
+    Guid? SerialAndBatchBundleId);
 
 public sealed record OpeningLedgerEntryCandidate(
     Guid ItemId,

@@ -15,6 +15,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 export interface ReconciliationFormRow {
   itemId: string;
   warehouseId: string;
+  batchNo?: string | null;
   currentQuantity: number;
   currentValuationRate: number;
   newQuantity: number | null;
@@ -143,7 +144,7 @@ export function mapReconciliationPreviewRows(
                   </select>
                 </td>
                 <td>
-                  <select class="form-select form-select-sm" (ngModelChange)="isDirty=true; onRowSelectionChanged(item)" [(ngModel)]="item.warehouseId">
+                  <select class="form-select form-select-sm" (ngModelChange)="isDirty=true; onWarehouseChanged(item)" [(ngModel)]="item.warehouseId">
                     <option value="">-- --</option>
                     @for (w of warehouses(); track w.id) { <option [value]="w.id">{{ w.name }}</option> }
                   </select>
@@ -276,16 +277,39 @@ export class StockReconciliationFormComponent implements OnInit {
     }
   }
 
+  private rowBalanceEpoch = new WeakMap<ReconciliationFormRow, number>();
+
+  /** Per ERPNext commit b6320a401c: clear batchNo when warehouse changes before refetching balance. */
+  onWarehouseChanged(row: ReconciliationFormRow): void {
+    row.batchNo = null;
+    this.onRowSelectionChanged(row, false);
+  }
+
   onRowSelectionChanged(row: ReconciliationFormRow, keepCountedValues = false): void {
     const companyId = this.companyContext.currentCompanyId();
     if (!companyId || !row.itemId || !row.warehouseId) return;
+    const requestedItemId = row.itemId;
+    const requestedWarehouseId = row.warehouseId;
+    const requestedPostingDate = this.form.postingDate;
+    const epoch = (this.rowBalanceEpoch.get(row) ?? 0) + 1;
+    this.rowBalanceEpoch.set(row, epoch);
+
     this.stockReconciliationService.getStockBalanceFor({
       companyId,
-      itemId: row.itemId,
-      warehouseId: row.warehouseId,
-      postingDate: this.form.postingDate,
+      itemId: requestedItemId,
+      warehouseId: requestedWarehouseId,
+      postingDate: requestedPostingDate,
     }).subscribe({
       next: preview => {
+        // Per ERPNext commit ef58f03a61: ignore stale stock balance responses after a newer selection/date change
+        if (
+          this.rowBalanceEpoch.get(row) !== epoch
+          || row.itemId !== requestedItemId
+          || row.warehouseId !== requestedWarehouseId
+          || this.form.postingDate !== requestedPostingDate
+        ) {
+          return;
+        }
         const nextBookQty = preview.currentQuantity ?? 0;
         const nextBookRate = preview.currentValuationRate ?? 0;
 
