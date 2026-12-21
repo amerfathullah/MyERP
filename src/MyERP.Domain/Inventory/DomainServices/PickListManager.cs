@@ -1434,7 +1434,108 @@ public class PickListManager : DomainService
 
         return companyDefaultCurrency?.Trim() ?? string.Empty;
     }
+
+    /// <summary>
+    /// Caps open Pick List holding quantities per Sales Order item row (excluding product bundle child rows)
+    /// to both the stock still available at the row's location (bin/batch) and the order row's remaining
+    /// pending stock quantity plus <paramref name="overPickingAllowancePercent"/> on ordered stock quantity,
+    /// oldest pick first, per ERPNext PR #71816 (<c>pick_list.py: cap_holds_to_pending_order_qty</c>).
+    /// Prevents directly-delivered Sales Order rows from leaving Pick List holds locked on warehouse stock.
+    /// </summary>
+    public static IReadOnlyList<CappedPickListHoldRow> CapHoldsToPendingOrderQty(
+        IEnumerable<PickListOrderHoldRow>? rows,
+        decimal overPickingAllowancePercent = 0m,
+        int precision = 4)
+    {
+        var inputList = (rows ?? Enumerable.Empty<PickListOrderHoldRow>()).ToList();
+        if (inputList.Count == 0)
+        {
+            return Array.Empty<CappedPickListHoldRow>();
+        }
+
+        var allowance = Math.Max(0m, overPickingAllowancePercent) / 100m;
+        var results = new CappedPickListHoldRow[inputList.Count];
+
+        // Track non-SO / product-bundle rows unchanged first
+        var indicesByOrderItem = new Dictionary<Guid, List<int>>();
+        for (int i = 0; i < inputList.Count; i++)
+        {
+            var r = inputList[i];
+            if (r.SalesOrderItemId.HasValue && r.SalesOrderItemId.Value != Guid.Empty && !r.IsProductBundleItem)
+            {
+                if (!indicesByOrderItem.TryGetValue(r.SalesOrderItemId.Value, out var list))
+                {
+                    list = new List<int>();
+                    indicesByOrderItem[r.SalesOrderItemId.Value] = list;
+                }
+                list.Add(i);
+            }
+            else
+            {
+                results[i] = new CappedPickListHoldRow(
+                    r.PickListId, r.SalesOrderItemId, r.ItemId, r.WarehouseId, r.BatchId,
+                    Math.Max(0m, Math.Round(r.HoldingQty, precision, MidpointRounding.AwayFromZero)),
+                    HoldCapped: false);
+            }
+        }
+
+        foreach (var (_, indices) in indicesByOrderItem)
+        {
+            var first = inputList[indices[0]];
+            var pendingQty = Math.Round(
+                first.OrderedStockQty - first.DeliveredQty * (first.ConversionFactor > 0m ? first.ConversionFactor : 1m),
+                precision,
+                MidpointRounding.AwayFromZero);
+            var toHold = Math.Max(pendingQty + first.OrderedStockQty * allowance, 0m);
+
+            foreach (var idx in indices)
+            {
+                var r = inputList[idx];
+                var locQty = Math.Max(0m, r.LocationStockQty);
+                var rawHold = Math.Max(0m, r.HoldingQty);
+                var heldQty = Math.Max(
+                    Math.Min(rawHold, Math.Min(locQty, toHold)),
+                    0m);
+                heldQty = Math.Round(heldQty, precision, MidpointRounding.AwayFromZero);
+                var capped = heldQty < Math.Round(rawHold, precision, MidpointRounding.AwayFromZero);
+                toHold = Math.Max(0m, toHold - heldQty);
+
+                results[idx] = new CappedPickListHoldRow(
+                    r.PickListId,
+                    r.SalesOrderItemId,
+                    r.ItemId,
+                    r.WarehouseId,
+                    r.BatchId,
+                    heldQty,
+                    HoldCapped: capped);
+            }
+        }
+
+        return results;
+    }
 }
+
+public readonly record struct PickListOrderHoldRow(
+    Guid PickListId,
+    Guid? SalesOrderItemId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid? BatchId,
+    decimal HoldingQty,
+    decimal LocationStockQty,
+    decimal OrderedStockQty,
+    decimal DeliveredQty,
+    decimal ConversionFactor = 1m,
+    bool IsProductBundleItem = false);
+
+public readonly record struct CappedPickListHoldRow(
+    Guid PickListId,
+    Guid? SalesOrderItemId,
+    Guid ItemId,
+    Guid WarehouseId,
+    Guid? BatchId,
+    decimal HoldingQty,
+    bool HoldCapped);
 
 public sealed record RepackedPackedItemRow(
     string ItemCode,

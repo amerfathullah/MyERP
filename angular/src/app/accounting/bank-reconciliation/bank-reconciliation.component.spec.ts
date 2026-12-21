@@ -93,4 +93,35 @@ describe('BankReconciliationComponent Opening Balance', () => {
     expect(comp.openingBalance()).toBeNull();
     expect(toasterMock.error).toHaveBeenCalledWith('Bank GL account is frozen');
   });
+
+  it('prefills party from bank transaction and protects user-picked account from stale lookups (PR #71651)', () => {
+    const { comp } = createComponent();
+
+    comp.openCreatePayment({
+      id: 'tx-1',
+      bankAccountId: 'bank-1',
+      amount: -250,
+      partyType: 'Supplier',
+      partyId: 'sup-42',
+    } as any);
+
+    expect(comp.pePartyType()).toBe('Supplier');
+    expect(comp.pePartyId()).toBe('sup-42');
+
+    const epoch1 = comp.beginPartyLookup();
+    // Apply resolved default account when user has not changed it
+    expect(comp.applyPartyLookupDefaultAccount('Supplier', 'sup-42', '', 'ap-acct-1', epoch1)).toBe(true);
+    expect(comp.pePartyAccountId()).toBe('ap-acct-1');
+
+    // User manually picks a different account while a lookup is running -> late lookup must keep user pick
+    const epoch2 = comp.beginPartyLookup();
+    const initialAtRequestStart = comp.pePartyAccountId();
+    comp.pePartyAccountId.set('user-picked-acct');
+    expect(comp.applyPartyLookupDefaultAccount('Supplier', 'sup-42', initialAtRequestStart, 'ap-acct-2', epoch2)).toBe(false);
+    expect(comp.pePartyAccountId()).toBe('user-picked-acct');
+
+    // Closing modal invalidates in-flight lookup epoch
+    comp.closeCreatePePanel();
+    expect(comp.applyPartyLookupDefaultAccount('Supplier', 'sup-42', 'user-picked-acct', 'ap-acct-3', epoch2)).toBe(false);
+  });
 });

@@ -506,6 +506,35 @@ public class SubcontractingInwardOrder : FullAuditedAggregateRoot<Guid>, IMultiT
                     $"Cannot cancel this Manufacturing Stock Entry as its Finished Good is already delivered against {inwardOrderNumber}. Cancel that Subcontracting Delivery first.");
         }
     }
+
+    /// <summary>
+    /// Computes the producible Finished Good Work Order quantity from unconsumed received customer
+    /// material per ERPNext PR #71948 (<c>SubcontractingInwardOrder.make_work_order</c>):
+    /// computes <c>Round((receivedQty - returnedQty - workOrderQty) * fgOrderQty / requiredQty, precision)</c>
+    /// without pre-rounding <c>requiredQty / fgOrderQty</c>, avoiding precision truncation or
+    /// divide-by-zero when per-unit raw material requirement is below qty precision (e.g. 1.5 kg per 1000 FG).
+    /// </summary>
+    public static decimal CalculateProducibleWorkOrderQtyFromReceivedMaterial(
+        decimal fgOrderQty,
+        decimal receivedQty,
+        decimal returnedQty,
+        decimal workOrderQty,
+        decimal requiredQty,
+        int precision = 4)
+    {
+        if (requiredQty <= 0m || fgOrderQty <= 0m)
+        {
+            return 0m;
+        }
+
+        var availableRm = receivedQty - returnedQty - workOrderQty;
+        if (availableRm <= 0m)
+        {
+            return 0m;
+        }
+
+        return Math.Round(availableRm * fgOrderQty / requiredQty, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 /// <summary>FG item expected from subcontracting.</summary>

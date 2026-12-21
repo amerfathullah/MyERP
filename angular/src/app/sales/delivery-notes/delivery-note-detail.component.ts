@@ -80,13 +80,34 @@ export class DeliveryNoteDetailComponent implements OnInit {
     });
   }
 
+  /**
+   * Returns true when a Draft Delivery Note has at least one unpacked non-bundle item or packed
+   * component row per ERPNext PR #71854 (reads each row's own isProductBundle flag rather than
+   * querying active Product Bundle masters, so a fully packed bundle hides the Packing Slip button).
+   */
+  hasUnpackedItems(): boolean {
+    if (!this.deliveryNote) return false;
+    const items = (this.deliveryNote.items ?? []) as (DeliveryNoteItemDto & { isProductBundle?: boolean })[];
+    const packedItems = ((this.deliveryNote as DeliveryNoteDto & { packedItems?: DeliveryNoteItemDto[] }).packedItems ?? []);
+    if (items.length === 0 && packedItems.length === 0) {
+      return true;
+    }
+    const rowsToPack = [
+      ...items.filter(item => !item.isProductBundle),
+      ...packedItems,
+    ];
+    return rowsToPack.some(row => !row.isClosed && (row.packedQty ?? 0) < (row.quantity ?? 0));
+  }
+
   get workflowActions(): WorkflowAction[] {
     if (!this.deliveryNote) return [];
     const actions: WorkflowAction[] = [];
     switch (this.deliveryNote.status) {
       case 'Draft':
         actions.push({ name: 'submit', label: '::Submit', icon: 'paper-plane', color: 'primary' });
-        actions.push({ name: 'packing_slip', label: '::PackingSlip', icon: 'box', color: 'info' });
+        if (this.hasUnpackedItems()) {
+          actions.push({ name: 'packing_slip', label: '::PackingSlip', icon: 'box', color: 'info' });
+        }
         break;
       case 'Submitted':
         actions.push({ name: 'invoice', label: '::MakeInvoice', icon: 'file-invoice', color: 'info' });

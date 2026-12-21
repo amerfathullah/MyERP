@@ -439,4 +439,90 @@ public class DeliveryNote : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
             (rowItemId, rowWarehouseId, rowStockQtyToReserve, null)
         };
     }
+
+    /// <summary>
+    /// Returns the Delivery Note rows eligible for packing per ERPNext PR #71854
+    /// (<c>PackingService.get_rows_to_pack</c> &amp; <c>mapper.make_packing_slip</c>):
+    /// skips Delivery Note item rows marked <see cref="DeliveryNotePackableRow.IsProductBundle"/>
+    /// (regardless of whether the Product Bundle master was later deactivated) and appends all
+    /// <paramref name="packedItems"/> component rows.
+    /// </summary>
+    public static IReadOnlyList<DeliveryNotePackableRow> GetRowsToPack(
+        IEnumerable<DeliveryNotePackableRow>? items,
+        IEnumerable<DeliveryNotePackableRow>? packedItems)
+    {
+        var result = new List<DeliveryNotePackableRow>();
+        if (items != null)
+        {
+            foreach (var item in items)
+            {
+                if (!item.IsProductBundle)
+                {
+                    result.Add(item);
+                }
+            }
+        }
+
+        if (packedItems != null)
+        {
+            result.AddRange(packedItems);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Returns true when at least one non-bundle item or packed component still has
+    /// <c>PackedQty &lt; Qty</c> per ERPNext PR #71854 (<c>PackingService.has_unpacked_items</c>).
+    /// </summary>
+    public static bool HasUnpackedItems(
+        IEnumerable<DeliveryNotePackableRow>? items,
+        IEnumerable<DeliveryNotePackableRow>? packedItems,
+        int precision = 4)
+    {
+        return GetRowsToPack(items, packedItems)
+            .Any(row => !row.IsClosed
+                && Math.Round(row.PackedQty, precision, MidpointRounding.AwayFromZero)
+                    < Math.Round(row.Qty, precision, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>
+    /// Validates that when a Delivery Note has submitted Packing Slips, every packable row with
+    /// non-zero <c>PackedQty</c> has <c>PackedQty == Qty</c>, skipping Product Bundle parent rows
+    /// via their own <see cref="DeliveryNotePackableRow.IsProductBundle"/> flag per ERPNext PR #71854.
+    /// </summary>
+    public static void ValidatePackedQuantitiesMatchDeliveryQty(
+        bool hasSubmittedPackingSlip,
+        IEnumerable<DeliveryNotePackableRow>? items,
+        IEnumerable<DeliveryNotePackableRow>? packedItems,
+        int precision = 4)
+    {
+        if (!hasSubmittedPackingSlip)
+        {
+            return;
+        }
+
+        foreach (var row in GetRowsToPack(items, packedItems))
+        {
+            var packed = Math.Round(row.PackedQty, precision, MidpointRounding.AwayFromZero);
+            var qty = Math.Round(row.Qty, precision, MidpointRounding.AwayFromZero);
+            if (packed != 0m && packed != qty)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", row.RowIndex)
+                    .WithData("packedQty", packed)
+                    .WithData("qty", qty)
+                    .WithData("detail", $"Row {row.RowIndex}: Packed Qty ({packed}) must be equal to Delivery Note Qty ({qty}).");
+            }
+        }
+    }
 }
+
+/// <summary>Row projection for Delivery Note packing-slip eligibility and validation (ERPNext PR #71854).</summary>
+public readonly record struct DeliveryNotePackableRow(
+    int RowIndex,
+    Guid ItemId,
+    decimal Qty,
+    decimal PackedQty,
+    bool IsProductBundle = false,
+    bool IsClosed = false);

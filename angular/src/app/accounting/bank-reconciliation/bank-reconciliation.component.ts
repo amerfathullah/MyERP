@@ -303,15 +303,23 @@ export class BankReconciliationComponent implements OnInit {
 
   customers = signal<{ id: string; name: string }[]>([]);
   suppliers = signal<{ id: string; name: string }[]>([]);
+  private pePartyLookupEpoch = 0;
 
   /** Open the Create PE panel for an unreconciled transaction */
   openCreatePayment(tx: BankTransactionDto): void {
+    this.pePartyLookupEpoch++;
     this.createPeTransaction.set(tx);
     this.showCreatePePanel.set(true);
-    // Auto-determine party type from transaction direction
-    this.pePartyType.set(tx.amount > 0 ? 'Customer' : 'Supplier');
+    // Per ERPNext PR #71651: prefill party type and party from the bank transaction when present,
+    // falling back to transaction direction when unset.
+    const txWithParty = tx as BankTransactionDto & { partyType?: string | null; partyId?: string | null };
+    const prefilledPartyType: 'Customer' | 'Supplier' =
+      txWithParty.partyType === 'Customer' || txWithParty.partyType === 'Supplier'
+        ? txWithParty.partyType
+        : ((tx.amount ?? 0) > 0 ? 'Customer' : 'Supplier');
+    this.pePartyType.set(prefilledPartyType);
     this.peBankAccountId.set(tx.bankAccountId?.toString() ?? this.bankAccountId);
-    this.pePartyId.set('');
+    this.pePartyId.set(txWithParty.partyId ?? '');
     this.pePartyAccountId.set('');
     this.peAgainstInvoiceId.set('');
 
@@ -322,6 +330,41 @@ export class BankReconciliationComponent implements OnInit {
     this.supplierService.getList({ skipCount: 0, maxResultCount: 200 }).subscribe({
       next: (r) => this.suppliers.set((r.items ?? []).map((s: any) => ({ id: s.id, name: s.supplierName || s.name || s.id }))),
     });
+  }
+
+  /**
+   * Returns current party lookup epoch so callers can stamp async party-details requests (ERPNext PR #71651).
+   */
+  beginPartyLookup(): number {
+    return ++this.pePartyLookupEpoch;
+  }
+
+  /**
+   * Applies an async party-account lookup result only when the modal is still open on the same
+   * lookup epoch and party, without overwriting an account the user manually picked while the
+   * lookup was running (ERPNext PR #71651 commits cc9bdf3e61 & aceaf5ceef).
+   */
+  applyPartyLookupDefaultAccount(
+    expectedPartyType: 'Customer' | 'Supplier',
+    expectedPartyId: string,
+    initialAccountId: string,
+    resolvedAccountId: string | null | undefined,
+    lookupEpoch: number,
+  ): boolean {
+    if (
+      !this.showCreatePePanel()
+      || lookupEpoch !== this.pePartyLookupEpoch
+      || this.pePartyType() !== expectedPartyType
+      || this.pePartyId() !== expectedPartyId
+    ) {
+      return false;
+    }
+
+    if (resolvedAccountId && this.pePartyAccountId() === initialAccountId) {
+      this.pePartyAccountId.set(resolvedAccountId);
+      return true;
+    }
+    return false;
   }
 
   /** Execute the Create PE from Transaction API call */
@@ -360,6 +403,7 @@ export class BankReconciliationComponent implements OnInit {
   }
 
   closeCreatePePanel(): void {
+    this.pePartyLookupEpoch++;
     this.showCreatePePanel.set(false);
     this.createPeTransaction.set(null);
   }

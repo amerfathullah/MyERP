@@ -3765,6 +3765,137 @@ public class StockEntryManager : DomainService
 
         return !(hasSalesOrder || hasJobCard || hasSubAssembly || hasScio);
     }
+
+    /// <summary>
+    /// Nets transferred serial numbers and batch balances for a Job Card Manufacture Stock Entry
+    /// per ERPNext PR #71828 (<c>ManufactureEntry.get_transferred_serial_batches</c>):
+    /// - Uses <c>TargetWarehouseId</c> only for non-return <c>Material Transfer for Manufacture</c>
+    ///   (negating outward bundle qty so transfers into WIP add to WIP balance), and <c>SourceWarehouseId</c>
+    ///   for returns, <c>Manufacture</c>, and <c>Material Consumption for Manufacture</c>.
+    /// - Nets serial numbers by quantity rather than ordered list append/remove so same-timestamp entries
+    ///   produce deterministic results.
+    /// </summary>
+    public static Dictionary<(Guid ItemId, Guid WarehouseId), JobCardAvailableSerialBatchPool>
+        AggregateTransferredSerialBatchesForJobCard(
+            IEnumerable<JobCardTransferredBundleEntry>? entries)
+    {
+        var pools = new Dictionary<(Guid ItemId, Guid WarehouseId), JobCardAvailableSerialBatchPool>();
+        if (entries == null)
+        {
+            return pools;
+        }
+
+        foreach (var entry in entries)
+        {
+            var transferToWip =
+                string.Equals(entry.Purpose, "Material Transfer for Manufacture", StringComparison.OrdinalIgnoreCase)
+                && !entry.IsReturn;
+
+            var warehouseId = transferToWip ? entry.TargetWarehouseId : entry.SourceWarehouseId;
+            if (!warehouseId.HasValue || warehouseId.Value == Guid.Empty)
+            {
+                continue;
+            }
+
+            var key = (entry.ItemId, warehouseId.Value);
+            if (!pools.TryGetValue(key, out var pool))
+            {
+                pool = new JobCardAvailableSerialBatchPool();
+                pools[key] = pool;
+            }
+
+            // Outward bundles store negative qty from source, so transfers into WIP flip sign to positive.
+            var signedQty = transferToWip ? -entry.BundleEntryQty : entry.BundleEntryQty;
+            if (!string.IsNullOrWhiteSpace(entry.SerialNo))
+            {
+                var sn = entry.SerialNo.Trim();
+                pool.SerialNetQty[sn] = pool.SerialNetQty.GetValueOrDefault(sn, 0m) + signedQty;
+            }
+
+            if (!string.IsNullOrWhiteSpace(entry.BatchNo))
+            {
+                var batch = entry.BatchNo.Trim();
+                pool.BatchNetQty[batch] = pool.BatchNetQty.GetValueOrDefault(batch, 0m) + signedQty;
+            }
+        }
+
+        return pools;
+    }
+
+    /// <summary>
+    /// Picks serial numbers or batch quantities from a Job Card's aggregated WIP pool keyed by
+    /// <c>(itemId, sourceWarehouseId)</c> per ERPNext PR #71828
+    /// (<c>ManufactureEntry.parse_available_serial_batches</c>), rounding batch quantities to
+    /// <paramref name="precision"/> to eliminate floating-point residue and skipping depleted batches.
+    /// </summary>
+    public static (IReadOnlyList<string> SerialNos, IReadOnlyDictionary<string, decimal> Batches)
+        PickTransferredSerialBatchesForManufacture(
+            Guid itemId,
+            Guid sourceWarehouseId,
+            decimal requiredQty,
+            IDictionary<(Guid ItemId, Guid WarehouseId), JobCardAvailableSerialBatchPool> availablePools,
+            int precision = 4)
+    {
+        var pickedSerials = new List<string>();
+        var pickedBatches = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+
+        if (requiredQty <= 0m || availablePools == null
+            || !availablePools.TryGetValue((itemId, sourceWarehouseId), out var pool))
+        {
+            return (pickedSerials, pickedBatches);
+        }
+
+        if (pool.SerialNetQty.Count > 0)
+        {
+            var neededCount = (int)Math.Floor(requiredQty);
+            foreach (var sn in pool.SerialNetQty.Where(kv => kv.Value > 0m).Select(kv => kv.Key).Take(neededCount).ToList())
+            {
+                pickedSerials.Add(sn);
+                pool.SerialNetQty.Remove(sn);
+            }
+        }
+        else if (pool.BatchNetQty.Count > 0)
+        {
+            var remaining = Math.Round(requiredQty, precision, MidpointRounding.AwayFromZero);
+            foreach (var (batchNo, rawAvailable) in pool.BatchNetQty.ToList())
+            {
+                if (remaining <= 0m)
+                {
+                    break;
+                }
+
+                var take = Math.Round(Math.Min(rawAvailable, remaining), precision, MidpointRounding.AwayFromZero);
+                if (take > 0m)
+                {
+                    pickedBatches[batchNo] = take;
+                    remaining = Math.Round(remaining - take, precision, MidpointRounding.AwayFromZero);
+                }
+            }
+
+            foreach (var (usedBatch, usedQty) in pickedBatches)
+            {
+                pool.BatchNetQty[usedBatch] = Math.Round(pool.BatchNetQty[usedBatch] - usedQty, precision, MidpointRounding.AwayFromZero);
+            }
+        }
+
+        return (pickedSerials, pickedBatches);
+    }
+}
+
+public readonly record struct JobCardTransferredBundleEntry(
+    Guid ItemId,
+    string Purpose,
+    bool IsReturn,
+    Guid? SourceWarehouseId,
+    Guid? TargetWarehouseId,
+    string? SerialNo,
+    string? BatchNo,
+    decimal BundleEntryQty);
+
+public sealed class JobCardAvailableSerialBatchPool
+{
+    public Dictionary<string, decimal> SerialNetQty { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, decimal> BatchNetQty { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed record OverflowReservedBatchRowResult(

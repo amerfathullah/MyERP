@@ -234,5 +234,43 @@ describe('DeliveryNoteDetailComponent', () => {
       expect(comp.getRowBillingState({ quantity: 5, billedQty: 0, returnedQty: 5 } as any)).toBe('returned');
       expect(comp.getRowBillingState({ quantity: 5, billedQty: 3, returnedQty: 2 } as any)).toBe('completed');
     });
+
+    it('hides Packing Slip action when Product Bundle components are fully packed (PR #71854)', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'dn-1' } } } },
+          { provide: DeliveryNoteService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: DocumentConversionService, useValue: {} },
+          { provide: DeliveryNoteStore, useValue: {} },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: DocumentEmailService, useValue: {} },
+          { provide: DocumentPrintService, useValue: {} },
+        ],
+      });
+      const comp = runInInjectionContext(injector, () => new DeliveryNoteDetailComponent());
+
+      // Bundle parent row has packedQty=0 (bundles are packed via packedItems), all packedItems packed
+      comp.deliveryNote = {
+        id: 'dn-1',
+        status: 'Draft',
+        items: [{ id: 'row-1', quantity: 2, packedQty: 0, isProductBundle: true }],
+        packedItems: [{ id: 'pi-1', quantity: 4, packedQty: 4 }],
+      } as any;
+      expect(comp.hasUnpackedItems()).toBe(false);
+      expect(comp.workflowActions.map(a => a.name)).toEqual(['submit']);
+
+      // When a packed component still has unpacked qty, Packing Slip action appears
+      comp.deliveryNote = {
+        id: 'dn-1',
+        status: 'Draft',
+        items: [{ id: 'row-1', quantity: 2, packedQty: 0, isProductBundle: true }],
+        packedItems: [{ id: 'pi-1', quantity: 4, packedQty: 2 }],
+      } as any;
+      expect(comp.hasUnpackedItems()).toBe(true);
+      expect(comp.workflowActions.map(a => a.name)).toContain('packing_slip');
+    });
   });
 });

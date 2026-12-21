@@ -1136,6 +1136,71 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", $"Read permission on Asset {assetId} is required to create a Sales Invoice.");
         }
     }
+
+    /// <summary>
+    /// Executes a reverse depreciation journal entry submission while scoping the reverse-depreciation
+    /// flag inside <c>try / finally</c> per ERPNext PR #72093 (<c>depreciation.create_reverse_depreciation_entry</c>),
+    /// guaranteeing the flag (which suppresses outstanding updates) is always reset to <c>false</c> even
+    /// if submission throws, so subsequent invoice or payment postings in the same process still update outstanding.
+    /// </summary>
+    public static void ExecuteWithReverseDepreciationScope(
+        Action<bool> setReverseDepreciationFlag,
+        Action submitReverseJournalEntry)
+    {
+        setReverseDepreciationFlag(true);
+        try
+        {
+            submitReverseJournalEntry();
+        }
+        finally
+        {
+            setReverseDepreciationFlag(false);
+        }
+    }
+
+    /// <summary>
+    /// Async variant of <see cref="ExecuteWithReverseDepreciationScope"/> per ERPNext PR #72093.
+    /// </summary>
+    public static async System.Threading.Tasks.Task ExecuteWithReverseDepreciationScopeAsync(
+        Action<bool> setReverseDepreciationFlag,
+        Func<System.Threading.Tasks.Task> submitReverseJournalEntryAsync)
+    {
+        setReverseDepreciationFlag(true);
+        try
+        {
+            await submitReverseJournalEntryAsync();
+        }
+        finally
+        {
+            setReverseDepreciationFlag(false);
+        }
+    }
+
+    /// <summary>
+    /// Enforces Asset Category access using list-level visibility (so account rows belonging to other
+    /// companies on a shared Asset Category do not block a company-restricted user) and checks categories
+    /// auto-populated from an Item on user save while allowing system/Purchase Receipt auto-created assets
+    /// (<paramref name="ignorePermissions"/> or <paramref name="isAutoCreatedFromPurchaseReceipt"/>)
+    /// per ERPNext PR #71373 (<c>asset.py: check_asset_category_access</c>).
+    /// </summary>
+    public static void ValidateAssetCategoryAccessForCompanyRestrictedUser(
+        Guid assetCategoryId,
+        bool categoryVisibleInCompanyScopedList,
+        bool isAutoCreatedFromPurchaseReceipt = false,
+        bool ignorePermissions = false)
+    {
+        if (ignorePermissions || isAutoCreatedFromPurchaseReceipt)
+        {
+            return;
+        }
+
+        if (!categoryVisibleInCompanyScopedList)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("assetCategoryId", assetCategoryId)
+                .WithData("detail", $"You do not have permission to access Asset Category {assetCategoryId}.");
+        }
+    }
 }
 
 public readonly record struct SalvageValueSyncResult(

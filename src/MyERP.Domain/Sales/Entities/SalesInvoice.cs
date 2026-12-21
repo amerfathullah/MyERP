@@ -1176,6 +1176,69 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         return LoyaltyRedemptionAmount;
     }
 
+    /// <summary>
+    /// Clears stale <c>is_cash_or_non_trade_discount</c> when <paramref name="applyDiscountOn"/> is not
+    /// <c>Grand Total</c> per ERPNext PR #71706 (<c>SalesInvoice.clear_stale_cash_discount</c>), because
+    /// the UI hides the checkbox without unsetting it when discount basis moves to Net Total.
+    /// </summary>
+    public static bool ResolveCashOrNonTradeDiscountFlag(
+        string? applyDiscountOn,
+        bool isCashOrNonTradeDiscount)
+    {
+        if (!string.Equals(applyDiscountOn?.Trim(), "Grand Total", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return isCashOrNonTradeDiscount;
+    }
+
+    /// <summary>
+    /// Returns true when an invoice should automatically allocate advances during validation
+    /// per ERPNext PR #71708 (<c>AccountsController.should_allocate_advances</c>):
+    /// applies only to Sales Invoice (when not POS) and Purchase Invoice (when not IsPaid).
+    /// </summary>
+    public static bool ShouldAllocateAdvancesAutomatically(
+        string? docType,
+        bool allocateAdvancesAutomatically,
+        bool isPosOrPaid)
+    {
+        if (!allocateAdvancesAutomatically || isPosOrPaid || string.IsNullOrWhiteSpace(docType))
+        {
+            return false;
+        }
+
+        var normalized = docType.Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        return normalized.Equals("SalesInvoice", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("PurchaseInvoice", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Runs the two-pass advance-aware totals calculation per ERPNext PR #71708
+    /// (<c>AccountsController.calculate_taxes_and_totals_with_advances</c>):
+    /// clears stale advance rows from any prior save, computes fresh totals, allocates advances,
+    /// and recalculates totals a second time only when fresh advances were allocated.
+    /// </summary>
+    public static void ExecuteAdvanceAwareTotalsCalculation(
+        bool shouldAllocateAdvances,
+        Action clearAdvances,
+        Action calculateTotals,
+        Func<bool> allocateAdvances)
+    {
+        if (!shouldAllocateAdvances)
+        {
+            calculateTotals();
+            return;
+        }
+
+        clearAdvances();
+        calculateTotals();
+        if (allocateAdvances())
+        {
+            calculateTotals();
+        }
+    }
+
     private void RecalculateTotals()
     {
         NetTotal = _items.Sum(i => i.LineTotal);
