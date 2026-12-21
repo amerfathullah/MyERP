@@ -478,6 +478,26 @@ public class TaxWithholdingService : DomainService
         var digits = roundOffTaxAmount ? 0 : Math.Max(0, currencyPrecision);
         return Math.Round(taxableAmount * taxRate / 100m, digits, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Computes the transaction-currency and fixed company-currency (base) tax withholding amounts on
+    /// a foreign-currency invoice per ERPNext commit 6b7584b229 (<c>tax_withholding_entry.py</c>):
+    /// preserves the exact company-currency <paramref name="withholdingBaseAmount"/> as
+    /// <c>FixedBaseTaxAmount</c> instead of recomputing <c>TransactionTaxAmount * ExchangeRate</c>
+    /// (which would drift due to rounding when <paramref name="exchangeRate"/> != 1).
+    /// </summary>
+    public static (decimal TransactionTaxAmount, decimal FixedBaseTaxAmount) ResolveForeignCurrencyWithholdingAmounts(
+        decimal withholdingBaseAmount,
+        decimal exchangeRate,
+        int precision = 2)
+    {
+        var fixedBase = Math.Round(withholdingBaseAmount, precision, MidpointRounding.AwayFromZero);
+        var rate = exchangeRate > 0m ? exchangeRate : 1m;
+        var txAmount = rate == 1m
+            ? fixedBase
+            : Math.Round(fixedBase / rate, precision, MidpointRounding.AwayFromZero);
+        return (txAmount, fixedBase);
+    }
 }
 
 /// <summary>Lightweight Journal Entry line snapshot for TDS reconciliation (PR #69351).</summary>

@@ -466,6 +466,11 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
                 item.ReceivedQty = 0m;
                 item.RejectedQty = 0m;
             }
+            else if (IsReturn)
+            {
+                // Per ERPNext commit 2f2e054fc8: keep a debit note's received qty in step with its returned qty
+                item.ReceivedQty = Math.Round(item.Quantity + item.RejectedQty, 4, MidpointRounding.AwayFromZero);
+            }
         }
     }
 

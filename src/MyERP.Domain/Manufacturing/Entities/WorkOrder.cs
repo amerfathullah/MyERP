@@ -949,4 +949,33 @@ public class WorkOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return Math.Round(Math.Min(pending, notSubcontracted), precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Computes the maximum producible Work Order quantity from a Subcontracting Inward Order's
+    /// customer-supplied materials per ERPNext commit 66f121636f:
+    /// multiplies <c>(received - returned - workOrderQty) * orderQty / requiredQty</c> directly
+    /// instead of rounding <c>requiredQty / orderQty</c> first (avoiding precision drift and
+    /// divide-by-zero when per-unit material requirement is below qty precision).
+    /// </summary>
+    public static decimal CalculateSubcontractingInwardWorkOrderQty(
+        decimal orderQty,
+        IEnumerable<(decimal ReceivedQty, decimal ReturnedQty, decimal WorkOrderQty, decimal RequiredQty)> receivedMaterials,
+        int qtyPrecision = 4)
+    {
+        if (orderQty <= 0m || receivedMaterials == null)
+            return 0m;
+
+        decimal? minProducible = null;
+        foreach (var mat in receivedMaterials)
+        {
+            if (mat.RequiredQty <= 0m)
+                continue;
+
+            var available = Math.Max(0m, mat.ReceivedQty - mat.ReturnedQty - mat.WorkOrderQty);
+            var producible = Math.Round((available * orderQty) / mat.RequiredQty, qtyPrecision, MidpointRounding.AwayFromZero);
+            minProducible = minProducible.HasValue ? Math.Min(minProducible.Value, producible) : producible;
+        }
+
+        return minProducible ?? 0m;
+    }
 }

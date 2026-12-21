@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { LocalizationService } from '@abp/ng.core';
+import { LocalizationService, PermissionService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { of } from 'rxjs';
 import { SalesOrderDetailComponent } from './sales-order-detail.component';
@@ -540,6 +540,37 @@ describe('SalesOrderDetailComponent Logic', () => {
       expect(toasterMock.warn).toHaveBeenCalledWith(
         'Row #1: Item Widget exceeds the quantity in Quotation QTN-1 by 5 Unit, counting all documents made against it.'
       );
+    });
+
+    it('hides cancel_reservations action when user lacks MyERP.SalesOrders.Edit permission (ERPNext 6968367cbc)', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'so-1' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: SalesOrderService, useValue: {} },
+          { provide: DocumentConversionService, useValue: {} },
+          { provide: SupplierService, useValue: {} },
+          { provide: ManufacturingService, useValue: {} },
+          { provide: SalesOrderStore, useValue: {} },
+          { provide: ConfirmationService, useValue: {} },
+          { provide: DocumentEmailService, useValue: {} },
+          { provide: StockBalanceService, useValue: {} },
+          { provide: StockReservationService, useValue: {} },
+          { provide: ProformaInvoiceService, useValue: {} },
+          { provide: ApprovalWorkflowService, useValue: {} },
+          { provide: SalesOrderAmendmentService, useValue: {} },
+          { provide: DocumentPrintService, useValue: {} },
+          { provide: CompanyService, useValue: {} },
+          { provide: MaintenanceScheduleService, useValue: {} },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
+          { provide: PermissionService, useValue: { getGrantedPolicy: (p: string) => p !== 'MyERP.SalesOrders.Edit' } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new SalesOrderDetailComponent());
+      comp.order = { id: 'so-1', status: 'ToDeliverAndBill', items: [] } as any;
+      expect(comp.workflowActions.some(a => a.name === 'cancel_reservations')).toBe(false);
     });
   });
 });

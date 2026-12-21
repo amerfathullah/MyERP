@@ -2354,6 +2354,29 @@ public class SerialBatchBundleValidationService : DomainService
         var factor = conversionFactor > 0m ? conversionFactor : 1m;
         return Math.Round(rowQty * factor, stockQtyPrecision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Returns <c>true</c> when outward batch negative-stock validation on a Serial and Batch Bundle
+    /// should be deferred to the parent voucher after its inward rows are posted per ERPNext commit
+    /// c50f56b44a (<c>BundleBatchStock.is_checked_by_voucher</c>):
+    /// - Always deferred for <c>Stock Reconciliation</c>.
+    /// - Deferred for <c>Stock Entry</c> during submit (e.g. backdated Repack of a batch into itself).
+    /// </summary>
+    public static bool ShouldDeferOutwardBatchValidationToVoucher(string? voucherType, bool isSubmitted)
+    {
+        if (string.IsNullOrWhiteSpace(voucherType))
+        {
+            return false;
+        }
+
+        var normalized = voucherType.Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        if (string.Equals(normalized, "StockReconciliation", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return isSubmitted && string.Equals(normalized, "StockEntry", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 /// <summary>Submitted bundle entry used to identify net-outward (Batch, Warehouse) keys (ERPNext PR #71611/#71612).</summary>

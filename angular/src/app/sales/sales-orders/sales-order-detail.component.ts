@@ -240,7 +240,11 @@ export class SalesOrderDetailComponent implements OnInit {
         actions.push({ name: 'inter_company_po', label: this.l.instant('::InterCompanyPurchaseOrder'), icon: 'building', color: 'info' });
       }
       actions.push({ name: 'maintenance_schedule', label: this.l.instant('::MaintenanceSchedule'), icon: 'wrench', color: 'info' });
-      actions.push({ name: 'cancel_reservations', label: this.l.instant('::CancelStockReservations'), icon: 'unlock', color: 'outline-danger' });
+      // Per ERPNext commit 6968367cbc: show Unreserve only to users who can write the order
+      const canEditOrder = this.permissionService?.getGrantedPolicy('MyERP.SalesOrders.Edit') ?? true;
+      if (canEditOrder) {
+        actions.push({ name: 'cancel_reservations', label: this.l.instant('::CancelStockReservations'), icon: 'unlock', color: 'outline-danger' });
+      }
     }
     if (s !== 'Draft' && s !== 'Cancelled') {
       actions.push({ name: 'sendEmail', label: this.l.instant('::SendEmail'), icon: 'envelope', color: 'secondary' });
