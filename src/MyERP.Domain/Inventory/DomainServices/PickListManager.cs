@@ -1513,6 +1513,27 @@ public class PickListManager : DomainService
 
         return results;
     }
+
+    /// <summary>
+    /// Returns true when a Material Request item row is settled (its Material Request is <c>Stopped</c>,
+    /// or <c>Round(orderedQty, precision) &gt;= Round(stockQty, precision)</c>) so open Pick List rows
+    /// linked to it no longer hold warehouse stock per ERPNext PR #71758
+    /// (<c>pick_list.py: get_settled_material_request_item_query</c>).
+    /// </summary>
+    public static bool IsMaterialRequestItemSettledForPickHold(
+        string? materialRequestStatus,
+        decimal orderedQty,
+        decimal stockQty,
+        int precision = 4)
+    {
+        if (string.Equals(materialRequestStatus?.Trim(), "Stopped", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return Math.Round(orderedQty, precision, MidpointRounding.AwayFromZero)
+            >= Math.Round(stockQty, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public readonly record struct PickListOrderHoldRow(

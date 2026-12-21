@@ -46,4 +46,72 @@ public class PriceList : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         Name = Check.NotNullOrWhiteSpace(name, nameof(name), PriceListConsts.MaxNameLength);
     }
+
+    /// <summary>
+    /// Resolves the Price List currency conversion rate without silently defaulting a missing
+    /// foreign-currency rate to <c>1</c> per ERPNext PR #68193
+    /// (<c>get_item_details.py: get_price_list_currency_and_exchange_rate</c>):
+    /// - Uses <paramref name="fetchedExchangeRate"/> when positive.
+    /// - Returns <c>1</c> when <paramref name="priceListCurrency"/> matches <paramref name="companyCurrency"/>.
+    /// - Falls back to <paramref name="transactionConversionRate"/> when <paramref name="priceListCurrency"/>
+    ///   matches <paramref name="transactionCurrency"/>.
+    /// - Otherwise leaves the rate at <c>0</c> so validation asks the user for a valid rate.
+    /// </summary>
+    public static decimal ResolvePriceListConversionRate(
+        string? priceListCurrency,
+        string? companyCurrency,
+        string? transactionCurrency,
+        decimal? fetchedExchangeRate,
+        decimal transactionConversionRate)
+    {
+        if (fetchedExchangeRate.HasValue && fetchedExchangeRate.Value > 0m)
+        {
+            return fetchedExchangeRate.Value;
+        }
+
+        if (!string.IsNullOrWhiteSpace(priceListCurrency))
+        {
+            if (string.Equals(priceListCurrency.Trim(), companyCurrency?.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return 1m;
+            }
+
+            if (string.Equals(priceListCurrency.Trim(), transactionCurrency?.Trim(), StringComparison.OrdinalIgnoreCase)
+                && transactionConversionRate > 0m)
+            {
+                return transactionConversionRate;
+            }
+        }
+
+        return 0m;
+    }
+
+    /// <summary>
+    /// Validates that a positive Price List exchange rate is present ONLY when a price list is selected
+    /// AND a price from it is actually used per ERPNext PR #68193 (<c>validate_conversion_rate</c>).
+    /// </summary>
+    public static void ValidatePriceListConversionRateWhenPriceUsed(
+        bool hasPriceList,
+        bool priceIsUsed,
+        string? priceListCurrency,
+        decimal plcConversionRate)
+    {
+        if (!hasPriceList || !priceIsUsed)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(priceListCurrency))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Price List Currency not selected.");
+        }
+
+        if (plcConversionRate <= 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("priceListCurrency", priceListCurrency)
+                .WithData("detail", $"Price List Exchange Rate is required for currency {priceListCurrency}.");
+        }
+    }
 }

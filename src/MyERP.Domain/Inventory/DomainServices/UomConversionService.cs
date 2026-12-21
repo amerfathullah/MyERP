@@ -312,4 +312,43 @@ public class UomConversionService : DomainService
 
         return (newName, newDescription, preserved);
     }
+
+    /// <summary>
+    /// Resolves a transaction row's UOM conversion factor without silently defaulting missing
+    /// non-stock UOM conversions to <c>1</c> per ERPNext PR #71763 (<c>transaction.js</c>):
+    /// defaults to <c>1</c> only when <paramref name="rowUom"/> is unset or matches <paramref name="stockUom"/>;
+    /// otherwise returns <c>0</c> when no conversion factor was found so pricing/qty cannot silently use <c>1</c>.
+    /// </summary>
+    public static decimal ResolveRowConversionFactorWithoutImplicitOne(
+        string? rowUom,
+        string? stockUom,
+        decimal? lookupConversionFactor)
+    {
+        if (lookupConversionFactor.HasValue && lookupConversionFactor.Value > 0m)
+        {
+            return lookupConversionFactor.Value;
+        }
+
+        if (string.IsNullOrWhiteSpace(rowUom)
+            || string.Equals(rowUom.Trim(), stockUom?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return 1m;
+        }
+
+        return 0m;
+    }
+
+    /// <summary>
+    /// Guards async UOM conversion factor lookups against stale responses after the user changed
+    /// the row's item or UOM per ERPNext PR #71763 (commit <c>9fb89e5d38</c>).
+    /// </summary>
+    public static bool ShouldApplyAsyncUomConversionResponse(
+        string? requestedItemCode,
+        string? requestedUom,
+        string? currentItemCode,
+        string? currentUom)
+    {
+        return string.Equals(requestedItemCode?.Trim(), currentItemCode?.Trim(), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(requestedUom?.Trim(), currentUom?.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
 }

@@ -117,6 +117,56 @@ public class Shipment : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("status", Status.ToString());
         Status = ShipmentStatus.Cancelled;
     }
+
+    /// <summary>
+    /// Validates a Delivery Note row on a Shipment per ERPNext PR #71790 (<c>Shipment.validate_delivery_note_row</c>):
+    /// requires the Delivery Note to be submitted, while permitting drop-shipments to a different customer
+    /// and split/repeated shipments referencing the same Delivery Note.
+    /// </summary>
+    public static void ValidateDeliveryNoteForShipment(
+        int rowIdx,
+        string deliveryNoteNumber,
+        bool isSubmitted)
+    {
+        if (!isSubmitted)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("rowIdx", rowIdx)
+                .WithData("deliveryNote", deliveryNoteNumber)
+                .WithData("detail", $"Row #{rowIdx}: Delivery Note {deliveryNoteNumber} must be submitted.");
+        }
+    }
+
+    /// <summary>
+    /// Resolves a Shipment's declared <see cref="ValueOfGoods"/> per ERPNext PR #71790
+    /// (<c>Shipment.set_value_of_goods</c> &amp; <c>is_value_of_goods_calculated</c>):
+    /// preserves a custom declared value entered by the user (e.g. for split shipments), recalculating
+    /// from the linked Delivery Notes' <c>base_grand_total</c> sum only when empty/zero OR when the
+    /// prior saved value still equaled the prior calculated Delivery Notes total and was not edited.
+    /// </summary>
+    public static decimal ResolveValueOfGoods(
+        decimal? currentValueOfGoods,
+        decimal? previousValueOfGoods,
+        bool valueOfGoodsChangedByUser,
+        decimal previousDeliveryNotesTotal,
+        decimal currentDeliveryNotesTotal,
+        int precision = 2)
+    {
+        var currentVal = currentValueOfGoods ?? 0m;
+        if (currentVal == 0m)
+        {
+            return Math.Round(currentDeliveryNotesTotal, precision, MidpointRounding.AwayFromZero);
+        }
+
+        var isCalculated = previousValueOfGoods.HasValue
+            && !valueOfGoodsChangedByUser
+            && Math.Round(previousValueOfGoods.Value, precision, MidpointRounding.AwayFromZero)
+                == Math.Round(previousDeliveryNotesTotal, precision, MidpointRounding.AwayFromZero);
+
+        return isCalculated
+            ? Math.Round(currentDeliveryNotesTotal, precision, MidpointRounding.AwayFromZero)
+            : Math.Round(currentVal, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 /// <summary>Links a Delivery Note to a Shipment.</summary>

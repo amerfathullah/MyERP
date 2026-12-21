@@ -192,17 +192,55 @@ public class SerialNoLedgerAppService : ApplicationService, ISerialNoLedgerAppSe
         };
     }
 
+    /// <summary>
+    /// Resolves the Serial No Ledger row status per ERPNext PR #71687 (<c>serial_no_ledger.py: get_data</c>):
+    /// outward <c>Stock Entry</c> transfers (<c>Material Transfer</c>, <c>Material Transfer for Manufacture</c>,
+    /// and <c>Send to Subcontractor</c>) keep serial status <c>Active</c> rather than <c>Consumed</c>.
+    /// </summary>
+    public static string ResolveSerialLedgerStatus(
+        string? voucherType,
+        decimal qty,
+        string? stockEntryPurpose = null)
+    {
+        if (qty > 0m)
+        {
+            return "Active";
+        }
+
+        if (string.Equals(voucherType, "Delivery Note", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(voucherType, "DeliveryNote", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(voucherType, "Sales Invoice", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(voucherType, "SalesInvoice", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Delivered";
+        }
+
+        if (string.Equals(voucherType, "Stock Entry", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(voucherType, "StockEntry", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.Equals(stockEntryPurpose, "Material Transfer", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(stockEntryPurpose, "Material Transfer for Manufacture", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(stockEntryPurpose, "Send to Subcontractor", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Active";
+            }
+
+            return "Consumed";
+        }
+
+        return "Inactive";
+    }
+
     private static SerialNoLedgerRowDto BuildRow(
         StockLedgerEntry s,
         string serialNumber,
         Item? item,
         string warehouseName,
         decimal qty,
-        decimal valuationRate)
+        decimal valuationRate,
+        string? stockEntryPurpose = null)
     {
-        string status = qty > 0 ? "Active" :
-            (s.VoucherType == "Delivery Note" || s.VoucherType == "Sales Invoice") ? "Delivered" :
-            (s.VoucherType == "Stock Entry") ? "Consumed" : "Inactive";
+        string status = ResolveSerialLedgerStatus(s.VoucherType, qty, stockEntryPurpose);
 
         string? partyType = null;
         if (s.VoucherType == "Purchase Receipt" || s.VoucherType == "Purchase Invoice")

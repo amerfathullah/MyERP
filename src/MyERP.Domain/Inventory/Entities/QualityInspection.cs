@@ -161,4 +161,21 @@ public class QualityInspection : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", $"Read permission on {referenceType} {referenceId.Value} is required to inspect it.");
         }
     }
+
+    /// <summary>
+    /// Returns true only when the referenced document still exists before notifying it of a
+    /// Quality Inspection update/deletion per ERPNext PR #71770
+    /// (<c>QualityInspection.update_qc_reference</c>), allowing deletion of a cancelled QI
+    /// whose Purchase Receipt / Delivery Note was already deleted.
+    /// </summary>
+    public static bool ShouldNotifyReferenceUpdate(
+        string? referenceType,
+        Guid? referenceId,
+        bool referenceExists)
+    {
+        return !string.IsNullOrWhiteSpace(referenceType)
+            && referenceId.HasValue
+            && referenceId.Value != Guid.Empty
+            && referenceExists;
+    }
 }

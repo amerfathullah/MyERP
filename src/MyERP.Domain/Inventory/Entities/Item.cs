@@ -674,6 +674,43 @@ public class Item : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return !string.Equals(existingLeadTimeName.Trim(), newItemCode.Trim(), StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Enforces that Item Default stock-expense pair accounts (<c>Purchase Expense Account</c>,
+    /// <c>Purchase Expense Contra Account</c>, <c>Expenses Added To Stock Account</c>, and
+    /// <c>Expenses Added To Stock Contra Account</c>) are denominated in the company's default currency
+    /// per ERPNext PR #71772 (<c>item.py: validate_expense_pair_account_currency</c>).
+    /// </summary>
+    public static void ValidateItemDefaultExpensePairAccountCurrencies(
+        int rowIdx,
+        string companyCurrency,
+        IEnumerable<(string FieldLabel, string? AccountName, string? AccountCurrency)>? expensePairAccounts)
+    {
+        if (expensePairAccounts == null || string.IsNullOrWhiteSpace(companyCurrency))
+        {
+            return;
+        }
+
+        var expected = companyCurrency.Trim();
+        foreach (var (fieldLabel, accountName, accountCurrency) in expensePairAccounts)
+        {
+            if (string.IsNullOrWhiteSpace(accountName))
+            {
+                continue;
+            }
+
+            if (!string.Equals(accountCurrency?.Trim(), expected, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", rowIdx)
+                    .WithData("fieldLabel", fieldLabel)
+                    .WithData("accountName", accountName)
+                    .WithData("companyCurrency", expected)
+                    .WithData("detail",
+                        $"Row #{rowIdx}: {fieldLabel} {accountName} must be in the company currency {expected}.");
+            }
+        }
+    }
 }
 
 public readonly record struct ItemRestrictedFieldSnapshot(
