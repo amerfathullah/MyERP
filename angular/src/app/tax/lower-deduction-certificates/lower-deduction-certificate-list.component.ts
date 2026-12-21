@@ -9,6 +9,7 @@ import { LowerDeductionCertificateService } from '../../proxy/tax/lower-deductio
 import { TaxWithholdingCategoryService } from '../../proxy/tax/tax-withholding-category.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import type { LowerDeductionCertificateDto } from '../../proxy/tax/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 /**
  * Lower Deduction Certificate (LDC) — a supplier-held certificate entitling a reduced withholding
@@ -171,21 +172,21 @@ export class LowerDeductionCertificateListComponent implements OnInit {
     const cid = this.companyContext.currentCompanyId();
     this.ldcService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 100, sorting: '' } as any).subscribe({
       next: res => { this.certificates.set(res.items ?? []); this.loading.set(false); },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.loading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
   loadSuppliers(): void {
     this.supplierService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'name asc' } as any).subscribe({
       next: res => this.suppliers.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   loadCategories(): void {
     this.categoryService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => this.categories.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -241,7 +242,7 @@ export class LowerDeductionCertificateListComponent implements OnInit {
         this.loadCertificates();
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.saving.set(false);
       },
     });
@@ -256,15 +257,8 @@ export class LowerDeductionCertificateListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.ldcService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadCertificates(); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

@@ -7,6 +7,7 @@ import { TaxCategoryDto, TaxRuleDto } from '../../proxy/tax/models';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 /**
  * Tax Rule — rate + effective date range + item group/region filters for a Tax Category.
@@ -189,7 +190,7 @@ export class TaxRuleListComponent implements OnInit {
   loadCategories(): void {
     this.categoryService.getList({ skipCount: 0, maxResultCount: 500, sorting: 'code asc' }).subscribe({
       next: res => this.categories.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -207,7 +208,7 @@ export class TaxRuleListComponent implements OnInit {
     this.loading.set(true);
     this.ruleService.getList(categoryId, { skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.rules.set(res.items ?? []); this.loading.set(false); },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.loading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -260,7 +261,7 @@ export class TaxRuleListComponent implements OnInit {
         this.loadRules(this.selectedCategoryId()!);
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.saving.set(false);
       },
     });
@@ -275,15 +276,8 @@ export class TaxRuleListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.ruleService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadRules(this.selectedCategoryId()!); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

@@ -38,6 +38,11 @@ describe('abp-error.util', () => {
     expect(extractAbpErrorMessage(err, '::OperationFailed')).toBe('Validation failed');
   });
 
+  it('falls back to top-level HTTP error.message when nested ABP error is absent', () => {
+    const err = { error: { message: 'Gateway timeout' } };
+    expect(extractAbpErrorMessage(err, '::OperationFailed')).toBe('Gateway timeout');
+  });
+
   it('returns fallback when error payload has no message', () => {
     expect(extractAbpErrorMessage(null, '::OperationFailed')).toBe('::OperationFailed');
     expect(extractAbpErrorMessage({}, '::FailedToLoad')).toBe('::FailedToLoad');

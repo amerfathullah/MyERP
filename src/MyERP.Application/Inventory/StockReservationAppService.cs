@@ -203,11 +203,18 @@ public class StockReservationAppService : ApplicationService, IStockReservationA
 
     /// <summary>
     /// Cancels all active reservations for a Sales Order.
-    /// Called when SO is cancelled or closed.
+    /// Per ERPNext PR #71861 (<c>SalesOrder.cancel_stock_reservation_entries</c>), direct API callers must hold
+    /// Sales Order write permission (<see cref="MyERPPermissions.SalesOrders.Edit"/>) in addition to reservation cancel permission.
+    /// Internal order cancel/close flows call <see cref="StockReservationManager.CancelReservationsForOrderAsync"/> directly.
     /// </summary>
     [Authorize(MyERPPermissions.StockEntries.Cancel)]
     public async Task CancelForOrderAsync(Guid salesOrderId)
     {
+        if (StockReservationManager.RequiresOrderWritePermissionForCancellation(isDirectUserCall: true))
+        {
+            await AuthorizationService.CheckAsync(MyERPPermissions.SalesOrders.Edit);
+        }
+
         var reservationManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
         await reservationManager.CancelReservationsForOrderAsync(salesOrderId);
     }

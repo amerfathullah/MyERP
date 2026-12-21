@@ -10,6 +10,7 @@ import { LhdnStatusBadgeComponent } from '../../shared/components/lhdn-status-ba
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import type { ConsolidationCandidateDto, EInvoiceConsolidationDto } from '../../proxy/einvoice/models';
 import { firstDayOfMonthLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-einvoice-consolidation',
@@ -102,7 +103,7 @@ export class EinvoiceConsolidationComponent implements OnInit {
       },
       error: (err: any) => {
         this.loadingCandidates.set(false);
-        this.toaster.error(this.extractError(err, '::FailedToLoad'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
       }
     });
   }
@@ -167,7 +168,7 @@ export class EinvoiceConsolidationComponent implements OnInit {
         },
         error: (err: any) => {
           this.consolidating.set(false);
-          this.toaster.error(this.extractError(err, '::ConsolidationFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, '::ConsolidationFailed'));
         }
       });
     });
@@ -194,7 +195,7 @@ export class EinvoiceConsolidationComponent implements OnInit {
       },
       error: (err: any) => {
         this.loadingHistory.set(false);
-        this.toaster.error(this.extractError(err, '::FailedToLoad'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
       }
     });
   }
@@ -221,7 +222,7 @@ export class EinvoiceConsolidationComponent implements OnInit {
           this.loadHistory(this.historyPage());
         },
         error: (err: any) => {
-          this.toaster.error(this.extractError(err, '::SubmissionFailed'));
+          this.toaster.error(extractAbpErrorMessage(err, '::SubmissionFailed'));
         }
       });
     });
@@ -233,13 +234,5 @@ export class EinvoiceConsolidationComponent implements OnInit {
 
   closeOriginalInvoicesModal(): void {
     this.selectedConsolidation.set(null);
-  }
-
-  private extractError(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || err?.error?.message
-      || fallback;
   }
 }

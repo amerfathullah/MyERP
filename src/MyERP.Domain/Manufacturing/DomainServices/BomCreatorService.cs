@@ -974,7 +974,136 @@ public class BomCreatorService : DomainService
 
         return results;
     }
+
+    /// <summary>
+    /// Resolves the top-level part index in a STEP/CAD mesh hierarchy path per ERPNext PR #70462
+    /// (<c>design_view.js: get_top_index</c>): starts immediately after the root design/part node when present,
+    /// otherwise at the first non-empty path segment.
+    /// </summary>
+    public static int ResolveDesignTopIndex(
+        IReadOnlyList<string?>? path,
+        string? designName,
+        string? rootPartNumber)
+    {
+        if (path == null || path.Count == 0)
+        {
+            return -1;
+        }
+
+        for (int i = 0; i < path.Count; i++)
+        {
+            var segment = path[i];
+            if (string.IsNullOrEmpty(segment)) continue;
+            if ((!string.IsNullOrEmpty(designName) && string.Equals(segment, designName, StringComparison.Ordinal))
+                || (!string.IsNullOrEmpty(rootPartNumber) && string.Equals(segment, rootPartNumber, StringComparison.Ordinal)))
+            {
+                return i + 1;
+            }
+        }
+
+        for (int i = 0; i < path.Count; i++)
+        {
+            if (!string.IsNullOrEmpty(path[i]))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// Matches a STEP/CAD mesh path against a BOM Creator part node (including meshes named after solid bodies
+    /// inside nested sub-assemblies) per ERPNext PR #70462 (<c>design_view.js: get_matcher</c>):
+    /// - Anchors on the top-most ancestor at <see cref="ResolveDesignTopIndex"/>.
+    /// - Advances strictly through intermediate ancestors when present in the path.
+    /// - Matches if any remaining segment (starting at <c>index</c> for a top-level part, or <c>index + 1</c>
+    ///   for a child part) matches any of the part's names (part name, part number, or body/mesh aliases).
+    /// </summary>
+    public static bool DoesDesignPathMatchPart(
+        IReadOnlyList<string?>? path,
+        BomDesignPartNode part,
+        IReadOnlyList<BomDesignPartNode>? ancestors,
+        string? designName = null,
+        string? rootPartNumber = null)
+    {
+        if (path == null || path.Count == 0)
+        {
+            return false;
+        }
+
+        var ancestorList = ancestors ?? Array.Empty<BomDesignPartNode>();
+        var top = ancestorList.Count > 0 ? ancestorList[0] : part;
+        var index = ResolveDesignTopIndex(path, designName, rootPartNumber);
+        if (index < 0 || index >= path.Count || !MatchesNodeName(top, path[index]))
+        {
+            return false;
+        }
+
+        for (int a = 1; a < ancestorList.Count; a++)
+        {
+            var ancestor = ancestorList[a];
+            for (int pos = index + 1; pos < path.Count; pos++)
+            {
+                if (MatchesNodeName(ancestor, path[pos]))
+                {
+                    index = pos;
+                    break;
+                }
+            }
+        }
+
+        var start = ReferenceEquals(top, part) && ancestorList.Count == 0 ? index : index + 1;
+        for (int pos = start; pos < path.Count; pos++)
+        {
+            if (MatchesPartOrAlias(part, path[pos]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool MatchesNodeName(BomDesignPartNode node, string? segment)
+    {
+        if (string.IsNullOrEmpty(segment))
+        {
+            return false;
+        }
+
+        return (!string.IsNullOrEmpty(node.PartName) && string.Equals(node.PartName, segment, StringComparison.Ordinal))
+            || (!string.IsNullOrEmpty(node.PartNumber) && string.Equals(node.PartNumber, segment, StringComparison.Ordinal));
+    }
+
+    private static bool MatchesPartOrAlias(BomDesignPartNode part, string? segment)
+    {
+        if (MatchesNodeName(part, segment))
+        {
+            return true;
+        }
+
+        if (part.Aliases == null || string.IsNullOrEmpty(segment))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < part.Aliases.Count; i++)
+        {
+            if (string.Equals(part.Aliases[i], segment, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
+
+public sealed record BomDesignPartNode(
+    string? PartName,
+    string? PartNumber,
+    IReadOnlyList<string>? Aliases = null);
 
 public sealed record AssemblyNodeSettingsSnapshot(
     int NodeId,

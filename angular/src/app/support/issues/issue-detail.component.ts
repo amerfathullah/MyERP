@@ -9,6 +9,7 @@ import { IssueDetailService } from '../../shared/services/detail-services';
 import type { IssueDto } from '../../proxy/support/models';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-issue-detail', standalone: true,
@@ -87,7 +88,7 @@ export class IssueDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.get(id).subscribe({
       next: (r) => this.d = r,
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -106,7 +107,7 @@ export class IssueDetailComponent implements OnInit {
     };
     const onError = (err: any) => {
       this.busy = false;
-      this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+      this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
     };
 
     if (type === 'reply') this.service.reply(id).subscribe({ next: onSuccess, error: onError });
@@ -128,12 +129,5 @@ export class IssueDetailComponent implements OnInit {
       case 4: return 'badge bg-secondary';
       default: return 'badge bg-warning text-dark';
     }
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

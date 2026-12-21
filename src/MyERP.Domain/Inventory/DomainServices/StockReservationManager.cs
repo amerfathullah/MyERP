@@ -3422,6 +3422,33 @@ public class StockReservationManager : DomainService
 
         return pendingBeforeReservation - otherReservedQty;
     }
+
+    /// <summary>
+    /// Determines whether the Unreserve / Cancel Stock Reservations action may be invoked by a user
+    /// on a Sales Order or Subcontracting Order per ERPNext PR #71861
+    /// (<c>sales_order.js</c> &amp; <c>subcontracting_order.js</c>):
+    /// requires write permission on the parent order in addition to cancel permission on Stock Reservation Entry.
+    /// </summary>
+    public static bool CanCancelOrderReservationsForUser(
+        bool hasOrderWritePermission,
+        bool canCancelStockReservation,
+        bool hasReservedStock,
+        bool isSubcontracted = false)
+    {
+        return hasReservedStock && hasOrderWritePermission && canCancelStockReservation && !isSubcontracted;
+    }
+
+    /// <summary>
+    /// Returns whether cancelling Stock Reservation Entries for an order must enforce write permission
+    /// on the parent order per ERPNext PR #71861:
+    /// - Direct user-invoked cancellation (<paramref name="isDirectUserCall"/> == true) enforces write permission.
+    /// - Internal lifecycle flows (cancelling the Sales Order or closing a Subcontracting Order from a Purchase Order)
+    ///   bypass the write check and cancel reservations directly.
+    /// </summary>
+    public static bool RequiresOrderWritePermissionForCancellation(bool isDirectUserCall)
+    {
+        return isDirectUserCall;
+    }
 }
 
 public readonly record struct PackedItemDeliveryInput(

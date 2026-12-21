@@ -7,6 +7,7 @@ import { ApprovalWorkflowService } from '../../proxy/workflow/approval-workflow.
 import type { ApprovalRequestDto } from '../../proxy/workflow/dtos/models';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-approval-inbox',
@@ -132,7 +133,7 @@ export class ApprovalInboxComponent implements OnInit {
       },
       error: (err: any) => {
         this.loading.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -144,7 +145,7 @@ export class ApprovalInboxComponent implements OnInit {
         this.toaster.success('::SuccessfullyApproved');
         this.loadData();
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -157,7 +158,7 @@ export class ApprovalInboxComponent implements OnInit {
             this.toaster.success('::SuccessfullyRejected');
             this.loadData();
           },
-          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       }
     });
@@ -187,12 +188,5 @@ export class ApprovalInboxComponent implements OnInit {
   onPageChange(event: PageEvent) {
     this.currentPage = event.pageIndex;
     this.loadData();
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

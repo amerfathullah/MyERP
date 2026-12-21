@@ -9,6 +9,7 @@ export function extractAbpErrorOrNull(err: any): string | null {
     abpError?.data?.detail,
     abpError?.data?.reason,
     abpError?.message,
+    err?.error?.message,
   ];
 
   for (const candidate of candidates) {

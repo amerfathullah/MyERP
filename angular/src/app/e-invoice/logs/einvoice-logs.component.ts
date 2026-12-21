@@ -8,6 +8,7 @@ import { PaginationComponent } from '../../shared/components/pagination/paginati
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { LhdnSuccessLogDto } from '../../proxy/einvoice/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-einvoice-logs',
@@ -69,7 +70,7 @@ export class EinvoiceLogsComponent implements OnInit {
       },
       error: (err: any) => {
         this.isLoading.set(false);
-        this.toaster.error(this.extractError(err, '::FailedToLoad'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
       },
     });
   }
@@ -90,16 +91,8 @@ export class EinvoiceLogsComponent implements OnInit {
       },
       error: (err: any) => {
         this.refreshingId.set(null);
-        this.toaster.error(this.extractError(err, '::RefreshFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::RefreshFailed'));
       }
     });
-  }
-
-  private extractError(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || err?.error?.message
-      || fallback;
   }
 }

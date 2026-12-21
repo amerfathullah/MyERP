@@ -9,6 +9,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface TaxWithholdingRateRow {
   id?: string;
@@ -280,7 +281,7 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
   loadCompanies(): void {
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => this.companies.set(res.items ?? []),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -288,7 +289,7 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
     this.loading.set(true);
     this.categoryService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
       next: res => { this.categories.set((res.items ?? []) as any); this.loading.set(false); },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.loading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -296,7 +297,7 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.accountService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set((res.items ?? []).filter((a: any) => !a.isGroup)),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -399,7 +400,7 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
         this.loadCategories();
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         this.saving.set(false);
       },
     });
@@ -414,15 +415,8 @@ export class TaxWithholdingCategoryListComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.categoryService.delete(id).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadCategories(); },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

@@ -7,6 +7,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { TaxSummaryReportService } from '../../proxy/tax/tax-summary-report.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { formatLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface Sst02FilingData {
   companyId: string;
@@ -227,7 +228,7 @@ export class Sst02FilingComponent implements OnInit {
     this.loading.set(true);
     this.taxSummaryReportService.getSst02FilingData(companyId, this.fromDate, this.toDate).subscribe({
       next: (data) => { this.filing.set(data as any); this.loading.set(false); },
-      error: (err: any) => { this.loading.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); }
+      error: (err: any) => { this.loading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
   }
 
@@ -249,12 +250,5 @@ export class Sst02FilingComponent implements OnInit {
 
   printFiling() {
     window.print();
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

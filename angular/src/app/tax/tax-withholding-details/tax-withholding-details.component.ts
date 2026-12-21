@@ -14,6 +14,7 @@ import type {
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { firstDayOfYearLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 export function buildTaxWithholdingDetailsCsvRows(
   rows: TaxWithholdingDetailRowDto[] | undefined,
@@ -95,7 +96,7 @@ export class TaxWithholdingDetailsComponent implements OnInit {
         },
         error: err => {
           this.isLoading.set(false);
-          this.toaster.error(this.extractErrorMessage(err, '::FailedToGenerateReport'));
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToGenerateReport'));
         },
       });
   }
@@ -117,12 +118,5 @@ export class TaxWithholdingDetailsComponent implements OnInit {
       'LDC',
       'Certificate Number',
     ]);
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

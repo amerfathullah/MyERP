@@ -9,6 +9,7 @@ import { TaxCategoryService } from '../../proxy/tax/tax-category.service';
 import { TaxRuleService } from '../../proxy/tax/tax-rule.service';
 import type { DefaultTaxLineDto, TaxCategoryDto, TaxRuleDto } from '../../proxy/tax/models';
 import { TaxType, taxTypeOptions } from '../../proxy/tax/tax-type.enum';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-tax-categories',
@@ -79,7 +80,7 @@ export class TaxCategoriesComponent implements OnInit {
         this.defaultTaxLines.set(lines ?? []);
         this.isLoadingDefaultLines.set(false);
       },
-      error: (err: any) => { this.isLoadingDefaultLines.set(false); this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')); },
+      error: (err: any) => { this.isLoadingDefaultLines.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 
@@ -107,7 +108,7 @@ export class TaxCategoriesComponent implements OnInit {
         this.loadCategories();
         this.loadDefaultTaxLines();
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
@@ -116,7 +117,7 @@ export class TaxCategoriesComponent implements OnInit {
       if (status === Confirmation.Status.confirm) {
         this.categoryService.delete(id).subscribe({
           next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadCategories(); this.loadDefaultTaxLines(); },
-          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
         });
       }
     });
@@ -158,21 +159,14 @@ export class TaxCategoriesComponent implements OnInit {
         this.showRuleForm = null;
         this.editingRuleId = null;
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
   deleteRule(id: string, categoryId: string): void {
     this.ruleService.delete(id).subscribe({
       next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadRules(categoryId); this.loadDefaultTaxLines(); },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed'))
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ServiceLevelAgreementService } from '../../proxy/support/service-level-agreement.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -148,7 +149,7 @@ export class ServiceLevelAgreementFormComponent implements OnInit {
           (r.priorities ?? []).forEach((p) => this.addPriority(p.priorityName, p.responseTimeHours, p.resolutionTimeHours));
           (r.serviceDays ?? []).forEach((d) => this.addServiceDay(d.dayOfWeek, d.startTime, d.endTime));
         },
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     } else {
       this.id = null;
@@ -200,14 +201,7 @@ export class ServiceLevelAgreementFormComponent implements OnInit {
         this.toaster.success(this.id ? '::SuccessfullyUpdated' : '::SuccessfullyCreated');
         this.router.navigate(['/support/service-level-agreements']);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

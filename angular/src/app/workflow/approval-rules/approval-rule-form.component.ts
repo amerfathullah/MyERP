@@ -9,6 +9,7 @@ import { ApprovalWorkflowService } from '../../proxy/workflow/approval-workflow.
 import type { CreateApprovalRuleDto, UpdateApprovalRuleDto } from '../../proxy/workflow/dtos/models';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-approval-rule-form',
@@ -50,7 +51,7 @@ export class ApprovalRuleFormComponent implements OnInit {
           this.form.patchValue(rule);
           this.form.get('documentType')?.disable();
         },
-        error: (err) => this.toaster.error(this.extractErrorMessage(err, '::FailedToLoad')),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad')),
       });
     }
   }
@@ -69,7 +70,7 @@ export class ApprovalRuleFormComponent implements OnInit {
           this.toaster.success('::SuccessfullyUpdated');
           this.router.navigate(['/workflow/rules']);
         },
-        error: (err) => this.toaster.error(this.extractErrorMessage(err, '::FailedToUpdate')),
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToUpdate')),
       });
       return;
     }
@@ -81,7 +82,7 @@ export class ApprovalRuleFormComponent implements OnInit {
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/workflow/rules']);
       },
-      error: (err) => this.toaster.error(this.extractErrorMessage(err, '::FailedToCreate')),
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreate')),
     });
   }
 
@@ -90,11 +91,4 @@ export class ApprovalRuleFormComponent implements OnInit {
   }
 
   hasUnsavedChanges(): boolean { return this.form.dirty; }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
-  }
 }

@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { IssuePriorityService } from '../../proxy/support/issue-priority.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-issue-priority-form',
@@ -56,7 +57,7 @@ export class IssuePriorityFormComponent implements OnInit {
     if (this.id && this.id !== 'new') {
       this.service.get(this.id).subscribe({
         next: (r) => this.form.patchValue({ name: r.name, description: r.description ?? '' }),
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     } else {
       this.id = null;
@@ -73,14 +74,7 @@ export class IssuePriorityFormComponent implements OnInit {
         this.toaster.success(this.id ? '::SuccessfullyUpdated' : '::SuccessfullyCreated');
         this.router.navigate(['/support/issue-priorities']);
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

@@ -7,6 +7,7 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { EInvoiceSettingsService } from '../proxy/einvoice/einvoice-settings.service';
 import type { EInvoiceConnectionStatusDto } from '../proxy/einvoice/models';
+import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-einvoice-settings',
@@ -204,7 +205,7 @@ export class EInvoiceSettingsComponent implements OnInit {
       },
       error: (err: any) => {
         this.statusLoading.set(false);
-        this.toaster.error(this.extractError(err, '::OperationFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
@@ -222,7 +223,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.connecting.set(false);
       },
       error: (err: any) => {
-        this.toaster.error(this.extractError(err, '::ConnectionFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::ConnectionFailed'));
         this.connecting.set(false);
       },
     });
@@ -243,7 +244,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.savingCreds.set(false);
         this.loadStatus();
       },
-      error: (err: any) => { this.toaster.error(this.extractError(err, '::SaveFailed')); this.savingCreds.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')); this.savingCreds.set(false); },
     });
   }
 
@@ -258,7 +259,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.savingCert.set(false);
         this.loadStatus();
       },
-      error: (err: any) => { this.toaster.error(this.extractError(err, '::UploadFailed')); this.savingCert.set(false); },
+      error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::UploadFailed')); this.savingCert.set(false); },
     });
   }
 
@@ -270,17 +271,9 @@ export class EInvoiceSettingsComponent implements OnInit {
     this.settingsService.searchTaxpayer(this.tinIdType, trimmed).subscribe({
       next: r => { this.tinResult.set(r); this.tinSearching.set(false); },
       error: (err: any) => {
-        this.tinResult.set({ isSuccess: false, errorMessage: this.extractError(err, this.localization.instant('::LookupFailed')) });
+        this.tinResult.set({ isSuccess: false, errorMessage: extractAbpErrorMessage(err, this.localization.instant('::LookupFailed')) });
         this.tinSearching.set(false);
       },
     });
-  }
-
-  private extractError(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || err?.error?.message
-      || fallback;
   }
 }

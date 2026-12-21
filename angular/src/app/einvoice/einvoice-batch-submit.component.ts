@@ -11,6 +11,7 @@ import { PurchaseInvoiceService } from '../proxy/purchasing/purchase-invoice.ser
 import { CompanyContextService } from '../shared/services/company-context.service';
 import type { BatchSubmitResultDto } from '../proxy/einvoice/models';
 import { firstDayOfMonthLocalDate, todayLocalDate } from '../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-einvoice-batch-submit',
@@ -207,7 +208,7 @@ export class EInvoiceBatchSubmitComponent {
         },
         error: (err: any) => {
           this.loadingInvoices.set(false);
-          this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadInvoices'));
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadInvoices'));
         },
       });
       return;
@@ -227,7 +228,7 @@ export class EInvoiceBatchSubmitComponent {
       },
       error: (err: any) => {
         this.loadingInvoices.set(false);
-        this.toaster.error(this.extractErrorMessage(err, '::FailedToLoadInvoices'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadInvoices'));
       },
     });
   }
@@ -286,17 +287,9 @@ export class EInvoiceBatchSubmitComponent {
         }
       },
       error: (err: any) => {
-        this.toaster.error(this.extractErrorMessage(err, '::BatchSubmitFailed'));
+        this.toaster.error(extractAbpErrorMessage(err, '::BatchSubmitFailed'));
         this.submitting.set(false);
       },
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || err?.error?.message
-      || fallback;
   }
 }

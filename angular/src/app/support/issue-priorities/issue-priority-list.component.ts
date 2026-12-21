@@ -8,6 +8,7 @@ import { ConfirmationService } from '@abp/ng.theme.shared';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { IssuePriorityService } from '../../proxy/support/issue-priority.service';
 import type { IssuePriorityDto } from '../../proxy/support/models';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-issue-priority-list',
@@ -59,7 +60,7 @@ export class IssuePriorityListComponent implements OnInit {
     this.service.getList({ skipCount: 0, maxResultCount: 200, sorting: 'name', filter: this.searchTerm } as any)
       .subscribe({
         next: (r) => this.items.set(r.items ?? []),
-        error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
   }
 
@@ -68,16 +69,9 @@ export class IssuePriorityListComponent implements OnInit {
       if (status === 'confirm') {
         this.service.delete(item.id!).subscribe({
           next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
-          error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::DeleteFailed')),
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
         });
       }
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { SupportSettingsService } from '../../proxy/support/support-settings.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-support-settings',
@@ -65,7 +66,7 @@ export class SupportSettingsComponent implements OnInit {
           });
         }
       },
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -81,14 +82,7 @@ export class SupportSettingsComponent implements OnInit {
       closeIssueAfterDays: val.closeIssueAfterDays,
     }).subscribe({
       next: () => this.toaster.success('::SuccessfullyUpdated'),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::SaveFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
     });
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }

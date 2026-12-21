@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { ApprovalWorkflowService } from '../../proxy/workflow/approval-workflow.service';
 import type { ApprovalRuleDto, ApprovalRequestDto } from '../../proxy/workflow/dtos/models';
 import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type ApprovalRuleEntity = ApprovalRuleDto & { id: string };
 type ApprovalRequestEntity = ApprovalRequestDto & { id: string };
@@ -34,7 +35,7 @@ export const ApprovalWorkflowStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(extractErrorMessage(err, '::FailedToLoad'));
+          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -53,7 +54,7 @@ export const ApprovalWorkflowStore = signalStore(
         }),
         catchError((err) => {
           patchState(store, { isLoading: false });
-          toaster.error(extractErrorMessage(err, '::FailedToLoad'));
+          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
           return EMPTY;
         }),
       )
@@ -70,7 +71,7 @@ export const ApprovalWorkflowStore = signalStore(
           toaster.success('::SuccessfullyApproved');
         }),
         catchError((err) => {
-          toaster.error(extractErrorMessage(err, '::ApproveFailed'));
+          toaster.error(extractAbpErrorMessage(err, '::ApproveFailed'));
           return EMPTY;
         }),
       )
@@ -85,7 +86,7 @@ export const ApprovalWorkflowStore = signalStore(
             toaster.success('::SuccessfullyDeleted');
           }),
           catchError((err) => {
-            toaster.error(extractErrorMessage(err, '::FailedToDelete'));
+            toaster.error(extractAbpErrorMessage(err, '::FailedToDelete'));
             return EMPTY;
           }),
         )),
@@ -103,17 +104,10 @@ export const ApprovalWorkflowStore = signalStore(
           toaster.success('::SuccessfullyRejected');
         }),
         catchError((err) => {
-          toaster.error(extractErrorMessage(err, '::RejectFailed'));
+          toaster.error(extractAbpErrorMessage(err, '::RejectFailed'));
           return EMPTY;
         }),
       )
     ),
   })),
 );
-
-function extractErrorMessage(err: any, fallback: string): string {
-  return err?.error?.error?.data?.detail
-    || err?.error?.error?.data?.reason
-    || err?.error?.error?.message
-    || fallback;
-}

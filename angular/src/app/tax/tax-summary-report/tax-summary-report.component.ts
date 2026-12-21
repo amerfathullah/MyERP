@@ -7,6 +7,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { TaxSummaryReportService } from '../../proxy/tax/tax-summary-report.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
 import { formatLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface TaxRateBreakdown {
   taxRate: string;
@@ -157,7 +158,7 @@ export class TaxSummaryReportComponent implements OnInit {
     if (!companyId) return;
     this.taxSummaryReportService.getTaxSummary(companyId, this.fromDate, this.toDate).subscribe({
       next: data => this.result.set(data as any),
-      error: (err: any) => this.toaster.error(this.extractErrorMessage(err, '::OperationFailed')),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -174,12 +175,5 @@ export class TaxSummaryReportComponent implements OnInit {
       { Category: 'Net Tax Payable', Amount: r.netTaxPayable },
     ];
     exportToCsv(`tax-summary-${this.fromDate}-to-${this.toDate}.csv`, rows, ['Category', 'Amount']);
-  }
-
-  private extractErrorMessage(err: any, fallback: string): string {
-    return err?.error?.error?.data?.detail
-      || err?.error?.error?.data?.reason
-      || err?.error?.error?.message
-      || fallback;
   }
 }
