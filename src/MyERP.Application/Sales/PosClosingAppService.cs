@@ -233,7 +233,28 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
         {
             var consolidatedSiId = entry.ConsolidatedSalesInvoiceId.Value;
             var consolidatedSi = await _invoiceRepository.FindAsync(consolidatedSiId);
-            if (consolidatedSi != null && consolidatedSi.Status != Core.DocumentStatus.Cancelled)
+            var sourcePosIds = entry.Invoices.Select(i => i.PosInvoiceId).Distinct().ToList();
+            var sourcePosIdSet = sourcePosIds.ToHashSet();
+            var invoiceQuery = await _invoiceRepository.GetQueryableAsync();
+            var sourceInvoices = invoiceQuery
+                .Where(si => si.ConsolidatedSalesInvoiceId == consolidatedSiId || sourcePosIds.Contains(si.Id))
+                .ToList();
+
+            // Per ERPNext PR #71414 (POSInvoiceMergeLog.is_made_by_this_log): only auto-cancel a
+            // consolidated invoice when it is marked consolidated and linked to this closing's POS invoices.
+            var linkedSourceIds = sourceInvoices
+                .Where(si => si.ConsolidatedSalesInvoiceId == consolidatedSiId)
+                .Select(si => si.Id)
+                .ToList();
+            var isMadeByThisClosing = consolidatedSi != null
+                && (sourcePosIdSet.Count == 0
+                    ? consolidatedSi.IsConsolidated
+                    : PosConsolidationService.IsConsolidatedInvoiceMadeByMergeLog(
+                        consolidatedSi.IsConsolidated,
+                        linkedSourceIds.Count > 0 ? linkedSourceIds : sourcePosIds,
+                        sourcePosIdSet));
+
+            if (consolidatedSi != null && isMadeByThisClosing && consolidatedSi.Status != Core.DocumentStatus.Cancelled)
             {
                 consolidatedSi.Cancel();
                 await _invoiceRepository.UpdateAsync(consolidatedSi);
@@ -274,12 +295,6 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
             }
 
             // Restore SerialAndBatchBundle references back to source POS Invoice and clear ConsolidatedSalesInvoiceId
-            var sourcePosIds = entry.Invoices.Select(i => i.PosInvoiceId).Distinct().ToList();
-            var invoiceQuery = await _invoiceRepository.GetQueryableAsync();
-            var sourceInvoices = invoiceQuery
-                .Where(si => si.ConsolidatedSalesInvoiceId == consolidatedSiId || sourcePosIds.Contains(si.Id))
-                .ToList();
-
             var bundleRepo = LazyServiceProvider.LazyGetService<IRepository<Inventory.Entities.SerialAndBatchBundle, Guid>>();
             if (bundleRepo != null)
             {

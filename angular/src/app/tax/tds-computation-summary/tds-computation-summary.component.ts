@@ -13,6 +13,7 @@ import type {
 } from '../../proxy/tax/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 export function buildTdsComputationCsvRows(
   rows: TdsComputationSummaryRowDto[] | undefined,
@@ -48,8 +49,8 @@ export class TdsComputationSummaryComponent implements OnInit {
     companyId: ['', Validators.required],
     partyType: ['Supplier'],
     taxCategory: [''],
-    fromDate: [new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0]],
-    toDate: [new Date().toISOString().split('T')[0]],
+    fromDate: [firstDayOfYearLocalDate()],
+    toDate: [todayLocalDate()],
   });
 
   companies = signal<CompanyDto[]>([]);

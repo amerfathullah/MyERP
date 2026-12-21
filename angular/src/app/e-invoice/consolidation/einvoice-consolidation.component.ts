@@ -9,6 +9,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { LhdnStatusBadgeComponent } from '../../shared/components/lhdn-status-badge/lhdn-status-badge.component';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import type { ConsolidationCandidateDto, EInvoiceConsolidationDto } from '../../proxy/einvoice/models';
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-einvoice-consolidation',
@@ -70,9 +71,8 @@ export class EinvoiceConsolidationComponent implements OnInit {
 
   private setDefaultDates(): void {
     const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    this.fromDate.set(startOfMonth.toISOString().substring(0, 10));
-    this.toDate.set(now.toISOString().substring(0, 10));
+    this.fromDate.set(firstDayOfMonthLocalDate(now));
+    this.toDate.set(todayLocalDate(now));
   }
 
   setTab(tab: 'candidates' | 'history'): void {

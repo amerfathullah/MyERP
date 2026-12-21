@@ -8,6 +8,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { BatchPaymentService } from '../../proxy/accounting/batch-payment.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface OutstandingInvoice {
   invoiceId?: string;
@@ -173,7 +174,7 @@ export class BatchPaymentComponent implements OnInit {
 
   partyType = 'Supplier';
   selectedPartyId = '';
-  postingDate = new Date().toISOString().split('T')[0];
+  postingDate = todayLocalDate();
   groupByParty = true;
 
   parties = signal<{ id: string; name: string }[]>([]);

@@ -56,15 +56,70 @@ public class PaymentLedgerService : DomainService
     /// Get outstanding amount for a specific voucher.
     /// Outstanding = SUM(AmountInAccountCurrency) WHERE against_voucher matches AND delinked = false.
     /// </summary>
-    public async Task<decimal> GetOutstandingAsync(string voucherType, Guid voucherId)
+    public Task<decimal> GetOutstandingAsync(string voucherType, Guid voucherId)
+    {
+        return GetOutstandingAsync(voucherType, voucherId, accountId: null);
+    }
+
+    /// <summary>
+    /// Get outstanding amount for a specific voucher, optionally scoped to a single party account
+    /// per ERPNext PR #71448.
+    /// </summary>
+    public async Task<decimal> GetOutstandingAsync(string voucherType, Guid voucherId, Guid? accountId)
     {
         var query = await _pleRepository.GetQueryableAsync();
-        var outstanding = query
-            .Where(p => p.AgainstVoucherType == voucherType
-                && p.AgainstVoucherId == voucherId
-                && !p.Delinked)
-            .Sum(p => p.AmountInAccountCurrency);
-        return outstanding;
+        query = query.Where(p => p.AgainstVoucherType == voucherType
+            && p.AgainstVoucherId == voucherId
+            && !p.Delinked);
+
+        if (accountId.HasValue)
+        {
+            query = query.Where(p => p.AccountId == accountId.Value);
+        }
+
+        return query.Sum(p => p.AmountInAccountCurrency);
+    }
+
+    /// <summary>
+    /// Computes both <c>OutstandingAmount</c> and <c>TotalAmount</c> for a Journal Entry party reference
+    /// from Payment Ledger Entries, optionally scoped by <paramref name="partyAccountId"/>
+    /// per ERPNext PR #71448 (<c>payment_entry.py: get_outstanding_on_journal_entry</c> and
+    /// <c>get_reference_details</c>) so multi-account Journal Entries for the same party report
+    /// the selected party account's outstanding and total instead of summing all party accounts.
+    /// </summary>
+    public async Task<(decimal OutstandingAmount, decimal TotalAmount)> GetJournalEntryOutstandingAsync(
+        Guid journalEntryId,
+        string partyType,
+        Guid partyId,
+        Guid? partyAccountId = null)
+    {
+        var query = await _pleRepository.GetQueryableAsync();
+        var outstandingQuery = query.Where(p =>
+            p.AgainstVoucherType == "JournalEntry"
+            && p.AgainstVoucherId == journalEntryId
+            && p.PartyType == partyType
+            && p.PartyId == partyId
+            && !p.Delinked);
+
+        var totalQuery = query.Where(p =>
+            p.VoucherType == "JournalEntry"
+            && p.VoucherId == journalEntryId
+            && p.AgainstVoucherType == "JournalEntry"
+            && p.AgainstVoucherId == journalEntryId
+            && p.PartyType == partyType
+            && p.PartyId == partyId
+            && !p.Delinked);
+
+        if (partyAccountId.HasValue)
+        {
+            outstandingQuery = outstandingQuery.Where(p => p.AccountId == partyAccountId.Value);
+            totalQuery = totalQuery.Where(p => p.AccountId == partyAccountId.Value);
+        }
+
+        var outstandingAmount = outstandingQuery.Sum(p => p.AmountInAccountCurrency);
+        var totalAmount = totalQuery.Sum(p => p.AmountInAccountCurrency);
+
+        return (outstandingAmount, totalAmount);
     }
 
     /// <summary>

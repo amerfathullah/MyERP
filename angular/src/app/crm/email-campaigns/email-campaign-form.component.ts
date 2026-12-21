@@ -11,6 +11,7 @@ import { LeadService } from '../../proxy/crm/lead.service';
 import { AddressAndContactsService } from '../../proxy/crm/address-and-contacts.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 export interface CampaignContactOption {
   id: string;
@@ -91,7 +92,7 @@ export class EmailCampaignFormComponent implements OnInit {
     campaignId: ['', Validators.required],
     emailCampaignFor: [0],
     recipientId: ['', Validators.required],
-    startDate: [new Date().toISOString().substring(0, 10), Validators.required],
+    startDate: [todayLocalDate(), Validators.required],
   });
 
   ngOnInit(): void {

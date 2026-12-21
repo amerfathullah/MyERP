@@ -11,6 +11,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface BankStatementEntry {
   postingDate: string;
@@ -225,7 +226,7 @@ export class BankReconciliationStatementComponent implements OnInit {
 
   selectedAccountId = '';
   selectedFinanceBook = '';
-  reportDate = new Date().toISOString().split('T')[0];
+  reportDate = todayLocalDate();
 
   private router = inject(Router);
   private accountService = inject(AccountService);

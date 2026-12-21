@@ -10,6 +10,7 @@ import type { CandidatePaymentEntryDto, CandidatePaymentRequestDto } from '../..
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { BankAccountService } from '../../proxy/accounting/bank-account.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 export interface PaymentOrderCandidateRow {
   id: string;
@@ -203,7 +204,7 @@ export class PaymentOrderFormComponent implements OnInit {
 
   form = this.fb.group({
     paymentOrderType: [0],
-    postingDate: [new Date().toISOString().substring(0, 10), Validators.required],
+    postingDate: [todayLocalDate(), Validators.required],
     companyBankAccountId: ['', Validators.required],
     references: this.fb.array([]),
   });

@@ -13,6 +13,7 @@ import { AssetStatus } from '../../proxy/assets/asset-status.enum';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { AccountService } from '../../proxy/accounting/account.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import type { AssetDto, CreateUpdateAssetCapitalizationDto } from '../../proxy/assets/models';
 import type { ItemDto, WarehouseDto } from '../../proxy/inventory/models';
 import type { AccountDto } from '../../proxy/accounting/models';
@@ -239,7 +240,7 @@ export class AssetCapitalizationFormComponent implements OnInit {
   form = this.fb.group({
     targetAssetId: ['', Validators.required],
     targetAssetName: [''],
-    postingDate: [new Date().toISOString().split('T')[0], Validators.required],
+    postingDate: [todayLocalDate(), Validators.required],
     stockItems: this.fb.array([]),
     serviceItems: this.fb.array([]),
     consumedAssets: this.fb.array([]),

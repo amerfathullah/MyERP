@@ -1327,6 +1327,42 @@ public class TaxesAndTotalsService : DomainService
             calculateTotals();
         }
     }
+
+    /// <summary>
+    /// Marks bulk-inserted Item Wise Tax Detail rows as persisted (<c>IsLocal = false</c>) and resets
+    /// <paramref name="updateItemWiseTaxDetails"/> to <c>false</c> per ERPNext PR #71422
+    /// (<c>taxes_and_totals.py: process_item_wise_tax_details</c>) so subsequent document saves do
+    /// not treat already-inserted tax detail rows as unsaved local rows and re-insert duplicates.
+    /// </summary>
+    public static void FinalizeBulkInsertedItemWiseTaxDetails(
+        IEnumerable<ItemWiseTaxDetailState>? insertedRows,
+        out bool updateItemWiseTaxDetails)
+    {
+        if (insertedRows != null)
+        {
+            foreach (var row in insertedRows)
+            {
+                if (row != null)
+                {
+                    row.IsLocal = false;
+                }
+            }
+        }
+
+        updateItemWiseTaxDetails = false;
+    }
+}
+
+/// <summary>
+/// Tracks persistence state of an Item Wise Tax Detail child row across bulk insert and subsequent saves (ERPNext PR #71422).
+/// </summary>
+public class ItemWiseTaxDetailState
+{
+    public string ItemCode { get; set; } = string.Empty;
+    public Guid? TaxAccountId { get; set; }
+    public decimal Rate { get; set; }
+    public decimal TaxAmount { get; set; }
+    public bool IsLocal { get; set; } = true;
 }
 
 /// <summary>Return row input for Actual valuation charge scaling (ERPNext PR #66553).</summary>

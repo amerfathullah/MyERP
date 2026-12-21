@@ -10,6 +10,7 @@ import { AssetService } from '../../proxy/assets/asset.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AssetDto } from '../../proxy/assets/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-asset-value-adjustment-form',
@@ -81,7 +82,7 @@ export class AssetValueAdjustmentFormComponent implements OnInit {
 
   form = this.fb.group({
     assetId: ['', Validators.required],
-    date: [new Date().toISOString().split('T')[0], Validators.required],
+    date: [todayLocalDate(), Validators.required],
     currentAssetValue: [0],
     newAssetValue: [0, [Validators.required, Validators.min(0)]],
     notes: [''],

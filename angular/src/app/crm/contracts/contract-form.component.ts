@@ -11,6 +11,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-contract-form',
@@ -145,7 +146,7 @@ export class ContractFormComponent implements OnInit {
       contractNumber: ['', Validators.required],
       partyType: ['Customer', Validators.required],
       partyId: [null],
-      startDate: [new Date().toISOString().substring(0, 10), Validators.required],
+      startDate: [todayLocalDate(), Validators.required],
       endDate: [null],
       contractValue: [null],
       notes: [''],

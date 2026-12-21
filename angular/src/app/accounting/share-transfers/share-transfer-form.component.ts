@@ -11,6 +11,7 @@ import { ShareTypeService } from '../../proxy/accounting/share-type.service';
 import { shareTransferTypeOptions, ShareTransferType } from '../../proxy/accounting/share-transfer-type.enum';
 import { AccountService } from '../../proxy/accounting/account.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-share-transfer-form', standalone: true,
@@ -154,7 +155,7 @@ export class ShareTransferFormComponent implements OnInit {
   accounts = signal<{ id: string; accountCode: string; accountName: string }[]>([]);
 
   form: any = {
-    transferType: ShareTransferType.Issue, date: new Date().toISOString().substring(0, 10),
+    transferType: ShareTransferType.Issue, date: todayLocalDate(),
     fromShareholderId: '', toShareholderId: '', shareTypeId: '', fromNo: 1, toNo: 100, rate: 0,
     equityOrLiabilityAccountId: '', assetAccountId: '', remarks: '',
   };

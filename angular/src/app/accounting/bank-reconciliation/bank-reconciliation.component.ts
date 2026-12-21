@@ -13,6 +13,7 @@ import { CustomerService } from '../../proxy/sales/customer.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { AccountService } from '../../proxy/accounting/account.service';
 import { JournalEntryVoucherType, journalEntryVoucherTypeOptions } from '../../proxy/accounting/journal-entry-voucher-type.enum';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-bank-reconciliation',
@@ -116,7 +117,7 @@ export class BankReconciliationComponent implements OnInit {
 
   loadOpeningBalance(): void {
     if (!this.bankAccountId) return;
-    const tillDate = this.fromDate || new Date().toISOString().split('T')[0];
+    const tillDate = this.fromDate || todayLocalDate();
     this.service.getAccountOpeningBalance(this.bankAccountId, tillDate).subscribe({
       next: bal => this.openingBalance.set(bal),
       error: (err: any) => {
@@ -472,13 +473,13 @@ export class BankReconciliationComponent implements OnInit {
   // --- Manually import a single bank transaction ---
   showAddTransactionPanel = signal(false);
   isAddingTransaction = signal(false);
-  newTransactionDate = new Date().toISOString().substring(0, 10);
+  newTransactionDate = todayLocalDate();
   newTransactionDescription = '';
   newTransactionAmount = 0;
   newTransactionReference = '';
 
   openAddTransaction(): void {
-    this.newTransactionDate = new Date().toISOString().substring(0, 10);
+    this.newTransactionDate = todayLocalDate();
     this.newTransactionDescription = '';
     this.newTransactionAmount = 0;
     this.newTransactionReference = '';

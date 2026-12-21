@@ -10,6 +10,7 @@ import { SalesInvoiceService } from '../proxy/sales/sales-invoice.service';
 import { PurchaseInvoiceService } from '../proxy/purchasing/purchase-invoice.service';
 import { CompanyContextService } from '../shared/services/company-context.service';
 import type { BatchSubmitResultDto } from '../proxy/einvoice/models';
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-einvoice-batch-submit',
@@ -158,8 +159,8 @@ export class EInvoiceBatchSubmitComponent {
   private toaster = inject(ToasterService);
 
   docType = 'SalesInvoice';
-  fromDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0];
-  toDate = new Date().toISOString().split('T')[0];
+  fromDate = firstDayOfMonthLocalDate();
+  toDate = todayLocalDate();
 
   invoices = signal<any[]>([]);
   selectedIds = signal<Set<string>>(new Set());

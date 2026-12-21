@@ -13,6 +13,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { AccountService } from '../../proxy/accounting/account.service';
 import { FiscalYearService } from '../../proxy/accounting/fiscal-year.service';
 import { CompanyService } from '../../proxy/core/company.service';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   standalone: true,
@@ -44,7 +45,7 @@ export class PeriodClosingComponent implements OnInit {
 
   form: CreatePeriodClosingVoucherDto = {
     companyId: '',
-    postingDate: new Date().toISOString().split('T')[0],
+    postingDate: todayLocalDate(),
     closingAccountId: '',
     fiscalYearId: '',
     remarks: '',

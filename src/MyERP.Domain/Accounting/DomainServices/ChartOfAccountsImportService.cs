@@ -576,7 +576,97 @@ public class ChartOfAccountsImportService : DomainService
 
         return childrenByParent;
     }
+
+    /// <summary>
+    /// Rebuilds NestedSet (<c>Lft</c>/<c>Rgt</c>) boundaries ONLY for <paramref name="targetCompanyId"/>,
+    /// starting at <c>max(other companies' Rgt) + 1</c> (or <c>1</c> when no other company accounts exist)
+    /// and leaving all other companies' nodes untouched per ERPNext PR #71365
+    /// (<c>chart_of_accounts.py: rebuild_company_accounts_tree</c>).
+    /// </summary>
+    public static IReadOnlyList<AccountNestedSetNode> RebuildCompanyAccountsTree(
+        Guid targetCompanyId,
+        IReadOnlyList<AccountNestedSetNode>? allAccounts)
+    {
+        if (allAccounts == null || allAccounts.Count == 0)
+        {
+            return Array.Empty<AccountNestedSetNode>();
+        }
+
+        var lastOtherRgt = allAccounts
+            .Where(a => a.CompanyId != targetCompanyId)
+            .Select(a => a.Rgt)
+            .DefaultIfEmpty(0)
+            .Max();
+
+        var nextLeft = lastOtherRgt + 1;
+
+        var targetAccounts = allAccounts.Where(a => a.CompanyId == targetCompanyId).ToList();
+        var targetIds = targetAccounts.Select(a => a.Id).ToHashSet();
+        var childrenByParent = new Dictionary<Guid, List<AccountNestedSetNode>>();
+        var roots = new List<AccountNestedSetNode>();
+
+        foreach (var account in targetAccounts)
+        {
+            if (account.ParentAccountId.HasValue && targetIds.Contains(account.ParentAccountId.Value))
+            {
+                if (!childrenByParent.TryGetValue(account.ParentAccountId.Value, out var children))
+                {
+                    children = new List<AccountNestedSetNode>();
+                    childrenByParent[account.ParentAccountId.Value] = children;
+                }
+                children.Add(account);
+            }
+            else
+            {
+                roots.Add(account);
+            }
+        }
+
+        roots.Sort((a, b) => string.Compare(a.AccountName, b.AccountName, StringComparison.Ordinal));
+        foreach (var children in childrenByParent.Values)
+        {
+            children.Sort((a, b) => string.Compare(a.AccountName, b.AccountName, StringComparison.Ordinal));
+        }
+
+        var updatedBounds = new Dictionary<Guid, (int Lft, int Rgt)>();
+
+        void RebuildNode(AccountNestedSetNode node)
+        {
+            var lft = nextLeft++;
+            if (childrenByParent.TryGetValue(node.Id, out var children))
+            {
+                foreach (var child in children)
+                {
+                    RebuildNode(child);
+                }
+            }
+            var rgt = nextLeft++;
+            updatedBounds[node.Id] = (lft, rgt);
+        }
+
+        foreach (var root in roots)
+        {
+            RebuildNode(root);
+        }
+
+        return allAccounts
+            .Select(a => updatedBounds.TryGetValue(a.Id, out var bounds)
+                ? a with { Lft = bounds.Lft, Rgt = bounds.Rgt }
+                : a)
+            .ToList();
+    }
 }
+
+/// <summary>
+/// Lightweight account node used for company-scoped NestedSet tree rebuilds (ERPNext PR #71365).
+/// </summary>
+public readonly record struct AccountNestedSetNode(
+    Guid Id,
+    Guid CompanyId,
+    string AccountName,
+    Guid? ParentAccountId,
+    int Lft,
+    int Rgt);
 
 /// <summary>
 /// A single row in a Chart of Accounts import template.

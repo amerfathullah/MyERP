@@ -1,6 +1,7 @@
 import { Component, EventEmitter, Output, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { LocalizationPipe } from '@abp/ng.core';
+import { formatLocalDate } from '../../utils/date-defaults.util';
 
 export interface DateRange {
   from: string;
@@ -60,6 +61,6 @@ export class DatePresetsComponent {
   }
 
   private formatDate(d: Date): string {
-    return d.toISOString().split('T')[0];
+    return formatLocalDate(d);
   }
 }

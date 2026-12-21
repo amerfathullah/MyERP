@@ -7,6 +7,7 @@ import { BankGuaranteeService } from '../../proxy/accounting/bank-guarantee.serv
 import { BankGuaranteeType } from '../../proxy/accounting/bank-guarantee-type.enum';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-bank-guarantee-form',
@@ -150,7 +151,7 @@ export class BankGuaranteeFormComponent implements OnInit {
     bankGuaranteeNumber: ['', Validators.required],
     nameOfBeneficiary: ['', Validators.required],
     amount: [0, [Validators.required, Validators.min(0.01)]],
-    startDate: [new Date().toISOString().substring(0, 10), Validators.required],
+    startDate: [todayLocalDate(), Validators.required],
     validityDays: [90, Validators.min(0)],
     bank: ['', Validators.required],
     bankAccountNumber: [''],

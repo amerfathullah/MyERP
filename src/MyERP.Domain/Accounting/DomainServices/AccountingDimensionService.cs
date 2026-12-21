@@ -189,14 +189,45 @@ public class AccountingDimensionService : DomainService
     }
 
     /// <summary>
+    /// Returns true when accounting dimension filters must be skipped for a GL voucher type
+    /// per ERPNext PR #71415 (<c>general_ledger.save_entries</c>):
+    /// Period Closing Voucher entries pass an empty dimension filter map so mandatory/restricted
+    /// dimension filters do not block period closing.
+    /// </summary>
+    public static bool ShouldSkipDimensionFiltersForVoucher(string? voucherType)
+    {
+        if (string.IsNullOrWhiteSpace(voucherType))
+        {
+            return false;
+        }
+
+        var normalized = voucherType.Replace(" ", string.Empty).Trim();
+        return string.Equals(normalized, "PeriodClosingVoucher", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// Validates dimension values against allow/restrict filters for specific accounts.
     /// Per ERPNext: certain accounts can only use specific dimension values.
     /// </summary>
-    public async Task ValidateDimensionFiltersAsync(
+    public Task ValidateDimensionFiltersAsync(
         Guid companyId,
         IReadOnlyList<JournalEntryLine> lines,
         IReadOnlyList<GlDimensionValue>? dimensionValues = null)
     {
+        return ValidateDimensionFiltersAsync(companyId, lines, dimensionValues, voucherType: null);
+    }
+
+    /// <summary>
+    /// Validates dimension values against allow/restrict filters for specific accounts,
+    /// skipping filters for <c>Period Closing Voucher</c> entries per ERPNext PR #71415.
+    /// </summary>
+    public async Task ValidateDimensionFiltersAsync(
+        Guid companyId,
+        IReadOnlyList<JournalEntryLine> lines,
+        IReadOnlyList<GlDimensionValue>? dimensionValues,
+        string? voucherType)
+    {
+        if (ShouldSkipDimensionFiltersForVoucher(voucherType)) return;
         if (dimensionValues == null || !dimensionValues.Any()) return;
 
         // Get all filters for this company
@@ -431,6 +462,48 @@ public class AccountingDimensionService : DomainService
         }
 
         return options;
+    }
+
+    /// <summary>
+    /// Orders filtered accounting dimension link query results deterministically by <c>name asc</c>,
+    /// applies <paramref name="start"/> and <paramref name="pageLen"/> pagination, and deduplicates
+    /// while preserving order per ERPNext PR #71359 (<c>queries.py: get_filtered_dimensions</c>).
+    /// </summary>
+    public static IReadOnlyList<T> PaginateAndOrderFilteredDimensions<T>(
+        IEnumerable<T>? rows,
+        Func<T, string> nameSelector,
+        int start = 0,
+        int? pageLen = 20)
+    {
+        if (rows == null)
+        {
+            return Array.Empty<T>();
+        }
+
+        var safeStart = Math.Max(0, start);
+        if (pageLen.HasValue && pageLen.Value <= 0)
+        {
+            return Array.Empty<T>();
+        }
+
+        IEnumerable<T> ordered = rows.OrderBy(r => nameSelector(r) ?? string.Empty, StringComparer.Ordinal);
+        ordered = ordered.Skip(safeStart);
+        if (pageLen.HasValue)
+        {
+            ordered = ordered.Take(pageLen.Value);
+        }
+
+        var result = new List<T>();
+        var seen = new HashSet<T>();
+        foreach (var item in ordered)
+        {
+            if (seen.Add(item))
+            {
+                result.Add(item);
+            }
+        }
+
+        return result;
     }
 }
 

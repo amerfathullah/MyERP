@@ -265,6 +265,104 @@ public class PosConsolidationService : DomainService
             ReturnAgainstId = returnAgainstId
         };
     }
+
+    /// <summary>
+    /// Determines whether a POS Profile field should be copied onto a Sales Invoice
+    /// per ERPNext PR #71362 (<c>POSService.set_pos_fields</c>):
+    /// never overwrites <c>taxes_and_charges</c> from the POS Profile on a consolidated invoice so
+    /// taxes carried from the POS Invoice Merge Log are preserved.
+    /// </summary>
+    public static bool ShouldCopyPosProfileField(
+        string? fieldName,
+        bool isConsolidated,
+        bool forValidate,
+        bool hasExistingValue)
+    {
+        if (string.IsNullOrWhiteSpace(fieldName))
+        {
+            return false;
+        }
+
+        var normalized = fieldName.Trim();
+        if (isConsolidated
+            && (string.Equals(normalized, "taxes_and_charges", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalized, "TaxesAndCharges", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(normalized, "TaxTemplateId", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        return !forValidate || !hasExistingValue;
+    }
+
+    /// <summary>
+    /// Determines whether <c>TaxService.set_taxes()</c> should auto-populate taxes from the POS Profile
+    /// tax template per ERPNext PR #71362 (<c>POSService.set_pos_fields</c>):
+    /// skipped on consolidated POS invoices even when their merged tax table is empty.
+    /// </summary>
+    public static bool ShouldPopulateTaxesFromPosProfile(
+        bool isConsolidated,
+        string? taxesAndCharges,
+        int existingTaxRowCount)
+    {
+        return !isConsolidated
+            && !string.IsNullOrWhiteSpace(taxesAndCharges)
+            && existingTaxRowCount <= 0;
+    }
+
+    /// <summary>
+    /// Verifies that a consolidated Sales Invoice was actually produced by a specific POS merge log
+    /// per ERPNext PR #71414 (<c>POSInvoiceMergeLog.is_made_by_this_log</c>):
+    /// requires <paramref name="isConsolidated"/> and at least one item/source invoice link matching
+    /// <paramref name="mergeLogPosInvoiceIds"/>.
+    /// </summary>
+    public static bool IsConsolidatedInvoiceMadeByMergeLog(
+        bool isConsolidated,
+        IEnumerable<Guid>? linkedSourcePosInvoiceIds,
+        IReadOnlySet<Guid>? mergeLogPosInvoiceIds)
+    {
+        if (!isConsolidated || linkedSourcePosInvoiceIds == null || mergeLogPosInvoiceIds == null || mergeLogPosInvoiceIds.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var sourceId in linkedSourcePosInvoiceIds)
+        {
+            if (mergeLogPosInvoiceIds.Contains(sourceId))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Resolves whether a consolidated Sales Invoice inherits <c>ignore_permissions</c> from its
+    /// POS Invoice Merge Log per ERPNext PR #71414 (<c>POSInvoiceMergeLog.get_new_sales_invoice</c>
+    /// and <c>cancel_linked_invoices</c>):
+    /// always inherited on creation, and on cancellation only when the invoice is verified via
+    /// <see cref="IsConsolidatedInvoiceMadeByMergeLog"/>.
+    /// </summary>
+    public static bool ShouldInheritMergeLogIgnorePermissions(
+        bool mergeLogIgnorePermissions,
+        bool isCancel,
+        bool isConsolidated = true,
+        IEnumerable<Guid>? linkedSourcePosInvoiceIds = null,
+        IReadOnlySet<Guid>? mergeLogPosInvoiceIds = null)
+    {
+        if (!mergeLogIgnorePermissions)
+        {
+            return false;
+        }
+
+        if (!isCancel)
+        {
+            return true;
+        }
+
+        return IsConsolidatedInvoiceMadeByMergeLog(isConsolidated, linkedSourcePosInvoiceIds, mergeLogPosInvoiceIds);
+    }
 }
 
 /// <summary>

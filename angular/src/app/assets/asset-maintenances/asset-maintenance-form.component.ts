@@ -12,6 +12,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { MaintenancePeriodicity, maintenancePeriodicityOptions } from '../../proxy/maintenance/maintenance-periodicity.enum';
 import type { AssetDto, AssetMaintenanceTeamDto } from '../../proxy/assets/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-asset-maintenance-form',
@@ -221,7 +222,7 @@ export class AssetMaintenanceFormComponent implements OnInit {
   }
 
   addTask() {
-    const today = new Date().toISOString().substring(0, 10);
+    const today = todayLocalDate();
     this.tasksArray.push(
       this.fb.group({
         maintenanceTask: ['', Validators.required],

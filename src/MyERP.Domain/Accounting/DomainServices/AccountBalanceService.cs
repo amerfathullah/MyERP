@@ -409,6 +409,56 @@ public class AccountBalanceService : DomainService
             _ => end.AddYears(-1),
         };
     }
+
+    /// <summary>
+    /// Resolves whether <c>get_balance_on</c> requires a Fiscal Year for <paramref name="date"/>
+    /// per ERPNext PR #71417 (<c>accounts/utils.py: get_balance_on</c>):
+    /// Balance Sheet accounts (Asset, Liability, Equity) bypass the fiscal-year lookup so balances
+    /// can be read on dates outside configured fiscal years (e.g., Bank Reconciliation Statement).
+    /// Non-Balance-Sheet accounts fall back to today's fiscal year when <paramref name="date"/> is in
+    /// the future (throwing if none exists) or return <see cref="BalanceOnFiscalYearDecision.ReturnZero"/>
+    /// when <paramref name="date"/> predates all fiscal years.
+    /// </summary>
+    public static BalanceOnFiscalYearDecision ResolveFiscalYearDecisionForBalanceOn(
+        AccountType? accountType,
+        DateTime date,
+        DateTime today,
+        bool hasFiscalYearForDate,
+        bool hasFiscalYearForToday)
+    {
+        if (accountType is AccountType.Asset or AccountType.Liability or AccountType.Equity)
+        {
+            return BalanceOnFiscalYearDecision.Proceed;
+        }
+
+        if (hasFiscalYearForDate)
+        {
+            return BalanceOnFiscalYearDecision.Proceed;
+        }
+
+        if (date.Date > today.Date)
+        {
+            if (hasFiscalYearForToday)
+            {
+                return BalanceOnFiscalYearDecision.Proceed;
+            }
+
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                .WithData("date", date.Date)
+                .WithData("detail", $"Fiscal Year not found for {date:yyyy-MM-dd}.");
+        }
+
+        return BalanceOnFiscalYearDecision.ReturnZero;
+    }
+}
+
+/// <summary>
+/// Fiscal-year gating decision for <c>get_balance_on</c> (ERPNext PR #71417).
+/// </summary>
+public enum BalanceOnFiscalYearDecision
+{
+    Proceed = 0,
+    ReturnZero = 1
 }
 
 /// <summary>

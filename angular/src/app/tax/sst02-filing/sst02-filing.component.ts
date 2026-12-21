@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { TaxSummaryReportService } from '../../proxy/tax/tax-summary-report.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { formatLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface Sst02FilingData {
   companyId: string;
@@ -214,8 +215,8 @@ export class Sst02FilingComponent implements OnInit {
     // Default to current bimonthly period
     const now = new Date();
     const bimonthStart = now.getMonth() % 2 === 0 ? now.getMonth() : now.getMonth() - 1;
-    this.fromDate = new Date(now.getFullYear(), bimonthStart, 1).toISOString().split('T')[0];
-    this.toDate = new Date(now.getFullYear(), bimonthStart + 2, 0).toISOString().split('T')[0];
+    this.fromDate = formatLocalDate(new Date(now.getFullYear(), bimonthStart, 1));
+    this.toDate = formatLocalDate(new Date(now.getFullYear(), bimonthStart + 2, 0));
     this.generate();
   }
 

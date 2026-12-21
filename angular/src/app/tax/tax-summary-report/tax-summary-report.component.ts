@@ -6,6 +6,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { TaxSummaryReportService } from '../../proxy/tax/tax-summary-report.service';
 import { exportToCsv } from '../../shared/utils/csv-export';
+import { formatLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 interface TaxRateBreakdown {
   taxRate: string;
@@ -146,8 +147,8 @@ export class TaxSummaryReportComponent implements OnInit {
   private toaster = inject(ToasterService);
 
   result = signal<TaxSummary | null>(null);
-  fromDate = new Date(new Date().getFullYear(), new Date().getMonth() - 2, 1).toISOString().substring(0, 10);
-  toDate = new Date().toISOString().substring(0, 10);
+  fromDate = formatLocalDate(new Date(new Date().getFullYear(), new Date().getMonth() - 2, 1));
+  toDate = todayLocalDate();
 
   ngOnInit() { this.generate(); }
 
