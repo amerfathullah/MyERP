@@ -10,6 +10,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import type { BalanceSheetRowDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-balance-sheet',
@@ -29,7 +30,7 @@ export class BalanceSheetComponent implements OnInit {
 
   filters = this.fb.group({
     companyId: ['', Validators.required],
-    asOfDate: [new Date().toISOString().split('T')[0], Validators.required],
+    asOfDate: [todayLocalDate(), Validators.required],
   });
 
   companies = signal<CompanyDto[]>([]);

@@ -15,6 +15,7 @@ import type {
 } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function calculateGrossMarginPercent(totalIncome: number, totalGrossProfit: number): number {
   if (!totalIncome || totalIncome === 0) {
@@ -43,8 +44,8 @@ export class ProfitabilityAnalysisComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
-  private readonly firstOfYear = new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0];
-  private readonly today = new Date().toISOString().split('T')[0];
+  private readonly firstOfYear = firstDayOfYearLocalDate();
+  private readonly today = todayLocalDate();
 
   filters = this.fb.group({
     companyId: ['', Validators.required],

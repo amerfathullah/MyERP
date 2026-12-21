@@ -7,6 +7,7 @@ import { ReportingService } from '../../../proxy/accounting/reporting.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { FinancialRatiosReportDto, FinancialRatioRowDto } from '../../../proxy/accounting/models';
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-financial-ratios',
@@ -199,9 +200,8 @@ export class FinancialRatiosComponent implements OnInit {
 
   ngOnInit(): void {
     const now = new Date();
-    const yearStart = new Date(now.getFullYear(), 0, 1);
-    this.fromDate = yearStart.toISOString().split('T')[0];
-    this.toDate = now.toISOString().split('T')[0];
+    this.fromDate = firstDayOfYearLocalDate(now);
+    this.toDate = todayLocalDate(now);
 
     this.companyContext.load();
     setTimeout(() => this.generate(), 200);

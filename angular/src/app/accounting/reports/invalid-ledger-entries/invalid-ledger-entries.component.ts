@@ -16,6 +16,7 @@ import type {
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function buildInvalidLedgerEntriesCsvRows(
   rows: InvalidLedgerEntryRowDto[] | undefined,
@@ -48,8 +49,8 @@ export class InvalidLedgerEntriesComponent implements OnInit {
 
   filters = this.fb.group({
     companyId: ['', Validators.required],
-    fromDate: [this.monthAgo.toISOString().split('T')[0], Validators.required],
-    toDate: [this.today.toISOString().split('T')[0], Validators.required],
+    fromDate: [formatLocalDate(this.monthAgo), Validators.required],
+    toDate: [formatLocalDate(this.today), Validators.required],
     accountId: [''],
     voucherNo: [''],
   });

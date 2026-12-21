@@ -17,6 +17,7 @@ import {
 import type { AccountDto, BankClearanceEntryDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function resolveBankClearanceSignedAmount(entry: BankClearanceEntryDto): number {
   if (typeof entry.amount === 'number') {
@@ -46,12 +47,8 @@ export class BankClearanceSummaryComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
-  private readonly today = new Date().toISOString().split('T')[0];
-  private readonly defaultFromDate = (() => {
-    const d = new Date();
-    d.setDate(1);
-    return d.toISOString().split('T')[0];
-  })();
+  private readonly today = todayLocalDate();
+  private readonly defaultFromDate = firstDayOfMonthLocalDate();
 
   filters = this.fb.group({
     companyId: ['', Validators.required],

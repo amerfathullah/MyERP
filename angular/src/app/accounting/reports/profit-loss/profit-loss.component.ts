@@ -11,6 +11,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import type { ProfitLossRowDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-profit-loss',
@@ -30,8 +31,8 @@ export class ProfitLossComponent implements OnInit {
 
   filters = this.fb.group({
     companyId: ['', Validators.required],
-    fromDate: [new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0], Validators.required],
-    toDate: [new Date().toISOString().split('T')[0], Validators.required],
+    fromDate: [firstDayOfYearLocalDate(), Validators.required],
+    toDate: [todayLocalDate(), Validators.required],
     includeComparison: [false],
   });
 

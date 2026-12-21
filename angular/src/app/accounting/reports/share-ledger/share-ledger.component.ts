@@ -17,6 +17,7 @@ import type {
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function buildShareLedgerCsvRows(
   rows: ShareLedgerRowDto[] | undefined,
@@ -52,7 +53,7 @@ export class ShareLedgerComponent implements OnInit {
 
   filters = this.fb.group({
     companyId: [''],
-    date: [new Date().toISOString().split('T')[0], Validators.required],
+    date: [todayLocalDate(), Validators.required],
     shareholderId: [''],
   });
 

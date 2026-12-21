@@ -14,6 +14,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { formatDayBookVoucherDate } from '../../../accounting/reports/day-book/day-book.component';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-timesheet-billing-summary',
@@ -31,8 +32,8 @@ export class TimesheetBillingSummaryComponent implements OnInit {
   report = signal<TimesheetBillingSummaryReportDto | null>(null);
   loading = signal(false);
 
-  fromDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0];
-  toDate = new Date().toISOString().split('T')[0];
+  fromDate = firstDayOfMonthLocalDate();
+  toDate = todayLocalDate();
   includeDraftTimesheets = false;
 
   ngOnInit(): void {

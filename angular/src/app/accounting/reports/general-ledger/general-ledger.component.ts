@@ -13,6 +13,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { CompanyDto } from '../../../proxy/core/models';
 import type { AccountDto, GeneralLedgerFilterDto, GeneralLedgerReportDto, GeneralLedgerLineDto } from '../../../proxy/accounting/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-general-ledger',
@@ -34,8 +35,8 @@ export class GeneralLedgerComponent implements OnInit {
   filters = this.fb.group({
     companyId: ['', Validators.required],
     accountId: [''],
-    fromDate: [new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0]],
-    toDate: [new Date().toISOString().split('T')[0]],
+    fromDate: [firstDayOfMonthLocalDate()],
+    toDate: [todayLocalDate()],
     voucherNumber: [''],
     convertAtReportingDateRate: [false],
     showAmountInCompanyCurrency: [false],

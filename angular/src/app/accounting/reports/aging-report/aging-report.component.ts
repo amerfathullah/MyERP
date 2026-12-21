@@ -18,6 +18,7 @@ import type {
   AgingPartySummaryDto,
 } from '../../../proxy/accounting/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function buildPartySummaryCsvRows(
   summaries: AgingPartySummaryDto[] | undefined,
@@ -66,7 +67,7 @@ export class AgingReportComponent implements OnInit {
 
   filters = this.fb.group({
     companyId: ['', Validators.required],
-    asOfDate: [new Date().toISOString().split('T')[0], Validators.required],
+    asOfDate: [todayLocalDate(), Validators.required],
     reportType: ['receivables'],
     partyGroupId: [''],
     ageingBasedOn: ['Due Date'],

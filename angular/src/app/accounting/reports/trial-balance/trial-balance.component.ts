@@ -13,6 +13,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { TrialBalanceRowDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-trial-balance',
@@ -34,7 +35,7 @@ export class TrialBalanceComponent implements OnInit {
   filters = this.fb.group({
     companyId: ['', Validators.required],
     fromDate: ['', Validators.required],
-    toDate: [new Date().toISOString().split('T')[0], Validators.required],
+    toDate: [todayLocalDate(), Validators.required],
     includeSubsidiaries: [false],
   });
 
@@ -54,7 +55,7 @@ export class TrialBalanceComponent implements OnInit {
   ngOnInit(): void {
     const firstOfYear = new Date();
     firstOfYear.setMonth(0, 1);
-    this.filters.patchValue({ fromDate: firstOfYear.toISOString().split('T')[0] });
+    this.filters.patchValue({ fromDate: formatLocalDate(firstOfYear) });
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe({

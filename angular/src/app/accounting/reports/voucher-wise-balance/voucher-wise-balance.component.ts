@@ -13,6 +13,7 @@ import { DAY_BOOK_VOUCHER_TYPES, formatDayBookVoucherDate } from '../day-book/da
 import type { VoucherWiseBalanceReportDto, VoucherWiseBalanceRowDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function resolveVoucherRowDifference(row: VoucherWiseBalanceRowDto): number {
   if (typeof row.difference === 'number') {
@@ -41,11 +42,11 @@ export class VoucherWiseBalanceComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
-  private readonly today = new Date().toISOString().split('T')[0];
+  private readonly today = todayLocalDate();
   private readonly defaultFromDate = (() => {
     const d = new Date();
     d.setMonth(d.getMonth() - 1);
-    return d.toISOString().split('T')[0];
+    return formatLocalDate(d);
   })();
 
   readonly voucherTypes = DAY_BOOK_VOUCHER_TYPES;

@@ -18,6 +18,7 @@ import type {
 } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export interface PartyOption {
   id: string;
@@ -46,11 +47,11 @@ export class PaymentPeriodBasedOnInvoiceDateComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
-  private readonly today = new Date().toISOString().split('T')[0];
+  private readonly today = todayLocalDate();
   private readonly defaultFromDate = (() => {
     const d = new Date();
     d.setMonth(d.getMonth() - 3);
-    return d.toISOString().split('T')[0];
+    return formatLocalDate(d);
   })();
 
   filters = this.fb.group({

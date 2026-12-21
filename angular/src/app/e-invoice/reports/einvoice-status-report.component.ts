@@ -9,6 +9,7 @@ import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { LhdnStatusBadgeComponent } from '../../shared/components/lhdn-status-badge/lhdn-status-badge.component';
 import type { LhdnStatusReportItemDto, LhdnVatReportDto } from '../../proxy/einvoice/models';
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-einvoice-status-report',
@@ -29,8 +30,8 @@ export class EinvoiceStatusReportComponent implements OnInit {
   companyCurrency = computed(() => this.companyContext?.currentCurrency?.() || 'MYR');
 
   filters = this.fb.group({
-    fromDate: [new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0]],
-    toDate: [new Date().toISOString().split('T')[0]],
+    fromDate: [firstDayOfYearLocalDate()],
+    toDate: [todayLocalDate()],
     status: [''],
     reportType: ['sales']
   });

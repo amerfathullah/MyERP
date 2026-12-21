@@ -15,6 +15,7 @@ import type {
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function buildDimensionWiseBalanceCsvRows(
   rows: DimensionWiseAccountBalanceRowDto[] | undefined,
@@ -48,8 +49,8 @@ export class DimensionWiseAccountsBalanceComponent implements OnInit {
   filters = this.fb.group({
     companyId: ['', Validators.required],
     dimension: ['Cost Center'],
-    fromDate: [new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0], Validators.required],
-    toDate: [new Date().toISOString().split('T')[0], Validators.required],
+    fromDate: [firstDayOfYearLocalDate(), Validators.required],
+    toDate: [todayLocalDate(), Validators.required],
     financeBook: [''],
     includeDefaultBookEntries: [true],
     showZeroValues: [false],

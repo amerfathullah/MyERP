@@ -772,7 +772,225 @@ public class BomCreatorService : DomainService
 
         return (scaled, problems);
     }
+
+    /// <summary>
+    /// Validates duplicate assembly mappings in a BOM Creator Part Tree per ERPNext PR #71685
+    /// (<c>part_tree_plan.py: PartTreePlan.get_assembly_problems</c> &amp; <c>get_assembly_settings</c>):
+    /// when two assembly nodes map to the same <c>ItemCode</c>, checks first that their raw materials match
+    /// and then that their operations, sorted secondary items, and process loss percentage also match.
+    /// </summary>
+    public static IReadOnlyList<string> ValidateDuplicateAssemblySettings(
+        IReadOnlyList<AssemblyNodeSettingsSnapshot>? assemblies)
+    {
+        var problems = new List<string>();
+        if (assemblies == null || assemblies.Count < 2)
+        {
+            return problems;
+        }
+
+        var firstByItem = new Dictionary<string, AssemblyNodeSettingsSnapshot>(StringComparer.OrdinalIgnoreCase);
+        foreach (var node in assemblies)
+        {
+            if (string.IsNullOrWhiteSpace(node.ItemCode))
+            {
+                continue;
+            }
+
+            if (!firstByItem.TryGetValue(node.ItemCode, out var other))
+            {
+                firstByItem[node.ItemCode] = node;
+                continue;
+            }
+
+            if (!SequenceEqualNormalized(other.Materials, node.Materials))
+            {
+                problems.Add($"Assemblies {other.PartName} and {node.PartName} are mapped to item {node.ItemCode} but have different raw materials.");
+            }
+            else if (other.ProcessLossPercentage != node.ProcessLossPercentage
+                || !SequenceEqualNormalized(other.SecondaryItems, node.SecondaryItems)
+                || !SequenceEqualNormalized(other.Operations, node.Operations))
+            {
+                problems.Add($"Assemblies {other.PartName} and {node.PartName} are mapped to item {node.ItemCode} but have different operations, secondary items or process loss.");
+            }
+        }
+
+        return problems;
+    }
+
+    private static bool SequenceEqualNormalized<T>(IReadOnlyList<T>? left, IReadOnlyList<T>? right)
+    {
+        var l = left ?? Array.Empty<T>();
+        var r = right ?? Array.Empty<T>();
+        return l.Count == r.Count && l.SequenceEqual(r);
+    }
+
+    /// <summary>
+    /// Validates Process Formula material/stage conflicts introduced in ERPNext PR #71685
+    /// (<c>process_formula.py</c>):
+    /// - Finished good item cannot appear in any stage's materials.
+    /// - A stage output item cannot appear in any stage's materials (stages pass outputs by Sequence ID).
+    /// - A packing material cannot also appear as a raw material of an earlier stage.
+    /// - The last stage cannot have <c>IsParallel</c> set when multiple stages exist.
+    /// </summary>
+    public static IReadOnlyList<string> ValidateProcessFormulaConflicts(
+        string finishedGoodItemCode,
+        IReadOnlyList<ProcessFormulaStageInput> stages,
+        IReadOnlyList<ProcessFormulaMaterialInput> materials)
+    {
+        var problems = new List<string>();
+        if (stages == null || stages.Count == 0)
+        {
+            return problems;
+        }
+
+        var stageNameById = new Dictionary<int, string>();
+        for (int i = 0; i < stages.Count; i++)
+        {
+            stageNameById[stages[i].OperationId] = !string.IsNullOrWhiteSpace(stages[i].OperationName)
+                ? stages[i].OperationName!.Trim()
+                : $"operation {i + 1}";
+        }
+
+        var packingStage = stages.FirstOrDefault(s => s.IsPackingMachine);
+        var packingId = packingStage?.OperationId;
+        var packingItemCodes = new HashSet<string>(
+            (materials ?? Array.Empty<ProcessFormulaMaterialInput>())
+                .Where(m => packingId.HasValue && m.OperationId == packingId.Value && !string.IsNullOrWhiteSpace(m.ItemCode))
+                .Select(m => m.ItemCode.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+
+        var makers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var stage in stages)
+        {
+            if (packingId.HasValue && stage.OperationId == packingId.Value) continue;
+            if (!string.IsNullOrWhiteSpace(stage.OutputItemCode)
+                && !string.Equals(stage.OutputItemCode.Trim(), finishedGoodItemCode?.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                makers.TryAdd(stage.OutputItemCode.Trim(), stage.OperationId);
+            }
+        }
+
+        foreach (var row in materials ?? Array.Empty<ProcessFormulaMaterialInput>())
+        {
+            var code = row.ItemCode?.Trim() ?? string.Empty;
+            if (string.IsNullOrEmpty(code)) continue;
+
+            var stageName = stageNameById.TryGetValue(row.OperationId, out var sn) ? sn : $"operation {row.OperationId}";
+
+            if (!string.IsNullOrWhiteSpace(finishedGoodItemCode)
+                && string.Equals(code, finishedGoodItemCode.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                problems.Add($"Remove {code} from the materials of {stageName}. It is the finished good of this design.");
+            }
+            else if (makers.TryGetValue(code, out var makerOpId))
+            {
+                var makerName = stageNameById.TryGetValue(makerOpId, out var mn) ? mn : $"operation {makerOpId}";
+                problems.Add($"Remove {code} from the materials of {stageName}. It is made by {makerName}, which passes it to the next operation.");
+            }
+
+            if (packingId.HasValue && row.OperationId != packingId.Value && packingItemCodes.Contains(code))
+            {
+                var packingName = stageNameById.TryGetValue(packingId.Value, out var pn) ? pn : $"operation {packingId.Value}";
+                problems.Add($"Remove {code} from the materials of {stageName}. It is already a packing material of {packingName}.");
+            }
+        }
+
+        if (stages.Count > 1)
+        {
+            var sequences = GroupPartStageSequences(
+                stages.Select(s => new PartStageOperationInput(s.OperationId, s.OperationName ?? string.Empty, s.OutputItemCode, s.IsParallel)).ToList());
+            if (sequences.Count > 0 && sequences[^1].Count > 1)
+            {
+                problems.Add("Clear Parallel on the last operation. It runs on its own, after all other operations.");
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>
+    /// Computes normalized <c>SequenceId</c>, <c>OutputItemCode</c>, and <c>BatchOutputQuantity</c> for
+    /// Process Formula stages per ERPNext PR #71685 (<c>process_formula.py: set_sequence_ids</c>,
+    /// <c>set_finished_good_output</c>, <c>set_batch_output_quantities</c>).
+    /// </summary>
+    public static IReadOnlyList<ProcessStageNormalizedOutput> NormalizeProcessStageOutputs(
+        string finishedGoodItemCode,
+        decimal batchQty,
+        bool skipSemiFinishedGoods,
+        IReadOnlyList<(ProcessFormulaStageInput Stage, decimal PerUnitOutputQty)> stages)
+    {
+        if (stages == null || stages.Count == 0)
+        {
+            return Array.Empty<ProcessStageNormalizedOutput>();
+        }
+
+        var normalizedInputs = new List<PartStageOperationInput>(stages.Count);
+        for (int i = 0; i < stages.Count; i++)
+        {
+            var s = stages[i].Stage;
+            normalizedInputs.Add(new PartStageOperationInput(
+                s.OperationId,
+                s.OperationName ?? string.Empty,
+                s.OutputItemCode,
+                IsParallel: i > 0 && s.IsParallel));
+        }
+
+        var sequences = GroupPartStageSequences(normalizedInputs);
+        var seqByIndex = new int[stages.Count];
+        for (int seqIdx = 0; seqIdx < sequences.Count; seqIdx++)
+        {
+            foreach (var opIdx in sequences[seqIdx])
+            {
+                seqByIndex[opIdx] = seqIdx + 1;
+            }
+        }
+
+        var results = new List<ProcessStageNormalizedOutput>(stages.Count);
+        for (int i = 0; i < stages.Count; i++)
+        {
+            var (stage, perUnitOutput) = stages[i];
+            string? outputItem = stage.OutputItemCode;
+            if (skipSemiFinishedGoods
+                || string.Equals(outputItem?.Trim(), finishedGoodItemCode?.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                outputItem = null;
+            }
+
+            if (i == stages.Count - 1)
+            {
+                outputItem = finishedGoodItemCode;
+            }
+
+            var makesItem = stage.IsPackingMachine || !string.IsNullOrWhiteSpace(outputItem);
+            var batchOutput = makesItem ? perUnitOutput * batchQty : 0m;
+
+            results.Add(new ProcessStageNormalizedOutput(
+                stage.OperationId,
+                seqByIndex[i],
+                IsParallel: i > 0 && stage.IsParallel,
+                OutputItemCode: outputItem,
+                BatchOutputQuantity: batchOutput));
+        }
+
+        return results;
+    }
 }
+
+public sealed record AssemblyNodeSettingsSnapshot(
+    int NodeId,
+    string PartName,
+    string ItemCode,
+    decimal ProcessLossPercentage,
+    IReadOnlyList<string> Materials,
+    IReadOnlyList<string> SecondaryItems,
+    IReadOnlyList<string> Operations);
+
+public sealed record ProcessStageNormalizedOutput(
+    int OperationId,
+    int SequenceId,
+    bool IsParallel,
+    string? OutputItemCode,
+    decimal BatchOutputQuantity);
 
 public sealed record PartStageOperationInput(
     int OperationId,

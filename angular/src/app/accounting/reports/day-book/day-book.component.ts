@@ -13,6 +13,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { DayBookReportDto, DayBookRowDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export const DAY_BOOK_VOUCHER_TYPES: readonly string[] = [
   'SalesInvoice',
@@ -50,7 +51,7 @@ export class DayBookComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
-  private readonly today = new Date().toISOString().split('T')[0];
+  private readonly today = todayLocalDate();
 
   readonly voucherTypes = DAY_BOOK_VOUCHER_TYPES;
 

@@ -15,6 +15,7 @@ import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { AccountDto, BankStatementEntryDto, FinanceBookDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function formatIsoDate(value: string | Date | undefined | null): string {
   if (!value) return '';
@@ -51,7 +52,7 @@ export class ChequesAndDepositsIncorrectlyClearedComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
 
-  private readonly today = new Date().toISOString().split('T')[0];
+  private readonly today = todayLocalDate();
 
   filters = this.fb.group({
     companyId: ['', Validators.required],

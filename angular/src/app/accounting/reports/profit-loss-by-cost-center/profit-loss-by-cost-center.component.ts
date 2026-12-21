@@ -10,6 +10,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import type { ProfitLossByCostCenterDto, CostCenterPLRowDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 import { exportToCsv } from '../../../shared/utils/csv-export';
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-profit-loss-by-cost-center',
@@ -28,8 +29,8 @@ export class ProfitLossByCostCenterComponent implements OnInit {
 
   filters = this.fb.group({
     companyId: ['', Validators.required],
-    fromDate: [new Date(new Date().getFullYear(), 0, 1).toISOString().split('T')[0], Validators.required],
-    toDate: [new Date().toISOString().split('T')[0], Validators.required],
+    fromDate: [firstDayOfYearLocalDate(), Validators.required],
+    toDate: [todayLocalDate(), Validators.required],
   });
 
   companies = signal<CompanyDto[]>([]);

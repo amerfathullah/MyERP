@@ -9,6 +9,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { CashFlowStatementDto } from '../../../proxy/accounting/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { firstDayOfMonthLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-cash-flow-statement',
@@ -258,9 +259,8 @@ export class CashFlowStatementComponent implements OnInit {
 
   ngOnInit() {
     const today = new Date();
-    const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-    this.fromDate = firstOfMonth.toISOString().split('T')[0];
-    this.toDate = today.toISOString().split('T')[0];
+    this.fromDate = firstDayOfMonthLocalDate(today);
+    this.toDate = todayLocalDate(today);
     this.loadReport();
   }
 

@@ -18,6 +18,7 @@ import { CompanyContextService } from '../../../shared/services/company-context.
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { formatDayBookVoucherDate } from '../../../accounting/reports/day-book/day-book.component';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { firstDayOfYearLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 export function filterDepreciationLedgerRows(
   rows: AssetDepreciationLedgerRowDto[] | undefined,
@@ -75,9 +76,8 @@ export class AssetDepreciationLedgerComponent implements OnInit {
   ngOnInit(): void {
     this.companyContext.load();
     const now = new Date();
-    const yearStart = new Date(now.getFullYear(), 0, 1);
-    this.fromDate = yearStart.toISOString().slice(0, 10);
-    this.toDate = now.toISOString().slice(0, 10);
+    this.fromDate = firstDayOfYearLocalDate(now);
+    this.toDate = todayLocalDate(now);
 
     this.assetService.getCategories().subscribe({
       next: cats => this.categories.set(cats ?? []),
