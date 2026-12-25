@@ -686,6 +686,45 @@ public class DeferredAccountingService : DomainService
             new List<DeferredRevenueGlCreditSplit> { new(effectiveItemAccountId, grossAmount, grossBaseAmount) });
     }
 
+    /// <summary>
+    /// Validates that Fiscal Years cover every date in <c>[startDate, endDate]</c> for the company
+    /// before deferred booking starts, so a missing Fiscal Year cannot halt a run mid-way after
+    /// partial entries have been posted per ERPNext PR #71261
+    /// (<c>ProcessDeferredAccounting.validate_fiscal_year</c>).
+    /// </summary>
+    public static void ValidateFiscalYearCoverage(
+        IReadOnlyCollection<FiscalYear> fiscalYears,
+        Guid companyId,
+        DateTime startDate,
+        DateTime endDate)
+    {
+        var current = startDate.Date;
+        var end = endDate.Date;
+        var companyYears = fiscalYears
+            .Where(fy => fy.CompanyId == companyId || companyId == Guid.Empty)
+            .OrderBy(fy => fy.StartDate)
+            .ToList();
+
+        while (current <= end)
+        {
+            var covering = companyYears.FirstOrDefault(fy =>
+                fy.StartDate.Date <= current && fy.EndDate.Date >= current);
+
+            if (covering == null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                    .WithData("companyId", companyId)
+                    .WithData("postingDate", current.ToString("yyyy-MM-dd"))
+                    .WithData("detail", $"Date {current:yyyy-MM-dd} is not in any Fiscal Year for this company.");
+            }
+
+            if (covering.EndDate.Date == DateTime.MaxValue.Date)
+                break;
+
+            current = covering.EndDate.Date.AddDays(1);
+        }
+    }
+
     private async Task<int> BookAsync(
         List<DeferredBookingEntry> plan, Guid companyId, Guid? tenantId, bool isRevenue, Guid? deferredProcessId = null)
     {

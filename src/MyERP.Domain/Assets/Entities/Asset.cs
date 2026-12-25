@@ -820,41 +820,149 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
         var wasEnteredRate = IsEnteredDepreciationRate();
         IsRateOfDepreciationEntered = wasEnteredRate;
 
-        if (financeBookId.HasValue && DepreciationDetails.Count > 0)
+        if (CalculateDepreciation && DepreciationDetails.Count > 0)
         {
-            var detail = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == financeBookId.Value);
-            if (detail != null)
+            // Per ERPNext PR #71728: adjust only finance book rows matching the adjustment's finance book
+            var adjustedRows = DepreciationDetails
+                .Where(d => d.FinanceBookId == financeBookId)
+                .ToList();
+
+            var defaultDetail = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == null) ?? DepreciationDetails[0];
+            foreach (var detail in adjustedRows)
             {
                 var diff = differenceAmount ?? (newValue - detail.ValueAfterDepreciation);
                 detail.ValueAdjustmentAmount += diff;
                 detail.ValueAfterDepreciation = newValue;
+
+                if (ReferenceEquals(detail, defaultDetail))
+                {
+                    ValueAdjustmentAmount += diff;
+                }
             }
 
-            var defaultDetail = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == null) ?? DepreciationDetails[0];
-            if (detail != null && ReferenceEquals(detail, defaultDetail))
-            {
-                var diff = differenceAmount ?? (newValue - ValueAfterDepreciation);
-                ValueAdjustmentAmount += diff;
-                ValueAfterDepreciation = newValue;
-            }
-        }
-        else
-        {
-            var diff = differenceAmount ?? (newValue - ValueAfterDepreciation);
-            ValueAdjustmentAmount += diff;
-            ValueAfterDepreciation = newValue;
+            // Per ERPNext PR #71726: keep header ValueAfterDepreciation synced to the default finance book
+            SyncValueAfterDepreciation();
 
-            var defaultDetail = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == null);
-            if (defaultDetail != null)
+            // Per ERPNext PR #71728: reschedule only the adjusted finance book's depreciation schedule
+            if (adjustedRows.Count > 0)
             {
-                defaultDetail.ValueAdjustmentAmount += diff;
-                defaultDetail.ValueAfterDepreciation = newValue;
+                foreach (var detail in adjustedRows)
+                {
+                    RescheduleDepreciationForFinanceBook(detail);
+                }
             }
+            else if (!financeBookId.HasValue)
+            {
+                RecalculateWdvRateOnReschedule(wasEnteredRate);
+                GenerateDepreciationSchedule();
+            }
+
+            RecalculateStatus();
+            return;
         }
+
+        var headerDiff = differenceAmount ?? (newValue - ValueAfterDepreciation);
+        ValueAdjustmentAmount += headerDiff;
+        ValueAfterDepreciation = newValue;
 
         RecalculateWdvRateOnReschedule(wasEnteredRate);
         GenerateDepreciationSchedule();
         RecalculateStatus();
+    }
+
+    /// <summary>
+    /// Rebuilds unbooked depreciation schedule rows for a single finance book detail while leaving
+    /// all other finance books' schedule rows untouched (per ERPNext PR #71728).
+    /// </summary>
+    private void RescheduleDepreciationForFinanceBook(AssetDepreciationDetail detail)
+    {
+        if (!CalculateDepreciation)
+            return;
+
+        var targetBookId = detail.FinanceBookId;
+        var bookedEntries = DepreciationSchedule
+            .Where(e => e.IsBooked && e.FinanceBookId == targetBookId)
+            .OrderBy(e => e.ScheduleDate)
+            .ToList();
+
+        DepreciationSchedule.RemoveAll(e => !e.IsBooked && e.FinanceBookId == targetBookId);
+
+        var totalPeriods = detail.TotalNumberOfDepreciations;
+        var frequencyMonths = detail.FrequencyOfDepreciation > 0 ? detail.FrequencyOfDepreciation : FrequencyMonths;
+        if (totalPeriods <= 0 || frequencyMonths <= 0)
+            return;
+
+        var previouslyBookedCount = bookedEntries.Count + detail.OpeningNumberOfBookedDepreciations;
+        var remainingPeriods = totalPeriods - previouslyBookedCount;
+        if (remainingPeriods <= 0)
+            return;
+
+        var bookValue = detail.ValueAfterDepreciation;
+        var salvage = detail.ExpectedValueAfterUsefulLife;
+        var remainingDepreciableTotal = Math.Max(bookValue - salvage, 0m);
+        if (remainingDepreciableTotal <= 0m)
+            return;
+
+        var accumulated = bookedEntries.Count > 0
+            ? bookedEntries[^1].AccumulatedDepreciation
+            : detail.OpeningAccumulatedDepreciation;
+
+        var startDate = detail.DepreciationStartDate ?? DepreciationStartDate ?? AvailableForUseDate ?? PurchaseDate;
+        var useLastDay = startDate.Day == DateTime.DaysInMonth(startDate.Year, startDate.Month);
+
+        for (int k = 0; k < remainingPeriods; k++)
+        {
+            DateTime scheduleDate;
+            if (bookedEntries.Count > 0)
+            {
+                scheduleDate = bookedEntries[^1].ScheduleDate.AddMonths((k + 1) * frequencyMonths);
+            }
+            else if (detail.DepreciationStartDate.HasValue || DepreciationStartDate.HasValue)
+            {
+                scheduleDate = startDate.AddMonths(k * frequencyMonths);
+            }
+            else
+            {
+                scheduleDate = startDate.AddMonths((previouslyBookedCount + k + 1) * frequencyMonths);
+            }
+
+            if (useLastDay)
+            {
+                scheduleDate = new DateTime(scheduleDate.Year, scheduleDate.Month, DateTime.DaysInMonth(scheduleDate.Year, scheduleDate.Month));
+            }
+
+            var remainingDepreciable = Math.Max(bookValue - salvage, 0m);
+            decimal amount;
+            if (k == remainingPeriods - 1)
+            {
+                amount = Math.Round(remainingDepreciable, 2, MidpointRounding.AwayFromZero);
+            }
+            else
+            {
+                amount = detail.DepreciationMethod switch
+                {
+                    DepreciationMethod.WrittenDownValue when detail.Rate > 0 =>
+                        Math.Round(bookValue * (detail.Rate / 100m) * (frequencyMonths / 12m), 2, MidpointRounding.AwayFromZero),
+                    DepreciationMethod.DoubleDecliningBalance =>
+                        Math.Round(bookValue * (2m / totalPeriods), 2, MidpointRounding.AwayFromZero),
+                    _ => Math.Round(remainingDepreciableTotal / remainingPeriods, 2, MidpointRounding.AwayFromZero)
+                };
+                amount = Math.Min(amount, remainingDepreciable);
+            }
+
+            if (amount <= 0m)
+                break;
+
+            accumulated += amount;
+            bookValue -= amount;
+
+            var entry = new DepreciationScheduleEntry(
+                Guid.NewGuid(), Id, scheduleDate, amount, accumulated)
+            {
+                FinanceBookId = targetBookId
+            };
+            DepreciationSchedule.Add(entry);
+        }
     }
 
     private void RecalculateWdvRateOnReschedule(bool wasEnteredRate)

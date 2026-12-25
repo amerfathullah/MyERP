@@ -125,6 +125,7 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
     public async Task<ProcessDeferredAccountingDto> CreateAsync(CreateProcessDeferredAccountingDto input)
     {
         await ValidateAccountCompanyAsync(input.CompanyId, input.AccountId);
+        await ValidateFiscalYearRangeAsync(input.CompanyId, input.StartDate, input.EndDate);
 
         var processNumber = $"ACC-PDA-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToString()[..6].ToUpperInvariant()}";
 
@@ -153,6 +154,7 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
         }
 
         await ValidateAccountCompanyAsync(input.CompanyId, input.AccountId);
+        await ValidateFiscalYearRangeAsync(input.CompanyId, input.StartDate, input.EndDate);
 
         entity.CompanyId = input.CompanyId;
         entity.Type = input.Type;
@@ -191,6 +193,30 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
         }
     }
 
+    /// <summary>
+    /// Validates that configured Fiscal Years cover the full <c>[startDate, endDate]</c> period
+    /// per ERPNext PR #71261 (<c>ProcessDeferredAccounting.validate_fiscal_year</c>).
+    /// </summary>
+    private async Task ValidateFiscalYearRangeAsync(Guid companyId, DateTime startDate, DateTime endDate)
+    {
+        if (endDate.Date < startDate.Date)
+            return;
+
+        var fyRepo = LazyServiceProvider?.LazyGetService<IRepository<FiscalYear, Guid>>();
+        if (fyRepo == null)
+            return;
+
+        var query = await fyRepo.GetQueryableAsync();
+        var companyYears = query?
+            .Where(fy => fy.CompanyId == companyId)
+            .ToList();
+
+        if (companyYears == null || companyYears.Count == 0)
+            return;
+
+        DeferredAccountingService.ValidateFiscalYearCoverage(companyYears, companyId, startDate, endDate);
+    }
+
     [Authorize(MyERPPermissions.ProcessDeferredAccountings.Delete)]
     public async Task DeleteAsync(Guid id)
     {
@@ -211,6 +237,8 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
         {
             throw new BusinessException("MyERP:ProcessDeferredAccounting:AlreadySubmitted", "Process Deferred Accounting is already submitted.");
         }
+
+        await ValidateFiscalYearRangeAsync(entity.CompanyId, entity.StartDate, entity.EndDate);
 
         int processed = 0;
         if (entity.Type == DeferredAccountingType.Income)

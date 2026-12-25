@@ -272,5 +272,35 @@ describe('DeliveryNoteDetailComponent', () => {
       expect(comp.hasUnpackedItems()).toBe(true);
       expect(comp.workflowActions.map(a => a.name)).toContain('packing_slip');
     });
+
+    it('promotes Make Invoice as primary action on Submitted non-return DN and omits return actions on returns (PR #72569)', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'dn-1' } } } },
+          { provide: DeliveryNoteService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: DocumentConversionService, useValue: {} },
+          { provide: DeliveryNoteStore, useValue: {} },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: DocumentEmailService, useValue: {} },
+          { provide: DocumentPrintService, useValue: {} },
+        ],
+      });
+      const comp = runInInjectionContext(injector, () => new DeliveryNoteDetailComponent());
+
+      comp.deliveryNote = { id: 'dn-1', status: 'Submitted', isReturn: false } as any;
+      const normalActions = comp.workflowActions;
+      const invoiceAction = normalActions.find(a => a.name === 'invoice');
+      expect(invoiceAction?.color).toBe('primary');
+      expect(normalActions.map(a => a.name)).toContain('return');
+
+      comp.deliveryNote = { id: 'dn-ret-1', status: 'Submitted', isReturn: true } as any;
+      const returnActions = comp.workflowActions;
+      expect(returnActions.find(a => a.name === 'invoice')?.color).toBe('info');
+      expect(returnActions.map(a => a.name)).not.toContain('return');
+      expect(returnActions.map(a => a.name)).not.toContain('installation_note');
+    });
   });
 });

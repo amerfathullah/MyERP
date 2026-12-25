@@ -157,10 +157,13 @@ public class ItemAppService :
             await ValidateCanChangeStockUomAsync(id, existing.ItemCode);
         }
 
-        // If toggling MaintainStock (is_stock_item), validate no stock transactions or active documents exist (ERPNext PR #60318)
+        // If toggling MaintainStock (is_stock_item), validate per ERPNext PR #60318 & PR #72719:
+        // - Always block if non-cancelled Stock Ledger Entries exist.
+        // - Turning OFF MaintainStock checks open Bin quantities instead of blocking on non-stock orders/invoices.
+        // - Turning ON MaintainStock checks active SO/PO/MR/WO/BOM links.
         if (existing.MaintainStock != input.MaintainStock)
         {
-            await ValidateCanChangeMaintainStockAsync(id, existing.ItemCode);
+            await ValidateCanChangeMaintainStockAsync(id, existing.ItemCode, input.MaintainStock);
         }
 
         // If deactivating (was active → now inactive), validate no active orders use this item
@@ -504,12 +507,12 @@ public class ItemAppService :
         }
     }
 
-    private async Task ValidateCanChangeMaintainStockAsync(Guid itemId, string itemCode)
+    private async Task ValidateCanChangeMaintainStockAsync(Guid itemId, string itemCode, bool newMaintainStock)
     {
-        // Check for existing Stock Ledger Entries
+        // Check for existing non-cancelled Stock Ledger Entries (ERPNext PR #72719)
         var sleRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockLedgerEntry, Guid>>();
         var sleQuery = await sleRepo.GetQueryableAsync();
-        var hasSle = sleQuery.Any(s => s.ItemId == itemId);
+        var hasSle = sleQuery.Any(s => s.ItemId == itemId && !s.IsCancelled);
         if (hasSle)
         {
             throw new BusinessException(MyERPDomainErrorCodes.CannotChangeMaintainStock)
@@ -518,7 +521,48 @@ public class ItemAppService :
                 .WithData("reason", "Cannot change Maintain Stock because stock transactions already exist for this item.");
         }
 
-        // Check active Sales Orders
+        // Per ERPNext PR #72719: when turning OFF Maintain Stock, check open Bin quantities
+        // (reserved/ordered/indented/planned/production/subcontract/PP) rather than blocking on
+        // orders or non-stock invoices that hold no open stock quantities.
+        if (!newMaintainStock)
+        {
+            var binRepo = LazyServiceProvider?.LazyGetService<IRepository<Bin, Guid>>();
+            if (binRepo != null)
+            {
+                var binQuery = await binRepo.GetQueryableAsync();
+                var openBin = binQuery?.FirstOrDefault(b =>
+                    b.ItemId == itemId
+                    && (b.ReservedQty != 0m
+                        || b.OrderedQty != 0m
+                        || b.IndentedQty != 0m
+                        || b.PlannedQty != 0m
+                        || b.ReservedQtyForProduction != 0m
+                        || b.ReservedQtyForSubContract != 0m
+                        || b.ReservedQtyForProductionPlan != 0m));
+
+                if (openBin != null)
+                {
+                    var openParts = new List<string>();
+                    if (openBin.ReservedQty != 0m) openParts.Add($"Reserved Qty: {openBin.ReservedQty:G29}");
+                    if (openBin.OrderedQty != 0m) openParts.Add($"Ordered Qty: {openBin.OrderedQty:G29}");
+                    if (openBin.IndentedQty != 0m) openParts.Add($"Requested Qty: {openBin.IndentedQty:G29}");
+                    if (openBin.PlannedQty != 0m) openParts.Add($"Planned Qty: {openBin.PlannedQty:G29}");
+                    if (openBin.ReservedQtyForProduction != 0m) openParts.Add($"Reserved Qty for Production: {openBin.ReservedQtyForProduction:G29}");
+                    if (openBin.ReservedQtyForSubContract != 0m) openParts.Add($"Reserved Qty for Subcontract: {openBin.ReservedQtyForSubContract:G29}");
+                    if (openBin.ReservedQtyForProductionPlan != 0m) openParts.Add($"Reserved Qty for Production Plan: {openBin.ReservedQtyForProductionPlan:G29}");
+
+                    throw new BusinessException(MyERPDomainErrorCodes.CannotChangeMaintainStock)
+                        .WithData("item", itemCode)
+                        .WithData("itemId", itemId)
+                        .WithData("warehouseId", openBin.WarehouseId)
+                        .WithData("reason", $"Cannot disable Maintain Stock for Item {itemCode} because warehouse has open quantities ({string.Join(", ", openParts)}). Complete, close or cancel the transactions that hold them first.");
+                }
+            }
+
+            return;
+        }
+
+        // Turning ON Maintain Stock: check active Sales Orders, Purchase Orders, MRs, WOs, BOMs
         var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesOrder, Guid>>();
         var soQuery = await soRepo.GetQueryableAsync();
         var hasActiveSo = soQuery.Any(so =>

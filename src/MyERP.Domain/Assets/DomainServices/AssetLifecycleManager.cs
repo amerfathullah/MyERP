@@ -191,19 +191,25 @@ public class AssetLifecycleManager : DomainService
         };
 
         var amount = Math.Abs(adjustment.DifferenceAmount);
+        // Per ERPNext PR #71727: fall back to the asset's cost center when adjustment cost center is unset
+        var effectiveCostCenterId = adjustment.CostCenterId ?? asset.CostCenterId;
         if (adjustment.DifferenceAmount > 0)
         {
             je.AddLine(accounts.FixedAssetAccountId, amount, isDebit: true,
-                description: "Asset value adjustment — value increase");
+                description: "Asset value adjustment — value increase",
+                costCenterId: effectiveCostCenterId);
             je.AddLine(adjustment.DifferenceAccountId, amount, isDebit: false,
-                description: "Asset value adjustment — value increase");
+                description: "Asset value adjustment — value increase",
+                costCenterId: effectiveCostCenterId);
         }
         else
         {
             je.AddLine(adjustment.DifferenceAccountId, amount, isDebit: true,
-                description: "Asset value adjustment — value decrease");
+                description: "Asset value adjustment — value decrease",
+                costCenterId: effectiveCostCenterId);
             je.AddLine(accounts.FixedAssetAccountId, amount, isDebit: false,
-                description: "Asset value adjustment — value decrease");
+                description: "Asset value adjustment — value decrease",
+                costCenterId: effectiveCostCenterId);
         }
 
         je.Validate();
@@ -791,5 +797,240 @@ public class AssetLifecycleManager : DomainService
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", "Not permitted to access Journal Entry.");
         }
+    }
+
+    /// <summary>
+    /// Returns unbooked depreciation schedule rows due on or before <paramref name="adjustmentDate"/>
+    /// for the specified finance book per ERPNext PR #71724
+    /// (<c>AssetValueAdjustment.get_unposted_due_depreciation</c>).
+    /// </summary>
+    public static List<DepreciationScheduleEntry> GetUnpostedDueDepreciationEntries(
+        Asset asset,
+        DateTime adjustmentDate,
+        Guid? financeBookId)
+    {
+        if (asset.DepreciationSchedule == null || asset.DepreciationSchedule.Count == 0)
+            return new List<DepreciationScheduleEntry>();
+
+        var cutoff = adjustmentDate.Date;
+        return asset.DepreciationSchedule
+            .Where(row => !row.IsBooked
+                && row.ScheduleDate.Date <= cutoff
+                && row.FinanceBookId == financeBookId)
+            .OrderBy(row => row.ScheduleDate)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Posts all unbooked depreciation schedule entries due on or before <paramref name="adjustmentDate"/>
+    /// before an Asset Value Adjustment is booked, so due rows are not rebuilt from the new adjusted value
+    /// per ERPNext PR #71724 (<c>AssetValueAdjustment.post_due_depreciation</c>).
+    /// Returns the number of depreciation entries posted.
+    /// </summary>
+    public async Task<int> PostDueDepreciationBeforeAdjustmentAsync(
+        Asset asset,
+        DateTime adjustmentDate,
+        Guid? financeBookId)
+    {
+        var dueRows = GetUnpostedDueDepreciationEntries(asset, adjustmentDate, financeBookId);
+        if (dueRows.Count == 0)
+            return 0;
+
+        var category = asset.AssetCategoryId.HasValue
+            ? (await _categoryRepository.WithDetailsAsync(c => c.Accounts))
+                ?.FirstOrDefault(c => c.Id == asset.AssetCategoryId.Value)
+                ?? await _categoryRepository.FindAsync(asset.AssetCategoryId.Value)
+            : null;
+        var company = await _companyRepository.FindAsync(asset.CompanyId);
+        var categoryAccounts = category?.GetAccountForCompany(asset.CompanyId);
+
+        var depExpenseAccountId = categoryAccounts?.DepreciationExpenseAccountId
+            ?? category?.DepreciationAccountId
+            ?? company?.DepreciationExpenseAccountId;
+        var accumDepAccountId = categoryAccounts?.AccumulatedDepreciationAccountId
+            ?? category?.AccumulatedDepreciationAccountId
+            ?? company?.AccumulatedDepreciationAccountId;
+
+        if (!depExpenseAccountId.HasValue || !accumDepAccountId.HasValue)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AssetValueAdjustmentAccountMissing)
+                .WithData("assetName", asset.AssetName)
+                .WithData("accountField", "DepreciationAccounts");
+        }
+
+        var openFiscalYears = (await _fiscalYearRepository.GetQueryableAsync())
+            .Where(fy => fy.CompanyId == asset.CompanyId && !fy.IsClosed)
+            .ToList();
+
+        var detail = asset.DepreciationDetails?.FirstOrDefault(d => d.FinanceBookId == financeBookId);
+        var effectiveCostCenterId = asset.CostCenterId ?? company?.DefaultCostCenterId;
+        var postedCount = 0;
+
+        foreach (var entry in dueRows)
+        {
+            var entryDay = entry.ScheduleDate.Date;
+            var entryNextDay = entryDay == DateTime.MaxValue.Date ? DateTime.MaxValue : entryDay.AddDays(1);
+            var fiscalYear = openFiscalYears.FirstOrDefault(fy =>
+                fy.StartDate < entryNextDay && fy.EndDate >= entryDay);
+            if (fiscalYear == null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                    .WithData("postingDate", entry.ScheduleDate.ToString("yyyy-MM-dd"));
+            }
+
+            var deprAmount = Math.Round(entry.DepreciationAmount, 2, MidpointRounding.AwayFromZero);
+            if (deprAmount <= 0m)
+                continue;
+
+            var jeNumber = await _numberGenerator.GenerateAsync("JE", asset.CompanyId);
+            var je = new JournalEntry(
+                GuidGenerator.Create(),
+                asset.CompanyId,
+                fiscalYear.Id,
+                entry.ScheduleDate,
+                asset.TenantId)
+            {
+                EntryNumber = jeNumber,
+                ReferenceType = "Asset",
+                ReferenceId = asset.Id,
+                Narration = $"Depreciation of {asset.AssetName} prior to value adjustment",
+            };
+
+            je.AddLine(depExpenseAccountId.Value, deprAmount, isDebit: true,
+                description: $"Depreciation of {asset.AssetName}",
+                costCenterId: effectiveCostCenterId);
+            je.AddLine(accumDepAccountId.Value, deprAmount, isDebit: false,
+                description: $"Accumulated depreciation - {asset.AssetName}",
+                costCenterId: effectiveCostCenterId);
+
+            je.Validate();
+            je.Post();
+            await _journalEntryRepository.InsertAsync(je);
+
+            entry.Book(je.Id);
+
+            if (detail != null)
+            {
+                detail.ValueAfterDepreciation = Math.Max(0m, detail.ValueAfterDepreciation - deprAmount);
+            }
+            else
+            {
+                asset.ValueAfterDepreciation = Math.Max(0m, asset.ValueAfterDepreciation - deprAmount);
+            }
+
+            postedCount++;
+        }
+
+        if (asset.DepreciationDetails is { Count: > 0 })
+        {
+            asset.SyncValueAfterDepreciation();
+        }
+
+        return postedCount;
+    }
+
+    /// <summary>
+    /// Returns true when rescheduled depreciation counts booked duration in calendar days rather than
+    /// whole months per ERPNext PR #71725 (<c>DepreciationScheduleController.counts_booked_days</c>):
+    /// daily pro-rata schedules are charged per day, whereas shift-based schedules are charged by shift factor.
+    /// </summary>
+    public static bool CountsBookedDays(bool dailyProRataBased, bool shiftBased)
+        => dailyProRataBased && !shiftBased;
+
+    /// <summary>
+    /// Computes elapsed years by day-counting each schedule sub-period against its schedule date's fiscal year
+    /// length (365 or 366 days) per ERPNext PR #71725 (<c>DepreciationScheduleController.get_elapsed_years_by_days</c>).
+    /// </summary>
+    public static double GetElapsedYearsByDays(
+        DateTime fromDate,
+        DateTime toDate,
+        DateTime depreciationStartDate,
+        int frequencyMonths,
+        Func<DateTime, (DateTime Start, DateTime End)> getFiscalYear)
+    {
+        if (frequencyMonths <= 0)
+            throw new ArgumentOutOfRangeException(nameof(frequencyMonths));
+
+        var current = fromDate.Date;
+        var end = toDate.Date;
+        double years = 0d;
+
+        while (current <= end)
+        {
+            var periodEnd = GetSchedulePeriodEndDate(current, depreciationStartDate.Date, frequencyMonths);
+            if (periodEnd > end)
+                periodEnd = end;
+
+            var (fyStart, fyEnd) = getFiscalYear(periodEnd);
+            var elapsedDays = (periodEnd - current).Days + 1;
+            var fyDays = (fyEnd.Date - fyStart.Date).Days + 1;
+            if (fyDays > 0)
+            {
+                years += (double)elapsedDays / fyDays;
+            }
+
+            current = periodEnd.AddDays(1);
+        }
+
+        return years;
+    }
+
+    /// <summary>
+    /// Resolves the schedule period end date covering <paramref name="date"/> for a regular schedule
+    /// starting at <paramref name="depreciationStartDate"/> with <paramref name="frequencyMonths"/> spacing
+    /// per ERPNext PR #71725 (<c>DepreciationScheduleController.get_period_end_date</c>).
+    /// </summary>
+    public static DateTime GetSchedulePeriodEndDate(DateTime date, DateTime depreciationStartDate, int frequencyMonths)
+    {
+        var isMonthEnd = depreciationStartDate.Day == DateTime.DaysInMonth(depreciationStartDate.Year, depreciationStartDate.Month);
+        var rowIdx = ((date.Year - depreciationStartDate.Year) * 12 + (date.Month - depreciationStartDate.Month)) / frequencyMonths;
+
+        DateTime NextDate(int idx)
+        {
+            var candidate = depreciationStartDate.AddMonths(idx * frequencyMonths);
+            if (isMonthEnd)
+            {
+                candidate = new DateTime(candidate.Year, candidate.Month, DateTime.DaysInMonth(candidate.Year, candidate.Month));
+            }
+            return candidate;
+        }
+
+        var scheduleDate = NextDate(rowIdx);
+        if (scheduleDate < date.Date)
+        {
+            scheduleDate = NextDate(rowIdx + 1);
+        }
+
+        return scheduleDate;
+    }
+
+    /// <summary>
+    /// Computes months covered between <paramref name="previousDate"/> and <paramref name="scheduleDate"/>
+    /// for daily pro-rata reschedule per ERPNext PR #71725 (<c>DepreciationScheduleController.get_months_covered</c>).
+    /// </summary>
+    public static double GetMonthsCoveredForReschedule(
+        DateTime previousDate,
+        DateTime scheduleDate,
+        DateTime depreciationStartDate,
+        int frequencyMonths,
+        bool dailyProRataBased,
+        bool shiftBased,
+        Func<DateTime, (DateTime Start, DateTime End)> getFiscalYear)
+    {
+        var fromDate = previousDate.Date.AddDays(1);
+        if (CountsBookedDays(dailyProRataBased, shiftBased))
+        {
+            return GetElapsedYearsByDays(fromDate, scheduleDate.Date, depreciationStartDate, frequencyMonths, getFiscalYear) * 12d;
+        }
+
+        var expectedEnd = GetSchedulePeriodEndDate(fromDate, depreciationStartDate, frequencyMonths);
+        if (expectedEnd == scheduleDate.Date && previousDate.Date == GetSchedulePeriodEndDate(previousDate.Date, depreciationStartDate, frequencyMonths))
+        {
+            return frequencyMonths;
+        }
+
+        var totalPeriodDays = (expectedEnd - previousDate.Date).Days;
+        var coveredDays = (scheduleDate.Date - previousDate.Date).Days;
+        return totalPeriodDays > 0 ? frequencyMonths * ((double)coveredDays / totalPeriodDays) : frequencyMonths;
     }
 }

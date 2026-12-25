@@ -282,22 +282,25 @@ public class PeriodClosingPostingService : DomainService
             .Select(a => a.Id)
             .ToHashSet();
 
-        // Aggregate P&L entries by (account, cost_center)
+        // Aggregate P&L entries by (account, cost_center).
+        // Per ERPNext PR #70281: round each P&L account row's debit/credit to currency precision first
+        // and derive the closing account total from the sum of rounded P&L rows so rounding differences
+        // never create a debit/credit imbalance on the Period Closing Voucher JE.
         var plLines = allLines.Where(l => plAccountIds.Contains(l.AccountId));
 
         var aggregations = plLines
             .GroupBy(l => new { l.AccountId, l.CostCenterId })
             .Select(g =>
             {
-                var debit = g.Where(l => l.IsDebit).Sum(l => l.Amount);
-                var credit = g.Where(l => !l.IsDebit).Sum(l => l.Amount);
-                var netBalance = debit - credit; // positive = debit balance, negative = credit balance
+                var debit = Math.Round(g.Where(l => l.IsDebit).Sum(l => l.Amount), 2, MidpointRounding.AwayFromZero);
+                var credit = Math.Round(g.Where(l => !l.IsDebit).Sum(l => l.Amount), 2, MidpointRounding.AwayFromZero);
+                var netBalance = Math.Round(debit - credit, 2, MidpointRounding.AwayFromZero);
                 return new PcvAccountBalance(g.Key.AccountId, g.Key.CostCenterId, debit, credit, netBalance);
             })
             .Where(a => Math.Abs(a.NetBalance) > 0.01m) // skip near-zero balances
             .ToList();
 
-        var totalNetPL = aggregations.Sum(a => a.NetBalance);
+        var totalNetPL = Math.Round(aggregations.Sum(a => a.NetBalance), 2, MidpointRounding.AwayFromZero);
 
         return new PcvClosingResult(aggregations, totalNetPL);
     }

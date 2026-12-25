@@ -34,7 +34,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
               </div>
               <div class="col-md-3">
                 <label class="form-label">{{ '::Date' | abpLocalization }} *</label>
-                <input type="date" class="form-control" formControlName="date" />
+                <input type="date" class="form-control" formControlName="date" (change)="onDateChange()" />
               </div>
               <div class="col-md-3">
                 <label class="form-label">{{ '::CurrentValue' | abpLocalization }}</label>
@@ -49,6 +49,12 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
                 <input type="number" class="form-control" [value]="difference()" [readonly]="true"
                   [class.text-success]="difference() > 0" [class.text-danger]="difference() < 0" />
               </div>
+              @if (inheritedCostCenterName()) {
+                <div class="col-md-3">
+                  <label class="form-label">{{ '::CostCenter' | abpLocalization }}</label>
+                  <input type="text" class="form-control" [value]="inheritedCostCenterName()" [readonly]="true" />
+                </div>
+              }
               <div class="col-md-6">
                 <label class="form-label">{{ '::Notes' | abpLocalization }}</label>
                 <textarea class="form-control" formControlName="notes" rows="2"></textarea>
@@ -78,6 +84,7 @@ export class AssetValueAdjustmentFormComponent implements OnInit {
 
   assets = signal<AssetDto[]>([]);
   difference = signal(0);
+  inheritedCostCenterName = signal('');
   isSaving = signal(false);
 
   form = this.fb.group({
@@ -85,6 +92,7 @@ export class AssetValueAdjustmentFormComponent implements OnInit {
     date: [todayLocalDate(), Validators.required],
     currentAssetValue: [0],
     newAssetValue: [0, [Validators.required, Validators.min(0)]],
+    costCenterId: [''],
     notes: [''],
   });
 
@@ -99,9 +107,35 @@ export class AssetValueAdjustmentFormComponent implements OnInit {
     const assetId = this.form.get('assetId')?.value;
     const asset = this.assets().find(a => a.id === assetId);
     if (asset) {
-      this.form.get('currentAssetValue')?.setValue(asset.valueAfterDepreciation ?? asset.purchaseAmount ?? 0);
-      this.calcDiff();
+      // Per ERPNext PR #71727: inherit Cost Center from selected Asset when not explicitly overridden
+      if (!this.form.get('costCenterId')?.value && asset.costCenterId) {
+        this.form.get('costCenterId')?.setValue(asset.costCenterId);
+      }
+      this.inheritedCostCenterName.set(asset.costCenterName || '');
+      this.refreshCurrentAssetValue(asset);
+    } else {
+      this.inheritedCostCenterName.set('');
     }
+  }
+
+  onDateChange(): void {
+    const assetId = this.form.get('assetId')?.value;
+    const asset = this.assets().find(a => a.id === assetId);
+    if (asset) {
+      this.refreshCurrentAssetValue(asset);
+    }
+  }
+
+  private refreshCurrentAssetValue(asset: AssetDto): void {
+    const baseValue = asset.valueAfterDepreciation ?? asset.purchaseAmount ?? 0;
+    const adjDate = (this.form.get('date')?.value || '').slice(0, 10);
+    // Per ERPNext PR #71724: deduct unposted due depreciation rows on or before adjustment date
+    const dueDepreciation = (asset.schedule ?? [])
+      .filter(row => !row.isBooked && adjDate && (row.scheduleDate || '').slice(0, 10) <= adjDate)
+      .reduce((sum, row) => sum + (row.depreciationAmount ?? 0), 0);
+    const effectiveCurrent = Math.max(0, Math.round((baseValue - dueDepreciation) * 100) / 100);
+    this.form.get('currentAssetValue')?.setValue(effectiveCurrent);
+    this.calcDiff();
   }
 
   calcDiff(): void {
@@ -115,7 +149,7 @@ export class AssetValueAdjustmentFormComponent implements OnInit {
     this.isSaving.set(true);
     const val = this.form.getRawValue();
     const cid = this.companyContext.currentCompanyId();
-    this.service.create({ ...val, companyId: cid! } as any).subscribe({
+    this.service.create({ ...val, costCenterId: val.costCenterId || null, companyId: cid! } as any).subscribe({
       next: () => {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/assets/value-adjustments']);

@@ -137,4 +137,98 @@ public abstract class AssetDisposalGlPostingTests<TStartupModule> : MyERPApplica
         journal.Lines.ShouldContain(l => l.AccountId == reserveAccount.Id && !l.IsDebit && l.Amount == 200m);
         journal.TotalDebit.ShouldBe(journal.TotalCredit);
     }
+
+    [Fact]
+    public async Task AssetValueAdjustment_CreateAndSubmit_InheritsCostCenterAndPostsDueDepreciation_PR71724_PR71727()
+    {
+        var companyRepository = GetRequiredService<IRepository<Company, Guid>>();
+        var categoryRepository = GetRequiredService<IRepository<AssetCategory, Guid>>();
+        var accountRepository = GetRequiredService<IRepository<Account, Guid>>();
+        var costCenterRepository = GetRequiredService<IRepository<CostCenter, Guid>>();
+        var fiscalYearRepository = GetRequiredService<IRepository<FiscalYear, Guid>>();
+        var seriesRepository = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+        var assetRepository = GetRequiredService<IRepository<Asset, Guid>>();
+        var journalAppService = GetRequiredService<IJournalEntryAppService>();
+        var assetAppService = GetRequiredService<IAssetAppService>();
+        var adjustmentAppService = GetRequiredService<IAssetValueAdjustmentAppService>();
+
+        var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "AVA Due Depr Co"), autoSave: true);
+        await fiscalYearRepository.InsertAsync(
+            new FiscalYear(Guid.NewGuid(), company.Id, "FY-AVA-DUE", new DateTime(2020, 1, 1), new DateTime(2030, 12, 31)),
+            autoSave: true);
+        await seriesRepository.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "Asset Series Due", "Asset", "ASTDUE-"), autoSave: true);
+        await seriesRepository.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "JE Series Due", "JE", "JEDUE-"), autoSave: true);
+
+        var costCenter = await costCenterRepository.InsertAsync(
+            new CostCenter(Guid.NewGuid(), company.Id, "Operations"), autoSave: true);
+        var fixedAssetAccount = await accountRepository.InsertAsync(
+            new Account(Guid.NewGuid(), company.Id, "15DUE", "Fixed Asset", AccountType.Asset), autoSave: true);
+        var depExpAccount = await accountRepository.InsertAsync(
+            new Account(Guid.NewGuid(), company.Id, "52DUE", "Depreciation Expense", AccountType.Expense), autoSave: true);
+        var accumDepAccount = await accountRepository.InsertAsync(
+            new Account(Guid.NewGuid(), company.Id, "16DUE", "Accumulated Depreciation", AccountType.Asset), autoSave: true);
+        var reserveAccount = await accountRepository.InsertAsync(
+            new Account(Guid.NewGuid(), company.Id, "32DUE", "Revaluation Reserve", AccountType.Equity), autoSave: true);
+
+        var category = new AssetCategory(Guid.NewGuid(), "Category Due")
+        {
+            DepreciationAccountId = depExpAccount.Id,
+            AccumulatedDepreciationAccountId = accumDepAccount.Id,
+        };
+        category.AddAccount(Guid.NewGuid(), company.Id, fixedAssetAccount.Id, depExpAccount.Id, accumDepAccount.Id);
+        await categoryRepository.InsertAsync(category, autoSave: true);
+
+        var created = await assetAppService.CreateAsync(new CreateAssetDto
+        {
+            AssetName = "Due Depr Asset",
+            CompanyId = company.Id,
+            AssetCategoryId = category.Id,
+            CostCenterId = costCenter.Id,
+            PurchaseDate = new DateTime(2026, 1, 1),
+            PurchaseAmount = 1200m,
+            CalculateDepreciation = true,
+            UsefulLifeMonths = 12,
+            FrequencyMonths = 1,
+            AvailableForUseDate = new DateTime(2026, 1, 1),
+        });
+        await assetAppService.SubmitAsync(created.Id);
+
+        // Adjustment on 2026-02-15 with CurrentAssetValue=0 and CostCenterId=null:
+        // - Must inherit CostCenterId from Asset (PR #71727)
+        // - Must deduct due Jan 31 depreciation (100) from CurrentAssetValue => 1100 (PR #71724)
+        var adjustment = await adjustmentAppService.CreateAsync(new CreateUpdateAssetValueAdjustmentDto
+        {
+            AssetId = created.Id,
+            CompanyId = company.Id,
+            Date = new DateTime(2026, 2, 15),
+            CurrentAssetValue = 0m,
+            NewAssetValue = 900m,
+            DifferenceAccountId = reserveAccount.Id,
+            CostCenterId = null,
+        });
+
+        adjustment.CostCenterId.ShouldBe(costCenter.Id);
+        adjustment.CurrentAssetValue.ShouldBe(1100m);
+        adjustment.DifferenceAmount.ShouldBe(-200m);
+
+        // Submit must post due Jan 31 depreciation JE AND revaluation JE with inherited CostCenterId
+        await adjustmentAppService.SubmitAsync(adjustment.Id);
+
+        var journals = await journalAppService.GetListAsync(new CompanyFilteredPagedRequestDto { CompanyId = company.Id, MaxResultCount = 100 });
+        var depJe = journals.Items.Single(j => j.ReferenceType == "Asset" && j.ReferenceId == created.Id);
+        depJe.TotalDebit.ShouldBe(100m);
+        depJe.TotalCredit.ShouldBe(100m);
+
+        var adjJe = journals.Items.Single(j => j.ReferenceType == "AssetValueAdjustment" && j.ReferenceId == adjustment.Id);
+        adjJe.TotalDebit.ShouldBe(200m);
+        adjJe.TotalCredit.ShouldBe(200m);
+        adjJe.Lines.ShouldAllBe(l => l.CostCenterId == costCenter.Id);
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var updatedAsset = (await assetRepository.WithDetailsAsync(a => a.DepreciationSchedule))
+                .Single(a => a.Id == created.Id);
+            updatedAsset.DepreciationSchedule.Single(r => r.ScheduleDate.Date <= new DateTime(2026, 2, 15)).IsBooked.ShouldBeTrue();
+        });
+    }
 }

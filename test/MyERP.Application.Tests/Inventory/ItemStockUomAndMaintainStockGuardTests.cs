@@ -252,4 +252,51 @@ public abstract class ItemStockUomAndMaintainStockGuardTests<TStartupModule> : M
             result.MaintainStock.ShouldBeFalse();
         });
     }
+
+    [Fact]
+    public async Task UpdateAsync_WhenDisablingMaintainStockWithOpenBinReservedQty_ThrowsCannotChangeMaintainStock_PR72719()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var binRepo = GetRequiredService<IRepository<Bin, Guid>>();
+            var warehouseRepo = GetRequiredService<IRepository<Warehouse, Guid>>();
+            var itemAppService = GetRequiredService<IItemAppService>();
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "UOM Test Co 6"), autoSave: true);
+            var warehouse = await warehouseRepo.InsertAsync(
+                new Warehouse(Guid.NewGuid(), company.Id, "WH-UOM-6"), autoSave: true);
+
+            var item = await itemRepo.InsertAsync(
+                new Item(Guid.NewGuid(), company.Id, "ITEM-UOM-006", "Item UOM 006", ItemType.Goods)
+                {
+                    Uom = "Unit",
+                    MaintainStock = true
+                }, autoSave: true);
+
+            // Bin holds open ReservedQty=4 (even with zero SLEs) -> disabling MaintainStock must fail (PR #72719)
+            await binRepo.InsertAsync(new Bin(Guid.NewGuid(), item.Id, warehouse.Id)
+            {
+                ReservedQty = 4m
+            }, autoSave: true);
+
+            var updateDto = new CreateUpdateItemDto
+            {
+                CompanyId = company.Id,
+                ItemCode = item.ItemCode,
+                ItemName = item.ItemName,
+                ItemType = item.ItemType,
+                Uom = item.Uom,
+                MaintainStock = false,
+                IsActive = true
+            };
+
+            var ex = await Should.ThrowAsync<BusinessException>(() =>
+                itemAppService.UpdateAsync(item.Id, updateDto));
+
+            ex.Code.ShouldBe(MyERPDomainErrorCodes.CannotChangeMaintainStock);
+            (ex.Data["reason"]?.ToString() ?? string.Empty).ShouldContain("Reserved Qty");
+        });
+    }
 }

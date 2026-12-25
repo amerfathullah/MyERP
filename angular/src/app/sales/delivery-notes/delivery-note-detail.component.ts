@@ -110,9 +110,14 @@ export class DeliveryNoteDetailComponent implements OnInit {
         }
         break;
       case 'Submitted':
-        actions.push({ name: 'invoice', label: '::MakeInvoice', icon: 'file-invoice', color: 'info' });
-        actions.push({ name: 'installation_note', label: '::InstallationNote', icon: 'screwdriver-wrench', color: 'info' });
-        actions.push({ name: 'return', label: '::CreateReturn', icon: 'rotate-left', color: 'warning' });
+        // Per ERPNext PR #72569: promote Make Invoice as primary on Submitted non-return Delivery Notes
+        if (!this.deliveryNote.isReturn) {
+          actions.push({ name: 'invoice', label: '::MakeInvoice', icon: 'file-invoice', color: 'primary' });
+          actions.push({ name: 'installation_note', label: '::InstallationNote', icon: 'screwdriver-wrench', color: 'info' });
+          actions.push({ name: 'return', label: '::CreateReturn', icon: 'rotate-left', color: 'warning' });
+        } else {
+          actions.push({ name: 'invoice', label: '::MakeInvoice', icon: 'file-invoice', color: 'info' });
+        }
         actions.push({ name: 'sendEmail', label: '::SendEmail', icon: 'envelope', color: 'secondary' });
         actions.push({ name: 'cancel', label: '::Cancel', icon: 'ban', color: 'danger' });
         break;

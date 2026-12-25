@@ -63,12 +63,23 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
         var asset = await GetAssetWithDepreciationDetailsAsync(input.AssetId);
         ValidateAssetForAdjustment(asset, input.CompanyId);
         ValidateFinanceBook(asset, input.FinanceBookId);
-        await ValidateDifferenceAccountAsync(input.CompanyId, input.DifferenceAccountId);
-        await ValidateCostCenterAsync(input.CompanyId, input.CostCenterId);
+        await ValidateDueDepreciationIsPostedAsync(asset, input.Date, input.FinanceBookId);
 
+        // Per ERPNext PR #71727: inherit missing cost center from the Asset
+        var effectiveCostCenterId = (input.CostCenterId.HasValue && input.CostCenterId.Value != Guid.Empty)
+            ? input.CostCenterId
+            : asset.CostCenterId;
+
+        await ValidateDifferenceAccountAsync(input.CompanyId, input.DifferenceAccountId);
+        await ValidateCostCenterAsync(input.CompanyId, effectiveCostCenterId);
+
+        // Per ERPNext PR #71724: deduct unposted due depreciation when computing current asset value
+        var dueDepreciation = AssetLifecycleManager
+            .GetUnpostedDueDepreciationEntries(asset, input.Date, input.FinanceBookId)
+            .Sum(r => r.DepreciationAmount);
         var currentVal = input.CurrentAssetValue > 0
             ? input.CurrentAssetValue
-            : GetCurrentAssetValue(asset, input.FinanceBookId);
+            : Math.Max(0m, Math.Round(GetCurrentAssetValue(asset, input.FinanceBookId) - dueDepreciation, 2, MidpointRounding.AwayFromZero));
 
         var adjNumber = $"AS-ADJ-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToString()[..6].ToUpper()}";
         var adj = new AssetValueAdjustment(
@@ -81,7 +92,7 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
             input.NewAssetValue,
             input.DifferenceAccountId,
             input.FinanceBookId,
-            input.CostCenterId,
+            effectiveCostCenterId,
             CurrentTenant.Id)
         {
             Notes = input.Notes,
@@ -101,14 +112,21 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
         var asset = await GetAssetWithDepreciationDetailsAsync(input.AssetId);
         ValidateAssetForAdjustment(asset, adj.CompanyId);
         ValidateFinanceBook(asset, input.FinanceBookId);
+        await ValidateDueDepreciationIsPostedAsync(asset, input.Date, input.FinanceBookId);
+
+        // Per ERPNext PR #71727: inherit missing cost center from the Asset
+        var effectiveCostCenterId = (input.CostCenterId.HasValue && input.CostCenterId.Value != Guid.Empty)
+            ? input.CostCenterId
+            : asset.CostCenterId;
+
         await ValidateDifferenceAccountAsync(adj.CompanyId, input.DifferenceAccountId);
-        await ValidateCostCenterAsync(adj.CompanyId, input.CostCenterId);
+        await ValidateCostCenterAsync(adj.CompanyId, effectiveCostCenterId);
 
         adj.Date = input.Date;
         adj.UpdateValues(input.CurrentAssetValue, input.NewAssetValue);
         adj.DifferenceAccountId = input.DifferenceAccountId;
         adj.FinanceBookId = input.FinanceBookId;
-        adj.CostCenterId = input.CostCenterId;
+        adj.CostCenterId = effectiveCostCenterId;
         adj.Notes = input.Notes;
 
         await _repository.UpdateAsync(adj);
@@ -132,6 +150,21 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
         var asset = await GetAssetWithDepreciationDetailsAsync(adj.AssetId);
         ValidateAssetForAdjustment(asset, adj.CompanyId);
         ValidateFinanceBook(asset, adj.FinanceBookId);
+
+        // Per ERPNext PR #71727: inherit missing cost center from Asset before posting
+        if (!adj.CostCenterId.HasValue || adj.CostCenterId.Value == Guid.Empty)
+        {
+            adj.CostCenterId = asset.CostCenterId;
+        }
+
+        // Per ERPNext PR #71724: post due depreciation entries on submit (or throw if manual booking / still unposted)
+        await ValidateDueDepreciationIsPostedAsync(asset, adj.Date, adj.FinanceBookId);
+        var dueEntries = AssetLifecycleManager.GetUnpostedDueDepreciationEntries(asset, adj.Date, adj.FinanceBookId);
+        if (dueEntries.Count > 0)
+        {
+            await _lifecycleManager.PostDueDepreciationBeforeAdjustmentAsync(asset, adj.Date, adj.FinanceBookId);
+            ThrowIfDueDepreciationIsUnposted(asset, adj.Date, adj.FinanceBookId);
+        }
 
         adj.Submit();
 
@@ -209,9 +242,39 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
 
     private async Task<Asset> GetAssetWithDepreciationDetailsAsync(Guid assetId)
     {
-        var withDetails = await _assetRepository.WithDetailsAsync(a => a.DepreciationDetails);
+        var withDetails = await _assetRepository.WithDetailsAsync(a => a.DepreciationDetails, a => a.DepreciationSchedule);
         return withDetails?.FirstOrDefault(a => a.Id == assetId)
             ?? await _assetRepository.GetAsync(assetId);
+    }
+
+    /// <summary>
+    /// Per ERPNext PR #71724: when automatic depreciation booking is disabled in Accounts Settings,
+    /// reject saving/submitting an Asset Value Adjustment while unposted depreciation rows are due
+    /// on or before the adjustment date.
+    /// </summary>
+    private async Task ValidateDueDepreciationIsPostedAsync(Asset asset, DateTime adjustmentDate, Guid? financeBookId)
+    {
+        var settingsRepo = LazyServiceProvider?.LazyGetService<IRepository<Accounting.Entities.AccountsSettings, Guid>>();
+        if (settingsRepo == null)
+            return;
+
+        var settingsQuery = await settingsRepo.GetQueryableAsync();
+        var settings = settingsQuery?.FirstOrDefault();
+        if (settings is { BookAssetDepreciationEntryAutomatically: false })
+        {
+            ThrowIfDueDepreciationIsUnposted(asset, adjustmentDate, financeBookId);
+        }
+    }
+
+    private static void ThrowIfDueDepreciationIsUnposted(Asset asset, DateTime adjustmentDate, Guid? financeBookId)
+    {
+        var dueEntries = AssetLifecycleManager.GetUnpostedDueDepreciationEntries(asset, adjustmentDate, financeBookId);
+        if (dueEntries.Count > 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("title", "Unposted Depreciation")
+                .WithData("detail", $"Post the depreciation entries of Asset {asset.AssetName} due on or before {adjustmentDate:yyyy-MM-dd} first.");
+        }
     }
 
     private static decimal GetCurrentAssetValue(Asset asset, Guid? financeBookId)

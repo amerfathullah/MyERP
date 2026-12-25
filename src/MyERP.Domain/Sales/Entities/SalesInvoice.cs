@@ -1177,6 +1177,45 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     }
 
     /// <summary>
+    /// Computes POS <c>paid_amount</c> and <c>base_paid_amount</c> including redeemed loyalty amount
+    /// on both POS Invoices and POS-mode Sales Invoices per ERPNext PR #71711
+    /// (<c>POSService.update_paid_amount</c>):
+    /// adds <paramref name="baseLoyaltyAmount"/> to <c>base_paid_amount</c> and
+    /// <c>baseLoyaltyAmount / conversionRate</c> to <c>paid_amount</c>, rounding both to precision.
+    /// </summary>
+    public static (decimal PaidAmount, decimal BasePaidAmount) CalculatePosPaidAmountsWithLoyalty(
+        IEnumerable<decimal> paymentAmounts,
+        bool redeemLoyaltyPoints,
+        decimal baseLoyaltyAmount,
+        decimal conversionRate = 1m,
+        int precision = 2)
+    {
+        var fx = conversionRate > 0m ? conversionRate : 1m;
+        decimal paidAmount = 0m;
+        decimal basePaidAmount = 0m;
+
+        if (paymentAmounts != null)
+        {
+            foreach (var amount in paymentAmounts)
+            {
+                var baseAmt = Math.Round(amount * fx, precision, MidpointRounding.AwayFromZero);
+                paidAmount += amount;
+                basePaidAmount += baseAmt;
+            }
+        }
+
+        if (redeemLoyaltyPoints && baseLoyaltyAmount != 0m)
+        {
+            basePaidAmount += baseLoyaltyAmount;
+            paidAmount += baseLoyaltyAmount / fx;
+        }
+
+        return (
+            Math.Round(paidAmount, precision, MidpointRounding.AwayFromZero),
+            Math.Round(basePaidAmount, precision, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>
     /// Clears stale <c>is_cash_or_non_trade_discount</c> when <paramref name="applyDiscountOn"/> is not
     /// <c>Grand Total</c> per ERPNext PR #71706 (<c>SalesInvoice.clear_stale_cash_discount</c>), because
     /// the UI hides the checkbox without unsetting it when discount basis moves to Net Total.

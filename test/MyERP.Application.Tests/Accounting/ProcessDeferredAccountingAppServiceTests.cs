@@ -1,7 +1,9 @@
 using System;
 using System.Threading.Tasks;
+using MyERP.Accounting.Entities;
 using MyERP.Core.Entities;
 using Shouldly;
+using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Modularity;
 using Xunit;
@@ -58,6 +60,30 @@ public abstract class ProcessDeferredAccountingAppServiceTests<TStartupModule> :
 
             var cancelled = await _appService.CancelAsync(created.Id);
             cancelled.IsCancelled.ShouldBeTrue();
+        });
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenDateRangeExtendsOutsideConfiguredFiscalYears_ThrowsFiscalYearClosed_PR71261()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
+            var company = await _companyRepository.InsertAsync(new Company(Guid.NewGuid(), "Test PDA FY Co"), autoSave: true);
+            await fyRepo.InsertAsync(new FiscalYear(
+                Guid.NewGuid(), company.Id, "FY 2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)), autoSave: true);
+
+            var ex = await Should.ThrowAsync<BusinessException>(() =>
+                _appService.CreateAsync(new CreateProcessDeferredAccountingDto
+                {
+                    CompanyId = company.Id,
+                    Type = DeferredAccountingType.Income,
+                    PostingDate = new DateTime(2027, 1, 15),
+                    StartDate = new DateTime(2026, 12, 1),
+                    EndDate = new DateTime(2027, 1, 31),
+                }));
+
+            ex.Code.ShouldBe(MyERPDomainErrorCodes.FiscalYearClosed);
         });
     }
 }

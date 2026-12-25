@@ -47,24 +47,48 @@ public class DeferredRevenueJob : AsyncBackgroundJob<DeferredRevenueJobArgs>, IT
             return;
         }
 
+        var bookThrough = args.AsOfDate.Date.AddDays(-1);
+
+        // Per ERPNext PR #71261: isolate Income and Expense deferred runs so a failure
+        // in one type (e.g. disabled account or missing fiscal year) does not prevent
+        // the other type from processing.
+        var revenueCount = 0;
+        var expenseCount = 0;
+        Exception? revenueError = null;
+        Exception? expenseError = null;
+
         try
         {
-            var bookThrough = args.AsOfDate.Date.AddDays(-1);
-
-            var revenueCount = await _deferredService.ProcessDeferredRevenueAsync(
+            revenueCount = await _deferredService.ProcessDeferredRevenueAsync(
                 args.CompanyId, bookThrough, args.TenantId);
-
-            var expenseCount = await _deferredService.ProcessDeferredExpenseAsync(
-                args.CompanyId, bookThrough, args.TenantId);
-
-            _logger.LogInformation(
-                "DeferredRevenueJob: Created {RevenueCount} revenue + {ExpenseCount} expense recognition JEs for company {CompanyId}",
-                revenueCount, expenseCount, args.CompanyId);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "DeferredRevenueJob: Error processing company {CompanyId}", args.CompanyId);
-            throw; // ABP will handle retry
+            revenueError = ex;
+            _logger.LogError(ex, "DeferredRevenueJob: Process Deferred Accounting (Income) failed for company {CompanyId}", args.CompanyId);
+        }
+
+        try
+        {
+            expenseCount = await _deferredService.ProcessDeferredExpenseAsync(
+                args.CompanyId, bookThrough, args.TenantId);
+        }
+        catch (Exception ex)
+        {
+            expenseError = ex;
+            _logger.LogError(ex, "DeferredRevenueJob: Process Deferred Accounting (Expense) failed for company {CompanyId}", args.CompanyId);
+        }
+
+        _logger.LogInformation(
+            "DeferredRevenueJob: Created {RevenueCount} revenue + {ExpenseCount} expense recognition JEs for company {CompanyId}",
+            revenueCount, expenseCount, args.CompanyId);
+
+        if (revenueError != null && expenseError != null)
+        {
+            throw new AggregateException(
+                $"Process Deferred Accounting failed for both Income and Expense on company {args.CompanyId}.",
+                revenueError,
+                expenseError);
         }
     }
 }
