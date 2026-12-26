@@ -871,7 +871,51 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
 
         return Math.Round(applied, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Computes the booked exchange rate for a multi-currency Journal Entry party allocation on a
+    /// Payment Entry per ERPNext PR #62983 (<c>payment_entry.py: get_journal_entry_exchange_rate</c>):
+    /// sums <c>(debit - credit) / (debit_in_account_currency - credit_in_account_currency)</c> across
+    /// unreferenced or advance-payment-referenced party rows instead of fetching market exchange rate.
+    /// Returns <c>1m</c> when net account-currency amount is zero.
+    /// </summary>
+    public static decimal CalculateJournalEntryPaymentExchangeRate(
+        IEnumerable<JournalEntryPartyExchangeRow>? partyAccountRows,
+        IReadOnlySet<string>? advancePaymentDocTypes = null)
+    {
+        if (partyAccountRows == null)
+        {
+            return 1m;
+        }
+
+        decimal totalBase = 0m;
+        decimal totalAccountCurrency = 0m;
+
+        foreach (var row in partyAccountRows)
+        {
+            var isUnreferenced = string.IsNullOrWhiteSpace(row.ReferenceType);
+            var isAdvanceReference = !isUnreferenced
+                && advancePaymentDocTypes != null
+                && advancePaymentDocTypes.Contains(row.ReferenceType!.Trim());
+            if (!isUnreferenced && !isAdvanceReference)
+            {
+                continue;
+            }
+
+            totalBase += row.Debit - row.Credit;
+            totalAccountCurrency += row.DebitInAccountCurrency - row.CreditInAccountCurrency;
+        }
+
+        return totalAccountCurrency != 0m ? totalBase / totalAccountCurrency : 1m;
+    }
 }
+
+public readonly record struct JournalEntryPartyExchangeRow(
+    decimal Debit,
+    decimal Credit,
+    decimal DebitInAccountCurrency,
+    decimal CreditInAccountCurrency,
+    string? ReferenceType = null);
 
 public sealed class PaymentScheduleSyncTerm
 {

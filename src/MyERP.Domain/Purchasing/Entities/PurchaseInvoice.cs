@@ -909,6 +909,22 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
         return isReturn && !updateBilledFlag;
     }
 
+    /// <summary>
+    /// Determines whether a Purchase Invoice item row must emit GL entries per ERPNext PR #63079
+    /// (<c>purchase_invoice/services/gl_composer.py</c>): includes zero-price Standard Cost
+    /// stock-updating purchases whenever <paramref name="voucherWiseStockValue"/> is non-zero,
+    /// even when both <paramref name="baseNetAmount"/> and <paramref name="valuationRate"/> are 0.
+    /// </summary>
+    public static bool ShouldPostItemGlEntry(
+        decimal baseNetAmount,
+        bool updateStock,
+        decimal valuationRate,
+        decimal voucherWiseStockValue)
+    {
+        return baseNetAmount != 0m
+            || (updateStock && (valuationRate != 0m || voucherWiseStockValue != 0m));
+    }
+
     private void RecalculateTotals()
     {
         NetTotal = _items.Sum(i => i.LineTotal);

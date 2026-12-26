@@ -60,6 +60,39 @@ public class DiscountCeilingValidationService : DomainService
     }
 
     /// <summary>
+    /// Validates both percentage AND amount-based discounts against <see cref="Item.MaxDiscount"/>
+    /// per ERPNext PR #63117 (<c>selling_controller.py: validate_max_discount</c>):
+    /// rejects when <paramref name="discountPercentage"/> &gt; <c>MaxDiscount</c> OR when
+    /// <paramref name="rateWithMargin"/> &gt; 0 and <paramref name="discountAmount"/> &gt;
+    /// <c>round(rateWithMargin * MaxDiscount / 100, discountAmountPrecision)</c>.
+    /// </summary>
+    public void ValidateItemDiscount(
+        Item item,
+        decimal discountPercentage,
+        decimal discountAmount,
+        decimal rateWithMargin,
+        int discountAmountPrecision = 2)
+    {
+        ValidateItemDiscount(item, discountPercentage);
+
+        if (item.MaxDiscount.HasValue && item.MaxDiscount.Value > 0m && rateWithMargin > 0m)
+        {
+            var maxAllowedAmount = Math.Round(
+                rateWithMargin * item.MaxDiscount.Value / 100m,
+                discountAmountPrecision,
+                MidpointRounding.AwayFromZero);
+            if (discountAmount > maxAllowedAmount)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.MaxDiscountExceeded)
+                    .WithData("discountAmount", discountAmount)
+                    .WithData("maxDiscount", item.MaxDiscount.Value)
+                    .WithData("itemCode", item.ItemCode)
+                    .WithData("detail", $"Maximum discount for Item {item.ItemCode} is {item.MaxDiscount.Value}%");
+            }
+        }
+    }
+
+    /// <summary>
     /// Batch validates discount percentages for multiple items.
     /// </summary>
     public async Task ValidateDiscountsAsync(IEnumerable<(Guid ItemId, decimal DiscountPercentage)> itemDiscounts)

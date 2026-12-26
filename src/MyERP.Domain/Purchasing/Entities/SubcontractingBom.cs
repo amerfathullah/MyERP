@@ -128,6 +128,29 @@ public class SubcontractingBom : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return (qty, fgQty, effectiveUom);
     }
+
+    /// <summary>
+    /// Resolves the effective BOM for a subcontracted finished-good item per ERPNext PR #63163
+    /// (<c>sales_order/services/subcontracting.py</c> &amp; <c>child_item_update.py</c>):
+    /// accepts an active Subcontracting BOM first, then the variant item's own default BOM,
+    /// and finally falls back to the template item's default BOM for variant finished goods.
+    /// </summary>
+    public static Guid? ResolveSubcontractedFgBom(
+        Guid? activeSubcontractingBomId,
+        Guid? variantDefaultBomId,
+        Guid? templateDefaultBomId)
+    {
+        if (activeSubcontractingBomId.HasValue && activeSubcontractingBomId.Value != Guid.Empty)
+            return activeSubcontractingBomId.Value;
+
+        if (variantDefaultBomId.HasValue && variantDefaultBomId.Value != Guid.Empty)
+            return variantDefaultBomId.Value;
+
+        if (templateDefaultBomId.HasValue && templateDefaultBomId.Value != Guid.Empty)
+            return templateDefaultBomId.Value;
+
+        return null;
+    }
 }
 
 public readonly record struct SubcontractingOrderRowQtySnapshot(

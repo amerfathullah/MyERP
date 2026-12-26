@@ -616,5 +616,39 @@ describe('PosComponent Logic', () => {
       expect(comp.cart[2].serialNo).toBe('SN-001');
       expect(comp.cart[3].serialNo).toBeNull();
     });
+
+    it('blocks opening discount control and mutating discount when allowDiscountChange is false (PR #62940)', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: PosService, useValue: { searchItems: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: PosOpeningService, useValue: { getCurrentOpen: vi.fn().mockReturnValue(of(null)) } },
+          { provide: PosProfileService, useValue: { getForCurrentUser: vi.fn().mockReturnValue(of([])) } },
+          { provide: ConfigStateService, useValue: { getOne: vi.fn().mockReturnValue(null), getSetting: vi.fn().mockReturnValue(null) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PosComponent());
+      comp.addToCart({ id: 'item-1', itemName: 'Widget', sellingPrice: 100 });
+      comp.allowDiscountChange.set(false);
+
+      expect(comp.openDiscountControl()).toBe(false);
+      expect(comp.showDiscountControl()).toBe(false);
+
+      comp.updateDiscount(0, 25);
+      expect(comp.cart[0].discount).toBe(0);
+      expect(comp.cart[0].amount).toBe(100);
+
+      // Re-enabling allows discount edit
+      comp.allowDiscountChange.set(true);
+      expect(comp.openDiscountControl()).toBe(true);
+      comp.updateDiscount(0, 25);
+      expect(comp.cart[0].discount).toBe(25);
+      expect(comp.cart[0].amount).toBe(75);
+    });
   });
 });

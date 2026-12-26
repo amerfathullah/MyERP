@@ -606,6 +606,20 @@ public class SalesOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmendab
 
         return new SalesOrderProformaOnloadSettings(true, defaultProformaPrintFormat);
     }
+
+    /// <summary>
+    /// Propagates the Item master's deferred revenue flag onto a Sales Invoice Item mapped from a
+    /// Sales Order per ERPNext PR #63143 (<c>sales_order/mapper.py: make_sales_invoice</c>).
+    /// </summary>
+    public static (bool EnableDeferredRevenue, Guid? DeferredRevenueAccountId)
+        ResolveMappedInvoiceItemDeferredRevenue(
+            bool itemEnableDeferredRevenue,
+            Guid? itemDeferredRevenueAccountId = null)
+    {
+        return itemEnableDeferredRevenue
+            ? (true, itemDeferredRevenueAccountId)
+            : (false, null);
+    }
 }
 
 public sealed record SalesOrderProformaOnloadSettings(

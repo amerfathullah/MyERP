@@ -81,6 +81,9 @@ export class PosComponent implements OnInit, OnDestroy {
   taxTotal = 0;
   discountTotal = 0;
   grandTotal = 0;
+  /** Honors POS Profile discount control per ERPNext PR #62940 (pos_item_cart.js). */
+  allowDiscountChange = signal<boolean>(true);
+  showDiscountControl = signal<boolean>(false);
 
   // Payment
   payments: PaymentRow[] = [{ mode: 'Cash', amount: 0 }];
@@ -328,7 +331,23 @@ export class PosComponent implements OnInit, OnDestroy {
     this.recalculate();
   }
 
+  /**
+   * Opens the invoice/cart discount control only when POS Profile permits discount changes
+   * per ERPNext PR #62940 (pos_item_cart.js: show_discount_control / highlight_checkout_btn).
+   */
+  openDiscountControl(): boolean {
+    if (!this.allowDiscountChange()) {
+      this.showDiscountControl.set(false);
+      return false;
+    }
+    this.showDiscountControl.set(true);
+    return true;
+  }
+
   updateDiscount(index: number, discount: number): void {
+    if (!this.allowDiscountChange()) {
+      return;
+    }
     const item = this.cart[index];
     item.discount = Math.min(100, Math.max(0, discount));
     item.amount = item.qty * item.rate * (1 - item.discount / 100);

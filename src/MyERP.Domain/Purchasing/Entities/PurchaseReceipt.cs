@@ -355,4 +355,33 @@ public class PurchaseReceipt : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
 
         return rejectedQty * baseNetRate;
     }
+
+    /// <summary>
+    /// Determines whether a Purchase Receipt item row must emit perpetual-inventory or fixed-asset
+    /// GL entries per ERPNext PR #63079 (<c>purchase_receipt/services/gl_composer.py</c>):
+    /// includes zero-price Standard Cost receipts whenever <paramref name="stockValueDifference"/> is non-zero,
+    /// even when <paramref name="valuationRate"/> is 0.
+    /// </summary>
+    public static bool ShouldPostPerpetualStockGlEntry(
+        decimal qty,
+        decimal valuationRate,
+        decimal stockValueDifference,
+        bool isReturn,
+        bool isPerpetualInventory,
+        bool isStockItem,
+        bool isFixedAsset,
+        bool hasPurchaseInvoice)
+    {
+        if (qty == 0m)
+        {
+            return false;
+        }
+
+        if (valuationRate == 0m && stockValueDifference == 0m && !isReturn)
+        {
+            return false;
+        }
+
+        return (isPerpetualInventory && isStockItem) || (isFixedAsset && !hasPurchaseInvoice);
+    }
 }
