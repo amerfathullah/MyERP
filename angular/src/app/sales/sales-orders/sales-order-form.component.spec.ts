@@ -220,4 +220,40 @@ describe('SalesOrderFormComponent warehouse scoping', () => {
     comp.form.patchValue({ companyId: 'comp-2' });
     expect(warehouseMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
   });
+
+  it('prefills customerId from queryParams and resolves customer price list and payment terms', () => {
+    const partyDetails = {
+      getCustomerDetails: vi.fn().mockReturnValue(of({
+        priceListId: 'pl-sell-1',
+        defaultPaymentTermsTemplateId: 'pt-net30',
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: { customerId: 'cust-42' } } } },
+        { provide: TaxCalculationService, useValue: { calculate: vi.fn().mockReturnValue({ netTotal: 0, taxLines: [], totalTax: 0, grandTotal: 0 }) } },
+        { provide: SalesOrderService, useValue: { get: vi.fn() } },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PaymentTermsTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: TaxCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: TaxRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PartyDetailsService, useValue: partyDetails },
+        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SalesOrderFormComponent());
+    comp.ngOnInit();
+
+    expect(comp.form.get('customerId')?.value).toBe('cust-42');
+    expect(partyDetails.getCustomerDetails).toHaveBeenCalledWith({ partyId: 'cust-42', companyId: 'comp-1' });
+    expect(comp.form.get('priceListId')?.value).toBe('pl-sell-1');
+    expect(comp.form.get('paymentTermsTemplateId')?.value).toBe('pt-net30');
+  });
 });

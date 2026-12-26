@@ -390,5 +390,61 @@ describe('PurchaseInvoice form DTO mapping', () => {
       expect(comp.warehouses().map(w => w.id)).toEqual(['wh-2']);
       expect(taxTemplateMock.getActiveTemplates).toHaveBeenCalledWith('comp-2', expect.anything());
     });
+
+    it('prefills supplierId from queryParams and preserves LHDN originalInvoiceUuid/exchangeRate on returnAgainst', () => {
+      const partyDetails = { getSupplierDetails: vi.fn().mockReturnValue(of({ tin: 'C77889900', priceListId: 'pl-b1' })) };
+      const buildComp = (queryParams: Record<string, string>) => {
+        const injector = Injector.create({
+          providers: [
+            { provide: FormBuilder, useValue: new FormBuilder() },
+            { provide: Router, useValue: { navigate: vi.fn() } },
+            { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams } } },
+            { provide: TaxCalculationService, useValue: new TaxCalculationService() },
+            {
+              provide: PurchaseInvoiceService,
+              useValue: {
+                get: vi.fn().mockReturnValue(of({
+                  id: 'pi-orig',
+                  invoiceNumber: 'PINV-2026-005',
+                  lhdnUuid: 'UUID-PI-005',
+                  supplierTin: 'C77889900',
+                  companyId: 'comp-1',
+                  supplierId: 'sup-1',
+                  currencyCode: 'USD',
+                  exchangeRate: 4.4,
+                  taxAmount: 0,
+                  items: [{ itemId: 'itm-1', description: 'Raw', quantity: 3, unitPrice: 50, taxAmount: 0 }],
+                })),
+              },
+            },
+            { provide: SupplierService, useValue: { get: vi.fn().mockReturnValue(of({})), getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+            { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+            { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+            { provide: PaymentTermsTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+            { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() } },
+            { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+            { provide: PartyDetailsService, useValue: partyDetails },
+            { provide: TaxCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+            { provide: TaxRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+            { provide: TaxChargesTemplateService, useValue: { getActiveTemplates: vi.fn().mockReturnValue(of([])), getDefault: vi.fn().mockReturnValue(of(null)) } },
+            { provide: CurrencyExchangeService, useValue: { getRate: vi.fn().mockReturnValue(of({ rate: 4.4 })) } },
+            { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          ],
+        });
+        const comp = runInInjectionContext(injector, () => new PurchaseInvoiceFormComponent());
+        comp.ngOnInit();
+        return comp;
+      };
+
+      const quickComp = buildComp({ supplierId: 'sup-55' });
+      expect(quickComp.form.get('supplierId')?.value).toBe('sup-55');
+      expect(partyDetails.getSupplierDetails).toHaveBeenCalledWith({ partyId: 'sup-55', companyId: 'comp-1' });
+
+      const retComp = buildComp({ returnAgainst: 'pi-orig' });
+      expect(retComp.form.get('originalInvoiceNumber')?.value).toBe('PINV-2026-005');
+      expect(retComp.form.get('originalInvoiceUuid')?.value).toBe('UUID-PI-005');
+      expect(retComp.form.get('exchangeRate')?.value).toBe(4.4);
+      expect(retComp.isMultiCurrency()).toBe(true);
+    });
   });
 });

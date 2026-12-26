@@ -277,6 +277,8 @@ public abstract class DocumentAmendmentParityTests<TStartupModule> : MyERPApplic
             await poRepo.InsertAsync(po, autoSave: true);
 
             var amendedPoDto = await poService.AmendAsync(po.Id);
+            amendedPoDto.CurrencyCode.ShouldBe("USD");
+            amendedPoDto.ExchangeRate.ShouldBe(4.4m);
             var amendedPo = await poRepo.GetAsync(amendedPoDto.Id, includeDetails: true);
             amendedPo.CostCenterId.ShouldBe(costCenterId);
             amendedPo.ProjectId.ShouldBe(projectId);

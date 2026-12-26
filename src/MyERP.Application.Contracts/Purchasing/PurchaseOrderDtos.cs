@@ -14,6 +14,8 @@ public class PurchaseOrderDto : EntityDto<Guid>
     public Guid SupplierId { get; set; }
     public string? SupplierName { get; set; }
     public Guid? PriceListId { get; set; }
+    public string CurrencyCode { get; set; } = "MYR";
+    public decimal ExchangeRate { get; set; } = 1m;
     public decimal NetTotal { get; set; }
     public decimal TaxAmount { get; set; }
     public decimal GrandTotal { get; set; }
@@ -88,6 +90,9 @@ public class CreatePurchaseOrderDto
     public Guid? ProjectId { get; set; }
     /// <summary>Buying Price List. When omitted, defaults from Supplier.DefaultPriceListId.</summary>
     public Guid? PriceListId { get; set; }
+    [StringLength(3)]
+    public string? CurrencyCode { get; set; }
+    public decimal? ExchangeRate { get; set; }
     public string? Notes { get; set; }
     public string? Remarks { get; set; }
     public Guid? ShippingAddressId { get; set; }

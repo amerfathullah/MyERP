@@ -150,22 +150,46 @@ export class PurchaseOrderFormComponent implements OnInit {
       this.service.get(this.entityId!).subscribe(po => {
         // Resolve warehouse from first item (header-level representation)
         const itemWarehouse = (po.items ?? []).find((i: any) => i.warehouseId)?.warehouseId ?? '';
+        const baseCurrency = this.companyContext.currentCurrency?.() || 'MYR';
         this.form.patchValue({
           companyId: po.companyId,
           supplierId: po.supplierId,
           orderDate: po.orderDate,
           expectedDeliveryDate: po.expectedDeliveryDate ?? '',
-          notes: '',
+          currencyCode: po.currencyCode || baseCurrency,
+          exchangeRate: po.exchangeRate && po.exchangeRate > 0 ? po.exchangeRate : 1,
+          notes: (po as any).notes ?? '',
           remarks: (po as any).remarks ?? '',
           shippingAddressId: (po as any).shippingAddressId ?? '',
           customerId: (po as any).customerId ?? '',
           warehouseId: itemWarehouse,
           priceListId: po.priceListId ?? '',
         });
+        if (po.currencyCode && po.currencyCode !== baseCurrency) {
+          this.isMultiCurrency.set(true);
+        }
         po.items?.forEach(item => this.addItemRow(item));
       });
     } else {
-      this.addItemRow();
+      const qp = this.route.snapshot?.queryParams ?? {};
+      const fromMr = this.route.snapshot?.queryParamMap?.get('fromMr') ?? qp['fromMr'];
+      const qSupplierId = this.route.snapshot?.queryParamMap?.get('supplierId') ?? qp['supplierId'];
+      const qItemId = this.route.snapshot?.queryParamMap?.get('itemId') ?? qp['itemId'];
+
+      if (qSupplierId) {
+        this.form.patchValue({ supplierId: qSupplierId });
+        this.onSupplierChanged();
+      }
+
+      if (fromMr) {
+        this.addItemRow();
+        this.loadItemsFromMaterialRequest(fromMr);
+      } else if (qItemId) {
+        this.addItemRow({ itemId: qItemId });
+        this.onItemSelected(0, { id: qItemId } as any);
+      } else {
+        this.addItemRow();
+      }
     }
   }
 
@@ -415,8 +439,8 @@ export class PurchaseOrderFormComponent implements OnInit {
     this.calcResult = this.taxCalc.calculate(itemValues, this.selectedTaxRules());
   }
 
-  /** Load pending items from Material Requests (Purchase type) for this company. */
-  loadItemsFromMaterialRequest(): void {
+  /** Load pending items from Material Requests (Purchase type) for this company, optionally filtered to a single MR. */
+  loadItemsFromMaterialRequest(materialRequestId?: string): void {
     const companyId = this.form.get('companyId')?.value || undefined;
     const supplierId = this.form.get('supplierId')?.value || undefined;
     if (!companyId) {
@@ -425,15 +449,22 @@ export class PurchaseOrderFormComponent implements OnInit {
     }
     this.isLoadingMrItems.set(true);
     this.service.getPendingMaterialRequestItems(companyId, supplierId).subscribe({
-      next: (mrItems: any[]) => {
+      next: (allMrItems: any[]) => {
         this.isLoadingMrItems.set(false);
-        if (!mrItems || mrItems.length === 0) {
+        const mrItems = materialRequestId
+          ? (allMrItems ?? []).filter(m => m.materialRequestId === materialRequestId)
+          : (allMrItems ?? []);
+        if (mrItems.length === 0) {
           this.toaster.info('::NoPendingMaterialRequestItems');
           return;
         }
         // Clear existing items and load from MR
         while (this.items.length > 0) this.items.removeAt(0);
         this.blanketOrderInfo.set({});
+        const firstWarehouseId = mrItems.find(m => m.warehouseId)?.warehouseId;
+        if (firstWarehouseId && !this.form.get('warehouseId')?.value) {
+          this.form.patchValue({ warehouseId: firstWarehouseId });
+        }
         mrItems.forEach(mrItem => {
           this.addItemRow({
             itemId: mrItem.itemId,
@@ -477,7 +508,7 @@ export class PurchaseOrderFormComponent implements OnInit {
           this.addItemRow({
             itemId: sqItem.itemId,
             description: sqItem.description || sqItem.itemName,
-            quantity: sqItem.quantity,
+            quantity: (sqItem.pendingOrderQty && sqItem.pendingOrderQty > 0 ? sqItem.pendingOrderQty : undefined) ?? sqItem.qty ?? sqItem.quantity ?? 1,
             unitPrice: sqItem.rate || sqItem.unitPrice || 0,
             taxAmount: 0,
             uom: sqItem.uom || 'Unit',

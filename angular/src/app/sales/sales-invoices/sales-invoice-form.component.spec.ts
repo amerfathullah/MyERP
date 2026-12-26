@@ -684,5 +684,65 @@ describe('SalesInvoice form calculations', () => {
       expect(getRateMock).toHaveBeenCalledWith('EUR', 'MYR', expect.any(String));
       expect(comp.form.get('exchangeRate')?.value).toBe(4.85);
     });
+
+    it('prefills customerId from queryParams and preserves LHDN originalInvoiceUuid/exchangeRate/buyerTin on returnAgainst', () => {
+      const partyDetails = { getCustomerDetails: vi.fn().mockReturnValue(of({ tin: 'C11223344', priceListId: 'pl-1' })) };
+      const buildComp = (queryParams: Record<string, string>) => {
+        const injector = Injector.create({
+          providers: [
+            { provide: FormBuilder, useValue: new FormBuilder() },
+            { provide: Router, useValue: { navigate: vi.fn() } },
+            { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams } } },
+            { provide: TaxCalculationService, useValue: new TaxCalculationService() },
+            {
+              provide: SalesInvoiceService,
+              useValue: {
+                get: vi.fn().mockReturnValue(of({
+                  id: 'si-orig',
+                  invoiceNumber: 'SINV-2026-009',
+                  lhdnUuid: 'UUID-ORIG-009',
+                  buyerTin: 'C55667788',
+                  companyId: 'comp-1',
+                  customerId: 'cust-1',
+                  customerName: 'Acme',
+                  currencyCode: 'USD',
+                  exchangeRate: 4.55,
+                  taxAmount: 0,
+                  items: [{ itemId: 'itm-1', description: 'Svc', quantity: 2, unitPrice: 100, taxAmount: 0 }],
+                })),
+              },
+            },
+            { provide: SalesOrderService, useValue: { getBillableSalesOrders: vi.fn().mockReturnValue(of([])) } },
+            { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+            { provide: SalesPersonService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+            { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+            { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+            { provide: PaymentTermsTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+            { provide: CurrencyExchangeService, useValue: { getRate: vi.fn().mockReturnValue(of({ rate: 4.55 })) } },
+            { provide: PartyDetailsService, useValue: partyDetails },
+            { provide: TaxCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+            { provide: TaxRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+            { provide: TaxChargesTemplateService, useValue: { getActiveTemplates: vi.fn().mockReturnValue(of([])), getDefault: vi.fn().mockReturnValue(of(null)) } },
+            { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+            { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() } },
+            { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          ],
+        });
+        const comp = runInInjectionContext(injector, () => new SalesInvoiceFormComponent());
+        comp.ngOnInit();
+        return comp;
+      };
+
+      const quickComp = buildComp({ customerId: 'cust-88' });
+      expect(quickComp.form.get('customerId')?.value).toBe('cust-88');
+      expect(partyDetails.getCustomerDetails).toHaveBeenCalledWith({ partyId: 'cust-88', companyId: 'comp-1' });
+
+      const retComp = buildComp({ returnAgainst: 'si-orig' });
+      expect(retComp.form.get('originalInvoiceNumber')?.value).toBe('SINV-2026-009');
+      expect(retComp.form.get('originalInvoiceUuid')?.value).toBe('UUID-ORIG-009');
+      expect(retComp.form.get('buyerTin')?.value).toBe('C55667788');
+      expect(retComp.form.get('exchangeRate')?.value).toBe(4.55);
+      expect(retComp.isMultiCurrency()).toBe(true);
+    });
   });
 });

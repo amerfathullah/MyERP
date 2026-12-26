@@ -282,24 +282,33 @@ export class PurchaseInvoiceFormComponent implements OnInit {
         invoice.items?.forEach((item: any) => this.addItemRow(item));
       });
     } else {
-      const returnAgainst = this.route.snapshot.queryParams['returnAgainst'];
+      const qp = this.route.snapshot?.queryParams ?? {};
+      const returnAgainst = qp['returnAgainst'];
+      const qSupplierId = this.route.snapshot?.queryParamMap?.get('supplierId') ?? qp['supplierId'];
       if (returnAgainst) {
         this.service.get(returnAgainst).subscribe((source: any) => {
+          const baseCurrency = this.companyContext.currentCurrency?.() || 'MYR';
           this.form.patchValue({
             companyId: source.companyId,
             supplierId: source.supplierId,
             supplierTin: source.supplierTin,
             issueDate: todayLocalDate(),
-            currencyCode: source.currencyCode,
+            currencyCode: source.currencyCode || baseCurrency,
+            exchangeRate: source.exchangeRate && source.exchangeRate > 0 ? source.exchangeRate : 1,
             notes: `Debit Note against ${source.invoiceNumber}`,
             isReturn: true,
             isDebitNote: false,
             isReturnRefund: false,
             eInvoiceDocType: 12,
             returnAgainstId: returnAgainst,
+            originalInvoiceNumber: source.invoiceNumber ?? '',
+            originalInvoiceUuid: source.lhdnUuid ?? '',
             updateBilledAmountInPurchaseOrder: true,
             priceListId: source.priceListId ?? '',
           });
+          if (source.currencyCode && source.currencyCode !== baseCurrency) {
+            this.isMultiCurrency.set(true);
+          }
           // Per ERPNext PR #66918: return keeps taxes of source document; clear if source had no taxes
           if (!(source.taxAmount > 0) && (source.items ?? []).every((i: any) => !(i?.taxAmount > 0))) {
             this.selectedTaxRules.set([]);
@@ -309,6 +318,8 @@ export class PurchaseInvoiceFormComponent implements OnInit {
           });
           this.recalculate();
         });
+      } else if (qSupplierId) {
+        this.form.patchValue({ supplierId: qSupplierId });
       }
     }
   }

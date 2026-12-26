@@ -147,6 +147,8 @@ export interface CreatePurchaseOrderDto {
   costCenterId?: string | null;
   projectId?: string | null;
   priceListId?: string | null;
+  currencyCode?: string | null;
+  exchangeRate?: number | null;
   notes?: string | null;
   remarks?: string | null;
   shippingAddressId?: string | null;
@@ -938,6 +940,8 @@ export interface PurchaseOrderDto extends EntityDto<string> {
   supplierId?: string;
   supplierName?: string | null;
   priceListId?: string | null;
+  currencyCode?: string;
+  exchangeRate?: number;
   netTotal?: number;
   taxAmount?: number;
   grandTotal?: number;

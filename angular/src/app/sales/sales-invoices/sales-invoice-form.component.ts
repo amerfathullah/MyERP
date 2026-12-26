@@ -274,14 +274,18 @@ export class SalesInvoiceFormComponent implements OnInit {
 
     if (this.isEditMode) {
       this.service.get(this.entityId!).subscribe((invoice) => {
+        const baseCurrency = this.companyContext.currentCurrency?.() || 'MYR';
         this.form.patchValue({
           invoiceNumber: invoice.invoiceNumber,
           companyId: invoice.companyId,
           customerId: invoice.customerId,
           customerName: invoice.customerName,
+          buyerTin: invoice.buyerTin ?? '',
           issueDate: invoice.issueDate,
           dueDate: invoice.dueDate,
-          currencyCode: invoice.currencyCode,
+          currencyCode: invoice.currencyCode || baseCurrency,
+          exchangeRate: invoice.exchangeRate && invoice.exchangeRate > 0 ? invoice.exchangeRate : 1,
+          notes: invoice.notes ?? '',
           priceListId: invoice.priceListId ?? '',
           isReturn: invoice.isReturn ?? false,
           isDebitNote: invoice.isDebitNote ?? false,
@@ -292,6 +296,9 @@ export class SalesInvoiceFormComponent implements OnInit {
           originalInvoiceNumber: invoice.originalInvoiceNumber ?? '',
           originalInvoiceUuid: invoice.originalInvoiceUuid ?? '',
         });
+        if (invoice.currencyCode && invoice.currencyCode !== baseCurrency) {
+          this.isMultiCurrency.set(true);
+        }
         // Per MyInvois public/js/sales.js: disable isSubmitToLhdn when already merged into a Consolidated Invoice
         if ((invoice as any).consolidatedSalesInvoiceId) {
           this.form.get('isSubmitToLhdn')?.disable({ emitEvent: false });
@@ -307,21 +314,30 @@ export class SalesInvoiceFormComponent implements OnInit {
         }
       });
     } else {
-      // Check for duplicate-from param
-      const duplicateFrom = this.route.snapshot.queryParams['duplicateFrom'];
-      const returnAgainst = this.route.snapshot.queryParams['returnAgainst'];
+      // Check for duplicate-from, returnAgainst, or customerId quick-create params
+      const qp = this.route.snapshot?.queryParams ?? {};
+      const duplicateFrom = qp['duplicateFrom'];
+      const returnAgainst = qp['returnAgainst'];
+      const qCustomerId = this.route.snapshot?.queryParamMap?.get('customerId') ?? qp['customerId'];
       if (duplicateFrom) {
         this.service.get(duplicateFrom).subscribe((source) => {
+          const baseCurrency = this.companyContext.currentCurrency?.() || 'MYR';
           this.isMappedDocument = true;
           this.lastDocumentCurrency = source.currencyCode ?? null;
           this.form.patchValue({
             companyId: source.companyId,
             customerId: source.customerId,
             customerName: source.customerName,
+            buyerTin: source.buyerTin ?? '',
             issueDate: todayLocalDate(),
-            currencyCode: source.currencyCode,
+            currencyCode: source.currencyCode || baseCurrency,
+            exchangeRate: source.exchangeRate && source.exchangeRate > 0 ? source.exchangeRate : 1,
+            notes: source.notes ?? '',
             priceListId: source.priceListId ?? '',
           });
+          if (source.currencyCode && source.currencyCode !== baseCurrency) {
+            this.isMultiCurrency.set(true);
+          }
           source.items?.forEach((item) => this.addItemRow({
             ...item,
             salesOrderItemId: null,
@@ -331,22 +347,30 @@ export class SalesInvoiceFormComponent implements OnInit {
         });
       } else if (returnAgainst) {
         this.service.get(returnAgainst).subscribe((source) => {
+          const baseCurrency = this.companyContext.currentCurrency?.() || 'MYR';
           this.isMappedDocument = true;
           this.lastDocumentCurrency = source.currencyCode ?? null;
           this.form.patchValue({
             companyId: source.companyId,
             customerId: source.customerId,
             customerName: source.customerName,
+            buyerTin: source.buyerTin ?? '',
             issueDate: todayLocalDate(),
-            currencyCode: source.currencyCode,
+            currencyCode: source.currencyCode || baseCurrency,
+            exchangeRate: source.exchangeRate && source.exchangeRate > 0 ? source.exchangeRate : 1,
             notes: `Credit Note against ${source.invoiceNumber}`,
             isReturn: true,
             isDebitNote: false,
             isReturnRefund: false,
             eInvoiceDocType: 2,
             returnAgainstId: returnAgainst,
+            originalInvoiceNumber: source.invoiceNumber ?? '',
+            originalInvoiceUuid: source.lhdnUuid ?? '',
             priceListId: source.priceListId ?? '',
           });
+          if (source.currencyCode && source.currencyCode !== baseCurrency) {
+            this.isMultiCurrency.set(true);
+          }
           this.returnAgainstNumber.set(source.invoiceNumber ?? '');
           // Per ERPNext PR #66918: return keeps taxes of source document; clear if source had no taxes
           if (!(source.taxAmount > 0) && (source.items ?? []).every(i => !(i?.taxAmount > 0))) {
@@ -360,6 +384,8 @@ export class SalesInvoiceFormComponent implements OnInit {
           });
           this.recalculate();
         });
+      } else if (qCustomerId) {
+        this.form.patchValue({ customerId: qCustomerId });
       }
     }
   }

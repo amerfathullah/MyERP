@@ -155,6 +155,14 @@ export class SalesOrderFormComponent implements OnInit {
         this.resolveCustomerDetails(cid);
       }
     });
+
+    if (!this.isEditMode) {
+      const qCustomerId = this.route.snapshot?.queryParamMap?.get('customerId')
+        ?? this.route.snapshot?.queryParams?.['customerId'];
+      if (qCustomerId && !this.form.get('customerId')?.value) {
+        this.form.patchValue({ customerId: qCustomerId });
+      }
+    }
   }
 
   private resolveCustomerDetails(customerId: string): void {

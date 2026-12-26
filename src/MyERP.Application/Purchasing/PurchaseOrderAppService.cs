@@ -351,6 +351,10 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
 
         var orderNumber = await _numberGenerator.GenerateAsync("PurchaseOrder", input.CompanyId);
         var po = new PurchaseOrder(GuidGenerator.Create(), input.CompanyId, input.SupplierId, orderNumber, input.OrderDate);
+        if (!string.IsNullOrWhiteSpace(input.CurrencyCode))
+            po.CurrencyCode = input.CurrencyCode.Trim().ToUpperInvariant();
+        if (input.ExchangeRate.HasValue && input.ExchangeRate.Value > 0m)
+            po.ExchangeRate = input.ExchangeRate.Value;
         po.ExpectedDeliveryDate = input.ExpectedDeliveryDate;
         po.ProjectId = input.ProjectId;
         if (!input.CostCenterId.HasValue && input.ProjectId.HasValue)
@@ -1103,6 +1107,10 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
 
         order.CostCenterId = input.CostCenterId;
         order.ProjectId = input.ProjectId;
+        if (!string.IsNullOrWhiteSpace(input.CurrencyCode))
+            order.CurrencyCode = input.CurrencyCode.Trim().ToUpperInvariant();
+        if (input.ExchangeRate.HasValue && input.ExchangeRate.Value > 0m)
+            order.ExchangeRate = input.ExchangeRate.Value;
 
         var supplierChanged = order.SupplierId != input.SupplierId;
         order.OrderDate = input.OrderDate;

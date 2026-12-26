@@ -335,5 +335,74 @@ describe('PurchaseOrder form item calculations', () => {
       expect(warehouseMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
       expect(comp.warehouses().map(w => w.id)).toEqual(['wh-2']);
     });
+
+    it('prefills supplierId and filters pending MR items when opened with fromMr and fixes SQ qty mapping', () => {
+      const poService = {
+        getPendingMaterialRequestItems: vi.fn().mockReturnValue(of([
+          { materialRequestId: 'mr-1', materialRequestItemId: 'mri-1', itemId: 'itm-1', itemName: 'Steel', pendingQty: 7, uom: 'Kg', warehouseId: 'wh-mr' },
+          { materialRequestId: 'mr-other', materialRequestItemId: 'mri-2', itemId: 'itm-2', itemName: 'Other', pendingQty: 3, uom: 'Unit', warehouseId: 'wh-x' },
+        ])),
+      };
+      const supplierService = {
+        get: vi.fn().mockReturnValue(of({ id: 'sup-7', name: 'Vendor 7' })),
+        getList: vi.fn().mockReturnValue(of({ items: [] })),
+      };
+      const sqService = {
+        getList: vi.fn().mockReturnValue(of({ items: [] })),
+        get: vi.fn().mockReturnValue(of({
+          id: 'sq-1',
+          supplierId: 'sup-7',
+          items: [{ id: 'sqi-1', itemId: 'itm-1', itemName: 'Steel', qty: 12, pendingOrderQty: 9, rate: 45, uom: 'Kg' }],
+        })),
+      };
+      const partyDetails = { getSupplierDetails: vi.fn().mockReturnValue(of({ tin: 'C9988', priceListId: 'pl-buy' })) };
+
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          {
+            provide: ActivatedRoute,
+            useValue: {
+              snapshot: {
+                paramMap: { get: () => null },
+                queryParams: { fromMr: 'mr-1', supplierId: 'sup-7' },
+              },
+            },
+          },
+          { provide: PurchaseOrderService, useValue: poService },
+          { provide: SupplierService, useValue: supplierService },
+          { provide: SupplierQuotationService, useValue: sqService },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ItemDetailsService, useValue: { getItemDetails: vi.fn().mockReturnValue(of({})) } },
+          { provide: PartyDetailsService, useValue: partyDetails },
+          { provide: CurrencyExchangeService, useValue: {} },
+          { provide: TaxCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: TaxRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: TaxCalculationService, useValue: {} },
+          { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: ToasterService, useValue: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), success: vi.fn() } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PurchaseOrderFormComponent());
+      comp.ngOnInit();
+
+      expect(comp.form.get('supplierId')?.value).toBe('sup-7');
+      expect(partyDetails.getSupplierDetails).toHaveBeenCalledWith({ partyId: 'sup-7', companyId: 'comp-1' });
+      expect(comp.form.get('warehouseId')?.value).toBe('wh-mr');
+      expect(comp.items.length).toBe(1);
+      expect(comp.items.at(0).get('itemId')?.value).toBe('itm-1');
+      expect(comp.items.at(0).get('quantity')?.value).toBe(7);
+      expect(comp.items.at(0).get('materialRequestItemId')?.value).toBe('mri-1');
+
+      comp.loadItemsFromSupplierQuotation('sq-1');
+      expect(comp.items.length).toBe(1);
+      expect(comp.items.at(0).get('quantity')?.value).toBe(9);
+      expect(comp.items.at(0).get('unitPrice')?.value).toBe(45);
+    });
   });
 });
