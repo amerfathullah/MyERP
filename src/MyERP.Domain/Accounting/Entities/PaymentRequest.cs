@@ -311,6 +311,63 @@ public class PaymentRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", "Not permitted to submit Payment Request.");
         }
     }
+
+    /// <summary>
+    /// Resolves the default company Bank Account for a Payment Request without a gateway per ERPNext PR #72464
+    /// (<c>bank_account.py: get_default_company_bank_account</c>):
+    /// only reads a party-level default bank account when the party type actually supports the field
+    /// (e.g. Customer/Supplier, NOT Student/Fees), and verifies the bank account belongs to
+    /// <paramref name="companyId"/> and is enabled before falling back to <paramref name="companyDefaultBankAccountId"/>.
+    /// </summary>
+    public static Guid? ResolveDefaultCompanyBankAccountForParty(
+        bool partyTypeHasDefaultBankAccountField,
+        Guid? partyDefaultBankAccountId,
+        Guid? partyBankAccountCompanyId,
+        bool partyBankAccountDisabled,
+        Guid companyId,
+        Guid? companyDefaultBankAccountId)
+    {
+        if (partyTypeHasDefaultBankAccountField
+            && partyDefaultBankAccountId.HasValue
+            && partyDefaultBankAccountId.Value != Guid.Empty
+            && partyBankAccountCompanyId == companyId
+            && !partyBankAccountDisabled)
+        {
+            return partyDefaultBankAccountId.Value;
+        }
+
+        return companyDefaultBankAccountId;
+    }
+
+    /// <summary>
+    /// Computes the remaining amount an Order Payment Request may still request per ERPNext PR #72137
+    /// (commit <c>77ffa99d51</c>): deducts not only direct order advances (<paramref name="orderAdvancePaid"/>)
+    /// and existing active requests, but also amounts already paid on invoices billed against the order
+    /// (<paramref name="billedInvoicesPaidAmount"/>) so already-settled order amounts are never requested again.
+    /// </summary>
+    public static decimal CalculateRequestableOrderAmount(
+        decimal orderGrandTotal,
+        decimal orderAdvancePaid,
+        decimal billedInvoicesPaidAmount,
+        decimal existingRequestedAmount,
+        int precision = 2)
+    {
+        var remaining = orderGrandTotal - orderAdvancePaid - billedInvoicesPaidAmount - existingRequestedAmount;
+        return Math.Max(0m, Math.Round(remaining, precision, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>
+    /// Caps a Payment Order payout at the amount still owed on the referenced voucher per ERPNext PR #72137
+    /// (commit <c>a20c37e4c4</c>): never pays more than <c>max(referenceOwedAmount, 0)</c>.
+    /// </summary>
+    public static decimal CalculatePaymentOrderPayableAmount(
+        decimal referenceOwedAmount,
+        decimal requestedAmount,
+        int precision = 2)
+    {
+        var capped = Math.Min(Math.Max(requestedAmount, 0m), Math.Max(referenceOwedAmount, 0m));
+        return Math.Round(capped, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public enum PaymentRequestStatus

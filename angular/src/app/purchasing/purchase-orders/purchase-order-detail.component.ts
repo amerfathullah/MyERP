@@ -81,7 +81,7 @@ export class PurchaseOrderDetailComponent implements OnInit {
 
   // Update Items inline editing state
   isEditingItems = signal(false);
-  editableItems = signal<Array<{ itemId: string; quantity: number; unitPrice: number; description: string; receivedQty: number }>>([]);
+  editableItems = signal<Array<{ itemId: string; quantity: number; unitPrice: number; description: string; receivedQty: number; uom?: string; conversionFactor?: number }>>([]);
   removedItemIds = signal<string[]>([]);
   isSavingItems = signal(false);
 
@@ -471,6 +471,23 @@ export class PurchaseOrderDetailComponent implements OnInit {
   removeEditableItem(itemId: string): void {
     this.editableItems.set(this.editableItems().filter(i => i.itemId !== itemId));
     this.removedItemIds.set([...this.removedItemIds(), itemId]);
+  }
+
+  /**
+   * Updates conversionFactor on the matched Update Items row while ignoring stale async responses
+   * for a UOM the row no longer holds (ERPNext PR #72657, commit 70d2c8602d).
+   */
+  applyEditableItemConversionFactor(rowItemId: string, requestedUom: string, newConversionFactor: number): boolean {
+    const rows = this.editableItems();
+    const target = rows.find(r => r.itemId === rowItemId);
+    if (!target || target.uom !== requestedUom || target.conversionFactor === newConversionFactor) {
+      return false;
+    }
+
+    this.editableItems.set(
+      rows.map(r => (r.itemId === rowItemId ? { ...r, conversionFactor: newConversionFactor } : r))
+    );
+    return true;
   }
 
   /** Save updated items to backend */

@@ -572,5 +572,22 @@ describe('SalesOrderDetailComponent Logic', () => {
       comp.order = { id: 'so-1', status: 'ToDeliverAndBill', items: [] } as any;
       expect(comp.workflowActions.some(a => a.name === 'cancel_reservations')).toBe(false);
     });
+
+    it('updates conversion factor on changed Update Items row and ignores stale UOM replies (ERPNext PR #72657)', () => {
+      const { comp } = createComponent();
+      comp.editableItems.set([
+        { itemId: 'soi-1', quantity: 5, unitPrice: 20, description: 'Widget', deliveredQty: 0, uom: 'Case', conversionFactor: 1 },
+      ]);
+
+      expect(comp.applyEditableItemConversionFactor('soi-1', 'Case', 24)).toBe(true);
+      expect(comp.editableItems()[0].conversionFactor).toBe(24);
+
+      // Same conversion factor -> no-op
+      expect(comp.applyEditableItemConversionFactor('soi-1', 'Case', 24)).toBe(false);
+
+      // Late response for stale UOM -> ignored
+      expect(comp.applyEditableItemConversionFactor('soi-1', 'Box', 10)).toBe(false);
+      expect(comp.editableItems()[0].conversionFactor).toBe(24);
+    });
   });
 });

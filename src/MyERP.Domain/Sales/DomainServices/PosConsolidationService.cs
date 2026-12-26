@@ -534,7 +534,165 @@ public class PosConsolidationService : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Validates a POS Profile's <c>ChangeAdjustmentAccount</c> per ERPNext PR #71423
+    /// (<c>pos_profile.py: validate_accounting_accounts</c>): must belong to the profile's company,
+    /// must not be a group account, and must be a Profit and Loss account (Revenue or Expense).
+    /// </summary>
+    public static void ValidatePosProfileChangeAdjustmentAccount(
+        Guid profileCompanyId,
+        (Guid AccountId, Guid CompanyId, bool IsGroup, Accounting.AccountType AccountType)? changeAdjustmentAccount)
+    {
+        if (!changeAdjustmentAccount.HasValue)
+        {
+            return;
+        }
+
+        var acc = changeAdjustmentAccount.Value;
+        if (acc.CompanyId != profileCompanyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("field", "ChangeAdjustmentAccount")
+                .WithData("detail", "Change Adjustment Account does not belong to the POS Profile Company.");
+        }
+
+        if (acc.IsGroup)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "ChangeAdjustmentAccount")
+                .WithData("detail", "Change Adjustment Account cannot be a group.");
+        }
+
+        if (acc.AccountType is not (Accounting.AccountType.Revenue or Accounting.AccountType.Expense))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "ChangeAdjustmentAccount")
+                .WithData("detail", "Change Adjustment Account must be a Profit and Loss account.");
+        }
+    }
+
+    /// <summary>
+    /// Validates that all POS Invoices in a single merge log with a non-zero <c>ChangeAdjustment</c>
+    /// post to the same <c>ChangeAdjustmentAccount</c> and returns that single account (or <c>null</c>
+    /// if none had a change adjustment) per ERPNext PR #71423
+    /// (<c>pos_invoice_merge_log.py: validate_change_adjustment_account / get_change_adjustment_accounts</c>).
+    /// </summary>
+    public static Guid? ValidateAndResolveChangeAdjustmentAccountForMerge(
+        IEnumerable<(decimal ChangeAdjustment, Guid? ChangeAdjustmentAccountId, string? AccountName)>? invoices)
+    {
+        if (invoices == null)
+        {
+            return null;
+        }
+
+        var distinctAccounts = invoices
+            .Where(i => i.ChangeAdjustment != 0m && i.ChangeAdjustmentAccountId.HasValue && i.ChangeAdjustmentAccountId.Value != Guid.Empty)
+            .GroupBy(i => i.ChangeAdjustmentAccountId!.Value)
+            .Select(g => (AccountId: g.Key, Name: g.Select(x => x.AccountName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? g.Key.ToString()))
+            .OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (distinctAccounts.Count > 1)
+        {
+            var names = string.Join(", ", distinctAccounts.Select(a => a.Name));
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("accounts", names)
+                .WithData("detail", $"POS Invoices with Change Adjustments posted to different accounts ({names}) cannot be merged together.");
+        }
+
+        return distinctAccounts.Count == 1 ? distinctAccounts[0].AccountId : null;
+    }
+
+    /// <summary>
+    /// Builds the balanced double-entry GL legs for a POS <c>ChangeAdjustment</c> per ERPNext PR #71423
+    /// (<c>SalesInvoiceGLComposer.make_change_adjustment_gl_entries</c>):
+    /// - Positive adjustment (change kept by store = gain): DR Receivable / CR ChangeAdjustmentAccount.
+    /// - Negative adjustment (extra change given = loss): DR ChangeAdjustmentAccount / CR Receivable.
+    /// Returns empty when not POS or rounded adjustment is 0. Total Debit always equals Total Credit.
+    /// </summary>
+    public static IReadOnlyList<PosChangeAdjustmentGlLeg> BuildChangeAdjustmentGlEntries(
+        bool isPos,
+        decimal changeAdjustment,
+        decimal baseChangeAdjustment,
+        Guid receivableAccountId,
+        Guid changeAdjustmentAccountId,
+        int precision = 2)
+    {
+        var roundedTxn = Math.Round(changeAdjustment, precision, MidpointRounding.AwayFromZero);
+        if (!isPos || roundedTxn == 0m)
+        {
+            return Array.Empty<PosChangeAdjustmentGlLeg>();
+        }
+
+        var roundedBase = Math.Round(baseChangeAdjustment, precision, MidpointRounding.AwayFromZero);
+        var absBase = Math.Abs(roundedBase);
+        var absTxn = Math.Abs(roundedTxn);
+
+        if (roundedBase >= 0m)
+        {
+            return new[]
+            {
+                new PosChangeAdjustmentGlLeg(receivableAccountId, Debit: absBase, Credit: 0m, TransactionAmount: absTxn, IsCustomerLeg: true),
+                new PosChangeAdjustmentGlLeg(changeAdjustmentAccountId, Debit: 0m, Credit: absBase, TransactionAmount: absTxn, IsCustomerLeg: false),
+            };
+        }
+
+        return new[]
+        {
+            new PosChangeAdjustmentGlLeg(receivableAccountId, Debit: 0m, Credit: absBase, TransactionAmount: absTxn, IsCustomerLeg: true),
+            new PosChangeAdjustmentGlLeg(changeAdjustmentAccountId, Debit: absBase, Credit: 0m, TransactionAmount: absTxn, IsCustomerLeg: false),
+        };
+    }
+
+    /// <summary>
+    /// Computes POS return <c>PaidAmount</c> and per-payment-row change deductions excluding BOTH
+    /// <paramref name="sourceChangeAmount"/> (change handed back) AND <paramref name="sourceChangeAdjustment"/>
+    /// (change kept by the store) so neither is refunded on return per ERPNext PR #71423
+    /// (<c>sales_and_purchase_return.py: make_return_doc / get_change_by_payment_row</c>).
+    /// Takes change off the preferred change payment row first, spilling any remainder onto other rows.
+    /// </summary>
+    public static (decimal ReturnPaidAmount, Dictionary<int, decimal> ChangeDeductionByRowIdx)
+        CalculatePosReturnRefundExcludingChangeAdjustment(
+            decimal sourcePaidAmount,
+            decimal sourceChangeAmount,
+            decimal sourceChangeAdjustment,
+            IReadOnlyList<(int RowIdx, decimal Amount, bool IsChangeRow)> paymentRows,
+            int precision = 2)
+    {
+        var returnPaidAmount = Math.Round(
+            sourceChangeAmount + sourceChangeAdjustment - sourcePaidAmount,
+            precision,
+            MidpointRounding.AwayFromZero);
+
+        var changeLeft = Math.Round(
+            sourceChangeAmount + sourceChangeAdjustment,
+            precision,
+            MidpointRounding.AwayFromZero);
+
+        var orderedRows = (paymentRows ?? Array.Empty<(int RowIdx, decimal Amount, bool IsChangeRow)>())
+            .OrderByDescending(r => r.IsChangeRow)
+            .ThenBy(r => r.RowIdx)
+            .ToList();
+
+        var changeByRow = new Dictionary<int, decimal>();
+        foreach (var row in orderedRows)
+        {
+            var deducted = Math.Min(changeLeft, row.Amount);
+            changeByRow[row.RowIdx] = Math.Round(deducted, precision, MidpointRounding.AwayFromZero);
+            changeLeft = Math.Round(changeLeft - deducted, precision, MidpointRounding.AwayFromZero);
+        }
+
+        return (returnPaidAmount, changeByRow);
+    }
 }
+
+public readonly record struct PosChangeAdjustmentGlLeg(
+    Guid AccountId,
+    decimal Debit,
+    decimal Credit,
+    decimal TransactionAmount,
+    bool IsCustomerLeg);
 
 /// <summary>
 /// Result of POS invoice consolidation — ready to be persisted as a SalesInvoice.

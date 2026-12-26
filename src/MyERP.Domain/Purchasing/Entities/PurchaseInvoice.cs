@@ -804,6 +804,111 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
         return (currentReceivedQty, rowRejectedQty);
     }
 
+    /// <summary>
+    /// Returns true when a Purchase Invoice counts toward Purchase Receipt billing
+    /// per ERPNext PR #72163 (<c>purchase_receipt/services/billing_status.py: updates_receipt_billing</c>):
+    /// regular invoices always count; debit notes (<c>isReturn == true</c>) count ONLY when
+    /// <paramref name="updateBilledAmountInPurchaseReceipt"/> is enabled.
+    /// </summary>
+    public static bool UpdatesReceiptBilling(bool isReturn, bool updateBilledAmountInPurchaseReceipt)
+    {
+        return !isReturn || updateBilledAmountInPurchaseReceipt;
+    }
+
+    /// <summary>
+    /// Sums submitted billed amounts per Purchase Receipt item row while excluding receipt-neutral
+    /// debit notes (<c>isReturn &amp;&amp; !updateBilledAmountInPurchaseReceipt</c>) per ERPNext PR #72163
+    /// (<c>get_billed_amount_against_pr</c>).
+    /// </summary>
+    public static Dictionary<Guid, decimal> CalculateBilledAmountAgainstPurchaseReceipt(
+        IEnumerable<(Guid PurchaseReceiptItemId, decimal Amount, bool IsSubmitted, bool IsReturn, bool UpdateBilledAmountInPurchaseReceipt)>? rows,
+        int precision = 2)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        if (rows == null)
+        {
+            return result;
+        }
+
+        foreach (var row in rows)
+        {
+            if (!row.IsSubmitted
+                || row.PurchaseReceiptItemId == Guid.Empty
+                || !UpdatesReceiptBilling(row.IsReturn, row.UpdateBilledAmountInPurchaseReceipt))
+            {
+                continue;
+            }
+
+            result[row.PurchaseReceiptItemId] = Math.Round(
+                result.GetValueOrDefault(row.PurchaseReceiptItemId, 0m) + row.Amount,
+                precision,
+                MidpointRounding.AwayFromZero);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Sums submitted billed amounts directly against Purchase Order item rows (without PR links and
+    /// with <c>UpdateStock == false</c>) while excluding receipt-neutral debit notes per ERPNext PR #72163
+    /// (<c>get_billed_amount_against_po</c>).
+    /// </summary>
+    public static Dictionary<Guid, decimal> CalculateBilledAmountAgainstPurchaseOrderForReceipts(
+        IEnumerable<(Guid PurchaseOrderItemId, Guid? PurchaseReceiptItemId, decimal Amount, bool IsSubmitted, bool UpdateStock, bool IsReturn, bool UpdateBilledAmountInPurchaseReceipt)>? rows,
+        int precision = 2)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        if (rows == null)
+        {
+            return result;
+        }
+
+        foreach (var row in rows)
+        {
+            if (!row.IsSubmitted
+                || row.PurchaseOrderItemId == Guid.Empty
+                || (row.PurchaseReceiptItemId.HasValue && row.PurchaseReceiptItemId.Value != Guid.Empty)
+                || row.UpdateStock
+                || !UpdatesReceiptBilling(row.IsReturn, row.UpdateBilledAmountInPurchaseReceipt))
+            {
+                continue;
+            }
+
+            result[row.PurchaseOrderItemId] = Math.Round(
+                result.GetValueOrDefault(row.PurchaseOrderItemId, 0m) + row.Amount,
+                precision,
+                MidpointRounding.AwayFromZero);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Determines whether multiple-billing validation should be skipped for a debit note
+    /// per ERPNext PR #72163 (<c>billing_validation.py: validate_multiple_billing / has_return_reference</c>):
+    /// a debit note made against a negative-amount return row (e.g. Purchase Return) is ALWAYS capped
+    /// by that return row regardless of <paramref name="updateBilledFlag"/>; otherwise skips when
+    /// <c>isReturn &amp;&amp; !updateBilledFlag</c>.
+    /// </summary>
+    public static bool ShouldSkipMultipleBillingValidationForDebitNote(
+        bool isReturn,
+        bool hasBillingFlag,
+        bool updateBilledFlag,
+        bool referencesNegativeReturnRow)
+    {
+        if (!hasBillingFlag)
+        {
+            return false;
+        }
+
+        if (isReturn && referencesNegativeReturnRow)
+        {
+            return false;
+        }
+
+        return isReturn && !updateBilledFlag;
+    }
+
     private void RecalculateTotals()
     {
         NetTotal = _items.Sum(i => i.LineTotal);

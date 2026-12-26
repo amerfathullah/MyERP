@@ -241,5 +241,38 @@ describe('PurchaseOrderDetailComponent Logic', () => {
       comp.onWorkflowAction('amend');
       expect(toasterMock.error).toHaveBeenCalledWith('Order amend failed');
     });
+
+    it('updates conversion factor on changed Update Items row and ignores stale UOM replies (ERPNext PR #72657)', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'po-1' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: PurchaseOrderService, useValue: {} },
+          { provide: PurchaseConversionService, useValue: {} },
+          { provide: PurchaseOrderStore, useValue: {} },
+          { provide: ConfirmationService, useValue: {} },
+          { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: DocumentEmailService, useValue: {} },
+          { provide: DocumentPrintService, useValue: {} },
+          { provide: SupplierService, useValue: {} },
+          { provide: PartyPerformanceService, useValue: {} },
+          { provide: PermissionService, useValue: { getGrantedPolicy: () => true } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PurchaseOrderDetailComponent());
+      comp.editableItems.set([
+        { itemId: 'poi-1', quantity: 5, unitPrice: 10, description: 'Bolt', receivedQty: 0, uom: 'Box', conversionFactor: 1 },
+      ]);
+
+      // Matching UOM updates conversionFactor on that row
+      expect(comp.applyEditableItemConversionFactor('poi-1', 'Box', 12)).toBe(true);
+      expect(comp.editableItems()[0].conversionFactor).toBe(12);
+
+      // Late response for an old UOM the row no longer has is ignored
+      expect(comp.applyEditableItemConversionFactor('poi-1', 'Pack', 6)).toBe(false);
+      expect(comp.editableItems()[0].conversionFactor).toBe(12);
+    });
   });
 });
