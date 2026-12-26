@@ -23,6 +23,10 @@ interface CartItem {
   discount: number;
   taxRate: number;
   taxAmount: number;
+  batchNo?: string | null;
+  serialNo?: string | null;
+  warehouseId?: string | null;
+  uom?: string | null;
 }
 
 interface PaymentRow {
@@ -248,12 +252,37 @@ export class PosComponent implements OnInit, OnDestroy {
     this.searchSubject.next(query);
   }
 
-  addToCart(item: PosItemDto): void {
+  addToCart(
+    item: PosItemDto,
+    options?: {
+      batchNo?: string | null;
+      serialNo?: string | null;
+      warehouseId?: string | null;
+      uom?: string | null;
+      hasBatchNo?: boolean;
+    },
+  ): void {
     const rate = item.sellingPrice ?? 0;
-    // Per ERPNext PR #60580: merge repeat clicks with matching rate precision
-    const existing = this.cart.find(c => c.itemId === item.id && Math.abs(c.rate - rate) < 0.001);
+    const batchNo = options?.batchNo ?? null;
+    const serialNo = options?.serialNo && options.serialNo !== 'null' ? options.serialNo : null;
+    const warehouseId = options?.warehouseId ?? null;
+    const uom = options?.uom ?? null;
+    const hasBatchNo = options?.hasBatchNo ?? Boolean(batchNo);
+
+    // Per ERPNext PR #60580 & PR #63511: preserve separate cart lines for distinct batch/warehouse/serial selections
+    const existing = this.cart.find(c =>
+      c.itemId === item.id
+      && Math.abs(c.rate - rate) < 0.001
+      && (!hasBatchNo || (c.batchNo ?? null) === batchNo)
+      && (!warehouseId || (c.warehouseId ?? null) === warehouseId)
+      && (!uom || (c.uom ?? null) === uom)
+      && Boolean(c.serialNo) === Boolean(serialNo),
+    );
     if (existing) {
       existing.qty++;
+      if (serialNo) {
+        existing.serialNo = existing.serialNo ? `${existing.serialNo}\n${serialNo}` : serialNo;
+      }
       existing.amount = existing.qty * existing.rate * (1 - existing.discount / 100);
       existing.taxAmount = existing.amount * existing.taxRate / 100;
     } else {
@@ -267,9 +296,22 @@ export class PosComponent implements OnInit, OnDestroy {
         discount: 0,
         taxRate,
         taxAmount: rate * taxRate / 100,
+        batchNo,
+        serialNo,
+        warehouseId,
+        uom,
       });
     }
     this.recalculate();
+  }
+
+  /**
+   * Adds another batch of an existing batch-tracked item as a separate cart row
+   * per ERPNext PR #63511 (<c>pos_controller.js: add_batch_item</c>).
+   */
+  addBatchItem(item: PosItemDto, batchNo: string, warehouseId?: string | null, uom?: string | null): void {
+    if (!batchNo) return;
+    this.addToCart(item, { batchNo, warehouseId: warehouseId ?? null, uom: uom ?? null, hasBatchNo: true });
   }
 
   removeFromCart(index: number): void {

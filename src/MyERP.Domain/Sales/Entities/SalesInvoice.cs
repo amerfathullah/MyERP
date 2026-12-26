@@ -1386,7 +1386,70 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
 
         return rows.ToList();
     }
+
+    /// <summary>
+    /// Returns labels of mandatory POS fields missing on a POS document per ERPNext PR #61502
+    /// (<c>sales_invoice/services/pos.py: validate_mandatory_pos_fields</c>):
+    /// - Skips validation when <paramref name="configuredPosInvoiceType"/> does not match <paramref name="docType"/>
+    ///   or when the document is a consolidated Sales Invoice.
+    /// - Skips <c>Check</c> fields and fields absent on the document.
+    /// - Strips HTML from text values while treating <c>Text Editor</c> values containing <c>&lt;img</c> as populated.
+    /// </summary>
+    public static List<string> FindMissingMandatoryPosFields(
+        string? configuredPosInvoiceType,
+        string? docType,
+        bool isConsolidatedSalesInvoice,
+        IEnumerable<PosMandatoryFieldSpec>? mandatoryFields,
+        IReadOnlyDictionary<string, object?>? documentFieldValues)
+    {
+        var missing = new List<string>();
+        var normConfigured = (configuredPosInvoiceType ?? string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        var normDocType = (docType ?? string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+
+        if (!string.Equals(normConfigured, normDocType, StringComparison.OrdinalIgnoreCase)
+            || (string.Equals(normDocType, "SalesInvoice", StringComparison.OrdinalIgnoreCase) && isConsolidatedSalesInvoice)
+            || mandatoryFields == null
+            || documentFieldValues == null)
+        {
+            return missing;
+        }
+
+        foreach (var field in mandatoryFields)
+        {
+            if (string.Equals(field.FieldType?.Trim(), "Check", StringComparison.OrdinalIgnoreCase)
+                || !documentFieldValues.TryGetValue(field.FieldName, out var rawValue))
+            {
+                continue;
+            }
+
+            var text = rawValue switch
+            {
+                null => string.Empty,
+                System.Collections.ICollection col when col.Count == 0 => string.Empty,
+                _ => rawValue.ToString() ?? string.Empty,
+            };
+
+            if (string.Equals(field.FieldType?.Trim(), "Text Editor", StringComparison.OrdinalIgnoreCase)
+                && text.Contains("<img", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var stripped = System.Text.RegularExpressions.Regex.Replace(text, "<.*?>", string.Empty).Trim();
+            if (string.IsNullOrEmpty(stripped))
+            {
+                missing.Add(field.Label);
+            }
+        }
+
+        return missing;
+    }
 }
+
+public sealed record PosMandatoryFieldSpec(
+    string FieldName,
+    string Label,
+    string FieldType = "Data");
 
 public sealed record PosPaymentGlRowInput(Guid AccountId, decimal BaseAmount, decimal TransactionAmount);
 

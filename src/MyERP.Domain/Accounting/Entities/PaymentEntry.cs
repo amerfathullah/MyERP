@@ -704,6 +704,111 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
 
         return results;
     }
+
+    /// <summary>
+    /// Synchronizes an invoice's Payment Schedule rows to match the invoice's absolute outstanding amount
+    /// after reconciliation, unreconciliation, or cancellation per ERPNext PR #62671
+    /// (<c>accounts/utils.py: sync_payment_schedule_outstanding</c>):
+    /// - Earliest due terms are cleared first (<c>delta &gt; 0</c>); latest due terms are restored first (<c>delta &lt; 0</c>).
+    /// - Reversals restore <c>PaidAmount</c> first and only roll back <c>DiscountedAmount</c> if additional
+    ///   outstanding remains to be restored.
+    /// </summary>
+    public static void SyncPaymentScheduleToInvoiceOutstanding(
+        decimal invoiceOutstanding,
+        decimal conversionRate,
+        bool partyAccountCurrencyMatchesDocCurrency,
+        IList<PaymentScheduleSyncTerm>? terms,
+        int precision = 2)
+    {
+        if (terms == null || terms.Count == 0)
+        {
+            return;
+        }
+
+        var rate = conversionRate > 0m ? conversionRate : 1m;
+        var targetOutstanding = partyAccountCurrencyMatchesDocCurrency
+            ? invoiceOutstanding
+            : (invoiceOutstanding / rate);
+
+        var amount = Math.Round(terms.Sum(t => t.Outstanding) - targetOutstanding, precision, MidpointRounding.AwayFromZero);
+        if (amount == 0m)
+        {
+            return;
+        }
+
+        var ordered = amount < 0m
+            ? terms.OrderByDescending(t => t.DueDate.Date).ThenByDescending(t => t.Idx).ToList()
+            : terms.OrderBy(t => t.DueDate.Date).ThenBy(t => t.Idx).ToList();
+
+        var passes = amount < 0m ? new[] { "paid", "discount" } : new[] { "paid" };
+        foreach (var pass in passes)
+        {
+            foreach (var term in ordered)
+            {
+                if (amount == 0m)
+                {
+                    break;
+                }
+
+                decimal change;
+                if (amount > 0m)
+                {
+                    change = Math.Min(amount, term.Outstanding);
+                }
+                else
+                {
+                    var available = pass == "paid" ? term.PaidAmount : term.DiscountedAmount;
+                    change = Math.Max(amount, -available);
+                }
+
+                if (change == 0m)
+                {
+                    continue;
+                }
+
+                var baseChange = Math.Round(change * rate, precision, MidpointRounding.AwayFromZero);
+                term.Outstanding = Math.Round(term.Outstanding - change, precision, MidpointRounding.AwayFromZero);
+                term.BaseOutstanding = Math.Round(term.BaseOutstanding - baseChange, precision, MidpointRounding.AwayFromZero);
+                if (pass == "paid")
+                {
+                    term.PaidAmount = Math.Round(term.PaidAmount + change, precision, MidpointRounding.AwayFromZero);
+                    term.BasePaidAmount = Math.Round(term.BasePaidAmount + baseChange, precision, MidpointRounding.AwayFromZero);
+                }
+                else
+                {
+                    term.DiscountedAmount = Math.Round(term.DiscountedAmount + change, precision, MidpointRounding.AwayFromZero);
+                }
+
+                amount = Math.Round(amount - change, precision, MidpointRounding.AwayFromZero);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Caps the paid and discounted amounts reversed on a single payment term during Payment Entry cancel
+    /// to what that term currently holds per ERPNext PR #62671 (<c>payment_entry.py</c>).
+    /// </summary>
+    public static (decimal ReversedAllocatedAmount, decimal ReversedDiscountedAmount) CapCancelledTermReversal(
+        decimal allocatedAmount,
+        decimal configuredDiscountedAmount,
+        decimal currentTermPaidAmount,
+        decimal currentTermDiscountedAmount)
+    {
+        var discounted = Math.Min(configuredDiscountedAmount, currentTermDiscountedAmount);
+        var paid = Math.Min(allocatedAmount - discounted, currentTermPaidAmount);
+        return (Math.Max(paid, 0m) + discounted, discounted);
+    }
+}
+
+public sealed class PaymentScheduleSyncTerm
+{
+    public int Idx { get; set; }
+    public DateTime DueDate { get; set; }
+    public decimal Outstanding { get; set; }
+    public decimal BaseOutstanding { get; set; }
+    public decimal PaidAmount { get; set; }
+    public decimal BasePaidAmount { get; set; }
+    public decimal DiscountedAmount { get; set; }
 }
 
 // Domain Events

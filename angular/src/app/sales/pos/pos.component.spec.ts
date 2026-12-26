@@ -575,5 +575,46 @@ describe('PosComponent Logic', () => {
       comp.ngOnInit();
       expect(comp.allowNegativeStock).toBe(true);
     });
+
+    it('preserves separate cart lines for distinct batches, warehouses, and serial selections (ERPNext PR #63511)', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: PosService, useValue: { searchItems: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: PosOpeningService, useValue: { getCurrentOpen: vi.fn().mockReturnValue(of(null)) } },
+          { provide: PosProfileService, useValue: { getForCurrentUser: vi.fn().mockReturnValue(of([])) } },
+          { provide: ConfigStateService, useValue: { getOne: vi.fn().mockReturnValue(null), getSetting: vi.fn().mockReturnValue(null) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PosComponent());
+      const item = { id: 'item-batch', itemName: 'Vaccine Vial', sellingPrice: 25 };
+
+      // Add batch B-1 twice -> merges into qty 2
+      comp.addBatchItem(item, 'B-1', 'wh-1');
+      comp.addBatchItem(item, 'B-1', 'wh-1');
+      expect(comp.cart).toHaveLength(1);
+      expect(comp.cart[0].batchNo).toBe('B-1');
+      expect(comp.cart[0].qty).toBe(2);
+
+      // Add another batch B-2 -> creates second cart line without overwriting B-1
+      comp.addBatchItem(item, 'B-2', 'wh-1');
+      expect(comp.cart).toHaveLength(2);
+      expect(comp.cart[0].qty).toBe(2);
+      expect(comp.cart[1].batchNo).toBe('B-2');
+      expect(comp.cart[1].qty).toBe(1);
+
+      // Serialized row stays separate from non-serialized row for the same item
+      const serialItem = { id: 'item-sn', itemName: 'Scanner', sellingPrice: 100 };
+      comp.addToCart(serialItem, { serialNo: 'SN-001', warehouseId: 'wh-1' });
+      comp.addToCart(serialItem, { serialNo: null, warehouseId: 'wh-1' });
+      expect(comp.cart).toHaveLength(4);
+      expect(comp.cart[2].serialNo).toBe('SN-001');
+      expect(comp.cart[3].serialNo).toBeNull();
+    });
   });
 });

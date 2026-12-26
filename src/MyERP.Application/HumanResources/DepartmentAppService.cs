@@ -71,10 +71,11 @@ public class DepartmentAppService : ApplicationService, IDepartmentAppService
                 .WithData("reason", "Cannot convert a group department with child departments to a leaf.");
         }
 
-        if (department.CompanyId != input.CompanyId && query.Any(x => x.ParentId == id))
+        // Per ERPNext PR #60333 (department.py: validate): Department company cannot be changed after creation
+        if (department.CompanyId != input.CompanyId)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
-                .WithData("reason", "Cannot change company of a department that has child departments.");
+                .WithData("reason", "Department company cannot be changed.");
         }
 
         department.Rename(input.Name);
