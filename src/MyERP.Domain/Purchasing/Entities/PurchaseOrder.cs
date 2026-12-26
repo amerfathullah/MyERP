@@ -521,7 +521,84 @@ public class PurchaseOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmen
 
         return Math.Max(qty - billedAndMappedQty, 0m);
     }
+
+    /// <summary>
+    /// Drops zero-quantity rows before saving a supplier-portal Purchase Invoice mapped from a Purchase Order
+    /// per ERPNext PR #63382 (<c>purchase_order/mapper.py: make_purchase_invoice_from_portal</c>), preventing
+    /// amount-only catch-up rows (<c>qty == 0</c>) from appearing on portal invoices.
+    /// </summary>
+    public static List<T> FilterSupplierPortalInvoiceRows<T>(IEnumerable<T> rows, Func<T, decimal> getQty)
+    {
+        if (rows == null)
+        {
+            return new List<T>();
+        }
+
+        return rows.Where(r => getQty(r) != 0m).ToList();
+    }
+
+    /// <summary>
+    /// Recalculates discount and margin fields after Update Items edits or adds a child row with a
+    /// non-zero <paramref name="priceListRate"/> per ERPNext PR #63176
+    /// (<c>child_item_update.py: set_order_defaults / update_child_item_rate_and_discount</c>).
+    /// Runs for all parent doctypes (including Quotation and Supplier Quotation, not just Sales/Purchase Order).
+    /// </summary>
+    public static UpdatedChildItemPricingResult RecalculateUpdatedChildItemRateAndDiscount(
+        decimal newRate,
+        decimal priceListRate,
+        int ratePrecision = 2,
+        int marginPrecision = 2)
+    {
+        var rowRate = Math.Round(newRate, ratePrecision, MidpointRounding.AwayFromZero);
+        if (priceListRate == 0m)
+        {
+            return new UpdatedChildItemPricingResult(
+                rowRate,
+                0m,
+                0m,
+                0m,
+                string.Empty,
+                0m,
+                0m,
+                false);
+        }
+
+        if (rowRate > priceListRate)
+        {
+            var marginAmount = Math.Round(rowRate - priceListRate, marginPrecision, MidpointRounding.AwayFromZero);
+            return new UpdatedChildItemPricingResult(
+                rowRate,
+                priceListRate,
+                0m,
+                0m,
+                "Amount",
+                marginAmount,
+                rowRate,
+                true);
+        }
+
+        var discountAmount = priceListRate - rowRate;
+        return new UpdatedChildItemPricingResult(
+            rowRate,
+            priceListRate,
+            0m,
+            discountAmount,
+            string.Empty,
+            0m,
+            priceListRate,
+            true);
+    }
 }
+
+public sealed record UpdatedChildItemPricingResult(
+    decimal Rate,
+    decimal PriceListRate,
+    decimal DiscountPercentage,
+    decimal DiscountAmount,
+    string MarginType,
+    decimal MarginRateOrAmount,
+    decimal RateWithMargin,
+    bool Recalculated);
 
 public class PurchaseOrderItem : CreationAuditedEntity<Guid>, IMultiTenant
 {

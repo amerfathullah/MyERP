@@ -649,6 +649,66 @@ public class SerialAndBatchBundle : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return null;
     }
+
+    /// <summary>
+    /// Resolves source voucher IDs whose reserved serial numbers may be delivered by the current
+    /// voucher per ERPNext PR #63179 (<c>serial_and_batch_bundle.py: get_available_serial_nos / get_reserved_voucher_details</c>):
+    /// includes <c>Sales Invoice</c> alongside <c>Delivery Note</c> so stock-updating Sales Invoices
+    /// can deliver serial numbers reserved against their linked Sales Order.
+    /// </summary>
+    public static IReadOnlyList<Guid> ResolveReservedSourceVoucherIdsForSerialLookup(
+        string? voucherType,
+        Guid? againstSalesOrderId,
+        Guid? voucherRowLinkedSourceId = null)
+    {
+        if (string.IsNullOrWhiteSpace(voucherType))
+        {
+            return Array.Empty<Guid>();
+        }
+
+        var normalized = voucherType.Trim();
+        var isDeliveryOrSalesInvoice =
+            normalized.Equals("Delivery Note", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("DeliveryNote", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("Sales Invoice", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("SalesInvoice", StringComparison.OrdinalIgnoreCase);
+
+        if (isDeliveryOrSalesInvoice && againstSalesOrderId.HasValue && againstSalesOrderId.Value != Guid.Empty)
+        {
+            return new[] { againstSalesOrderId.Value };
+        }
+
+        if (GetReservedVoucherSourceMapping(normalized) != null
+            && voucherRowLinkedSourceId.HasValue
+            && voucherRowLinkedSourceId.Value != Guid.Empty)
+        {
+            return new[] { voucherRowLinkedSourceId.Value };
+        }
+
+        return Array.Empty<Guid>();
+    }
+
+    /// <summary>
+    /// Returns the child-table / header link field used to look up reserved source vouchers for a
+    /// voucher type per ERPNext PR #63179 (<c>get_reserved_voucher_details</c>).
+    /// </summary>
+    public static (string SourceTable, string LinkField)? GetReservedVoucherSourceMapping(string? voucherType)
+    {
+        if (string.IsNullOrWhiteSpace(voucherType))
+        {
+            return null;
+        }
+
+        return voucherType.Trim() switch
+        {
+            "Delivery Note" or "DeliveryNote" => ("Delivery Note Item", "against_sales_order"),
+            "Sales Invoice" or "SalesInvoice" => ("Sales Invoice Item", "sales_order"),
+            "Stock Entry" or "StockEntry" => ("Stock Entry", "work_order"),
+            "Work Order" or "WorkOrder" => ("Work Order", "production_plan"),
+            "Pick List" or "PickList" => ("Pick List", "work_order"),
+            _ => null
+        };
+    }
 }
 
 public sealed record BundleVoucherSyncValues(

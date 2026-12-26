@@ -588,7 +588,29 @@ public class SalesOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmendab
         var pendingStockQty = CalculatePendingStockQty(stockQty, deliveredQty, conversionFactor, stockQtyPrecision);
         return pendingStockQty <= actualStockQty ? "green" : "orange";
     }
+
+    /// <summary>
+    /// Resolves Proforma Invoice onload settings for a Sales Order per ERPNext PR #63369
+    /// (<c>sales_order.py: set_proforma_onload</c>) so Sales Users who cannot read Selling Settings
+    /// directly still receive proforma configuration on non-draft orders when enabled.
+    /// </summary>
+    public static SalesOrderProformaOnloadSettings ResolveProformaOnloadSettings(
+        bool isDraft,
+        bool enableProformaInvoiceSetting,
+        string? defaultProformaPrintFormat)
+    {
+        if (isDraft || !enableProformaInvoiceSetting)
+        {
+            return new SalesOrderProformaOnloadSettings(false, null);
+        }
+
+        return new SalesOrderProformaOnloadSettings(true, defaultProformaPrintFormat);
+    }
 }
+
+public sealed record SalesOrderProformaOnloadSettings(
+    bool EnableProformaInvoice,
+    string? DefaultProformaPrintFormat);
 
 public class SalesOrderItem : CreationAuditedEntity<Guid>, IMultiTenant
 {

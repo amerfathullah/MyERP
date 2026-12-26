@@ -250,4 +250,20 @@ describe('WorkOrderDetailComponent BOM & Return Actions', () => {
       ),
     ).toBe(5);
   });
+
+  it('initializes requested+picked once per item and sums transferred qty per row across duplicate items (PR #63175)', () => {
+    const { comp } = createComponent();
+
+    // Two rows for same RM: total required = 20; item-level requested=2, picked=1 (counted ONCE = 3);
+    // per-row transferred = 4 + 3 = 7 -> total covered = 10 -> pending = 10 -> fraction = 0.5 -> qty = 5
+    const requestable = comp.calculateMaxRequestableQty(
+      10,
+      [
+        { itemId: 'rm-dup', requiredQuantity: 10, requestedQuantity: 2, pickedQuantity: 1, transferredQuantity: 4 },
+        { itemId: 'rm-dup', requiredQuantity: 10, requestedQuantity: 2, pickedQuantity: 1, transferredQuantity: 3 },
+      ],
+      3,
+    );
+    expect(requestable).toBe(5);
+  });
 });

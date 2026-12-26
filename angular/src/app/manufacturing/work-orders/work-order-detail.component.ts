@@ -1224,11 +1224,20 @@ export class WorkOrderDetailComponent implements OnInit {
 
   /**
    * Computes max requestable Work Order qty for Material Request dialog by rounding UP to qty precision
-   * per ERPNext PR #66276 (work_order.js), so pending raw material below qty precision remains requestable.
+   * per ERPNext PR #66276 & PR #63175 (work_order.js): initializes item-level requested + picked qty once
+   * per item while adding transferred qty across every row so duplicate-item rows do not double-count
+   * requested/picked totals or under-count per-row transfers.
    */
   calculateMaxRequestableQty(
     workOrderQty: number,
-    items: Array<{ itemId: string; requiredQuantity: number; coveredQuantity: number }>,
+    items: Array<{
+      itemId: string;
+      requiredQuantity: number;
+      coveredQuantity?: number;
+      requestedQuantity?: number;
+      pickedQuantity?: number;
+      transferredQuantity?: number;
+    }>,
     qtyPrecision = 3,
   ): number {
     if (workOrderQty <= 0 || !items?.length) {
@@ -1239,7 +1248,18 @@ export class WorkOrderDetailComponent implements OnInit {
     for (const row of items) {
       if ((row.requiredQuantity ?? 0) <= 0) continue;
       required.set(row.itemId, (required.get(row.itemId) ?? 0) + row.requiredQuantity);
-      covered.set(row.itemId, (covered.get(row.itemId) ?? 0) + (row.coveredQuantity ?? 0));
+      const hasSplitCoverage =
+        row.requestedQuantity !== undefined ||
+        row.pickedQuantity !== undefined ||
+        row.transferredQuantity !== undefined;
+      if (hasSplitCoverage) {
+        if (!covered.has(row.itemId)) {
+          covered.set(row.itemId, (row.requestedQuantity ?? 0) + (row.pickedQuantity ?? 0));
+        }
+        covered.set(row.itemId, (covered.get(row.itemId) ?? 0) + (row.transferredQuantity ?? 0));
+      } else {
+        covered.set(row.itemId, (covered.get(row.itemId) ?? 0) + (row.coveredQuantity ?? 0));
+      }
     }
     let maxFraction = 0;
     required.forEach((reqQty, itemId) => {

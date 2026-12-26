@@ -3378,7 +3378,125 @@ public class WorkOrderManager : DomainService
         var gross = qty / (1m - (effectiveLoss / 100m));
         return RoundUpToWholeUnit(gross, uomMustBeWholeNumber, workOrderQtyPrecision);
     }
+
+    /// <summary>
+    /// Rounds a Work Order material demand quantity per ERPNext PR #63175
+    /// (<c>work_order/mapper.py: _round_demand</c>): whole-number UOMs round UP even when demand is
+    /// below field precision, rounding to 9 decimals first so float noise (e.g. <c>30 * 0.1</c>) does not add a unit.
+    /// </summary>
+    public static decimal RoundMaterialDemandQty(
+        decimal qty,
+        bool uomMustBeWholeNumber,
+        int precision = 4)
+    {
+        if (qty <= 0m)
+        {
+            return 0m;
+        }
+
+        if (uomMustBeWholeNumber)
+        {
+            return Math.Ceiling(Math.Round(qty, 9, MidpointRounding.AwayFromZero));
+        }
+
+        return Math.Round(qty, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Allocates Work Order raw material demand across <c>(ItemId, SourceWarehouseId, OperationKey)</c>
+    /// groups for a requested production fraction per ERPNext PR #63175
+    /// (<c>work_order/mapper.py: _allocate_material_demand</c>):
+    /// <list type="bullet">
+    /// <item>Initializes item-level covered qty once with <c>RequestedQty + PickedQty</c>, then adds <c>TransferredQty</c> for every row.</item>
+    /// <item>Rounds whole-number UOMs UP while capping allocations within both the item's rounded-up total and its unrounded pending pool.</item>
+    /// </list>
+    /// </summary>
+    public static Dictionary<WorkOrderMaterialAllocationKey, decimal> AllocateWorkOrderMaterialDemand(
+        IEnumerable<WorkOrderMaterialDemandRow> rows,
+        decimal fraction,
+        int precision = 4)
+    {
+        var result = new Dictionary<WorkOrderMaterialAllocationKey, decimal>();
+        if (rows == null || fraction <= 0m)
+        {
+            return result;
+        }
+
+        var requiredByItem = new Dictionary<Guid, decimal>();
+        var coveredByItem = new Dictionary<Guid, decimal>();
+        var uomWholeByItem = new Dictionary<Guid, bool>();
+        var requiredByGroup = new Dictionary<WorkOrderMaterialAllocationKey, decimal>();
+        var groupOrder = new List<WorkOrderMaterialAllocationKey>();
+
+        foreach (var row in rows)
+        {
+            requiredByItem[row.ItemId] = requiredByItem.GetValueOrDefault(row.ItemId) + row.RequiredQty;
+            uomWholeByItem.TryAdd(row.ItemId, row.UomMustBeWholeNumber);
+            if (!coveredByItem.ContainsKey(row.ItemId))
+            {
+                coveredByItem[row.ItemId] = row.RequestedQty + row.PickedQty;
+            }
+            coveredByItem[row.ItemId] += row.TransferredQty;
+
+            var key = new WorkOrderMaterialAllocationKey(row.ItemId, row.SourceWarehouseId, row.OperationKey ?? string.Empty);
+            if (!requiredByGroup.ContainsKey(key))
+            {
+                groupOrder.Add(key);
+                requiredByGroup[key] = 0m;
+            }
+            requiredByGroup[key] += row.RequiredQty;
+        }
+
+        var pendingPool = new Dictionary<Guid, decimal>();
+        var remainingByItem = new Dictionary<Guid, decimal>();
+        foreach (var (itemId, requiredQty) in requiredByItem)
+        {
+            var pending = Math.Max(0m, requiredQty - coveredByItem[itemId]);
+            pendingPool[itemId] = pending;
+            var roundedItemTarget = RoundMaterialDemandQty(requiredQty * fraction, uomWholeByItem[itemId], precision);
+            remainingByItem[itemId] = Math.Min(roundedItemTarget, pending);
+        }
+
+        foreach (var key in groupOrder)
+        {
+            var groupRequired = requiredByGroup[key];
+            var itemRequired = requiredByItem[key.ItemId];
+            if (itemRequired <= 0m)
+            {
+                continue;
+            }
+
+            var poolShare = pendingPool[key.ItemId] * groupRequired / itemRequired;
+            var qty = RoundMaterialDemandQty(
+                Math.Min(groupRequired * fraction, poolShare),
+                uomWholeByItem[key.ItemId],
+                precision);
+            qty = Math.Min(qty, remainingByItem[key.ItemId]);
+            if (qty > 0m)
+            {
+                result[key] = qty;
+                remainingByItem[key.ItemId] -= qty;
+            }
+        }
+
+        return result;
+    }
 }
+
+public readonly record struct WorkOrderMaterialAllocationKey(
+    Guid ItemId,
+    Guid? SourceWarehouseId,
+    string OperationKey);
+
+public sealed record WorkOrderMaterialDemandRow(
+    Guid ItemId,
+    Guid? SourceWarehouseId,
+    string? OperationKey,
+    decimal RequiredQty,
+    decimal RequestedQty,
+    decimal PickedQty,
+    decimal TransferredQty,
+    bool UomMustBeWholeNumber = false);
 
 public readonly record struct PlanWorkOrderOperationCoverage(
     Guid ProductionPlanId,
