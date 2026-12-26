@@ -429,7 +429,103 @@ public class InventoryDimensionValidationService : DomainService
 
         return mapped;
     }
+
+    /// <summary>
+    /// Extracts a plain field-value dictionary for Inventory Dimension condition evaluation per
+    /// ERPNext PR #65949 (<c>inventory_dimension.py: get_field_values</c>): excludes virtual fields
+    /// and callable/non-data values, and always includes <c>doctype</c> when provided.
+    /// </summary>
+    public static Dictionary<string, object?> BuildConditionFieldValues(
+        string? documentType,
+        IReadOnlyDictionary<string, object?>? fieldValues,
+        ISet<string>? virtualFieldNames = null)
+    {
+        var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        if (fieldValues != null)
+        {
+            foreach (var kvp in fieldValues)
+            {
+                if (string.IsNullOrWhiteSpace(kvp.Key))
+                    continue;
+
+                var key = kvp.Key.Trim();
+                if (virtualFieldNames != null && virtualFieldNames.Contains(key))
+                    continue;
+
+                // Never expose delegates/methods in condition evaluation bags
+                if (kvp.Value is Delegate)
+                    continue;
+
+                values[key] = kvp.Value;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(documentType))
+        {
+            values["doctype"] = documentType.Trim();
+        }
+
+        return values;
+    }
+
+    /// <summary>
+    /// Builds the sanitized <c>doc</c> (and optional <c>parent</c>) field-value context for evaluating
+    /// Inventory Dimension conditions per ERPNext PR #65949 (<c>get_condition_values</c>), ensuring
+    /// condition expressions run against plain field values rather than live document instances.
+    /// </summary>
+    public static InventoryDimensionConditionContext BuildConditionEvaluationContext(
+        string? documentType,
+        IReadOnlyDictionary<string, object?>? docFieldValues,
+        string? parentDocumentType = null,
+        IReadOnlyDictionary<string, object?>? parentFieldValues = null,
+        ISet<string>? docVirtualFields = null,
+        ISet<string>? parentVirtualFields = null)
+    {
+        var docBag = BuildConditionFieldValues(documentType, docFieldValues, docVirtualFields);
+        Dictionary<string, object?>? parentBag = null;
+        if (parentFieldValues != null || !string.IsNullOrWhiteSpace(parentDocumentType))
+        {
+            parentBag = BuildConditionFieldValues(parentDocumentType, parentFieldValues, parentVirtualFields);
+        }
+
+        return new InventoryDimensionConditionContext(docBag, parentBag);
+    }
+
+    /// <summary>
+    /// Filters Inventory Dimension rules whose conditions pass against the sanitized plain field-value
+    /// context (PR #65949) rather than live document objects.
+    /// </summary>
+    public static List<InventoryDimensionDefinition> EvaluateInventoryDimensionsOnFieldValues(
+        IReadOnlyList<InventoryDimensionDefinition> dimensions,
+        InventoryDimensionConditionContext context,
+        Func<string, InventoryDimensionConditionContext, bool>? conditionEvaluator = null)
+    {
+        var matched = new List<InventoryDimensionDefinition>();
+        if (dimensions == null || dimensions.Count == 0)
+        {
+            return matched;
+        }
+
+        foreach (var dimension in dimensions)
+        {
+            var cond = dimension.MandatoryDependsOnBackend?.Trim();
+            if (!string.IsNullOrWhiteSpace(cond)
+                && conditionEvaluator != null
+                && !conditionEvaluator(cond, context))
+            {
+                continue;
+            }
+
+            matched.Add(dimension);
+        }
+
+        return matched;
+    }
 }
+
+public sealed record InventoryDimensionConditionContext(
+    IReadOnlyDictionary<string, object?> Doc,
+    IReadOnlyDictionary<string, object?>? Parent = null);
 
 public sealed record InventoryDimensionDefinition(
     string DimensionName,

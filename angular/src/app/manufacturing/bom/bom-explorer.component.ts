@@ -19,6 +19,8 @@ interface BomTreeNode {
   isSubAssembly: boolean;
   bomId?: string;
   children: BomTreeNode[];
+  childrenLoaded?: boolean;
+  loadingChildren?: boolean;
   expanded: boolean;
   level: number;
 }
@@ -105,8 +107,12 @@ interface BomTreeNode {
                       <td>
                         <span [style.padding-left.px]="row.level * 24">
                           @if (row.isSubAssembly) {
-                            <button class="btn btn-link btn-sm p-0 me-1" (click)="toggleNode(row)">
-                              <i class="fas" [class.fa-caret-down]="row.expanded" [class.fa-caret-right]="!row.expanded"></i>
+                            <button class="btn btn-link btn-sm p-0 me-1" (click)="toggleNode(row)" [disabled]="row.loadingChildren">
+                              @if (row.loadingChildren) {
+                                <i class="fas fa-spinner fa-spin"></i>
+                              } @else {
+                                <i class="fas" [class.fa-caret-down]="row.expanded" [class.fa-caret-right]="!row.expanded"></i>
+                              }
                             </button>
                             <i class="fas fa-cogs me-1 text-success"></i>
                           } @else {
@@ -217,41 +223,53 @@ export class BomExplorerComponent implements OnInit {
   }
 
   private buildTree(bom: any, level: number, parentQty: number): BomTreeNode {
+    const bomQty = bom.quantity && bom.quantity > 0 ? bom.quantity : 1;
     const node: BomTreeNode = {
       itemCode: bom.itemCode || bom.bomNumber || '',
       itemName: bom.itemName || '',
       quantity: bom.quantity ?? 1,
-      uom: bom.uom || 'Unit',
-      rate: bom.totalCost / (bom.quantity || 1),
+      uom: bom.uom || bom.stockUom || 'Unit',
+      rate: (bom.totalCost ?? 0) / bomQty,
       amount: bom.totalCost ?? 0,
       isSubAssembly: false,
       bomId: bom.id,
       children: [],
+      childrenLoaded: true,
       expanded: level < 2, // Auto-expand first 2 levels
       level,
     };
 
     if (bom.items) {
-      for (const item of bom.items) {
-        const scaledQty = (item.quantity ?? 0) * parentQty;
-        const childNode: BomTreeNode = {
-          itemCode: item.itemCode || item.itemName || '',
-          itemName: item.itemName || '',
-          quantity: scaledQty,
-          uom: item.uom || 'Unit',
-          rate: item.rate ?? 0,
-          amount: scaledQty * (item.rate ?? 0),
-          isSubAssembly: !!item.subBomId,
-          bomId: item.subBomId,
-          children: [],
-          expanded: false,
-          level: level + 1,
-        };
-        node.children.push(childNode);
-      }
+      node.children = this.mapBomItemsToNodes(bom.items, level + 1, parentQty);
     }
 
     return node;
+  }
+
+  /**
+   * Maps BOM item rows to tree nodes per ERPNext PR #70428 (BOM Browser):
+   * row qty is expressed in the BOM row's UOM, falling back to stockUom when unset.
+   */
+  private mapBomItemsToNodes(items: any[], level: number, scaleFactor: number): BomTreeNode[] {
+    return items.map((item: any) => {
+      const scaledQty = (item.quantity ?? 0) * scaleFactor;
+      const isSub = !!item.subBomId;
+      return {
+        itemCode: item.itemCode || item.itemName || '',
+        itemName: item.itemName || '',
+        quantity: scaledQty,
+        uom: item.uom || item.stockUom || 'Unit',
+        rate: item.rate ?? 0,
+        amount: scaledQty * (item.rate ?? 0),
+        isSubAssembly: isSub,
+        bomId: item.subBomId,
+        children: [],
+        childrenLoaded: !isSub,
+        loadingChildren: false,
+        expanded: false,
+        level,
+      };
+    });
   }
 
   private countComponents(node: BomTreeNode): number {
@@ -279,9 +297,38 @@ export class BomExplorerComponent implements OnInit {
   }
 
   toggleNode(node: BomTreeNode): void {
+    if (node.isSubAssembly && node.bomId && !node.childrenLoaded && !node.loadingChildren) {
+      node.loadingChildren = true;
+      this.tree.set({ ...this.tree()! });
+      this.mfgService.getBom(node.bomId).subscribe({
+        next: (subBom: any) => {
+          const subBomQty = subBom?.quantity && subBom.quantity > 0 ? subBom.quantity : 1;
+          const scaleFactor = node.quantity / subBomQty;
+          node.children = this.mapBomItemsToNodes(subBom?.items ?? [], node.level + 1, scaleFactor);
+          node.childrenLoaded = true;
+          node.loadingChildren = false;
+          node.expanded = true;
+          if (this.tree()) {
+            this.totalComponents.set(this.countComponents(this.tree()!));
+            this.tree.set({ ...this.tree()! });
+          }
+        },
+        error: (err: any) => {
+          node.loadingChildren = false;
+          if (this.tree()) {
+            this.tree.set({ ...this.tree()! });
+          }
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+        },
+      });
+      return;
+    }
+
     node.expanded = !node.expanded;
     // Force re-render by recreating tree signal
-    this.tree.set({ ...this.tree()! });
+    if (this.tree()) {
+      this.tree.set({ ...this.tree()! });
+    }
   }
 
   expandAll(): void {

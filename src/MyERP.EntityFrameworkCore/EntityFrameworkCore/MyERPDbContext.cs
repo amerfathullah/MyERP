@@ -2003,6 +2003,8 @@ public class MyERPDbContext :
             b.HasIndex(x => new { x.TenantId, x.AgainstVoucherType, x.AgainstVoucherId, x.Delinked });
             b.HasIndex(x => new { x.TenantId, x.PartyType, x.PartyId, x.PostingDate });
             b.HasIndex(x => new { x.TenantId, x.VoucherType, x.VoucherId });
+            // Per ERPNext PR #68992: composite index for cash-basis settlement lookups by company/date/delinked
+            b.HasIndex(x => new { x.TenantId, x.CompanyId, x.PostingDate, x.Delinked });
         });
 
         builder.Entity<JournalEntryTemplate>(b =>

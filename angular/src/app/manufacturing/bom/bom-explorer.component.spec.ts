@@ -91,4 +91,75 @@ describe('BomExplorerComponent', () => {
     expect(comp.totalCost()).toBe(0);
     expect(comp.filteredBoms().map((b: any) => b.id)).toEqual(['bom-2']);
   });
+
+  it('uses BOM row UOM with stockUom fallback and lazily loads multi-level sub-assemblies (PR #70428)', () => {
+    const mfgMock = {
+      getBomList: vi.fn().mockReturnValue(of({ items: [{ id: 'bom-root', bomNumber: 'BOM-ROOT' }] })),
+      getBom: vi.fn((id: string) => {
+        if (id === 'bom-root') {
+          return of({
+            id: 'bom-root',
+            bomNumber: 'BOM-ROOT',
+            itemCode: 'FG-MAIN',
+            itemName: 'Main Assembly',
+            quantity: 1,
+            uom: 'Set',
+            totalCost: 100,
+            items: [
+              { itemCode: 'SUB-1', itemName: 'Sub Assembly', quantity: 4, uom: 'Box', stockUom: 'Nos', rate: 20, subBomId: 'bom-sub' },
+              { itemCode: 'RAW-1', itemName: 'Bolt', quantity: 2, uom: '', stockUom: 'Nos', rate: 10 },
+            ],
+          });
+        }
+        return of({
+          id: 'bom-sub',
+          bomNumber: 'BOM-SUB',
+          itemCode: 'SUB-1',
+          itemName: 'Sub Assembly',
+          quantity: 2,
+          uom: 'Box',
+          totalCost: 40,
+          items: [
+            { itemCode: 'LEAF-1', itemName: 'Steel Plate', quantity: 3, uom: 'Kg', stockUom: 'Gram', rate: 5 },
+          ],
+        });
+      }),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: ManufacturingService, useValue: mfgMock },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },
+        { provide: ToasterService, useValue: { error: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new BomExplorerComponent());
+    comp.selectedBomId = 'bom-root';
+    comp.loadBomTree();
+
+    const initialRows = comp.flattenedTree();
+    expect(initialRows.length).toBe(2);
+    expect(initialRows[0].uom).toBe('Box');
+    expect(initialRows[1].uom).toBe('Nos'); // falls back to stockUom when row uom is blank
+    expect(comp.totalComponents()).toBe(2);
+
+    // Expanding sub-assembly fetches sub-BOM once and scales qty by (4 / 2 = 2) -> 3 * 2 = 6 Kg
+    comp.toggleNode(initialRows[0]);
+    expect(mfgMock.getBom).toHaveBeenCalledWith('bom-sub');
+    const expandedRows = comp.flattenedTree();
+    expect(expandedRows.length).toBe(3);
+    expect(expandedRows[1].itemCode).toBe('LEAF-1');
+    expect(expandedRows[1].quantity).toBe(6);
+    expect(expandedRows[1].uom).toBe('Kg');
+    expect(expandedRows[1].level).toBe(2);
+    expect(comp.totalComponents()).toBe(3);
+
+    // Collapsing and re-expanding uses cached children without re-fetching
+    comp.toggleNode(initialRows[0]);
+    expect(comp.flattenedTree().length).toBe(2);
+    comp.toggleNode(initialRows[0]);
+    expect(comp.flattenedTree().length).toBe(3);
+    expect(mfgMock.getBom).toHaveBeenCalledTimes(2);
+  });
 });

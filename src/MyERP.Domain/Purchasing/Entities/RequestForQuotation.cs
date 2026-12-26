@@ -205,7 +205,122 @@ public class RequestForQuotation : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return (contactId, email);
     }
+
+    /// <summary>
+    /// Maps an RFQ item row and supplier-submitted quote response into a Supplier Quotation item payload
+    /// per ERPNext PR #65267 (<c>request_for_quotation/mapper.py: create_rfq_items</c>):
+    /// - Preserves item, UOM, warehouse, Material Request links, cost center, project, and all registered
+    ///   accounting dimensions from the RFQ row.
+    /// - Takes only <c>qty</c> and <c>rate</c> (rounded to <paramref name="ratePrecision"/>) from the supplier response.
+    /// - Rejects rows not belonging to the RFQ.
+    /// </summary>
+    public static SupplierQuotationItemFromRfqResult MapSupplierQuotationItemFromRfqRow(
+        IReadOnlyDictionary<Guid, RfqRowForSupplierQuotation> rfqRowsById,
+        Guid rfqRowId,
+        decimal supplierQty,
+        decimal supplierRate,
+        IEnumerable<string>? accountingDimensionFields,
+        string rfqNumber,
+        int rowIndex = 1,
+        int ratePrecision = 4)
+    {
+        if (rfqRowsById == null || !rfqRowsById.TryGetValue(rfqRowId, out var rfqRow))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Row #{rowIndex} is not part of Request for Quotation {rfqNumber}.");
+        }
+
+        var dimensions = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        if (accountingDimensionFields != null && rfqRow.AccountingDimensions != null)
+        {
+            foreach (var dimField in accountingDimensionFields)
+            {
+                if (string.IsNullOrWhiteSpace(dimField))
+                    continue;
+
+                var key = dimField.Trim();
+                if (rfqRow.AccountingDimensions.TryGetValue(key, out var dimVal))
+                {
+                    dimensions[key] = dimVal;
+                }
+            }
+        }
+
+        return new SupplierQuotationItemFromRfqResult(
+            RfqRowId: rfqRow.RowId,
+            ItemId: rfqRow.ItemId,
+            Description: rfqRow.Description,
+            Uom: rfqRow.Uom,
+            WarehouseId: rfqRow.WarehouseId,
+            MaterialRequestItemId: rfqRow.MaterialRequestItemId,
+            ProjectId: rfqRow.ProjectId,
+            CostCenterId: rfqRow.CostCenterId,
+            Qty: supplierQty,
+            Rate: Math.Round(supplierRate, ratePrecision, MidpointRounding.AwayFromZero),
+            AccountingDimensions: dimensions);
+    }
+
+    /// <summary>
+    /// Sanitizes RFQ supplier email preview HTML per ERPNext PR #65951 (<c>request_for_quotation.py: get_supplier_email_preview</c>)
+    /// by stripping executable tags (<c>script</c>, <c>iframe</c>, <c>object</c>, <c>embed</c>, <c>style</c>),
+    /// inline event handler attributes (<c>on*=</c>), and <c>javascript:</c>/<c>vbscript:</c>/<c>data:text/html</c> URIs.
+    /// </summary>
+    public static string SanitizeEmailPreviewHtml(string? html)
+    {
+        if (string.IsNullOrEmpty(html))
+            return string.Empty;
+
+        var sanitized = System.Text.RegularExpressions.Regex.Replace(
+            html,
+            @"<\s*(script|iframe|object|embed|style)\b[^>]*>[\s\S]*?<\s*/\s*\1\s*>",
+            string.Empty,
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        sanitized = System.Text.RegularExpressions.Regex.Replace(
+            sanitized,
+            @"<\s*(script|iframe|object|embed|style)\b[^>]*/?\s*>",
+            string.Empty,
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        sanitized = System.Text.RegularExpressions.Regex.Replace(
+            sanitized,
+            @"\s+on[a-z]+\s*=\s*(""[^""]*""|'[^']*'|[^\s>]+)",
+            string.Empty,
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        sanitized = System.Text.RegularExpressions.Regex.Replace(
+            sanitized,
+            @"(href|src|action)\s*=\s*([""']?)\s*(?:javascript|vbscript|data\s*:\s*text/html)\s*:[^""'\s>]*\2",
+            "$1=$2#$2",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        return sanitized;
+    }
 }
+
+public sealed record RfqRowForSupplierQuotation(
+    Guid RowId,
+    Guid ItemId,
+    string Description,
+    string Uom,
+    Guid? WarehouseId = null,
+    Guid? MaterialRequestItemId = null,
+    Guid? ProjectId = null,
+    Guid? CostCenterId = null,
+    IReadOnlyDictionary<string, string?>? AccountingDimensions = null);
+
+public sealed record SupplierQuotationItemFromRfqResult(
+    Guid RfqRowId,
+    Guid ItemId,
+    string Description,
+    string Uom,
+    Guid? WarehouseId,
+    Guid? MaterialRequestItemId,
+    Guid? ProjectId,
+    Guid? CostCenterId,
+    decimal Qty,
+    decimal Rate,
+    IReadOnlyDictionary<string, string?> AccountingDimensions);
 
 public class RfqItem : CreationAuditedEntity<Guid>
 {

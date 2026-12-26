@@ -492,6 +492,46 @@ public class BinService : DomainService
             ? numericValue * conversionFactor.Value
             : numericValue / conversionFactor.Value;
     }
+
+    /// <summary>
+    /// Batches Stock Reconciliation Item lookups in Stock Balance per ERPNext PR #70060
+    /// (<c>stock_balance.py: get_stock_reconciliation_voucher_wise_count</c>):
+    /// selects only voucher detail rows whose SLE count is exactly <c>1</c>, invokes
+    /// <paramref name="batchFetchReconciliationItems"/> once with all eligible IDs instead of
+    /// querying row-by-row, and maps each row having non-zero <c>Qty</c> and <c>CurrentQty</c>
+    /// to its <c>CurrentQty</c>.
+    /// </summary>
+    public static Dictionary<Guid, decimal> BuildSingleEntryStockReconciliationQtyMap(
+        IEnumerable<(Guid VoucherDetailId, int SleCount)> sleCountsByVoucherDetail,
+        Func<IReadOnlyCollection<Guid>, IEnumerable<(Guid VoucherDetailId, decimal Qty, decimal CurrentQty)>> batchFetchReconciliationItems)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        if (sleCountsByVoucherDetail == null || batchFetchReconciliationItems == null)
+        {
+            return result;
+        }
+
+        var singleEntryIds = sleCountsByVoucherDetail
+            .Where(x => x.SleCount == 1 && x.VoucherDetailId != Guid.Empty)
+            .Select(x => x.VoucherDetailId)
+            .Distinct()
+            .ToList();
+
+        if (singleEntryIds.Count == 0)
+        {
+            return result;
+        }
+
+        foreach (var srItem in batchFetchReconciliationItems(singleEntryIds))
+        {
+            if (srItem.Qty != 0m && srItem.CurrentQty != 0m)
+            {
+                result[srItem.VoucherDetailId] = srItem.CurrentQty;
+            }
+        }
+
+        return result;
+    }
 }
 
 public readonly record struct StockBalanceTransactionSnapshot(
