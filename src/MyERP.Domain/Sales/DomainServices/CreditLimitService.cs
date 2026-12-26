@@ -313,4 +313,65 @@ public class CreditLimitService : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Resolves effective credit limit and Sales Order bypass flag across Customer, Customer Group, and Company
+    /// per ERPNext PR #63540 (<c>customer.py: get_credit_limit_settings</c>): enabling SO bypass does NOT clear
+    /// the customer's credit limit (which remains enforced at Delivery Note and Sales Invoice), and when
+    /// Customer has no limit, Customer Group's bypass flag is OR'd in alongside its limit.
+    /// </summary>
+    public static (decimal CreditLimit, bool BypassAtSalesOrder) ResolveCreditLimitSettingsWithBypass(
+        decimal customerCreditLimit,
+        bool customerBypassAtSalesOrder,
+        decimal groupCreditLimit,
+        bool groupBypassAtSalesOrder,
+        decimal companyCreditLimit)
+    {
+        var creditLimit = customerCreditLimit > 0m ? customerCreditLimit : 0m;
+        var bypass = customerBypassAtSalesOrder;
+
+        if (creditLimit <= 0m)
+        {
+            if (groupCreditLimit > 0m)
+            {
+                creditLimit = groupCreditLimit;
+            }
+            bypass = bypass || groupBypassAtSalesOrder;
+        }
+
+        if (creditLimit <= 0m && companyCreditLimit > 0m)
+        {
+            creditLimit = companyCreditLimit;
+        }
+
+        return (creditLimit, bypass);
+    }
+
+    /// <summary>
+    /// Computes Sales Order exposure attributable to delivered-but-unbilled quantities when the Sales Order
+    /// credit limit check is bypassed per ERPNext PR #63540 (<c>customer.py: get_sales_order_outstanding</c>):
+    /// <c>max(0, deliveredQty/qty - billedAmt/amount) * baseNetAmount / baseNetTotal * baseGrandTotal</c>.
+    /// </summary>
+    public static decimal CalculateSalesOrderDeliveredUnbilledOutstanding(
+        decimal baseGrandTotal,
+        decimal baseNetTotal,
+        IEnumerable<(decimal Qty, decimal DeliveredQty, decimal Amount, decimal BilledAmt, decimal BaseNetAmount)>? items)
+    {
+        if (baseNetTotal <= 0m || baseGrandTotal <= 0m || items == null)
+        {
+            return 0m;
+        }
+
+        decimal total = 0m;
+        foreach (var item in items)
+        {
+            if (item.Qty <= 0m || item.Amount <= 0m || item.DeliveredQty <= 0m)
+                continue;
+
+            var unbilledDeliveredShare = Math.Max(0m, (item.DeliveredQty / item.Qty) - (item.BilledAmt / item.Amount));
+            total += unbilledDeliveredShare * item.BaseNetAmount * baseGrandTotal / baseNetTotal;
+        }
+
+        return total;
+    }
 }

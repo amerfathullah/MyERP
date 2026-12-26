@@ -3926,6 +3926,65 @@ public class StockReservationManager : DomainService
                 .WithData("detail", $"Cannot create a pick list for Sales Order {salesOrderNumber} because it has reserved stock. Please unreserve the stock in order to create a pick list.");
         }
     }
+
+    /// <summary>
+    /// Caps serial/batch bundle entries copied onto a Stock Reservation Entry to <paramref name="reservedQty"/>
+    /// per ERPNext PR #63542 (<c>stock_reservation_entry.py</c>), stopping once the target reservation
+    /// quantity is filled so over-large bundles do not over-reserve individual batches.
+    /// </summary>
+    public static List<(string? SerialNo, string? BatchNo, decimal Qty)> CapBundleEntriesToReservedQty(
+        decimal reservedQty,
+        IEnumerable<(string? SerialNo, string? BatchNo, decimal Qty)>? bundleDetails,
+        int precision = 4)
+    {
+        var result = new List<(string? SerialNo, string? BatchNo, decimal Qty)>();
+        if (bundleDetails == null || reservedQty <= 0m)
+        {
+            return result;
+        }
+
+        var remaining = reservedQty;
+        foreach (var detail in bundleDetails)
+        {
+            var take = Math.Round(Math.Min(Math.Abs(detail.Qty), remaining), precision, MidpointRounding.AwayFromZero);
+            if (take <= 0m)
+            {
+                break;
+            }
+
+            remaining -= take;
+            result.Add((detail.SerialNo, detail.BatchNo, take));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Computes the updated delivered quantity and reservation status on a source Stock Reservation Entry
+    /// when reserved stock is handed off to a downstream Work Order or Subcontracting Order
+    /// per ERPNext PR #63542 (<c>stock_reservation_entry.py: update_delivered_qty</c>), using
+    /// <c>deliveredQty &gt;= reservedQty</c> to close the source SRE before recounting the source row.
+    /// </summary>
+    public static (decimal NewDeliveredQty, string NewStatus) ComputeHandoffDeliveredQtyAndStatus(
+        decimal existingDeliveredQty,
+        decimal handoffQty,
+        decimal reservedQty,
+        int precision = 4)
+    {
+        var newDelivered = Math.Round(existingDeliveredQty + handoffQty, precision, MidpointRounding.AwayFromZero);
+        var status = newDelivered >= reservedQty ? "Closed" : "Reserved";
+        return (newDelivered, status);
+    }
+
+    /// <summary>
+    /// Resolves the <c>voucher_qty</c> recorded on a handed-off Stock Reservation Entry per ERPNext PR #63542:
+    /// preserves the target row's <paramref name="targetRowRequiredQty"/> when positive rather than shrinking
+    /// <c>voucher_qty</c> down to <paramref name="qtyToReserve"/>.
+    /// </summary>
+    public static decimal ResolveHandoffVoucherQty(decimal? targetRowRequiredQty, decimal qtyToReserve)
+        => targetRowRequiredQty.HasValue && targetRowRequiredQty.Value > 0m
+            ? targetRowRequiredQty.Value
+            : qtyToReserve;
 }
 
 public readonly record struct DocumentRowLink(

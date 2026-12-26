@@ -1143,6 +1143,77 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return pendingQty;
     }
+
+    /// <summary>
+    /// Computes the remaining quantity available to this Job Card from previous operations per ERPNext PR #62583
+    /// (<c>job_card.py: get_available_qty_from_previous_operations</c>): includes previously booked
+    /// <paramref name="priorSubmittedProcessLossQty"/> in used input when not tracking semi-finished goods.
+    /// </summary>
+    public static decimal CalculateAvailableQtyFromPreviousOperations(
+        decimal minPreviousCompletedQty,
+        decimal priorSubmittedCompletedQty,
+        decimal priorSubmittedProcessLossQty,
+        decimal currentCardCompletedQty,
+        bool trackSemiFinishedGoods = false,
+        int precision = 4)
+    {
+        var usedQty = trackSemiFinishedGoods
+            ? priorSubmittedCompletedQty + currentCardCompletedQty
+            : priorSubmittedCompletedQty + priorSubmittedProcessLossQty + currentCardCompletedQty;
+
+        return Math.Round(minPreviousCompletedQty - usedQty, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Validates that <c>CompletedQty + ProcessLossQty</c> of this operation (across submitted Job Cards
+    /// plus this card) does not exceed what the bottleneck previous operation completed per ERPNext PR #62583
+    /// (<c>job_card.py: validate_input_from_previous_operations</c>).
+    /// </summary>
+    public static void ValidateInputFromPreviousOperations(
+        string jobCardName,
+        string operationName,
+        decimal forQuantity,
+        decimal currentCardCompletedQty,
+        decimal currentCardProcessLossQty,
+        decimal priorSubmittedCompletedQty,
+        decimal priorSubmittedProcessLossQty,
+        IEnumerable<(string OperationName, decimal CompletedQty)>? previousOperations,
+        bool isCorrectiveJobCard = false,
+        bool trackSemiFinishedGoods = false,
+        int sequenceId = 1,
+        int precision = 4)
+    {
+        if (isCorrectiveJobCard || trackSemiFinishedGoods || sequenceId <= 0 || previousOperations == null)
+        {
+            return;
+        }
+
+        var prevList = previousOperations.ToList();
+        if (prevList.Count == 0)
+        {
+            return;
+        }
+
+        var bottleneck = prevList.OrderBy(p => p.CompletedQty).First();
+        var inputQty = Math.Round(
+            priorSubmittedCompletedQty + priorSubmittedProcessLossQty + currentCardCompletedQty + currentCardProcessLossQty,
+            precision,
+            MidpointRounding.AwayFromZero);
+        var prevCompleted = Math.Round(bottleneck.CompletedQty, precision, MidpointRounding.AwayFromZero);
+
+        if (inputQty <= prevCompleted)
+        {
+            return;
+        }
+
+        var suggestedForQty = Math.Round(forQuantity - inputQty + prevCompleted, precision, MidpointRounding.AwayFromZero);
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("jobCard", jobCardName)
+            .WithData("operation", operationName)
+            .WithData("previousOperation", bottleneck.OperationName)
+            .WithData("suggestedForQuantity", suggestedForQty)
+            .WithData("detail", $"Job Card {jobCardName}: Completed Qty and Process Loss of operation {operationName} add up to {inputQty}, but the previous operation {bottleneck.OperationName} completed only {prevCompleted}. Reduce For Quantity to {suggestedForQty}.");
+    }
 }
 
 public readonly record struct JobCardSubcontractPoLineSnapshot(

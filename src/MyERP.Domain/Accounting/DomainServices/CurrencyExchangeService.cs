@@ -245,7 +245,107 @@ public class CurrencyExchangeService : DomainService
             return await GetExchangeRateAsync(accountCurrency, companyCurrency, referenceDocumentDate, throwOnMissing: false);
         }
     }
+
+    /// <summary>
+    /// Resolves a stored exchange rate honoring buying/selling side preference and opposite-side inverse
+    /// lookup per ERPNext PR #62346 (<c>setup/utils.py: get_stored_exchange_rate</c> &amp; <c>get_exchange_rate</c>):
+    /// - On the same date, a record dedicated exclusively to the requested side (<c>for_buying</c> or
+    ///   <c>for_selling</c>) beats a record marked for both sides.
+    /// - When no direct pair exists, looks up the reversed pair with the opposite side (<c>for_buying</c>
+    ///   &lt;-&gt; <c>for_selling</c>) and returns <c>1 / reverseRate</c>.
+    /// </summary>
+    public static decimal? ResolveStoredExchangeRate(
+        IEnumerable<StoredCurrencyExchangeEntry>? entries,
+        string fromCurrency,
+        string toCurrency,
+        DateTime transactionDate,
+        string? purpose = null,
+        DateTime? checkpointDate = null)
+    {
+        if (string.Equals(fromCurrency?.Trim(), toCurrency?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return 1m;
+        }
+
+        if (entries == null)
+        {
+            return null;
+        }
+
+        var list = entries.ToList();
+        var direct = FindDirectStoredRate(list, fromCurrency!, toCurrency!, transactionDate.Date, purpose, checkpointDate?.Date);
+        if (direct.HasValue)
+        {
+            return direct.Value;
+        }
+
+        var reversePurpose = purpose?.Trim().ToLowerInvariant() switch
+        {
+            "for_buying" => "for_selling",
+            "for_selling" => "for_buying",
+            _ => purpose,
+        };
+
+        var reverse = FindDirectStoredRate(list, toCurrency!, fromCurrency!, transactionDate.Date, reversePurpose, checkpointDate?.Date);
+        if (reverse.HasValue && reverse.Value != 0m)
+        {
+            return 1m / reverse.Value;
+        }
+
+        return null;
+    }
+
+    private static decimal? FindDirectStoredRate(
+        IReadOnlyList<StoredCurrencyExchangeEntry> entries,
+        string fromCurrency,
+        string toCurrency,
+        DateTime txDate,
+        string? purpose,
+        DateTime? checkpointDate)
+    {
+        var normalizedPurpose = purpose?.Trim().ToLowerInvariant();
+        var filtered = entries.Where(e =>
+            e.Date.Date <= txDate
+            && (!checkpointDate.HasValue || e.Date.Date > checkpointDate.Value)
+            && string.Equals(e.FromCurrency, fromCurrency, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(e.ToCurrency, toCurrency, StringComparison.OrdinalIgnoreCase));
+
+        if (normalizedPurpose == "for_buying")
+        {
+            filtered = filtered
+                .Where(e => e.ForBuying)
+                .OrderByDescending(e => e.Date.Date)
+                .ThenBy(e => e.ForSelling ? 1 : 0) // buying-only wins over both-sides on same date
+                .ThenByDescending(e => e.RecordName, StringComparer.Ordinal);
+        }
+        else if (normalizedPurpose == "for_selling")
+        {
+            filtered = filtered
+                .Where(e => e.ForSelling)
+                .OrderByDescending(e => e.Date.Date)
+                .ThenBy(e => e.ForBuying ? 1 : 0) // selling-only wins over both-sides on same date
+                .ThenByDescending(e => e.RecordName, StringComparer.Ordinal);
+        }
+        else
+        {
+            filtered = filtered
+                .OrderByDescending(e => e.Date.Date)
+                .ThenByDescending(e => e.RecordName, StringComparer.Ordinal);
+        }
+
+        var match = filtered.FirstOrDefault();
+        return match != null ? match.ExchangeRate : null;
+    }
 }
+
+public sealed record StoredCurrencyExchangeEntry(
+    string RecordName,
+    string FromCurrency,
+    string ToCurrency,
+    DateTime Date,
+    decimal ExchangeRate,
+    bool ForBuying = true,
+    bool ForSelling = true);
 
 public class StaleCurrencyPairInfo
 {

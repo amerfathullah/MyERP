@@ -3339,6 +3339,45 @@ public class WorkOrderManager : DomainService
 
         return useMultiLevelBom || topLevelBomHasOperations;
     }
+
+    /// <summary>
+    /// Rounds a planned quantity up to the next whole unit when its UOM requires whole numbers
+    /// per ERPNext PR #62647 (<c>planning_queries.py: round_up_to_whole_unit</c>).
+    /// </summary>
+    public static decimal RoundUpToWholeUnit(
+        decimal qty,
+        bool uomMustBeWholeNumber,
+        int workOrderQtyPrecision = 4)
+    {
+        if (!uomMustBeWholeNumber)
+        {
+            return qty;
+        }
+
+        return Math.Ceiling(Math.Round(qty, workOrderQtyPrecision, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>
+    /// Computes the gross quantity to manufacture before process loss so that <paramref name="qty"/>
+    /// good units remain after <paramref name="lossPercentage"/> process loss, rounding up to a whole
+    /// unit for whole-number UOMs per ERPNext PR #62647 (<c>planning_queries.py: get_qty_before_process_loss</c>).
+    /// Returns <paramref name="qty"/> unchanged when <paramref name="lossPercentage"/> is &lt;= 0 or &gt;= 100.
+    /// </summary>
+    public static decimal CalculateQtyBeforeProcessLoss(
+        decimal qty,
+        decimal lossPercentage,
+        bool uomMustBeWholeNumber,
+        int workOrderQtyPrecision = 4)
+    {
+        var effectiveLoss = lossPercentage > 0m && lossPercentage < 100m ? lossPercentage : 0m;
+        if (effectiveLoss == 0m)
+        {
+            return qty;
+        }
+
+        var gross = qty / (1m - (effectiveLoss / 100m));
+        return RoundUpToWholeUnit(gross, uomMustBeWholeNumber, workOrderQtyPrecision);
+    }
 }
 
 public readonly record struct PlanWorkOrderOperationCoverage(
