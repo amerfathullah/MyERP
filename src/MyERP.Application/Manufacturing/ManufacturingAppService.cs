@@ -2307,6 +2307,12 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var productionParams = productionService.ValidateAndGetProductionParams(
             wo, quantity, processLossQty, overproductionPct);
 
+        // Validate against transferred qty (unless SkipTransfer / Job Card transfer / not yet transferred)
+        var bomForValidation = wo.BomId != Guid.Empty ? await _bomRepository.FindAsync(wo.BomId) : null;
+        var transferAgainstJobCardForProd = string.Equals(bomForValidation?.TransferMaterialAgainst, "Job Card", StringComparison.OrdinalIgnoreCase);
+        DomainServices.WorkOrderManager.ValidateQtyAgainstTransferredQty(
+            wo, productionParams.TotalFgQty, overproductionPct, transferAgainstJobCardForProd);
+
         // Calculate RM consumption using domain service before updating ProducedQuantity
         // Per gotcha #453: MIN-capped formula for BOM mode uses remaining unproduced qty prior to this batch
         // Per gotcha #491: caps at available (transferred - consumed) for MaterialTransferred mode
@@ -2314,6 +2320,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             wo, productionParams.TotalFgQty, backflushMethod);
 
         // Record production on the entity (uses produce_qty only for ProducedQuantity tracking, passes processLossQty)
+        wo.StartWithoutTransfer();
         wo.RecordProduction(quantity, overproductionPercentage: overproductionPct, processLoss: processLossQty);
 
         // Load prior transfers and consumptions for Work Order (ERPNext PR #59600 & #60090)
@@ -3030,7 +3037,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
     {
         var wo = await _workOrderRepository.GetAsync(workOrderId, includeDetails: true);
 
-        if (wo.Status is not (WorkOrderStatus.Submitted or WorkOrderStatus.NotStarted or WorkOrderStatus.InProcess))
+        if (!wo.IsAwaitingStart && wo.Status != WorkOrderStatus.InProcess)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("detail", "Work Order must be Submitted or In Process to transfer materials");
 
@@ -3253,7 +3260,8 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
     {
         var wo = await _workOrderRepository.GetAsync(input.WorkOrderId, includeDetails: true);
 
-        if (wo.Status != WorkOrderStatus.InProcess)
+        if (wo.Status != WorkOrderStatus.InProcess
+            && !(wo.SkipTransfer && wo.IsAwaitingStart))
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("detail", "Work Order must be In Process to record manufacture");
 
@@ -3285,6 +3293,11 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
                 .WithData("produced", wo.ProducedQuantity + wo.ProcessLossQty)
                 .WithData("attempted", input.FgQuantity);
         }
+
+        var bomForMfg = wo.BomId != Guid.Empty ? await _bomRepository.FindAsync(wo.BomId) : null;
+        var transferAgainstJobCardForMfg = string.Equals(bomForMfg?.TransferMaterialAgainst, "Job Card", StringComparison.OrdinalIgnoreCase);
+        DomainServices.WorkOrderManager.ValidateQtyAgainstTransferredQty(
+            wo, input.FgQuantity, overproductionPct, transferAgainstJobCardForMfg);
 
         var fgWarehouseId = wo.FgWarehouseId ?? wo.WipWarehouseId;
         var wipWarehouseId = wo.WipWarehouseId ?? wo.SourceWarehouseId;

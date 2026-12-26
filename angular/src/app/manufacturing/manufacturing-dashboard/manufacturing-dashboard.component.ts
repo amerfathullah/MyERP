@@ -414,11 +414,17 @@ export class ManufacturingDashboardComponent implements OnInit {
   }
 
   getStatusLabel(status: number): string {
-    const keys = ['::Draft', '::Submitted', '::NotStarted', '::InProcess', '::Completed', '::Stopped', '::Cancelled'];
+    const keys = [
+      '::Draft', '::Submitted', '::NotStarted', '::InProcess', '::Completed',
+      '::Stopped', '::Cancelled', '::Closed', '::StockReserved', '::StockPartiallyReserved',
+    ];
     return this.l.instant(keys[status] ?? '::Draft');
   }
 
   getStatusBadgeClass(status: number): string {
-    return ['bg-secondary', 'bg-info', 'bg-secondary', 'bg-primary', 'bg-success', 'bg-warning text-dark', 'bg-danger'][status] ?? 'bg-secondary';
+    return [
+      'bg-secondary', 'bg-info', 'bg-secondary', 'bg-primary', 'bg-success',
+      'bg-warning text-dark', 'bg-danger', 'bg-dark', 'bg-info', 'bg-warning text-dark',
+    ][status] ?? 'bg-secondary';
   }
 }

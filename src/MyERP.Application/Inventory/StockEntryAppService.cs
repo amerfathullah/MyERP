@@ -368,10 +368,11 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             seManager.ValidateManufacturedQty(entry, wo);
             await seManager.ValidateDuplicateManufactureEntryAsync(entry, woRepo, _repository, overproductionPct);
 
+            BillOfMaterials? bom = null;
             if (wo != null && wo.BomId != Guid.Empty)
             {
                 var bomRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<BillOfMaterials, Guid>>();
-                var bom = await bomRepo.FindAsync(wo.BomId, includeDetails: true);
+                bom = await bomRepo.FindAsync(wo.BomId, includeDetails: true);
                 if (bom != null && bom.Items.Any())
                 {
                     var bomItems = bom.Items
@@ -379,6 +380,28 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                         .ToList();
                     seManager.ValidateManufactureBomComponentQty(entry, bomItems, bom.BomNumber);
                 }
+            }
+
+            if (wo != null)
+            {
+                var submitFgQty = entry.FgCompletedQty > 0
+                    ? entry.FgCompletedQty
+                    : entry.Items
+                        .Where(i => i.TargetWarehouseId.HasValue && !i.SourceWarehouseId.HasValue
+                                 && string.IsNullOrWhiteSpace(i.SecondaryItemType))
+                        .Sum(i => i.StockQty > 0 ? i.StockQty : i.Quantity) + entry.ProcessLossQty;
+                var transferAgainstJobCard = string.Equals(bom?.TransferMaterialAgainst, "Job Card", StringComparison.OrdinalIgnoreCase);
+                Manufacturing.DomainServices.WorkOrderManager.ValidateQtyAgainstTransferredQty(
+                    wo, submitFgQty, overproductionPct, transferAgainstJobCard);
+            }
+        }
+
+        if (entry.WorkOrderId.HasValue && entry.EntryType == StockEntryType.MaterialTransferForManufacture && !entry.IsReturn)
+        {
+            var woForTransferCheck = await woRepo.FindAsync(entry.WorkOrderId.Value, includeDetails: true);
+            if (woForTransferCheck != null)
+            {
+                await ValidateNoExcessTransferAsync(entry, woForTransferCheck);
             }
         }
 
@@ -536,14 +559,13 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             {
                 var woRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<WorkOrder, Guid>>();
                 var wo = await woRepo.GetAsync(entry.WorkOrderId.Value, includeDetails: true);
-                var totalTransferredQty = entry.Items.Sum(i => i.StockQty);
                 if (entry.IsReturn)
                 {
+                    // A return leaves WorkOrder.MaterialTransferred alone: ERPNext measures it from transfers only.
                     var seManager = LazyServiceProvider.LazyGetRequiredService<StockEntryManager>();
                     seManager.ValidateWorkOrderStatusForReturn(entry, wo);
                     seManager.ValidateWorkOrderReturnItems(entry, wo);
 
-                    wo.MaterialTransferred = Math.Max(0, wo.MaterialTransferred - totalTransferredQty);
                     foreach (var seItem in entry.Items)
                     {
                         Manufacturing.DomainServices.WorkOrderManager.DistributeTransferredQuantity(
@@ -564,7 +586,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                 }
                 else
                 {
-                    wo.RecordMaterialTransfer(totalTransferredQty);
+                    await ValidateNoExcessTransferAsync(entry, wo);
 
                     // Per ERPNext PR #47511 / commit 963d1e502e & PR #47548 / commit fc554ba599:
                     // Track transferred qty and add extra/additional items against work order unless ValidateComponentsQuantitiesPerBom is set
@@ -577,11 +599,13 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                     var woBatchPool = BuildBatchQuantityPool(entry.Items);
                     foreach (var seItem in entry.Items)
                     {
-                        var hasExisting = wo.RequiredItems.Any(ri => ri.ItemId == seItem.ItemId);
+                        var requiredItemId = Manufacturing.DomainServices.WorkOrderManager.ResolveRequiredItemId(
+                            wo, seItem.ItemId, seItem.OriginalItemId);
+                        var hasExisting = wo.RequiredItems.Any(ri => ri.ItemId == requiredItemId);
                         if (hasExisting)
                         {
                             Manufacturing.DomainServices.WorkOrderManager.DistributeTransferredQuantity(
-                                wo, seItem.ItemId, seItem.SourceWarehouseId, seItem.StockQty, isDeduction: false);
+                                wo, requiredItemId, seItem.SourceWarehouseId, seItem.StockQty, isDeduction: false);
                         }
                         else if (!disallowAdditionalItems)
                         {
@@ -634,6 +658,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
 
                     var dateWoManager = LazyServiceProvider.LazyGetRequiredService<Manufacturing.DomainServices.WorkOrderManager>();
                     var dateJcRepo = LazyServiceProvider.LazyGetService<IRepository<Manufacturing.Entities.JobCard, Guid>>();
+                    await dateWoManager.RefreshMaterialTransferredAsync(wo, _repository, dateJcRepo, currentStockEntry: entry);
                     await dateWoManager.UpdateActualDatesAsync(wo, _repository, dateJcRepo, currentStockEntry: entry);
                     await woRepo.UpdateAsync(wo, autoSave: true);
                 }
@@ -755,6 +780,20 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                 var mfgSettings = await mfgSettingsRepo.FindAsync(s => s.CompanyId == entry.CompanyId);
                 var overproductionPct = mfgSettings?.OverproductionPercentage ?? 0m;
 
+                var transferAgainstJobCard = false;
+                if (wo.BomId != Guid.Empty)
+                {
+                    var bomRepoForPost = LazyServiceProvider.LazyGetService<IRepository<BillOfMaterials, Guid>>();
+                    var bomForPost = bomRepoForPost != null ? await bomRepoForPost.FindAsync(wo.BomId) : null;
+                    transferAgainstJobCard = string.Equals(bomForPost?.TransferMaterialAgainst, "Job Card", StringComparison.OrdinalIgnoreCase);
+                }
+
+                Manufacturing.DomainServices.WorkOrderManager.ValidateQtyAgainstTransferredQty(
+                    wo,
+                    entry.FgCompletedQty > 0 ? entry.FgCompletedQty : fgQty + processLoss,
+                    overproductionPct,
+                    transferAgainstJobCard);
+
                 if (wo.ProductionPlanId.HasValue)
                 {
                     var planRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Manufacturing.Entities.ProductionPlan, Guid>>();
@@ -762,6 +801,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                     await woManager.ValidateProductionPlanQuantityAsync(wo, planRepo, woRepo, overproductionPct);
                 }
 
+                wo.StartWithoutTransfer();
                 wo.RecordProduction(fgQty, overproductionPercentage: overproductionPct, processLoss: processLoss);
                 var dateWoManager = LazyServiceProvider.LazyGetRequiredService<Manufacturing.DomainServices.WorkOrderManager>();
                 var dateJcRepo = LazyServiceProvider.LazyGetService<IRepository<Manufacturing.Entities.JobCard, Guid>>();
@@ -1021,6 +1061,20 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                 producingWorkOrder.ReverseProduction(fgQty, processLoss: processLoss);
                 var dateWoManager = LazyServiceProvider.LazyGetRequiredService<Manufacturing.DomainServices.WorkOrderManager>();
                 var dateJcRepo = LazyServiceProvider.LazyGetService<IRepository<Manufacturing.Entities.JobCard, Guid>>();
+                if (producingWorkOrder.SkipTransfer)
+                {
+                    var hasStartedOps = false;
+                    if (dateJcRepo != null)
+                    {
+                        var jobCards = await dateJcRepo.GetListAsync(j => j.WorkOrderId == producingWorkOrder.Id);
+                        hasStartedOps = jobCards.Any(j => !j.IsCorrective
+                            && j.Status is Manufacturing.JobCardStatus.WorkInProgress or Manufacturing.JobCardStatus.Completed or Manufacturing.JobCardStatus.OnHold);
+                    }
+                    if (!hasStartedOps)
+                    {
+                        producingWorkOrder.ReverseMaterialConsumptionStatus();
+                    }
+                }
                 await dateWoManager.UpdateActualDatesAsync(producingWorkOrder, _repository, dateJcRepo, currentStockEntry: entry);
                 await workOrderRepoForProduction.UpdateAsync(producingWorkOrder);
 
@@ -1122,52 +1176,66 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         // Reverse Material Transfer for Manufacture: reduce TransferredQuantity or remove additional items (ERPNext PR #47511 / commit 963d1e502e)
         if (entry.WorkOrderId.HasValue && entry.EntryType == StockEntryType.MaterialTransferForManufacture)
         {
-            var workOrderRepoForTransfer = LazyServiceProvider.LazyGetRequiredService<IRepository<WorkOrder, Guid>>();
-            var woForTransfer = await workOrderRepoForTransfer.FindAsync(entry.WorkOrderId.Value, includeDetails: true);
-            if (woForTransfer != null)
+            bool isCorrectiveCancel = false;
+            if (entry.JobCardId.HasValue)
             {
-                var totalTransferredQty = entry.Items.Sum(i => i.Quantity);
-                if (entry.IsReturn)
-                {
-                    woForTransfer.RecordMaterialTransfer(totalTransferredQty);
-                    foreach (var seItem in entry.Items)
-                    {
-                        Manufacturing.DomainServices.WorkOrderManager.DistributeTransferredQuantity(
-                            woForTransfer, seItem.ItemId, seItem.SourceWarehouseId, seItem.Quantity, isDeduction: false);
-                    }
-                }
-                else
-                {
-                    woForTransfer.MaterialTransferred = Math.Max(0, woForTransfer.MaterialTransferred - totalTransferredQty);
+                var jcRepoForCancel = LazyServiceProvider.LazyGetService<IRepository<Manufacturing.Entities.JobCard, Guid>>();
+                var jcForCancel = jcRepoForCancel != null ? await jcRepoForCancel.FindAsync(entry.JobCardId.Value) : null;
+                isCorrectiveCancel = jcForCancel?.IsCorrective ?? false;
+            }
 
-                    foreach (var seItem in entry.Items)
+            if (!isCorrectiveCancel)
+            {
+                var workOrderRepoForTransfer = LazyServiceProvider.LazyGetRequiredService<IRepository<WorkOrder, Guid>>();
+                var woForTransfer = await workOrderRepoForTransfer.FindAsync(entry.WorkOrderId.Value, includeDetails: true);
+                if (woForTransfer != null)
+                {
+                    if (entry.IsReturn)
                     {
-                        var addlItem = woForTransfer.RequiredItems.FirstOrDefault(ri => ri.IsAdditionalItem && ri.VoucherDetailReference == seItem.Id);
-                        if (addlItem != null)
+                        foreach (var seItem in entry.Items)
                         {
-                            woForTransfer.RequiredItems.Remove(addlItem);
-                        }
-                        else
-                        {
+                            var qty = seItem.StockQty > 0 ? seItem.StockQty : seItem.Quantity;
+                            var requiredItemId = Manufacturing.DomainServices.WorkOrderManager.ResolveRequiredItemId(
+                                woForTransfer, seItem.ItemId, seItem.OriginalItemId);
                             Manufacturing.DomainServices.WorkOrderManager.DistributeTransferredQuantity(
-                                woForTransfer, seItem.ItemId, seItem.SourceWarehouseId, seItem.Quantity, isDeduction: true);
-
-                            // Per ERPNext PR #59424 / commit dbada3f461: revert transfer on work order reservations with batch matching
-                            if (seItem.SourceWarehouseId.HasValue)
+                                woForTransfer, requiredItemId, seItem.SourceWarehouseId, qty, isDeduction: false);
+                        }
+                    }
+                    else
+                    {
+                        foreach (var seItem in entry.Items)
+                        {
+                            var qty = seItem.StockQty > 0 ? seItem.StockQty : seItem.Quantity;
+                            var addlItem = woForTransfer.RequiredItems.FirstOrDefault(ri => ri.IsAdditionalItem && ri.VoucherDetailReference == seItem.Id);
+                            if (addlItem != null)
                             {
-                                var sreManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
-                                await sreManager.RevertWorkOrderTransferAsync(
-                                    woForTransfer.Id, seItem.ItemId, seItem.SourceWarehouseId.Value, seItem.Quantity, seItem.BatchId,
-                                    targetWarehouseId: seItem.TargetWarehouseId, stockEntryId: entry.Id);
+                                woForTransfer.RequiredItems.Remove(addlItem);
+                            }
+                            else
+                            {
+                                var requiredItemId = Manufacturing.DomainServices.WorkOrderManager.ResolveRequiredItemId(
+                                    woForTransfer, seItem.ItemId, seItem.OriginalItemId);
+                                Manufacturing.DomainServices.WorkOrderManager.DistributeTransferredQuantity(
+                                    woForTransfer, requiredItemId, seItem.SourceWarehouseId, qty, isDeduction: true);
+
+                                // Per ERPNext PR #59424 / commit dbada3f461: revert transfer on work order reservations with batch matching
+                                if (seItem.SourceWarehouseId.HasValue)
+                                {
+                                    var sreManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
+                                    await sreManager.RevertWorkOrderTransferAsync(
+                                        woForTransfer.Id, seItem.ItemId, seItem.SourceWarehouseId.Value, qty, seItem.BatchId,
+                                        targetWarehouseId: seItem.TargetWarehouseId, stockEntryId: entry.Id);
+                                }
                             }
                         }
                     }
-                }
 
-                var dateWoManager = LazyServiceProvider.LazyGetRequiredService<Manufacturing.DomainServices.WorkOrderManager>();
-                var dateJcRepo = LazyServiceProvider.LazyGetService<IRepository<Manufacturing.Entities.JobCard, Guid>>();
-                await dateWoManager.UpdateActualDatesAsync(woForTransfer, _repository, dateJcRepo, currentStockEntry: entry);
-                await workOrderRepoForTransfer.UpdateAsync(woForTransfer);
+                    var dateWoManager = LazyServiceProvider.LazyGetRequiredService<Manufacturing.DomainServices.WorkOrderManager>();
+                    var dateJcRepo = LazyServiceProvider.LazyGetService<IRepository<Manufacturing.Entities.JobCard, Guid>>();
+                    await dateWoManager.RefreshMaterialTransferredAsync(woForTransfer, _repository, dateJcRepo, currentStockEntry: entry);
+                    await dateWoManager.UpdateActualDatesAsync(woForTransfer, _repository, dateJcRepo, currentStockEntry: entry);
+                    await workOrderRepoForTransfer.UpdateAsync(woForTransfer);
+                }
             }
         }
 
@@ -2407,6 +2475,84 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                 seItem.BatchId = alloc.BatchId;
             }
         }
+    }
+
+    private async Task ValidateNoExcessTransferAsync(StockEntry entry, WorkOrder wo)
+    {
+        if (entry.IsReturn || !wo.RequiredItems.Any())
+            return;
+
+        string? bomBackflushBasedOn = null;
+        if (wo.BomId != Guid.Empty)
+        {
+            var bomRepo = LazyServiceProvider.LazyGetService<IRepository<BillOfMaterials, Guid>>();
+            var bom = bomRepo != null ? await bomRepo.FindAsync(wo.BomId) : null;
+            bomBackflushBasedOn = bom?.BackflushBasedOn;
+        }
+
+        var mfgSettingsRepo = LazyServiceProvider.LazyGetService<IRepository<Manufacturing.Entities.ManufacturingSettings, Guid>>();
+        var mfgSettings = mfgSettingsRepo != null
+            ? (await mfgSettingsRepo.GetQueryableAsync()).FirstOrDefault(s => s.CompanyId == entry.CompanyId)
+            : null;
+        var allowancePct = mfgSettings?.TransferExtraMaterialsPercentage > 0
+            ? mfgSettings.TransferExtraMaterialsPercentage
+            : (mfgSettings?.OverproductionPercentage ?? 0m);
+
+        var itemIds = wo.RequiredItems.Select(r => r.ItemId)
+            .Concat(entry.Items.Select(i => i.ItemId))
+            .Concat(entry.Items.Where(i => i.OriginalItemId.HasValue).Select(i => i.OriginalItemId!.Value))
+            .Distinct()
+            .ToList();
+
+        var itemCodeMap = new Dictionary<Guid, string>();
+        var itemUomMap = new Dictionary<Guid, string>();
+        var itemRepo = LazyServiceProvider.LazyGetService<IRepository<Item, Guid>>();
+        if (itemRepo != null && itemIds.Count > 0)
+        {
+            var itemQuery = await itemRepo.GetQueryableAsync();
+            var items = itemQuery.Where(i => itemIds.Contains(i.Id)).ToList();
+            foreach (var item in items)
+            {
+                if (!string.IsNullOrWhiteSpace(item.ItemCode))
+                    itemCodeMap[item.Id] = item.ItemCode;
+                if (!string.IsNullOrWhiteSpace(item.Uom))
+                    itemUomMap[item.Id] = item.Uom;
+            }
+        }
+
+        string ResolveCode(Guid id) => itemCodeMap.TryGetValue(id, out var code) ? code : id.ToString();
+
+        var requiredItems = wo.RequiredItems
+            .Where(r => !r.IsAdditionalItem)
+            .Select(r => (ResolveCode(r.ItemId), r.RequiredQuantity, r.TransferredQuantity))
+            .ToList();
+
+        var transferRows = entry.Items
+            .Select((item, idx) =>
+            {
+                var resolvedId = Manufacturing.DomainServices.WorkOrderManager.ResolveRequiredItemId(
+                    wo, item.ItemId, item.OriginalItemId);
+                var originalCode = resolvedId != item.ItemId ? ResolveCode(resolvedId) : null;
+                var uom = itemUomMap.TryGetValue(item.ItemId, out var u) ? u : "Unit";
+                var factor = item.ConversionFactor > 0m ? item.ConversionFactor : 1m;
+                return (
+                    idx + 1,
+                    ResolveCode(item.ItemId),
+                    originalCode,
+                    item.SourceWarehouseId.HasValue,
+                    item.Quantity,
+                    factor,
+                    uom);
+            })
+            .ToList();
+
+        StockEntryManager.ValidateNoExcessTransferForManufacture(
+            entry.IsReturn,
+            bomBackflushBasedOn,
+            mfgSettings?.BackflushRawMaterialsBasedOn,
+            requiredItems,
+            transferRows,
+            overproductionAllowancePercentage: allowancePct);
     }
 
     private static Dictionary<Guid, decimal> BuildBatchQuantityPool(IEnumerable<StockEntryItem> items) =>

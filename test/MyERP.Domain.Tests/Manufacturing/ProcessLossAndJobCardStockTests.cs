@@ -157,20 +157,20 @@ public class ProcessLossAndJobCardStockTests
     // === Material Transfer Tracking ===
 
     [Fact]
-    public void RecordMaterialTransfer_IncrementsMaterialTransferred()
+    public void SetMaterialTransferred_SetsMaterialTransferred()
     {
         var wo = CreateWorkOrder(qty: 100);
         wo.Submit();
-        wo.RecordMaterialTransfer(50);
+        wo.SetMaterialTransferred(50);
         wo.MaterialTransferred.ShouldBe(50);
     }
 
     [Fact]
-    public void RecordMaterialTransfer_ChangesStatusToNotStarted()
+    public void SetMaterialTransferred_ChangesStatusToInProcess()
     {
         var wo = CreateWorkOrder(qty: 100);
         wo.Submit();
-        wo.RecordMaterialTransfer(50);
-        wo.Status.ShouldBe(WorkOrderStatus.NotStarted);
+        wo.SetMaterialTransferred(50);
+        wo.Status.ShouldBe(WorkOrderStatus.InProcess);
     }
 }

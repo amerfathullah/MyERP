@@ -3673,6 +3673,8 @@
     "Invalid": "Invalid",
     "NotSubmitted": "Not Submitted",
     "NotStarted": "Not Started",
+    "StockReserved": "Stock Reserved",
+    "StockPartiallyReserved": "Stock Partially Reserved",
     "Unreconciled": "Unreconciled",
     "Reconciled": "Reconciled",
     "DoNotContact": "Do Not Contact",

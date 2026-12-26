@@ -163,7 +163,7 @@ public class UpstreamPR60161_60279_60283Tests
     }
 
     [Fact]
-    public void WorkOrder_RecordMaterialTransfer_ResetsFromReservedToNotStarted()
+    public void WorkOrder_SetMaterialTransferred_TransitionsFromReservedToInProcess()
     {
         var wo = new WorkOrder(Guid.NewGuid(), Guid.NewGuid(), "WO-008", Guid.NewGuid(), Guid.NewGuid(), 10m) { ReserveStock = true };
         var item = new WorkOrderItem(Guid.NewGuid(), wo.Id, Guid.NewGuid(), "RM 1", 10m);
@@ -172,8 +172,8 @@ public class UpstreamPR60161_60279_60283Tests
         wo.Submit();
         wo.Status.ShouldBe(WorkOrderStatus.StockReserved);
 
-        wo.RecordMaterialTransfer(5m);
-        wo.Status.ShouldBe(WorkOrderStatus.NotStarted);
+        wo.SetMaterialTransferred(5m);
+        wo.Status.ShouldBe(WorkOrderStatus.InProcess);
     }
 
     // =========================================================================

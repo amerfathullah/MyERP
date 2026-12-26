@@ -135,6 +135,10 @@ export class WorkOrderTimelineComponent implements OnInit {
       case 3: return 'var(--bs-warning)'; // In Process
       case 4: return 'var(--bs-success)'; // Completed
       case 5: return 'var(--bs-danger)'; // Stopped
+      case 6: return 'var(--bs-danger)'; // Cancelled
+      case 7: return 'var(--bs-dark)'; // Closed
+      case 8: return 'var(--bs-info)'; // Stock Reserved
+      case 9: return 'var(--bs-warning)'; // Stock Partially Reserved
       default: return 'var(--bs-secondary)';
     }
   }
@@ -143,12 +147,13 @@ export class WorkOrderTimelineComponent implements OnInit {
     const labels: Record<number, string> = {
       0: 'Draft', 1: 'Submitted', 2: 'NotStarted',
       3: 'InProcess', 4: 'Completed', 5: 'Stopped',
+      6: 'Cancelled', 7: 'Closed', 8: 'StockReserved', 9: 'StockPartiallyReserved',
     };
     return labels[status] ?? 'Unknown';
   }
 
   isOverdue(wo: WoTimelineItem): boolean {
-    if (wo.status >= 4) return false;
+    if (wo.status === 4 || wo.status === 5 || wo.status === 6 || wo.status === 7) return false;
     const end = wo.plannedEndDate;
     if (!end) return false;
     return new Date(end) < new Date();

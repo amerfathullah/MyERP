@@ -404,11 +404,45 @@ public class WorkOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
         }
     }
 
-    public void RecordMaterialTransfer(decimal quantity)
+    /// <summary>True for a submitted order on which no material moved and nothing was produced yet.</summary>
+    public bool IsAwaitingStart => Status is WorkOrderStatus.Submitted or WorkOrderStatus.NotStarted
+        or WorkOrderStatus.StockReserved or WorkOrderStatus.StockPartiallyReserved;
+
+    /// <summary>
+    /// Sets the finished-good quantity covered by the raw materials transferred to WIP (ERPNext
+    /// <c>material_transferred_for_manufacturing</c>, measured in finished goods and not in raw-material
+    /// units) and derives the status from it as <c>StatusService._submitted_status</c> does: In Process once
+    /// material arrived, back to Not Started when every transfer was cancelled and no work was done.
+    /// </summary>
+    /// <param name="finishedGoodQty">Finished-good quantity the transferred material covers.</param>
+    /// <param name="hasRequestedTransfer">Material arrived through a Material Request, even if it covers no whole unit yet.</param>
+    /// <param name="hasStartedOperations">A Job Card of the order was started.</param>
+    public void SetMaterialTransferred(
+        decimal finishedGoodQty,
+        bool hasRequestedTransfer = false,
+        bool hasStartedOperations = false)
     {
-        MaterialTransferred += quantity;
-        if ((Status == WorkOrderStatus.Submitted || Status == WorkOrderStatus.StockReserved || Status == WorkOrderStatus.StockPartiallyReserved) && quantity > 0)
-            Status = WorkOrderStatus.NotStarted;
+        MaterialTransferred = Math.Max(0m, finishedGoodQty);
+
+        if (IsAwaitingStart && (MaterialTransferred > 0 || hasRequestedTransfer))
+        {
+            Status = WorkOrderStatus.InProcess;
+            ActualStartDate ??= DateTime.UtcNow;
+        }
+        else if (!hasRequestedTransfer && !hasStartedOperations)
+        {
+            ReverseMaterialConsumptionStatus();
+        }
+    }
+
+    /// <summary>
+    /// Moves an order that skips the WIP transfer to In Process when its first output is recorded; it has no
+    /// transfer that would do so. Per ERPNext <c>StatusService._is_partial_skip_transfer</c>.
+    /// </summary>
+    public void StartWithoutTransfer()
+    {
+        if (SkipTransfer && IsAwaitingStart)
+            Start();
     }
 
     /// <summary>

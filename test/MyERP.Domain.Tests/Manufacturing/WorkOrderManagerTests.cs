@@ -855,7 +855,7 @@ public class WorkOrderManagerTests
 
         var wo2 = CreateWorkOrder(10m);
         wo2.Submit();
-        wo2.RecordMaterialTransfer(5m);
+        wo2.SetMaterialTransferred(5m);
         wo2.Stop();
         wo2.Unstop();
         wo2.Status.ShouldBe(WorkOrderStatus.InProcess);

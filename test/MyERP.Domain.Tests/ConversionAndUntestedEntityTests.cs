@@ -338,35 +338,35 @@ public class ConversionAndUntestedEntityTests
         Assert.Equal(WorkOrderStatus.Cancelled, wo.Status);
     }
 
-    // ═══════ WorkOrder: RecordMaterialTransfer status transition ═══════
+    // ═══════ WorkOrder: SetMaterialTransferred status transition ═══════
 
     [Fact]
-    public void WO_RecordMaterialTransfer_FromSubmitted_TransitionsToNotStarted()
+    public void WO_SetMaterialTransferred_FromSubmitted_TransitionsToInProcess()
     {
         var wo = CreateWorkOrder();
         wo.Submit();
-        wo.RecordMaterialTransfer(10m);
-        Assert.Equal(WorkOrderStatus.NotStarted, wo.Status);
+        wo.SetMaterialTransferred(10m);
+        Assert.Equal(WorkOrderStatus.InProcess, wo.Status);
         Assert.Equal(10m, wo.MaterialTransferred);
     }
 
     [Fact]
-    public void WO_RecordMaterialTransfer_FromInProcess_StaysInProcess()
+    public void WO_SetMaterialTransferred_FromInProcess_StaysInProcess()
     {
         var wo = CreateWorkOrder();
         wo.Submit();
         wo.Start();
-        wo.RecordMaterialTransfer(5m);
+        wo.SetMaterialTransferred(5m);
         Assert.Equal(WorkOrderStatus.InProcess, wo.Status);
     }
 
     [Fact]
-    public void WO_RecordMaterialTransfer_Cumulative()
+    public void WO_SetMaterialTransferred_UpdatesToLatestRecomputedQty()
     {
         var wo = CreateWorkOrder();
         wo.Submit();
-        wo.RecordMaterialTransfer(5m);
-        wo.RecordMaterialTransfer(3m);
+        wo.SetMaterialTransferred(5m);
+        wo.SetMaterialTransferred(8m);
         Assert.Equal(8m, wo.MaterialTransferred);
     }
 

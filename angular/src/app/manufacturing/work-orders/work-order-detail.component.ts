@@ -109,17 +109,19 @@ import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/v
             <button class="btn btn-primary btn-sm" (click)="submit()"><i class="fa fa-check me-1"></i>{{ '::Submit' | abpLocalization }}</button>
             <button class="btn btn-outline-danger btn-sm" (click)="deleteWorkOrder()"><i class="fa fa-trash me-1"></i>{{ '::Delete' | abpLocalization }}</button>
           }
-          @if (wo()!.status === 1 || wo()!.status === 2) {
+          @if (isAwaitingStart) {
             <button class="btn btn-primary btn-sm" (click)="start()"><i class="fa fa-play me-1"></i>{{ '::StartProduction' | abpLocalization }}</button>
           }
+          @if (canRecordProduction) {
+            <button class="btn btn-success btn-sm" (click)="openProductionDialog()"><i class="fa fa-check me-1"></i>{{ '::RecordProduction' | abpLocalization }}</button>
+          }
           @if (wo()!.status === 3) {
-            @if (hasRemainingProductionQty) {
-              <button class="btn btn-success btn-sm" (click)="openProductionDialog()"><i class="fa fa-check me-1"></i>{{ '::RecordProduction' | abpLocalization }}</button>
-            }
             <button class="btn btn-info btn-sm" (click)="recordConsumption()"><i class="fa fa-flask me-1"></i>{{ '::RecordConsumption' | abpLocalization }}</button>
-            @if (hasRemainingProductionQty) {
-              <button class="btn btn-outline-primary btn-sm" (click)="openManufactureDialog()"><i class="fa fa-industry me-1"></i>{{ '::Manufacture' | abpLocalization }}</button>
-            }
+          }
+          @if (canRecordProduction) {
+            <button class="btn btn-outline-primary btn-sm" (click)="openManufactureDialog()"><i class="fa fa-industry me-1"></i>{{ '::Manufacture' | abpLocalization }}</button>
+          }
+          @if (wo()!.status === 3) {
             <button class="btn btn-warning btn-sm" (click)="stop()"><i class="fa fa-pause me-1"></i>{{ '::Stop' | abpLocalization }}</button>
           }
           @if (wo()!.status === 5) {
@@ -148,19 +150,19 @@ import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/v
               <i class="fa fa-exchange-alt me-1"></i>{{ '::ConvertFinishedGoods' | abpLocalization }}
             </button>
           }
-          @if (wo()!.status! >= 1 && wo()!.status! < 4) {
+          @if (canTransferMaterial) {
             <button class="btn btn-outline-secondary btn-sm" (click)="createStockEntry()"><i class="fa fa-truck me-1"></i>{{ '::MaterialTransfer' | abpLocalization }}</button>
           }
-          @if (wo()!.status! >= 1 && wo()!.status! <= 3 && jobCards().length === 0) {
+          @if (isOpenWorkOrder && jobCards().length === 0) {
             <button class="btn btn-outline-primary btn-sm" (click)="createJobCards()" [disabled]="isCreatingJobCards()">
               @if (isCreatingJobCards()) { <span class="spinner-border spinner-border-sm me-1"></span> }
               <i class="fa fa-id-card me-1"></i>{{ '::CreateJobCards' | abpLocalization }}
             </button>
           }
-          @if (wo()!.status! >= 1 && wo()!.status! <= 3) {
+          @if (isOpenWorkOrder) {
             <button class="btn btn-outline-danger btn-sm" (click)="cancel()"><i class="fa fa-times me-1"></i>{{ '::Cancel' | abpLocalization }}</button>
           }
-          @if (wo()!.status! >= 1 && wo()!.status! <= 3) {
+          @if (isOpenWorkOrder) {
             <button class="btn btn-outline-info btn-sm" (click)="checkMaterialAvailability()" [disabled]="isCheckingMaterials()">
               @if (isCheckingMaterials()) { <span class="spinner-border spinner-border-sm me-1"></span> }
               <i class="fa fa-boxes-stacked me-1"></i> {{ '::CheckMaterialAvailability' | abpLocalization }}
@@ -927,6 +929,26 @@ export class WorkOrderDetailComponent implements OnInit {
     return Math.max(0, Math.round((maxAllowed - manufactured) * 1000) / 1000);
   }
 
+  get isAwaitingStart(): boolean {
+    const s = this.wo()?.status;
+    return s === 1 || s === 2 || s === 8 || s === 9;
+  }
+
+  get isOpenWorkOrder(): boolean {
+    return this.isAwaitingStart || this.wo()?.status === 3;
+  }
+
+  get canTransferMaterial(): boolean {
+    const w = this.wo();
+    return Boolean(w && !w.skipTransfer && this.isOpenWorkOrder);
+  }
+
+  get canRecordProduction(): boolean {
+    const w = this.wo();
+    if (!w || !this.hasRemainingProductionQty) return false;
+    return w.status === 3 || (Boolean(w.skipTransfer) && this.isAwaitingStart);
+  }
+
   get hasRemainingProductionQty(): boolean {
     return this.allowedProductionQty > 0;
   }
@@ -1120,7 +1142,10 @@ export class WorkOrderDetailComponent implements OnInit {
   }
 
   getStatus(s: number | undefined): string {
-    const keys = ['::Draft', '::Submitted', '::NotStarted', '::InProcess', '::Completed', '::Stopped', '::Cancelled'];
+    const keys = [
+      '::Draft', '::Submitted', '::NotStarted', '::InProcess', '::Completed',
+      '::Stopped', '::Cancelled', '::Closed', '::StockReserved', '::StockPartiallyReserved',
+    ];
     return this.l.instant(keys[s ?? 0] ?? '::Draft');
   }
 

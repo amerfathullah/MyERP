@@ -2,7 +2,7 @@ import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { LocalizationPipe } from '@abp/ng.core';
 
-export type DocumentStatus = 'Draft' | 'Submitted' | 'Approved' | 'Posted' | 'Cancelled' | 'Rejected' | 'Overdue' | 'Paid' | 'PartiallyPaid' | 'Active' | 'Inactive' | 'Pending' | 'ToDeliverAndBill' | 'ToDeliver' | 'ToBill' | 'Completed' | 'Closed' | 'NotApplicable' | 'Unfulfilled' | 'PartiallyFulfilled' | 'Fulfilled' | 'Lapsed' | 'Return' | 'ReturnIssued' | 'PartiallyBilled' | 'Ordered' | 'PartiallyOrdered' | 'PartiallyReceived' | 'Partial' | 'Open' | 'Lost' | 'Converted' | 'Quotation' | 'ToPay';
+export type DocumentStatus = 'Draft' | 'Submitted' | 'Approved' | 'Posted' | 'Cancelled' | 'Rejected' | 'Overdue' | 'Paid' | 'PartiallyPaid' | 'Active' | 'Inactive' | 'Pending' | 'ToDeliverAndBill' | 'ToDeliver' | 'ToBill' | 'Completed' | 'Closed' | 'NotApplicable' | 'Unfulfilled' | 'PartiallyFulfilled' | 'Fulfilled' | 'Lapsed' | 'Return' | 'ReturnIssued' | 'PartiallyBilled' | 'Ordered' | 'PartiallyOrdered' | 'PartiallyReceived' | 'Partial' | 'Open' | 'Lost' | 'Converted' | 'Quotation' | 'ToPay' | 'NotStarted' | 'InProcess' | 'Stopped' | 'StockReserved' | 'StockPartiallyReserved';
 
 interface StatusConfig {
   icon: string;
@@ -44,6 +44,11 @@ const STATUS_MAP: Record<DocumentStatus, StatusConfig> = {
   Lost: { icon: 'fa fa-thumbs-down', badgeClass: 'bg-warning text-dark' },
   Converted: { icon: 'fa fa-check-circle', badgeClass: 'bg-success' },
   Quotation: { icon: 'fa fa-file-invoice-dollar', badgeClass: 'bg-info' },
+  NotStarted: { icon: 'fa fa-hourglass-start', badgeClass: 'bg-secondary' },
+  InProcess: { icon: 'fa fa-cogs', badgeClass: 'bg-primary' },
+  Stopped: { icon: 'fa fa-pause-circle', badgeClass: 'bg-warning text-dark' },
+  StockReserved: { icon: 'fa fa-box-check', badgeClass: 'bg-info' },
+  StockPartiallyReserved: { icon: 'fa fa-boxes-stacked', badgeClass: 'bg-warning text-dark' },
 };
 
 const NUMERIC_DOCUMENT_STATUS_LABELS: Record<number, string> = {

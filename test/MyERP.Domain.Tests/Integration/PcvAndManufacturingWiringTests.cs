@@ -189,25 +189,25 @@ public class PcvAndManufacturingWiringTests
     // ═══════════════════════════════════════════════════════════
 
     [Fact]
-    public void WO_RecordMaterialTransfer_IncrementsTransferred()
+    public void WO_SetMaterialTransferred_SetsTransferred()
     {
         var wo = new WorkOrder(Guid.NewGuid(), Guid.NewGuid(), "WO-003",
             Guid.NewGuid(), Guid.NewGuid(), 100m);
         wo.Submit();
-        wo.RecordMaterialTransfer(60m);
+        wo.SetMaterialTransferred(60m);
         wo.MaterialTransferred.ShouldBe(60m);
     }
 
     [Fact]
-    public void WO_RecordMaterialTransfer_TransitionsToNotStarted()
+    public void WO_SetMaterialTransferred_TransitionsToInProcess()
     {
-        // ERPNext: first material transfer moves WO from Submitted to NotStarted
+        // ERPNext: first material transfer moves WO from Submitted/NotStarted to InProcess
         var wo = new WorkOrder(Guid.NewGuid(), Guid.NewGuid(), "WO-004",
             Guid.NewGuid(), Guid.NewGuid(), 100m);
         wo.Submit();
         wo.Status.ShouldBe(WorkOrderStatus.Submitted);
-        wo.RecordMaterialTransfer(50m);
-        wo.Status.ShouldBe(WorkOrderStatus.NotStarted);
+        wo.SetMaterialTransferred(50m);
+        wo.Status.ShouldBe(WorkOrderStatus.InProcess);
     }
 
     [Fact]

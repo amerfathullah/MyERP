@@ -383,29 +383,33 @@ public class NewEntitiesAndServicesTests
         MaterialRequestManager.GetPendingQty(mr.Items[0]).ShouldBe(0m);
     }
 
-    // ========== WorkOrder RecordMaterialTransfer ==========
+    // ========== WorkOrder SetMaterialTransferred ==========
 
     [Fact]
-    public void WorkOrder_RecordMaterialTransfer_IncreasesTotal()
+    public void WorkOrder_SetMaterialTransferred_MovesToInProcess()
     {
         var wo = new WorkOrder(Guid.NewGuid(), Guid.NewGuid(), "WO-001",
             Guid.NewGuid(), Guid.NewGuid(), 100m);
         wo.Submit();
-        wo.RecordMaterialTransfer(50m);
+        wo.SetMaterialTransferred(50m);
 
         wo.MaterialTransferred.ShouldBe(50m);
-        wo.Status.ShouldBe(Manufacturing.WorkOrderStatus.NotStarted);
+        wo.Status.ShouldBe(Manufacturing.WorkOrderStatus.InProcess);
+        wo.ActualStartDate.ShouldNotBeNull();
     }
 
     [Fact]
-    public void WorkOrder_RecordMaterialTransfer_Cumulative()
+    public void WorkOrder_SetMaterialTransferred_ZeroRevertsToNotStarted()
     {
         var wo = new WorkOrder(Guid.NewGuid(), Guid.NewGuid(), "WO-001",
             Guid.NewGuid(), Guid.NewGuid(), 100m);
         wo.Submit();
-        wo.RecordMaterialTransfer(30m);
-        wo.RecordMaterialTransfer(40m);
+        wo.SetMaterialTransferred(30m);
+        wo.Status.ShouldBe(Manufacturing.WorkOrderStatus.InProcess);
 
-        wo.MaterialTransferred.ShouldBe(70m);
+        wo.SetMaterialTransferred(0m);
+
+        wo.MaterialTransferred.ShouldBe(0m);
+        wo.Status.ShouldBe(Manufacturing.WorkOrderStatus.NotStarted);
     }
 }

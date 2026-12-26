@@ -108,4 +108,12 @@ describe('StatusBadgeComponent', () => {
     expect(getDocumentStatusLabel(14)).toBe('Closed');
     expect(getDocumentStatusLabel('Posted')).toBe('Posted');
   });
+
+  it('should map WorkOrder statuses to distinct badge configs', () => {
+    expect(createComponent('Not Started').config.badgeClass).toBe('bg-secondary');
+    expect(createComponent('In Process').config.badgeClass).toBe('bg-primary');
+    expect(createComponent('Stopped').config.badgeClass).toBe('bg-warning text-dark');
+    expect(createComponent('Stock Reserved').config.badgeClass).toBe('bg-info');
+    expect(createComponent('Stock Partially Reserved').config.badgeClass).toBe('bg-warning text-dark');
+  });
 });

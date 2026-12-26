@@ -779,6 +779,116 @@ public class WorkOrderManager : DomainService
     }
 
     /// <summary>
+    /// Returns the required-item id a Stock Entry row belongs to: the row's own item when the order requires it,
+    /// else the original item an alternative was sent for. Per ERPNext, transfers are summed by
+    /// <c>original_item or item_code</c>.
+    /// </summary>
+    public static Guid ResolveRequiredItemId(WorkOrder wo, Guid itemId, Guid? originalItemId)
+        => originalItemId.HasValue
+            && wo.RequiredItems.All(r => r.ItemId != itemId)
+            && wo.RequiredItems.Any(r => r.ItemId == originalItemId.Value)
+                ? originalItemId.Value
+                : itemId;
+
+    /// <summary>
+    /// Computes the finished-good quantity covered by posted transfers.
+    /// Per ERPNext <c>RequiredItemsService.recompute_material_transferred_for_manufacturing</c>: the sum of the
+    /// entries' finished-good quantity when every entry states one; otherwise the smallest covered fraction over
+    /// all required items, so a partly supplied order is not taken as fully supplied. Job Card transfers cover one
+    /// operation each, so they always use the fraction.
+    /// </summary>
+    public static decimal CalculateMaterialTransferredForManufacturing(
+        WorkOrder wo, IReadOnlyCollection<StockEntry> postedTransfers)
+    {
+        var transfers = postedTransfers.Where(e => !e.IsReturn).ToList();
+        var orderTransfers = transfers.Where(e => !e.JobCardId.HasValue && !e.IsAdditionalTransferEntry).ToList();
+        var statedQty = orderTransfers.Sum(e => e.FgCompletedQty);
+
+        if (statedQty > 0
+            && transfers.All(e => !e.JobCardId.HasValue)
+            && orderTransfers.All(e => e.FgCompletedQty > 0))
+        {
+            return Math.Round(statedQty, 4);
+        }
+
+        var requiredByItem = wo.RequiredItems
+            .Where(r => !r.IsAdditionalItem && r.RequiredQuantity > 0)
+            .GroupBy(r => r.ItemId)
+            .ToDictionary(g => g.Key, g => g.Sum(r => r.RequiredQuantity));
+        if (requiredByItem.Count == 0) return Math.Round(statedQty, 4);
+
+        var transferredByItem = transfers
+            .SelectMany(e => e.Items)
+            .GroupBy(i => ResolveRequiredItemId(wo, i.ItemId, i.OriginalItemId))
+            .ToDictionary(g => g.Key, g => g.Sum(i => i.StockQty > 0 ? i.StockQty : i.Quantity));
+
+        var coveredFraction = requiredByItem.Min(r => transferredByItem.GetValueOrDefault(r.Key) / r.Value);
+        return Math.Round(Math.Max(Math.Min(coveredFraction, 1m) * wo.Quantity, statedQty), 4);
+    }
+
+    /// <summary>
+    /// Recomputes <see cref="WorkOrder.MaterialTransferred"/> and the status it drives from the posted
+    /// Material Transfer for Manufacture entries. Corrective Job Card transfers do not count (ERPNext PR #58091).
+    /// </summary>
+    /// <param name="currentStockEntry">The entry being posted or cancelled, whose new state may not be saved yet.</param>
+    public async Task RefreshMaterialTransferredAsync(
+        WorkOrder wo,
+        IRepository<StockEntry, Guid> stockEntryRepository,
+        IRepository<JobCard, Guid>? jobCardRepository = null,
+        StockEntry? currentStockEntry = null)
+    {
+        if (wo.SkipTransfer) return;
+
+        var workOrderId = wo.Id;
+        var transfers = (await stockEntryRepository.GetListAsync(
+                e => e.WorkOrderId == workOrderId
+                    && e.EntryType == StockEntryType.MaterialTransferForManufacture
+                    && e.Status == Core.DocumentStatus.Posted,
+                includeDetails: true))
+            .Where(e => currentStockEntry == null || e.Id != currentStockEntry.Id)
+            .ToList();
+        if (currentStockEntry is { EntryType: StockEntryType.MaterialTransferForManufacture, Status: Core.DocumentStatus.Posted })
+        {
+            transfers.Add(currentStockEntry);
+        }
+
+        var hasStartedOperations = false;
+        if (jobCardRepository != null)
+        {
+            var jobCards = await jobCardRepository.GetListAsync(j => j.WorkOrderId == workOrderId);
+            var correctiveIds = jobCards.Where(j => j.IsCorrective).Select(j => j.Id).ToHashSet();
+            transfers.RemoveAll(e => e.JobCardId.HasValue && correctiveIds.Contains(e.JobCardId.Value));
+            hasStartedOperations = jobCards.Any(j => !j.IsCorrective
+                && j.Status is JobCardStatus.WorkInProgress or JobCardStatus.Completed or JobCardStatus.OnHold);
+        }
+
+        wo.SetMaterialTransferred(
+            CalculateMaterialTransferredForManufacturing(wo, transfers),
+            hasRequestedTransfer: transfers.Any(e => !e.IsReturn && e.Items.Any(i => i.MaterialRequestItemId.HasValue)),
+            hasStartedOperations: hasStartedOperations);
+    }
+
+    /// <summary>
+    /// Refuses to manufacture more than the transferred material covers, so BOM backflush does not take other
+    /// orders' stock from a shared WIP warehouse. Per ERPNext
+    /// <c>ManufactureStockEntry.validate_qty_against_transferred_qty</c>.
+    /// </summary>
+    public static void ValidateQtyAgainstTransferredQty(
+        WorkOrder wo, decimal fgCompletedQty, decimal overproductionPercentage, bool transferAgainstJobCard = false)
+    {
+        if (wo.SkipTransfer || wo.TrackSemiFinishedGoods || transferAgainstJobCard || wo.MaterialTransferred <= 0) return;
+
+        var allowedQty = Math.Round(
+            wo.MaterialTransferred + wo.Quantity * overproductionPercentage / 100m
+                - wo.ProducedQuantity - wo.ProcessLossQty, 4);
+        if (Math.Round(fgCompletedQty, 4) > allowedQty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Quantity to manufacture ({fgCompletedQty:0.####}) cannot be more than {allowedQty:0.####}, the quantity transferred to Work Order {wo.WorkOrderNumber} that is not yet produced.");
+        }
+    }
+
+    /// <summary>
     /// Distributes consumed quantity across Work Order required item rows matching the item and source warehouse.
     /// Matches rows with the same SourceWarehouseId first, then distributes proportionally by RequiredQuantity.
     /// If no rows match the warehouse, falls back to all rows of that item.

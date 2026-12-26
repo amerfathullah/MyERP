@@ -101,7 +101,8 @@ public class WorkOrderProductionService : DomainService
         decimal processLossQty,
         decimal overproductionPercentage = 0)
     {
-        if (workOrder.Status != WorkOrderStatus.InProcess)
+        if (workOrder.Status != WorkOrderStatus.InProcess
+            && !(workOrder.SkipTransfer && workOrder.IsAwaitingStart))
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
         // Per ERPNext PR #59567 / commit c625a6bafa: finished good quantity must exceed process loss

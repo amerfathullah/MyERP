@@ -73,14 +73,17 @@ export class WorkOrderListComponent implements OnInit {
   }
 
   getStatusLabel(status: number): string {
-    const keys = ['Draft', 'Submitted', 'NotStarted', 'InProcess', 'Completed', 'Stopped', 'Cancelled'];
+    const keys = [
+      'Draft', 'Submitted', 'NotStarted', 'InProcess', 'Completed',
+      'Stopped', 'Cancelled', 'Closed', 'StockReserved', 'StockPartiallyReserved',
+    ];
     return this.localization.instant('::' + (keys[status] ?? 'Draft'));
   }
 
   isOverdue(row: any): boolean {
     if (!row.plannedEndDate) return false;
     const status = row.status ?? 0;
-    if (status >= 4) return false; // Completed/Stopped/Cancelled
+    if (status === 4 || status === 5 || status === 6 || status === 7) return false; // Completed/Stopped/Cancelled/Closed
     return new Date(row.plannedEndDate) < new Date(new Date().toDateString());
   }
 

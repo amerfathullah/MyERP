@@ -266,4 +266,30 @@ describe('WorkOrderDetailComponent BOM & Return Actions', () => {
     );
     expect(requestable).toBe(5);
   });
+
+  it('maps all WorkOrderStatus values including Closed, StockReserved, and StockPartiallyReserved', () => {
+    const { comp } = createComponent();
+
+    expect(comp.getStatus(0)).toBe('::Draft');
+    expect(comp.getStatus(2)).toBe('::NotStarted');
+    expect(comp.getStatus(3)).toBe('::InProcess');
+    expect(comp.getStatus(7)).toBe('::Closed');
+    expect(comp.getStatus(8)).toBe('::StockReserved');
+    expect(comp.getStatus(9)).toBe('::StockPartiallyReserved');
+  });
+
+  it('enables material transfer for StockReserved orders and direct production for SkipTransfer orders', () => {
+    const { comp } = createComponent();
+
+    comp.wo.set({ id: 'wo-res', status: 8, quantity: 10, producedQuantity: 0, skipTransfer: false } as any);
+    expect(comp.isAwaitingStart).toBe(true);
+    expect(comp.isOpenWorkOrder).toBe(true);
+    expect(comp.canTransferMaterial).toBe(true);
+    expect(comp.canRecordProduction).toBe(false);
+
+    comp.wo.set({ id: 'wo-skip', status: 2, quantity: 10, producedQuantity: 0, skipTransfer: true } as any);
+    expect(comp.isAwaitingStart).toBe(true);
+    expect(comp.canTransferMaterial).toBe(false);
+    expect(comp.canRecordProduction).toBe(true);
+  });
 });

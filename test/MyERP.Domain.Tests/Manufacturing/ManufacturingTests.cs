@@ -128,15 +128,15 @@ public class WorkOrderTests
     }
 
     [Fact]
-    public void RecordMaterialTransfer_UpdatesStatus()
+    public void SetMaterialTransferred_UpdatesStatusToInProcess()
     {
         var wo = CreateWorkOrder();
         wo.Submit();
 
-        wo.RecordMaterialTransfer(5);
+        wo.SetMaterialTransferred(5);
 
         wo.MaterialTransferred.ShouldBe(5);
-        wo.Status.ShouldBe(WorkOrderStatus.NotStarted);
+        wo.Status.ShouldBe(WorkOrderStatus.InProcess);
     }
 
     [Fact]
