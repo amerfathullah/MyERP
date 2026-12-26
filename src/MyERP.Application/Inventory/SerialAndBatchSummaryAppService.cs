@@ -77,7 +77,16 @@ public class SerialAndBatchSummaryAppService : ApplicationService, ISerialAndBat
         }
 
         if (!string.IsNullOrWhiteSpace(input.VoucherType) && !string.Equals(input.VoucherType, "All", StringComparison.OrdinalIgnoreCase))
-            query = query.Where(b => b.VoucherType == input.VoucherType.Trim());
+        {
+            var requestedVoucherType = input.VoucherType.Trim();
+            query = query.Where(b => b.VoucherType == requestedVoucherType);
+        }
+        else
+        {
+            // Per ERPNext PR #65445: show reserving bundles (Pick List, unconsolidated POS Invoice) only when explicitly filtered
+            var reservingTypes = SerialAndBatchBundle.ReservingVoucherTypes;
+            query = query.Where(b => !reservingTypes.Contains(b.VoucherType));
+        }
 
         if (input.FromDate.HasValue)
         {

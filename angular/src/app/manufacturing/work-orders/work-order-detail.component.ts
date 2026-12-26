@@ -1221,4 +1221,38 @@ export class WorkOrderDetailComponent implements OnInit {
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
+
+  /**
+   * Computes max requestable Work Order qty for Material Request dialog by rounding UP to qty precision
+   * per ERPNext PR #66276 (work_order.js), so pending raw material below qty precision remains requestable.
+   */
+  calculateMaxRequestableQty(
+    workOrderQty: number,
+    items: Array<{ itemId: string; requiredQuantity: number; coveredQuantity: number }>,
+    qtyPrecision = 3,
+  ): number {
+    if (workOrderQty <= 0 || !items?.length) {
+      return 0;
+    }
+    const required = new Map<string, number>();
+    const covered = new Map<string, number>();
+    for (const row of items) {
+      if ((row.requiredQuantity ?? 0) <= 0) continue;
+      required.set(row.itemId, (required.get(row.itemId) ?? 0) + row.requiredQuantity);
+      covered.set(row.itemId, (covered.get(row.itemId) ?? 0) + (row.coveredQuantity ?? 0));
+    }
+    let maxFraction = 0;
+    required.forEach((reqQty, itemId) => {
+      const pending = reqQty - (covered.get(itemId) ?? 0);
+      if (pending > 0) {
+        maxFraction = Math.max(maxFraction, pending / reqQty);
+      }
+    });
+    if (maxFraction <= 0) {
+      return 0;
+    }
+    const factor = Math.pow(10, qtyPrecision);
+    const scaled = Math.round(maxFraction * workOrderQty * factor * 1e9) / 1e9;
+    return Math.round((Math.ceil(scaled) / factor) * factor) / factor;
+  }
 }

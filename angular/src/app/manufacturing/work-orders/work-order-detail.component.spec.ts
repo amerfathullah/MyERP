@@ -228,4 +228,26 @@ describe('WorkOrderDetailComponent BOM & Return Actions', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('BOM is not active for this Work Order.');
   });
+
+  it('rounds up max requestable Work Order qty when pending material falls below qty precision (PR #66276)', () => {
+    const { comp } = createComponent();
+
+    // Work Order for 1 FG requires 10000 units of RM; 9999 already covered -> fraction = 0.0001
+    // Raw product = 0.0001, below precision 3 (0.001), so ceiling makes it requestable as 0.001
+    const requestable = comp.calculateMaxRequestableQty(
+      1,
+      [{ itemId: 'rm-1', requiredQuantity: 10000, coveredQuantity: 9999 }],
+      3,
+    );
+    expect(requestable).toBe(0.001);
+
+    // Exact multiple stays exact without over-rounding
+    expect(
+      comp.calculateMaxRequestableQty(
+        10,
+        [{ itemId: 'rm-1', requiredQuantity: 20, coveredQuantity: 10 }],
+        3,
+      ),
+    ).toBe(5);
+  });
 });

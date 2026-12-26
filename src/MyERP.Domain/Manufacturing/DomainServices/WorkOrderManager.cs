@@ -3143,6 +3143,82 @@ public class WorkOrderManager : DomainService
             : 10;
         return (days, mins);
     }
+
+    /// <summary>
+    /// Computes the maximum requestable Work Order quantity by rounding UP to <paramref name="qtyPrecision"/>
+    /// per ERPNext PR #66276 (<c>work_order.js: get_max_requestable_qty</c>), so a pending raw material
+    /// quantity whose equivalent FG qty falls below the qty precision remains requestable while the server
+    /// caps each item against its rounded pending pool.
+    /// </summary>
+    public static decimal CalculateMaxRequestableWorkOrderQty(
+        decimal workOrderQty,
+        IEnumerable<(Guid ItemId, decimal RequiredQty, decimal CoveredQty)> requiredItems,
+        int qtyPrecision = 3)
+    {
+        if (workOrderQty <= 0m || requiredItems == null)
+        {
+            return 0m;
+        }
+
+        var requiredByItem = new Dictionary<Guid, decimal>();
+        var coveredByItem = new Dictionary<Guid, decimal>();
+        foreach (var row in requiredItems)
+        {
+            if (row.RequiredQty <= 0m)
+                continue;
+
+            requiredByItem[row.ItemId] = requiredByItem.GetValueOrDefault(row.ItemId) + row.RequiredQty;
+            coveredByItem[row.ItemId] = coveredByItem.GetValueOrDefault(row.ItemId) + row.CoveredQty;
+        }
+
+        decimal maxFraction = 0m;
+        foreach (var (itemId, required) in requiredByItem)
+        {
+            var pending = required - coveredByItem.GetValueOrDefault(itemId);
+            if (pending > 0m)
+            {
+                maxFraction = Math.Max(maxFraction, pending / required);
+            }
+        }
+
+        if (maxFraction <= 0m)
+        {
+            return 0m;
+        }
+
+        var factor = (decimal)Math.Pow(10, qtyPrecision);
+        var scaled = Math.Round(maxFraction * workOrderQty * factor, 9, MidpointRounding.AwayFromZero);
+        return Math.Round(Math.Ceiling(scaled) / factor, qtyPrecision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Computes each required item's pending material pool rounded to <paramref name="precision"/>
+    /// before demand allocation capping per ERPNext PR #66276 (<c>work_order/mapper.py: _allocate_material_demand</c>).
+    /// </summary>
+    public static Dictionary<Guid, decimal> CalculateRoundedPendingMaterialPool(
+        IEnumerable<(Guid ItemId, decimal RequiredQty, decimal CoveredQty)> requiredItems,
+        int precision = 4)
+    {
+        var requiredByItem = new Dictionary<Guid, decimal>();
+        var coveredByItem = new Dictionary<Guid, decimal>();
+        if (requiredItems != null)
+        {
+            foreach (var row in requiredItems)
+            {
+                requiredByItem[row.ItemId] = requiredByItem.GetValueOrDefault(row.ItemId) + row.RequiredQty;
+                coveredByItem[row.ItemId] = coveredByItem.GetValueOrDefault(row.ItemId) + row.CoveredQty;
+            }
+        }
+
+        var pool = new Dictionary<Guid, decimal>();
+        foreach (var (itemId, required) in requiredByItem)
+        {
+            var pending = Math.Round(required - coveredByItem.GetValueOrDefault(itemId), precision, MidpointRounding.AwayFromZero);
+            pool[itemId] = Math.Max(0m, pending);
+        }
+
+        return pool;
+    }
 }
 
 public readonly record struct PlanWorkOrderOperationCoverage(

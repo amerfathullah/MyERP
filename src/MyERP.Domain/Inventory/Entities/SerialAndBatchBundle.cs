@@ -538,6 +538,91 @@ public class SerialAndBatchBundle : FullAuditedAggregateRoot<Guid>, IMultiTenant
             EntryFieldsExcludesReturnedAgainst: true,
             SyncedEntryCount: Entries.Count);
     }
+
+    /// <summary>
+    /// Voucher types whose Serial and Batch Bundles only reserve stock rather than posting
+    /// stock ledger movements (ERPNext PR #65445: <c>RESERVING_VOUCHER_TYPES = ("Pick List", "POS Invoice")</c>).
+    /// A POS Invoice's bundle moves to its consolidated Sales Invoice on consolidation.
+    /// </summary>
+    public static readonly IReadOnlyList<string> ReservingVoucherTypes = new[]
+    {
+        "PickList",
+        "Pick List",
+        "PosInvoice",
+        "POS Invoice",
+    };
+
+    /// <summary>Returns true when <paramref name="voucherType"/> is a reserving-only bundle voucher type (PR #65445).</summary>
+    public static bool IsReservingVoucherType(string? voucherType)
+    {
+        if (string.IsNullOrWhiteSpace(voucherType))
+        {
+            return false;
+        }
+
+        var trimmed = voucherType.Trim();
+        return ReservingVoucherTypes.Any(t => string.Equals(t, trimmed, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Accumulates already-picked batch quantities from a bundle's entries keyed by
+    /// <c>(WarehouseId, BatchId)</c> per ERPNext PR #65308 (<c>serial_batch_bundle_service.py: add_picked_batches</c>).
+    /// </summary>
+    public static void AccumulatePickedBatchQuantities(
+        IDictionary<(Guid WarehouseId, Guid BatchId), decimal> pickedBatches,
+        IEnumerable<(Guid WarehouseId, Guid? BatchId, decimal Qty)> entries)
+    {
+        if (pickedBatches == null || entries == null)
+        {
+            return;
+        }
+
+        foreach (var entry in entries)
+        {
+            if (!entry.BatchId.HasValue || entry.BatchId.Value == Guid.Empty)
+                continue;
+
+            var absQty = Math.Abs(entry.Qty);
+            if (absQty <= 0m)
+                continue;
+
+            var key = (entry.WarehouseId, entry.BatchId.Value);
+            pickedBatches[key] = (pickedBatches.TryGetValue(key, out var existing) ? existing : 0m) + absQty;
+        }
+    }
+
+    /// <summary>
+    /// Subtracts batch quantities already picked by earlier packed rows on the same document from
+    /// available warehouse batch stock per ERPNext PR #65308 (<c>selling_controller.py</c> /
+    /// <c>serial_batch_bundle_service.py</c>), omitting fully exhausted batches.
+    /// </summary>
+    public static List<(Guid BatchId, decimal AvailableQty)> SubtractAlreadyPickedBatchQuantities(
+        Guid warehouseId,
+        IEnumerable<(Guid BatchId, decimal AvailableQty)> availableBatches,
+        IReadOnlyDictionary<(Guid WarehouseId, Guid BatchId), decimal>? alreadyPickedBatches,
+        int precision = 4)
+    {
+        var remaining = new List<(Guid BatchId, decimal AvailableQty)>();
+        if (availableBatches == null)
+        {
+            return remaining;
+        }
+
+        foreach (var (batchId, availableQty) in availableBatches)
+        {
+            var taken = alreadyPickedBatches != null
+                && alreadyPickedBatches.TryGetValue((warehouseId, batchId), out var picked)
+                ? picked
+                : 0m;
+            var net = Math.Round(availableQty - taken, precision, MidpointRounding.AwayFromZero);
+            if (net > 0m)
+            {
+                remaining.Add((batchId, net));
+            }
+        }
+
+        return remaining;
+    }
 }
 
 public sealed record BundleVoucherSyncValues(
