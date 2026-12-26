@@ -120,16 +120,36 @@ public class Customer : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     /// <summary>
     /// Whether customer is currently blocked (as of UTC today).
+    /// Per ERPNext PR #63162 (<c>customer.py: is_customer_blocked</c>): released ON <see cref="ReleaseDate"/>
+    /// (<c>today &lt; release_date</c> blocks).
     /// </summary>
-    public bool IsBlocked => OnHold && (!ReleaseDate.HasValue || DateTime.UtcNow.Date <= ReleaseDate.Value.Date);
+    public bool IsBlocked => OnHold && (!ReleaseDate.HasValue || DateTime.UtcNow.Date < ReleaseDate.Value.Date);
 
     /// <summary>
     /// Whether customer is blocked as of the given date.
+    /// Per ERPNext PR #63162: released on <see cref="ReleaseDate"/> (<c>asOfDate &lt; ReleaseDate</c> blocks).
     /// </summary>
     public bool IsBlockedOn(DateTime asOfDate)
     {
         if (!OnHold) return false;
-        return !ReleaseDate.HasValue || asOfDate.Date <= ReleaseDate.Value.Date;
+        return !ReleaseDate.HasValue || asOfDate.Date < ReleaseDate.Value.Date;
+    }
+
+    /// <summary>
+    /// Determines whether Customer On Hold blocking applies to a selling document per ERPNext PR #63162
+    /// (<c>selling_controller.py: ensure_customer_is_not_blocked</c>):
+    /// exempts Quotations, consolidated POS invoices (whose source POS invoices already passed),
+    /// and return documents (Sales Return / Credit Note).
+    /// </summary>
+    public static bool ShouldEnforceHoldOnDocument(string? docType, bool isConsolidated, bool isReturn)
+    {
+        if (isConsolidated || isReturn)
+            return false;
+
+        if (string.Equals(docType?.Trim(), "Quotation", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        return true;
     }
 
     protected Customer() { }

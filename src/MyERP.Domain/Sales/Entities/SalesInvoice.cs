@@ -1475,6 +1475,38 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
             .WithData("posClosingEntry", posClosingEntryNumber ?? string.Empty)
             .WithData("detail", detail);
     }
+
+    /// <summary>
+    /// Enforces mandatory POS Settings fields on POS Invoice / POS-created Sales Invoice submit
+    /// per ERPNext PR #62495 (<c>sales_invoice/services/pos.py: validate_mandatory_pos_fields</c>).
+    /// </summary>
+    public static void ValidateMandatoryPosFields(
+        string? posSettingsInvoiceType,
+        string documentType,
+        bool isConsolidatedSalesInvoice,
+        IEnumerable<PosMandatoryFieldSpec>? mandatoryFields,
+        IReadOnlyDictionary<string, object?>? documentFieldValues)
+    {
+        var missing = FindMissingMandatoryPosFields(
+            posSettingsInvoiceType,
+            documentType,
+            isConsolidatedSalesInvoice,
+            mandatoryFields,
+            documentFieldValues);
+        if (missing.Count == 0)
+        {
+            return;
+        }
+
+        var joined = string.Join(", ", missing);
+        var detail = missing.Count > 1
+            ? $"{joined} are mandatory in POS Settings"
+            : $"{joined} is mandatory in POS Settings";
+
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("missingFields", joined)
+            .WithData("detail", detail);
+    }
 }
 
 public sealed record PosMandatoryFieldSpec(

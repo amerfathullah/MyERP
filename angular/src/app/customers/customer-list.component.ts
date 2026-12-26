@@ -9,6 +9,25 @@ import { CustomerStore } from './store/customer.store';
 
 import { PaginationComponent, type PageEvent } from '../shared/components/pagination/pagination.component';
 
+/**
+ * Evaluates whether a Customer's On Hold indicator is active per ERPNext PR #63162
+ * (customer_list.js: get_indicator): active when customer is enabled, onHold is true,
+ * and either releaseDate is unset or releaseDate > today.
+ */
+export function isCustomerHoldActive(
+  customer: { isActive?: boolean; onHold?: boolean; releaseDate?: string | null },
+  todayIso: string = new Date().toISOString().slice(0, 10),
+): boolean {
+  if (customer.isActive === false || !customer.onHold) {
+    return false;
+  }
+  if (!customer.releaseDate) {
+    return true;
+  }
+  const releaseDay = customer.releaseDate.slice(0, 10);
+  return releaseDay > todayIso.slice(0, 10);
+}
+
 @Component({
   selector: 'app-customer-list',
   standalone: true,
@@ -60,6 +79,10 @@ export class CustomerListComponent implements OnInit {
 
   createCustomer(): void {
     this.router.navigate(['/customers/new']);
+  }
+
+  isHoldActive(customer: { isActive?: boolean; onHold?: boolean; releaseDate?: string | null }): boolean {
+    return isCustomerHoldActive(customer);
   }
 
   delete(id: string): void {

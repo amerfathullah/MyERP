@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { isCustomerHoldActive } from './customer-list.component';
 
 /**
  * Tests for CustomerListComponent logic.
@@ -124,6 +125,22 @@ describe('CustomerListComponent Logic', () => {
       const columns = ['Name', 'Code', 'TIN', 'Phone', 'Email'];
       expect(columns).toHaveLength(5);
       expect(columns).toContain('TIN');
+    });
+  });
+
+  describe('On Hold Indicator (PR #63162)', () => {
+    it('treats hold as inactive on or after releaseDate and when customer is disabled', () => {
+      const today = '2026-09-10';
+      // Future releaseDate -> active hold
+      expect(isCustomerHoldActive({ isActive: true, onHold: true, releaseDate: '2026-09-11' }, today)).toBe(true);
+      // Equal to releaseDate -> released per PR #63162 (release_date > today)
+      expect(isCustomerHoldActive({ isActive: true, onHold: true, releaseDate: '2026-09-10' }, today)).toBe(false);
+      // Past releaseDate -> inactive
+      expect(isCustomerHoldActive({ isActive: true, onHold: true, releaseDate: '2026-09-09' }, today)).toBe(false);
+      // Indefinite hold (no releaseDate) -> active
+      expect(isCustomerHoldActive({ isActive: true, onHold: true, releaseDate: null }, today)).toBe(true);
+      // Disabled customer -> inactive
+      expect(isCustomerHoldActive({ isActive: false, onHold: true, releaseDate: null }, today)).toBe(false);
     });
   });
 });

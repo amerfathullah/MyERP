@@ -394,4 +394,33 @@ public class MaterialRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
             _ => "Ordered"
         };
     }
+
+    /// <summary>
+    /// Determines whether a Material Request should validate pending qty against its Work Order
+    /// per ERPNext PR #63173 (<c>material_request.py: validate_pending_qty_in_work_order</c>):
+    /// skips requests linked to a Job Card because Job Card requests are tracked on the Job Card.
+    /// </summary>
+    public static bool ShouldValidateWorkOrderPendingQty(
+        Guid? workOrderId,
+        Guid? jobCardId,
+        MaterialRequestType requestType)
+    {
+        return workOrderId.HasValue
+            && workOrderId.Value != Guid.Empty
+            && (!jobCardId.HasValue || jobCardId.Value == Guid.Empty)
+            && requestType == MaterialRequestType.MaterialTransfer;
+    }
+
+    /// <summary>
+    /// Clears stale <paramref name="customerId"/> whenever the Material Request type is not
+    /// <see cref="MaterialRequestType.CustomerProvided"/> per ERPNext PR #63135
+    /// (<c>material_request.py: validate</c>), ensuring party-specific item validation does not
+    /// run against a leftover customer from an earlier request type.
+    /// </summary>
+    public static Guid? NormalizeCustomerForMaterialRequestType(
+        MaterialRequestType requestType,
+        Guid? customerId)
+    {
+        return requestType == MaterialRequestType.CustomerProvided ? customerId : null;
+    }
 }

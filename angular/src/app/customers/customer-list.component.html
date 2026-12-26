@@ -61,7 +61,7 @@
                     [title]="customer.name">
                     {{ customer.name }}
                     </a>
-                    @if (customer.onHold) {
+                    @if (isHoldActive(customer)) {
                       <span class="badge bg-danger ms-1" [title]="customer.releaseDate ? ('Release: ' + customer.releaseDate) : 'On Hold'">{{ '::OnHold' | abpLocalization }}</span>
                     }
                   </td>

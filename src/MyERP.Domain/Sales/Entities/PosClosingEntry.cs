@@ -207,6 +207,37 @@ public class PosClosingEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", "Only a POS Closing Entry with status Failed can be retried");
         }
     }
+
+    /// <summary>
+    /// Blocks switching <c>POS Settings.invoice_type</c> to <c>Sales Invoice</c> while any submitted
+    /// POS Invoices remain unconsolidated per ERPNext PR #62495
+    /// (<c>pos_settings.py: validate_unconsolidated_pos_invoices</c>).
+    /// </summary>
+    public static void ValidateCanSwitchPosInvoiceTypeToSalesInvoice(
+        string? targetInvoiceType,
+        IEnumerable<string>? unconsolidatedPosInvoiceNumbers)
+    {
+        var normalized = targetInvoiceType?.Trim() ?? string.Empty;
+        if (!string.Equals(normalized, "Sales Invoice", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(normalized, "SalesInvoice", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var pending = unconsolidatedPosInvoiceNumbers?
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Take(10)
+            .ToList();
+        if (pending == null || pending.Count == 0)
+        {
+            return;
+        }
+
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("unconsolidatedCount", pending.Count)
+            .WithData("detail",
+                $"Invoice Type cannot be changed to Sales Invoice while POS Invoices {string.Join(", ", pending)} are not consolidated. Consolidate them with a POS Closing Entry or a POS Invoice Merge Log first.");
+    }
 }
 
 public class PosClosingPayment : CreationAuditedEntity<Guid>

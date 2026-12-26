@@ -48,8 +48,8 @@ public class CustomerHoldAndBlockingTests
         // Transaction before release date -> blocked
         customer.IsBlockedOn(new DateTime(2026, 7, 15)).ShouldBeTrue();
 
-        // Transaction on release date -> blocked
-        customer.IsBlockedOn(new DateTime(2026, 8, 1)).ShouldBeTrue();
+        // Transaction on release date -> unblocked per ERPNext PR #63162 (today < release_date)
+        customer.IsBlockedOn(new DateTime(2026, 8, 1)).ShouldBeFalse();
 
         // Transaction after release date -> unblocked
         customer.IsBlockedOn(new DateTime(2026, 8, 2)).ShouldBeFalse();

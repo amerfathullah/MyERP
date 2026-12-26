@@ -3481,6 +3481,75 @@ public class WorkOrderManager : DomainService
 
         return result;
     }
+
+    /// <summary>
+    /// Determines whether a Material Request row counts toward a Work Order's pending requested
+    /// material qty per ERPNext PR #63173 (<c>required_items.py: _material_request_pending_qty_by_item</c>):
+    /// excludes requests tied to a Job Card (<c>jobCardId != null</c>) as well as Stopped or fully ordered MRs.
+    /// </summary>
+    public static bool ShouldIncludeMaterialRequestInWorkOrderPendingQty(
+        bool isSubmitted,
+        Guid? materialRequestWorkOrderId,
+        Guid targetWorkOrderId,
+        Guid? jobCardId,
+        MyERP.Purchasing.MaterialRequestType requestType,
+        string? status,
+        decimal stockQty,
+        decimal orderedQty)
+    {
+        return isSubmitted
+            && materialRequestWorkOrderId == targetWorkOrderId
+            && (!jobCardId.HasValue || jobCardId.Value == Guid.Empty)
+            && requestType == MyERP.Purchasing.MaterialRequestType.MaterialTransfer
+            && !string.Equals(status?.Trim(), "Stopped", StringComparison.OrdinalIgnoreCase)
+            && stockQty > orderedQty;
+    }
+
+    /// <summary>
+    /// Computes the allowed transfer quantity for a Work Order required item including the
+    /// <c>transfer_extra_materials_percentage</c> allowance per ERPNext PR #63174
+    /// (<c>required_items.py: get_allowed_transfer_qty</c>).
+    /// </summary>
+    public static decimal CalculateAllowedTransferQty(
+        decimal requiredQty,
+        decimal transferExtraMaterialsPercentage)
+    {
+        var pct = transferExtraMaterialsPercentage > 0m ? transferExtraMaterialsPercentage : 0m;
+        return requiredQty + requiredQty * pct / 100m;
+    }
+
+    /// <summary>
+    /// Validates an incoming Material Request quantity against a Work Order item's remaining
+    /// transferable allowance (including <c>transfer_extra_materials_percentage</c>) per ERPNext PR #63174
+    /// (<c>required_items.py: validate_pending_qty</c>).
+    /// </summary>
+    public static void ValidateIncomingWorkOrderMaterialRequestQty(
+        decimal requiredQty,
+        decimal transferExtraMaterialsPercentage,
+        decimal transferredQty,
+        decimal requestedQty,
+        decimal pickedQty,
+        decimal incomingQty,
+        string itemCode,
+        string uom,
+        string workOrderNumber,
+        int precision = 4)
+    {
+        var allowed = CalculateAllowedTransferQty(requiredQty, transferExtraMaterialsPercentage);
+        var pending = Math.Round(allowed - transferredQty - requestedQty - pickedQty, precision, MidpointRounding.AwayFromZero);
+        var roundedIncoming = Math.Round(incomingQty, precision, MidpointRounding.AwayFromZero);
+
+        if (roundedIncoming > pending)
+        {
+            var availableDisplay = Math.Max(pending, 0m);
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("itemCode", itemCode ?? string.Empty)
+                .WithData("pending", availableDisplay)
+                .WithData("incoming", roundedIncoming)
+                .WithData("workOrder", workOrderNumber ?? string.Empty)
+                .WithData("detail", $"Only {availableDisplay} {uom} of {itemCode} is pending in Work Order {workOrderNumber}.");
+        }
+    }
 }
 
 public readonly record struct WorkOrderMaterialAllocationKey(
