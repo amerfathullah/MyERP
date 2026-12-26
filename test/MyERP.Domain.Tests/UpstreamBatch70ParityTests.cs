@@ -153,6 +153,7 @@ public class UpstreamBatch70ParityTests
         usdPosSi.Post();
 
         var closingRepo = Substitute.For<IRepository<PosClosingEntry, Guid>>();
+        closingRepo.GetQueryableAsync().Returns(Task.FromResult(Array.Empty<PosClosingEntry>().AsQueryable()));
         var siRepo = Substitute.For<IRepository<SalesInvoice, Guid>>();
         siRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { usdPosSi }.AsQueryable()));
         var openingRepo = Substitute.For<IRepository<PosOpeningEntry, Guid>>();
@@ -161,7 +162,7 @@ public class UpstreamBatch70ParityTests
         var lazy = Substitute.For<IAbpLazyServiceProvider>();
         lazy.LazyGetRequiredService<IRepository<PosOpeningEntry, Guid>>().Returns(openingRepo);
 
-        var svc = new PosClosingAppService(closingRepo, null!, siRepo, null!) { LazyServiceProvider = lazy };
+        var svc = new PosClosingAppService(closingRepo, siRepo) { LazyServiceProvider = lazy };
         var expected = await svc.CalculateExpectedAmountsAsync(opening.Id);
 
         expected.ShouldHaveSingleItem();

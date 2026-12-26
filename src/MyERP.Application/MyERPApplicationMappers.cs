@@ -738,12 +738,12 @@ public partial class PurchaseOrderMapper : MapperBase<Purchasing.Entities.Purcha
 public partial class PurchaseReceiptMapper : MapperBase<Purchasing.Entities.PurchaseReceipt, Purchasing.PurchaseReceiptDto>
 {
     [MapperIgnoreTarget(nameof(Purchasing.PurchaseReceiptDto.SupplierName))]
-    [MapperIgnoreTarget(nameof(Purchasing.PurchaseReceiptDto.WarehouseName))]    [MapperIgnoreTarget(nameof(Purchasing.PurchaseReceiptDto.HasRejectedQtyToReturn))]
-
+    [MapperIgnoreTarget(nameof(Purchasing.PurchaseReceiptDto.WarehouseName))]    [MapperIgnoreTarget(nameof(Purchasing.PurchaseReceiptDto.HasRejectedQtyToReturn))]
+
     public override partial Purchasing.PurchaseReceiptDto Map(Purchasing.Entities.PurchaseReceipt source);
     [MapperIgnoreTarget(nameof(Purchasing.PurchaseReceiptDto.SupplierName))]
-    [MapperIgnoreTarget(nameof(Purchasing.PurchaseReceiptDto.WarehouseName))]    [MapperIgnoreTarget(nameof(Purchasing.PurchaseReceiptDto.HasRejectedQtyToReturn))]
-
+    [MapperIgnoreTarget(nameof(Purchasing.PurchaseReceiptDto.WarehouseName))]    [MapperIgnoreTarget(nameof(Purchasing.PurchaseReceiptDto.HasRejectedQtyToReturn))]
+
     public override partial void Map(Purchasing.Entities.PurchaseReceipt source, Purchasing.PurchaseReceiptDto destination);
     [MapperIgnoreTarget(nameof(Purchasing.PurchaseReceiptItemDto.ItemName))]
     [MapperIgnoreTarget(nameof(Purchasing.PurchaseReceiptItemDto.RejectedWarehouseName))]
@@ -809,7 +809,9 @@ public partial class LoyaltyProgramMapper : MapperBase<Sales.Entities.LoyaltyPro
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class PosClosingEntryMapper : MapperBase<Sales.Entities.PosClosingEntry, Sales.PosClosingDto>
 {
+    [MapperIgnoreTarget(nameof(Sales.PosClosingDto.CanRetry))]
     public override partial Sales.PosClosingDto Map(Sales.Entities.PosClosingEntry source);
+    [MapperIgnoreTarget(nameof(Sales.PosClosingDto.CanRetry))]
     public override partial void Map(Sales.Entities.PosClosingEntry source, Sales.PosClosingDto destination);
     private partial Sales.PosClosingPaymentDto MapPayment(Sales.Entities.PosClosingPayment source);
     private partial Sales.PosClosingInvoiceDto MapInvoice(Sales.Entities.PosClosingInvoice source);
@@ -1323,7 +1325,7 @@ public partial class SalesInvoiceMapper : MapperBase<Sales.Entities.SalesInvoice
 public partial class SalesOrderMapper : MapperBase<Sales.Entities.SalesOrder, Sales.SalesOrderDto>
 {
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.CustomerName))]
-    [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.OverdueWarning))]
+    [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.OverdueWarning))]
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.QuotationOverflowWarnings))]
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.FirstDeliveryDate))]
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.LastDeliveryDate))]
@@ -1338,7 +1340,7 @@ public partial class SalesOrderMapper : MapperBase<Sales.Entities.SalesOrder, Sa
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.CanCreateInterCompanyPurchaseOrder))]
     public override partial Sales.SalesOrderDto Map(Sales.Entities.SalesOrder source);
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.CustomerName))]
-    [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.OverdueWarning))]
+    [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.OverdueWarning))]
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.QuotationOverflowWarnings))]
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.FirstDeliveryDate))]
     [MapperIgnoreTarget(nameof(Sales.SalesOrderDto.LastDeliveryDate))]
@@ -1414,13 +1416,13 @@ public partial class BomMapper : MapperBase<Manufacturing.Entities.BillOfMateria
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class WorkOrderMapper : MapperBase<Manufacturing.Entities.WorkOrder, Manufacturing.WorkOrderDto>
 {
-    [MapperIgnoreTarget(nameof(Manufacturing.WorkOrderDto.ItemName))]
-    [MapperIgnoreTarget(nameof(Manufacturing.WorkOrderDto.OverproductionPercentage))]    [MapperIgnoreTarget(nameof(Manufacturing.WorkOrderDto.TransferExtraMaterialsPercentage))]
-
+    [MapperIgnoreTarget(nameof(Manufacturing.WorkOrderDto.ItemName))]
+    [MapperIgnoreTarget(nameof(Manufacturing.WorkOrderDto.OverproductionPercentage))]    [MapperIgnoreTarget(nameof(Manufacturing.WorkOrderDto.TransferExtraMaterialsPercentage))]
+
     public override partial Manufacturing.WorkOrderDto Map(Manufacturing.Entities.WorkOrder source);
-    [MapperIgnoreTarget(nameof(Manufacturing.WorkOrderDto.ItemName))]
-    [MapperIgnoreTarget(nameof(Manufacturing.WorkOrderDto.OverproductionPercentage))]    [MapperIgnoreTarget(nameof(Manufacturing.WorkOrderDto.TransferExtraMaterialsPercentage))]
-
+    [MapperIgnoreTarget(nameof(Manufacturing.WorkOrderDto.ItemName))]
+    [MapperIgnoreTarget(nameof(Manufacturing.WorkOrderDto.OverproductionPercentage))]    [MapperIgnoreTarget(nameof(Manufacturing.WorkOrderDto.TransferExtraMaterialsPercentage))]
+
     public override partial void Map(Manufacturing.Entities.WorkOrder source, Manufacturing.WorkOrderDto destination);
     private partial Manufacturing.WorkOrderItemDto MapChild(Manufacturing.Entities.WorkOrderItem source);
 }
@@ -1655,9 +1657,9 @@ public partial class SubcontractingOrderMapper : MapperBase<Purchasing.Entities.
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class SubcontractingReceiptMapper : MapperBase<Purchasing.Entities.SubcontractingReceipt, Purchasing.SubcontractingReceiptDto>
 {
-    [MapperIgnoreTarget(nameof(Purchasing.SubcontractingReceiptDto.HasRejectedQtyToReturn))]
+    [MapperIgnoreTarget(nameof(Purchasing.SubcontractingReceiptDto.HasRejectedQtyToReturn))]
     public override partial Purchasing.SubcontractingReceiptDto Map(Purchasing.Entities.SubcontractingReceipt source);
-    [MapperIgnoreTarget(nameof(Purchasing.SubcontractingReceiptDto.HasRejectedQtyToReturn))]
+    [MapperIgnoreTarget(nameof(Purchasing.SubcontractingReceiptDto.HasRejectedQtyToReturn))]
     public override partial void Map(Purchasing.Entities.SubcontractingReceipt source, Purchasing.SubcontractingReceiptDto destination);
     private partial Purchasing.SubcontractingReceiptItemDto MapChild(Purchasing.Entities.SubcontractingReceiptItem source);
 }
@@ -1979,7 +1981,9 @@ public partial class AssetMaintenanceLogMapper : MapperBase<Maintenance.Entities
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class PosProfilePaymentMethodMapper : MapperBase<Sales.Entities.PosProfilePaymentMethod, Sales.PosProfilePaymentMethodDto>
 {
+    [MapperIgnoreTarget(nameof(Sales.PosProfilePaymentMethodDto.ModeOfPaymentName))]
     public override partial Sales.PosProfilePaymentMethodDto Map(Sales.Entities.PosProfilePaymentMethod source);
+    [MapperIgnoreTarget(nameof(Sales.PosProfilePaymentMethodDto.ModeOfPaymentName))]
     public override partial void Map(Sales.Entities.PosProfilePaymentMethod source, Sales.PosProfilePaymentMethodDto destination);
 }
 

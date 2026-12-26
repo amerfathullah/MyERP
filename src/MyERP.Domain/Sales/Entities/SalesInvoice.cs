@@ -333,6 +333,31 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         RecalculateTotals();
     }
 
+    private readonly List<SalesInvoicePayment> _payments = new();
+
+    /// <summary>
+    /// POS tenders by payment mode. Not auto-included: query it explicitly when shift
+    /// reconciliation needs it, so ordinary invoice reads stay one join.
+    /// </summary>
+    public IReadOnlyList<SalesInvoicePayment> Payments => _payments.AsReadOnly();
+
+    /// <summary>Records one POS tender row. Zero amounts are ignored.</summary>
+    public void AddPayment(Guid? modeOfPaymentId, string modeName, string type, decimal amount)
+    {
+        if (Status != DocumentStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+        if (amount < 0m)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Payment amount for {modeName} cannot be negative.");
+        if (amount == 0m)
+            return;
+
+        _payments.Add(new SalesInvoicePayment(Guid.NewGuid(), Id, modeOfPaymentId, modeName, type, amount)
+        {
+            Idx = _payments.Count,
+        });
+    }
+
     public void Submit()
     {
         if (Status != DocumentStatus.Draft)

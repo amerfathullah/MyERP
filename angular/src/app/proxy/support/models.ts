@@ -49,6 +49,18 @@ export interface CreateUpdateIssueTypeDto {
   description?: string | null;
 }
 
+export interface FirstResponseTimeReportDto {
+  rows?: FirstResponseTimeRowDto[];
+  totalIssues?: number;
+  overallAverageHours?: number;
+}
+
+export interface FirstResponseTimeRowDto {
+  date?: string;
+  issueCount?: number;
+  avgFirstResponseTimeHours?: number;
+}
+
 export interface GetIssueListDto extends PagedAndSortedResultRequestDto {
   status?: IssueStatus | null;
   companyId?: string | null;
@@ -67,6 +79,22 @@ export interface GetIssueTypeListDto extends PagedAndSortedResultRequestDto {
 export interface GetServiceLevelAgreementListDto extends PagedAndSortedResultRequestDto {
   companyId?: string | null;
   filter?: string | null;
+}
+
+export interface IssueAnalyticsReportDto {
+  basedOn?: string;
+  range?: string;
+  periodLabels?: string[];
+  rows?: IssueAnalyticsRowDto[];
+  periodTotals?: number[];
+  grandTotal?: number;
+}
+
+export interface IssueAnalyticsRowDto {
+  dimensionKey?: string;
+  dimensionLabel?: string;
+  periodCounts?: number[];
+  total?: number;
 }
 
 export interface IssueDto extends AuditedEntityDto<string> {
@@ -99,6 +127,35 @@ export interface IssueDto extends AuditedEntityDto<string> {
 export interface IssuePriorityDto extends AuditedEntityDto<string> {
   name?: string;
   description?: string | null;
+}
+
+export interface IssueSummaryReportDto {
+  basedOn?: string;
+  rows?: IssueSummaryRowDto[];
+  totalIssues?: number;
+  totalOpen?: number;
+  totalClosed?: number;
+  totalSlaFulfilled?: number;
+  totalSlaFailed?: number;
+}
+
+export interface IssueSummaryRowDto {
+  dimensionKey?: string;
+  dimensionLabel?: string;
+  openCount?: number;
+  repliedCount?: number;
+  onHoldCount?: number;
+  closedCount?: number;
+  cancelledCount?: number;
+  totalIssues?: number;
+  slaFailedCount?: number;
+  slaFulfilledCount?: number;
+  firstResponseDueCount?: number;
+  resolutionDueCount?: number;
+  pausedCount?: number;
+  avgFirstResponseTimeHours?: number;
+  avgHoldTimeHours?: number;
+  avgResolutionTimeHours?: number;
 }
 
 export interface IssueTypeDto extends AuditedEntityDto<string> {
@@ -157,11 +214,17 @@ export interface SplitIssueDto {
   subject: string;
 }
 
-export interface SupportSettingsDto extends EntityDto<string> {
-  companyId?: string;
-  trackServiceLevelAgreement?: boolean;
-  allowResettingServiceLevelAgreement?: boolean;
-  closeIssueAfterDays?: number | null;
+export interface SupportHourDistributionReportDto {
+  timeSlotLabels?: string[];
+  rows?: SupportHourDistributionRowDto[];
+  slotTotals?: number[];
+  grandTotal?: number;
+}
+
+export interface SupportHourDistributionRowDto {
+  date?: string;
+  slotCounts?: number[];
+  total?: number;
 }
 
 export interface SupportReportFilterDto {
@@ -176,72 +239,9 @@ export interface SupportReportFilterDto {
   assignedToId?: string | null;
 }
 
-export interface IssueSummaryRowDto {
-  dimensionKey?: string;
-  dimensionLabel?: string;
-  openCount?: number;
-  repliedCount?: number;
-  onHoldCount?: number;
-  closedCount?: number;
-  cancelledCount?: number;
-  totalIssues?: number;
-  slaFailedCount?: number;
-  slaFulfilledCount?: number;
-  firstResponseDueCount?: number;
-  resolutionDueCount?: number;
-  pausedCount?: number;
-  avgFirstResponseTimeHours?: number;
-  avgHoldTimeHours?: number;
-  avgResolutionTimeHours?: number;
-}
-
-export interface IssueSummaryReportDto {
-  basedOn?: string;
-  rows?: IssueSummaryRowDto[];
-  totalIssues?: number;
-  totalOpen?: number;
-  totalClosed?: number;
-  totalSlaFulfilled?: number;
-  totalSlaFailed?: number;
-}
-
-export interface IssueAnalyticsRowDto {
-  dimensionKey?: string;
-  dimensionLabel?: string;
-  periodCounts?: number[];
-  total?: number;
-}
-
-export interface IssueAnalyticsReportDto {
-  basedOn?: string;
-  range?: string;
-  periodLabels?: string[];
-  rows?: IssueAnalyticsRowDto[];
-  periodTotals?: number[];
-  grandTotal?: number;
-}
-
-export interface FirstResponseTimeRowDto {
-  date?: string;
-  issueCount?: number;
-  avgFirstResponseTimeHours?: number;
-}
-
-export interface FirstResponseTimeReportDto {
-  rows?: FirstResponseTimeRowDto[];
-  totalIssues?: number;
-  overallAverageHours?: number;
-}
-
-export interface SupportHourDistributionRowDto {
-  date?: string;
-  slotCounts?: number[];
-  total?: number;
-}
-
-export interface SupportHourDistributionReportDto {
-  timeSlotLabels?: string[];
-  rows?: SupportHourDistributionRowDto[];
-  slotTotals?: number[];
-  grandTotal?: number;
+export interface SupportSettingsDto extends EntityDto<string> {
+  companyId?: string;
+  trackServiceLevelAgreement?: boolean;
+  allowResettingServiceLevelAgreement?: boolean;
+  closeIssueAfterDays?: number | null;
 }

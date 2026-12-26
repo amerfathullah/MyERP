@@ -148,22 +148,15 @@ export interface GetBudgetListDto extends PagedAndSortedResultRequestDto {
   status?: string | null;
 }
 
-export interface GetLandedCostReceiptItemsInput {
-  companyId?: string;
-  receiptType?: string;
-  receiptIds?: string[];
-}
-
 export interface GetEligibleLandedCostReceiptsInput {
   companyId?: string;
   receiptType?: string;
 }
 
-export interface LandedCostReceiptLookupDto {
-  id?: string;
+export interface GetLandedCostReceiptItemsInput {
+  companyId?: string;
   receiptType?: string;
-  documentNumber?: string;
-  postingDate?: string;
+  receiptIds?: string[];
 }
 
 export interface GetLandedCostVoucherListDto extends PagedAndSortedResultRequestDto {
@@ -221,6 +214,13 @@ export interface LandedCostItemDto extends EntityDto<string> {
   quantity?: number;
   amount?: number;
   applicableCharges?: number;
+}
+
+export interface LandedCostReceiptLookupDto {
+  id?: string;
+  receiptType?: string;
+  documentNumber?: string;
+  postingDate?: string;
 }
 
 export interface LandedCostVoucherDto extends EntityDto<string> {

@@ -122,7 +122,7 @@ public class PosOpeningAppService : ApplicationService, IPosOpeningAppService
     }
 
     /// <summary>
-    /// Cancels a POS opening (only from Closed status).
+    /// Cancels an open POS shift that has no sales.
     /// Per DO-NOT: "Cancel POS Opening Entry while unconsolidated invoices exist"
     /// </summary>
     [Authorize(MyERPPermissions.SalesInvoices.Submit)]
@@ -132,12 +132,11 @@ public class PosOpeningAppService : ApplicationService, IPosOpeningAppService
 
         // Per DO-NOT (see PosOpeningEntry docstring): cannot cancel while unconsolidated invoices
         // exist for this shift — cancelling would orphan sales that never reached the GL.
-        var invoiceQuery = await _invoiceRepository.GetQueryableAsync();
-        var hasUnconsolidatedInvoices = invoiceQuery.Any(si =>
-            si.CompanyId == entry.CompanyId
-            && si.IssueDate >= entry.OpeningDate
-            && si.Status != Core.DocumentStatus.Cancelled
-            && si.ConsolidatedSalesInvoiceId == null);
+        var closingRepository = LazyServiceProvider.LazyGetRequiredService<IRepository<PosClosingEntry, Guid>>();
+        var hasUnconsolidatedInvoices = DomainServices.PosShiftClosingService.FilterSessionInvoices(
+            await _invoiceRepository.GetQueryableAsync(),
+            await closingRepository.GetQueryableAsync(),
+            entry).Any();
         if (hasUnconsolidatedInvoices)
         {
             throw new BusinessException(MyERPDomainErrorCodes.PosOpeningHasUnconsolidatedInvoices)

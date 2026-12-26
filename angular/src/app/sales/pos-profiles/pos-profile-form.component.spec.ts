@@ -167,4 +167,38 @@ describe('PosProfile form logic and mapping', () => {
     comp.onModeOfPaymentChange(0);
     expect(comp.paymentMethods.at(0).get('accountId')?.value).toBe('acc-cash');
   });
+
+  it('sends back settings the form does not show when an existing profile is saved', () => {
+    const service = {
+      get: vi.fn().mockReturnValue(of({
+        id: 'prof-1', profileName: 'Counter', warehouseId: 'wh-1', invoiceType: 'POS Invoice',
+        defaultCustomerId: 'cust-1', priceListId: 'pl-1', incomeAccountId: 'acc-1', hideUnavailableItems: true,
+        itemGroups: [{ itemGroupId: 'ig-1' }], customerGroups: [{ customerGroupId: 'cg-1' }],
+      })),
+      update: vi.fn().mockReturnValue(of({})),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: PosProfileService, useValue: service },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'prof-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new PosProfileFormComponent());
+    comp.ngOnInit();
+
+    comp.save();
+
+    expect(service.update).toHaveBeenCalledWith('prof-1', expect.objectContaining({
+      defaultCustomerId: 'cust-1',
+      priceListId: 'pl-1',
+      incomeAccountId: 'acc-1',
+      hideUnavailableItems: true,
+      itemGroupIds: ['ig-1'],
+      customerGroupIds: ['cg-1'],
+    }));
+  });
 });

@@ -140,22 +140,22 @@ public class PoAggregateMinQtyLcvPosVarianceTests
         entry.AddPayment(Guid.NewGuid(), "Cash", expectedAmount: 5000m, closingAmount: 4800m);
         entry.AddPayment(Guid.NewGuid(), "Card", expectedAmount: 3000m, closingAmount: 3000m);
 
-        // Cash: Expected 5000 - Actual 4800 = 200 (short)
-        // Card: Expected 3000 - Actual 3000 = 0 (balanced)
-        Assert.Equal(200m, entry.Payments[0].Difference);
+        // Cash: Actual 4800 - Expected 5000 = -200 (short)
+        // Card: Actual 3000 - Expected 3000 = 0 (balanced)
+        Assert.Equal(-200m, entry.Payments[0].Difference);
         Assert.Equal(0m, entry.Payments[1].Difference);
-        Assert.Equal(200m, entry.TotalDifference);
+        Assert.Equal(-200m, entry.TotalDifference);
     }
 
     [Fact]
-    public void PosClosingEntry_PaymentVariance_NegativeMeansOverage()
+    public void PosClosingEntry_PaymentVariance_PositiveMeansOverage()
     {
         var entry = new PosClosingEntry(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
             Guid.NewGuid(), Guid.NewGuid());
         entry.AddPayment(Guid.NewGuid(), "Cash", expectedAmount: 1000m, closingAmount: 1050m);
 
         // Expected 1000 - Actual 1050 = -50 (overage)
-        Assert.Equal(-50m, entry.Payments[0].Difference);
+        Assert.Equal(50m, entry.Payments[0].Difference);
     }
 
     [Fact]

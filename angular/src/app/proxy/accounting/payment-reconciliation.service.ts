@@ -33,23 +33,23 @@ export class PaymentReconciliationService {
   
 
   
-  getOutstandingInvoices = (partyType: string, partyId: string, accountId?: string, config?: Partial<Rest.Config>) =>
+  getOutstandingInvoices = (partyType: string, partyId: string, accountId?: string, invoiceLimit?: number, config?: Partial<Rest.Config>) =>
     this.restService.request<any, OutstandingInvoiceDto[]>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/payment-reconciliation/outstanding-invoices',
-      params: { partyType, partyId, accountId },
+      params: { partyType, partyId, accountId, invoiceLimit },
     },
       { apiName: this.apiName,...config });
   
 
   
-  getUnreconciledPayments = (partyType: string, partyId: string, accountId?: string, config?: Partial<Rest.Config>) =>
+  getUnreconciledPayments = (partyType: string, partyId: string, accountId?: string, paymentLimit?: number, config?: Partial<Rest.Config>) =>
     this.restService.request<any, UnreconciledPaymentDto[]>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/payment-reconciliation/unreconciled-payments',
-      params: { partyType, partyId, accountId },
+      params: { partyType, partyId, accountId, paymentLimit },
     },
       { apiName: this.apiName,...config });
   

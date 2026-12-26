@@ -59,7 +59,7 @@ export class PricingService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/pricing/item-rate',
-      params: { itemId: input.itemId, priceListId: input.priceListId, qty: input.qty, transactionDate: input.transactionDate, customerId: input.customerId, supplierId: input.supplierId, batchNo: input.batchNo },
+      params: { itemId: input.itemId, priceListId: input.priceListId, qty: input.qty, transactionDate: input.transactionDate, customerId: input.customerId, supplierId: input.supplierId, batchNo: input.batchNo, uom: input.uom, stockUom: input.stockUom, conversionFactor: input.conversionFactor },
     },
       { apiName: this.apiName,...config });
   

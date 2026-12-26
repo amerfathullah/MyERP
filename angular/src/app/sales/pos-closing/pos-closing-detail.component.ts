@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { Confirmation, ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
+import { finalize, Observable } from 'rxjs';
 import { PosClosingService } from '../../proxy/sales/pos-closing.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
@@ -29,19 +30,16 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </h4>
           <div class="btn-group">
             @if (entry()!.status === 'Draft') {
-              <button class="btn btn-outline-success btn-sm" (click)="submit()">
+              <button class="btn btn-outline-success btn-sm" (click)="submit()" [disabled]="busy()">
                 <i class="fa fa-check me-1"></i>{{ '::Submit' | abpLocalization }}
               </button>
             }
-            @if (entry()!.status === 'Submitted') {
-              <button class="btn btn-outline-danger btn-sm" (click)="cancelEntry()">
-                <i class="fa fa-ban me-1"></i>{{ '::Cancel' | abpLocalization }}
-              </button>
-            }
-            @if (entry()!.status === 'Failed') {
-              <button class="btn btn-outline-primary btn-sm" (click)="retry()">
+            @if (entry()!.canRetry) {
+              <button class="btn btn-outline-primary btn-sm" (click)="retry()" [disabled]="busy()">
                 <i class="fa fa-rotate-right me-1"></i>{{ '::Retry' | abpLocalization }}
               </button>
+            }
+            @if (entry()!.status === 'Submitted' || entry()!.status === 'Failed') {
               <button class="btn btn-outline-danger btn-sm" (click)="cancelEntry()">
                 <i class="fa fa-ban me-1"></i>{{ '::Cancel' | abpLocalization }}
               </button>
@@ -51,6 +49,16 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             </button>
           </div>
         </div>
+
+        @if (entry()!.status === 'Failed') {
+          <div class="alert alert-danger" role="alert">
+            <i class="fa fa-triangle-exclamation me-2"></i>
+            <strong>{{ '::PosClosingFailed' | abpLocalization }}</strong>
+            @if (entry()!.errorMessage) {
+              <div class="mt-1">{{ entry()!.errorMessage }}</div>
+            }
+          </div>
+        }
 
         <div class="row g-3 mb-3">
           <div class="col-md-3">
@@ -178,6 +186,7 @@ export class PosClosingDetailComponent implements OnInit {
 
   entry = signal<PosClosingDto | null>(null);
   entryId = '';
+  busy = signal(false);
 
   ngOnInit() {
     this.entryId = this.route.snapshot.params['id'];
@@ -195,13 +204,7 @@ export class PosClosingDetailComponent implements OnInit {
   submit() {
     this.confirmation.warn('::PosClosingSubmitConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.submit(this.entryId).subscribe({
-        next: () => {
-          this.toaster.success(this.l('::SuccessfullySubmitted'));
-          this.loadEntry();
-        },
-        error: (err: any) => this.handleError(err),
-      });
+      this.runClose(this.service.submit(this.entryId));
     });
   }
 
@@ -219,9 +222,20 @@ export class PosClosingDetailComponent implements OnInit {
   }
 
   retry() {
-    this.service.retry(this.entryId).subscribe({
-      next: () => {
-        this.toaster.success(this.l('::SuccessfullySubmitted'));
+    this.runClose(this.service.retry(this.entryId));
+  }
+
+  /** The API answers 200 with status Failed when posting the shift did not work out. */
+  private runClose(request: Observable<PosClosingDto>): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    request.pipe(finalize(() => this.busy.set(false))).subscribe({
+      next: (result) => {
+        if (result?.status === 'Failed') {
+          this.toaster.error(result.errorMessage || this.l('::PosClosingFailed'), this.l('::PosClosingFailed'));
+        } else {
+          this.toaster.success(this.l('::SuccessfullySubmitted'));
+        }
         this.loadEntry();
       },
       error: (err: any) => this.handleError(err),

@@ -57,6 +57,7 @@ export * from './sales-order-amendment.service';
 export * from './sales-order-analysis.service';
 export * from './sales-order-trends.service';
 export * from './sales-order.service';
+export * from './sales-partner-commission-summary.service';
 export * from './sales-partner-target-variance.service';
 export * from './sales-partner-type.service';
 export * from './sales-partner.service';

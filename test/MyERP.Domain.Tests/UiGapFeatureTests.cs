@@ -452,12 +452,12 @@ public class UiGapFeatureTests
         entry.AddPayment(Guid.NewGuid(), "Cash", 1000m, 990m);    // short by 10
         entry.AddPayment(Guid.NewGuid(), "Card", 500m, 505m);     // over by 5
 
-        // Difference = Expected - Closing (positive = short, negative = overage)
-        Assert.Equal(10m, entry.Payments[0].Difference);
-        Assert.Equal(-5m, entry.Payments[1].Difference);
+        // Difference = Closing - Expected (negative = short, positive = overage)
+        Assert.Equal(-10m, entry.Payments[0].Difference);
+        Assert.Equal(5m, entry.Payments[1].Difference);
 
         // TotalDifference = sum of all payment variances
-        Assert.Equal(5m, entry.TotalDifference);
+        Assert.Equal(-5m, entry.TotalDifference);
     }
 
     #endregion

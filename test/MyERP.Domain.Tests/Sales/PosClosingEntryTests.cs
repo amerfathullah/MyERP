@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MyERP.Sales.DomainServices;
 using MyERP.Sales.Entities;
 using Shouldly;
 using Volo.Abp;
@@ -32,7 +33,7 @@ public class PosClosingEntryTests
         entry.Payments.Count.ShouldBe(1);
         entry.Payments[0].ExpectedAmount.ShouldBe(1000m);
         entry.Payments[0].ClosingAmount.ShouldBe(990m);
-        entry.Payments[0].Difference.ShouldBe(10m); // Short by 10
+        entry.Payments[0].Difference.ShouldBe(-10m); // Short by 10
     }
 
     [Fact]
@@ -122,14 +123,14 @@ public class PosClosingEntryTests
         var otherAccountId = Guid.NewGuid();
         var mopId = Guid.NewGuid();
 
-        var rows = new List<PosClosingAppService.PosPaymentRow>
+        var rows = new List<PosPaymentRow>
         {
             new() { InvoiceId = Guid.NewGuid(), ModeOfPaymentId = mopId, AccountId = otherAccountId, Type = "Cash", Amount = 100 },
             new() { InvoiceId = Guid.NewGuid(), ModeOfPaymentId = mopId, AccountId = changeAccountId, Type = "Bank", Amount = 100 },
             new() { InvoiceId = Guid.NewGuid(), ModeOfPaymentId = mopId, AccountId = changeAccountId, Type = "Cash", Amount = 100 },
         };
 
-        var target = PosClosingAppService.GetChangePaymentRow(rows, changeAccountId);
+        var target = PosShiftClosingService.GetChangePaymentRow(rows, changeAccountId);
 
         target.ShouldNotBeNull();
         target.AccountId.ShouldBe(changeAccountId);
@@ -144,13 +145,13 @@ public class PosClosingEntryTests
         var otherAccountId = Guid.NewGuid();
         var mopId = Guid.NewGuid();
 
-        var rows = new List<PosClosingAppService.PosPaymentRow>
+        var rows = new List<PosPaymentRow>
         {
             new() { InvoiceId = Guid.NewGuid(), ModeOfPaymentId = mopId, AccountId = otherAccountId, Type = "Bank", Amount = 100 },
             new() { InvoiceId = Guid.NewGuid(), ModeOfPaymentId = mopId, AccountId = changeAccountId, Type = "Bank", Amount = 100 },
         };
 
-        var target = PosClosingAppService.GetChangePaymentRow(rows, changeAccountId);
+        var target = PosShiftClosingService.GetChangePaymentRow(rows, changeAccountId);
 
         target.ShouldNotBeNull();
         target.AccountId.ShouldBe(changeAccountId);
@@ -164,13 +165,13 @@ public class PosClosingEntryTests
         var otherAccountId = Guid.NewGuid();
         var mopId = Guid.NewGuid();
 
-        var rows = new List<PosClosingAppService.PosPaymentRow>
+        var rows = new List<PosPaymentRow>
         {
             new() { InvoiceId = Guid.NewGuid(), ModeOfPaymentId = mopId, AccountId = otherAccountId, Type = "Bank", Amount = 50 },
             new() { InvoiceId = Guid.NewGuid(), ModeOfPaymentId = mopId, AccountId = otherAccountId, Type = "Cash", Amount = 100 },
         };
 
-        var target = PosClosingAppService.GetChangePaymentRow(rows, changeAccountId);
+        var target = PosShiftClosingService.GetChangePaymentRow(rows, changeAccountId);
 
         target.ShouldNotBeNull();
         target.Type.ShouldBe("Cash");
@@ -186,7 +187,7 @@ public class PosClosingEntryTests
         var cardMop = Guid.NewGuid();
         var cashAccount = Guid.NewGuid();
 
-        var paymentRows = new List<PosClosingAppService.PosPaymentRow>
+        var paymentRows = new List<PosPaymentRow>
         {
             new() { InvoiceId = invoice1, ModeOfPaymentId = cashMop, AccountId = cashAccount, Type = "Cash", Amount = 100 },
             new() { InvoiceId = invoice1, ModeOfPaymentId = cardMop, AccountId = Guid.NewGuid(), Type = "Bank", Amount = 50 },
@@ -199,7 +200,7 @@ public class PosClosingEntryTests
             (invoice2, 10m, cashAccount), // 80 Cash - 10 = 70 Cash
         };
 
-        var result = PosClosingAppService.AggregatePaymentsWithChangeDeduction(paymentRows, changes);
+        var result = PosShiftClosingService.AggregatePaymentsWithChangeDeduction(paymentRows, changes);
 
         result[cashMop].ShouldBe(150m); // 80 + 70 = 150
         result[cardMop].ShouldBe(50m);  // Card untouched

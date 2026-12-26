@@ -6,6 +6,10 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { IdentityUserLookupService } from '@abp/ng.identity/proxy';
 import type { UserData } from '@abp/ng.identity/proxy';
 import { PosProfileService } from '../../proxy/sales/pos-profile.service';
+import { CustomerService } from '../../proxy/sales/customer.service';
+import type { CustomerDto, PosProfileDto } from '../../proxy/sales/models';
+import { LinkPickerComponent } from '../../shared/components/link-picker/link-picker.component';
+import { map, Observable, of } from 'rxjs';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ProjectService } from '../../proxy/projects/project.service';
 import { EmailTemplateService } from '../../proxy/core/email-template.service';
@@ -22,7 +26,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-pos-profile-form',
   standalone: true,
-  imports: [CommonModule, RouterModule, ReactiveFormsModule, LocalizationPipe],
+  imports: [CommonModule, RouterModule, ReactiveFormsModule, LocalizationPipe, LinkPickerComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="card">
@@ -61,6 +65,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 <option value="POS Invoice">POS Invoice</option>
                 <option value="Sales Invoice">Sales Invoice</option>
               </select>
+              <small class="text-muted d-block mt-1">{{ 'MyERP::PosInvoiceTypeHelp' | abpLocalization }}</small>
             </div>
             <div class="col-md-4">
               <label class="form-label">{{ 'MyERP::WriteOffLimit' | abpLocalization }}</label>
@@ -84,6 +89,16 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 }
               </select>
               <small class="text-muted d-block mt-1">{{ 'MyERP::ReceiptEmailTemplateHelp' | abpLocalization }}</small>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">{{ 'MyERP::DefaultCustomer' | abpLocalization }}</label>
+              <app-link-picker
+                formControlName="defaultCustomerId"
+                [searchFn]="customerSearchFn"
+                [getByIdFn]="customerGetByIdFn"
+                [displayFn]="customerDisplayFn"
+                [placeholder]="'::Placeholder:SearchCustomer' | abpLocalization" />
+              <small class="text-muted d-block mt-1">{{ 'MyERP::PosDefaultCustomerHelp' | abpLocalization }}</small>
             </div>
           </div>
 
@@ -112,7 +127,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               </tr>
             </thead>
             <tbody formArrayName="paymentMethods">
-              @for (pm of paymentMethods.controls; track $index) {
+              @for (pm of paymentMethods.controls; track pm) {
                 <tr [formGroupName]="$index">
                   <td>
                     <select class="form-select form-select-sm" formControlName="modeOfPaymentId" (change)="onModeOfPaymentChange($index)">
@@ -157,7 +172,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               </tr>
             </thead>
             <tbody formArrayName="users">
-              @for (u of users.controls; track $index) {
+              @for (u of users.controls; track u) {
                 <tr [formGroupName]="$index">
                   <td>
                     <select class="form-select form-select-sm" formControlName="userId">
@@ -197,6 +212,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 export class PosProfileFormComponent implements OnInit {
   private fb = inject(FormBuilder);
   private service = inject(PosProfileService);
+  private customerService = inject(CustomerService, { optional: true });
   private warehouseService = inject(WarehouseService, { optional: true });
   private projectService = inject(ProjectService, { optional: true });
   private emailTemplateService = inject(EmailTemplateService, { optional: true });
@@ -218,6 +234,13 @@ export class PosProfileFormComponent implements OnInit {
   saving = false;
   isEditMode = false;
   editId: string | null = null;
+  private loadedProfile: PosProfileDto | null = null;
+
+  customerSearchFn = (filter: string): Observable<CustomerDto[]> =>
+    this.customerService?.getList({ filter, companyId: this.companyContext?.currentCompanyId?.() || undefined, skipCount: 0, maxResultCount: 20, sorting: '' } as any)
+      .pipe(map(res => res.items ?? [])) ?? of([]);
+  customerGetByIdFn = (id: string): Observable<CustomerDto | null> => this.customerService?.get(id) ?? of(null);
+  customerDisplayFn = (c: CustomerDto | null) => c?.name ?? '';
 
   get paymentMethods(): FormArray {
     return this.form.get('paymentMethods') as FormArray;
@@ -237,6 +260,7 @@ export class PosProfileFormComponent implements OnInit {
       writeOffLimit: [0],
       postChangeGlEntries: [false],
       projectId: [''],
+      defaultCustomerId: [null as string | null],
       receiptEmailTemplateId: [''],
       paymentMethods: this.fb.array([]),
       users: this.fb.array([]),
@@ -275,6 +299,7 @@ export class PosProfileFormComponent implements OnInit {
       this.isEditMode = true;
       this.service.get(this.editId).subscribe({
         next: (p) => {
+          this.loadedProfile = p;
           this.form.patchValue({
             profileName: p.profileName,
             warehouseId: p.warehouseId,
@@ -283,8 +308,9 @@ export class PosProfileFormComponent implements OnInit {
             validateStock: p.validateStock,
             writeOffLimit: p.writeOffLimit,
             postChangeGlEntries: p.postChangeGlEntries,
-            projectId: (p as any).projectId ?? '',
-            receiptEmailTemplateId: (p as any).receiptEmailTemplateId ?? '',
+            projectId: p.projectId ?? '',
+            defaultCustomerId: p.defaultCustomerId ?? null,
+            receiptEmailTemplateId: p.receiptEmailTemplateId ?? '',
           });
           (p.paymentMethods ?? []).forEach(pm => this.addPaymentMethod(pm));
           (p.users ?? []).forEach(u => this.addUser(u));
@@ -327,11 +353,30 @@ export class PosProfileFormComponent implements OnInit {
     this.users.removeAt(idx);
   }
 
+  /** Update replaces the whole profile, so settings this form does not show must be sent back unchanged. */
+  private getSettingsNotOnForm() {
+    const p = this.loadedProfile;
+    if (!p) return {};
+    return {
+      priceListId: p.priceListId,
+      isDisabled: p.isDisabled,
+      hideUnavailableItems: p.hideUnavailableItems,
+      taxTemplateId: p.taxTemplateId,
+      writeOffAccountId: p.writeOffAccountId,
+      writeOffCostCenterId: p.writeOffCostCenterId,
+      incomeAccountId: p.incomeAccountId,
+      expenseAccountId: p.expenseAccountId,
+      itemGroupIds: (p.itemGroups ?? []).map(g => g.itemGroupId),
+      customerGroupIds: (p.customerGroups ?? []).map(g => g.customerGroupId),
+    };
+  }
+
   save() {
     if (!this.form.valid) return;
     this.saving = true;
 
     const payload = {
+      ...this.getSettingsNotOnForm(),
       ...this.form.value,
       companyId: this.companyContext.currentCompanyId(),
     };

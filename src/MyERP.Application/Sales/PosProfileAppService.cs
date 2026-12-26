@@ -105,7 +105,30 @@ public class PosProfileAppService : CrudAppService<
             }).ToList();
         }
 
+        await FillNamesAsync([dto]);
         return dto;
+    }
+
+    /// <summary>Names the counter needs but a cashier may lack permission to look up.</summary>
+    private async Task FillNamesAsync(IReadOnlyCollection<PosProfileDto> profiles)
+    {
+        var modeIds = profiles.SelectMany(p => p.PaymentMethods).Select(m => m.ModeOfPaymentId).Distinct().ToList();
+        if (modeIds.Count > 0)
+        {
+            var modeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.ModeOfPayment, Guid>>();
+            var modeNames = (await modeRepo.GetListAsync(m => modeIds.Contains(m.Id))).ToDictionary(m => m.Id, m => m.Name);
+            foreach (var method in profiles.SelectMany(p => p.PaymentMethods))
+                method.ModeOfPaymentName = modeNames.GetValueOrDefault(method.ModeOfPaymentId);
+        }
+
+        var customerIds = profiles.Where(p => p.DefaultCustomerId.HasValue).Select(p => p.DefaultCustomerId!.Value).Distinct().ToList();
+        if (customerIds.Count > 0)
+        {
+            var customerRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Customer, Guid>>();
+            var customerNames = (await customerRepo.GetListAsync(c => customerIds.Contains(c.Id))).ToDictionary(c => c.Id, c => c.Name);
+            foreach (var profile in profiles.Where(p => p.DefaultCustomerId.HasValue))
+                profile.DefaultCustomerName = customerNames.GetValueOrDefault(profile.DefaultCustomerId!.Value);
+        }
     }
 
     public override async Task<PosProfileDto> CreateAsync(CreateUpdatePosProfileDto input)
@@ -505,10 +528,12 @@ public class PosProfileAppService : CrudAppService<
                     .ThenByDescending(p => p.Users.Any(u => u.UserId == currentUserId.Value))
                     .ThenBy(p => p.ProfileName)
                     .ToList();
-                return userProfiles.Select(p => ObjectMapper.Map<PosProfile, PosProfileDto>(p)).ToList();
+                list = userProfiles;
             }
         }
 
-        return list.Select(p => ObjectMapper.Map<PosProfile, PosProfileDto>(p)).ToList();
+        var result = list.Select(p => ObjectMapper.Map<PosProfile, PosProfileDto>(p)).ToList();
+        await FillNamesAsync(result);
+        return result;
     }
 }

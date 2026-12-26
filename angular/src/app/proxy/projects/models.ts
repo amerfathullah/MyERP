@@ -1,9 +1,9 @@
 import type { AuditedEntityDto, EntityDto, FullAuditedEntityDto, PagedAndSortedResultRequestDto } from '@abp/ng.core';
 import type { ProjectPriority } from './project-priority.enum';
 import type { PercentCompleteMethod } from './percent-complete-method.enum';
-import type { ProjectStatus } from './project-status.enum';
 import type { TimesheetStatus } from './timesheet-status.enum';
 import type { ProjectTaskStatus } from './project-task-status.enum';
+import type { ProjectStatus } from './project-status.enum';
 
 export interface ActivityCostDto extends FullAuditedEntityDto<string> {
   employeeId?: string;
@@ -133,6 +133,71 @@ export interface CreateUpdateTaskTypeDto {
   description?: string | null;
 }
 
+export interface DailyTimesheetSummaryReportDto {
+  totalHours?: number;
+  entryCount?: number;
+  rows?: DailyTimesheetSummaryRowDto[];
+}
+
+export interface DailyTimesheetSummaryRequestDto {
+  companyId?: string;
+  fromDate?: string | null;
+  toDate?: string | null;
+  employeeId?: string | null;
+  projectId?: string | null;
+}
+
+export interface DailyTimesheetSummaryRowDto {
+  timesheetId?: string;
+  timesheetLabel?: string;
+  employeeId?: string;
+  employeeName?: string;
+  fromTime?: string;
+  toTime?: string;
+  hours?: number;
+  activityType?: string;
+  taskId?: string | null;
+  taskNumber?: string | null;
+  taskSubject?: string | null;
+  projectId?: string | null;
+  projectNumber?: string | null;
+  projectName?: string | null;
+  status?: TimesheetStatus;
+}
+
+export interface DelayedTaskSummaryRowDto {
+  taskId?: string;
+  taskNumber?: string;
+  subject?: string;
+  projectId?: string;
+  projectNumber?: string;
+  projectName?: string;
+  status?: ProjectTaskStatus;
+  priority?: ProjectPriority;
+  progress?: number;
+  expectedStartDate?: string | null;
+  expectedEndDate?: string | null;
+  actualEndDate?: string | null;
+  delayInDays?: number;
+}
+
+export interface DelayedTasksSummaryReportDto {
+  totalTasks?: number;
+  delayedCount?: number;
+  onTrackCount?: number;
+  rows?: DelayedTaskSummaryRowDto[];
+}
+
+export interface DelayedTasksSummaryRequestDto {
+  companyId?: string;
+  projectId?: string | null;
+  priority?: ProjectPriority | null;
+  status?: ProjectTaskStatus | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+  asOfDate?: string | null;
+}
+
 export interface GetActivityCostListDto extends PagedAndSortedResultRequestDto {
   employeeId?: string | null;
   activityTypeId?: string | null;
@@ -189,6 +254,37 @@ export interface ProjectDto extends AuditedEntityDto<string> {
   message?: string | null;
   taskCount?: number;
   users?: ProjectUserDto[];
+}
+
+export interface ProjectSummaryReportDto {
+  totalProjects?: number;
+  openProjects?: number;
+  completedProjects?: number;
+  totalTasks?: number;
+  completedTasks?: number;
+  overdueTasks?: number;
+  rows?: ProjectSummaryRowDto[];
+}
+
+export interface ProjectSummaryRequestDto {
+  companyId?: string;
+  status?: ProjectStatus | null;
+  projectTypeId?: string | null;
+  isActive?: boolean | null;
+}
+
+export interface ProjectSummaryRowDto {
+  projectId?: string;
+  projectNumber?: string;
+  projectName?: string;
+  projectTypeName?: string | null;
+  status?: ProjectStatus;
+  totalTasks?: number;
+  completedTasks?: number;
+  overdueTasks?: number;
+  percentComplete?: number;
+  expectedStartDate?: string | null;
+  expectedEndDate?: string | null;
 }
 
 export interface ProjectTaskDto {
@@ -255,6 +351,38 @@ export interface ProjectUserDto extends EntityDto<string> {
   hideTimesheets?: boolean;
 }
 
+export interface ProjectWiseStockTrackingReportDto {
+  currencyCode?: string;
+  totalPurchasedCost?: number;
+  totalIssuedCost?: number;
+  totalDeliveredCost?: number;
+  totalEstimatedCost?: number;
+  rows?: ProjectWiseStockTrackingRowDto[];
+}
+
+export interface ProjectWiseStockTrackingRequestDto {
+  companyId?: string;
+  projectId?: string | null;
+  status?: ProjectStatus | null;
+}
+
+export interface ProjectWiseStockTrackingRowDto {
+  projectId?: string;
+  projectNumber?: string;
+  projectName?: string;
+  status?: ProjectStatus;
+  companyId?: string;
+  companyName?: string;
+  customerId?: string | null;
+  customerName?: string | null;
+  costOfPurchasedItems?: number;
+  costOfIssuedItems?: number;
+  costOfDeliveredItems?: number;
+  estimatedCost?: number;
+  expectedStartDate?: string | null;
+  expectedEndDate?: string | null;
+}
+
 export interface SetActivityCostDto {
   employeeId: string;
   activityTypeId: string;
@@ -274,6 +402,37 @@ export interface TimesheetBillingResultDto {
   totalHours?: number;
   totalAmount?: number;
   detailCount?: number;
+}
+
+export interface TimesheetBillingSummaryReportDto {
+  currencyCode?: string;
+  totalWorkingHours?: number;
+  totalBillingHours?: number;
+  totalBillingAmount?: number;
+  rows?: TimesheetBillingSummaryRowDto[];
+}
+
+export interface TimesheetBillingSummaryRequestDto {
+  companyId?: string;
+  employeeId?: string | null;
+  projectId?: string | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+  includeDraftTimesheets?: boolean;
+}
+
+export interface TimesheetBillingSummaryRowDto {
+  date?: string;
+  timesheetId?: string;
+  timesheetLabel?: string;
+  employeeId?: string;
+  employeeName?: string;
+  projectId?: string | null;
+  projectNumber?: string | null;
+  projectName?: string | null;
+  workingHours?: number;
+  billingHours?: number;
+  billingAmount?: number;
 }
 
 export interface TimesheetDetailDto extends EntityDto<string> {
@@ -357,163 +516,4 @@ export interface UpdateProjectTaskDto {
 export interface UpdateProjectUserDto {
   viewAttachments?: boolean;
   hideTimesheets?: boolean;
-}
-
-export interface ProjectSummaryRequestDto {
-  companyId?: string;
-  status?: ProjectStatus | null;
-  projectTypeId?: string | null;
-  isActive?: boolean | null;
-}
-
-export interface ProjectSummaryRowDto {
-  projectId?: string;
-  projectNumber?: string;
-  projectName?: string;
-  projectTypeName?: string | null;
-  status?: ProjectStatus;
-  totalTasks?: number;
-  completedTasks?: number;
-  overdueTasks?: number;
-  percentComplete?: number;
-  expectedStartDate?: string | null;
-  expectedEndDate?: string | null;
-}
-
-export interface ProjectSummaryReportDto {
-  totalProjects?: number;
-  openProjects?: number;
-  completedProjects?: number;
-  totalTasks?: number;
-  completedTasks?: number;
-  overdueTasks?: number;
-  rows?: ProjectSummaryRowDto[];
-}
-
-export interface DelayedTasksSummaryRequestDto {
-  companyId?: string;
-  projectId?: string | null;
-  priority?: ProjectPriority | null;
-  status?: ProjectTaskStatus | null;
-  fromDate?: string | null;
-  toDate?: string | null;
-  asOfDate?: string | null;
-}
-
-export interface DelayedTaskSummaryRowDto {
-  taskId?: string;
-  taskNumber?: string;
-  subject?: string;
-  projectId?: string;
-  projectNumber?: string;
-  projectName?: string;
-  status?: ProjectTaskStatus;
-  priority?: ProjectPriority;
-  progress?: number;
-  expectedStartDate?: string | null;
-  expectedEndDate?: string | null;
-  actualEndDate?: string | null;
-  delayInDays?: number;
-}
-
-export interface DelayedTasksSummaryReportDto {
-  totalTasks?: number;
-  delayedCount?: number;
-  onTrackCount?: number;
-  rows?: DelayedTaskSummaryRowDto[];
-}
-
-export interface DailyTimesheetSummaryRequestDto {
-  companyId?: string;
-  fromDate?: string | null;
-  toDate?: string | null;
-  employeeId?: string | null;
-  projectId?: string | null;
-}
-
-export interface DailyTimesheetSummaryRowDto {
-  timesheetId?: string;
-  timesheetLabel?: string;
-  employeeId?: string;
-  employeeName?: string;
-  fromTime?: string;
-  toTime?: string;
-  hours?: number;
-  activityType?: string;
-  taskId?: string | null;
-  taskNumber?: string | null;
-  taskSubject?: string | null;
-  projectId?: string | null;
-  projectNumber?: string | null;
-  projectName?: string | null;
-  status?: TimesheetStatus;
-}
-
-export interface DailyTimesheetSummaryReportDto {
-  totalHours?: number;
-  entryCount?: number;
-  rows?: DailyTimesheetSummaryRowDto[];
-}
-
-export interface TimesheetBillingSummaryRequestDto {
-  companyId?: string;
-  employeeId?: string | null;
-  projectId?: string | null;
-  fromDate?: string | null;
-  toDate?: string | null;
-  includeDraftTimesheets?: boolean;
-}
-
-export interface TimesheetBillingSummaryRowDto {
-  date?: string;
-  timesheetId?: string;
-  timesheetLabel?: string;
-  employeeId?: string;
-  employeeName?: string;
-  projectId?: string | null;
-  projectNumber?: string | null;
-  projectName?: string | null;
-  workingHours?: number;
-  billingHours?: number;
-  billingAmount?: number;
-}
-
-export interface TimesheetBillingSummaryReportDto {
-  currencyCode?: string;
-  totalWorkingHours?: number;
-  totalBillingHours?: number;
-  totalBillingAmount?: number;
-  rows?: TimesheetBillingSummaryRowDto[];
-}
-
-export interface ProjectWiseStockTrackingRequestDto {
-  companyId?: string;
-  projectId?: string | null;
-  status?: ProjectStatus | null;
-}
-
-export interface ProjectWiseStockTrackingRowDto {
-  projectId?: string;
-  projectNumber?: string;
-  projectName?: string;
-  status?: ProjectStatus;
-  companyId?: string;
-  companyName?: string;
-  customerId?: string | null;
-  customerName?: string | null;
-  costOfPurchasedItems?: number;
-  costOfIssuedItems?: number;
-  costOfDeliveredItems?: number;
-  estimatedCost?: number;
-  expectedStartDate?: string | null;
-  expectedEndDate?: string | null;
-}
-
-export interface ProjectWiseStockTrackingReportDto {
-  currencyCode?: string;
-  totalPurchasedCost?: number;
-  totalIssuedCost?: number;
-  totalDeliveredCost?: number;
-  totalEstimatedCost?: number;
-  rows?: ProjectWiseStockTrackingRowDto[];
 }

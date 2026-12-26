@@ -31,6 +31,7 @@ export interface CreateMaterialRequestItemDto {
   jobCardItemId?: string | null;
   priceListRate?: number;
   rate?: number;
+  amount?: number;
 }
 
 export interface GetMaterialRequestListDto extends PagedAndSortedResultRequestDto {

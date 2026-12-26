@@ -284,6 +284,17 @@ export class ManufacturingService {
   
 
   
+  getCompletedWorkOrdersReport = (companyId: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, CompletedWorkOrderItemDto[]>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/manufacturing/completed-work-orders',
+      params: { companyId },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   getFgConversionDetails = (workOrderId: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, AlternativeFinishedGoodsDetailsDto>({
       method: 'GET',
@@ -439,15 +450,6 @@ export class ManufacturingService {
       params: { companyId },
     },
       { apiName: this.apiName,...config });
-
-  getCompletedWorkOrdersReport = (companyId: string, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, CompletedWorkOrderItemDto[]>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/manufacturing/completed-work-orders',
-      params: { companyId },
-    },
-      { apiName: this.apiName, ...config });
   
 
   

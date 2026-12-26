@@ -11,6 +11,7 @@ import type { ValuationMethod } from './valuation-method.enum';
 import type { QualityActionType } from './quality-action-type.enum';
 import type { DeliveryTripStatus } from './delivery-trip-status.enum';
 import type { CompanyFilteredPagedRequestDto } from '../shared/models';
+import type { SerialNoStatus } from './serial-no-status.enum';
 import type { DocumentStatus } from '../core/document-status.enum';
 import type { LandedCostDistributionMethod } from './landed-cost-distribution-method.enum';
 import type { NonConformanceStatus } from './non-conformance-status.enum';
@@ -18,7 +19,6 @@ import type { QualityActionStatus } from './quality-action-status.enum';
 import type { InspectionStatus } from './inspection-status.enum';
 import type { InspectionType } from './inspection-type.enum';
 import type { QualityMeetingStatus } from './quality-meeting-status.enum';
-import type { SerialNoStatus } from './serial-no-status.enum';
 
 export interface AutoPickBatchDto {
   companyId?: string | null;
@@ -441,6 +441,15 @@ export interface CogsByItemGroupRowDto {
   percentageOfTotal?: number;
 }
 
+export interface CompanyResolvedItemDefaultsDto {
+  companyId?: string;
+  defaultWarehouseId?: string | null;
+  defaultInventoryAccountId?: string | null;
+  defaultIncomeAccountId?: string | null;
+  defaultExpenseAccountId?: string | null;
+  defaultCostCenterId?: string | null;
+}
+
 export interface CreateBatchDto {
   itemId: string;
   batchNo: string;
@@ -483,15 +492,6 @@ export interface CreateItemBarcodeDto {
 export interface CreateItemCustomerDetailDto {
   customerId: string;
   refCode: string;
-}
-
-export interface CompanyResolvedItemDefaultsDto {
-  companyId?: string;
-  defaultWarehouseId?: string | null;
-  defaultInventoryAccountId?: string | null;
-  defaultIncomeAccountId?: string | null;
-  defaultExpenseAccountId?: string | null;
-  defaultCostCenterId?: string | null;
 }
 
 export interface CreateItemGroupDto {
@@ -1120,6 +1120,55 @@ export interface ExcludedBatchQtyDto {
   stockQty?: number;
 }
 
+export interface FifoQueueVsQtyComparisonReportDto {
+  rows?: FifoQueueVsQtyComparisonRowDto[];
+}
+
+export interface FifoQueueVsQtyComparisonRequestDto {
+  companyId?: string | null;
+  itemId?: string | null;
+  itemGroupId?: string | null;
+  warehouseId?: string | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+}
+
+export interface FifoQueueVsQtyComparisonRowDto {
+  stockLedgerEntryId?: string;
+  itemId?: string;
+  itemCode?: string;
+  itemName?: string;
+  warehouseId?: string;
+  warehouseName?: string;
+  postingDate?: string;
+  postingTime?: string;
+  voucherType?: string;
+  voucherId?: string | null;
+  voucherNo?: string;
+  batchId?: string | null;
+  useBatchwiseValuation?: boolean;
+  actualQty?: number;
+  qtyAfterTransaction?: number;
+  stockQueue?: string;
+  fifoQueueQty?: number;
+  fifoQtyDiff?: number;
+  stockValue?: number;
+  fifoStockValue?: number;
+  fifoValueDiff?: number;
+  valuationRate?: number;
+  isPrecedingRow?: boolean;
+}
+
+export interface FixSerialAndBatchBundlesInputDto {
+  bundleIds?: string[];
+}
+
+export interface FixSerialAndBatchBundlesResultDto {
+  cancelledCount?: number;
+  restoredCount?: number;
+  skippedCount?: number;
+}
+
 export interface FixUncancelledEntriesInputDto {
   voucherKeys?: CancelledVoucherKeyDto[];
 }
@@ -1305,6 +1354,123 @@ export interface HoldingPickListDto {
   status?: string;
   warehouseId?: string;
   holdingQty?: number;
+}
+
+export interface IncorrectBalanceQtyReportDto {
+  rows?: IncorrectBalanceQtyRowDto[];
+}
+
+export interface IncorrectBalanceQtyRequestDto {
+  companyId?: string | null;
+  warehouseId?: string | null;
+  itemId?: string | null;
+  precision?: number;
+}
+
+export interface IncorrectBalanceQtyRowDto {
+  stockLedgerEntryId?: string;
+  postingDate?: string;
+  voucherType?: string;
+  voucherId?: string | null;
+  voucherNo?: string;
+  itemId?: string;
+  itemCode?: string;
+  itemName?: string;
+  warehouseId?: string;
+  warehouseName?: string;
+  expectedBalanceQty?: number;
+  actualBalanceQty?: number;
+  difference?: number;
+}
+
+export interface IncorrectSerialAndBatchBundleReportDto {
+  rows?: IncorrectSerialAndBatchBundleRowDto[];
+}
+
+export interface IncorrectSerialAndBatchBundleRequestDto {
+  companyId?: string | null;
+  itemId?: string | null;
+  warehouseId?: string | null;
+  voucherType?: string | null;
+  postingDate?: string | null;
+}
+
+export interface IncorrectSerialAndBatchBundleRowDto {
+  bundleId?: string;
+  companyId?: string;
+  itemId?: string;
+  itemCode?: string;
+  itemName?: string;
+  warehouseId?: string;
+  warehouseName?: string;
+  voucherType?: string;
+  voucherId?: string;
+  voucherNo?: string;
+  voucherDetailId?: string | null;
+  isCancelled?: boolean;
+  issueType?: string;
+}
+
+export interface IncorrectSerialNoValuationReportDto {
+  rows?: IncorrectSerialNoValuationRowDto[];
+}
+
+export interface IncorrectSerialNoValuationRequestDto {
+  companyId?: string | null;
+  itemId?: string | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+}
+
+export interface IncorrectSerialNoValuationRowDto {
+  companyId?: string | null;
+  stockLedgerEntryId?: string | null;
+  postingDate?: string | null;
+  postingTime?: string | null;
+  voucherType?: string;
+  voucherId?: string | null;
+  voucherNo?: string;
+  itemId?: string | null;
+  itemCode?: string;
+  itemName?: string;
+  warehouseId?: string | null;
+  warehouseName?: string;
+  serialNoId?: string | null;
+  serialNoNumber?: string;
+  qty?: number;
+  valuationRate?: number;
+  isTotalRow?: boolean;
+  isBalanceRow?: boolean;
+}
+
+export interface IncorrectStockValueReportDto {
+  companyId?: string;
+  accountId?: string;
+  resolvedFromDate?: string | null;
+  rows?: IncorrectStockValueRowDto[];
+}
+
+export interface IncorrectStockValueRequestDto {
+  companyId?: string;
+  accountId?: string;
+  fromDate?: string | null;
+}
+
+export interface IncorrectStockValueRowDto {
+  stockLedgerEntryId?: string;
+  postingDate?: string;
+  postingTime?: string;
+  voucherType?: string;
+  voucherId?: string | null;
+  voucherNo?: string;
+  itemId?: string;
+  itemCode?: string;
+  itemName?: string;
+  warehouseId?: string;
+  warehouseName?: string;
+  expectedStockValue?: number;
+  stockValue?: number;
+  differenceValue?: number;
 }
 
 export interface InventoryAgingBucketDto {
@@ -2206,29 +2372,6 @@ export interface ProductBundleBalanceRowDto {
   bundleQty?: number;
 }
 
-export interface QuickStockBalanceRequestDto {
-  warehouseId: string;
-  date?: string | null;
-  itemId?: string | null;
-  barcode?: string | null;
-}
-
-export interface QuickStockBalanceDto {
-  itemId?: string;
-  itemCode?: string;
-  itemName?: string;
-  description?: string | null;
-  uom?: string;
-  warehouseId?: string;
-  warehouseName?: string;
-  asOfDate?: string;
-  qty?: number;
-  value?: number;
-  valuationRate?: number;
-  matchedBarcode?: string | null;
-  barcodes?: string[];
-}
-
 export interface PutawayRuleDto extends EntityDto<string> {
   companyId?: string;
   itemId?: string | null;
@@ -2451,6 +2594,29 @@ export interface QualityReviewObjectiveDto extends EntityDto<string> {
   notes?: string | null;
 }
 
+export interface QuickStockBalanceDto {
+  itemId?: string;
+  itemCode?: string;
+  itemName?: string;
+  description?: string | null;
+  uom?: string;
+  warehouseId?: string;
+  warehouseName?: string;
+  asOfDate?: string;
+  qty?: number;
+  value?: number;
+  valuationRate?: number;
+  matchedBarcode?: string | null;
+  barcodes?: string[];
+}
+
+export interface QuickStockBalanceRequestDto {
+  warehouseId?: string;
+  date?: string | null;
+  itemId?: string | null;
+  barcode?: string | null;
+}
+
 export interface RawMaterialFgMappingItemInput {
   entryId: string;
   fgSerialNo?: string | null;
@@ -2469,6 +2635,20 @@ export interface RawMaterialMappingItemDto {
   fgSerialNo?: string | null;
   fgBatchNo?: string | null;
   isMapped?: boolean;
+}
+
+export interface ReconcileBatchStockInputDto {
+  items?: ReconcileBatchStockItemDto[];
+}
+
+export interface ReconcileBatchStockItemDto {
+  itemId?: string;
+  warehouseId?: string;
+}
+
+export interface ReconcileBatchStockResultDto {
+  updatedCount?: number;
+  message?: string;
 }
 
 export interface ReorderSuggestionDto {
@@ -3154,6 +3334,11 @@ export interface StockGlComparisonDto {
   mismatchedVouchers?: StockGlVoucherComparisonDto[];
 }
 
+export interface StockGlComparisonRequestDto {
+  companyId?: string;
+  asOfDate?: string | null;
+}
+
 export interface StockGlVoucherComparisonDto {
   ledgerType?: string;
   voucherType?: string;
@@ -3163,11 +3348,6 @@ export interface StockGlVoucherComparisonDto {
   stockValue?: number;
   glBalance?: number;
   difference?: number;
-}
-
-export interface StockGlComparisonRequestDto {
-  companyId?: string;
-  asOfDate?: string | null;
 }
 
 export interface StockGlWarehouseComparisonDto {
@@ -3411,6 +3591,39 @@ export interface StockProjectedQtyRowDto {
   hasShortage?: boolean;
 }
 
+export interface StockQtyVsBatchQtyReportDto {
+  rows?: StockQtyVsBatchQtyRowDto[];
+  totalRows?: number;
+  totalMismatches?: number;
+  totalBatchQty?: number;
+  totalStockQty?: number;
+  totalDifference?: number;
+}
+
+export interface StockQtyVsBatchQtyRequestDto {
+  companyId?: string | null;
+  warehouseId?: string | null;
+  itemId?: string | null;
+  batchId?: string | null;
+  showDisabledItems?: boolean;
+  showOnlyDifferences?: boolean;
+  searchTerm?: string | null;
+}
+
+export interface StockQtyVsBatchQtyRowDto {
+  itemId?: string;
+  itemCode?: string;
+  itemName?: string;
+  warehouseId?: string;
+  warehouseName?: string;
+  batchCount?: number;
+  batchNumbers?: string;
+  batchQty?: number;
+  stockQty?: number;
+  difference?: number;
+  isMismatch?: boolean;
+}
+
 export interface StockQtyVsSerialNoCountFilterDto {
   companyId?: string | null;
   warehouseId?: string | null;
@@ -3458,6 +3671,95 @@ export interface StockReservationEntryDto extends EntityDto<string> {
   batchId?: string | null;
   status?: number;
   creationTime?: string;
+}
+
+export interface StockValuationComparisonReportDto {
+  companyId?: string;
+  tolerance?: number;
+  show?: string;
+  totalEntriesEvaluated?: number;
+  differenceCount?: number;
+  rows?: StockValuationComparisonRowDto[];
+}
+
+export interface StockValuationComparisonRepostItemResultDto {
+  itemId?: string;
+  itemCode?: string;
+  warehouseId?: string;
+  warehouseName?: string;
+  postingDate?: string;
+  repostId?: string | null;
+  reason?: string | null;
+}
+
+export interface StockValuationComparisonRepostPreviewRowDto {
+  stockLedgerEntryId?: string;
+  itemId?: string;
+  itemCode?: string;
+  itemName?: string;
+  warehouseId?: string;
+  warehouseName?: string;
+  postingDate?: string;
+  postingTime?: string;
+  isInClosedPeriod?: boolean;
+  pendingRepostId?: string | null;
+}
+
+export interface StockValuationComparisonRepostRequestDto {
+  companyId?: string;
+  stockLedgerEntryIds?: string[];
+}
+
+export interface StockValuationComparisonRepostResultDto {
+  created?: StockValuationComparisonRepostItemResultDto[];
+  skipped?: StockValuationComparisonRepostItemResultDto[];
+}
+
+export interface StockValuationComparisonRequestDto {
+  companyId?: string;
+  fromDate?: string | null;
+  toDate?: string | null;
+  itemId?: string | null;
+  itemGroupId?: string | null;
+  warehouseId?: string | null;
+  show?: string | null;
+  tolerance?: number | null;
+  showAdjustedDifferences?: boolean;
+}
+
+export interface StockValuationComparisonRowDto {
+  stockLedgerEntryId?: string;
+  postingDate?: string;
+  postingTime?: string;
+  postingDateTime?: string;
+  itemId?: string;
+  itemCode?: string;
+  itemName?: string;
+  warehouseId?: string;
+  warehouseName?: string;
+  voucherType?: string;
+  voucherId?: string | null;
+  voucherNo?: string;
+  serialAndBatchBundleId?: string | null;
+  batchId?: string | null;
+  batchNo?: string | null;
+  actualQty?: number;
+  qtyAfterTransaction?: number;
+  expectedQtyAfterTransaction?: number;
+  qtyDifference?: number;
+  stockValueDifference?: number;
+  expectedStockValueDifference?: number;
+  stockValueDifferenceDifference?: number;
+  valuationRate?: number;
+  expectedValuationRate?: number;
+  valuationRateDifference?: number;
+  stockValue?: number;
+  expectedStockValue?: number;
+  stockValueDifferenceInBalance?: number;
+  expectedBasis?: string;
+  hasDifference?: boolean;
+  adjustedBy?: string | null;
+  pendingRepostId?: string | null;
 }
 
 export interface StockValuationRowDto {
@@ -3674,306 +3976,4 @@ export interface UomConversionDto extends EntityDto<string> {
   toUom?: string;
   conversionFactor?: number;
   itemId?: string | null;
-}
-
-export interface IncorrectBalanceQtyRequestDto {
-  companyId?: string | null;
-  warehouseId?: string | null;
-  itemId?: string | null;
-  precision?: number;
-}
-
-export interface IncorrectBalanceQtyRowDto {
-  stockLedgerEntryId?: string;
-  postingDate?: string;
-  voucherType?: string;
-  voucherId?: string | null;
-  voucherNo?: string;
-  itemId?: string;
-  itemCode?: string;
-  itemName?: string;
-  warehouseId?: string;
-  warehouseName?: string;
-  expectedBalanceQty?: number;
-  actualBalanceQty?: number;
-  difference?: number;
-}
-
-export interface IncorrectBalanceQtyReportDto {
-  rows?: IncorrectBalanceQtyRowDto[];
-}
-
-export interface IncorrectStockValueRequestDto {
-  companyId: string;
-  accountId: string;
-  fromDate?: string | null;
-}
-
-export interface IncorrectStockValueRowDto {
-  stockLedgerEntryId?: string;
-  postingDate?: string;
-  postingTime?: string;
-  voucherType?: string;
-  voucherId?: string | null;
-  voucherNo?: string;
-  itemId?: string;
-  itemCode?: string;
-  itemName?: string;
-  warehouseId?: string;
-  warehouseName?: string;
-  expectedStockValue?: number;
-  stockValue?: number;
-  differenceValue?: number;
-}
-
-export interface IncorrectStockValueReportDto {
-  companyId?: string;
-  accountId?: string;
-  resolvedFromDate?: string | null;
-  rows?: IncorrectStockValueRowDto[];
-}
-
-export interface IncorrectSerialNoValuationRequestDto {
-  companyId?: string | null;
-  itemId?: string | null;
-  fromDate?: string | null;
-  toDate?: string | null;
-}
-
-export interface IncorrectSerialNoValuationRowDto {
-  companyId?: string | null;
-  stockLedgerEntryId?: string | null;
-  postingDate?: string | null;
-  postingTime?: string | null;
-  voucherType?: string;
-  voucherId?: string | null;
-  voucherNo?: string;
-  itemId?: string | null;
-  itemCode?: string;
-  itemName?: string;
-  warehouseId?: string | null;
-  warehouseName?: string;
-  serialNoId?: string | null;
-  serialNoNumber?: string;
-  qty?: number;
-  valuationRate?: number;
-  isTotalRow?: boolean;
-  isBalanceRow?: boolean;
-}
-
-export interface IncorrectSerialNoValuationReportDto {
-  rows?: IncorrectSerialNoValuationRowDto[];
-}
-
-export interface IncorrectSerialAndBatchBundleRequestDto {
-  companyId?: string | null;
-  itemId?: string | null;
-  warehouseId?: string | null;
-  voucherType?: string | null;
-  postingDate?: string | null;
-}
-
-export interface IncorrectSerialAndBatchBundleRowDto {
-  bundleId?: string;
-  companyId?: string;
-  itemId?: string;
-  itemCode?: string;
-  itemName?: string;
-  warehouseId?: string;
-  warehouseName?: string;
-  voucherType?: string;
-  voucherId?: string;
-  voucherNo?: string;
-  voucherDetailId?: string | null;
-  isCancelled?: boolean;
-  issueType?: string;
-}
-
-export interface IncorrectSerialAndBatchBundleReportDto {
-  rows?: IncorrectSerialAndBatchBundleRowDto[];
-}
-
-export interface FixSerialAndBatchBundlesInputDto {
-  bundleIds: string[];
-}
-
-export interface FixSerialAndBatchBundlesResultDto {
-  cancelledCount?: number;
-  restoredCount?: number;
-  skippedCount?: number;
-}
-
-export interface FifoQueueVsQtyComparisonRequestDto {
-  companyId?: string | null;
-  itemId?: string | null;
-  itemGroupId?: string | null;
-  warehouseId?: string | null;
-  fromDate?: string | null;
-  toDate?: string | null;
-}
-
-export interface FifoQueueVsQtyComparisonRowDto {
-  stockLedgerEntryId?: string;
-  itemId?: string;
-  itemCode?: string;
-  itemName?: string;
-  warehouseId?: string;
-  warehouseName?: string;
-  postingDate?: string;
-  postingTime?: string;
-  voucherType?: string;
-  voucherId?: string | null;
-  voucherNo?: string;
-  batchId?: string | null;
-  useBatchwiseValuation?: boolean;
-  actualQty?: number;
-  qtyAfterTransaction?: number;
-  stockQueue?: string;
-  fifoQueueQty?: number;
-  fifoQtyDiff?: number;
-  stockValue?: number;
-  fifoStockValue?: number;
-  fifoValueDiff?: number;
-  valuationRate?: number;
-  isPrecedingRow?: boolean;
-}
-
-export interface FifoQueueVsQtyComparisonReportDto {
-  rows?: FifoQueueVsQtyComparisonRowDto[];
-}
-
-export interface StockValuationComparisonRequestDto {
-  companyId: string;
-  fromDate?: string | null;
-  toDate?: string | null;
-  itemId?: string | null;
-  itemGroupId?: string | null;
-  warehouseId?: string | null;
-  show?: string | null;
-  tolerance?: number | null;
-  showAdjustedDifferences?: boolean;
-}
-
-export interface StockValuationComparisonRowDto {
-  stockLedgerEntryId?: string;
-  postingDate?: string;
-  postingTime?: string;
-  postingDateTime?: string;
-  itemId?: string;
-  itemCode?: string;
-  itemName?: string;
-  warehouseId?: string;
-  warehouseName?: string;
-  voucherType?: string;
-  voucherId?: string | null;
-  voucherNo?: string;
-  serialAndBatchBundleId?: string | null;
-  batchId?: string | null;
-  batchNo?: string | null;
-  actualQty?: number;
-  qtyAfterTransaction?: number;
-  expectedQtyAfterTransaction?: number;
-  qtyDifference?: number;
-  stockValueDifference?: number;
-  expectedStockValueDifference?: number;
-  stockValueDifferenceDifference?: number;
-  valuationRate?: number;
-  expectedValuationRate?: number;
-  valuationRateDifference?: number;
-  stockValue?: number;
-  expectedStockValue?: number;
-  stockValueDifferenceInBalance?: number;
-  expectedBasis?: string;
-  hasDifference?: boolean;
-  adjustedBy?: string | null;
-  pendingRepostId?: string | null;
-}
-
-export interface StockValuationComparisonReportDto {
-  companyId?: string;
-  tolerance?: number;
-  show?: string;
-  totalEntriesEvaluated?: number;
-  differenceCount?: number;
-  rows?: StockValuationComparisonRowDto[];
-}
-
-export interface StockValuationComparisonRepostRequestDto {
-  companyId: string;
-  stockLedgerEntryIds: string[];
-}
-
-export interface StockValuationComparisonRepostPreviewRowDto {
-  stockLedgerEntryId?: string;
-  itemId?: string;
-  itemCode?: string;
-  itemName?: string;
-  warehouseId?: string;
-  warehouseName?: string;
-  postingDate?: string;
-  postingTime?: string;
-  isInClosedPeriod?: boolean;
-  pendingRepostId?: string | null;
-}
-
-export interface StockValuationComparisonRepostItemResultDto {
-  itemId?: string;
-  itemCode?: string;
-  warehouseId?: string;
-  warehouseName?: string;
-  postingDate?: string;
-  repostId?: string | null;
-  reason?: string | null;
-}
-
-export interface StockValuationComparisonRepostResultDto {
-  created?: StockValuationComparisonRepostItemResultDto[];
-  skipped?: StockValuationComparisonRepostItemResultDto[];
-}
-
-export interface StockQtyVsBatchQtyRequestDto {
-  companyId?: string | null;
-  warehouseId?: string | null;
-  itemId?: string | null;
-  batchId?: string | null;
-  showDisabledItems?: boolean;
-  showOnlyDifferences?: boolean;
-  searchTerm?: string | null;
-}
-
-export interface StockQtyVsBatchQtyRowDto {
-  itemId?: string;
-  itemCode?: string;
-  itemName?: string;
-  warehouseId?: string;
-  warehouseName?: string;
-  batchCount?: number;
-  batchNumbers?: string;
-  batchQty?: number;
-  stockQty?: number;
-  difference?: number;
-  isMismatch?: boolean;
-}
-
-export interface StockQtyVsBatchQtyReportDto {
-  rows?: StockQtyVsBatchQtyRowDto[];
-  totalRows?: number;
-  totalMismatches?: number;
-  totalBatchQty?: number;
-  totalStockQty?: number;
-  totalDifference?: number;
-}
-
-export interface ReconcileBatchStockItemDto {
-  itemId: string;
-  warehouseId: string;
-}
-
-export interface ReconcileBatchStockInputDto {
-  items: ReconcileBatchStockItemDto[];
-}
-
-export interface ReconcileBatchStockResultDto {
-  updatedCount?: number;
-  message?: string;
 }

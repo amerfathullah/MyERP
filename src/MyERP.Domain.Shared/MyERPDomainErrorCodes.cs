@@ -411,6 +411,9 @@ public static class MyERPDomainErrorCodes
     public const string PosMultipleOpenSessions = "MyERP:16008";
     public const string PosOutdatedOpeningSession = "MyERP:16009";
     public const string PosPostingDateTimeBeforeOpening = "MyERP:16010";
+    public const string PosClosingOpeningNotOpen = "MyERP:16011";
+    public const string PosClosingInvalidInvoices = "MyERP:16012";
+    public const string PosCustomerRequired = "MyERP:16013";
 
     // Project
     public const string ProjectPercentOutOfRange = "MyERP:13003";

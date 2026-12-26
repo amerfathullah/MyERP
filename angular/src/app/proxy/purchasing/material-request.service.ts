@@ -122,4 +122,14 @@ export class MaterialRequestService {
       body: input,
     },
       { apiName: this.apiName,...config });
+  
+
+  
+  updateItemRates = (id: string, buyingPriceListId: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, MaterialRequestDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/material-request/${id}/item-rates/${buyingPriceListId}`,
+    },
+      { apiName: this.apiName,...config });
 }

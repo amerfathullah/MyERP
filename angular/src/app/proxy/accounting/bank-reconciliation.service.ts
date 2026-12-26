@@ -67,23 +67,23 @@ export class BankReconciliationService {
   
 
   
-  getMatchCandidates = (bankTransactionId: string, companyId: string, documentTypes?: readonly string[], config?: Partial<Rest.Config>) =>
-    this.restService.request<any, MatchCandidateDto[]>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/bank-reconciliation/match-candidates',
-      params: { bankTransactionId, companyId, documentTypes },
-    },
-      { apiName: this.apiName,...config });
-  
-
-  
   getIncorrectlyClearedEntries = (input: GetBankReconciliationStatementInput, config?: Partial<Rest.Config>) =>
     this.restService.request<any, BankStatementEntryDto[]>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/bank-reconciliation/incorrectly-cleared-entries',
       params: { bankAccountId: input.bankAccountId, companyId: input.companyId, reportDate: input.reportDate, financeBook: input.financeBook },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  getMatchCandidates = (bankTransactionId: string, companyId: string, documentTypes?: readonly string[], config?: Partial<Rest.Config>) =>
+    this.restService.request<any, MatchCandidateDto[]>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/bank-reconciliation/match-candidates',
+      params: { bankTransactionId, companyId, documentTypes },
     },
       { apiName: this.apiName,...config });
   

@@ -43,6 +43,13 @@ public class PosProfile : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Whether to auto-create Sales Invoice (vs POS Invoice type).</summary>
     public string InvoiceType { get; set; } = "POS Invoice";
 
+    /// <summary>
+    /// True when a sale is booked to the ledger straight away ("Sales Invoice" type). With "POS Invoice"
+    /// a sale carries no GL of its own; the consolidated Sales Invoice created at shift close posts it.
+    /// </summary>
+    public bool PostsLedgerOnSale =>
+        string.Equals(InvoiceType?.Replace(" ", string.Empty), "SalesInvoice", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Whether this profile is disabled.</summary>
     public bool IsDisabled { get; set; }
 

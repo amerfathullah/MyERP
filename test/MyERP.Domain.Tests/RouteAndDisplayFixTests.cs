@@ -34,8 +34,8 @@ public class RouteAndDisplayFixTests
     {
         var entry = new PosClosingEntry(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         entry.AddPayment(Guid.NewGuid(), "Cash", 1000m, 980m);
-        // Expected - Closing = 1000 - 980 = 20 (short)
-        Assert.Equal(20m, entry.TotalDifference);
+        // Closing - Expected = 980 - 1000 = -20 (short)
+        Assert.Equal(-20m, entry.TotalDifference);
     }
 
     [Fact]

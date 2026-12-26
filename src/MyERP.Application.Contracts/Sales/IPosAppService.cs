@@ -41,6 +41,12 @@ public class CreatePosInvoiceDto
 
     public string PaymentMethod { get; set; } = "Cash";
 
+    /// <summary>
+    /// Tenders by payment mode for split payments. When empty, <see cref="PaymentMethod"/> and
+    /// <see cref="AmountReceived"/> describe a single tender.
+    /// </summary>
+    public List<PosTenderDto> Payments { get; set; } = new();
+
     public decimal AmountReceived { get; set; }
     [StringLength(SalesInvoiceConsts.MaxCurrencyCodeLength)]
     public string? CurrencyCode { get; set; }
@@ -51,6 +57,16 @@ public class CreatePosInvoiceDto
     public DateTime? PostingTime { get; set; }
 }
 
+public class PosTenderDto
+{
+    [Required]
+    [StringLength(100)]
+    public string ModeName { get; set; } = null!;
+
+    [Range(0, double.MaxValue)]
+    public decimal Amount { get; set; }
+}
+
 public class PosLineItemDto
 {
     [Required]
@@ -58,7 +74,11 @@ public class PosLineItemDto
 
     public string Description { get; set; } = null!;
     public decimal Quantity { get; set; }
+    /// <summary>Rate before <see cref="DiscountPercentage"/>.</summary>
     public decimal UnitPrice { get; set; }
+    [Range(0, 100)]
+    public decimal DiscountPercentage { get; set; }
+    /// <summary>Tax on the discounted line total.</summary>
     public decimal TaxAmount { get; set; }
 }
 

@@ -65,7 +65,7 @@ public class PosClosingEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     /// <summary>
     /// Adds a payment mode with expected and actual amounts for reconciliation.
-    /// Difference = ExpectedAmount - ClosingAmount (variance).
+    /// Difference = ClosingAmount - ExpectedAmount (variance).
     /// </summary>
     public void AddPayment(Guid modeOfPaymentId, string modeName, decimal expectedAmount, decimal closingAmount)
     {
@@ -84,6 +84,7 @@ public class PosClosingEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
         _invoices.Add(new PosClosingInvoice(Guid.NewGuid(), Id, posInvoiceId, invoiceNumber, grandTotal));
+        GrandTotal += grandTotal;
     }
 
     public void Submit()
@@ -249,8 +250,11 @@ public class PosClosingPayment : CreationAuditedEntity<Guid>
     public decimal ExpectedAmount { get; set; }
     /// <summary>Actual counted amount entered by cashier.</summary>
     public decimal ClosingAmount { get; set; }
-    /// <summary>Expected - Actual. Positive = short, Negative = overage.</summary>
-    public decimal Difference => ExpectedAmount - ClosingAmount;
+    /// <summary>
+    /// Actual - Expected, same sign as ERPNext (pos_closing_entry.js) and the closing form.
+    /// Negative = drawer short, positive = overage.
+    /// </summary>
+    public decimal Difference => ClosingAmount - ExpectedAmount;
 
     protected PosClosingPayment() { }
     public PosClosingPayment(Guid id, Guid closingEntryId, Guid modeOfPaymentId, string modeName,

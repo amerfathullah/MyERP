@@ -11,6 +11,7 @@ export enum AssetStatus {
   Cancelled = 7,
   Capitalized = 8,
   WorkInProgress = 9,
+  OutOfOrder = 10,
 }
 
 export const assetStatusOptions = mapEnumToOptions(AssetStatus);

@@ -39,9 +39,15 @@
           placeholder="{{ '::SearchItemsOrScanBarcode' | abpLocalization }}"
           (ngModelChange)="onSearchChange($event)" />
       </div>
-      <div class="input-group" style="max-width: 220px;">
+      <div class="input-group flex-nowrap" style="max-width: 260px;">
         <span class="input-group-text"><i class="bi bi-person"></i></span>
-        <input class="form-control" [(ngModel)]="customerName" [placeholder]="'::WalkIn' | abpLocalization" />
+        <app-link-picker class="flex-grow-1"
+          [(ngModel)]="customerId"
+          [searchFn]="customerSearchFn"
+          [getByIdFn]="customerGetByIdFn"
+          [displayFn]="customerDisplayFn"
+          [placeholder]="selectedProfile()?.defaultCustomerName || ('::SelectCustomer' | abpLocalization)"
+          (linkSelected)="customerName = $event?.name ?? ''" />
       </div>
     </div>
 
@@ -210,7 +216,7 @@
           </div>
           <!-- Payment Mode Quick Select Buttons -->
           <div class="btn-group btn-group-sm w-100 mb-2 flex-wrap" role="group">
-            @for (mode of paymentModes; track mode) {
+            @for (mode of paymentModes(); track mode) {
               <button type="button" class="btn"
                 [class.btn-primary]="selectedPaymentMode() === mode || (!selectedPaymentMode() && payments[0]?.mode === mode)"
                 [class.btn-outline-secondary]="selectedPaymentMode() !== mode && (selectedPaymentMode() !== '' || payments[0]?.mode !== mode)"
@@ -222,7 +228,7 @@
           @for (payment of payments; track $index; let i = $index) {
             <div class="input-group input-group-sm mb-1">
               <select class="form-select" style="max-width: 120px;" [(ngModel)]="payment.mode" (ngModelChange)="i === 0 ? selectedPaymentMode.set($event) : null">
-                @for (mode of paymentModes; track mode) { <option [value]="mode">{{ mode }}</option> }
+                @for (mode of paymentModes(); track mode) { <option [value]="mode">{{ mode }}</option> }
               </select>
               <span class="input-group-text">{{ "" | companyCurrency }}</span>
               <input class="form-control" type="number" [(ngModel)]="payment.amount" step="0.01" />

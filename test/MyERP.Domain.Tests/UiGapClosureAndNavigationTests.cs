@@ -41,9 +41,9 @@ public class UiGapClosureAndNavigationTests
     public void PosClosingEntry_TotalDifference_Sums_All_Payment_Variances()
     {
         var entry = new PosClosingEntry(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
-        entry.AddPayment(Guid.NewGuid(), "Cash", 500m, 520m);  // expected - closing = -20
-        entry.AddPayment(Guid.NewGuid(), "Card", 300m, 290m);  // expected - closing = +10
-        Assert.Equal(-10m, entry.TotalDifference); // net = -20 + 10 = -10
+        entry.AddPayment(Guid.NewGuid(), "Cash", 500m, 520m);  // closing - expected = +20
+        entry.AddPayment(Guid.NewGuid(), "Card", 300m, 290m);  // closing - expected = -10
+        Assert.Equal(10m, entry.TotalDifference); // net = 20 - 10 = 10
     }
 
     [Fact]

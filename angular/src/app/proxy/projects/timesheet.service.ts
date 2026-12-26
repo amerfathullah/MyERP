@@ -54,12 +54,34 @@ export class TimesheetService {
   
 
   
+  getDailyTimesheetSummary = (input: DailyTimesheetSummaryRequestDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, DailyTimesheetSummaryReportDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/timesheet/daily-timesheet-summary',
+      params: { companyId: input.companyId, fromDate: input.fromDate, toDate: input.toDate, employeeId: input.employeeId, projectId: input.projectId },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   getList = (input: GetTimesheetListDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PagedResultDto<TimesheetDto>>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/timesheet',
       params: { companyId: input.companyId, employeeId: input.employeeId, status: input.status, fromDate: input.fromDate, toDate: input.toDate, filter: input.filter, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  getTimesheetBillingSummary = (input: TimesheetBillingSummaryRequestDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, TimesheetBillingSummaryReportDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/timesheet/timesheet-billing-summary',
+      params: { companyId: input.companyId, employeeId: input.employeeId, projectId: input.projectId, fromDate: input.fromDate, toDate: input.toDate, includeDraftTimesheets: input.includeDraftTimesheets },
     },
       { apiName: this.apiName,...config });
   
@@ -92,26 +114,6 @@ export class TimesheetService {
       headers: { Accept: 'application/json' },
       url: `/api/app/timesheet/${id}`,
       body: input,
-    },
-      { apiName: this.apiName,...config });
-
-  
-  getDailyTimesheetSummary = (input: DailyTimesheetSummaryRequestDto, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, DailyTimesheetSummaryReportDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/timesheet/daily-timesheet-summary',
-      params: { companyId: input.companyId, fromDate: input.fromDate, toDate: input.toDate, employeeId: input.employeeId, projectId: input.projectId },
-    },
-      { apiName: this.apiName,...config });
-
-  
-  getTimesheetBillingSummary = (input: TimesheetBillingSummaryRequestDto, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, TimesheetBillingSummaryReportDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/timesheet/timesheet-billing-summary',
-      params: { companyId: input.companyId, employeeId: input.employeeId, projectId: input.projectId, fromDate: input.fromDate, toDate: input.toDate, includeDraftTimesheets: input.includeDraftTimesheets },
     },
       { apiName: this.apiName,...config });
 }

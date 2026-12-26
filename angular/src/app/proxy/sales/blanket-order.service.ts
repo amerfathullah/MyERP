@@ -61,13 +61,15 @@ export class BlanketOrderService {
       url: `/api/app/blanket-order/${id}`,
     },
       { apiName: this.apiName,...config });
+  
 
+  
   getActiveForParty = (input: GetActiveBlanketOrdersInput, config?: Partial<Rest.Config>) =>
     this.restService.request<any, BlanketOrderDto[]>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/blanket-order/active-for-party',
-      params: { companyId: input.companyId, orderType: input.orderType, partyId: input.partyId, leadId: input.leadId, prospectId: input.prospectId, itemId: input.itemId, transactionDate: input.transactionDate, currency: input.currency },
+      params: { companyId: input.companyId, orderType: input.orderType, partyId: input.partyId, leadId: input.leadId, prospectId: input.prospectId, itemId: input.itemId, transactionDate: input.transactionDate, currency: input.currency, filter: input.filter, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
       { apiName: this.apiName,...config });
   

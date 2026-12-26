@@ -58,19 +58,19 @@ public class PosOpeningAndPaymentTaxTests
     }
 
     [Fact]
-    public void PosOpening_Cancel_RequiresClosedStatus()
+    public void PosOpening_Cancel_BlockedWhenClosed()
     {
         var entry = new PosOpeningEntry(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
-        // Open status — cannot cancel directly
+        entry.Close(Guid.NewGuid());
+        // Owned by its closing entry — that must be cancelled first
         Assert.Throws<BusinessException>(() => entry.Cancel());
     }
 
     [Fact]
-    public void PosOpening_Cancel_SucceedsFromClosed()
+    public void PosOpening_Cancel_SucceedsFromOpen()
     {
         var entry = new PosOpeningEntry(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         entry.AddOpeningBalance(Guid.NewGuid(), "Cash", 100m);
-        entry.Close(Guid.NewGuid());
         entry.Cancel();
 
         Assert.Equal(PosOpeningStatus.Cancelled, entry.Status);
@@ -248,7 +248,7 @@ public class PosOpeningAndPaymentTaxTests
         closing.Submit();
 
         Assert.Equal(1000m, closing.GrandTotal);
-        Assert.Equal(10m, closing.TotalDifference);
+        Assert.Equal(-10m, closing.TotalDifference);
     }
 
     [Fact]

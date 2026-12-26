@@ -98,6 +98,13 @@ public class PosRegisterAppService : ApplicationService, IPosRegisterAppService
         var profiles = await _posProfileRepository.GetListAsync(p => profileIds.Contains(p.Id));
         var profileLookup = profiles.ToDictionary(p => p.Id, p => p.ProfileName);
 
+        var invoiceIds = invoices.Select(i => i.Id).ToList();
+        var paymentModes = query
+            .Where(i => invoiceIds.Contains(i.Id))
+            .SelectMany(i => i.Payments)
+            .ToList()
+            .ToLookup(p => p.SalesInvoiceId);
+
         var rawRows = new List<PosRegisterRowDto>();
 
         foreach (var inv in invoices.OrderBy(i => i.IssueDate))
@@ -127,7 +134,9 @@ public class PosRegisterAppService : ApplicationService, IPosRegisterAppService
                 CashierName = inv.CreatorId?.ToString()[..8] ?? "Cashier",
                 GrandTotal = grandTotal,
                 PaidAmount = paidAmount,
-                ModeOfPayment = !string.IsNullOrWhiteSpace(inv.Notes) ? inv.Notes : "Cash",
+                ModeOfPayment = paymentModes[inv.Id].Any()
+                    ? string.Join(", ", paymentModes[inv.Id].OrderBy(p => p.Idx).Select(p => p.ModeName).Distinct())
+                    : !string.IsNullOrWhiteSpace(inv.Notes) ? inv.Notes : "Cash",
                 IsReturn = inv.IsReturn,
                 IsSubtotal = false
             });
@@ -137,7 +146,7 @@ public class PosRegisterAppService : ApplicationService, IPosRegisterAppService
         {
             var mode = input.ModeOfPayment.Trim();
             rawRows = rawRows
-                .Where(r => string.Equals(r.ModeOfPayment, mode, StringComparison.OrdinalIgnoreCase))
+                .Where(r => r.ModeOfPayment?.Split(", ").Contains(mode, StringComparer.OrdinalIgnoreCase) == true)
                 .ToList();
         }
 

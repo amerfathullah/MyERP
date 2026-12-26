@@ -27,7 +27,7 @@ export class SerialNoService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/serial-no',
-      params: { itemId: input.itemId, warehouseId: input.warehouseId, filter: input.filter, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+      params: { itemId: input.itemId, warehouseId: input.warehouseId, filter: input.filter, status: input.status, ignoreSerialNos: input.ignoreSerialNos, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
       { apiName: this.apiName,...config });
 }

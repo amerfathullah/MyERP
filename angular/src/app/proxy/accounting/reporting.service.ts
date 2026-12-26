@@ -22,12 +22,34 @@ export class ReportingService {
   
 
   
+  getConsolidatedFinancialStatement = (input: ConsolidatedFinancialStatementRequestDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, ConsolidatedFinancialStatementDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/reporting/consolidated-financial-statement',
+      params: { companyId: input.companyId, reportType: input.reportType, fromDate: input.fromDate, toDate: input.toDate, presentationCurrency: input.presentationCurrency, financeBook: input.financeBook, includeDefaultBookEntries: input.includeDefaultBookEntries, accumulatedInGroupCompany: input.accumulatedInGroupCompany, showZeroValues: input.showZeroValues },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   getDayBook = (input: DayBookRequestDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, DayBookReportDto>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/reporting/day-book',
       params: { companyId: input.companyId, fromDate: input.fromDate, toDate: input.toDate, voucherType: input.voucherType, detailed: input.detailed, showRemarks: input.showRemarks, financeBook: input.financeBook, includeDefaultBookEntries: input.includeDefaultBookEntries },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  getDimensionWiseAccountsBalance = (input: DimensionWiseAccountsBalanceRequestDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, DimensionWiseAccountsBalanceReportDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/reporting/dimension-wise-accounts-balance',
+      params: { companyId: input.companyId, fromDate: input.fromDate, toDate: input.toDate, dimension: input.dimension, financeBook: input.financeBook, includeDefaultBookEntries: input.includeDefaultBookEntries, showZeroValues: input.showZeroValues },
     },
       { apiName: this.apiName,...config });
   
@@ -55,12 +77,34 @@ export class ReportingService {
   
 
   
+  getGrossAndNetProfit = (input: GrossAndNetProfitRequestDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, GrossAndNetProfitReportDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/reporting/gross-and-net-profit',
+      params: { companyId: input.companyId, fromDate: input.fromDate, toDate: input.toDate, periodicity: input.periodicity, accumulatedValues: input.accumulatedValues, costCenterId: input.costCenterId, projectId: input.projectId },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   getMonthlyProfitLoss = (input: MonthlyProfitLossRequestDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, MonthlyProfitLossReportDto>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/reporting/monthly-profit-loss',
       params: { companyId: input.companyId, year: input.year, startMonth: input.startMonth },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  getPaymentPeriodBasedOnInvoiceDate = (input: PaymentPeriodBasedOnInvoiceDateRequestDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, PaymentPeriodBasedOnInvoiceDateReportDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/reporting/payment-period-based-on-invoice-date',
+      params: { companyId: input.companyId, fromDate: input.fromDate, toDate: input.toDate, paymentType: input.paymentType, partyType: input.partyType, partyId: input.partyId },
     },
       { apiName: this.apiName,...config });
   
@@ -88,6 +132,17 @@ export class ReportingService {
   
 
   
+  getSalesPartnersCommission = (input: SalesPartnersCommissionRequestDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, SalesPartnersCommissionReportDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/reporting/sales-partners-commission',
+      params: { companyId: input.companyId, fromDate: input.fromDate, toDate: input.toDate },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   getTrialBalance = (input: TrialBalanceRequestDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, TrialBalanceReportDto>({
       method: 'GET',
@@ -107,6 +162,7 @@ export class ReportingService {
       params: { companyId: input.companyId, fromDate: input.fromDate, toDate: input.toDate, partyType: input.partyType, partyId: input.partyId, accountId: input.accountId, excludeZeroBalanceParties: input.excludeZeroBalanceParties, showZeroValues: input.showZeroValues },
     },
       { apiName: this.apiName,...config });
+  
 
   
   getVoucherWiseBalance = (input: VoucherWiseBalanceRequestDto, config?: Partial<Rest.Config>) =>
@@ -117,73 +173,4 @@ export class ReportingService {
       params: { companyId: input.companyId, fromDate: input.fromDate, toDate: input.toDate, voucherType: input.voucherType },
     },
       { apiName: this.apiName,...config });
-
-  
-  getPaymentPeriodBasedOnInvoiceDate = (input: PaymentPeriodBasedOnInvoiceDateRequestDto, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, PaymentPeriodBasedOnInvoiceDateReportDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/reporting/payment-period-based-on-invoice-date',
-      params: { companyId: input.companyId, fromDate: input.fromDate, toDate: input.toDate, paymentType: input.paymentType, partyType: input.partyType, partyId: input.partyId },
-    },
-      { apiName: this.apiName,...config });
-
-  
-  getDimensionWiseAccountsBalance = (input: DimensionWiseAccountsBalanceRequestDto, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, DimensionWiseAccountsBalanceReportDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/reporting/dimension-wise-accounts-balance',
-      params: { companyId: input.companyId, fromDate: input.fromDate, toDate: input.toDate, dimension: input.dimension, financeBook: input.financeBook, includeDefaultBookEntries: input.includeDefaultBookEntries, showZeroValues: input.showZeroValues },
-    },
-      { apiName: this.apiName,...config });
-
-  getGrossAndNetProfit = (input: GrossAndNetProfitRequestDto, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, GrossAndNetProfitReportDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/reporting/gross-and-net-profit',
-      params: {
-        companyId: input.companyId,
-        fromDate: input.fromDate,
-        toDate: input.toDate,
-        periodicity: input.periodicity,
-        accumulatedValues: input.accumulatedValues,
-        costCenterId: input.costCenterId,
-        projectId: input.projectId,
-      },
-    },
-      { apiName: this.apiName, ...config });
-
-  getConsolidatedFinancialStatement = (input: ConsolidatedFinancialStatementRequestDto, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, ConsolidatedFinancialStatementDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/reporting/consolidated-financial-statement',
-      params: {
-        companyId: input.companyId,
-        reportType: input.reportType,
-        fromDate: input.fromDate,
-        toDate: input.toDate,
-        presentationCurrency: input.presentationCurrency,
-        financeBook: input.financeBook,
-        includeDefaultBookEntries: input.includeDefaultBookEntries,
-        accumulatedInGroupCompany: input.accumulatedInGroupCompany,
-        showZeroValues: input.showZeroValues,
-      },
-    },
-      { apiName: this.apiName, ...config });
-
-  getSalesPartnersCommission = (input: SalesPartnersCommissionRequestDto, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, SalesPartnersCommissionReportDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/reporting/sales-partners-commission',
-      params: {
-        companyId: input.companyId,
-        fromDate: input.fromDate,
-        toDate: input.toDate,
-      },
-    },
-      { apiName: this.apiName, ...config });
 }

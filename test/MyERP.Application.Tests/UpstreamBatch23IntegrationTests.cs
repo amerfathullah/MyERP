@@ -209,7 +209,13 @@ public abstract class UpstreamBatch23IntegrationTests<TStartupModule> : MyERPApp
     [Fact]
     public async Task PosClosing_CancelAsync_RestoresBundlesAndReversesConsolidation()
     {
-        await WithUnitOfWorkAsync(async () =>
+        // One unit of work per request, as in production: closing a shift commits in its own.
+        var invoiceRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
+        var closingRepo = GetRequiredService<IRepository<PosClosingEntry, Guid>>();
+        var bundleRepo = GetRequiredService<IRepository<SerialAndBatchBundle, Guid>>();
+        var closingAppService = GetRequiredService<IPosClosingAppService>();
+
+        var (posInvoice, bundle, closingEntry) = await WithUnitOfWorkAsync(async () =>
         {
             var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
             var customerRepo = GetRequiredService<IRepository<Customer, Guid>>();
@@ -217,10 +223,6 @@ public abstract class UpstreamBatch23IntegrationTests<TStartupModule> : MyERPApp
             var warehouseRepo = GetRequiredService<IRepository<Warehouse, Guid>>();
             var profileRepo = GetRequiredService<IRepository<PosProfile, Guid>>();
             var openingRepo = GetRequiredService<IRepository<PosOpeningEntry, Guid>>();
-            var invoiceRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
-            var closingRepo = GetRequiredService<IRepository<PosClosingEntry, Guid>>();
-            var bundleRepo = GetRequiredService<IRepository<SerialAndBatchBundle, Guid>>();
-            var closingAppService = GetRequiredService<IPosClosingAppService>();
             var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
 
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "POS Closing Co B23") { CurrencyCode = "MYR" }, autoSave: true);
@@ -258,8 +260,10 @@ public abstract class UpstreamBatch23IntegrationTests<TStartupModule> : MyERPApp
             // Source POS Invoice
             var posInvoice = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "POS-INV-001", DateTime.UtcNow.Date);
             posInvoice.IsPos = true;
+            posInvoice.PosProfileId = profile.Id;
             posInvoice.AddItem(item.Id, "Batch Item", 2m, 50m, 0m);
             posInvoice.Submit();
+            posInvoice.Post();
             await invoiceRepo.InsertAsync(posInvoice, autoSave: true);
 
             // Create bundle for this POS Invoice
@@ -278,12 +282,14 @@ public abstract class UpstreamBatch23IntegrationTests<TStartupModule> : MyERPApp
             closingEntry.AddPayment(mop.Id, "Cash", 100m, 100m);
             await closingRepo.InsertAsync(closingEntry, autoSave: true);
 
-            opening.Close(closingEntry.Id);
-            await openingRepo.UpdateAsync(opening, autoSave: true);
+            return (posInvoice, bundle, closingEntry);
+        });
 
-            // Submit closing entry (creates consolidated SI and updates bundle voucher)
-            await closingAppService.SubmitAsync(closingEntry.Id);
+        // Submit closing entry (creates consolidated SI and updates bundle voucher)
+        await WithUnitOfWorkAsync(() => closingAppService.SubmitAsync(closingEntry.Id));
 
+        await WithUnitOfWorkAsync(async () =>
+        {
             var submittedEntry = await closingRepo.GetAsync(closingEntry.Id);
             submittedEntry.Status.ShouldBe(PosClosingStatus.Submitted);
             submittedEntry.ConsolidatedSalesInvoiceId.ShouldNotBeNull();

@@ -152,7 +152,7 @@ public abstract class PosCompanyGuardTests<TStartupModule> : MyERPApplicationTes
 
             var customer = await customerRepository.InsertAsync(new Customer(Guid.NewGuid(), company.Id, "Backdated Customer"), autoSave: true);
             var item = await itemRepository.InsertAsync(
-                new Item(Guid.NewGuid(), company.Id, "POS-BACKDATE-1", "POS Backdate Item", ItemType.Goods), autoSave: true);
+                new Item(Guid.NewGuid(), company.Id, "POS-BACKDATE-1", "POS Backdate Item", ItemType.Goods) { AllowNegativeStock = true }, autoSave: true);
 
             await posOpeningRepository.InsertAsync(
                 new PosOpeningEntry(Guid.NewGuid(), company.Id, profile.Id, Guid.NewGuid(),

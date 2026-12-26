@@ -5,4 +5,5 @@ export * from './issue-type.service';
 export * from './issue.service';
 export * from './models';
 export * from './service-level-agreement.service';
+export * from './support-report.service';
 export * from './support-settings.service';

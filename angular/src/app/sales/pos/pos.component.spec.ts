@@ -330,6 +330,89 @@ describe('PosComponent Logic', () => {
       expect(comp.receiptEmailPreview()?.subject).toBe('Receipt POS-0001');
     });
 
+    describe('payment modes, tenders and customer', () => {
+      const profile = {
+        id: 'prof-1',
+        profileName: 'Main Counter',
+        paymentMethods: [
+          { modeOfPaymentName: 'Cash', isDefault: false },
+          { modeOfPaymentName: 'Card', isDefault: true },
+        ],
+      };
+
+      function createPos() {
+        const posService = {
+          searchItems: vi.fn().mockReturnValue(of({ items: [] })),
+          getItemGroups: vi.fn().mockReturnValue(of([])),
+          getParentItemGroup: vi.fn().mockReturnValue(of(null)),
+          completeSale: vi.fn().mockReturnValue(of({ id: 'inv-1', invoiceNumber: 'POS-1' })),
+        };
+        const injector = Injector.create({
+          providers: [
+            { provide: PosService, useValue: posService },
+            { provide: PosOpeningService, useValue: { getCurrentOpen: vi.fn().mockReturnValue(of(null)) } },
+            { provide: PosProfileService, useValue: { getForCurrentUser: vi.fn().mockReturnValue(of([profile])) } },
+            { provide: ConfigStateService, useValue: { getOne: vi.fn().mockReturnValue({ id: 'user-1' }) } },
+            { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+            { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
+            { provide: Router, useValue: { navigate: vi.fn() } },
+            { provide: ToasterService, useValue: { success: vi.fn(), warn: vi.fn(), error: vi.fn(), info: vi.fn() } },
+            { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          ],
+        });
+        const comp = runInInjectionContext(injector, () => new PosComponent());
+        comp.defaultTaxRate = 0;
+        comp.ngOnInit();
+        return { comp, posService };
+      }
+
+      it('offers the modes of the POS Profile and starts on its default', () => {
+        const { comp } = createPos();
+        expect(comp.paymentModes()).toEqual(['Cash', 'Card']);
+        expect(comp.payments).toEqual([{ mode: 'Card', amount: 0 }]);
+      });
+
+      it('sends profile, customer and every tender with the sale', () => {
+        const { comp, posService } = createPos();
+        comp.addToCart({ id: 'item-1', itemName: 'Tea', sellingPrice: 100 });
+        comp.customerId = 'cust-1';
+        comp.payments[0].amount = 60;
+        comp.addPaymentRow();
+        expect(comp.payments[1]).toEqual({ mode: 'Cash', amount: 40 });
+
+        comp.completeSale();
+
+        expect(posService.completeSale).toHaveBeenCalledWith(expect.objectContaining({
+          posProfileId: 'prof-1',
+          customerId: 'cust-1',
+          payments: [{ modeName: 'Card', amount: 60 }, { modeName: 'Cash', amount: 40 }],
+        }));
+      });
+
+      it('keeps a single payment on the total as items are added, until the cashier changes it', () => {
+        const { comp } = createPos();
+        comp.addToCart({ id: 'item-1', itemName: 'Tea', sellingPrice: 10 });
+        comp.addToCart({ id: 'item-2', itemName: 'Cake', sellingPrice: 15 });
+        expect(comp.payments[0].amount).toBe(25);
+
+        comp.payments[0].amount = 50;
+        comp.addToCart({ id: 'item-1', itemName: 'Tea', sellingPrice: 10 });
+        expect(comp.payments[0].amount).toBe(50);
+      });
+
+      it('restores the customer of a held order', () => {
+        const { comp } = createPos();
+        comp.addToCart({ id: 'item-1', itemName: 'Tea', sellingPrice: 10 });
+        comp.customerId = 'cust-1';
+        comp.customerName = 'Alice';
+        comp.holdOrder();
+        expect(comp.customerId).toBeNull();
+
+        comp.resumeOrder(comp.heldOrders.length - 1);
+        expect(comp.customerId).toBe('cust-1');
+      });
+    });
+
     it('rounds split payment totals to currency precision so changeAmount and outstandingAmount have no float drift (0548448122, 7b255d1b94)', () => {
       const injector = Injector.create({
         providers: [

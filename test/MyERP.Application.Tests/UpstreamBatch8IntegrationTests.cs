@@ -357,7 +357,13 @@ public abstract class UpstreamBatch8IntegrationTests<TStartupModule> : MyERPAppl
     [Fact]
     public async Task PosClosingCancel_CancelsConsolidatedInvoice_ReversesSleAndBin_RestoresBundleToSourcePosInvoice_AndClearsConsolidatedId()
     {
-        await WithUnitOfWorkAsync(async () =>
+        // One unit of work per request, as in production: closing a shift commits in its own.
+        var siRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
+        var sleRepo = GetRequiredService<IRepository<StockLedgerEntry, Guid>>();
+        var bundleRepo = GetRequiredService<IRepository<SerialAndBatchBundle, Guid>>();
+        var posClosingAppService = GetRequiredService<IPosClosingAppService>();
+
+        var (company, item, wh, posInvoice, closingId) = await WithUnitOfWorkAsync(async () =>
         {
             var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
             var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
@@ -370,11 +376,7 @@ public abstract class UpstreamBatch8IntegrationTests<TStartupModule> : MyERPAppl
             var mopRepo = GetRequiredService<IRepository<ModeOfPayment, Guid>>();
             var posProfileRepo = GetRequiredService<IRepository<PosProfile, Guid>>();
             var posOpeningRepo = GetRequiredService<IRepository<PosOpeningEntry, Guid>>();
-            var siRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
-            var sleRepo = GetRequiredService<IRepository<StockLedgerEntry, Guid>>();
-            var bundleRepo = GetRequiredService<IRepository<SerialAndBatchBundle, Guid>>();
             var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
-            var posClosingAppService = GetRequiredService<IPosClosingAppService>();
 
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "POS Cancel Co"), autoSave: true);
             await fyRepo.InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, "FY 2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)), autoSave: true);
@@ -469,14 +471,16 @@ public abstract class UpstreamBatch8IntegrationTests<TStartupModule> : MyERPAppl
                 }
             });
 
-            // Close the opening entry so closing can be cancelled later without active-session block
-            opening.Close(closingDto.Id);
-            await posOpeningRepo.UpdateAsync(opening, autoSave: true);
+            return (company, item, wh, posInvoice, closingDto.Id);
+        });
 
-            closingDto = await posClosingAppService.SubmitAsync(closingDto.Id);
-            closingDto.ConsolidatedSalesInvoiceId.ShouldNotBeNull();
-            var consolidatedSiId = closingDto.ConsolidatedSalesInvoiceId!.Value;
+        var submitted = await WithUnitOfWorkAsync(() => posClosingAppService.SubmitAsync(closingId));
+        submitted.ErrorMessage.ShouldBeNull();
+        submitted.ConsolidatedSalesInvoiceId.ShouldNotBeNull();
+        var consolidatedSiId = submitted.ConsolidatedSalesInvoiceId!.Value;
 
+        await WithUnitOfWorkAsync(async () =>
+        {
             // Simulate SLE and SerialAndBatchBundle attached to the consolidated Sales Invoice (e553c17711)
             var sle = await sleRepo.InsertAsync(new StockLedgerEntry(
                 Guid.NewGuid(), company.Id, item.Id, wh.Id, new DateTime(2026, 5, 10), -2m, 25m, 8m, 200m)
@@ -492,7 +496,7 @@ public abstract class UpstreamBatch8IntegrationTests<TStartupModule> : MyERPAppl
             await bundleRepo.InsertAsync(bundle, autoSave: true);
 
             // Cancel the POS Closing Entry
-            var cancelledClosing = await posClosingAppService.CancelAsync(closingDto.Id);
+            var cancelledClosing = await posClosingAppService.CancelAsync(closingId);
             cancelledClosing.ConsolidatedSalesInvoiceId.ShouldBeNull();
 
             // 1) Consolidated SalesInvoice is Cancelled

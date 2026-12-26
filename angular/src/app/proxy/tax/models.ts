@@ -270,40 +270,6 @@ export interface TaxWithholdingCategoryDto extends FullAuditedEntityDto<string> 
   accounts?: TaxWithholdingAccountDto[];
 }
 
-export interface TaxWithholdingGroupDto extends FullAuditedEntityDto<string> {
-  groupName?: string;
-  description?: string | null;
-  isActive?: boolean;
-}
-
-export interface TaxWithholdingRateDto {
-  id?: string;
-  fromDate?: string;
-  toDate?: string;
-  rate?: number;
-  singleThreshold?: number | null;
-  cumulativeThreshold?: number | null;
-  group?: string | null;
-}
-
-export interface UpdateItemTaxTemplateDto {
-  title?: string;
-  isDisabled?: boolean;
-  details?: CreateItemTaxTemplateDetailDto[];
-}
-
-export interface UpdateTaxWithholdingCategoryDto extends CreateTaxWithholdingCategoryDto {
-}
-
-export interface TaxWithholdingReportFilterDto {
-  companyId?: string;
-  fromDate?: string | null;
-  toDate?: string | null;
-  partyType?: string | null;
-  partyId?: string | null;
-  taxCategory?: string | null;
-}
-
 export interface TaxWithholdingDetailRowDto {
   entryId?: string;
   partyType?: string;
@@ -329,6 +295,39 @@ export interface TaxWithholdingDetailsReportDto {
   totalWithheldAmount?: number;
 }
 
+export interface TaxWithholdingGroupDto extends FullAuditedEntityDto<string> {
+  groupName?: string;
+  description?: string | null;
+  isActive?: boolean;
+}
+
+export interface TaxWithholdingRateDto {
+  id?: string;
+  fromDate?: string;
+  toDate?: string;
+  rate?: number;
+  singleThreshold?: number | null;
+  cumulativeThreshold?: number | null;
+  group?: string | null;
+}
+
+export interface TaxWithholdingReportFilterDto {
+  companyId?: string;
+  fromDate?: string | null;
+  toDate?: string | null;
+  partyType?: string | null;
+  partyId?: string | null;
+  taxCategory?: string | null;
+}
+
+export interface TdsComputationSummaryReportDto {
+  fiscalYearName?: string | null;
+  rows?: TdsComputationSummaryRowDto[];
+  totalCount?: number;
+  totalTaxableAmount?: number;
+  totalWithheldAmount?: number;
+}
+
 export interface TdsComputationSummaryRowDto {
   partyType?: string;
   partyId?: string;
@@ -342,10 +341,11 @@ export interface TdsComputationSummaryRowDto {
   totalWithheldAmount?: number;
 }
 
-export interface TdsComputationSummaryReportDto {
-  fiscalYearName?: string | null;
-  rows?: TdsComputationSummaryRowDto[];
-  totalCount?: number;
-  totalTaxableAmount?: number;
-  totalWithheldAmount?: number;
+export interface UpdateItemTaxTemplateDto {
+  title?: string;
+  isDisabled?: boolean;
+  details?: CreateItemTaxTemplateDetailDto[];
+}
+
+export interface UpdateTaxWithholdingCategoryDto extends CreateTaxWithholdingCategoryDto {
 }

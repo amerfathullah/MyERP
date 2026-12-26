@@ -812,6 +812,8 @@ export interface MrpOrderRowInputDto {
   releaseDate?: string | null;
   defaultSupplierId?: string | null;
   warehouseId?: string | null;
+  rowId?: string | null;
+  parentRowId?: string | null;
 }
 
 export interface MrpOrdersCreatedDto {
@@ -847,6 +849,8 @@ export interface MrpPlannedOrderRequirementDto {
   defaultSupplierId?: string | null;
   defaultSupplierName?: string | null;
   warehouseId?: string | null;
+  rowId?: string | null;
+  parentRowId?: string | null;
 }
 
 export interface OpenSalesOrderItemDto {
@@ -1492,6 +1496,24 @@ export interface BomSecondaryItemDto {
   warehouseId?: string | null;
 }
 
+export interface CompletedWorkOrderItemDto {
+  workOrderId?: string;
+  workOrderNumber?: string;
+  creationTime?: string;
+  itemId?: string;
+  itemCode?: string;
+  itemName?: string;
+  quantity?: number;
+  producedQuantity?: number;
+  processLossQty?: number;
+  status?: number;
+  statusLabel?: string;
+  plannedStartDate?: string | null;
+  plannedEndDate?: string | null;
+  actualStartDate?: string | null;
+  actualEndDate?: string | null;
+}
+
 export interface ConsumptionItemDto {
   itemId: string;
   quantity: number;
@@ -1935,24 +1957,6 @@ export interface WorkOrderInProgressItemDto {
   plannedStartDate?: string | null;
   plannedEndDate?: string | null;
   stockEntryCount?: number;
-}
-
-export interface CompletedWorkOrderItemDto {
-  workOrderId?: string;
-  workOrderNumber?: string;
-  creationTime?: string;
-  itemId?: string;
-  itemCode?: string;
-  itemName?: string;
-  quantity?: number;
-  producedQuantity?: number;
-  processLossQty?: number;
-  status?: number;
-  statusLabel?: string;
-  plannedStartDate?: string | null;
-  plannedEndDate?: string | null;
-  actualStartDate?: string | null;
-  actualEndDate?: string | null;
 }
 
 export interface WorkOrderItemDto {

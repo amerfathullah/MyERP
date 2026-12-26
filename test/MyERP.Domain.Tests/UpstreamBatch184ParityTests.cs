@@ -287,9 +287,7 @@ public class UpstreamBatch184ParityTests
 
         var service = new PosClosingAppService(
             Substitute.For<IRepository<PosClosingEntry, Guid>>(),
-            null!,
-            Substitute.For<IRepository<SalesInvoice, Guid>>(),
-            Substitute.For<IDocumentNumberGenerator>())
+            Substitute.For<IRepository<SalesInvoice, Guid>>())
         {
             LazyServiceProvider = lazy,
         };

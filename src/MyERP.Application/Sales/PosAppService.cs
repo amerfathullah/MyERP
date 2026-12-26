@@ -191,9 +191,10 @@ public class PosAppService : ApplicationService, IPosAppService
             }
         }
 
+        // Walk-in sale: the profile's default customer, as ERPNext set_pos_fields does
         var customerId = input.CustomerId
-            ?? throw new Volo.Abp.BusinessException("MyERP:01007")
-                .WithData("documentType", "POS Invoice — CustomerId is required");
+            ?? profile?.DefaultCustomerId
+            ?? throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.PosCustomerRequired);
 
         var customerRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Customer, Guid>>();
         var customer = await customerRepo.GetAsync(customerId);
@@ -201,17 +202,8 @@ public class PosAppService : ApplicationService, IPosAppService
         await partyValidation.ValidatePartyForTransactionAsync("Customer", isDisabled: !customer.IsActive, isFrozen: customer.IsFrozen, customer.Name, input.CompanyId);
         partyValidation.ValidateCustomerNotBlocked(customer.OnHold, customer.ReleaseDate, customer.Name, invoiceDateTime);
 
-        if (!string.IsNullOrWhiteSpace(input.PaymentMethod))
-        {
-            var mopRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.ModeOfPayment, Guid>>();
-            var mopQuery = await mopRepo.GetQueryableAsync();
-            var mop = mopQuery.FirstOrDefault(m => m.Name == input.PaymentMethod);
-            if (mop != null && !mop.IsActive)
-            {
-                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("message", $"Mode of Payment '{mop.Name}' is disabled.");
-            }
-        }
+        var tenders = await ResolveTendersAsync(input);
+        var amountReceived = tenders.Sum(t => t.Amount);
 
         var invoiceNumber = await _numberGenerator.GenerateAsync("POS", input.CompanyId);
 
@@ -261,22 +253,35 @@ public class PosAppService : ApplicationService, IPosAppService
         // POS invoice due date defaults to issue date (ERPNext PR #49232 / commit 77478303fe)
         invoice.DueDate ??= invoice.IssueDate;
 
+        var discountValidator = LazyServiceProvider.LazyGetRequiredService<DomainServices.DiscountCeilingValidationService>();
         foreach (var item in input.Items)
         {
-            invoice.AddItem(item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount);
+            await discountValidator.ValidateItemDiscountAsync(item.ItemId, item.DiscountPercentage);
+            invoice.AddItem(item.ItemId, item.Description, item.Quantity, GetDiscountedRate(item), item.TaxAmount);
         }
 
-        // POS invoices go straight to Posted status; record customer payment received at counter
-        invoice.AmountPaid = Math.Min(input.AmountReceived, invoice.GrandTotal);
+        foreach (var tender in tenders)
+        {
+            invoice.AddPayment(tender.ModeOfPaymentId, tender.ModeName, tender.Type, tender.Amount);
+        }
+
+        // Record customer payment received at counter, net of the change handed back
+        invoice.AmountPaid = Math.Min(amountReceived, invoice.GrandTotal);
+        invoice.ChangeAmount = Math.Max(amountReceived - invoice.GrandTotal, 0m);
+        invoice.BaseChangeAmount = Math.Round(invoice.ChangeAmount * invoice.ExchangeRate, 2);
         invoice.Submit();
         await _invoiceRepository.InsertAsync(invoice, autoSave: true);
 
-        // Post() only flips status — the actual GL/PLE journal entry (AR debit, income/tax
-        // credit) is built here. Without this call every POS sale reached Posted status with
-        // zero ledger impact: no receivable, no revenue, no tax booked.
         invoice.Post();
-        var glService = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.GlRepostService>();
-        await glService.RebuildSalesInvoiceGlAsync(invoice);
+
+        // Post() only flips status — the GL/PLE entries are built here. A "POS Invoice" profile defers them:
+        // the consolidated Sales Invoice posts the whole shift when it is closed (PosShiftClosingService),
+        // so posting here as well would book the same revenue twice.
+        if (profile == null || profile.PostsLedgerOnSale)
+        {
+            var glService = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.GlRepostService>();
+            await glService.RebuildSalesInvoiceGlAsync(invoice);
+        }
         await _invoiceRepository.UpdateAsync(invoice, autoSave: true);
 
         // Deduct stock for stock items using the resolved invoice warehouse (input override or POS profile default)
@@ -298,17 +303,13 @@ public class PosAppService : ApplicationService, IPosAppService
 
                 await _stockValuationService.CreateLedgerEntryAsync(
                     input.CompanyId, item.ItemId, effectiveWarehouseId,
-                    invoice.IssueDate, -item.Quantity, item.UnitPrice,
+                    invoice.IssueDate, -item.Quantity, GetDiscountedRate(item),
                     "SalesInvoice", invoice.Id, CurrentTenant.Id);
 
                 await _binService.ApplyStockMovementAsync(
-                    item.ItemId, effectiveWarehouseId, -item.Quantity, -(item.Quantity * item.UnitPrice));
+                    item.ItemId, effectiveWarehouseId, -item.Quantity, -(item.Quantity * GetDiscountedRate(item)));
             }
         }
-
-        var change = input.AmountReceived - invoice.GrandTotal;
-        var actualChange = change > 0 ? change : 0;
-        var baseChange = Math.Round(actualChange * invoice.ExchangeRate, 2);
 
         return new PosInvoiceDto
         {
@@ -318,11 +319,43 @@ public class PosAppService : ApplicationService, IPosAppService
             NetTotal = invoice.NetTotal,
             TaxAmount = invoice.TaxAmount,
             GrandTotal = invoice.GrandTotal,
-            AmountReceived = input.AmountReceived,
-            Change = actualChange,
-            BaseChange = baseChange,
+            AmountReceived = amountReceived,
+            Change = invoice.ChangeAmount,
+            BaseChange = invoice.BaseChangeAmount,
             Status = invoice.Status.ToString(),
         };
+    }
+
+    private static decimal GetDiscountedRate(PosLineItemDto item) =>
+        Math.Round(item.UnitPrice * (1m - item.DiscountPercentage / 100m), 4, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// Matches tenders to Mode of Payment masters by name. An unknown name is kept as entered, so the sale
+    /// is not lost; shift close then counts it towards the shift's first payment mode.
+    /// </summary>
+    private async Task<List<(Guid? ModeOfPaymentId, string ModeName, string Type, decimal Amount)>> ResolveTendersAsync(CreatePosInvoiceDto input)
+    {
+        var requested = input.Payments.Count > 0
+            ? input.Payments.Select(p => (Name: p.ModeName.Trim(), p.Amount)).ToList()
+            : [(Name: string.IsNullOrWhiteSpace(input.PaymentMethod) ? "Cash" : input.PaymentMethod.Trim(), Amount: input.AmountReceived)];
+
+        var names = requested.Select(r => r.Name).Distinct().ToList();
+        var modeRepository = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.ModeOfPayment, Guid>>();
+        var modes = (await modeRepository.GetQueryableAsync()).Where(m => names.Contains(m.Name)).ToList();
+
+        var disabled = modes.FirstOrDefault(m => !m.IsActive);
+        if (disabled != null)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("message", $"Mode of Payment '{disabled.Name}' is disabled.");
+        }
+
+        return requested.Select(r =>
+        {
+            var mode = modes.FirstOrDefault(m => m.Name == r.Name);
+            var type = mode?.Type ?? (string.Equals(r.Name, "Cash", StringComparison.OrdinalIgnoreCase) ? "Cash" : "General");
+            return (mode?.Id, r.Name, type, r.Amount);
+        }).ToList();
     }
 
     public async Task<PagedResultDto<PosItemDto>> SearchItemsAsync(PosItemSearchDto input)

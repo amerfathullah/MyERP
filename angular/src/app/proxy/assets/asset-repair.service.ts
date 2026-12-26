@@ -62,38 +62,33 @@ export class AssetRepairService {
   
 
   
+  getConsumedItemValuationRate = (input: GetAssetRepairConsumedItemRateInput, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, number>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/asset-repair/consumed-item-valuation-rate',
+      params: { itemId: input.itemId, warehouseId: input.warehouseId, qty: input.qty, postingDate: input.postingDate, serialAndBatchBundleId: input.serialAndBatchBundleId },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  getExpenseAccountsForPurchaseInvoice = (purchaseInvoiceId: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, AssetRepairExpenseAccountDto[]>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/asset-repair/expense-accounts-for-purchase-invoice/${purchaseInvoiceId}`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   getList = (input: PagedAndSortedResultRequestDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PagedResultDto<AssetRepairDto>>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/asset-repair',
       params: { sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
-    },
-      { apiName: this.apiName,...config });
-
-
-  getExpenseAccountsForPurchaseInvoice = (purchaseInvoiceId: string, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, AssetRepairExpenseAccountDto[]>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/asset-repair/expense-accounts-for-purchase-invoice',
-      params: { purchaseInvoiceId },
-    },
-      { apiName: this.apiName,...config });
-
-
-  getConsumedItemValuationRate = (input: GetAssetRepairConsumedItemRateInput, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, number>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/asset-repair/consumed-item-valuation-rate',
-      params: {
-        itemId: input.itemId,
-        warehouseId: input.warehouseId,
-        qty: input.qty,
-        postingDate: input.postingDate,
-        serialAndBatchBundleId: input.serialAndBatchBundleId,
-      },
     },
       { apiName: this.apiName,...config });
   

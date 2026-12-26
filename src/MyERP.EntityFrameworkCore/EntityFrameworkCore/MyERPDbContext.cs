@@ -162,6 +162,7 @@ public class MyERPDbContext :
     public DbSet<DeliveryScheduleEntry> DeliveryScheduleEntries { get; set; }
     public DbSet<SalesInvoice> SalesInvoices { get; set; }
     public DbSet<SalesInvoiceItem> SalesInvoiceItems { get; set; }
+    public DbSet<SalesInvoicePayment> SalesInvoicePayments { get; set; }
     public DbSet<DeliveryNote> DeliveryNotes { get; set; }
     public DbSet<DeliveryNoteItem> DeliveryNoteItems { get; set; }
     public DbSet<BlanketOrder> BlanketOrders { get; set; }
@@ -1288,6 +1289,8 @@ public class MyERPDbContext :
             b.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).IsRequired();
             b.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.SalesInvoiceId).IsRequired();
             b.Navigation(x => x.Items).AutoInclude();
+            b.HasMany(x => x.Payments).WithOne().HasForeignKey(x => x.SalesInvoiceId).IsRequired();
+            b.Navigation(x => x.Payments).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.InvoiceNumber }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.CustomerId, x.Status });
 
@@ -1307,6 +1310,15 @@ public class MyERPDbContext :
             b.Property(x => x.ClassificationCode).HasMaxLength(EInvoiceConsts.MaxClassificationCodeLength);
             b.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).IsRequired();
             b.HasIndex(x => x.PurchaseInvoiceItemId);
+        });
+
+        builder.Entity<SalesInvoicePayment>(b =>
+        {
+            b.ToTable("Sal_SalesInvoicePayments", MyERPConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.ModeName).IsRequired().HasMaxLength(100);
+            b.Property(x => x.Type).IsRequired().HasMaxLength(20);
+            b.Property(x => x.Amount).HasColumnType("decimal(18,4)");
         });
 
         // Delivery Notes

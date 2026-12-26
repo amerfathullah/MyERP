@@ -547,7 +547,7 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
     /// Resolves company contact details for a Shipment without requiring User read permissions
     /// per ERPNext PR #70265 (<c>shipment.py: get_company_contact</c>).
     /// </summary>
-    public async Task<(string? FullName, string? Email, string? Phone)> ResolveCompanyContactAsync(Guid companyId)
+    private async Task<(string? FullName, string? Email, string? Phone)> ResolveCompanyContactAsync(Guid companyId)
     {
         var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
         var company = companyRepo != null ? await companyRepo.FindAsync(companyId) : null;

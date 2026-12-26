@@ -19,7 +19,7 @@ namespace MyERP.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasAnnotation("_Abp_DatabaseProvider", EfCoreDatabaseProvider.PostgreSql)
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -4334,6 +4334,8 @@ namespace MyERP.Migrations
                     b.HasIndex("TenantId", "VoucherType", "VoucherId");
 
                     b.HasIndex("TenantId", "AgainstVoucherType", "AgainstVoucherId", "Delinked");
+
+                    b.HasIndex("TenantId", "CompanyId", "PostingDate", "Delinked");
 
                     b.HasIndex("TenantId", "PartyType", "PartyId", "PostingDate");
 
@@ -17999,6 +18001,9 @@ namespace MyERP.Migrations
 
                     b.HasIndex("CompanyId");
 
+                    b.HasIndex("TenantId", "CompanyId", "PostingDate")
+                        .HasFilter("\"Status\" IN (0, 1)");
+
                     b.HasIndex("TenantId", "CompanyId", "Status");
 
                     b.HasIndex("TenantId", "ItemId", "WarehouseId", "PostingDate");
@@ -30387,6 +30392,40 @@ namespace MyERP.Migrations
                     b.ToTable("Sal_SalesInvoiceItems", (string)null);
                 });
 
+            modelBuilder.Entity("MyERP.Sales.Entities.SalesInvoicePayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<int>("Idx")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ModeName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("ModeOfPaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SalesInvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SalesInvoiceId");
+
+                    b.ToTable("Sal_SalesInvoicePayments", (string)null);
+                });
+
             modelBuilder.Entity("MyERP.Sales.Entities.SalesOrder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -38544,6 +38583,15 @@ namespace MyERP.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MyERP.Sales.Entities.SalesInvoicePayment", b =>
+                {
+                    b.HasOne("MyERP.Sales.Entities.SalesInvoice", null)
+                        .WithMany("Payments")
+                        .HasForeignKey("SalesInvoiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MyERP.Sales.Entities.SalesOrder", b =>
                 {
                     b.HasOne("MyERP.Core.Entities.Company", null)
@@ -39619,6 +39667,8 @@ namespace MyERP.Migrations
             modelBuilder.Entity("MyERP.Sales.Entities.SalesInvoice", b =>
                 {
                     b.Navigation("Items");
+
+                    b.Navigation("Payments");
                 });
 
             modelBuilder.Entity("MyERP.Sales.Entities.SalesOrder", b =>

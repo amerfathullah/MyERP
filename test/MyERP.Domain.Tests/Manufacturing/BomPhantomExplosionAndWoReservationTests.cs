@@ -166,10 +166,8 @@ public class BomPhantomExplosionAndWoReservationTests
     {
         var closingRepo = Substitute.For<IRepository<PosClosingEntry, Guid>>();
         var invoiceRepo = Substitute.For<IRepository<SalesInvoice, Guid>>();
-        var consolidationService = Substitute.For<PosConsolidationService>(invoiceRepo);
-        var numberGen = Substitute.For<MyERP.Core.DomainServices.IDocumentNumberGenerator>();
 
-        var appService = new PosClosingAppService(closingRepo, consolidationService, invoiceRepo, numberGen);
+        var appService = new PosClosingAppService(closingRepo, invoiceRepo);
 
         var lazyProvider = Substitute.For<Volo.Abp.DependencyInjection.IAbpLazyServiceProvider>();
         var guidGen = Substitute.For<Volo.Abp.Guids.IGuidGenerator>();

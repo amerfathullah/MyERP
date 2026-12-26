@@ -147,7 +147,7 @@ public class PosConsolidationAndFinanceBookTests
         entry.AddPayment(Guid.NewGuid(), "Credit Card", 300m, 302m);
 
         // Variance: (500-495) + (300-302) = 5 + (-2) = 3 short total
-        Assert.Equal(3m, entry.TotalDifference);
+        Assert.Equal(-3m, entry.TotalDifference);
     }
 
     [Fact]
@@ -331,7 +331,7 @@ public class PosConsolidationAndFinanceBookTests
         var service = new PosConsolidationService(repo);
         var results = await service.ConsolidateAsync(
             new[] { ret.Id },
-            companyId, customerId, DateTime.UtcNow.Date);
+            companyId, DateTime.UtcNow.Date);
 
         Assert.Single(results);
         var consolidated = results[0];

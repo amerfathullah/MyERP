@@ -825,6 +825,55 @@ export interface CompanyReferenceDto {
   name?: string;
 }
 
+export interface ConsolidatedCompanyColumnDto {
+  companyId?: string;
+  companyName?: string;
+  currencyCode?: string;
+  isGroup?: boolean;
+}
+
+export interface ConsolidatedFinancialStatementDto {
+  rootCompanyId?: string;
+  reportType?: string;
+  presentationCurrency?: string;
+  fromDate?: string;
+  toDate?: string;
+  accumulatedInGroupCompany?: boolean;
+  companyColumns?: ConsolidatedCompanyColumnDto[];
+  rows?: ConsolidatedStatementRowDto[];
+  summary?: ConsolidatedStatementSummaryItemDto[];
+}
+
+export interface ConsolidatedFinancialStatementRequestDto {
+  companyId: string;
+  reportType?: string;
+  fromDate: string;
+  toDate: string;
+  presentationCurrency?: string | null;
+  financeBook?: string | null;
+  includeDefaultBookEntries?: boolean;
+  accumulatedInGroupCompany?: boolean;
+  showZeroValues?: boolean;
+}
+
+export interface ConsolidatedStatementRowDto {
+  accountKey?: string;
+  accountCode?: string;
+  accountName?: string;
+  section?: string;
+  isGroup?: boolean;
+  isTotalRow?: boolean;
+  level?: number;
+  companyAmounts?: Record<string, number>;
+  total?: number;
+}
+
+export interface ConsolidatedStatementSummaryItemDto {
+  label?: string;
+  value?: number;
+  currencyCode?: string;
+}
+
 export interface CostCenterAllocationDto extends EntityDto<string> {
   companyId?: string;
   mainCostCenterId?: string;
@@ -1424,6 +1473,45 @@ export interface CurrencyExchangeSettingsResultDto extends CreationAuditedEntity
   key?: string;
 }
 
+export interface DayBookReportDto {
+  companyId?: string;
+  fromDate?: string;
+  toDate?: string;
+  voucherType?: string | null;
+  detailed?: boolean;
+  showRemarks?: boolean;
+  rows?: DayBookRowDto[];
+  voucherCount?: number;
+  totalDebit?: number;
+  totalCredit?: number;
+}
+
+export interface DayBookRequestDto {
+  companyId: string;
+  fromDate: string;
+  toDate: string;
+  voucherType?: string | null;
+  detailed?: boolean;
+  showRemarks?: boolean;
+  financeBook?: string | null;
+  includeDefaultBookEntries?: boolean;
+}
+
+export interface DayBookRowDto {
+  voucherKey?: string;
+  parentVoucherKey?: string | null;
+  indent?: number;
+  postingDate?: string | null;
+  particulars?: string;
+  voucherType?: string | null;
+  voucherId?: string | null;
+  voucherNo?: string | null;
+  account?: string | null;
+  debit?: number | null;
+  credit?: number | null;
+  remarks?: string | null;
+}
+
 export interface DeferredAccountingPreviewDto {
   companyId?: string;
   type?: DeferredAccountingType;
@@ -1445,6 +1533,89 @@ export interface DeferredAccountingPreviewItemDto {
   amountToRecognize?: number;
   deferredAccountId?: string;
   postingDate?: string;
+}
+
+export interface DeferredReportPeriodDto {
+  key?: string;
+  label?: string;
+  fromDate?: string;
+  toDate?: string;
+  actualTotal?: number;
+  expectedTotal?: number;
+}
+
+export interface DeferredRevenueAndExpenseReportDto {
+  companyId?: string;
+  currencyCode?: string;
+  type?: string;
+  periodicity?: string;
+  periodStartDate?: string;
+  periodEndDate?: string;
+  withUpcomingPostings?: boolean;
+  periods?: DeferredReportPeriodDto[];
+  rows?: DeferredRevenueAndExpenseRowDto[];
+}
+
+export interface DeferredRevenueAndExpenseRequestDto {
+  companyId?: string;
+  filterBasedOn?: string;
+  fromFiscalYearId?: string | null;
+  toFiscalYearId?: string | null;
+  periodStartDate?: string | null;
+  periodEndDate?: string | null;
+  periodicity?: string;
+  type?: string;
+  withUpcomingPostings?: boolean;
+}
+
+export interface DeferredRevenueAndExpenseRowDto {
+  invoiceId?: string | null;
+  name?: string;
+  isTotalRow?: boolean;
+  indent?: number;
+  serviceStartDate?: string | null;
+  serviceEndDate?: string | null;
+  amount?: number;
+  periodValues?: number[];
+  actualPeriodValues?: number[];
+}
+
+export interface DimensionColumnDto {
+  dimensionId?: string;
+  dimensionName?: string;
+}
+
+export interface DimensionWiseAccountBalanceRowDto {
+  accountId?: string;
+  accountCode?: string;
+  accountName?: string;
+  parentAccountId?: string | null;
+  isGroup?: boolean;
+  level?: number;
+  dimensionBalances?: number[];
+  total?: number;
+}
+
+export interface DimensionWiseAccountsBalanceReportDto {
+  companyId?: string;
+  fromDate?: string;
+  toDate?: string;
+  dimension?: string;
+  currencyCode?: string;
+  dimensions?: DimensionColumnDto[];
+  rows?: DimensionWiseAccountBalanceRowDto[];
+  dimensionTotals?: number[];
+  grandTotal?: number;
+}
+
+export interface DimensionWiseAccountsBalanceRequestDto {
+  companyId?: string;
+  fromDate?: string;
+  toDate?: string;
+  dimension?: string;
+  financeBook?: string | null;
+  includeDefaultBookEntries?: boolean;
+  showZeroValues?: boolean;
 }
 
 export interface DisburseInvoiceDiscountingDto {
@@ -1637,6 +1808,7 @@ export interface GeneralLedgerLineDto {
   presentationCurrency?: string | null;
   amountInAccountCurrency?: number | null;
   accountCurrency?: string | null;
+  isTotalRow?: boolean;
 }
 
 export interface GeneralLedgerReportDto {
@@ -1800,6 +1972,46 @@ export interface GlRepostResultDto {
   errors?: string[];
 }
 
+export interface GrossAndNetProfitReportDto {
+  companyId?: string;
+  currencyCode?: string;
+  fromDate?: string;
+  toDate?: string;
+  periodLabels?: string[];
+  nothingIncludedInGross?: boolean;
+  grossIncomeTotal?: number;
+  grossExpenseTotal?: number;
+  grossProfit?: number;
+  nonGrossIncomeTotal?: number;
+  nonGrossExpenseTotal?: number;
+  netProfit?: number;
+  rows?: GrossAndNetProfitRowDto[];
+}
+
+export interface GrossAndNetProfitRequestDto {
+  companyId?: string;
+  fromDate?: string;
+  toDate?: string;
+  periodicity?: string;
+  accumulatedValues?: boolean;
+  costCenterId?: string | null;
+  projectId?: string | null;
+}
+
+export interface GrossAndNetProfitRowDto {
+  accountId?: string | null;
+  accountCode?: string;
+  accountName?: string;
+  accountType?: string;
+  parentAccountId?: string | null;
+  isGroup?: boolean;
+  includeInGross?: boolean;
+  indent?: number;
+  rowKind?: string;
+  periodAmounts?: number[];
+  total?: number;
+}
+
 export interface ImportBankTransactionDto {
   companyId: string;
   bankAccountId: string;
@@ -1828,6 +2040,29 @@ export interface InternalTransferResultDto {
   paymentNumber?: string | null;
   sourceTransactionId?: string;
   mirrorTransactionId?: string | null;
+}
+
+export interface InvalidLedgerEntriesReportDto {
+  companyId?: string;
+  fromDate?: string;
+  toDate?: string;
+  rows?: InvalidLedgerEntryRowDto[];
+}
+
+export interface InvalidLedgerEntriesRequestDto {
+  companyId?: string;
+  fromDate?: string;
+  toDate?: string;
+  accountIds?: string[] | null;
+  voucherNo?: string | null;
+}
+
+export interface InvalidLedgerEntryRowDto {
+  voucherType?: string;
+  voucherId?: string;
+  voucherNo?: string;
+  ledgerSource?: string;
+  reason?: string;
 }
 
 export interface InvoiceDiscountingDto extends EntityDto<string> {
@@ -2360,6 +2595,52 @@ export interface PaymentOrderSummaryDto {
   amountByModeOfPayment?: Record<string, number>;
 }
 
+export interface PaymentPeriodBasedOnInvoiceDateReportDto {
+  companyId?: string;
+  fromDate?: string | null;
+  toDate?: string | null;
+  paymentType?: string;
+  currencyCode?: string;
+  rows?: PaymentPeriodBasedOnInvoiceDateRowDto[];
+  totalAmount?: number;
+  totalRange0To30?: number;
+  totalRange31To60?: number;
+  totalRange61To90?: number;
+  totalRange90Above?: number;
+}
+
+export interface PaymentPeriodBasedOnInvoiceDateRequestDto {
+  companyId?: string;
+  fromDate?: string | null;
+  toDate?: string | null;
+  paymentType?: string;
+  partyType?: string | null;
+  partyId?: string | null;
+}
+
+export interface PaymentPeriodBasedOnInvoiceDateRowDto {
+  paymentDocumentType?: string;
+  paymentDocumentId?: string;
+  paymentDocumentNo?: string;
+  partyType?: string;
+  partyId?: string;
+  partyName?: string;
+  postingDate?: string;
+  invoiceType?: string | null;
+  invoiceId?: string | null;
+  invoiceNo?: string | null;
+  invoicePostingDate?: string | null;
+  dueDate?: string | null;
+  amount?: number;
+  remarks?: string | null;
+  age?: number;
+  range0To30?: number;
+  range31To60?: number;
+  range61To90?: number;
+  range90Above?: number;
+  delayInPaymentDays?: number;
+}
+
 export interface PaymentReferenceDto {
   id?: string;
   referenceType: string;
@@ -2599,123 +2880,6 @@ export interface ProfitabilityAnalysisReportDto {
   totalGrossProfitOrLoss?: number;
 }
 
-export interface DayBookRequestDto {
-  companyId: string;
-  fromDate: string;
-  toDate: string;
-  voucherType?: string | null;
-  detailed?: boolean;
-  showRemarks?: boolean;
-  financeBook?: string | null;
-  includeDefaultBookEntries?: boolean;
-}
-
-export interface DayBookRowDto {
-  voucherKey?: string;
-  parentVoucherKey?: string | null;
-  indent?: number;
-  postingDate?: string | null;
-  particulars?: string;
-  voucherType?: string | null;
-  voucherId?: string | null;
-  voucherNo?: string | null;
-  account?: string | null;
-  debit?: number | null;
-  credit?: number | null;
-  remarks?: string | null;
-}
-
-export interface DayBookReportDto {
-  companyId?: string;
-  fromDate?: string;
-  toDate?: string;
-  voucherType?: string | null;
-  detailed?: boolean;
-  showRemarks?: boolean;
-  rows?: DayBookRowDto[];
-  voucherCount?: number;
-  totalDebit?: number;
-  totalCredit?: number;
-}
-
-export interface DimensionWiseAccountsBalanceRequestDto {
-  companyId: string;
-  fromDate: string;
-  toDate: string;
-  dimension?: string;
-  financeBook?: string | null;
-  includeDefaultBookEntries?: boolean;
-  showZeroValues?: boolean;
-}
-
-export interface DimensionColumnDto {
-  dimensionId?: string;
-  dimensionName?: string;
-}
-
-export interface DimensionWiseAccountBalanceRowDto {
-  accountId?: string;
-  accountCode?: string;
-  accountName?: string;
-  parentAccountId?: string | null;
-  isGroup?: boolean;
-  level?: number;
-  dimensionBalances?: number[];
-  total?: number;
-}
-
-export interface DimensionWiseAccountsBalanceReportDto {
-  companyId?: string;
-  fromDate?: string;
-  toDate?: string;
-  dimension?: string;
-  currencyCode?: string;
-  dimensions?: DimensionColumnDto[];
-  rows?: DimensionWiseAccountBalanceRowDto[];
-  dimensionTotals?: number[];
-  grandTotal?: number;
-}
-
-export interface GrossAndNetProfitRequestDto {
-  companyId: string;
-  fromDate: string;
-  toDate: string;
-  periodicity?: string;
-  accumulatedValues?: boolean;
-  costCenterId?: string | null;
-  projectId?: string | null;
-}
-
-export interface GrossAndNetProfitRowDto {
-  accountId?: string | null;
-  accountCode?: string;
-  accountName?: string;
-  accountType?: string;
-  parentAccountId?: string | null;
-  isGroup?: boolean;
-  includeInGross?: boolean;
-  indent?: number;
-  rowKind?: string;
-  periodAmounts?: number[];
-  total?: number;
-}
-
-export interface GrossAndNetProfitReportDto {
-  companyId?: string;
-  currencyCode?: string;
-  fromDate?: string;
-  toDate?: string;
-  periodLabels?: string[];
-  nothingIncludedInGross?: boolean;
-  grossIncomeTotal?: number;
-  grossExpenseTotal?: number;
-  grossProfit?: number;
-  nonGrossIncomeTotal?: number;
-  nonGrossExpenseTotal?: number;
-  netProfit?: number;
-  rows?: GrossAndNetProfitRowDto[];
-}
-
 export interface ProfitabilityAnalysisRequestDto {
   companyId: string;
   fromDate: string;
@@ -2834,6 +2998,34 @@ export interface RunLedgerHealthCheckDto {
   companyId?: string;
 }
 
+export interface SalesPartnersCommissionReportDto {
+  companyId?: string;
+  currencyCode?: string;
+  fromDate?: string | null;
+  toDate?: string | null;
+  totalInvoicedAmount?: number;
+  totalEligibleAmount?: number;
+  totalCommission?: number;
+  rows?: SalesPartnersCommissionRowDto[];
+}
+
+export interface SalesPartnersCommissionRequestDto {
+  companyId: string;
+  fromDate?: string | null;
+  toDate?: string | null;
+}
+
+export interface SalesPartnersCommissionRowDto {
+  salesPartnerId?: string;
+  salesPartnerName?: string;
+  currencyCode?: string;
+  invoiceCount?: number;
+  invoicedAmount?: number;
+  amountEligibleForCommission?: number;
+  totalCommission?: number;
+  averageCommissionRate?: number | null;
+}
+
 export interface SendPaymentReminderInput {
   partyId?: string;
   partyName?: string;
@@ -2856,6 +3048,66 @@ export interface ShareBalanceEntryDto {
   amount?: number;
   isCompany?: boolean;
   currentState?: string | null;
+}
+
+export interface ShareBalanceReportDto {
+  date?: string;
+  shareholderId?: string | null;
+  shareholderTitle?: string;
+  companyId?: string | null;
+  rows?: ShareBalanceRowDto[];
+  totalNoOfShares?: number;
+  totalAmount?: number;
+}
+
+export interface ShareBalanceRequestDto {
+  date?: string;
+  shareholderId?: string | null;
+  companyId?: string | null;
+}
+
+export interface ShareBalanceRowDto {
+  shareholderId?: string;
+  shareholderTitle?: string;
+  shareTypeId?: string;
+  shareTypeTitle?: string;
+  noOfShares?: number;
+  averageRate?: number;
+  amount?: number;
+}
+
+export interface ShareLedgerReportDto {
+  date?: string;
+  shareholderId?: string | null;
+  shareholderTitle?: string;
+  companyId?: string | null;
+  rows?: ShareLedgerRowDto[];
+  totalNoOfShares?: number;
+  totalAmount?: number;
+}
+
+export interface ShareLedgerRequestDto {
+  date?: string;
+  shareholderId?: string | null;
+  companyId?: string | null;
+}
+
+export interface ShareLedgerRowDto {
+  shareholderId?: string;
+  shareholderTitle?: string;
+  date?: string;
+  transferType?: string;
+  rawTransferType?: ShareTransferType;
+  shareTypeId?: string;
+  shareTypeTitle?: string;
+  fromNo?: number;
+  toNo?: number;
+  noOfShares?: number;
+  rate?: number;
+  amount?: number;
+  companyId?: string;
+  companyName?: string;
+  shareTransferId?: string;
 }
 
 export interface ShareTransferDto extends EntityDto<string> {
@@ -3182,6 +3434,17 @@ export interface VoucherLedgerEntryDto {
   financeBook?: string | null;
 }
 
+export interface VoucherWiseBalanceReportDto {
+  companyId?: string;
+  fromDate?: string | null;
+  toDate?: string | null;
+  currencyCode?: string;
+  rows?: VoucherWiseBalanceRowDto[];
+  unbalancedCount?: number;
+  totalDebit?: number;
+  totalCredit?: number;
+}
+
 export interface VoucherWiseBalanceRequestDto {
   companyId?: string;
   fromDate?: string | null;
@@ -3197,266 +3460,4 @@ export interface VoucherWiseBalanceRowDto {
   debit?: number;
   credit?: number;
   difference?: number;
-}
-
-export interface VoucherWiseBalanceReportDto {
-  companyId?: string;
-  fromDate?: string | null;
-  toDate?: string | null;
-  currencyCode?: string;
-  rows?: VoucherWiseBalanceRowDto[];
-  unbalancedCount?: number;
-  totalDebit?: number;
-  totalCredit?: number;
-}
-
-export interface PaymentPeriodBasedOnInvoiceDateRequestDto {
-  companyId?: string;
-  fromDate?: string | null;
-  toDate?: string | null;
-  paymentType?: string;
-  partyType?: string | null;
-  partyId?: string | null;
-}
-
-export interface PaymentPeriodBasedOnInvoiceDateRowDto {
-  paymentDocumentType?: string;
-  paymentDocumentId?: string;
-  paymentDocumentNo?: string;
-  partyType?: string;
-  partyId?: string;
-  partyName?: string;
-  postingDate?: string;
-  invoiceType?: string | null;
-  invoiceId?: string | null;
-  invoiceNo?: string | null;
-  invoicePostingDate?: string | null;
-  dueDate?: string | null;
-  amount?: number;
-  remarks?: string | null;
-  age?: number;
-  range0To30?: number;
-  range31To60?: number;
-  range61To90?: number;
-  range90Above?: number;
-  delayInPaymentDays?: number;
-}
-
-export interface PaymentPeriodBasedOnInvoiceDateReportDto {
-  companyId?: string;
-  fromDate?: string | null;
-  toDate?: string | null;
-  paymentType?: string;
-  currencyCode?: string;
-  rows?: PaymentPeriodBasedOnInvoiceDateRowDto[];
-  totalAmount?: number;
-  totalRange0To30?: number;
-  totalRange31To60?: number;
-  totalRange61To90?: number;
-  totalRange90Above?: number;
-}
-
-export interface ShareBalanceRequestDto {
-  date: string;
-  shareholderId?: string | null;
-  companyId?: string | null;
-}
-
-export interface ShareBalanceRowDto {
-  shareholderId?: string;
-  shareholderTitle?: string;
-  shareTypeId?: string;
-  shareTypeTitle?: string;
-  noOfShares?: number;
-  averageRate?: number;
-  amount?: number;
-}
-
-export interface ShareBalanceReportDto {
-  date?: string;
-  shareholderId?: string | null;
-  shareholderTitle?: string;
-  companyId?: string | null;
-  rows?: ShareBalanceRowDto[];
-  totalNoOfShares?: number;
-  totalAmount?: number;
-}
-
-export interface ShareLedgerRequestDto {
-  date: string;
-  shareholderId?: string | null;
-  companyId?: string | null;
-}
-
-export interface ShareLedgerRowDto {
-  shareholderId?: string;
-  shareholderTitle?: string;
-  date?: string;
-  transferType?: string;
-  rawTransferType?: number;
-  shareTypeId?: string;
-  shareTypeTitle?: string;
-  fromNo?: number;
-  toNo?: number;
-  noOfShares?: number;
-  rate?: number;
-  amount?: number;
-  companyId?: string;
-  companyName?: string;
-  shareTransferId?: string;
-}
-
-export interface ShareLedgerReportDto {
-  date?: string;
-  shareholderId?: string | null;
-  shareholderTitle?: string;
-  companyId?: string | null;
-  rows?: ShareLedgerRowDto[];
-  totalNoOfShares?: number;
-  totalAmount?: number;
-}
-
-export interface DeferredRevenueAndExpenseRequestDto {
-  companyId: string;
-  filterBasedOn?: string;
-  fromFiscalYearId?: string | null;
-  toFiscalYearId?: string | null;
-  periodStartDate?: string | null;
-  periodEndDate?: string | null;
-  periodicity?: string;
-  type?: string;
-  withUpcomingPostings?: boolean;
-}
-
-export interface DeferredReportPeriodDto {
-  key?: string;
-  label?: string;
-  fromDate?: string;
-  toDate?: string;
-  actualTotal?: number;
-  expectedTotal?: number;
-}
-
-export interface DeferredRevenueAndExpenseRowDto {
-  invoiceId?: string | null;
-  name?: string;
-  isTotalRow?: boolean;
-  indent?: number;
-  serviceStartDate?: string | null;
-  serviceEndDate?: string | null;
-  amount?: number;
-  periodValues?: number[];
-  actualPeriodValues?: number[];
-}
-
-export interface DeferredRevenueAndExpenseReportDto {
-  companyId?: string;
-  currencyCode?: string;
-  type?: string;
-  periodicity?: string;
-  periodStartDate?: string;
-  periodEndDate?: string;
-  withUpcomingPostings?: boolean;
-  periods?: DeferredReportPeriodDto[];
-  rows?: DeferredRevenueAndExpenseRowDto[];
-}
-
-export interface InvalidLedgerEntriesRequestDto {
-  companyId: string;
-  fromDate: string;
-  toDate: string;
-  accountIds?: string[] | null;
-  voucherNo?: string | null;
-}
-
-export interface InvalidLedgerEntryRowDto {
-  voucherType?: string;
-  voucherId?: string;
-  voucherNo?: string;
-  ledgerSource?: string;
-  reason?: string;
-}
-
-export interface InvalidLedgerEntriesReportDto {
-  companyId?: string;
-  fromDate?: string;
-  toDate?: string;
-  rows?: InvalidLedgerEntryRowDto[];
-}
-
-export interface ConsolidatedFinancialStatementRequestDto {
-  companyId: string;
-  reportType?: string;
-  fromDate: string;
-  toDate: string;
-  presentationCurrency?: string | null;
-  financeBook?: string | null;
-  includeDefaultBookEntries?: boolean;
-  accumulatedInGroupCompany?: boolean;
-  showZeroValues?: boolean;
-}
-
-export interface ConsolidatedCompanyColumnDto {
-  companyId?: string;
-  companyName?: string;
-  currencyCode?: string;
-  isGroup?: boolean;
-}
-
-export interface ConsolidatedStatementRowDto {
-  accountKey?: string;
-  accountCode?: string;
-  accountName?: string;
-  section?: string;
-  isGroup?: boolean;
-  isTotalRow?: boolean;
-  level?: number;
-  companyAmounts?: Record<string, number>;
-  total?: number;
-}
-
-export interface ConsolidatedStatementSummaryItemDto {
-  label?: string;
-  value?: number;
-  currencyCode?: string;
-}
-
-export interface ConsolidatedFinancialStatementDto {
-  rootCompanyId?: string;
-  reportType?: string;
-  presentationCurrency?: string;
-  fromDate?: string;
-  toDate?: string;
-  accumulatedInGroupCompany?: boolean;
-  companyColumns?: ConsolidatedCompanyColumnDto[];
-  rows?: ConsolidatedStatementRowDto[];
-  summary?: ConsolidatedStatementSummaryItemDto[];
-}
-
-export interface SalesPartnersCommissionRequestDto {
-  companyId: string;
-  fromDate?: string | null;
-  toDate?: string | null;
-}
-
-export interface SalesPartnersCommissionRowDto {
-  salesPartnerId?: string;
-  salesPartnerName?: string;
-  currencyCode?: string;
-  invoiceCount?: number;
-  invoicedAmount?: number;
-  amountEligibleForCommission?: number;
-  totalCommission?: number;
-  averageCommissionRate?: number | null;
-}
-
-export interface SalesPartnersCommissionReportDto {
-  companyId?: string;
-  currencyCode?: string;
-  fromDate?: string | null;
-  toDate?: string | null;
-  totalInvoicedAmount?: number;
-  totalEligibleAmount?: number;
-  totalCommission?: number;
-  rows?: SalesPartnersCommissionRowDto[];
 }

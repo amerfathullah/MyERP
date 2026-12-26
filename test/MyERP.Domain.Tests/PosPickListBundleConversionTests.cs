@@ -52,11 +52,13 @@ public class PosPickListBundleConversionTests
     }
 
     [Fact]
-    public void PosOpening_Cancel_RequiresClosedStatus()
+    public void PosOpening_Cancel_AllowedAfterClosingIsCancelled()
     {
         var entry = new PosOpeningEntry(
             Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         entry.Close(Guid.NewGuid());
+        entry.Reopen();
+        Assert.Null(entry.PosClosingEntryId);
         entry.Cancel();
         Assert.Equal(PosOpeningStatus.Cancelled, entry.Status);
     }
@@ -78,7 +80,7 @@ public class PosPickListBundleConversionTests
             Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         entry.AddPayment(Guid.NewGuid(), "Cash", 1000m, 980m);
         Assert.Single(entry.Payments);
-        Assert.Equal(20m, entry.Payments.First().Difference);
+        Assert.Equal(-20m, entry.Payments.First().Difference);
     }
 
     [Fact]

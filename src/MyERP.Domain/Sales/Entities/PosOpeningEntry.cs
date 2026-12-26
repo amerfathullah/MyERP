@@ -80,7 +80,6 @@ public class PosOpeningEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     /// <summary>
     /// Closes this opening entry (links to a POS Closing Entry).
-    /// Per ERPNext: POS Opening cannot be cancelled while open — must close first.
     /// </summary>
     public void Close(Guid closingEntryId)
     {
@@ -92,15 +91,29 @@ public class PosOpeningEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
-    /// Cancels this opening entry. Only allowed when already Closed.
+    /// Reopens a shift whose POS Closing Entry was cancelled, so it can be closed again.
+    /// Per ERPNext <c>pos_closing_entry.update_opening_entry(for_cancel=True)</c>.
+    /// </summary>
+    public void Reopen()
+    {
+        if (Status != PosOpeningStatus.Closed)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        PosClosingEntryId = null;
+        Status = PosOpeningStatus.Open;
+    }
+
+    /// <summary>
+    /// Cancels this opening entry. Only allowed while Open: a Closed shift is owned by its POS
+    /// Closing Entry, which must be cancelled first (that reopens the shift).
     /// Per ERPNext PR #46909 / commit 6fae98afda: status is updated to Cancelled on cancel.
     /// Per DO-NOT: "Cancel POS Opening Entry while unconsolidated invoices exist"
     /// </summary>
     public void Cancel()
     {
-        if (Status != PosOpeningStatus.Closed)
+        if (Status != PosOpeningStatus.Open)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                .WithData("reason", "Must close POS session before cancelling");
+                .WithData("reason", "Cancel the linked POS Closing Entry before cancelling this POS Opening Entry");
 
         Status = PosOpeningStatus.Cancelled;
     }

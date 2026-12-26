@@ -173,10 +173,9 @@ public class CouponLoyaltyCreditLimitWiringTests
     }
 
     [Fact]
-    public void PosOpeningEntry_CancelFromClosedSucceeds()
+    public void PosOpeningEntry_CancelFromOpenSucceeds()
     {
         var entry = new PosOpeningEntry(Guid.NewGuid(), _companyId, Guid.NewGuid(), Guid.NewGuid());
-        entry.Close(Guid.NewGuid());
         entry.Cancel();
         Assert.Equal(PosOpeningStatus.Cancelled, entry.Status);
     }

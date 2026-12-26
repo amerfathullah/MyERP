@@ -121,7 +121,7 @@ export interface CreateBlanketOrderDto {
   partyName?: string | null;
   fromDate?: string;
   toDate?: string;
-  currency?: string;
+  currency?: string | null;
   exchangeRate?: number;
   items?: CreateBlanketOrderItemDto[];
 }
@@ -176,6 +176,7 @@ export interface CreateDeliveryNoteItemDto {
   uom?: string;
   salesOrderItemId?: string | null;
   pickListItemId?: string | null;
+  originalDeliveryNoteItemId?: string | null;
   serialAndBatchBundleId?: string | null;
   conversionFactor?: number | null;
 }
@@ -313,6 +314,7 @@ export interface CreatePosInvoiceDto {
   warehouseId?: string | null;
   items: PosLineItemDto[];
   paymentMethod?: string;
+  payments?: PosTenderDto[];
   amountReceived?: number;
   currencyCode?: string | null;
   exchangeRate?: number | null;
@@ -1361,6 +1363,19 @@ export interface GetSalesOrderAnalysisDto {
   groupByItem?: boolean;
 }
 
+export interface GetSalesPartnerCommissionSummaryInput {
+  companyId?: string;
+  docType?: string;
+  fromDate?: string | null;
+  toDate?: string | null;
+  salesPartnerId?: string | null;
+  customerId?: string | null;
+  territoryId?: string | null;
+  itemGroupId?: string | null;
+  brand?: string | null;
+  showReturnEntries?: boolean;
+}
+
 export interface GetSalesPartnerListDto extends PagedAndSortedResultRequestDto {
   filter?: string | null;
 }
@@ -1617,13 +1632,13 @@ export interface ItemWiseSalesHistoryRowDto {
 
 export interface ItemWiseSalesRegisterFilterDto {
   companyId?: string;
-  fromDate?: string;
-  toDate?: string;
-  customerId?: string;
-  customerGroupId?: string;
-  itemId?: string;
-  itemCode?: string;
-  itemGroupId?: string;
+  fromDate?: string | null;
+  toDate?: string | null;
+  customerId?: string | null;
+  customerGroupId?: string | null;
+  itemId?: string | null;
+  itemCode?: string | null;
+  itemGroupId?: string | null;
 }
 
 export interface ItemWiseSalesRegisterLineDto {
@@ -1632,8 +1647,8 @@ export interface ItemWiseSalesRegisterLineDto {
   postingDate?: string;
   customerId?: string;
   customerName?: string;
-  customerGroupId?: string;
-  customerGroupName?: string;
+  customerGroupId?: string | null;
+  customerGroupName?: string | null;
   itemId?: string;
   itemCode?: string;
   itemName?: string;
@@ -1646,8 +1661,8 @@ export interface ItemWiseSalesRegisterLineDto {
   totalTax?: number;
   total?: number;
   isReturn?: boolean;
-  salesOrderNumber?: string;
-  deliveryNoteNumber?: string;
+  salesOrderNumber?: string | null;
+  deliveryNoteNumber?: string | null;
   currency?: string;
 }
 
@@ -1926,6 +1941,8 @@ export interface PosClosingDto extends EntityDto<string> {
   netTotal?: number;
   totalDifference?: number;
   consolidatedSalesInvoiceId?: string | null;
+  errorMessage?: string | null;
+  canRetry?: boolean;
   payments?: PosClosingPaymentDto[];
   invoices?: PosClosingInvoiceDto[];
 }
@@ -1988,6 +2005,7 @@ export interface PosLineItemDto {
   description?: string;
   quantity?: number;
   unitPrice?: number;
+  discountPercentage?: number;
   taxAmount?: number;
 }
 
@@ -2020,6 +2038,7 @@ export interface PosProfileDto extends FullAuditedEntityDto<string> {
   warehouseId?: string;
   priceListId?: string | null;
   defaultCustomerId?: string | null;
+  defaultCustomerName?: string | null;
   currencyCode?: string;
   validateStock?: boolean;
   invoiceType?: string;
@@ -2050,6 +2069,7 @@ export interface PosProfileItemGroupDto extends EntityDto<string> {
 export interface PosProfilePaymentMethodDto extends EntityDto<string> {
   posProfileId?: string;
   modeOfPaymentId?: string;
+  modeOfPaymentName?: string | null;
   accountId?: string;
   isDefault?: boolean;
 }
@@ -2087,6 +2107,7 @@ export interface PosRegisterRequestDto {
 }
 
 export interface PosRegisterRowDto {
+  companyId?: string | null;
   postingDate?: string | null;
   invoiceType?: string | null;
   invoiceId?: string | null;
@@ -2103,6 +2124,11 @@ export interface PosRegisterRowDto {
   isReturn?: boolean;
   isSubtotal?: boolean;
   groupKey?: string | null;
+}
+
+export interface PosTenderDto {
+  modeName: string;
+  amount?: number;
 }
 
 export interface PreviewEmailInput {
@@ -2782,6 +2808,30 @@ export interface SalesOrderTrendsRowDto {
   totalAmount?: number;
 }
 
+export interface SalesPartnerCommissionSummaryReportDto {
+  currency?: string;
+  docType?: string;
+  rows?: SalesPartnerCommissionSummaryRowDto[];
+  totalAmount?: number;
+  totalCommission?: number;
+  transactionCount?: number;
+}
+
+export interface SalesPartnerCommissionSummaryRowDto {
+  transactionId?: string;
+  transactionNumber?: string;
+  docType?: string;
+  postingDate?: string;
+  customerId?: string;
+  customerName?: string;
+  territoryName?: string | null;
+  salesPartnerId?: string;
+  salesPartnerName?: string;
+  commissionRate?: number;
+  amount?: number;
+  totalCommission?: number;
+}
+
 export interface SalesPartnerDto extends EntityDto<string> {
   name?: string;
   partnerType?: number;
@@ -2828,6 +2878,37 @@ export interface SalesPartnerTargetVarianceRowDto {
   achieved?: number;
   variance?: number;
   achievementPercentage?: number;
+}
+
+export interface SalesPartnerTransactionSummaryReportDto {
+  currency?: string;
+  docType?: string;
+  rows?: SalesPartnerTransactionSummaryRowDto[];
+  totalQty?: number;
+  totalAmount?: number;
+  totalCommission?: number;
+}
+
+export interface SalesPartnerTransactionSummaryRowDto {
+  transactionId?: string;
+  transactionNumber?: string;
+  docType?: string;
+  postingDate?: string;
+  customerId?: string;
+  customerName?: string;
+  territoryName?: string | null;
+  itemId?: string;
+  itemCode?: string;
+  itemName?: string;
+  itemGroupName?: string | null;
+  brand?: string | null;
+  quantity?: number;
+  rate?: number;
+  amount?: number;
+  salesPartnerId?: string;
+  salesPartnerName?: string;
+  commissionRate?: number;
+  commission?: number;
 }
 
 export interface SalesPartnerTypeDto extends FullAuditedEntityDto<string> {
@@ -3219,72 +3300,4 @@ export interface OrderReceiptDto {
   postingDate?: string;
   status?: string;
   itemCount?: number;
-}
-
-export interface GetSalesPartnerCommissionSummaryInput {
-  companyId?: string;
-  docType?: string;
-  fromDate?: string | null;
-  toDate?: string | null;
-  salesPartnerId?: string | null;
-  customerId?: string | null;
-  territoryId?: string | null;
-  itemGroupId?: string | null;
-  brand?: string | null;
-  showReturnEntries?: boolean;
-}
-
-export interface SalesPartnerCommissionSummaryRowDto {
-  transactionId?: string;
-  transactionNumber?: string;
-  docType?: string;
-  postingDate?: string;
-  customerId?: string;
-  customerName?: string;
-  territoryName?: string | null;
-  salesPartnerId?: string;
-  salesPartnerName?: string;
-  commissionRate?: number;
-  amount?: number;
-  totalCommission?: number;
-}
-
-export interface SalesPartnerCommissionSummaryReportDto {
-  currency?: string;
-  docType?: string;
-  rows?: SalesPartnerCommissionSummaryRowDto[];
-  totalAmount?: number;
-  totalCommission?: number;
-  transactionCount?: number;
-}
-
-export interface SalesPartnerTransactionSummaryRowDto {
-  transactionId?: string;
-  transactionNumber?: string;
-  docType?: string;
-  postingDate?: string;
-  customerId?: string;
-  customerName?: string;
-  territoryName?: string | null;
-  itemId?: string;
-  itemCode?: string;
-  itemName?: string;
-  itemGroupName?: string | null;
-  brand?: string | null;
-  quantity?: number;
-  rate?: number;
-  amount?: number;
-  salesPartnerId?: string;
-  salesPartnerName?: string;
-  commissionRate?: number;
-  commission?: number;
-}
-
-export interface SalesPartnerTransactionSummaryReportDto {
-  currency?: string;
-  docType?: string;
-  rows?: SalesPartnerTransactionSummaryRowDto[];
-  totalQty?: number;
-  totalAmount?: number;
-  totalCommission?: number;
 }

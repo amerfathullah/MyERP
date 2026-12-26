@@ -60,9 +60,10 @@ public class EndToEndBusinessCycleTests
     }
 
     [Fact]
-    public void PosOpening_CancelRequiresClosedStatus()
+    public void PosOpening_CancelBlockedOnceClosed()
     {
         var opening = new PosOpeningEntry(Guid.NewGuid(), _companyId, Guid.NewGuid(), Guid.NewGuid(), _tenantId);
+        opening.Close(Guid.NewGuid());
         Assert.ThrowsAny<Exception>(() => opening.Cancel());
     }
 

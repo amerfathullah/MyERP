@@ -55,16 +55,6 @@ export class PurchaseOrderService {
   
 
   
-  createInterCompanySalesOrder = (id: string, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, SalesOrderDto>({
-      method: 'POST',
-      headers: { Accept: 'application/json' },
-      url: `/api/app/purchase-order/${id}/inter-company-sales-order`,
-    },
-      { apiName: this.apiName,...config });
-  
-
-  
   closeItem = (id: string, itemId: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PurchaseOrderDto>({
       method: 'POST',
@@ -81,6 +71,16 @@ export class PurchaseOrderService {
       headers: { Accept: 'application/json' },
       url: '/api/app/purchase-order',
       body: input,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  createInterCompanySalesOrder = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, SalesOrderDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/purchase-order/${id}/inter-company-sales-order`,
     },
       { apiName: this.apiName,...config });
   

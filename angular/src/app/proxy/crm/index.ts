@@ -9,6 +9,7 @@ export * from './contract-fulfilment-status.enum';
 export * from './contract-status.enum';
 export * from './contract-template.service';
 export * from './contract.service';
+export * from './crm-report.service';
 export * from './crm-settings.service';
 export * from './email-campaign-for.enum';
 export * from './email-campaign-status.enum';

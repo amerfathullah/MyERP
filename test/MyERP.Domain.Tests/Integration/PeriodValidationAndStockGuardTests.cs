@@ -157,7 +157,7 @@ public class PeriodValidationAndStockGuardTests
         entry.AddPayment(Guid.NewGuid(), "Cash", 1000, 980); // 20 short
         entry.AddPayment(Guid.NewGuid(), "Card", 500, 500);  // exact
 
-        entry.TotalDifference.ShouldBe(20m);
+        entry.TotalDifference.ShouldBe(-20m);
     }
 
     // -- Error Code Verification --

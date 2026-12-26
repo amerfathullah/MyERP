@@ -54,6 +54,17 @@ export class LandedCostVoucherService {
   
 
   
+  getEligibleReceipts = (input: GetEligibleLandedCostReceiptsInput, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, LandedCostReceiptLookupDto[]>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/landed-cost-voucher/eligible-receipts',
+      params: { companyId: input.companyId, receiptType: input.receiptType },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   getList = (input: GetLandedCostVoucherListDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PagedResultDto<LandedCostVoucherDto>>({
       method: 'GET',
@@ -65,15 +76,6 @@ export class LandedCostVoucherService {
   
 
   
-  getEligibleReceipts = (input: GetEligibleLandedCostReceiptsInput, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, LandedCostReceiptLookupDto[]>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/landed-cost-voucher/eligible-receipts',
-      params: { companyId: input.companyId, receiptType: input.receiptType },
-    },
-      { apiName: this.apiName,...config });
-
   getReceiptItems = (input: GetLandedCostReceiptItemsInput, config?: Partial<Rest.Config>) =>
     this.restService.request<any, LandedCostItemDto[]>({
       method: 'GET',

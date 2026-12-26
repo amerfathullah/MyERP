@@ -9,9 +9,11 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { PosService } from '../../proxy/sales/pos.service';
 import { PosOpeningService } from '../../proxy/sales/pos-opening.service';
 import { PosProfileService } from '../../proxy/sales/pos-profile.service';
-import type { PosItemDto, ParentItemGroupDto, PosOpeningDto, PosProfileDto, PosReceiptEmailContentDto } from '../../proxy/sales/models';
+import { CustomerService } from '../../proxy/sales/customer.service';
+import type { CustomerDto, PosItemDto, ParentItemGroupDto, PosOpeningDto, PosProfileDto, PosReceiptEmailContentDto } from '../../proxy/sales/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
-import { debounceTime, Subject } from 'rxjs';
+import { LinkPickerComponent } from '../../shared/components/link-picker/link-picker.component';
+import { debounceTime, map, Observable, of, Subject } from 'rxjs';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface CartItem {
@@ -37,6 +39,7 @@ interface PaymentRow {
 interface HeldOrder {
   id: string;
   customer: string;
+  customerId?: string | null;
   items: CartItem[];
   payments: PaymentRow[];
   heldAt: Date;
@@ -45,7 +48,7 @@ interface HeldOrder {
 @Component({
   selector: 'app-pos',
   standalone: true,
-  imports: [CompanyCurrencyPipe, CommonModule, FormsModule, PageModule, LocalizationPipe],
+  imports: [CompanyCurrencyPipe, CommonModule, FormsModule, PageModule, LocalizationPipe, LinkPickerComponent],
   templateUrl: './pos.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./pos.component.scss'],
@@ -54,6 +57,7 @@ export class PosComponent implements OnInit, OnDestroy {
   private posService = inject(PosService);
   private posOpeningService = inject(PosOpeningService);
   private posProfileService = inject(PosProfileService);
+  private customerService = inject(CustomerService, { optional: true });
   private configState = inject(ConfigStateService);
   private companyContext = inject(CompanyContextService);
   private route = inject(ActivatedRoute);
@@ -70,6 +74,7 @@ export class PosComponent implements OnInit, OnDestroy {
   selectedItemGroupId = signal<string | null>(null);
   posProfileId = signal<string | null>(null);
   availableProfiles = signal<PosProfileDto[]>([]);
+  selectedProfile = computed(() => this.availableProfiles().find(p => p.id === this.posProfileId()) ?? null);
   activeOpening = signal<PosOpeningDto | null>(null);
   openingChecked = signal(false);
   private searchSubject = new Subject<string>();
@@ -95,7 +100,11 @@ export class PosComponent implements OnInit, OnDestroy {
   // Customer
   customerId: string | null = null;
   customerName = '';
-  customerSearch = '';
+  customerSearchFn = (filter: string): Observable<CustomerDto[]> =>
+    this.customerService?.getList({ filter, companyId: this.companyId || undefined, skipCount: 0, maxResultCount: 20, sorting: '' } as any)
+      .pipe(map(res => res.items ?? [])) ?? of([]);
+  customerGetByIdFn = (id: string): Observable<CustomerDto | null> => this.customerService?.get(id) ?? of(null);
+  customerDisplayFn = (c: CustomerDto | null) => c?.name ?? '';
 
   // State
   isProcessing = false;
@@ -113,8 +122,15 @@ export class PosComponent implements OnInit, OnDestroy {
   // Tax rate from settings (SST for Malaysia)
   defaultTaxRate = 6; // SST 6% — should come from company settings
 
-  // Payment modes available
-  paymentModes = ['Cash', 'Credit Card', 'Bank Transfer', 'E-Wallet', 'Cheque'];
+  /** Payment modes set up on the POS Profile; plain cash when it has none. */
+  paymentModes = computed<string[]>(() => {
+    const names = (this.selectedProfile()?.paymentMethods ?? [])
+      .map(m => m.modeOfPaymentName)
+      .filter((name): name is string => !!name);
+    return names.length > 0 ? names : ['Cash'];
+  });
+  private defaultPaymentMode = computed(() =>
+    this.selectedProfile()?.paymentMethods?.find(m => m.isDefault)?.modeOfPaymentName ?? this.paymentModes()[0]);
 
   /**
    * Per ERPNext PR #71688 (pos_controller.js): read allow_negative_stock synchronously from
@@ -202,14 +218,25 @@ export class PosComponent implements OnInit, OnDestroy {
         if (!this.posProfileId() && list.length > 0 && list[0].id) {
           this.selectPosProfile(list[0].id);
         }
+        this.syncPaymentModes();
       },
       error: (err: any) => this.toaster.error(
         extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
+  /** Puts an untouched payment on the profile's default mode, and moves others off modes it does not accept. */
+  private syncPaymentModes(): void {
+    const untouched = this.payments.length === 1 && this.cart.length === 0;
+    for (const payment of this.payments) {
+      if (untouched || !this.paymentModes().includes(payment.mode)) payment.mode = this.defaultPaymentMode();
+    }
+    this.selectedPaymentMode.set('');
+  }
+
   selectPosProfile(profileId: string | null): void {
     this.posProfileId.set(profileId);
+    this.syncPaymentModes();
     this.selectedItemGroupId.set(null);
     if (profileId) {
       this.initProfileFilters(profileId);
@@ -357,13 +384,14 @@ export class PosComponent implements OnInit, OnDestroy {
 
   recalculate(): void {
     const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+    const previousTotal = this.grandTotal;
     this.netTotal = round2(this.cart.reduce((s, c) => s + c.amount, 0));
     this.taxTotal = round2(this.cart.reduce((s, c) => s + c.taxAmount, 0));
     this.discountTotal = round2(this.cart.reduce((s, c) => s + (c.qty * c.rate - c.amount), 0));
     this.grandTotal = round2(this.netTotal + this.taxTotal);
 
-    // Auto-fill first payment row with grand total if only one payment mode
-    if (this.payments.length === 1 && this.payments[0].amount === 0) {
+    // Keep a single payment row on the grand total until the cashier types another amount
+    if (this.payments.length === 1 && (this.payments[0].amount === 0 || this.payments[0].amount === previousTotal)) {
       this.payments[0].amount = this.grandTotal;
     }
   }
@@ -377,7 +405,8 @@ export class PosComponent implements OnInit, OnDestroy {
   }
 
   addPaymentRow(): void {
-    this.payments.push({ mode: 'Cash', amount: 0 });
+    const unused = this.paymentModes().find(mode => !this.payments.some(p => p.mode === mode));
+    this.payments.push({ mode: unused ?? this.defaultPaymentMode(), amount: this.outstandingAmount });
   }
 
   removePaymentRow(index: number): void {
@@ -417,6 +446,7 @@ export class PosComponent implements OnInit, OnDestroy {
     const order: HeldOrder = {
       id: Date.now().toString(36),
       customer: this.customerName || 'Walk-in',
+      customerId: this.customerId,
       items: [...this.cart],
       payments: [...this.payments],
       heldAt: new Date(),
@@ -433,6 +463,8 @@ export class PosComponent implements OnInit, OnDestroy {
     this.payments = [...order.payments];
     this.selectedPaymentMode.set(this.payments[0]?.mode ?? '');
     this.customerName = order.customer;
+    this.customerId = order.customerId ?? null;
+    this.grandTotal = 0;
     this.heldOrders.splice(index, 1);
     sessionStorage.setItem('pos_held_orders', JSON.stringify(this.heldOrders));
     this.showHeldOrders = false;
@@ -478,7 +510,7 @@ export class PosComponent implements OnInit, OnDestroy {
 
   clearCart(): void {
     this.cart = [];
-    this.payments = [{ mode: 'Cash', amount: 0 }];
+    this.payments = [{ mode: this.defaultPaymentMode(), amount: 0 }];
     this.writeOffAmount = 0;
     this.changeAdjustment = 0;
     this.selectedPaymentMode.set('');
@@ -556,6 +588,7 @@ export class PosComponent implements OnInit, OnDestroy {
     this.posService.completeSale({
       companyId: this.companyId,
       customerId: this.customerId || undefined,
+      posProfileId: this.posProfileId() || undefined,
       items: this.cart.map(c => ({
         itemId: c.itemId,
         description: c.itemName,
@@ -564,9 +597,12 @@ export class PosComponent implements OnInit, OnDestroy {
         discountPercentage: c.discount,
         taxAmount: c.taxAmount,
       })),
+      payments: this.payments
+        .filter(p => p.amount > 0)
+        .map(p => ({ modeName: p.mode, amount: p.amount })),
       paymentMethod: this.payments[0]?.mode ?? 'Cash',
       amountReceived: this.payments.reduce((s, p) => s + (p.amount || 0), 0),
-    } as any).subscribe({
+    }).subscribe({
       next: (result) => {
         this.isProcessing = false;
         this.lastInvoice = result.invoiceNumber ?? null;

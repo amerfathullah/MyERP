@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading.Tasks;
 using MyERP.Sales.Entities;
 using Volo.Abp;
@@ -30,18 +28,13 @@ public class PosConsolidationService : DomainService
     }
 
     /// <summary>
-    /// Consolidates POS invoices from a closing entry into consolidated Sales Invoices.
-    /// May produce multiple SIs if invoices have different accounting dimension combinations.
+    /// Plans the consolidated Sales Invoices for a shift. Per ERPNext <c>create_merge_logs</c>: invoices are
+    /// split into chronological sale/return batches, and each batch yields one invoice per customer and
+    /// accounting dimension set (plus currency/rate, which a single invoice cannot mix).
     /// </summary>
-    /// <param name="posInvoiceIds">Invoice IDs from the POS Closing Entry.</param>
-    /// <param name="companyId">Company for the consolidated invoice.</param>
-    /// <param name="customerId">Default customer for consolidated (or per-group customer).</param>
-    /// <param name="postingDate">Posting date for consolidated SI.</param>
-    /// <returns>List of created consolidated SI IDs.</returns>
     public async Task<List<ConsolidationResult>> ConsolidateAsync(
         IReadOnlyList<Guid> posInvoiceIds,
         Guid companyId,
-        Guid customerId,
         DateTime postingDate)
     {
         if (!posInvoiceIds.Any())
@@ -67,67 +60,22 @@ public class PosConsolidationService : DomainService
 
         var knownInvoices = posInvoices.Concat(returnAgainstInvoices).ToDictionary(x => x.Id);
 
-        // Group by accounting dimension hash (per gotcha #398)
-        var groups = GroupByDimensionHash(posInvoices);
-
-        // Ensure returns come AFTER their selling entries (per gotcha #399)
-        var results = new List<ConsolidationResult>();
-
-        foreach (var group in groups)
-        {
-            var ordered = OrderForConsolidation(group.Value);
-            var consolidated = BuildConsolidatedInvoice(ordered, companyId, customerId, postingDate, knownInvoices);
-            results.Add(consolidated);
-        }
-
-        return results;
-    }
-
-    /// <summary>
-    /// Groups invoices by SHA-256 hash of their accounting dimensions (cost center + project).
-    /// Per gotcha #398: different dimension combinations get separate consolidated SIs.
-    /// </summary>
-    private Dictionary<string, List<SalesInvoice>> GroupByDimensionHash(List<SalesInvoice> invoices)
-    {
-        var groups = new Dictionary<string, List<SalesInvoice>>();
-
-        foreach (var invoice in invoices)
-        {
-            var hash = ComputeDimensionHash(invoice);
-            if (!groups.ContainsKey(hash))
-                groups[hash] = new List<SalesInvoice>();
-            groups[hash].Add(invoice);
-        }
-
-        return groups;
-    }
-
-    /// <summary>
-    /// Computes dimension hash for grouping. Uses CompanyId + CostCenterId + ProjectId.
-    /// Different cost centers or projects produce separate consolidated invoices (ERPNext PR #46961 / commit c85edc3346).
-    /// Empty/null dimensions produce the same hash → grouped together.
-    /// </summary>
-    private string ComputeDimensionHash(SalesInvoice invoice)
-    {
-        var dimensionKey = $"{invoice.CompanyId}|{invoice.CostCenterId}|{invoice.ProjectId}";
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(dimensionKey));
-        return Convert.ToHexStringLower(bytes)[..16]; // 8-byte prefix sufficient for grouping
-    }
-
-    /// <summary>
-    /// Orders invoices chronologically so returns stay after earlier sales AND before later sales
-    /// that can consume the returned stock (with same-timestamp sales ordered before returns).
-    /// Per ERPNext PR #65784 (<c>split_invoices</c>) and gotcha #399.
-    /// </summary>
-    private List<SalesInvoice> OrderForConsolidation(List<SalesInvoice> invoices)
-    {
-        return invoices
-            .OrderBy(inv => inv.IssueDate)
-            .ThenBy(inv => inv.CreationTime)
-            .ThenBy(inv => inv.IsReturn ? 1 : 0)
-            .ThenBy(inv => inv.InvoiceNumber, StringComparer.Ordinal)
+        return SplitChronologicalReturnBatches(posInvoices)
+            .SelectMany(batch => batch.GroupBy(GetMergeKey))
+            .Select(group => BuildConsolidatedInvoice(group.ToList(), companyId, postingDate, knownInvoices))
             .ToList();
     }
+
+    /// <summary>
+    /// Invoices merge only when all of these match. The e-Invoice flag keeps sales already reported to
+    /// LHDN apart, so their consolidated invoice can be excluded from submission instead of being reported twice.
+    /// </summary>
+    private static (Guid CustomerId, Guid? CostCenterId, Guid? ProjectId, string CurrencyCode, decimal ExchangeRate, bool ReportedToLhdn)
+        GetMergeKey(SalesInvoice invoice) =>
+        (invoice.CustomerId, invoice.CostCenterId, invoice.ProjectId, invoice.CurrencyCode, invoice.ExchangeRate, IsReportedToLhdn(invoice));
+
+    private static bool IsReportedToLhdn(SalesInvoice invoice) =>
+        invoice.EInvoiceStatus is EInvoiceStatus.Pending or EInvoiceStatus.Valid;
 
     /// <summary>
     /// Splits POS invoices into contiguous chronological batches grouped by <c>IsReturn</c>
@@ -168,14 +116,14 @@ public class PosConsolidationService : DomainService
 
     /// <summary>
     /// Builds the consolidated invoice result from ordered POS invoices.
-    /// Aggregates items by item_code (per gotcha #181: group_similar_items SUM qty+amount).
+    /// Merges rows of the same item, UOM and rate; differing rates stay separate rows so the consolidated
+    /// total equals the sum of its sources instead of drifting through an averaged rate.
     /// Per ERPNext PR #59320 / commit 5de2ac1f26: quotes the reversed row's rate on returns
     /// so invoice discount rounding does not cause return rate to exceed original sold rate.
     /// </summary>
     private ConsolidationResult BuildConsolidatedInvoice(
         List<SalesInvoice> orderedInvoices,
         Guid companyId,
-        Guid customerId,
         DateTime postingDate,
         IReadOnlyDictionary<Guid, SalesInvoice>? knownInvoices = null)
     {
@@ -206,12 +154,13 @@ public class PosConsolidationService : DomainService
                     }
                 }
 
-                var existing = consolidatedItems.FirstOrDefault(c => c.ItemId == item.ItemId);
+                var existing = consolidatedItems.FirstOrDefault(c =>
+                    c.ItemId == item.ItemId && c.UnitPrice == unitPrice && c.Uom == item.Uom);
                 if (existing != null)
                 {
-                    // Merge: sum quantities and amounts
                     existing.Quantity += item.Quantity;
                     existing.Amount += item.Quantity * unitPrice;
+                    existing.TaxAmount += item.TaxAmount;
                 }
                 else
                 {
@@ -219,19 +168,14 @@ public class PosConsolidationService : DomainService
                     {
                         ItemId = item.ItemId,
                         Description = item.Description,
+                        Uom = item.Uom,
                         Quantity = item.Quantity,
                         UnitPrice = unitPrice,
-                        Amount = item.Quantity * unitPrice
+                        Amount = item.Quantity * unitPrice,
+                        TaxAmount = item.TaxAmount,
                     });
                 }
             }
-        }
-
-        // Recalculate weighted average rate for merged items
-        foreach (var item in consolidatedItems)
-        {
-            if (item.Quantity != 0)
-                item.UnitPrice = Math.Abs(item.Amount / item.Quantity);
         }
 
         var grandTotal = orderedInvoices.Sum(i => i.GrandTotal);
@@ -246,7 +190,7 @@ public class PosConsolidationService : DomainService
         return new ConsolidationResult
         {
             CompanyId = companyId,
-            CustomerId = customerId,
+            CustomerId = firstInvoice.CustomerId,
             CurrencyCode = firstInvoice.CurrencyCode,
             ExchangeRate = firstInvoice.ExchangeRate > 0 ? firstInvoice.ExchangeRate : 1m,
             CostCenterId = firstInvoice.CostCenterId,
@@ -257,6 +201,8 @@ public class PosConsolidationService : DomainService
             NetTotal = netTotal,
             TaxAmount = taxAmount,
             WriteOffAmount = writeOffAmount,
+            AmountPaid = orderedInvoices.Sum(i => i.AmountPaid),
+            IsReportedToLhdn = IsReportedToLhdn(firstInvoice),
             // Per ERPNext PR #70419: per-invoice write-offs are summed above; leaving automatic
             // write-off enabled from the last merged invoice would wipe out all unpaid balances.
             WriteOffOutstandingAmountAutomatically = false,
@@ -793,6 +739,9 @@ public class ConsolidationResult
     public decimal NetTotal { get; set; }
     public decimal TaxAmount { get; set; }
     public decimal WriteOffAmount { get; set; }
+    public decimal AmountPaid { get; set; }
+    /// <summary>Source sales already went to LHDN individually; the consolidated invoice must not be submitted.</summary>
+    public bool IsReportedToLhdn { get; set; }
     /// <summary>Always false on consolidated POS invoices per ERPNext PR #70419.</summary>
     public bool WriteOffOutstandingAmountAutomatically { get; set; }
     public int SourceInvoiceCount { get; set; }
@@ -809,4 +758,6 @@ public class ConsolidatedItem
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal Amount { get; set; }
+    public decimal TaxAmount { get; set; }
+    public string Uom { get; set; } = "Unit";
 }

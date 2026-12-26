@@ -12,6 +12,7 @@ public class PosProfileDto : FullAuditedEntityDto<Guid>
     public Guid WarehouseId { get; set; }
     public Guid? PriceListId { get; set; }
     public Guid? DefaultCustomerId { get; set; }
+    public string? DefaultCustomerName { get; set; }
     public string CurrencyCode { get; set; } = "MYR";
     public bool ValidateStock { get; set; }
     public string InvoiceType { get; set; } = "POS Invoice";
@@ -37,6 +38,7 @@ public class PosProfilePaymentMethodDto : EntityDto<Guid>
 {
     public Guid PosProfileId { get; set; }
     public Guid ModeOfPaymentId { get; set; }
+    public string? ModeOfPaymentName { get; set; }
     public Guid AccountId { get; set; }
     public bool IsDefault { get; set; }
 }

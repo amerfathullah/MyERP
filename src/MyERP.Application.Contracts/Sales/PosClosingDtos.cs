@@ -14,6 +14,10 @@ public class PosClosingDto : EntityDto<Guid>
     public decimal NetTotal { get; set; }
     public decimal TotalDifference { get; set; }
     public Guid? ConsolidatedSalesInvoiceId { get; set; }
+    /// <summary>Why the last attempt to close the shift failed.</summary>
+    public string? ErrorMessage { get; set; }
+    /// <summary>The close failed or never finished and can be run again. Only filled for a single entry.</summary>
+    public bool CanRetry { get; set; }
     public List<PosClosingPaymentDto> Payments { get; set; } = new();
     public List<PosClosingInvoiceDto> Invoices { get; set; } = new();
 }

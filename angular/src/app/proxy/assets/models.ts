@@ -81,22 +81,13 @@ export interface AssetCategoryDto extends FullAuditedEntityDto<string> {
   accounts?: AssetCategoryAccountDto[];
 }
 
-export interface AssetDepreciationsAndBalancesReportDto {
+export interface AssetDepreciationLedgerReportDto {
   companyId?: string;
   fromDate?: string;
   toDate?: string;
-  groupBy?: string;
-  rows?: AssetDepreciationsAndBalancesRowDto[];
-}
-
-export interface AssetDepreciationsAndBalancesRequestDto {
-  companyId: string;
-  fromDate: string;
-  toDate: string;
-  groupBy?: string;
-  assetCategoryId?: string | null;
-  assetId?: string | null;
-  financeBookId?: string | null;
+  currencyCode?: string;
+  rows?: AssetDepreciationLedgerRowDto[];
+  totalDepreciationAmount?: number;
 }
 
 export interface AssetDepreciationLedgerRequestDto {
@@ -127,13 +118,22 @@ export interface AssetDepreciationLedgerRowDto {
   costCenterName?: string | null;
 }
 
-export interface AssetDepreciationLedgerReportDto {
+export interface AssetDepreciationsAndBalancesReportDto {
   companyId?: string;
   fromDate?: string;
   toDate?: string;
-  currencyCode?: string;
-  rows?: AssetDepreciationLedgerRowDto[];
-  totalDepreciationAmount?: number;
+  groupBy?: string;
+  rows?: AssetDepreciationsAndBalancesRowDto[];
+}
+
+export interface AssetDepreciationsAndBalancesRequestDto {
+  companyId: string;
+  fromDate: string;
+  toDate: string;
+  groupBy?: string;
+  assetCategoryId?: string | null;
+  assetId?: string | null;
+  financeBookId?: string | null;
 }
 
 export interface AssetDepreciationsAndBalancesRowDto {
@@ -353,6 +353,13 @@ export interface AssetRepairDto extends FullAuditedEntityDto<string> {
   invoices?: AssetRepairPurchaseInvoiceDto[];
 }
 
+export interface AssetRepairExpenseAccountDto {
+  accountId?: string;
+  accountCode?: string;
+  accountName?: string;
+  unallocatedAmount?: number;
+}
+
 export interface AssetRepairPurchaseInvoiceDto extends FullAuditedEntityDto<string> {
   assetRepairId?: string;
   purchaseInvoiceId?: string;
@@ -479,6 +486,7 @@ export interface CreateMaintenanceVisitDto {
   visitDate?: string;
   maintenanceType?: string;
   maintenanceScheduleId?: string | null;
+  warrantyClaimId?: string | null;
   customerId?: string | null;
   contactId?: string | null;
   purposes?: CreateMaintenanceVisitPurposeDto[];
@@ -672,21 +680,6 @@ export interface CreateUpdateAssetRepairPurchaseInvoiceDto {
   expenseAccountId?: string | null;
 }
 
-export interface AssetRepairExpenseAccountDto {
-  accountId?: string;
-  accountCode?: string;
-  accountName?: string;
-  unallocatedAmount?: number;
-}
-
-export interface GetAssetRepairConsumedItemRateInput {
-  itemId?: string;
-  warehouseId?: string;
-  qty?: number;
-  postingDate?: string | null;
-  serialAndBatchBundleId?: string | null;
-}
-
 export interface CreateUpdateAssetShiftFactorDto {
   shiftName: string;
   factor?: number;
@@ -849,6 +842,14 @@ export interface GetAssetMaintenanceLogListDto extends PagedAndSortedResultReque
   filter?: string | null;
 }
 
+export interface GetAssetRepairConsumedItemRateInput {
+  itemId?: string;
+  warehouseId?: string;
+  qty?: number;
+  postingDate?: string | null;
+  serialAndBatchBundleId?: string | null;
+}
+
 export interface GetMaintenanceVisitListDto extends PagedAndSortedResultRequestDto {
   completionStatus?: MaintenanceVisitStatus | null;
   maintenanceScheduleId?: string | null;
@@ -890,6 +891,7 @@ export interface MaintenanceVisitDto extends EntityDto<string> {
   visitDate?: string;
   maintenanceType?: string;
   maintenanceScheduleId?: string | null;
+  warrantyClaimId?: string | null;
   customerId?: string | null;
   contactId?: string | null;
   completionStatus?: MaintenanceVisitStatus;

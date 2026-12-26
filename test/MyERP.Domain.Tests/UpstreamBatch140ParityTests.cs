@@ -83,7 +83,7 @@ public class UpstreamBatch140ParityTests
         var invoiceRepo = Substitute.For<IRepository<SalesInvoice, Guid>>();
         invoiceRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { inv1, inv2 }.AsQueryable()));
         var svc = new PosConsolidationService(invoiceRepo);
-        var results = await svc.ConsolidateAsync(new[] { inv1.Id, inv2.Id }, companyId, customerId, date);
+        var results = await svc.ConsolidateAsync(new[] { inv1.Id, inv2.Id }, companyId, date);
 
         results.Count.ShouldBe(1);
         results[0].WriteOffAmount.ShouldBe(1.00m);

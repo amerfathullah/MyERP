@@ -145,12 +145,45 @@ export class ProjectService {
   
 
   
+  getDelayedTasksSummary = (input: DelayedTasksSummaryRequestDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, DelayedTasksSummaryReportDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/project/delayed-tasks-summary',
+      params: { companyId: input.companyId, projectId: input.projectId, priority: input.priority, status: input.status, fromDate: input.fromDate, toDate: input.toDate, asOfDate: input.asOfDate },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   getList = (input: GetProjectListDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PagedResultDto<ProjectDto>>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/project',
       params: { status: input.status, filter: input.filter, companyId: input.companyId, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  getProjectSummaryReport = (input: ProjectSummaryRequestDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, ProjectSummaryReportDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/project/project-summary-report',
+      params: { companyId: input.companyId, status: input.status, projectTypeId: input.projectTypeId, isActive: input.isActive },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  getProjectWiseStockTracking = (input: ProjectWiseStockTrackingRequestDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, ProjectWiseStockTrackingReportDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/project/project-wise-stock-tracking',
+      params: { companyId: input.companyId, projectId: input.projectId, status: input.status },
     },
       { apiName: this.apiName,...config });
   
@@ -226,36 +259,6 @@ export class ProjectService {
       headers: { Accept: 'application/json' },
       url: `/api/app/project/user/${projectUserId}`,
       body: input,
-    },
-      { apiName: this.apiName,...config });
-
-  
-  getProjectSummaryReport = (input: ProjectSummaryRequestDto, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, ProjectSummaryReportDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/project/project-summary-report',
-      params: { companyId: input.companyId, status: input.status, projectTypeId: input.projectTypeId, isActive: input.isActive },
-    },
-      { apiName: this.apiName,...config });
-
-  
-  getDelayedTasksSummary = (input: DelayedTasksSummaryRequestDto, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, DelayedTasksSummaryReportDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/project/delayed-tasks-summary',
-      params: { companyId: input.companyId, projectId: input.projectId, priority: input.priority, status: input.status, fromDate: input.fromDate, toDate: input.toDate, asOfDate: input.asOfDate },
-    },
-      { apiName: this.apiName,...config });
-
-  
-  getProjectWiseStockTracking = (input: ProjectWiseStockTrackingRequestDto, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, ProjectWiseStockTrackingReportDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/project/project-wise-stock-tracking',
-      params: { companyId: input.companyId, projectId: input.projectId, status: input.status },
     },
       { apiName: this.apiName,...config });
 }
