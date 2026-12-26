@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { of, throwError } from 'rxjs';
-import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { EinvoiceConsolidationComponent } from './einvoice-consolidation.component';
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -111,5 +111,60 @@ describe('E-Invoice B2C Consolidation Logic', () => {
 
     comp.loadCandidates();
     expect(toasterMock.error).toHaveBeenCalledWith('From date cannot be after To date.');
+  });
+
+  it('warns on NotSubmitted, errors on Rejected, and uses companyCurrency in consolidation confirmation', () => {
+    const eInvoiceMock = {
+      submitConsolidated: vi.fn(),
+      getConsolidations: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+      consolidateInvoices: vi.fn().mockReturnValue(of(['c-1'])),
+      getConsolidationCandidates: vi.fn().mockReturnValue(of([])),
+    };
+    const toasterMock = { error: vi.fn(), success: vi.fn(), warn: vi.fn() };
+    const confirmationMock = { info: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: eInvoiceMock },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: confirmationMock },
+        { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => 'comp-1', currentCurrency: () => 'SGD' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EinvoiceConsolidationComponent());
+    const consol: EInvoiceConsolidationDto = {
+      id: 'consol-1',
+      companyId: 'comp-1',
+      consolidatedInvoiceId: 'cinv-1',
+      consolidatedInvoiceNumber: 'CONSOL-001',
+      consolidatedIssueDate: '2026-08-14T10:00:00Z',
+      consolidatedGrandTotal: 200,
+      eInvoiceStatus: 'NotSubmitted',
+      originalInvoices: [],
+    };
+
+    eInvoiceMock.submitConsolidated.mockReturnValueOnce(of({ status: 'NotSubmitted' }));
+    comp.submitConsolidatedToLhdn(consol);
+    expect(toasterMock.warn).toHaveBeenCalledWith('::LhdnSubmissionSkipped');
+    expect(toasterMock.success).not.toHaveBeenCalled();
+
+    eInvoiceMock.submitConsolidated.mockReturnValueOnce(of({ status: 'Rejected' }));
+    comp.submitConsolidatedToLhdn(consol);
+    expect(toasterMock.error).toHaveBeenCalledWith('::LhdnSubmissionStatusValue', undefined, { messageLocalizationParams: ['Rejected'] });
+
+    eInvoiceMock.submitConsolidated.mockReturnValueOnce(of({ status: 'Valid' }));
+    comp.submitConsolidatedToLhdn(consol);
+    expect(toasterMock.success).toHaveBeenCalledWith('::LhdnSubmissionStatusValue', undefined, { messageLocalizationParams: ['Valid'] });
+
+    comp.candidates.set([
+      { invoiceId: 'i1', invoiceNumber: 'SI-1', grandTotal: 100, isEligible: true, customerId: 'c1', customerName: 'A', issueDate: '2026-08-01', itemCount: 1, currencyCode: 'SGD' },
+      { invoiceId: 'i2', invoiceNumber: 'SI-2', grandTotal: 50, isEligible: true, customerId: 'c1', customerName: 'A', issueDate: '2026-08-02', itemCount: 1, currencyCode: 'SGD' },
+    ]);
+    comp.selectedCandidateIds.set(['i1', 'i2']);
+    comp.consolidateSelected();
+    expect(confirmationMock.info).toHaveBeenLastCalledWith(
+      'Merge 2 B2C invoices totaling SGD 150.00 into a consolidated e-Invoice?',
+      'Confirm B2C Consolidation'
+    );
   });
 });

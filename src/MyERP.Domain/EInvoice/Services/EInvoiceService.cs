@@ -39,7 +39,11 @@ public class EInvoiceService : DomainService
         string accessToken,
         LhdnEnvironment environment,
         Guid? tenantId = null,
-        Func<Task<string?>>? refreshTokenAsync = null)
+        Func<Task<string?>>? refreshTokenAsync = null,
+        string? sourceDocumentNumber = null,
+        string? documentTypeCode = null,
+        decimal grandTotal = 0m,
+        string? currencyCode = null)
     {
         if (string.IsNullOrWhiteSpace(xmlDocument))
         {
@@ -60,6 +64,10 @@ public class EInvoiceService : DomainService
             sourceDocumentType,
             sourceDocumentId,
             tenantId);
+        if (!string.IsNullOrWhiteSpace(documentTypeCode))
+        {
+            submission.DocumentTypeCode = documentTypeCode;
+        }
 
         // Persist before the network call so a transport-layer failure (timeout, DNS,
         // connection reset) still leaves an audit trail — the row stays "Pending" instead
@@ -100,9 +108,14 @@ public class EInvoiceService : DomainService
                 sourceDocumentId,
                 tenantId)
             {
+                SourceDocumentNumber = sourceDocumentNumber,
+                DocumentTypeCode = !string.IsNullOrWhiteSpace(documentTypeCode) ? documentTypeCode : submission.DocumentTypeCode,
                 LongId = response.LongId,
                 QrCodeUrl = qrCodeUrl,
-                ResponseJson = response.RawJson
+                ResponseJson = response.RawJson,
+                ValidatedAt = submission.ValidatedAt,
+                GrandTotal = grandTotal,
+                CurrencyCode = !string.IsNullOrWhiteSpace(currencyCode) ? currencyCode : "MYR",
             };
             await _successLogRepository.InsertAsync(log);
         }
@@ -191,6 +204,32 @@ public class EInvoiceService : DomainService
         }
 
         await _submissionRepository.UpdateAsync(submission);
+
+        var existingLog = await _successLogRepository.FindAsync(l => l.SubmissionId == submission.Id);
+        if (existingLog != null)
+        {
+            var logChanged = false;
+            if (submission.ValidatedAt.HasValue && existingLog.ValidatedAt == null)
+            {
+                existingLog.ValidatedAt = submission.ValidatedAt;
+                logChanged = true;
+            }
+            if (!string.IsNullOrWhiteSpace(submission.LongId) && existingLog.LongId != submission.LongId)
+            {
+                existingLog.LongId = submission.LongId;
+                logChanged = true;
+            }
+            if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl) && existingLog.QrCodeUrl != submission.QrCodeUrl)
+            {
+                existingLog.QrCodeUrl = submission.QrCodeUrl;
+                logChanged = true;
+            }
+            if (logChanged)
+            {
+                await _successLogRepository.UpdateAsync(existingLog);
+            }
+        }
+
         return submission;
     }
 

@@ -220,7 +220,7 @@
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary btn-sm" (click)="closeOriginalInvoicesModal()">{{ '::Close' | abpLocalization }}</button>
-            @if (!sel.eInvoiceStatus || sel.eInvoiceStatus === 'NotSubmitted') {
+            @if (!sel.eInvoiceStatus || sel.eInvoiceStatus === 'NotSubmitted' || sel.eInvoiceStatus === 'Invalid' || sel.eInvoiceStatus === 'Rejected') {
               <button type="button" class="btn btn-primary btn-sm" (click)="submitConsolidatedToLhdn(sel); closeOriginalInvoicesModal()">
                 <i class="fa fa-cloud-arrow-up me-1"></i>{{ '::SubmitToLhdn' | abpLocalization }}
               </button>

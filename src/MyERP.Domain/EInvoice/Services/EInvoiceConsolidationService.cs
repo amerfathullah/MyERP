@@ -209,6 +209,10 @@ public class EInvoiceConsolidationService : DomainService
 
         // Calculate totals for consolidated invoice (done automatically in AddItem)
         consolidatedInvoice.ApplyRounding();
+        // Per myinvois consolidate_invoice.py (lines 876-885): consolidated invoice carries zero AR
+        // outstanding (no duplicate GL impact) and is submitted immediately for LHDN submission.
+        consolidatedInvoice.AmountPaid = consolidatedInvoice.GrandTotal;
+        consolidatedInvoice.Submit();
 
         await _salesInvoiceRepository.InsertAsync(consolidatedInvoice);
         createdInvoiceIds.Add(consolidatedInvoice.Id);
@@ -234,6 +238,10 @@ public class EInvoiceConsolidationService : DomainService
         foreach (var (singleInvoice, originalInvId) in singleInvoicesToCreate)
         {
             singleInvoice.ApplyRounding();
+            // Per myinvois consolidate_invoice.py (lines 958-960): split >RM 10,000 invoice is submitted
+            // immediately for individual LHDN submission while original invoice retains AR/GL impact.
+            singleInvoice.AmountPaid = singleInvoice.GrandTotal;
+            singleInvoice.Submit();
             await _salesInvoiceRepository.InsertAsync(singleInvoice);
             createdInvoiceIds.Add(singleInvoice.Id);
 

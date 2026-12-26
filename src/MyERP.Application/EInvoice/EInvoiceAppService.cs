@@ -164,7 +164,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             accessToken,
             environment,
             tenantId,
-            refreshTokenAsync: () => ForceRefreshAccessTokenAsync(environment));
+            refreshTokenAsync: () => ForceRefreshAccessTokenAsync(environment),
+            sourceDocumentNumber: documentData.InvoiceNumber,
+            documentTypeCode: documentData.DocumentTypeCode,
+            grandTotal: documentData.GrandTotal,
+            currencyCode: documentData.CurrencyCode);
 
         // Update source document e-Invoice status
         await UpdateSourceDocumentStatusAsync(input.SourceDocumentType, input.SourceDocumentId, submission);
@@ -909,7 +913,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
         var pfxBase64 = await _settingProvider.GetOrNullAsync("EInvoice.CertificatePfxBase64");
         var pfxPassword = await _settingProvider.GetOrNullAsync("EInvoice.CertificatePassword");
+        var configuredVersion = await _settingProvider.GetOrNullAsync("EInvoice.DocumentVersion");
         var hasCertificate = !string.IsNullOrEmpty(pfxBase64) && !string.IsNullOrEmpty(pfxPassword);
+        var effectiveVersion = string.IsNullOrWhiteSpace(configuredVersion)
+            ? (hasCertificate ? "1.1" : "1.0")
+            : InvoiceDocumentBuilder.ResolveDocumentVersion(hasCertificate, configuredVersion);
 
         var taxCategoryMap = await ResolveTaxCategoryMapAsync(invoice.Items.Select(i => i.TaxCategoryId));
         var consolidatedLines = invoice.Items.Select(item =>
@@ -938,7 +946,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             InvoicePeriodEndDate = invoice.DueDate ?? invoice.IssueDate,
             InvoicePeriodDescription = "Monthly",
             DocumentTypeCode = "01", // Standard invoice
-            DocumentVersion = hasCertificate ? "1.1" : "1.0",
+            DocumentVersion = effectiveVersion,
             CurrencyCode = invoice.CurrencyCode,
             ExchangeRate = invoice.ExchangeRate,
             IsConsolidated = true,
@@ -954,8 +962,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
         var xmlDocument = _documentBuilder.Build(documentData);
 
-        // Sign if certificate configured
-        if (hasCertificate)
+        // Sign only when version 1.1 and certificate configured (matching SubmitAsync)
+        if (hasCertificate && effectiveVersion == "1.1")
         {
             var pfxBytes = Convert.FromBase64String(pfxBase64!);
             xmlDocument = _documentSigner.Sign(xmlDocument, pfxBytes, pfxPassword!);
@@ -968,7 +976,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         var submission = await _eInvoiceService.SubmitAsync(
             input.CompanyId, "SalesInvoice", input.SourceDocumentId,
             xmlDocument, accessToken, environment, tenantId,
-            refreshTokenAsync: () => ForceRefreshAccessTokenAsync(environment));
+            refreshTokenAsync: () => ForceRefreshAccessTokenAsync(environment),
+            sourceDocumentNumber: documentData.InvoiceNumber,
+            documentTypeCode: documentData.DocumentTypeCode,
+            grandTotal: documentData.GrandTotal,
+            currencyCode: documentData.CurrencyCode);
 
         await UpdateSourceDocumentStatusAsync("SalesInvoice", input.SourceDocumentId, submission);
 
@@ -1362,7 +1374,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             purchaseQuery = purchaseQuery.Where(x => x.IssueDate < toDateExclusive);
         }
 
-        salesQuery = salesQuery.Where(x => x.Status == Core.DocumentStatus.Submitted || x.Status == Core.DocumentStatus.Posted);
+        var consolQuery = await _consolidationRepository.GetQueryableAsync();
+        var consolidationWrapperIds = consolQuery.Select(c => c.ConsolidatedInvoiceId);
+
+        salesQuery = salesQuery.Where(x => (x.Status == Core.DocumentStatus.Submitted || x.Status == Core.DocumentStatus.Posted)
+            && !(x.IsConsolidated && !x.IsPos)
+            && !consolidationWrapperIds.Contains(x.Id));
         purchaseQuery = purchaseQuery.Where(x => x.Status == Core.DocumentStatus.Submitted || x.Status == Core.DocumentStatus.Posted);
 
         var salesInvoices = await AsyncExecuter.ToListAsync(salesQuery);
@@ -1714,15 +1731,23 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         var consolidatedInvoices = await AsyncExecuter.ToListAsync(
             salesQuery.Where(x => consolidatedInvoiceIds.Contains(x.Id))
         );
+        var consolidatedInvoiceMap = consolidatedInvoices.ToDictionary(x => x.Id);
 
         var consolRecords = await AsyncExecuter.ToListAsync(
             consolQuery.Where(x => consolidatedInvoiceIds.Contains(x.ConsolidatedInvoiceId))
         );
 
         var originalInvoiceIds = consolRecords.Select(x => x.OriginalInvoiceId).Distinct().ToList();
-        var originalInvoices = await AsyncExecuter.ToListAsync(
-            salesQuery.Where(x => originalInvoiceIds.Contains(x.Id))
-        );
+        var salesWithItemsQuery = await _salesInvoiceRepository.WithDetailsAsync(x => x.Items);
+        var originalInvoices = originalInvoiceIds.Count > 0 && salesWithItemsQuery != null
+            ? await AsyncExecuter.ToListAsync(salesWithItemsQuery.Where(x => originalInvoiceIds.Contains(x.Id)))
+            : new List<SalesInvoice>();
+        if (originalInvoiceIds.Count > 0 && originalInvoices.Count == 0)
+        {
+            originalInvoices = await AsyncExecuter.ToListAsync(
+                salesQuery.Where(x => originalInvoiceIds.Contains(x.Id))
+            );
+        }
         var originalCustomerIds = originalInvoices.Select(x => x.CustomerId).Distinct().ToList();
         var customers = await AsyncExecuter.ToListAsync(
             custQuery.Where(x => originalCustomerIds.Contains(x.Id))
@@ -1743,8 +1768,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         });
 
         var resultList = new List<EInvoiceConsolidationDto>();
-        foreach (var cInv in consolidatedInvoices)
+        foreach (var cInvId in consolidatedInvoiceIds)
         {
+            if (!consolidatedInvoiceMap.TryGetValue(cInvId, out var cInv))
+                continue;
+
             var matchedConsols = consolRecords.Where(x => x.ConsolidatedInvoiceId == cInv.Id).ToList();
             var origList = matchedConsols
                 .Where(m => origMap.ContainsKey(m.OriginalInvoiceId))

@@ -111,6 +111,8 @@ public abstract class UpstreamBatch19IntegrationTests<TStartupModule> : MyERPApp
             consolidatedInvoice.ShouldNotBeNull();
             consolidatedInvoice.BuyerTin.ShouldBe(EInvoiceConsts.GenericBuyerTin);
             consolidatedInvoice.IsConsolidated.ShouldBeTrue();
+            consolidatedInvoice.Status.ShouldBe(Core.DocumentStatus.Submitted);
+            consolidatedInvoice.OutstandingAmount.ShouldBe(0m);
             consolidatedInvoice.EInvoiceDocType.ShouldBe(EInvoiceDocumentType.Invoice);
             consolidatedInvoice.EInvoiceStatus.ShouldBe(EInvoiceStatus.NotSubmitted);
 
@@ -119,6 +121,138 @@ public abstract class UpstreamBatch19IntegrationTests<TStartupModule> : MyERPApp
             var updatedInv2 = await invoiceRepo.GetAsync(inv2.Id);
             updatedInv1.ConsolidatedSalesInvoiceId.ShouldBe(consolId);
             updatedInv2.ConsolidatedSalesInvoiceId.ShouldBe(consolId);
+        });
+    }
+
+    [Fact]
+    public async Task EInvoiceConsolidation_GetConsolidationsLoadsItemCounts_AndVatReportExcludesWrapperInvoice()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var customerRepo = GetRequiredService<IRepository<Customer, Guid>>();
+            var supplierRepo = GetRequiredService<IRepository<Purchasing.Entities.Supplier, Guid>>();
+            var invoiceRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
+            var purchaseRepo = GetRequiredService<IRepository<Purchasing.Entities.PurchaseInvoice, Guid>>();
+            var subRepo = GetRequiredService<IRepository<EInvoice.Entities.EInvoiceSubmission, Guid>>();
+            var consRepo = GetRequiredService<IRepository<EInvoice.Entities.EInvoiceConsolidation, Guid>>();
+            var logRepo = GetRequiredService<IRepository<EInvoice.Entities.LhdnSuccessLog, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var consolidationService = GetRequiredService<EInvoiceConsolidationService>();
+
+            var mockLhdn = NSubstitute.Substitute.For<ILhdnApiClient>();
+            NSubstitute.SubstituteExtensions.Returns(
+                mockLhdn.SubmitDocumentAsync(
+                    NSubstitute.Arg.Any<string>(),
+                    NSubstitute.Arg.Any<string>(),
+                    NSubstitute.Arg.Any<LhdnEnvironment>()),
+                Task.FromResult(new LhdnSubmissionResponse
+                {
+                    IsSuccess = true,
+                    SubmissionUid = "SUB-B19-CONSOL",
+                    DocumentUuid = "UUID-B19-CONSOL",
+                    LongId = "LONG-B19-CONSOL",
+                    RawJson = "{\"acceptedDocuments\":[{\"uuid\":\"UUID-B19-CONSOL\"}]}",
+                }));
+
+            var mockSettings = NSubstitute.Substitute.For<Volo.Abp.Settings.ISettingProvider>();
+            NSubstitute.SubstituteExtensions.Returns(mockSettings.GetOrNullAsync("EInvoice.Environment"), "Sandbox");
+            NSubstitute.SubstituteExtensions.Returns(mockSettings.GetOrNullAsync("EInvoice.AccessToken"), "tok-b19");
+            NSubstitute.SubstituteExtensions.Returns(mockSettings.GetOrNullAsync("EInvoice.DocumentVersion"), "1.0");
+
+            var eInvoiceAppService = new EInvoiceAppService(
+                new EInvoiceService(mockLhdn, subRepo, logRepo),
+                new InvoiceDocumentBuilder(),
+                new InvoiceDocumentSigner(),
+                new EInvoiceValidationService(companyRepo, customerRepo, supplierRepo, invoiceRepo, purchaseRepo, consRepo),
+                consolidationService,
+                new TaxpayerValidationService(mockLhdn, mockSettings),
+                subRepo, consRepo, logRepo, invoiceRepo, purchaseRepo, customerRepo, supplierRepo, companyRepo, mockSettings, itemRepo)
+            {
+                LazyServiceProvider = GetRequiredService<Volo.Abp.DependencyInjection.IAbpLazyServiceProvider>(),
+            };
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Batch 19 VAT Co")
+            {
+                EnableLhdnInvoice = true,
+                TaxId = "C12345678900",
+                MsicCode = "46900",
+                RegistrationNumber = "202001000001",
+                Address = "123 Jalan Ampang",
+                City = "Kuala Lumpur",
+                State = "14",
+                PostalCode = "50450",
+                Country = "MYS",
+            }, autoSave: true);
+            var customer = await customerRepo.InsertAsync(
+                new Customer(Guid.NewGuid(), company.Id, "Walk-In Consumer") { CustomerCode = "CUST-B19-VAT" }, autoSave: true);
+
+            var issueDate = DateTime.Today;
+            var inv1 = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "SINV-B19-VAT-1", issueDate);
+            inv1.AddItem(Guid.NewGuid(), "Item A", 1m, 100m, 6m);
+            inv1.AddItem(Guid.NewGuid(), "Item B", 1m, 50m, 3m);
+            inv1.Submit();
+            inv1.Post();
+            await invoiceRepo.InsertAsync(inv1, autoSave: true);
+
+            var inv2 = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "SINV-B19-VAT-2", issueDate);
+            inv2.AddItem(Guid.NewGuid(), "Item C", 1m, 200m, 12m);
+            inv2.Submit();
+            inv2.Post();
+            await invoiceRepo.InsertAsync(inv2, autoSave: true);
+
+            var createdIds = await consolidationService.ConsolidateInvoicesAsync(
+                new List<Guid> { inv1.Id, inv2.Id }, company.Id);
+            createdIds.Count.ShouldBe(1);
+
+            var uowManager = GetRequiredService<Volo.Abp.Uow.IUnitOfWorkManager>();
+            await uowManager.Current!.SaveChangesAsync();
+
+            var history = await eInvoiceAppService.GetConsolidationsAsync(new GetConsolidationsInputDto
+            {
+                CompanyId = company.Id,
+                SkipCount = 0,
+                MaxResultCount = 10,
+            });
+            var entry = history.Items.ShouldHaveSingleItem();
+            entry.ConsolidatedInvoiceId.ShouldBe(createdIds[0]);
+            entry.OriginalInvoices.Count.ShouldBe(2);
+            entry.OriginalInvoices.Single(x => x.InvoiceId == inv1.Id).ItemCount.ShouldBe(2);
+            entry.OriginalInvoices.Single(x => x.InvoiceId == inv2.Id).ItemCount.ShouldBe(1);
+
+            // Consolidated invoice is immediately submittable to LHDN and populates audit log metadata
+            var subDto = await eInvoiceAppService.SubmitConsolidatedAsync(new SubmitEInvoiceDto
+            {
+                CompanyId = company.Id,
+                SourceDocumentType = "SalesInvoice",
+                SourceDocumentId = createdIds[0],
+            });
+            subDto.Status.ShouldBe("Valid");
+            subDto.DocumentUuid.ShouldBe("UUID-B19-CONSOL");
+
+            await uowManager.Current!.SaveChangesAsync();
+            var logs = await eInvoiceAppService.GetSuccessLogsAsync(new GetLhdnSuccessLogsInputDto
+            {
+                CompanyId = company.Id,
+                SkipCount = 0,
+                MaxResultCount = 10,
+            });
+            var logEntry = logs.Items.ShouldHaveSingleItem();
+            logEntry.SourceDocumentNumber.ShouldBe(entry.ConsolidatedInvoiceNumber);
+            logEntry.DocumentTypeCode.ShouldBe("01");
+            logEntry.GrandTotal.ShouldBe(371m);
+            logEntry.CurrencyCode.ShouldBe("MYR");
+            logEntry.ValidatedAt.ShouldNotBeNull();
+
+            // VAT report must count original posted B2C invoices once (350 base, 21 tax) and NOT double-count consolidated wrapper
+            var vat = await eInvoiceAppService.GetVatReportAsync(new LhdnVatReportRequestDto
+            {
+                CompanyId = company.Id,
+                FromDate = issueDate.AddDays(-1),
+                ToDate = issueDate.AddDays(1),
+            });
+            vat.TotalSalesAmount.ShouldBe(350m);
+            vat.TotalSalesVat.ShouldBe(21m);
         });
     }
 }

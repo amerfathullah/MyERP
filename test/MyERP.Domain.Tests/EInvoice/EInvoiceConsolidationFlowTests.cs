@@ -294,4 +294,117 @@ public class EInvoiceConsolidationFlowTests
         Assert.Contains("<cbc:ID schemeID=\"TTX\">NA</cbc:ID>", xml);
         Assert.Contains("<cbc:Line>NA</cbc:Line>", xml);
     }
+
+    [Fact]
+    public async Task ConsolidateInvoicesAsync_SubmitsConsolidatedAndSplitInvoicesWithZeroOutstanding()
+    {
+        var invoiceRepo = Substitute.For<Volo.Abp.Domain.Repositories.IRepository<SalesInvoice, Guid>>();
+        var consolRepo = Substitute.For<Volo.Abp.Domain.Repositories.IRepository<EInvoiceConsolidation, Guid>>();
+        var customerRepo = Substitute.For<Volo.Abp.Domain.Repositories.IRepository<Customer, Guid>>();
+        var guidGen = Substitute.For<Volo.Abp.Guids.IGuidGenerator>();
+        guidGen.Create().Returns(_ => Guid.NewGuid());
+
+        var inv1 = new SalesInvoice(Guid.NewGuid(), CompanyId, CustomerId, "SINV-SUB-1", DateTime.UtcNow);
+        inv1.AddItem(Guid.NewGuid(), "Small Item", 2m, 100m, 12m);
+        inv1.Submit();
+        inv1.Post();
+
+        var inv2 = new SalesInvoice(Guid.NewGuid(), CompanyId, CustomerId, "SINV-SUB-2", DateTime.UtcNow);
+        inv2.AddItem(Guid.NewGuid(), "High Value Item", 1m, 12000m, 720m);
+        inv2.Submit();
+        inv2.Post();
+
+        var inserted = new List<SalesInvoice>();
+        invoiceRepo.WithDetailsAsync(Arg.Any<System.Linq.Expressions.Expression<Func<SalesInvoice, object>>[]>())
+            .Returns(Task.FromResult(new[] { inv1, inv2 }.AsQueryable()));
+        invoiceRepo.InsertAsync(Arg.Do<SalesInvoice>(si => inserted.Add(si)), Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>())
+            .Returns(ci => Task.FromResult(ci.Arg<SalesInvoice>()));
+        customerRepo.GetQueryableAsync().Returns(Task.FromResult(new List<Customer>().AsQueryable()));
+        consolRepo.GetListAsync(Arg.Any<System.Linq.Expressions.Expression<Func<EInvoiceConsolidation, bool>>>(), Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>())
+            .Returns(Task.FromResult(new List<EInvoiceConsolidation>()));
+
+        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen);
+        var createdIds = await service.ConsolidateInvoicesAsync(new List<Guid> { inv1.Id, inv2.Id }, CompanyId);
+
+        Assert.Equal(2, createdIds.Count);
+        var consolidated = Assert.Single(inserted, i => i.IsConsolidated);
+        Assert.Equal(MyERP.Core.DocumentStatus.Submitted, consolidated.Status);
+        Assert.Equal(consolidated.GrandTotal, consolidated.AmountPaid);
+        Assert.Equal(0m, consolidated.OutstandingAmount);
+
+        var split = Assert.Single(inserted, i => !i.IsConsolidated);
+        Assert.Equal(MyERP.Core.DocumentStatus.Submitted, split.Status);
+        Assert.Equal(split.GrandTotal, split.AmountPaid);
+        Assert.Equal(0m, split.OutstandingAmount);
+    }
+
+    [Fact]
+    public async Task EInvoiceService_SubmitAndRefresh_PopulatesDocumentTypeCodeAndAuditLogMetadata()
+    {
+        var apiClient = Substitute.For<ILhdnApiClient>();
+        var subRepo = Substitute.For<Volo.Abp.Domain.Repositories.IRepository<EInvoiceSubmission, Guid>>();
+        var logRepo = Substitute.For<Volo.Abp.Domain.Repositories.IRepository<LhdnSuccessLog, Guid>>();
+
+        apiClient.SubmitDocumentAsync(Arg.Any<string>(), Arg.Any<string>(), LhdnEnvironment.Sandbox)
+            .Returns(Task.FromResult(new LhdnSubmissionResponse
+            {
+                IsSuccess = true,
+                SubmissionUid = "SUB-UID-02",
+                DocumentUuid = "DOC-UUID-02",
+                RawJson = "{\"acceptedDocuments\":[{\"uuid\":\"DOC-UUID-02\"}]}"
+            }));
+
+        LhdnSuccessLog? insertedLog = null;
+        logRepo.InsertAsync(Arg.Do<LhdnSuccessLog>(l => insertedLog = l), Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>())
+            .Returns(ci => Task.FromResult(ci.Arg<LhdnSuccessLog>()));
+
+        var svc = new EInvoiceService(apiClient, subRepo, logRepo);
+        var docId = Guid.NewGuid();
+        var submission = await svc.SubmitAsync(
+            CompanyId,
+            "SalesInvoice",
+            docId,
+            "<Invoice />",
+            "tok",
+            LhdnEnvironment.Sandbox,
+            sourceDocumentNumber: "CN-2026-0001",
+            documentTypeCode: "02",
+            grandTotal: -106m,
+            currencyCode: "MYR");
+
+        Assert.Equal("02", submission.DocumentTypeCode);
+        Assert.NotNull(insertedLog);
+        Assert.Equal("CN-2026-0001", insertedLog!.SourceDocumentNumber);
+        Assert.Equal("02", insertedLog.DocumentTypeCode);
+        Assert.Equal(-106m, insertedLog.GrandTotal);
+        Assert.Equal("MYR", insertedLog.CurrencyCode);
+        Assert.NotNull(insertedLog.ValidatedAt);
+
+        // Simulate pending log updated on RefreshStatusAsync
+        insertedLog.ValidatedAt = null;
+        insertedLog.LongId = null;
+        insertedLog.QrCodeUrl = null;
+        submission.ValidatedAt = null;
+        submission.Status = "Pending";
+
+        subRepo.GetAsync(submission.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>())
+            .Returns(Task.FromResult(submission));
+        logRepo.FindAsync(Arg.Any<System.Linq.Expressions.Expression<Func<LhdnSuccessLog, bool>>>(), Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>())
+            .Returns(Task.FromResult<LhdnSuccessLog?>(insertedLog));
+        apiClient.GetDocumentStatusAsync("tok", "SUB-UID-02", LhdnEnvironment.Sandbox)
+            .Returns(Task.FromResult(new LhdnStatusResponse
+            {
+                IsSuccess = true,
+                Status = "Valid",
+                DocumentUuid = "DOC-UUID-02",
+                LongId = "LONG-ID-02",
+            }));
+
+        await svc.RefreshStatusAsync(submission.Id, "tok", LhdnEnvironment.Sandbox);
+
+        Assert.NotNull(insertedLog.ValidatedAt);
+        Assert.Equal("LONG-ID-02", insertedLog.LongId);
+        Assert.Contains("LONG-ID-02", insertedLog.QrCodeUrl);
+        await logRepo.Received(1).UpdateAsync(insertedLog, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>());
+    }
 }

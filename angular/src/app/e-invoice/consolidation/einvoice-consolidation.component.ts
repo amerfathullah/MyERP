@@ -149,7 +149,7 @@ export class EinvoiceConsolidationComponent implements OnInit {
     if (!companyId) return;
 
     this.confirmation.info(
-      `Merge ${ids.length} B2C invoices totaling RM ${this.selectedTotal().toFixed(2)} into a consolidated e-Invoice?`,
+      `Merge ${ids.length} B2C invoices totaling ${this.companyCurrency()} ${this.selectedTotal().toFixed(2)} into a consolidated e-Invoice?`,
       'Confirm B2C Consolidation'
     ).subscribe((status: Confirmation.Status) => {
       if (status !== Confirmation.Status.confirm) return;
@@ -218,7 +218,14 @@ export class EinvoiceConsolidationComponent implements OnInit {
         documentTypeCode: '01'
       }).subscribe({
         next: (submission) => {
-          this.toaster.success('::LhdnSubmissionStatusValue', undefined, { messageLocalizationParams: [String(submission.status ?? '')] });
+          const status = submission.status ?? '';
+          if (status === 'NotSubmitted') {
+            this.toaster.warn('::LhdnSubmissionSkipped');
+          } else if (status === 'Rejected' || status === 'Invalid') {
+            this.toaster.error('::LhdnSubmissionStatusValue', undefined, { messageLocalizationParams: [String(status)] });
+          } else {
+            this.toaster.success('::LhdnSubmissionStatusValue', undefined, { messageLocalizationParams: [String(status)] });
+          }
           this.loadHistory(this.historyPage());
         },
         error: (err: any) => {
