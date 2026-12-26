@@ -42,4 +42,63 @@ describe('PurchaseReceiptFormComponent', () => {
     comp.form.patchValue({ companyId: 'comp-2' });
     expect(warehouseMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
   });
+
+  it('inherits currencyCode and exchangeRate from returnAgainst PR and purchaseOrderId queryParam', () => {
+    const prService = {
+      get: vi.fn().mockReturnValue(of({
+        id: 'pr-orig',
+        companyId: 'comp-1',
+        supplierId: 'sup-1',
+        warehouseId: 'wh-1',
+        purchaseOrderId: 'po-1',
+        currencyCode: 'USD',
+        exchangeRate: 4.5,
+        useTransactionDateExchangeRate: true,
+        items: [{ itemId: 'itm-1', description: 'Raw', quantity: 4, unitPrice: 25, uom: 'Kg' }],
+      })),
+    };
+    const poService = {
+      get: vi.fn().mockReturnValue(of({
+        id: 'po-eur',
+        supplierId: 'sup-2',
+        currencyCode: 'EUR',
+        exchangeRate: 4.9,
+        items: [{ id: 'poi-1', itemId: 'itm-2', description: 'Part', quantity: 5, receivedQty: 1, unitPrice: 60, uom: 'Unit' }],
+      })),
+      getList: vi.fn().mockReturnValue(of({ items: [] })),
+    };
+
+    const buildComp = (queryParams: Record<string, string>) => {
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams } } },
+          { provide: PurchaseReceiptService, useValue: prService },
+          { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn(), info: vi.fn() } },
+          { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+          { provide: PurchaseOrderService, useValue: poService },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+      const comp = runInInjectionContext(injector, () => new PurchaseReceiptFormComponent());
+      comp.ngOnInit();
+      return comp;
+    };
+
+    const retComp = buildComp({ returnAgainst: 'pr-orig' });
+    expect(retComp.form.get('currencyCode')?.value).toBe('USD');
+    expect(retComp.form.get('exchangeRate')?.value).toBe(4.5);
+    expect(retComp.form.get('useTransactionDateExchangeRate')?.value).toBe(true);
+
+    const poComp = buildComp({ purchaseOrderId: 'po-eur' });
+    expect(poComp.form.get('supplierId')?.value).toBe('sup-2');
+    expect(poComp.form.get('currencyCode')?.value).toBe('EUR');
+    expect(poComp.form.get('exchangeRate')?.value).toBe(4.9);
+    expect(poComp.items.length).toBe(1);
+    expect(poComp.items.at(0).get('quantity')?.value).toBe(4);
+  });
 });

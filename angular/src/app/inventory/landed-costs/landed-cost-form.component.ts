@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -135,6 +135,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
   `,
 })
 export class LandedCostFormComponent implements OnInit {
+  private route = inject(ActivatedRoute, { optional: true });
   private landedCostVoucherService = inject(LandedCostVoucherService);
   private router = inject(Router);
   private companyContext = inject(CompanyContextService);
@@ -174,6 +175,7 @@ export class LandedCostFormComponent implements OnInit {
   };
 
   ngOnInit(): void {
+    this.companyContext.load?.();
     const cid = this.companyContext.currentCompanyId() || '';
     this.itemService.getList({ companyId: cid || undefined, maxResultCount: 500 } as any).subscribe(r =>
       this.availableItems.set((r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName })))
@@ -204,6 +206,24 @@ export class LandedCostFormComponent implements OnInit {
       ),
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
+
+    const qp = this.route?.snapshot?.queryParams ?? {};
+    const qPiId = this.route?.snapshot?.queryParamMap?.get('purchaseInvoiceId') ?? qp['purchaseInvoiceId'];
+    const qPrId = this.route?.snapshot?.queryParamMap?.get('purchaseReceiptId') ?? qp['purchaseReceiptId'];
+    const qSeId = this.route?.snapshot?.queryParamMap?.get('stockEntryId') ?? qp['stockEntryId'];
+    if (qPiId) {
+      this.loadReceiptType = 'PurchaseInvoice';
+      this.loadReceiptId = qPiId;
+      this.loadItemsFromReceipt();
+    } else if (qPrId) {
+      this.loadReceiptType = 'PurchaseReceipt';
+      this.loadReceiptId = qPrId;
+      this.loadItemsFromReceipt();
+    } else if (qSeId) {
+      this.loadReceiptType = 'StockEntry';
+      this.loadReceiptId = qSeId;
+      this.loadItemsFromReceipt();
+    }
   }
 
   onReceiptTypeChanged(): void {
@@ -243,7 +263,7 @@ export class LandedCostFormComponent implements OnInit {
       companyId, receiptType: this.loadReceiptType, receiptIds: [this.loadReceiptId]
     }).subscribe({
       next: (items) => {
-        for (const it of items) {
+        for (const it of items ?? []) {
           this.form.items.push({
             receiptId: it.receiptId, receiptType: it.receiptType, itemId: it.itemId,
             quantity: it.quantity || 0, amount: it.amount || 0,
@@ -251,7 +271,8 @@ export class LandedCostFormComponent implements OnInit {
         }
         this.isDirty = true;
         this.loadReceiptId = '';
-      }
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 

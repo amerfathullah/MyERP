@@ -230,12 +230,13 @@ describe('PurchaseReceiptDetailComponent', () => {
     });
 
     it('hides Return Rejected Qty once all rejected qty is returned and hides return buttons on return receipts (PR #67404)', () => {
+      const routerMock = { navigate: vi.fn() };
       const warehouseMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
       const qiMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
       const injector = Injector.create({
         providers: [
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pr-1' } } } },
-          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: Router, useValue: routerMock },
           { provide: PurchaseReceiptService, useValue: { get: vi.fn().mockReturnValue(of({ id: 'pr-1', companyId: 'comp-1', items: [{ itemId: 'itm-1' }] })) } },
           { provide: PurchaseConversionService, useValue: {} },
           { provide: PurchaseReceiptStore, useValue: {} },
@@ -263,6 +264,12 @@ describe('PurchaseReceiptDetailComponent', () => {
       } as any;
       expect(comp.workflowActions.map(a => a.name)).toContain('returnRejected');
       expect(comp.workflowActions.map(a => a.name)).toContain('return');
+      expect(comp.workflowActions.map(a => a.name)).toContain('createLCV');
+
+      comp.onWorkflowAction('createLCV');
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/inventory/landed-costs/new'], {
+        queryParams: { purchaseReceiptId: 'pr-1' },
+      });
 
       // All rejected qty already returned -> button hidden even though original row has rejectedQty > 0
       comp.receipt = {

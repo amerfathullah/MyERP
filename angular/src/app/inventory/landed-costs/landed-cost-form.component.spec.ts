@@ -1,5 +1,5 @@
 import { Injector, runInInjectionContext } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
@@ -154,5 +154,49 @@ describe('LandedCostFormComponent Distribution Preview', () => {
     expect(comp.costCenters().map(cc => cc.id)).toEqual(['cc-c1-leaf']);
     expect(projectMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     expect(comp.projects().map(p => p.id)).toEqual(['proj-c1']);
+  });
+
+  it('auto-loads items when opened with purchaseInvoiceId or purchaseReceiptId queryParam and surfaces errors', () => {
+    const lcvServiceMock = {
+      getEligibleReceipts: vi.fn().mockReturnValue(of([])),
+      getReceiptItems: vi.fn()
+        .mockReturnValueOnce(of([{ receiptId: 'pi-9', receiptType: 'PurchaseInvoice', itemId: 'itm-1', quantity: 5, amount: 500 }]))
+        .mockReturnValueOnce(throwError(() => ({ error: { error: { data: { detail: 'Receipt already closed' } } } }))),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const companyLoad = vi.fn();
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParams: { purchaseInvoiceId: 'pi-9' } } } },
+        { provide: LandedCostVoucherService, useValue: lcvServiceMock },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: CompanyContextService, useValue: { load: companyLoad, currentCompanyId: () => 'comp-1' } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CostCenterService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new LandedCostFormComponent());
+    comp.ngOnInit();
+
+    expect(companyLoad).toHaveBeenCalled();
+    expect(comp.loadReceiptType).toBe('PurchaseInvoice');
+    expect(lcvServiceMock.getReceiptItems).toHaveBeenCalledWith({
+      companyId: 'comp-1',
+      receiptType: 'PurchaseInvoice',
+      receiptIds: ['pi-9'],
+    });
+    expect(comp.form.items).toEqual([
+      { receiptId: 'pi-9', receiptType: 'PurchaseInvoice', itemId: 'itm-1', quantity: 5, amount: 500 },
+    ]);
+
+    comp.loadReceiptId = 'pr-bad';
+    comp.loadItemsFromReceipt();
+    expect(toasterMock.error).toHaveBeenCalledWith('Receipt already closed');
   });
 });

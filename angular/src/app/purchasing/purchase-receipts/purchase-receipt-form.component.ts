@@ -56,6 +56,9 @@ export class PurchaseReceiptFormComponent implements OnInit {
     postingDate: [todayLocalDate(), Validators.required],
     purchaseOrderId: [''],
     supplierDeliveryNote: [''],
+    currencyCode: [this.companyContext.currentCurrency?.() || 'MYR'],
+    exchangeRate: [1],
+    useTransactionDateExchangeRate: [false],
     isReturn: [false],
     returnAgainstId: [''],
     notes: [''],
@@ -128,9 +131,15 @@ export class PurchaseReceiptFormComponent implements OnInit {
         // Clear existing items
         while (this.items.length > 0) this.items.removeAt(0);
 
-        // Auto-fill supplier if not already set
+        // Auto-fill supplier and FX from PO
         if (!this.form.get('supplierId')?.value && po.supplierId) {
           this.form.patchValue({ supplierId: po.supplierId });
+        }
+        if (po.currencyCode) {
+          this.form.patchValue({
+            currencyCode: po.currencyCode,
+            exchangeRate: po.exchangeRate && po.exchangeRate > 0 ? po.exchangeRate : 1,
+          });
         }
 
         // Add only items with pending receipt qty
@@ -355,7 +364,10 @@ export class PurchaseReceiptFormComponent implements OnInit {
           postingDate: pr.postingDate,
           purchaseOrderId: pr.purchaseOrderId ?? '',
           supplierDeliveryNote: pr.supplierDeliveryNote ?? '',
-          notes: '',
+          currencyCode: pr.currencyCode || this.companyContext.currentCurrency?.() || 'MYR',
+          exchangeRate: pr.exchangeRate && pr.exchangeRate > 0 ? pr.exchangeRate : 1,
+          useTransactionDateExchangeRate: pr.useTransactionDateExchangeRate ?? false,
+          notes: (pr as any).notes ?? '',
         });
         (pr.items ?? []).forEach((item: any) => {
           const itemGroup = this.fb.group({
@@ -377,8 +389,11 @@ export class PurchaseReceiptFormComponent implements OnInit {
     }
 
     // Handle return creation from detail page "Create Return" / "Return Rejected Qty" action
-    const returnAgainst = this.route.snapshot.queryParams['returnAgainst'];
-    const returnRejectedOnly = this.route.snapshot.queryParams['returnRejected'] === 'true';
+    const qp = this.route.snapshot?.queryParams ?? {};
+    const returnAgainst = qp['returnAgainst'];
+    const returnRejectedOnly = qp['returnRejected'] === 'true';
+    const qSupplierId = this.route.snapshot?.queryParamMap?.get('supplierId') ?? qp['supplierId'];
+    const qPurchaseOrderId = this.route.snapshot?.queryParamMap?.get('purchaseOrderId') ?? qp['purchaseOrderId'];
     if (returnAgainst && !this.isEditMode) {
       this.isReturn = true;
       this.form.patchValue({ isReturn: true, returnAgainstId: returnAgainst });
@@ -388,6 +403,9 @@ export class PurchaseReceiptFormComponent implements OnInit {
           supplierId: original.supplierId,
           warehouseId: original.warehouseId ?? '',
           purchaseOrderId: original.purchaseOrderId ?? '',
+          currencyCode: original.currencyCode || this.companyContext.currentCurrency?.() || 'MYR',
+          exchangeRate: original.exchangeRate && original.exchangeRate > 0 ? original.exchangeRate : 1,
+          useTransactionDateExchangeRate: original.useTransactionDateExchangeRate ?? false,
         });
         const mappedItems = this.mapOriginalReceiptItemsForReturn(original.items ?? [], returnRejectedOnly);
         mappedItems.forEach((mapped: any) => {
@@ -407,6 +425,15 @@ export class PurchaseReceiptFormComponent implements OnInit {
           this.items.push(itemGroup);
         });
       });
+    } else if (!this.isEditMode) {
+      if (qSupplierId) {
+        this.form.patchValue({ supplierId: qSupplierId });
+        this.onSupplierChanged();
+      }
+      if (qPurchaseOrderId) {
+        this.form.patchValue({ purchaseOrderId: qPurchaseOrderId });
+        this.onPurchaseOrderChanged();
+      }
     }
   }
 

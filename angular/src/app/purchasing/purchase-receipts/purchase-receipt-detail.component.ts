@@ -72,6 +72,7 @@ export class PurchaseReceiptDetailComponent implements OnInit {
         });
       }
       if (!this.receipt.isReturn) {
+        actions.push({ name: 'createLCV', label: '::CreateLandedCostVoucher', icon: 'coins', color: 'secondary' });
         actions.push({ name: 'return', label: '::CreateReturn', icon: 'rotate-left', color: 'warning' });
         const hasRejectedLeft = this.receipt.hasRejectedQtyToReturn !== undefined
           ? this.receipt.hasRejectedQtyToReturn
@@ -172,6 +173,11 @@ export class PurchaseReceiptDetailComponent implements OnInit {
         this.conversionService.convertPurchaseReceiptToInvoice(id).subscribe({
           next: (inv) => this.router.navigate(['/purchasing/invoices', inv.id]),
           error: (err: any) => this.handleError(err),
+        });
+        break;
+      case 'createLCV':
+        this.router.navigate(['/inventory/landed-costs/new'], {
+          queryParams: { purchaseReceiptId: id },
         });
         break;
       case 'cancel':

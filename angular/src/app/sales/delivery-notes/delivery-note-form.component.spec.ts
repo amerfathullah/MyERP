@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
 import { DeliveryNoteFormComponent } from './delivery-note-form.component';
 import { DeliveryNoteService } from '../../proxy/sales/delivery-note.service';
+import { SalesInvoiceService } from '../../proxy/sales/sales-invoice.service';
 import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
@@ -406,5 +407,53 @@ describe('DeliveryNoteFormComponent autoPickBatches', () => {
     comp.onSalesOrderChanged();
     expect(comp.form.get('currencyCode')?.value).toBe('EUR');
     expect(comp.form.get('exchangeRate')?.value).toBe(4.9);
+  });
+
+  it('prefills customer, warehouse, FX, and items when opened with salesInvoiceId queryParam', () => {
+    const siService = {
+      get: vi.fn().mockReturnValue(of({
+        id: 'si-77',
+        companyId: 'comp-1',
+        customerId: 'cust-7',
+        currencyCode: 'USD',
+        exchangeRate: 4.45,
+        items: [
+          { itemId: 'itm-1', description: 'Widget', quantity: 3, unitPrice: 120, taxAmount: 18, uom: 'Box', warehouseId: 'wh-si', salesOrderItemId: 'soi-9' },
+        ],
+      })),
+    };
+    const soService = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
+    const injector = Injector.create({
+      providers: [
+        FormBuilder,
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: { salesInvoiceId: 'si-77', customerId: 'cust-7' } } } },
+        { provide: DeliveryNoteService, useValue: {} },
+        { provide: SalesOrderService, useValue: soService },
+        { provide: SalesInvoiceService, useValue: siService },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PickListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: BatchService, useValue: { autoPickBatchesForDocument: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+        { provide: ToasterService, useValue: { warn: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() } },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new DeliveryNoteFormComponent());
+    comp.ngOnInit();
+
+    expect(siService.get).toHaveBeenCalledWith('si-77');
+    expect(comp.form.get('customerId')?.value).toBe('cust-7');
+    expect(comp.form.get('warehouseId')?.value).toBe('wh-si');
+    expect(comp.form.get('currencyCode')?.value).toBe('USD');
+    expect(comp.form.get('exchangeRate')?.value).toBe(4.45);
+    expect(comp.items.length).toBe(1);
+    expect(comp.items.at(0).get('itemId')?.value).toBe('itm-1');
+    expect(comp.items.at(0).get('quantity')?.value).toBe(3);
+    expect(comp.items.at(0).get('salesOrderItemId')?.value).toBe('soi-9');
   });
 });

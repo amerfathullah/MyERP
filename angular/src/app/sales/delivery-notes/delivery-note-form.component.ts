@@ -6,6 +6,7 @@ import { ReactiveFormsModule, FormBuilder, FormArray, Validators } from '@angula
 import { Router, ActivatedRoute } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { DeliveryNoteService } from '../../proxy/sales/delivery-note.service';
+import { SalesInvoiceService } from '../../proxy/sales/sales-invoice.service';
 import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
@@ -44,6 +45,7 @@ export class DeliveryNoteFormComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private itemService = inject(ItemService);
   private soService = inject(SalesOrderService);
+  private salesInvoiceService = inject(SalesInvoiceService, { optional: true });
   private toaster = inject(ToasterService);
   private l = inject(LocalizationService);
   private pickListService = inject(PickListService);
@@ -144,8 +146,11 @@ export class DeliveryNoteFormComponent implements OnInit {
       });
     }
 
-    // Handle return creation from detail page "Create Return" action
-    const returnAgainst = this.route.snapshot.queryParams['returnAgainst'];
+    // Handle return creation or quick-create from Sales Invoice / Customer
+    const qp = this.route.snapshot?.queryParams ?? {};
+    const returnAgainst = qp['returnAgainst'];
+    const qSalesInvoiceId = this.route.snapshot?.queryParamMap?.get('salesInvoiceId') ?? qp['salesInvoiceId'];
+    const qCustomerId = this.route.snapshot?.queryParamMap?.get('customerId') ?? qp['customerId'];
     if (returnAgainst && !this.isEditMode) {
       this.isReturn = true;
       this.form.patchValue({ isReturn: true, returnAgainstId: returnAgainst });
@@ -166,6 +171,37 @@ export class DeliveryNoteFormComponent implements OnInit {
           });
         });
       });
+    } else if (!this.isEditMode && qSalesInvoiceId && this.salesInvoiceService) {
+      this.salesInvoiceService.get(qSalesInvoiceId).subscribe({
+        next: (si) => {
+          const itemWarehouse = ((si.items ?? []) as any[]).find(i => i.warehouseId)?.warehouseId ?? (si as any).warehouseId ?? '';
+          this.form.patchValue({
+            companyId: si.companyId || this.form.get('companyId')?.value,
+            customerId: si.customerId || qCustomerId || '',
+            warehouseId: itemWarehouse,
+            currencyCode: si.currencyCode || this.companyContext.currentCurrency?.() || 'MYR',
+            exchangeRate: si.exchangeRate && si.exchangeRate > 0 ? si.exchangeRate : 1,
+          });
+          if (this.form.get('customerId')?.value) {
+            this.onCustomerChanged();
+          }
+          (si.items ?? []).forEach((item: any) => {
+            this.addItemRow({
+              itemId: item.itemId,
+              description: item.description,
+              quantity: Math.abs(item.quantity ?? 0),
+              unitPrice: item.unitPrice ?? 0,
+              taxAmount: item.taxAmount ?? 0,
+              uom: item.uom ?? 'Unit',
+              salesOrderItemId: item.salesOrderItemId ?? null,
+            });
+          });
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad')),
+      });
+    } else if (!this.isEditMode && qCustomerId) {
+      this.form.patchValue({ customerId: qCustomerId });
+      this.onCustomerChanged();
     }
   }
 
