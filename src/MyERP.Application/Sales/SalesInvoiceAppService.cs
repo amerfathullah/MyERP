@@ -158,7 +158,10 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             AllocatedPercentage = s.AllocatedPercentage,
             CommissionRate = s.CommissionRate
         });
-        await SalesTeamService.SetSalesTeamAsync("SalesInvoice", invoice.Id, eligibleAmount, inputs, invoice.IsReturn, invoice.ReturnAgainstId);
+        var linkedDnIds = invoice.DeliveryNoteId.HasValue ? new[] { invoice.DeliveryNoteId.Value } : null;
+        await SalesTeamService.SetSalesTeamAsync(
+            "SalesInvoice", invoice.Id, eligibleAmount, inputs,
+            invoice.IsReturn, invoice.ReturnAgainstId, invoice.AmendedFromId, linkedDnIds);
     }
 
     [Authorize(MyERPPermissions.SalesInvoices.Edit)]
@@ -179,7 +182,10 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             AllocatedPercentage = s.AllocatedPercentage,
             CommissionRate = s.CommissionRate
         });
-        await SalesTeamService.SetSalesTeamAsync("SalesInvoice", invoice.Id, eligibleAmount, inputs, invoice.IsReturn, invoice.ReturnAgainstId);
+        var linkedDnIds = invoice.DeliveryNoteId.HasValue ? new[] { invoice.DeliveryNoteId.Value } : null;
+        await SalesTeamService.SetSalesTeamAsync(
+            "SalesInvoice", invoice.Id, eligibleAmount, inputs,
+            invoice.IsReturn, invoice.ReturnAgainstId, invoice.AmendedFromId, linkedDnIds);
 
         var dto = ObjectMapper.Map<SalesInvoice, SalesInvoiceDto>(invoice);
         await AttachSalesTeamAsync(dto);

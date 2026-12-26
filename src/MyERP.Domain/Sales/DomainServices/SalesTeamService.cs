@@ -81,6 +81,9 @@ public class SalesTeamService : DomainService
 
     /// <summary>
     /// Validates, recalculates, and persists sales team entries for a transaction.
+    /// Per ERPNext PR #57964 (<c>selling_controller.py: validate_sales_team</c>), a disabled Sales Person
+    /// carried over from a source document (return source, amendment source, or linked Delivery Note on a
+    /// Sales Invoice) is allowed as a historical reference, while newly assigning a disabled Sales Person throws.
     /// </summary>
     public async Task<List<SalesTeamEntry>> SetSalesTeamAsync(
         string parentType,
@@ -88,7 +91,9 @@ public class SalesTeamService : DomainService
         decimal eligibleAmount,
         IEnumerable<SalesTeamAllocationInput>? inputRows,
         bool isReturn = false,
-        Guid? returnAgainstId = null)
+        Guid? returnAgainstId = null,
+        Guid? amendedFromId = null,
+        IEnumerable<Guid>? deliveryNoteIds = null)
     {
         Check.NotNullOrWhiteSpace(parentType, nameof(parentType));
         Check.NotDefaultOrNull<Guid>(parentId, nameof(parentId));
@@ -128,10 +133,18 @@ public class SalesTeamService : DomainService
                 .WithData("detail", $"Sales team allocated percentage must sum to exactly 100%. Current sum: {Math.Round(totalPercentage, 2)}%.");
         }
 
-        // 3. Validate sales persons exist and are enabled (group sales persons allowed per ERPNext PR #72064)
+        // 3. Validate sales persons exist and are enabled (group sales persons allowed per ERPNext PR #72064;
+        // disabled sales persons inherited from source documents allowed per ERPNext PR #57964)
         var spIds = rows.Select(r => r.SalesPersonId).Distinct().ToList();
         var spEntities = await _salesPersonRepository.GetListAsync(sp => spIds.Contains(sp.Id));
         var spDict = spEntities.ToDictionary(sp => sp.Id);
+
+        HashSet<Guid>? inheritedSalesPersonIds = null;
+        if (spDict.Values.Any(sp => !sp.IsEnabled))
+        {
+            inheritedSalesPersonIds = await GetInheritedSalesPersonIdsAsync(
+                parentType, isReturn, returnAgainstId, amendedFromId, deliveryNoteIds);
+        }
 
         foreach (var row in rows)
         {
@@ -141,7 +154,7 @@ public class SalesTeamService : DomainService
                     .WithData("entity", "SalesPerson")
                     .WithData("id", row.SalesPersonId);
             }
-            if (!sp.IsEnabled)
+            if (!sp.IsEnabled && (inheritedSalesPersonIds == null || !inheritedSalesPersonIds.Contains(sp.Id)))
             {
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                     .WithData("detail", $"Cannot assign Disabled Sales Person '{sp.Name}' to Sales Team.");
@@ -207,6 +220,60 @@ public class SalesTeamService : DomainService
         await _salesTeamRepository.InsertManyAsync(newEntries, autoSave: true);
 
         return newEntries;
+    }
+
+    /// <summary>
+    /// Resolves sales person IDs carried over from source documents per ERPNext PR #57964
+    /// (<c>get_sales_team_sources</c> / <c>get_inherited_sales_persons</c>):
+    /// - Return documents inherit from <paramref name="returnAgainstId"/>.
+    /// - Amended documents inherit from <paramref name="amendedFromId"/>.
+    /// - Sales Invoices inherit from linked <paramref name="deliveryNoteIds"/> (goods already delivered).
+    /// </summary>
+    private async Task<HashSet<Guid>> GetInheritedSalesPersonIdsAsync(
+        string parentType,
+        bool isReturn,
+        Guid? returnAgainstId,
+        Guid? amendedFromId,
+        IEnumerable<Guid>? deliveryNoteIds)
+    {
+        var inherited = new HashSet<Guid>();
+        var sameTypeSourceIds = new HashSet<Guid>();
+
+        if (isReturn && returnAgainstId.HasValue && returnAgainstId.Value != Guid.Empty)
+        {
+            sameTypeSourceIds.Add(returnAgainstId.Value);
+        }
+        if (amendedFromId.HasValue && amendedFromId.Value != Guid.Empty)
+        {
+            sameTypeSourceIds.Add(amendedFromId.Value);
+        }
+
+        if (sameTypeSourceIds.Count > 0)
+        {
+            var sameTypeIdsList = sameTypeSourceIds.ToList();
+            var sameTypeEntries = await _salesTeamRepository.GetListAsync(
+                e => e.ParentType == parentType && sameTypeIdsList.Contains(e.ParentId));
+            foreach (var entry in sameTypeEntries)
+            {
+                inherited.Add(entry.SalesPersonId);
+            }
+        }
+
+        if (string.Equals(parentType, "SalesInvoice", StringComparison.OrdinalIgnoreCase) && deliveryNoteIds != null)
+        {
+            var dnIdList = deliveryNoteIds.Where(id => id != Guid.Empty).Distinct().ToList();
+            if (dnIdList.Count > 0)
+            {
+                var dnEntries = await _salesTeamRepository.GetListAsync(
+                    e => e.ParentType == "DeliveryNote" && dnIdList.Contains(e.ParentId));
+                foreach (var entry in dnEntries)
+                {
+                    inherited.Add(entry.SalesPersonId);
+                }
+            }
+        }
+
+        return inherited;
     }
 
     /// <summary>

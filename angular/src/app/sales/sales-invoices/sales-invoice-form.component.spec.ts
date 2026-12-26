@@ -590,5 +590,43 @@ describe('SalesInvoice form calculations', () => {
       expect(comp.warehouses().map(w => w.id)).toEqual(['wh-2']);
       expect(taxTemplateMock.getActiveTemplates).toHaveBeenCalledWith('comp-2', expect.anything());
     });
+
+    it('keeps baseRoundedTotal and baseRoundingAdjustment consistent with baseGrandTotal (PR #62530)', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: {} } } },
+          { provide: TaxCalculationService, useValue: new TaxCalculationService() },
+          { provide: SalesInvoiceService, useValue: {} },
+          { provide: SalesOrderService, useValue: { getBillableSalesOrders: vi.fn().mockReturnValue(of([])) } },
+          { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: SalesPersonService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: PaymentTermsTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CurrencyExchangeService, useValue: {} },
+          { provide: PartyDetailsService, useValue: { getCustomerDetails: vi.fn().mockReturnValue(of({})) } },
+          { provide: TaxCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: TaxRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: TaxChargesTemplateService, useValue: { getActiveTemplates: vi.fn().mockReturnValue(of([])) } },
+          { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new SalesInvoiceFormComponent());
+
+      // Non-zero transaction rounding adjustment -> baseRoundingAdjustment = baseRoundedTotal - baseGrandTotal
+      const withAdj = comp.computeBaseRoundedTotals(100, 0.4, 448.15, 4.5);
+      expect(withAdj.baseRoundedTotal).toBe(450);
+      expect(withAdj.baseRoundingAdjustment).toBe(1.85);
+
+      // Zero transaction rounding adjustment -> baseRoundedTotal derived from baseGrandTotal + baseRoundingAdjustment
+      const withoutAdj = comp.computeBaseRoundedTotals(100, 0, 449.99, 4.5);
+      expect(withoutAdj.baseRoundingAdjustment).toBe(0);
+      expect(withoutAdj.baseRoundedTotal).toBe(449.99);
+    });
   });
 });

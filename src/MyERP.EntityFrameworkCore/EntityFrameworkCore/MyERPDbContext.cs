@@ -1697,6 +1697,8 @@ public class MyERPDbContext :
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.Status });
             b.HasIndex(x => new { x.TenantId, x.ItemId, x.WarehouseId, x.PostingDate });
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.VoucherId, x.VoucherType, x.Status });
+            // Per ERPNext PR #71047: partial index on open (Queued/InProgress) repost entries by company and posting date
+            b.HasIndex(x => new { x.TenantId, x.CompanyId, x.PostingDate }).HasFilter("\"Status\" IN (0, 1)");
         });
 
         // Payment Entry

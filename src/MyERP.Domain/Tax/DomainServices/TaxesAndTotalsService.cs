@@ -1483,6 +1483,62 @@ public class TaxesAndTotalsService : DomainService
 
         return computedBaseTaxAmount;
     }
+
+    /// <summary>
+    /// Keeps <c>base_rounded_total</c> and <c>base_rounding_adjustment</c> consistent with
+    /// <c>base_grand_total</c> and ledger posting on multi-currency invoices per ERPNext PR #62530
+    /// (<c>taxes_and_totals.py: set_rounded_total</c>):
+    /// - When transaction currency has a non-zero <paramref name="roundingAdjustment"/>, derives
+    ///   <c>base_rounding_adjustment = base_rounded_total - base_grand_total</c> so the converted
+    ///   receivable/payable matches payments and returns.
+    /// - When <paramref name="roundingAdjustment"/> is 0 and <paramref name="roundedTotal"/> is non-zero,
+    ///   derives <c>base_rounded_total = base_grand_total + base_rounding_adjustment</c> so converting
+    ///   <c>rounded_total</c> alone does not drift from row-wise <c>base_grand_total</c>.
+    /// </summary>
+    public static (decimal BaseRoundedTotal, decimal BaseRoundingAdjustment) CalculateConsistentBaseRoundedTotals(
+        decimal roundedTotal,
+        decimal roundingAdjustment,
+        decimal baseGrandTotal,
+        decimal exchangeRate,
+        int basePrecision = 2)
+    {
+        var rate = exchangeRate > 0m ? exchangeRate : 1m;
+        var baseRoundedTotal = Math.Round(roundedTotal * rate, basePrecision, MidpointRounding.AwayFromZero);
+        var baseRoundingAdjustment = Math.Round(roundingAdjustment * rate, basePrecision, MidpointRounding.AwayFromZero);
+
+        if (roundingAdjustment != 0m)
+        {
+            baseRoundingAdjustment = Math.Round(baseRoundedTotal - baseGrandTotal, basePrecision, MidpointRounding.AwayFromZero);
+        }
+        else if (roundedTotal != 0m)
+        {
+            baseRoundedTotal = Math.Round(baseGrandTotal + baseRoundingAdjustment, basePrecision, MidpointRounding.AwayFromZero);
+        }
+
+        return (baseRoundedTotal, baseRoundingAdjustment);
+    }
+
+    /// <summary>
+    /// Resolves the round-off GL entry amount in the round-off account's currency per ERPNext PR #62530
+    /// (<c>sales_invoice/services/gl_composer.py</c> &amp; <c>purchase_invoice/services/gl_composer.py</c>):
+    /// uses <paramref name="baseRoundingAdjustment"/> when the round-off account is denominated in the
+    /// company currency, and transaction-currency <paramref name="roundingAdjustment"/> otherwise.
+    /// </summary>
+    public static decimal ResolveRoundOffAccountCurrencyAmount(
+        string? roundOffAccountCurrency,
+        string? companyCurrency,
+        decimal baseRoundingAdjustment,
+        decimal roundingAdjustment)
+    {
+        if (!string.IsNullOrWhiteSpace(roundOffAccountCurrency)
+            && !string.IsNullOrWhiteSpace(companyCurrency)
+            && string.Equals(roundOffAccountCurrency.Trim(), companyCurrency.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return baseRoundingAdjustment;
+        }
+
+        return roundingAdjustment;
+    }
 }
 
 /// <summary>

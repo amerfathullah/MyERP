@@ -405,6 +405,30 @@ export class SalesInvoiceFormComponent implements OnInit {
     return Math.round((effectiveGrandTotal - paidAmount - totalAdvance + Number.EPSILON) * 100) / 100;
   }
 
+  /**
+   * Computes company-currency baseRoundedTotal and baseRoundingAdjustment keeping ledger consistency
+   * on multi-currency invoices per ERPNext PR #62530 (taxes_and_totals.js: set_rounded_total).
+   */
+  computeBaseRoundedTotals(
+    roundedTotal: number,
+    roundingAdjustment: number,
+    baseGrandTotal: number,
+    exchangeRate: number,
+  ): { baseRoundedTotal: number; baseRoundingAdjustment: number } {
+    const rate = exchangeRate > 0 ? exchangeRate : 1;
+    const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+    let baseRoundedTotal = round2(roundedTotal * rate);
+    let baseRoundingAdjustment = round2(roundingAdjustment * rate);
+
+    if (roundingAdjustment !== 0) {
+      baseRoundingAdjustment = round2(baseRoundedTotal - baseGrandTotal);
+    } else if (roundedTotal !== 0) {
+      baseRoundedTotal = round2(baseGrandTotal + baseRoundingAdjustment);
+    }
+
+    return { baseRoundedTotal, baseRoundingAdjustment };
+  }
+
   /** Discount percentage changed → compute amount */
   onDiscountPercentChanged(): void {
     const base = this.discountOn === 'NetTotal' ? this.calcResult.netTotal : this.calcResult.grandTotal;

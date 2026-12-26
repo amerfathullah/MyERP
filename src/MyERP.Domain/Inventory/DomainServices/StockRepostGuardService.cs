@@ -299,6 +299,73 @@ public class StockRepostGuardService : DomainService
                 .WithData("detail", "Parallel Reposting Count cannot be negative.");
         }
     }
+
+    /// <summary>
+    /// Returns true when a Stock Reconciliation SLE is batch-scoped (either via <c>has_batch_no</c>
+    /// or a non-empty <c>batch_no</c>) per ERPNext PR #65702 (<c>stock_ledger.py: is_batch_reco</c>).
+    /// </summary>
+    public static bool IsBatchStockReconciliation(bool hasBatchNo, string? batchNo)
+        => hasBatchNo || !string.IsNullOrWhiteSpace(batchNo);
+
+    /// <summary>
+    /// Determines whether a later Stock Reconciliation SLE resets the running balance for a backdated
+    /// stock entry per ERPNext PR #65702 (<c>stock_ledger.py: get_balance_setting_reco_condition</c>):
+    /// - A non-batch Stock Reconciliation resets the entire item-warehouse balance (returns <c>true</c>).
+    /// - A batch Stock Reconciliation only resets the balance when it counts at least one batch belonging
+    ///   to the entry (<paramref name="entryBatchNo"/> or <paramref name="entryBundleBatchNos"/>);
+    ///   entries for unrelated batches continue shifting their balances across the batch reconciliation.
+    /// </summary>
+    public static bool DoesStockReconciliationResetEntryBalance(
+        bool recoHasBatchNo,
+        string? recoBatchNo,
+        IEnumerable<string>? recoBundleBatchNos,
+        string? entryBatchNo,
+        IEnumerable<string>? entryBundleBatchNos)
+    {
+        if (!IsBatchStockReconciliation(recoHasBatchNo, recoBatchNo))
+        {
+            return true;
+        }
+
+        var entryBatches = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(entryBatchNo))
+        {
+            entryBatches.Add(entryBatchNo.Trim());
+        }
+        if (entryBundleBatchNos != null)
+        {
+            foreach (var b in entryBundleBatchNos)
+            {
+                if (!string.IsNullOrWhiteSpace(b))
+                {
+                    entryBatches.Add(b.Trim());
+                }
+            }
+        }
+
+        if (entryBatches.Count == 0)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(recoBatchNo) && entryBatches.Contains(recoBatchNo.Trim()))
+        {
+            return true;
+        }
+
+        if (recoBundleBatchNos != null)
+        {
+            foreach (var b in recoBundleBatchNos)
+            {
+                if (!string.IsNullOrWhiteSpace(b) && entryBatches.Contains(b.Trim()))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 }
 
 public sealed record PostDeliveryBilledItemLink(
