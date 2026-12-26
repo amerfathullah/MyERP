@@ -105,4 +105,40 @@ describe('DeliveryNoteListComponent', () => {
     expect(toasterMock.error).toHaveBeenLastCalledWith('Delivery notes span multiple customers');
     expect(comp.isCreatingInvoice()).toBe(false);
   });
+
+  it('creates Delivery Trip from selected Delivery Notes in their company and warns on mixed companies (PR #65580)', () => {
+    const routerMock = { navigate: vi.fn() };
+    storeMock.entities.set([
+      { id: 'dn-1', status: 'Submitted', companyId: 'co-east' },
+      { id: 'dn-2', status: 'Submitted', companyId: 'co-east' },
+      { id: 'dn-3', status: 'Submitted', companyId: 'co-west' },
+    ]);
+
+    const injector = Injector.create({
+      providers: [
+        { provide: DeliveryNoteStore, useValue: storeMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: signal('co-active') } },
+        { provide: SalesInvoiceService, useValue: { createFromDeliveryNotes: vi.fn() } },
+        { provide: DeliveryNoteService, useValue: dnServiceMock },
+        { provide: Router, useValue: routerMock },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new DeliveryNoteListComponent());
+
+    // Same-company selection navigates with the DN's companyId (not active company)
+    comp.selectedDnIds.set(new Set(['dn-1', 'dn-2']));
+    comp.createDeliveryTripFromSelected();
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/inventory/delivery-trips/new'], {
+      queryParams: { companyId: 'co-east', deliveryNoteIds: 'dn-1,dn-2' },
+    });
+
+    // Mixed-company selection warns and does not navigate
+    routerMock.navigate.mockClear();
+    comp.selectedDnIds.set(new Set(['dn-1', 'dn-3']));
+    comp.createDeliveryTripFromSelected();
+    expect(routerMock.navigate).not.toHaveBeenCalled();
+    expect(toasterMock.warn).toHaveBeenCalledWith('::SelectDocumentsFromSameCompany');
+  });
 });

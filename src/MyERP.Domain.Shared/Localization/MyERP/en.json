@@ -4397,6 +4397,7 @@
     "TwoWayAlternativeHelp": "When checked, both items can be used as alternatives for each other.",
     "DeliveryTrips": "Delivery Trips",
     "NewDeliveryTrip": "New Delivery Trip",
+    "SelectDocumentsFromSameCompany": "Please select documents from the same company",
     "EditDeliveryTrip": "Edit Delivery Trip",
     "TripNumber": "Trip Number",
     "Driver": "Driver",

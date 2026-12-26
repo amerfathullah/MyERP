@@ -80,6 +80,9 @@
                 }
                 <i class="fa fa-file-invoice me-1"></i> {{ '::CreateInvoice' | abpLocalization }}
               </button>
+              <button class="btn btn-info btn-sm" (click)="createDeliveryTripFromSelected()">
+                <i class="fa fa-route me-1"></i> {{ '::NewDeliveryTrip' | abpLocalization }}
+              </button>
               <button class="btn btn-outline-secondary btn-sm" (click)="clearSelection()">
                 {{ '::ClearSelection' | abpLocalization }}
               </button>

@@ -1534,6 +1534,134 @@ public class PickListManager : DomainService
         return Math.Round(orderedQty, precision, MidpointRounding.AwayFromZero)
             >= Math.Round(stockQty, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Computes the total packed component quantity for <paramref name="bundles"/> whole bundles,
+    /// rounding each packed row's quantity to <paramref name="precision"/> the way a Delivery Note
+    /// packs it per ERPNext PR #65114 (<c>pick_list.py: get_packed_bundle_qty</c>).
+    /// </summary>
+    public static decimal GetPackedBundleQty(
+        int bundles,
+        IReadOnlyList<decimal> qtyPerBundleRows,
+        int precision = 4)
+    {
+        if (bundles <= 0 || qtyPerBundleRows == null || qtyPerBundleRows.Count == 0)
+        {
+            return 0m;
+        }
+
+        decimal total = 0m;
+        for (var i = 0; i < qtyPerBundleRows.Count; i++)
+        {
+            total += Math.Round(bundles * qtyPerBundleRows[i], precision, MidpointRounding.AwayFromZero);
+        }
+
+        return total;
+    }
+
+    /// <summary>
+    /// Returns the maximum number of whole Product Bundles that fit inside <paramref name="pickedQty"/>
+    /// when each packed row is rounded to <paramref name="precision"/> per ERPNext PR #65114
+    /// (<c>pick_list.py: get_whole_bundle_count</c>).
+    /// </summary>
+    public static int GetWholeBundleCount(
+        decimal pickedQty,
+        IReadOnlyList<decimal> qtyPerBundleRows,
+        int precision = 4)
+    {
+        if (qtyPerBundleRows == null || qtyPerBundleRows.Count == 0)
+        {
+            return 0;
+        }
+
+        var sumPerBundle = qtyPerBundleRows.Sum();
+        if (sumPerBundle <= 0m)
+        {
+            return 0;
+        }
+
+        var roundedPicked = Math.Round(pickedQty, precision, MidpointRounding.AwayFromZero);
+        if (roundedPicked <= 0m)
+        {
+            return 0;
+        }
+
+        var bundles = (int)Math.Floor(roundedPicked / sumPerBundle);
+        while (GetPackedBundleQty(bundles + 1, qtyPerBundleRows, precision) <= roundedPicked)
+        {
+            bundles++;
+        }
+
+        while (bundles > 0 && GetPackedBundleQty(bundles, qtyPerBundleRows, precision) > roundedPicked)
+        {
+            bundles--;
+        }
+
+        return bundles;
+    }
+
+    /// <summary>
+    /// Returns the Sales Order packed row reference carried onto a downstream document's packed row
+    /// per ERPNext PR #66123 (<c>packed_item.py: get_sales_order_packed_item</c>): only set on
+    /// non-return downstream documents (not on the Sales Order itself).
+    /// </summary>
+    public static string? GetSalesOrderPackedItemReference(
+        string? docType,
+        bool isReturn,
+        string? sourceOrderPackedItemId)
+    {
+        if (isReturn
+            || string.IsNullOrWhiteSpace(sourceOrderPackedItemId)
+            || string.Equals(docType?.Trim(), "Sales Order", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(docType?.Trim(), "SalesOrder", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return sourceOrderPackedItemId.Trim();
+    }
+
+    /// <summary>
+    /// Resolves the lookup key for matching an unsaved document's packed row against its stale packed
+    /// table per ERPNext PR #66123 (<c>packed_item.py: get_indexed_packed_items_table</c> &amp;
+    /// <c>add_packed_item_row</c>): prefers <paramref name="salesOrderPackedItemId"/> on new unsaved
+    /// documents so deleting an earlier row does not shift <c>idx</c> onto the wrong packed row.
+    /// </summary>
+    public static (Guid ParentItemId, Guid ComponentItemId, string RowKey) ResolvePackedRowLookupKey(
+        bool isNewDocument,
+        Guid parentItemId,
+        Guid componentItemId,
+        string parentRowKey,
+        string? salesOrderPackedItemId)
+    {
+        var effectiveKey = isNewDocument && !string.IsNullOrWhiteSpace(salesOrderPackedItemId)
+            ? salesOrderPackedItemId.Trim()
+            : parentRowKey;
+
+        return (parentItemId, componentItemId, effectiveKey);
+    }
+
+    /// <summary>
+    /// Returns the packed row IDs that require automatic Serial and Batch Bundle creation per
+    /// ERPNext PR #65429 (<c>selling_controller.py: make_packed_item_bundles</c>):
+    /// bundles for packed rows are auto-created only at submit (once row quantities are final),
+    /// never during draft saves or returns, and only for rows that do not already have a bundle.
+    /// </summary>
+    public static List<Guid> GetPackedRowsNeedingBundlesAtSubmit(
+        bool isSubmitPhase,
+        bool isReturn,
+        IEnumerable<(Guid PackedRowId, Guid? SerialAndBatchBundleId)>? packedRows)
+    {
+        if (!isSubmitPhase || isReturn || packedRows == null)
+        {
+            return new List<Guid>();
+        }
+
+        return packedRows
+            .Where(r => r.PackedRowId != Guid.Empty && (!r.SerialAndBatchBundleId.HasValue || r.SerialAndBatchBundleId.Value == Guid.Empty))
+            .Select(r => r.PackedRowId)
+            .ToList();
+    }
 }
 
 public readonly record struct PickListOrderHoldRow(

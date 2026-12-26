@@ -203,6 +203,36 @@ export class DeliveryNoteListComponent implements OnInit {
     });
   }
 
+  /**
+   * Navigates to New Delivery Trip carrying the selected Delivery Notes' companyId
+   * per ERPNext PR #65580 (delivery_note_list.js), rejecting mixed-company selections.
+   */
+  createDeliveryTripFromSelected(): void {
+    const ids = Array.from(this.selectedDnIds());
+    if (ids.length === 0) return;
+
+    const selectedDocs: any[] = ids
+      .map(id => this.store.entities().find((dn: any) => dn.id === id))
+      .filter(Boolean);
+    if (selectedDocs.length === 0) return;
+
+    const distinctCompanies = new Set(
+      selectedDocs.map(dn => dn.companyId).filter((c): c is string => !!c),
+    );
+    if (distinctCompanies.size > 1) {
+      this.toaster.warn(this.l.instant('::SelectDocumentsFromSameCompany'));
+      return;
+    }
+
+    const companyId = selectedDocs[0].companyId || this.companyContext.currentCompanyId();
+    this.router.navigate(['/inventory/delivery-trips/new'], {
+      queryParams: {
+        companyId,
+        deliveryNoteIds: ids.join(','),
+      },
+    });
+  }
+
   recalculateReturnedBillingStatus(): void {
     this.isRecalculatingBilling.set(true);
     this.dnService.recalculateReturnedDeliveryNotesBillingStatus().subscribe({
