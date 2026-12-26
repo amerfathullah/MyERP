@@ -973,6 +973,68 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return "Off";
     }
+
+    /// <summary>
+    /// Returns true when <paramref name="accountedQty"/> exceeds <paramref name="forQuantity"/>
+    /// but remains within the configured Work Order overproduction percentage per ERPNext PR #72741
+    /// (<c>JobCard.is_within_overproduction</c>):
+    /// disallowed when tracking semi-finished goods or when any <paramref name="pendingQty"/> or
+    /// <paramref name="processLossQty"/> is recorded.
+    /// </summary>
+    public static bool IsWithinOverproduction(
+        decimal accountedQty,
+        decimal forQuantity,
+        decimal pendingQty,
+        decimal processLossQty,
+        decimal overproductionPercentage,
+        bool trackSemiFinishedGoods = false,
+        int precision = 4)
+    {
+        if (trackSemiFinishedGoods || pendingQty != 0m || processLossQty != 0m || overproductionPercentage <= 0m)
+        {
+            return false;
+        }
+
+        var roundedAccounted = Math.Round(accountedQty, precision, MidpointRounding.AwayFromZero);
+        var roundedForQty = Math.Round(forQuantity, precision, MidpointRounding.AwayFromZero);
+        var allowed = Math.Round(forQuantity + (forQuantity * overproductionPercentage / 100m), precision, MidpointRounding.AwayFromZero);
+        return roundedForQty < roundedAccounted && roundedAccounted <= allowed;
+    }
+
+    /// <summary>
+    /// Validates that <c>CompletedQty + ProcessLossQty + PendingQty</c> equals <c>ForQuantity</c>,
+    /// or stays within allowed overproduction when <c>ProcessLossQty == 0</c> and <c>PendingQty == 0</c>
+    /// per ERPNext PR #72741 (<c>JobCard.validate_for_qty</c>).
+    /// </summary>
+    public void ValidateAccountedQuantities(
+        decimal overproductionPercentage = 0m,
+        bool trackSemiFinishedGoods = false,
+        int precision = 4)
+    {
+        if (ForQuantity <= 0m)
+        {
+            return;
+        }
+
+        var accountedQty = Math.Round(CompletedQty + ProcessLossQty + PendingQty, precision, MidpointRounding.AwayFromZero);
+        var targetQty = Math.Round(ForQuantity, precision, MidpointRounding.AwayFromZero);
+        if (accountedQty == targetQty)
+        {
+            return;
+        }
+
+        if (IsWithinOverproduction(accountedQty, ForQuantity, PendingQty, ProcessLossQty, overproductionPercentage, trackSemiFinishedGoods, precision))
+        {
+            return;
+        }
+
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("completedQty", CompletedQty)
+            .WithData("processLossQty", ProcessLossQty)
+            .WithData("pendingQty", PendingQty)
+            .WithData("forQuantity", ForQuantity)
+            .WithData("detail", $"Total Completed Qty ({CompletedQty}), Process Loss Qty ({ProcessLossQty}) and Pending Qty ({PendingQty}) must add up to the Qty to Manufacture ({ForQuantity}).");
+    }
 }
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>

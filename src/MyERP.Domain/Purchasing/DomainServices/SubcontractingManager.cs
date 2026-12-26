@@ -138,11 +138,15 @@ public class SubcontractingManager : DomainService
     {
         var sco = await _scoRepository.GetAsync(receipt.SubcontractingOrderId);
 
-        if (sco.Status == SubcontractingOrderStatus.Cancelled)
+        // Per ERPNext PR #72680: block cancelled orders always, and block closed orders for non-return receipts;
+        // allow subcontract returns against a Closed Subcontracting Order without reopening it.
+        if (sco.Status == SubcontractingOrderStatus.Cancelled
+            || (sco.Status == SubcontractingOrderStatus.Closed && !receipt.IsReturn))
         {
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("documentType", "SubcontractingOrder")
-                .WithData("status", sco.Status.ToString());
+                .WithData("status", sco.Status.ToString())
+                .WithData("detail", $"Subcontracting Order {sco.OrderNumber} is cancelled or closed.");
         }
 
         // Per ERPNext PR #58965: Project validation across subcontracting flow

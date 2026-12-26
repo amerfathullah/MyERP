@@ -79,21 +79,38 @@ public class BatchWiseBalanceHistoryAppService : ApplicationService, IBatchWiseB
         var fromDate = input.FromDate?.Date;
 
         // 1. Warehouses
-        var whQuery = await _warehouseRepository.GetQueryableAsync();
-        whQuery = whQuery.Where(w => !w.IsGroup && w.IsActive);
+        // Per ERPNext PR #72498:
+        // - When a group warehouse is selected, include all its descendant leaf warehouses.
+        // - Apply WarehouseType filter only when no specific WarehouseId is selected (so WarehouseType
+        //   never widens or conflicts with an explicitly chosen warehouse).
+        var allWhQuery = await _warehouseRepository.GetQueryableAsync();
         if (input.CompanyId.HasValue && input.CompanyId.Value != Guid.Empty)
         {
-            whQuery = whQuery.Where(w => w.CompanyId == input.CompanyId.Value);
+            allWhQuery = allWhQuery.Where(w => w.CompanyId == input.CompanyId.Value);
         }
+        var allCompanyWarehouses = allWhQuery.ToList();
+
+        IEnumerable<Warehouse> filteredWarehouses;
         if (input.WarehouseId.HasValue && input.WarehouseId.Value != Guid.Empty)
         {
-            whQuery = whQuery.Where(w => w.Id == input.WarehouseId.Value);
+            var descendantIds = HierarchyTreeHelper.ExpandDescendantIds(
+                input.WarehouseId.Value,
+                allCompanyWarehouses,
+                w => w.Id,
+                w => w.ParentWarehouseId);
+            filteredWarehouses = allCompanyWarehouses
+                .Where(w => !w.IsGroup && w.IsActive && descendantIds.Contains(w.Id));
         }
-        if (input.WarehouseType.HasValue)
+        else
         {
-            whQuery = whQuery.Where(w => w.WarehouseType == input.WarehouseType.Value);
+            filteredWarehouses = allCompanyWarehouses.Where(w => !w.IsGroup && w.IsActive);
+            if (input.WarehouseType.HasValue)
+            {
+                filteredWarehouses = filteredWarehouses.Where(w => w.WarehouseType == input.WarehouseType.Value);
+            }
         }
-        var warehouses = whQuery.ToList();
+
+        var warehouses = filteredWarehouses.ToList();
         var warehousesById = warehouses.ToDictionary(w => w.Id, w => w.Name);
         var targetWarehouseIds = warehouses.Select(w => w.Id).ToHashSet();
 

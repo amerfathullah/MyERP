@@ -243,4 +243,57 @@ public abstract class PutawayRuleAppServiceTests<TStartupModule> : MyERPApplicat
             ex.Code.ShouldBe(MyERPDomainErrorCodes.ItemNotStockItem);
         });
     }
+
+    [Fact]
+    public async Task ToggleAndUpdate_AllowsDisablingOverCapacityRuleAndBlocksReEnabling_PR72440()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepository = GetRequiredService<IRepository<Company, Guid>>();
+            var itemRepository = GetRequiredService<IRepository<Item, Guid>>();
+            var warehouseRepository = GetRequiredService<IRepository<Warehouse, Guid>>();
+            var binRepository = GetRequiredService<IRepository<Bin, Guid>>();
+            var appService = GetRequiredService<IPutawayRuleAppService>();
+
+            var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "Putaway OverCap Co"), autoSave: true);
+            var item = await itemRepository.InsertAsync(
+                new Item(Guid.NewGuid(), company.Id, "PUT-OC-01", "OverCap Item", ItemType.Goods), autoSave: true);
+            var warehouse = await warehouseRepository.InsertAsync(
+                new Warehouse(Guid.NewGuid(), company.Id, "OverCap WH"), autoSave: true);
+
+            var rule = await appService.CreateAsync(new CreateUpdatePutawayRuleDto
+            {
+                CompanyId = company.Id,
+                ItemId = item.Id,
+                WarehouseId = warehouse.Id,
+                StockCapacity = 10m,
+                Priority = 1,
+            });
+
+            // Warehouse stock rises above rule capacity (e.g. 25 > 10)
+            await binRepository.InsertAsync(new Bin(Guid.NewGuid(), item.Id, warehouse.Id)
+            {
+                ActualQty = 25m,
+            }, autoSave: true);
+
+            // PR #72440: disabling an over-capacity rule succeeds, and updating while disabled succeeds
+            await appService.ToggleAsync(rule.Id);
+            var disabled = await appService.GetAsync(rule.Id);
+            disabled.IsEnabled.ShouldBeFalse();
+
+            var updated = await appService.UpdateAsync(rule.Id, new CreateUpdatePutawayRuleDto
+            {
+                CompanyId = company.Id,
+                ItemId = item.Id,
+                WarehouseId = warehouse.Id,
+                StockCapacity = 10m,
+                Priority = 2,
+            });
+            updated.Priority.ShouldBe(2);
+
+            // Re-enabling while warehouse is still over capacity is rejected
+            var ex = await Should.ThrowAsync<BusinessException>(() => appService.ToggleAsync(rule.Id));
+            ex.Code.ShouldBe(MyERPDomainErrorCodes.PutawayRuleCapacityBelowStock);
+        });
+    }
 }

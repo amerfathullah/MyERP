@@ -111,9 +111,9 @@ public class PutawayRuleAppService : ApplicationService, IPutawayRuleAppService
 
     /// <summary>
     /// Mirrors ERPNext PutawayRule.validate: duplicate rule, warehouse/company match,
-    /// capacity vs existing stock level, and priority floor.
+    /// capacity vs existing stock level (skipped when disabled per PR #72440), and priority floor.
     /// </summary>
-    private async Task ValidateRuleAsync(CreateUpdatePutawayRuleDto input, Guid? existingRuleId)
+    private async Task ValidateRuleAsync(CreateUpdatePutawayRuleDto input, Guid? existingRuleId, bool isEnabled = true)
     {
         if (input.StockCapacity <= 0)
         {
@@ -171,9 +171,11 @@ public class PutawayRuleAppService : ApplicationService, IPutawayRuleAppService
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.PutawayRuleDuplicate);
         }
 
-        // Capacity below what the warehouse already holds would make the rule permanently
+        // Capacity below what the warehouse already holds would make an active rule permanently
         // unusable (free space negative), so reject it up front like ERPNext does.
-        if (input.ItemId.HasValue)
+        // Per ERPNext PR #72440: skip capacity check when the rule is disabled so over-capacity
+        // rules can be disabled/saved without being blocked.
+        if (isEnabled && input.ItemId.HasValue)
         {
             var binRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Bin, Guid>>();
             var bin = await binRepo.FindAsync(b => b.ItemId == input.ItemId.Value && b.WarehouseId == input.WarehouseId);
@@ -214,9 +216,9 @@ public class PutawayRuleAppService : ApplicationService, IPutawayRuleAppService
     [Authorize(MyERPPermissions.Warehouses.Edit)]
     public async Task<PutawayRuleDto> UpdateAsync(Guid id, CreateUpdatePutawayRuleDto input)
     {
-        await ValidateRuleAsync(input, existingRuleId: id);
-
         var rule = await _repository.GetAsync(id);
+        await ValidateRuleAsync(input, existingRuleId: id, isEnabled: rule.IsEnabled);
+
         rule.ItemId = input.ItemId;
         rule.ItemGroupId = input.ItemGroupId;
         rule.WarehouseId = input.WarehouseId;
@@ -239,7 +241,23 @@ public class PutawayRuleAppService : ApplicationService, IPutawayRuleAppService
     public async Task ToggleAsync(Guid id)
     {
         var rule = await _repository.GetAsync(id);
-        rule.IsEnabled = !rule.IsEnabled;
+        var nextEnabled = !rule.IsEnabled;
+
+        // Per ERPNext PR #72440: disabling an over-capacity rule is always allowed,
+        // while re-enabling validates that stock capacity covers current warehouse stock.
+        if (nextEnabled && rule.ItemId.HasValue)
+        {
+            var binRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Bin, Guid>>();
+            var bin = await binRepo.FindAsync(b => b.ItemId == rule.ItemId.Value && b.WarehouseId == rule.WarehouseId);
+            if (bin != null && rule.StockCapacity < bin.ActualQty)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.PutawayRuleCapacityBelowStock)
+                    .WithData("capacity", rule.StockCapacity)
+                    .WithData("balance", bin.ActualQty);
+            }
+        }
+
+        rule.IsEnabled = nextEnabled;
         await _repository.UpdateAsync(rule);
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();

@@ -906,6 +906,27 @@ public class BillOfMaterials : FullAuditedAggregateRoot<Guid>, IMultiTenant
             baseTotalCost,
             shouldUpdateParentBoms);
     }
+
+    /// <summary>
+    /// Returns a warning message on BOM submit when the BOM carries operating cost under perpetual
+    /// inventory but the Company has no Default Operating Cost Account configured per ERPNext PR #72554
+    /// (<c>BOM.warn_missing_operating_cost_account</c>); returns <c>null</c> when no warning is needed.
+    /// </summary>
+    public static string? GetMissingOperatingCostAccountWarning(
+        decimal operatingCost,
+        bool enablePerpetualInventory,
+        Guid? defaultOperatingCostAccountId,
+        string companyName)
+    {
+        if (operatingCost == 0m
+            || !enablePerpetualInventory
+            || (defaultOperatingCostAccountId.HasValue && defaultOperatingCostAccountId.Value != Guid.Empty))
+        {
+            return null;
+        }
+
+        return $"This BOM has an operating cost, but Company {companyName} has no Default Operating Cost Account. Set it before finishing Work Orders, or their Manufacture entries may need an Expense Account on the operating cost rows.";
+    }
 }
 
 public readonly record struct BomRoundedCostSummary(

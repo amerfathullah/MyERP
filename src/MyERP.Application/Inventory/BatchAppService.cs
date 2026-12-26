@@ -107,6 +107,13 @@ public class BatchAppService : ApplicationService, IBatchAppService
             batch.EvaluateBatchwiseValuation(item.ValuationMethod, doNotUseBatchwiseValuation);
         }
 
+        // Per ERPNext PR #72571: default ManufacturingDate to today BEFORE validating expiry date,
+        // so a batch saved with only a past ExpiryDate is rejected against the default manufacturing date.
+        if (!batch.ManufacturingDate.HasValue)
+        {
+            batch.ManufacturingDate = DateTime.UtcNow.Date;
+        }
+
         if (batch.ManufacturingDate.HasValue && batch.ShelfLifeInDays.HasValue && !batch.ExpiryDate.HasValue)
             batch.SetExpiryFromShelfLife();
 

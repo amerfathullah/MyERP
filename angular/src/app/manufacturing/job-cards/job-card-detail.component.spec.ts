@@ -4,7 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
-import { JobCardDetailComponent, computeJobCardElapsedSeconds, rescaleJobCardRawMaterialsInPlace } from './job-card-detail.component';
+import { JobCardDetailComponent, computeJobCardElapsedSeconds, rescaleJobCardRawMaterialsInPlace, reconcileJobCardCompletionDialog } from './job-card-detail.component';
 import { JobCardService } from '../../proxy/manufacturing/job-card.service';
 
 describe('JobCardDetailComponent', () => {
@@ -205,5 +205,51 @@ describe('JobCardDetailComponent', () => {
         inspectionType: 2,
       },
     });
+  });
+
+  it('allows overproduction within percentage and prevents process-loss reset loop (PRs #72741, #72805)', () => {
+    // Overproduction allowed when overproductionPercentage > 0 and no process loss
+    const over = reconcileJobCardCompletionDialog('completedQty', {
+      forQuantity: 10,
+      completedQty: 12,
+      pendingQty: 0,
+      processLossQty: 0,
+      overproductionPercentage: 20,
+    });
+    expect(over.error).toBeNull();
+    expect(over.pendingQty).toBe(0);
+
+    // Overproduction blocked when overproductionPercentage is 0
+    const blocked = reconcileJobCardCompletionDialog('completedQty', {
+      forQuantity: 10,
+      completedQty: 12,
+      pendingQty: 0,
+      processLossQty: 0,
+      overproductionPercentage: 0,
+    });
+    expect(blocked.error).toContain('10');
+    expect(blocked.completedQty).toBe(10);
+
+    // PR #72805: entering processLossQty after overproduction clamps max to 0 and resets to 0
+    const lossAfterOver = reconcileJobCardCompletionDialog('processLossQty', {
+      forQuantity: 10,
+      completedQty: 12,
+      pendingQty: 0,
+      processLossQty: 1,
+      overproductionPercentage: 20,
+    });
+    expect(lossAfterOver.error).toBe('Process Loss Quantity cannot be greater than 0');
+    expect(lossAfterOver.processLossQty).toBe(0);
+
+    // PR #72805: subsequent processLossQty === 0 change exits cleanly with no error/loop
+    const resetZero = reconcileJobCardCompletionDialog('processLossQty', {
+      forQuantity: 10,
+      completedQty: 12,
+      pendingQty: 0,
+      processLossQty: 0,
+      overproductionPercentage: 20,
+    });
+    expect(resetZero.error).toBeNull();
+    expect(resetZero.processLossQty).toBe(0);
   });
 });

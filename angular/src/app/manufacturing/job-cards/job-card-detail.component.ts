@@ -143,6 +143,89 @@ export function rescaleJobCardRawMaterialsInPlace(
   return currentRows;
 }
 
+export interface JobCardCompletionDialogState {
+  forQuantity: number;
+  completedQty: number;
+  pendingQty: number;
+  processLossQty: number;
+  overproductionPercentage?: number;
+}
+
+export interface JobCardCompletionDialogResult {
+  completedQty: number;
+  pendingQty: number;
+  processLossQty: number;
+  error: string | null;
+}
+
+/**
+ * Reconciles Completed / Pending / Process Loss quantities in the Job Card Complete dialog
+ * per ERPNext PR #72741 (allow completed qty within overproduction percentage when no process
+ * loss or pending qty exists) and PR #72805 (return early when remaining < 0 with zero process
+ * loss and clamp max process loss / pending qty to >= 0 so dialog never freezes in a reset loop).
+ */
+export function reconcileJobCardCompletionDialog(
+  changedField: 'completedQty' | 'pendingQty' | 'processLossQty',
+  state: JobCardCompletionDialogState,
+  precision = 4,
+): JobCardCompletionDialogResult {
+  const round = (v: number) => Math.round(v * 10 ** precision) / 10 ** precision;
+  const canOverproduce = (state.overproductionPercentage ?? 0) > 0;
+  let { completedQty, pendingQty, processLossQty } = state;
+  const forQuantity = state.forQuantity;
+
+  if (changedField === 'completedQty') {
+    const remaining = round(forQuantity - completedQty - processLossQty);
+    if (remaining < 0 && canOverproduce && !processLossQty) {
+      return { completedQty, pendingQty: 0, processLossQty, error: null };
+    }
+    if (remaining < 0) {
+      const maxCompleted = round(Math.max(forQuantity - processLossQty, 0));
+      return {
+        completedQty: maxCompleted,
+        pendingQty: 0,
+        processLossQty,
+        error: `Completed Quantity cannot be greater than ${maxCompleted}`,
+      };
+    }
+    return { completedQty, pendingQty: remaining, processLossQty, error: null };
+  }
+
+  if (changedField === 'pendingQty') {
+    const computedLoss = round(forQuantity - completedQty - pendingQty);
+    if (computedLoss < 0 && canOverproduce && !pendingQty) {
+      return { completedQty, pendingQty: 0, processLossQty: 0, error: null };
+    }
+    if (computedLoss < 0) {
+      const maxPending = round(Math.max(forQuantity - completedQty, 0));
+      return {
+        completedQty,
+        pendingQty: 0,
+        processLossQty,
+        error: `Pending Quantity cannot be greater than ${maxPending}`,
+      };
+    }
+    return { completedQty, pendingQty, processLossQty: computedLoss, error: null };
+  }
+
+  // changedField === 'processLossQty'
+  const remaining = round(forQuantity - completedQty - processLossQty);
+  if (remaining < 0 && !processLossQty) {
+    // PR #72805: after overproduction, setting processLossQty to 0 must not loop/throw
+    return { completedQty, pendingQty: 0, processLossQty: 0, error: null };
+  }
+  if (remaining < 0) {
+    const maxLoss = round(Math.max(forQuantity - completedQty, 0));
+    return {
+      completedQty,
+      pendingQty,
+      processLossQty: 0,
+      error: `Process Loss Quantity cannot be greater than ${maxLoss}`,
+    };
+  }
+  return { completedQty, pendingQty: remaining, processLossQty, error: null };
+}
+
 @Component({
   selector: 'app-job-card-detail', standalone: true,
   imports: [BreadcrumbComponent, CommonModule, RouterModule, FormsModule, PageModule, LocalizationPipe, ActivityLogComponent, DocumentConnectionsComponent],

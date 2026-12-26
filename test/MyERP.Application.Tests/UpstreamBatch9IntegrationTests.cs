@@ -327,4 +327,46 @@ public abstract class UpstreamBatch9IntegrationTests<TStartupModule> : MyERPAppl
             ex.Code.ShouldBe(MyERPDomainErrorCodes.CompanyMismatch);
         });
     }
+
+    [Fact]
+    public async Task BatchAppService_CreateAsync_WithOnlyPastExpiryDate_ValidatesAgainstDefaultTodayManufacturingDate_PR72571()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var batchAppService = GetRequiredService<IBatchAppService>();
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Batch Expiry Co"), autoSave: true);
+            var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "BATCH-EXP-01", "Perishable", ItemType.Goods)
+            {
+                HasBatchNo = true,
+                Uom = "Nos"
+            }, autoSave: true);
+
+            // Past expiry with null ManufacturingDate must default ManufacturingDate to today and reject
+            var ex = await Should.ThrowAsync<BusinessException>(() =>
+                batchAppService.CreateAsync(new CreateBatchDto
+                {
+                    ItemId = item.Id,
+                    BatchNo = "B-PAST-EXP-01",
+                    ManufacturingDate = null,
+                    ExpiryDate = DateTime.UtcNow.Date.AddDays(-1)
+                }));
+
+            ex.Code.ShouldBe(MyERPDomainErrorCodes.InvalidDateRange);
+
+            // Future expiry with null ManufacturingDate defaults ManufacturingDate to today and succeeds
+            var created = await batchAppService.CreateAsync(new CreateBatchDto
+            {
+                ItemId = item.Id,
+                BatchNo = "B-FUT-EXP-01",
+                ManufacturingDate = null,
+                ExpiryDate = DateTime.UtcNow.Date.AddDays(30)
+            });
+
+            created.ManufacturingDate.ShouldNotBeNull();
+            created.ManufacturingDate!.Value.Date.ShouldBe(DateTime.UtcNow.Date);
+        });
+    }
 }

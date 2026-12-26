@@ -183,14 +183,16 @@ public class StockEntryManager : DomainService
                 throw new BusinessException(MyERPDomainErrorCodes.MissingWarehouse)
                     .WithData("field", "SourceWarehouse");
 
-            // Group warehouse and company ownership validation (ERPNext PR #65938)
+            // Group warehouse and company ownership validation (ERPNext PR #65938 & PR #72734)
             var warehouseCompanyById = new Dictionary<Guid, Guid>();
             if (item.SourceWarehouseId.HasValue && _warehouseRepository != null)
             {
                 var source = await _warehouseRepository.FindAsync(item.SourceWarehouseId.Value);
                 if (source?.IsGroup == true)
-                    throw new BusinessException(MyERPDomainErrorCodes.GroupWarehouseCannotReceiveStock)
-                        .WithData("warehouseName", source.Name);
+                {
+                    var itemEntity = await _itemRepository.FindAsync(item.ItemId);
+                    throw CreateGroupWarehouseException(source.Name, itemEntity?.ItemCode);
+                }
                 if (source != null && source.CompanyId != Guid.Empty)
                     warehouseCompanyById[source.Id] = source.CompanyId;
             }
@@ -199,8 +201,10 @@ public class StockEntryManager : DomainService
             {
                 var target = await _warehouseRepository.FindAsync(item.TargetWarehouseId.Value);
                 if (target?.IsGroup == true)
-                    throw new BusinessException(MyERPDomainErrorCodes.GroupWarehouseCannotReceiveStock)
-                        .WithData("warehouseName", target.Name);
+                {
+                    var itemEntity = await _itemRepository.FindAsync(item.ItemId);
+                    throw CreateGroupWarehouseException(target.Name, itemEntity?.ItemCode);
+                }
                 if (target != null && target.CompanyId != Guid.Empty)
                     warehouseCompanyById[target.Id] = target.CompanyId;
             }
@@ -4063,6 +4067,65 @@ public class StockEntryManager : DomainService
         }
 
         return Math.Round(effectiveCost / finishedItemQty, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Builds the group-warehouse validation exception naming both the warehouse and (when known)
+    /// the item code per ERPNext PR #72734 (<c>stock/utils.py: is_group_warehouse</c>).
+    /// </summary>
+    public static BusinessException CreateGroupWarehouseException(string warehouseName, string? itemCode = null)
+    {
+        var detail = !string.IsNullOrWhiteSpace(itemCode)
+            ? $"Warehouse {warehouseName} of item {itemCode} is a group warehouse. Select a warehouse that is not a group."
+            : $"Warehouse {warehouseName} is a group warehouse. Select a warehouse that is not a group.";
+
+        var ex = new BusinessException(MyERPDomainErrorCodes.GroupWarehouseCannotReceiveStock)
+            .WithData("warehouseName", warehouseName)
+            .WithData("detail", detail);
+
+        if (!string.IsNullOrWhiteSpace(itemCode))
+        {
+            ex.WithData("itemCode", itemCode);
+        }
+
+        return ex;
+    }
+
+    /// <summary>
+    /// Validates that every non-zero Additional Cost row on a Stock Entry carries an Expense Account
+    /// under perpetual inventory, naming the offending row index (and hinting at the Company's Default
+    /// Operating Cost Account for Work Order Manufacture entries) per ERPNext PR #72519
+    /// (<c>StockEntry.validate_additional_cost_accounts</c>).
+    /// </summary>
+    public static void ValidateAdditionalCostExpenseAccounts(
+        bool enablePerpetualInventory,
+        string companyName,
+        bool hasWorkOrder,
+        IEnumerable<(int RowIdx, decimal Amount, Guid? ExpenseAccountId)> additionalCosts)
+    {
+        if (!enablePerpetualInventory || additionalCosts == null)
+        {
+            return;
+        }
+
+        foreach (var (rowIdx, amount, expenseAccountId) in additionalCosts)
+        {
+            if (amount == 0m || (expenseAccountId.HasValue && expenseAccountId.Value != Guid.Empty))
+            {
+                continue;
+            }
+
+            var message = $"Row {rowIdx} of Additional Costs: enter an Expense Account.";
+            if (hasWorkOrder)
+            {
+                message += $" Manufacture entries take it from the Default Operating Cost Account of Company {companyName}.";
+            }
+
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("title", "Missing Expense Account")
+                .WithData("row", rowIdx)
+                .WithData("detail", message);
+        }
     }
 }
 

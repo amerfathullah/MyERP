@@ -203,4 +203,71 @@ public class BatchWiseBalanceHistoryAppServiceTests
         row.ReservedQty.ShouldBe(40m);
         row.AvailableQty.ShouldBe(60m);
     }
+
+    [Fact]
+    public async Task GetReportAsync_WhenFilteringByGroupWarehouse_IncludesChildLeafWarehousesAndIgnoresWarehouseType_PR72498()
+    {
+        var groupWhId = Guid.NewGuid();
+        var childWhId = Guid.NewGuid();
+        var otherWhId = Guid.NewGuid();
+        var batchId = Guid.NewGuid();
+
+        var groupWh = new Warehouse(groupWhId, _companyId, "All Stores") { IsGroup = true, IsActive = true };
+        var childWh = new Warehouse(childWhId, _companyId, "Child Store A")
+        {
+            ParentWarehouseId = groupWhId,
+            IsGroup = false,
+            IsActive = true,
+            WarehouseType = WarehouseType.Standard,
+        };
+        var otherWh = new Warehouse(otherWhId, _companyId, "Transit WH")
+        {
+            IsGroup = false,
+            IsActive = true,
+            WarehouseType = WarehouseType.Transit,
+        };
+
+        var item = new Item(_itemId, _companyId, "ITEM-GRP-HIST", "Group Batch Item", ItemType.Goods)
+        {
+            HasBatchNo = true,
+            Uom = "Nos",
+        };
+        var batch = new Batch(batchId, _itemId, "BATCH-GRP-01");
+
+        _warehouseRepo.GetQueryableAsync()
+            .Returns(Task.FromResult(new List<Warehouse> { groupWh, childWh, otherWh }.AsQueryable()));
+        _itemRepo.GetQueryableAsync()
+            .Returns(Task.FromResult(new List<Item> { item }.AsQueryable()));
+        _batchRepo.GetQueryableAsync()
+            .Returns(Task.FromResult(new List<Batch> { batch }.AsQueryable()));
+
+        var sleChild = new StockLedgerEntry(Guid.NewGuid(), _companyId, _itemId, childWhId, DateTime.UtcNow, 25m, 10m, 25m, 250m)
+        {
+            BatchId = batchId,
+            StockValueDifference = 250m,
+        };
+        var sleOther = new StockLedgerEntry(Guid.NewGuid(), _companyId, _itemId, otherWhId, DateTime.UtcNow, 10m, 10m, 10m, 100m)
+        {
+            BatchId = batchId,
+            StockValueDifference = 100m,
+        };
+        _sleRepo.GetQueryableAsync()
+            .Returns(Task.FromResult(new List<StockLedgerEntry> { sleChild, sleOther }.AsQueryable()));
+        _bundleRepo.WithDetailsAsync(Arg.Any<Expression<Func<SerialAndBatchBundle, object>>[]>())
+            .Returns(Task.FromResult(new List<SerialAndBatchBundle>().AsQueryable()));
+        _reservationRepo.GetQueryableAsync()
+            .Returns(Task.FromResult(new List<StockReservationEntry>().AsQueryable()));
+
+        // Selecting group warehouse (even with a different WarehouseType filter) returns only child leaf balances
+        var result = await _appService.GetReportAsync(new BatchWiseBalanceHistoryFilterDto
+        {
+            CompanyId = _companyId,
+            WarehouseId = groupWhId,
+            WarehouseType = WarehouseType.Transit,
+        });
+
+        result.Rows.Count.ShouldBe(1);
+        result.Rows[0].WarehouseId.ShouldBe(childWhId);
+        result.Rows[0].BalanceQty.ShouldBe(25m);
+    }
 }
