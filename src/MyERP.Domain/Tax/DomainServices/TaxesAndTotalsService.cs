@@ -1539,6 +1539,67 @@ public class TaxesAndTotalsService : DomainService
 
         return roundingAdjustment;
     }
+
+    /// <summary>
+    /// Recalculates document discount and totals after applying a Shipping Rule per ERPNext PR #63798
+    /// (<c>taxes_and_totals.py: calculate_discounted_totals</c>): adding a shipping charge requires
+    /// re-running discount calculation (including percentage Grand Total discounts and cash/non-trade
+    /// Grand Total discounts) rather than skipping straight to raw tax summation.
+    /// </summary>
+    public static TransactionTotals RecalculateDiscountedTotalsAfterShippingRule(
+        decimal netTotal,
+        decimal nonShippingTaxTotal,
+        decimal shippingChargeAmount,
+        string? applyDiscountOn,
+        decimal additionalDiscountPercentage,
+        decimal fixedDiscountAmount,
+        bool isCashOrNonTradeDiscount,
+        decimal conversionRate = 1m,
+        int precision = 2)
+    {
+        var rate = conversionRate > 0m ? conversionRate : 1m;
+        var totalTax = Math.Round(nonShippingTaxTotal + shippingChargeAmount, precision, MidpointRounding.AwayFromZero);
+        var isGrandTotalDiscount = string.Equals(applyDiscountOn?.Trim(), "Grand Total", StringComparison.OrdinalIgnoreCase);
+
+        decimal discountAmount;
+        decimal adjustedNetTotal = netTotal;
+        decimal grandTotal;
+
+        if (isGrandTotalDiscount)
+        {
+            var preDiscountGrandTotal = Math.Round(netTotal + totalTax, precision, MidpointRounding.AwayFromZero);
+            discountAmount = additionalDiscountPercentage > 0m
+                ? Math.Round(preDiscountGrandTotal * additionalDiscountPercentage / 100m, precision, MidpointRounding.AwayFromZero)
+                : Math.Round(fixedDiscountAmount, precision, MidpointRounding.AwayFromZero);
+            grandTotal = Math.Round(preDiscountGrandTotal - discountAmount, precision, MidpointRounding.AwayFromZero);
+        }
+        else
+        {
+            discountAmount = additionalDiscountPercentage > 0m
+                ? Math.Round(netTotal * additionalDiscountPercentage / 100m, precision, MidpointRounding.AwayFromZero)
+                : Math.Round(fixedDiscountAmount, precision, MidpointRounding.AwayFromZero);
+            adjustedNetTotal = Math.Round(netTotal - discountAmount, precision, MidpointRounding.AwayFromZero);
+            grandTotal = Math.Round(adjustedNetTotal + totalTax, precision, MidpointRounding.AwayFromZero);
+        }
+
+        var roundedTotal = Math.Round(grandTotal, 0, MidpointRounding.AwayFromZero);
+        var roundingAdjustment = isCashOrNonTradeDiscount && isGrandTotalDiscount
+            ? Math.Round(roundedTotal - grandTotal, precision, MidpointRounding.AwayFromZero)
+            : Math.Round(roundedTotal - grandTotal, precision, MidpointRounding.AwayFromZero);
+
+        return new TransactionTotals
+        {
+            NetTotal = adjustedNetTotal,
+            TotalTax = totalTax,
+            GrandTotal = grandTotal,
+            RoundedTotal = roundedTotal,
+            RoundingAdjustment = roundingAdjustment,
+            DiscountAmount = discountAmount,
+            BaseNetTotal = Math.Round(adjustedNetTotal * rate, precision, MidpointRounding.AwayFromZero),
+            BaseTotalTax = Math.Round(totalTax * rate, precision, MidpointRounding.AwayFromZero),
+            BaseGrandTotal = Math.Round(grandTotal * rate, precision, MidpointRounding.AwayFromZero),
+        };
+    }
 }
 
 /// <summary>

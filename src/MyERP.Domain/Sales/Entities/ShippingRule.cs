@@ -339,6 +339,44 @@ public class ShippingRule : FullAuditedAggregateRoot<Guid>, IMultiTenant
         return string.Equals(tax.ChargeType, "On Previous Row Amount", StringComparison.OrdinalIgnoreCase)
             && tax.ReferenceRowIndex.Value > removedPosition;
     }
+
+    /// <summary>
+    /// Computes the Net Total used to select a <c>Net Total</c>-based shipping band before applying
+    /// a <c>Grand Total</c> discount (which itself depends on the shipping charge) per ERPNext PR #63799
+    /// (<c>shipping_rule.py: get_net_total</c>). Non-Grand-Total discounts and cash/non-trade discounts
+    /// return <paramref name="baseNetTotal"/> unchanged; otherwise sums each non-alternative item's
+    /// pre-discount base net amount rounded per item to avoid drift.
+    /// </summary>
+    public static decimal GetNetTotalForShippingRule(
+        string? applyDiscountOn,
+        decimal discountAmount,
+        bool isCashOrNonTradeDiscount,
+        decimal baseNetTotal,
+        decimal conversionRate,
+        IEnumerable<(decimal NetAmount, decimal DistributedDiscountAmount, bool IsAlternative)>? items,
+        int itemPrecision = 2,
+        int totalPrecision = 2)
+    {
+        if (!string.Equals(applyDiscountOn?.Trim(), "Grand Total", StringComparison.OrdinalIgnoreCase)
+            || discountAmount == 0m
+            || isCashOrNonTradeDiscount
+            || items == null)
+        {
+            return baseNetTotal;
+        }
+
+        var rate = conversionRate > 0m ? conversionRate : 1m;
+        decimal sum = 0m;
+        foreach (var item in items)
+        {
+            if (item.IsAlternative)
+                continue;
+
+            sum += Math.Round((item.NetAmount + item.DistributedDiscountAmount) * rate, itemPrecision, MidpointRounding.AwayFromZero);
+        }
+
+        return Math.Round(sum, totalPrecision, MidpointRounding.AwayFromZero);
+    }
 }
 
 /// <summary>Mutable tax row state used for Shipping Rule placement and row-index shifting (ERPNext PR #69629).</summary>

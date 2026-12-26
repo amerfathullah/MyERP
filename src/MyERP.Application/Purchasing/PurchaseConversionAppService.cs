@@ -546,11 +546,35 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                 IsSubcontracted = mr.RequestType == MaterialRequestType.Subcontracting
             };
 
+            var itemPriceRepo = LazyServiceProvider?.LazyGetService<IRepository<Inventory.Entities.ItemPrice, Guid>>();
+            IQueryable<Inventory.Entities.ItemPrice>? itemPriceQuery = itemPriceRepo != null
+                ? await itemPriceRepo.GetQueryableAsync()
+                : null;
+
             foreach (var selItem in group)
             {
                 var mrItem = mr.Items.First(i => i.Id == selItem.MaterialRequestItemId);
                 var item = await _itemRepository.FindAsync(mrItem.ItemId);
-                var rate = item?.StandardBuyingPrice ?? 0m;
+
+                // Per ERPNext PR #63911: unpriced Material Request rows fetch the PO supplier's price
+                decimal? supplierPrice = null;
+                if (itemPriceQuery != null)
+                {
+                    var matchingSupplierPrice = itemPriceQuery
+                        .Where(p => p.ItemId == mrItem.ItemId && p.SupplierId == supplierId && p.PriceListRate > 0m)
+                        .ToList()
+                        .Where(p => p.IsValidOnDate(today) && p.MinQty <= selItem.Quantity)
+                        .OrderByDescending(p => p.MinQty)
+                        .ThenByDescending(p => p.ValidFrom ?? DateTime.MinValue)
+                        .FirstOrDefault();
+                    supplierPrice = matchingSupplierPrice?.PriceListRate;
+                }
+
+                var rate = MyERP.Purchasing.DomainServices.MaterialRequestManager.ResolveMappedPoItemRate(
+                    mrRowRate: null,
+                    mrRowPriceListRate: null,
+                    supplierItemPriceRate: supplierPrice,
+                    fallbackStandardBuyingPrice: item?.StandardBuyingPrice ?? 0m);
 
                 po.AddItem(mrItem.ItemId, mrItem.ItemName, selItem.Quantity, rate, 0m, mrItem.Uom);
 

@@ -20,6 +20,40 @@ import { AutoValidationDirective } from '../../shared/directives/auto-validation
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
 
+export const MATERIAL_REQUEST_ITEM_CHANGE_REFRESH_FIELDS = [
+  'description',
+  'manufacturer',
+  'manufacturerPartNo',
+] as const;
+
+/**
+ * Refreshes item-derived descriptive and manufacturer fields on a Material Request row when
+ * the selected item changes per ERPNext PR #63853 (<c>material_request.js</c>).
+ */
+export function patchMaterialRequestItemDetails(
+  row: FormGroup,
+  item: {
+    itemName?: string | null;
+    itemCode?: string | null;
+    uom?: string | null;
+    description?: string | null;
+    manufacturer?: string | null;
+    manufacturerPartNo?: string | null;
+  },
+  overwriteDefaults = true,
+): void {
+  const patch: Record<string, any> = {
+    itemName: item.itemName || item.itemCode || '',
+    uom: item.uom || 'Unit',
+  };
+  if (overwriteDefaults) {
+    patch['description'] = item.description ?? '';
+    patch['manufacturer'] = item.manufacturer ?? '';
+    patch['manufacturerPartNo'] = item.manufacturerPartNo ?? '';
+  }
+  row.patchValue(patch);
+}
+
 @Component({
   selector: 'app-material-request-form',
   standalone: true,
@@ -134,6 +168,9 @@ export class MaterialRequestFormComponent implements OnInit {
     this.items.push(this.fb.group({
       itemId: ['', Validators.required],
       itemName: ['', Validators.required],
+      description: [''],
+      manufacturer: [''],
+      manufacturerPartNo: [''],
       quantity: [1, [Validators.required, Validators.min(0.01)]],
       uom: ['Unit'],
       warehouseId: [''],
@@ -148,7 +185,7 @@ export class MaterialRequestFormComponent implements OnInit {
     const item = this.availableItems().find((i: any) => i.id === itemId);
     if (item) {
       const row = this.items.at(index) as FormGroup;
-      row.patchValue({ itemName: item.itemName || item.itemCode, uom: item.uom || 'Unit' });
+      patchMaterialRequestItemDetails(row, item, true);
     }
     this.fetchRowStock(index);
   }
@@ -216,6 +253,9 @@ export class MaterialRequestFormComponent implements OnInit {
           this.items.push(this.fb.group({
             itemId: [item.itemId, Validators.required],
             itemName: [item.description || item.itemName || '', Validators.required],
+            description: [item.description || ''],
+            manufacturer: [item.manufacturer || ''],
+            manufacturerPartNo: [item.manufacturerPartNo || ''],
             quantity: [pendingQty, [Validators.required, Validators.min(0.01)]],
             uom: [item.uom || 'Unit'],
             warehouseId: [item.warehouseId || ''],

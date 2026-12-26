@@ -408,4 +408,40 @@ public class MaterialRequestManager : DomainService
             : openSubmittedPickListRows.Sum(r => r.PickedQty - r.TransferredQty);
         return stockQty - orderedQty - openPickQty;
     }
+
+    /// <summary>
+    /// Returns true when a Material Request row mapped to a Purchase Order has neither a rate nor a
+    /// price list rate and should therefore fetch the PO supplier's price per ERPNext PR #63911
+    /// (<c>material_request/mapper.py: make_purchase_order</c>).
+    /// </summary>
+    public static bool ShouldFetchSupplierPriceForMappedPoRow(
+        decimal? mappedRate,
+        decimal? mappedPriceListRate)
+    {
+        return (mappedRate ?? 0m) == 0m && (mappedPriceListRate ?? 0m) == 0m;
+    }
+
+    /// <summary>
+    /// Resolves the unit rate for a Material Request row mapped to a Purchase Order per ERPNext PR #63911:
+    /// preserves any positive mapped MR rate/price-list rate, and for unpriced rows prefers the PO
+    /// supplier's Item Price before falling back to the item's standard buying price.
+    /// </summary>
+    public static decimal ResolveMappedPoItemRate(
+        decimal? mrRowRate,
+        decimal? mrRowPriceListRate,
+        decimal? supplierItemPriceRate,
+        decimal fallbackStandardBuyingPrice)
+    {
+        if (!ShouldFetchSupplierPriceForMappedPoRow(mrRowRate, mrRowPriceListRate))
+        {
+            return (mrRowRate ?? 0m) > 0m ? mrRowRate!.Value : (mrRowPriceListRate ?? 0m);
+        }
+
+        if (supplierItemPriceRate.HasValue && supplierItemPriceRate.Value > 0m)
+        {
+            return supplierItemPriceRate.Value;
+        }
+
+        return fallbackStandardBuyingPrice;
+    }
 }

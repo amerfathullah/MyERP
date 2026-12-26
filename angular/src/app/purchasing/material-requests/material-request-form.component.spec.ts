@@ -265,5 +265,56 @@ describe('MaterialRequestFormComponent', () => {
       expect(comp.isMaterialTransfer).toBe(false);
       expect(comp.form.get('sourceWarehouseId')?.value).toBe('');
     });
+
+    it('refreshes description, manufacturer, and manufacturerPartNo when item changes (ERPNext PR #63853)', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: MaterialRequestStore, useValue: {} },
+          { provide: MaterialRequestService, useValue: { create: vi.fn() } },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          {
+            provide: ItemService,
+            useValue: {
+              getList: vi.fn().mockReturnValue(of({
+                items: [
+                  { id: 'item-1', itemName: 'Bearing A', uom: 'Unit', description: 'Desc A', manufacturer: 'SKF', manufacturerPartNo: 'SKF-001' },
+                  { id: 'item-2', itemName: 'Bearing B', uom: 'Box', description: 'Desc B', manufacturer: 'NSK', manufacturerPartNo: 'NSK-999' },
+                  { id: 'item-3', itemName: 'Generic Bolt', uom: 'Unit', description: 'Desc C' },
+                ],
+              })),
+            },
+          },
+          { provide: ItemDetailsService, useValue: { getItemDetails: vi.fn().mockReturnValue(of({ actualQty: 5 })) } },
+          { provide: SalesOrderService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new MaterialRequestFormComponent());
+      comp.ngOnInit();
+
+      comp.items.at(0).patchValue({ itemId: 'item-1' });
+      comp.onItemSelected(0, 'item-1');
+      expect(comp.items.at(0).get('manufacturer')?.value).toBe('SKF');
+      expect(comp.items.at(0).get('manufacturerPartNo')?.value).toBe('SKF-001');
+      expect(comp.items.at(0).get('description')?.value).toBe('Desc A');
+
+      // Changing to item-2 overwrites manufacturer and part number
+      comp.items.at(0).patchValue({ itemId: 'item-2' });
+      comp.onItemSelected(0, 'item-2');
+      expect(comp.items.at(0).get('manufacturer')?.value).toBe('NSK');
+      expect(comp.items.at(0).get('manufacturerPartNo')?.value).toBe('NSK-999');
+
+      // Changing to item-3 with no manufacturer clears stale values
+      comp.items.at(0).patchValue({ itemId: 'item-3' });
+      comp.onItemSelected(0, 'item-3');
+      expect(comp.items.at(0).get('manufacturer')?.value).toBe('');
+      expect(comp.items.at(0).get('manufacturerPartNo')?.value).toBe('');
+    });
   });
 });

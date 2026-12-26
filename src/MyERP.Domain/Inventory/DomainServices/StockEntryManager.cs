@@ -1944,9 +1944,12 @@ public class StockEntryManager : DomainService
     }
 
     /// <summary>
-    /// Builds the remaining batch pool per (ItemId, WarehouseId, IsFinishedItem) from posted Manufacture
-    /// Stock Entries after subtracting batches already reversed by non-draft, non-cancelled Disassemble entries.
-    /// Per ERPNext commit b9121c2188 (_get_available_batch_nos_from_stock_entries).
+    /// Builds the remaining batch pool from posted Manufacture Stock Entries after subtracting batches
+    /// already reversed by non-draft, non-cancelled Disassemble entries.
+    /// Per ERPNext commit b9121c2188 (_get_available_batch_nos_from_stock_entries) and PR #63948
+    /// (c663608d12, _get_disassembly_material_key): finished items key by (ItemId, WarehouseId, true),
+    /// while components key by (ItemId, Guid.Empty, false) so consumed component batches are still
+    /// returned when disassembly targets a different warehouse.
     /// </summary>
     public static Dictionary<(Guid ItemId, Guid WarehouseId, bool IsFinishedItem), List<(Guid BatchId, decimal AvailableQty)>>
         BuildAvailableDisassemblyBatchPool(
@@ -1973,7 +1976,7 @@ public class StockEntryManager : DomainService
                 var whId = isFg ? item.TargetWarehouseId : item.SourceWarehouseId;
                 if (!whId.HasValue) continue;
 
-                var key = (item.ItemId, whId.Value, isFg);
+                var key = isFg ? (item.ItemId, whId.Value, true) : (item.ItemId, Guid.Empty, false);
                 if (!pool.TryGetValue(key, out var list))
                 {
                     list = new List<(Guid BatchId, decimal AvailableQty)>();
@@ -2012,7 +2015,7 @@ public class StockEntryManager : DomainService
                 var whId = isFg ? item.SourceWarehouseId : item.TargetWarehouseId;
                 if (!whId.HasValue) continue;
 
-                var key = (item.ItemId, whId.Value, isFg);
+                var key = isFg ? (item.ItemId, whId.Value, true) : (item.ItemId, Guid.Empty, false);
                 if (!pool.TryGetValue(key, out var list)) continue;
 
                 var usedQty = Math.Round(Math.Abs(item.Quantity), precision);
@@ -2050,7 +2053,7 @@ public class StockEntryManager : DomainService
         var remaining = Math.Round(Math.Abs(requiredQty), precision);
         if (remaining <= 0m) return allocations;
 
-        var key = (itemId, warehouseId, isFinishedItem);
+        var key = isFinishedItem ? (itemId, warehouseId, true) : (itemId, Guid.Empty, false);
         if (!pool.TryGetValue(key, out var list) || list.Count == 0)
             return allocations;
 
