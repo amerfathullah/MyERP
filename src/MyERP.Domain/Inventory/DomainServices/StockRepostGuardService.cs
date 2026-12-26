@@ -284,6 +284,21 @@ public class StockRepostGuardService : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Rejects a negative parallel reposting count in Stock Reposting Settings per ERPNext PR #72684
+    /// (<c>stock_reposting_settings.json: non_negative = 1</c>). Zero is allowed (serial mode).
+    /// </summary>
+    public static void ValidateParallelRepostingCount(int parallelRepostingCount)
+    {
+        if (parallelRepostingCount < 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "ParallelRepostingCount")
+                .WithData("value", parallelRepostingCount)
+                .WithData("detail", "Parallel Reposting Count cannot be negative.");
+        }
+    }
 }
 
 public sealed record PostDeliveryBilledItemLink(

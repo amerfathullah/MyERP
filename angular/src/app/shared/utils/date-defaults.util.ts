@@ -38,3 +38,36 @@ export function firstDayOfYearLocalDate(now: Date = new Date()): string {
 export function nowLocalDateTime(now: Date = new Date()): string {
   return formatLocalDateTime(now);
 }
+
+/**
+ * Parses an ISO calendar date string (`YYYY-MM-DD`) into a local-midnight `Date` object
+ * instead of `new Date('YYYY-MM-DD')`, which JS parses as UTC midnight and shifts backward
+ * by 1 day in negative-UTC timezones (ERPNext PR #71530, banking date range picker fix).
+ */
+export function parseLocalIsoDate(dateStr: string | null | undefined): Date | null {
+  if (!dateStr) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null;
+  }
+  return date;
+}
+
+/**
+ * Parses a `{ fromDate, toDate }` ISO range into local-midnight `Date` objects for date range pickers
+ * without UTC day shift (ERPNext PR #71530).
+ */
+export function parseLocalDateRange(
+  fromDate: string | null | undefined,
+  toDate: string | null | undefined,
+): { from: Date | null; to: Date | null } {
+  return {
+    from: parseLocalIsoDate(fromDate),
+    to: parseLocalIsoDate(toDate),
+  };
+}

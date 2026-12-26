@@ -5,6 +5,8 @@ import {
   formatLocalDate,
   formatLocalDateTime,
   nowLocalDateTime,
+  parseLocalDateRange,
+  parseLocalIsoDate,
   todayLocalDate,
 } from './date-defaults.util';
 
@@ -26,5 +28,21 @@ describe('date-defaults.util (ERPNext PR #72077 system-time defaults)', () => {
     const dt = new Date(2026, 11, 21, 9, 5, 7);
     expect(formatLocalDateTime(dt)).toBe('2026-12-21 09:05:07');
     expect(nowLocalDateTime(dt)).toBe('2026-12-21 09:05:07');
+  });
+
+  it('parses ISO calendar date strings into local midnight Date without UTC day shift (ERPNext PR #71530)', () => {
+    const parsed = parseLocalIsoDate('2026-03-01');
+    expect(parsed).not.toBeNull();
+    expect(parsed!.getFullYear()).toBe(2026);
+    expect(parsed!.getMonth()).toBe(2);
+    expect(parsed!.getDate()).toBe(1);
+    expect(parsed!.getHours()).toBe(0);
+
+    expect(parseLocalIsoDate('2026-02-30')).toBeNull();
+    expect(parseLocalIsoDate('')).toBeNull();
+
+    const range = parseLocalDateRange('2026-12-01', '2026-12-31');
+    expect(formatLocalDate(range.from!)).toBe('2026-12-01');
+    expect(formatLocalDate(range.to!)).toBe('2026-12-31');
   });
 });

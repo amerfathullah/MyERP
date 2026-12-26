@@ -1133,4 +1133,72 @@ public class AssetLifecycleManager : DomainService
 
         return pendingDepreciationAmount + bookedSinceFyStart;
     }
+
+    /// <summary>
+    /// Advances or rewinds a depreciation schedule date by <paramref name="periodOffset"/> periods of
+    /// <paramref name="frequencyMonths"/> months, snapping to the month's last day when
+    /// <paramref name="shouldGetLastDay"/> is true (e.g. month-end posting schedule) per ERPNext PR #71722.
+    /// </summary>
+    public static DateTime GetOffsetScheduleDate(
+        DateTime depreciationStartDate,
+        int periodOffset,
+        int frequencyMonths,
+        bool shouldGetLastDay = true)
+    {
+        var shifted = depreciationStartDate.Date.AddMonths(periodOffset * frequencyMonths);
+        if (shouldGetLastDay)
+        {
+            return new DateTime(shifted.Year, shifted.Month, DateTime.DaysInMonth(shifted.Year, shifted.Month));
+        }
+
+        return shifted;
+    }
+
+    /// <summary>
+    /// Computes the first pending period's start date (<c>from_date</c>) for an existing asset with
+    /// opening booked depreciations per ERPNext PR #71722
+    /// (<c>deppreciation_schedule_controller.py: _get_modified_available_for_use_date_for_existing_assets</c>):
+    /// steps back 1 schedule period using <see cref="GetOffsetScheduleDate"/> (respecting month-end posting
+    /// dates) and adds 1 day, without erroneously snapping <c>from_date</c> to month-end afterwards.
+    /// </summary>
+    public static DateTime CalculateExistingAssetFirstPendingPeriodStartDate(
+        DateTime depreciationStartDate,
+        int frequencyMonths,
+        int openingNumberOfBookedDepreciations,
+        DateTime availableForUseDate,
+        bool shouldGetLastDay = true)
+    {
+        if (openingNumberOfBookedDepreciations > 0)
+        {
+            return GetOffsetScheduleDate(depreciationStartDate, -1, frequencyMonths, shouldGetLastDay).AddDays(1);
+        }
+
+        return availableForUseDate.Date;
+    }
+
+    /// <summary>
+    /// Computes the last booked depreciation date for an existing asset per ERPNext PR #71722
+    /// (<c>deppreciation_schedule_controller.py: get_last_depreciation_date</c>):
+    /// returns the prior booked schedule row date when present, otherwise steps back 1 schedule period
+    /// via <see cref="GetOffsetScheduleDate"/> when <paramref name="openingNumberOfBookedDepreciations"/> &gt; 0.
+    /// </summary>
+    public static DateTime? CalculateExistingAssetLastBookedDepreciationDate(
+        DateTime depreciationStartDate,
+        int frequencyMonths,
+        int openingNumberOfBookedDepreciations,
+        DateTime? priorBookedRowScheduleDate = null,
+        bool shouldGetLastDay = true)
+    {
+        if (priorBookedRowScheduleDate.HasValue)
+        {
+            return priorBookedRowScheduleDate.Value.Date;
+        }
+
+        if (openingNumberOfBookedDepreciations > 0)
+        {
+            return GetOffsetScheduleDate(depreciationStartDate, -1, frequencyMonths, shouldGetLastDay);
+        }
+
+        return null;
+    }
 }

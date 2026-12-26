@@ -351,4 +351,33 @@ public class UomConversionService : DomainService
         return string.Equals(requestedItemCode?.Trim(), currentItemCode?.Trim(), StringComparison.OrdinalIgnoreCase)
             && string.Equals(requestedUom?.Trim(), currentUom?.Trim(), StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Corrected standard UOM conversion factors per ERPNext PR #72802 (<c>uom_conversion_data.json</c>):
+    /// <c>Joule -&gt; Kilojoule = 0.001</c> (was 0.0011) and <c>Meter -&gt; Ells (UK) = 0.874890639</c>
+    /// (was corrupt string <c>"0.006993s"</c>).
+    /// </summary>
+    public static decimal? GetStandardSeedConversionFactor(string? fromUom, string? toUom)
+    {
+        if (string.IsNullOrWhiteSpace(fromUom) || string.IsNullOrWhiteSpace(toUom))
+        {
+            return null;
+        }
+
+        var from = fromUom.Trim();
+        var to = toUom.Trim();
+        if (string.Equals(from, "Joule", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(to, "Kilojoule", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0.001m;
+        }
+
+        if (string.Equals(from, "Meter", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(to, "Ells (UK)", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0.874890639m;
+        }
+
+        return null;
+    }
 }

@@ -1254,6 +1254,69 @@ public class ItemDetailsResolverService : DomainService
 
         return currentRate;
     }
+
+    /// <summary>
+    /// Determines whether an item row should be held back unchanged when applying a new Price List
+    /// whose exchange rate is missing (<c>plc_conversion_rate == 0</c>) per ERPNext PR #72760
+    /// (<c>get_item_details.py: apply_price_list_on_item</c>):
+    /// holds back ONLY rows that actually have a price in the new price list (or its template),
+    /// letting the form expose the exchange rate field for user entry while unpriced rows still run
+    /// pricing rules without holding them back.
+    /// </summary>
+    public static bool ShouldHoldBackRowForMissingPriceListExchangeRate(
+        bool hasPriceList,
+        decimal priceListConversionRate,
+        bool rowHasItemOrTemplatePrice)
+    {
+        return hasPriceList && priceListConversionRate == 0m && rowHasItemOrTemplatePrice;
+    }
+
+    /// <summary>
+    /// Determines whether <c>get_price_list_rate</c> should look up a missing Price List exchange rate
+    /// for a row per ERPNext PR #72760 (<c>get_item_details.py: get_price_list_rate</c>):
+    /// looks up once when <c>price_list_currency</c> was not yet set, and only performs a deferred lookup
+    /// when a price actually came from the list AND the exchange rate was not already looked up.
+    /// </summary>
+    public static bool ShouldLookupPriceListExchangeRateOnItem(
+        bool alreadyLookedUpForPriceListCurrency,
+        decimal priceListConversionRate,
+        bool itemHasPriceFromList)
+    {
+        return itemHasPriceFromList && priceListConversionRate == 0m && !alreadyLookedUpForPriceListCurrency;
+    }
+
+    /// <summary>
+    /// Resolves transaction currency and price list when party details are fetched per ERPNext PR #71717
+    /// (<c>party.py: _get_party_details</c> &amp; <c>party.js: get_party_details</c>):
+    /// - Reloading the SAME party (amend/mapping) preserves the document's existing currency and price list.
+    /// - Switching to a NEW party resets away from the previous party's currency and price list, resolving
+    ///   currency via <c>partyDefaultCurrency -&gt; posProfileCurrency -&gt; companyCurrency</c> and
+    ///   price list via the new party's / system default price list.
+    /// </summary>
+    public static (string Currency, string? PriceList) ResolvePartyDetailsDefaultsOnPartyChange(
+        Guid? previousDetailsPartyId,
+        Guid newPartyId,
+        string? partyDefaultCurrency,
+        string? currentDocCurrency,
+        string? posProfileCurrency,
+        string companyCurrency,
+        string? defaultPriceList,
+        string? currentDocPriceList)
+    {
+        var isSameParty = previousDetailsPartyId.HasValue
+            && previousDetailsPartyId.Value != Guid.Empty
+            && previousDetailsPartyId.Value == newPartyId;
+
+        var incomingCurrency = isSameParty ? currentDocCurrency : null;
+        var resolvedCurrency =
+            !string.IsNullOrWhiteSpace(partyDefaultCurrency) ? partyDefaultCurrency.Trim()
+            : !string.IsNullOrWhiteSpace(incomingCurrency) ? incomingCurrency.Trim()
+            : !string.IsNullOrWhiteSpace(posProfileCurrency) ? posProfileCurrency.Trim()
+            : companyCurrency.Trim();
+
+        var resolvedPriceList = isSameParty ? currentDocPriceList : defaultPriceList;
+        return (resolvedCurrency, resolvedPriceList);
+    }
 }
 
 // --- Supporting types ---
