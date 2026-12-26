@@ -172,6 +172,15 @@ public class RepostItemValuationJob : AsyncBackgroundJob<RepostItemValuationArgs
                 await repostRepo.UpdateAsync(repostEntry);
             }
         }
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+        {
+            // PR #64038 / commit e91bae192d: Job's time is up; keep repost InProgress and rethrow
+            // so the caller/batch loop stops immediately instead of starting the next entry.
+            _logger.LogWarning(ex,
+                "Repost item valuation timed out or cancelled: Item={ItemId}, Warehouse={WarehouseId}",
+                args.ItemId, args.WarehouseId);
+            throw;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex,
@@ -251,6 +260,11 @@ public class RepostItemValuationJob : AsyncBackgroundJob<RepostItemValuationArgs
                 {
                     skippedCount++;
                 }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+            {
+                // PR #64038: Do not swallow job timeout or cancellation inside per-voucher loop
+                throw;
             }
             catch (Exception ex)
             {

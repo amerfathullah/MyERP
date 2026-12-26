@@ -159,6 +159,27 @@ export interface JobCardCompletionDialogResult {
 }
 
 /**
+ * Computes the default pending quantity shown when opening the Job Card Complete dialog
+ * per ERPNext PR #64153 (<c>job_card.js</c>): deducts both <c>completedQty</c> and
+ * <c>processLossQty</c> from <c>forQuantity</c>, honoring an explicit positive <c>docPendingQty</c>
+ * when already recorded on the Job Card.
+ */
+export function computeJobCardCompletionPendingQty(
+  forQuantity: number,
+  completedQty: number,
+  processLossQty: number,
+  docPendingQty?: number | null,
+  precision = 4,
+): number {
+  const factor = 10 ** precision;
+  let pendingQty = Math.round((forQuantity - completedQty - processLossQty) * factor) / factor;
+  if (docPendingQty && docPendingQty > 0) {
+    pendingQty = docPendingQty;
+  }
+  return Math.max(0, pendingQty);
+}
+
+/**
  * Reconciles Completed / Pending / Process Loss quantities in the Job Card Complete dialog
  * per ERPNext PR #72741 (allow completed qty within overproduction percentage when no process
  * loss or pending qty exists) and PR #72805 (return early when remaining < 0 with zero process
@@ -700,7 +721,14 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
     this.timerRunning.set(true);
     this.timerStartTime.set(startDate ?? new Date());
     this.updateElapsedSeconds();
-    this.completionQtyInput = Math.max(1, (this.d?.forQuantity ?? 1) - (this.d?.completedQty ?? 0));
+    this.completionQtyInput = Math.max(
+      1,
+      computeJobCardCompletionPendingQty(
+        this.d?.forQuantity ?? 1,
+        this.d?.completedQty ?? 0,
+        this.d?.processLossQty ?? 0,
+      ),
+    );
     if (this.timerInterval) {
       clearInterval(this.timerInterval);
     }

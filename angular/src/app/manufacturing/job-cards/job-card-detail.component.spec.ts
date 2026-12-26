@@ -4,7 +4,13 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
-import { JobCardDetailComponent, computeJobCardElapsedSeconds, rescaleJobCardRawMaterialsInPlace, reconcileJobCardCompletionDialog } from './job-card-detail.component';
+import {
+  JobCardDetailComponent,
+  computeJobCardElapsedSeconds,
+  computeJobCardCompletionPendingQty,
+  rescaleJobCardRawMaterialsInPlace,
+  reconcileJobCardCompletionDialog,
+} from './job-card-detail.component';
 import { JobCardService } from '../../proxy/manufacturing/job-card.service';
 
 describe('JobCardDetailComponent', () => {
@@ -251,5 +257,16 @@ describe('JobCardDetailComponent', () => {
     });
     expect(resetZero.error).toBeNull();
     expect(resetZero.processLossQty).toBe(0);
+  });
+
+  it('deducts processLossQty from completion dialog default pendingQty and honors docPendingQty (ERPNext PR #64153)', () => {
+    // 10 forQuantity, 4 completed, 2 process loss -> default pending = 4 (not 6)
+    expect(computeJobCardCompletionPendingQty(10, 4, 2)).toBe(4);
+
+    // Explicit positive docPendingQty overrides computed value
+    expect(computeJobCardCompletionPendingQty(10, 4, 2, 3)).toBe(3);
+
+    // Zero or negative computed value clamps to 0
+    expect(computeJobCardCompletionPendingQty(10, 7, 5)).toBe(0);
   });
 });

@@ -3219,6 +3219,60 @@ public class WorkOrderManager : DomainService
 
         return pool;
     }
+
+    /// <summary>
+    /// Scales a BOM secondary/scrap item's quantity and base cost by <c>workOrderQty / bomQty</c>
+    /// per ERPNext PR #64089 (<c>work_order.py: set_secondary_items</c>): multiplies base cost by the
+    /// Work Order-to-BOM ratio directly instead of multiplying by the already-scaled item quantity.
+    /// </summary>
+    public static (decimal ScaledQty, decimal ScaledAmount) ScaleBomSecondaryItemForWorkOrder(
+        decimal bomSecondaryQty,
+        decimal bomSecondaryBaseAmount,
+        decimal bomQty,
+        decimal workOrderQty,
+        int amountPrecision = 2)
+    {
+        if (bomQty <= 0m || workOrderQty <= 0m)
+        {
+            return (0m, 0m);
+        }
+
+        var ratio = workOrderQty / bomQty;
+        var scaledQty = bomSecondaryQty * ratio;
+        var scaledAmount = Math.Round(bomSecondaryBaseAmount * ratio, amountPrecision, MidpointRounding.AwayFromZero);
+        return (scaledQty, scaledAmount);
+    }
+
+    /// <summary>
+    /// Resolves the per-material denominator <c>pending_qty</c> for transfer-based Manufacture Stock Entries
+    /// per ERPNext PR #63123 (<c>manufacturing.py: add_raw_materials_based_on_transfer</c>):
+    /// returns <c>null</c> when non-return work order has no pending qty to manufacture or <paramref name="fgCompletedQty"/> is 0;
+    /// otherwise uses <c>transferredQty - materialConsumedForSum</c> and clamps to <paramref name="fgCompletedQty"/>
+    /// when this entry covers all remaining pending qty so leftover transferred material is fully consumed.
+    /// </summary>
+    public static decimal? CalculatePerMaterialTransferCoveragePendingQty(
+        decimal transferredQty,
+        decimal producedQty,
+        decimal processLossQty,
+        decimal fgCompletedQty,
+        decimal materialConsumedForSum,
+        bool isReturn = false,
+        int precision = 4)
+    {
+        var pendingQtyToMfg = transferredQty - producedQty - processLossQty;
+        if (!isReturn && (Math.Round(pendingQtyToMfg, precision, MidpointRounding.AwayFromZero) <= 0m || fgCompletedQty == 0m))
+        {
+            return null;
+        }
+
+        var pendingQty = transferredQty - materialConsumedForSum;
+        if (Math.Round(Math.Min(pendingQtyToMfg, pendingQty) - fgCompletedQty, precision, MidpointRounding.AwayFromZero) <= 0m)
+        {
+            pendingQty = fgCompletedQty;
+        }
+
+        return pendingQty;
+    }
 }
 
 public readonly record struct PlanWorkOrderOperationCoverage(

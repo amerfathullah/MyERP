@@ -4253,6 +4253,54 @@ public class SubcontractingManager : DomainService
             ? purchaseOrderCurrency.Trim()
             : (companyDefaultCurrency ?? string.Empty).Trim();
     }
+
+    /// <summary>
+    /// Determines whether rejected material should carry a valuation rate per ERPNext PR #64152
+    /// (<c>buying_settings.py: is_rejected_material_valued</c>): Subcontracting Receipt finished goods
+    /// never value rejected quantity (full cost is booked onto accepted quantity), and transfers from
+    /// in-transit warehouses are never valued as rejected.
+    /// </summary>
+    public static bool IsRejectedMaterialValued(
+        string? voucherType,
+        bool isFromInTransitWarehouse,
+        bool valueRejectedInBuyingSettings)
+    {
+        if (IsSubcontractingReceiptVoucherType(voucherType) || isFromInTransitWarehouse)
+        {
+            return false;
+        }
+
+        return valueRejectedInBuyingSettings;
+    }
+
+    /// <summary>
+    /// Returns true when the voucher type supports rejected-warehouse serial/batch bundle entries
+    /// per ERPNext PR #64152 (<c>serial_batch_bundle.py: is_rejected</c>): Purchase Receipt,
+    /// Purchase Invoice, and Subcontracting Receipt.
+    /// </summary>
+    public static bool IsRejectedWarehouseVoucherType(string? voucherType)
+    {
+        if (string.IsNullOrWhiteSpace(voucherType))
+        {
+            return false;
+        }
+
+        var normalized = voucherType.Trim().Replace(" ", string.Empty);
+        return string.Equals(normalized, "PurchaseReceipt", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "SubcontractingReceipt", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsSubcontractingReceiptVoucherType(string? voucherType)
+    {
+        if (string.IsNullOrWhiteSpace(voucherType))
+        {
+            return false;
+        }
+
+        var normalized = voucherType.Trim().Replace(" ", string.Empty);
+        return string.Equals(normalized, "SubcontractingReceipt", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 public readonly record struct SubcontractOrderSummaryRow<TOrderItem, TSuppliedItem>(

@@ -418,11 +418,21 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     /// <summary>
     /// Computes process loss quantity when completed quantity is less than for_quantity.
-    /// Per ERPNext PR #59104 & #58466: applies when completed_qty > 0 or process_loss_qty is already recorded,
+    /// Per ERPNext PR #59104 &amp; #58466: applies when completed_qty > 0 or process_loss_qty is already recorded,
     /// deducting both completed_qty and pending_qty from for_quantity.
+    /// Per ERPNext PR #64153 (<c>job_card.py: set_process_loss</c>): when any sub-operation is not yet
+    /// complete, preserves existing <see cref="ProcessLossQty"/> instead of booking pending sub-operation
+    /// quantity as process loss.
     /// </summary>
-    public void SetProcessLoss()
+    public void SetProcessLoss() => SetProcessLoss(hasPendingSubOperations: false);
+
+    public void SetProcessLoss(bool hasPendingSubOperations)
     {
+        if (hasPendingSubOperations)
+        {
+            return;
+        }
+
         var shouldSet = CompletedQty > 0 || ProcessLossQty > 0;
         ProcessLossQty = 0m;
         if (shouldSet && ForQuantity > CompletedQty)
@@ -431,6 +441,29 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
         }
 
         ReleaseHoldIfNoQtyLeft();
+    }
+
+    /// <summary>
+    /// Returns true when any sub-operation status is not Complete/Completed per ERPNext PR #64153.
+    /// </summary>
+    public static bool HasPendingSubOperations(IEnumerable<string?>? subOperationStatuses)
+    {
+        if (subOperationStatuses == null)
+        {
+            return false;
+        }
+
+        foreach (var status in subOperationStatuses)
+        {
+            var trimmed = status?.Trim();
+            if (!string.Equals(trimmed, "Complete", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(trimmed, "Completed", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void Complete()
