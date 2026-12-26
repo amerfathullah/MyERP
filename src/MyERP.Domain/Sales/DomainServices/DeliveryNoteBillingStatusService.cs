@@ -36,40 +36,83 @@ public class DeliveryNoteBillingStatusService : DomainService
         status is DocumentStatus.Submitted or DocumentStatus.Posted;
 
     /// <summary>
-    /// Computes the settled return quantity (in each return row's transaction UOM)
-    /// for all submitted Return Delivery Notes referencing <paramref name="originalDeliveryNoteId"/>.
+    /// Computes settled return quantities across one or more sibling original Delivery Notes in a single
+    /// database pass per ERPNext PR #71904 (<c>billing_status.py: get_settled_return_qty</c>),
+    /// avoiding repeated Delivery Note and Sales Invoice reloads across sibling deliveries.
     /// </summary>
-    public async Task<Dictionary<Guid, decimal>> GetSettledReturnQtyAsync(Guid originalDeliveryNoteId)
+    public async Task<Dictionary<Guid, decimal>> GetSettledReturnQtyBatchAsync(IEnumerable<Guid> originalDeliveryNoteIds)
     {
-        var dnQuery = (await _dnRepository.WithDetailsAsync()).ToList();
-        var originalDn = dnQuery.FirstOrDefault(d => d.Id == originalDeliveryNoteId);
-        if (originalDn == null || originalDn.IsReturn || !IsSubmittedOrPosted(originalDn.Status))
+        var origIdSet = originalDeliveryNoteIds?
+            .Where(id => id != Guid.Empty)
+            .ToHashSet() ?? new HashSet<Guid>();
+        if (origIdSet.Count == 0)
         {
             return new Dictionary<Guid, decimal>();
         }
 
-        var returnDns = dnQuery
-            .Where(d => d.IsReturn
-                && d.ReturnAgainstId == originalDeliveryNoteId
-                && IsSubmittedOrPosted(d.Status))
-            .OrderBy(d => d.PostingDate)
-            .ThenBy(d => d.CreationTime)
-            .ThenBy(d => d.Id)
+        var dnQuery = (await _dnRepository.WithDetailsAsync()).ToList();
+        var originalDns = dnQuery
+            .Where(d => origIdSet.Contains(d.Id) && !d.IsReturn && IsSubmittedOrPosted(d.Status))
             .ToList();
+        if (originalDns.Count == 0)
+        {
+            return new Dictionary<Guid, decimal>();
+        }
 
-        if (returnDns.Count == 0)
+        var validOrigIds = originalDns.Select(d => d.Id).ToHashSet();
+        var returnDnsByOrigId = dnQuery
+            .Where(d => d.IsReturn
+                && d.ReturnAgainstId.HasValue
+                && validOrigIds.Contains(d.ReturnAgainstId.Value)
+                && IsSubmittedOrPosted(d.Status))
+            .GroupBy(d => d.ReturnAgainstId!.Value)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(d => d.PostingDate).ThenBy(d => d.CreationTime).ThenBy(d => d.Id).ToList());
+
+        if (returnDnsByOrigId.Count == 0)
         {
             return new Dictionary<Guid, decimal>();
         }
 
         var siQuery = (await _siRepository.WithDetailsAsync()).ToList();
-        var soItemIds = originalDn.Items
+        var allSoItemIds = originalDns
+            .SelectMany(d => d.Items)
             .Where(i => i.SalesOrderItemId.HasValue)
             .Select(i => i.SalesOrderItemId!.Value)
             .ToHashSet();
 
-        var overbilledByOrigItemId = ComputeOverbilledQtyOfDeliveryRows(soItemIds, dnQuery, siQuery);
+        var overbilledByOrigItemId = ComputeOverbilledQtyOfDeliveryRows(allSoItemIds, dnQuery, siQuery);
+        var settledByReturnItemId = new Dictionary<Guid, decimal>();
 
+        foreach (var originalDn in originalDns)
+        {
+            if (!returnDnsByOrigId.TryGetValue(originalDn.Id, out var returnDns) || returnDns.Count == 0)
+            {
+                continue;
+            }
+
+            ComputeSettledForOriginalDeliveryNote(originalDn, returnDns, overbilledByOrigItemId, settledByReturnItemId);
+        }
+
+        return settledByReturnItemId;
+    }
+
+    /// <summary>
+    /// Computes the settled return quantity (in each return row's transaction UOM)
+    /// for all submitted Return Delivery Notes referencing <paramref name="originalDeliveryNoteId"/>.
+    /// </summary>
+    public Task<Dictionary<Guid, decimal>> GetSettledReturnQtyAsync(Guid originalDeliveryNoteId)
+    {
+        return GetSettledReturnQtyBatchAsync(new[] { originalDeliveryNoteId });
+    }
+
+    private static void ComputeSettledForOriginalDeliveryNote(
+        DeliveryNote originalDn,
+        List<DeliveryNote> returnDns,
+        Dictionary<Guid, decimal> overbilledByOrigItemId,
+        Dictionary<Guid, decimal> settledByReturnItemId)
+    {
         var origById = originalDn.Items.ToDictionary(i => i.Id);
         var mappedReturnRows = new List<(DeliveryNoteItem ReturnItem, DeliveryNoteItem OrigItem, decimal ToOrigFactor, decimal OrigQty)>();
         var totalReturnedByOrigId = new Dictionary<Guid, decimal>();
@@ -96,7 +139,7 @@ public class DeliveryNoteBillingStatusService : DomainService
 
         if (mappedReturnRows.Count == 0)
         {
-            return new Dictionary<Guid, decimal>();
+            return;
         }
 
         var remainingSettleableByOrigId = new Dictionary<Guid, decimal>();
@@ -114,7 +157,6 @@ public class DeliveryNoteBillingStatusService : DomainService
             remainingSettleableByOrigId[origId] = Math.Max(Math.Round(settleable - overbilled, 4, MidpointRounding.AwayFromZero), 0m);
         }
 
-        var settledByReturnItemId = new Dictionary<Guid, decimal>();
         foreach (var (retItem, origItem, toOrigFactor, qtyInOrigUom) in mappedReturnRows)
         {
             var available = remainingSettleableByOrigId.GetValueOrDefault(origItem.Id, 0m);
@@ -125,8 +167,6 @@ public class DeliveryNoteBillingStatusService : DomainService
                 : 0m;
             settledByReturnItemId[retItem.Id] = settledInReturnUom;
         }
-
-        return settledByReturnItemId;
     }
 
     /// <summary>
@@ -165,7 +205,7 @@ public class DeliveryNoteBillingStatusService : DomainService
 
     /// <summary>
     /// Re-evaluates settled return status for all Delivery Notes whose rows reference any of
-    /// <paramref name="salesOrderItemIds"/> (needed when direct SO invoices or sibling DNs change).
+    /// <paramref name="salesOrderItemIds"/> in a single batched settlement pass per ERPNext PR #71904.
     /// </summary>
     public async Task RecalculateSettledReturnsForSalesOrderItemsAsync(IEnumerable<Guid> salesOrderItemIds)
     {
@@ -175,17 +215,46 @@ public class DeliveryNoteBillingStatusService : DomainService
             return;
         }
 
-        var affectedOrigDnIds = (await _dnRepository.WithDetailsAsync())
+        var allDns = (await _dnRepository.WithDetailsAsync()).ToList();
+        var affectedOrigDnIds = allDns
             .Where(d => !d.IsReturn
-                && (d.Status == DocumentStatus.Submitted || d.Status == DocumentStatus.Posted)
+                && IsSubmittedOrPosted(d.Status)
                 && d.Items.Any(i => i.SalesOrderItemId.HasValue && soItemIdSet.Contains(i.SalesOrderItemId.Value)))
             .Select(d => d.Id)
             .Distinct()
+            .ToHashSet();
+
+        if (affectedOrigDnIds.Count == 0)
+        {
+            return;
+        }
+
+        var settledMap = await GetSettledReturnQtyBatchAsync(affectedOrigDnIds);
+        var returnDns = allDns
+            .Where(d => d.IsReturn
+                && d.ReturnAgainstId.HasValue
+                && affectedOrigDnIds.Contains(d.ReturnAgainstId.Value)
+                && IsSubmittedOrPosted(d.Status))
             .ToList();
 
-        foreach (var dnId in affectedOrigDnIds)
+        foreach (var retDn in returnDns)
         {
-            await RecalculateSettledReturnsAsync(dnId);
+            var changed = false;
+            foreach (var item in retDn.Items)
+            {
+                var targetSettled = settledMap.GetValueOrDefault(item.Id, 0m);
+                if (item.SettledQty != targetSettled)
+                {
+                    item.SettledQty = targetSettled;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                retDn.UpdateBillingStatus();
+                await _dnRepository.UpdateAsync(retDn, autoSave: true);
+            }
         }
     }
 
@@ -351,6 +420,84 @@ public class DeliveryNoteBillingStatusService : DomainService
     }
 
     /// <summary>
+    /// Builds the per-row invoiced quantity map for a Delivery Note per ERPNext PR #71904
+    /// (<c>StockController.get_invoiced_qty_map</c>):
+    /// - Billing against a Sales Order (<paramref name="salesOrderInvoicedQtyBySoItemId"/>) applies ONLY to
+    ///   delivery rows (<paramref name="isReturn"/> == <c>false</c>), never to return rows.
+    /// - Rows delivered directly against a Sales Invoice (<see cref="DeliveryNoteBillingRow.SalesInvoiceItemId"/>)
+    ///   are invoiced in full.
+    /// - For Return Delivery Notes, settled return quantities from a shared sibling batch map are looked up
+    ///   strictly by this return's own row IDs.
+    /// </summary>
+    public static Dictionary<Guid, decimal> BuildDeliveryNoteInvoicedQtyMap(
+        bool isReturn,
+        IEnumerable<DeliveryNoteBillingRow>? rows,
+        IReadOnlyDictionary<Guid, decimal>? directInvoicedQtyByRowId = null,
+        IReadOnlyDictionary<Guid, decimal>? salesOrderInvoicedQtyBySoItemId = null,
+        IReadOnlyDictionary<Guid, decimal>? settledReturnQtyByRowId = null)
+    {
+        var map = new Dictionary<Guid, decimal>();
+        if (rows == null)
+        {
+            return map;
+        }
+
+        foreach (var row in rows)
+        {
+            var qty = directInvoicedQtyByRowId != null && directInvoicedQtyByRowId.TryGetValue(row.RowId, out var direct)
+                ? direct
+                : 0m;
+
+            // PR #71904: Billing against the Sales Order goes to delivery rows, never to return rows.
+            if (!isReturn
+                && row.SalesOrderItemId.HasValue
+                && salesOrderInvoicedQtyBySoItemId != null
+                && salesOrderInvoicedQtyBySoItemId.TryGetValue(row.SalesOrderItemId.Value, out var soInvoiced))
+            {
+                qty += soInvoiced;
+            }
+
+            if (row.SalesInvoiceItemId.HasValue)
+            {
+                qty = row.Quantity;
+            }
+
+            // PR #71904: Shared settledReturnQty map may include sibling deliveries; look up only our own rows.
+            if (isReturn
+                && settledReturnQtyByRowId != null
+                && settledReturnQtyByRowId.TryGetValue(row.RowId, out var settled))
+            {
+                qty -= settled;
+            }
+
+            if (qty != 0m)
+            {
+                map[row.RowId] = qty;
+            }
+        }
+
+        return map;
+    }
+
+    /// <summary>
+    /// Determines whether persisting a parent document's billing percentage and status can be skipped
+    /// per ERPNext PR #71907 (<c>StatusUpdater._update_percent_field</c>):
+    /// when <paramref name="updateModified"/> is <c>false</c> and neither <c>PerBilled</c> nor <c>Status</c>
+    /// changed, skip the write to avoid redundant document reloads and row locks.
+    /// </summary>
+    public static bool ShouldSkipBillingStatusWrite(
+        bool updateModified,
+        decimal previousPerBilled,
+        string? previousStatus,
+        decimal newPerBilled,
+        string? newStatus)
+    {
+        return !updateModified
+            && previousPerBilled == newPerBilled
+            && string.Equals(previousStatus, newStatus, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Converts a Delivery Note row's returned quantity stored in stock UOM into the row's transaction UOM
     /// per ERPNext PR #70292 (<c>billing_status.py: get_returned_qty_in_row_uom</c>).
     /// </summary>
@@ -433,12 +580,16 @@ public class DeliveryNoteBillingStatusService : DomainService
             }
         }
 
-        // Settled returns deducted on the original's invoice count as credited on the return DN.
+        // Per ERPNext PR #71904: settledReturnQtyMap can hold return rows of sibling deliveries when
+        // fetched once in a batch; look up ONLY this Delivery Note's own item rows.
         if (isReturn && settledReturnQtyMap != null)
         {
-            foreach (var kv in settledReturnQtyMap)
+            foreach (var item in normalized)
             {
-                effectiveInvoicedQty[kv.Key] = effectiveInvoicedQty.GetValueOrDefault(kv.Key, 0m) + Math.Abs(kv.Value);
+                if (settledReturnQtyMap.TryGetValue(item.Row.RowId, out var settled))
+                {
+                    effectiveInvoicedQty[item.Row.RowId] = effectiveInvoicedQty.GetValueOrDefault(item.Row.RowId, 0m) + Math.Abs(settled);
+                }
             }
         }
 
@@ -667,7 +818,8 @@ public sealed record DeliveryNoteBillingRow(
     decimal BilledAmount,
     bool IsClosed = false,
     Guid? SalesInvoiceItemId = null,
-    bool ReturnedQtyIsStockUom = true);
+    bool ReturnedQtyIsStockUom = true,
+    Guid? SalesOrderItemId = null);
 
 public sealed record SalesOrderLinkedDeliveryRow(
     Guid DeliveryNoteItemId,

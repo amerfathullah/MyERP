@@ -27,12 +27,64 @@ public class AgingReportAppService : ApplicationService, IAgingReportAppService
         _notificationRepo = notificationRepo;
     }
 
-    public async Task<AgingReportDto> GetReceivablesAgingAsync(AgingReportRequestDto input)
+    private static readonly HashSet<string> AllowedAgeingBasedOn = new(StringComparer.OrdinalIgnoreCase)
     {
+        "Posting Date",
+        "Due Date",
+        "Supplier Invoice Date"
+    };
+
+    private static readonly HashSet<string> AllowedCalculateAgeingWith = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Report Date",
+        "Today Date"
+    };
+
+    /// <summary>
+    /// Validates mandatory and allowed server-side filters for Accounts Receivable / Payable Aging reports
+    /// per ERPNext PRs #69787, #69788, #69789: Company required, FromDate &lt;= ToDate, valid AgeingBasedOn
+    /// and CalculateAgeingWith options.
+    /// </summary>
+    public static void ValidateAgingReportFilters(AgingReportRequestDto input)
+    {
+        if (input == null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Report filters are required.");
+        }
+
+        if (input.CompanyId == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "companyId")
+                .WithData("detail", "Company is required.");
+        }
+
         if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
         {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
         }
+
+        if (!string.IsNullOrWhiteSpace(input.AgeingBasedOn) && !AllowedAgeingBasedOn.Contains(input.AgeingBasedOn.Trim()))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "ageingBasedOn")
+                .WithData("value", input.AgeingBasedOn)
+                .WithData("detail", "Ageing Based On must be Posting Date, Due Date, or Supplier Invoice Date.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.CalculateAgeingWith) && !AllowedCalculateAgeingWith.Contains(input.CalculateAgeingWith.Trim()))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "calculateAgeingWith")
+                .WithData("value", input.CalculateAgeingWith)
+                .WithData("detail", "Calculate Ageing With must be Report Date or Today Date.");
+        }
+    }
+
+    public async Task<AgingReportDto> GetReceivablesAgingAsync(AgingReportRequestDto input)
+    {
+        ValidateAgingReportFilters(input);
 
         var calculateAgeingWith = string.Equals(input.CalculateAgeingWith, "Today Date", StringComparison.OrdinalIgnoreCase)
             ? "Today Date"
@@ -59,10 +111,7 @@ public class AgingReportAppService : ApplicationService, IAgingReportAppService
 
     public async Task<AgingReportDto> GetPayablesAgingAsync(AgingReportRequestDto input)
     {
-        if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)
-        {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
-        }
+        ValidateAgingReportFilters(input);
 
         var calculateAgeingWith = string.Equals(input.CalculateAgeingWith, "Today Date", StringComparison.OrdinalIgnoreCase)
             ? "Today Date"

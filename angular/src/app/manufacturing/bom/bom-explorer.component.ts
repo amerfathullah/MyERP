@@ -1,7 +1,7 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterModule } from '@angular/router';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -38,20 +38,31 @@ interface BomTreeNode {
 @Component({
   selector: 'app-bom-explorer',
   standalone: true,
-  imports: [CommonModule, FormsModule, LocalizationPipe, BreadcrumbComponent],
+  imports: [CommonModule, FormsModule, RouterModule, LocalizationPipe, BreadcrumbComponent],
   template: `
     <app-breadcrumb />
     <div class="container-fluid my-3">
       <div class="card">
-        <div class="card-header d-flex justify-content-between align-items-center">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
           <h5 class="mb-0"><i class="fas fa-sitemap me-2"></i>{{ '::Manufacturing:BOMExplorer' | abpLocalization }}</h5>
-          <div class="d-flex align-items-center gap-2">
-            <select class="form-select form-select-sm" style="width:300px" [(ngModel)]="selectedBomId" (ngModelChange)="loadBomTree()">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <input type="search" class="form-control form-control-sm" style="width:180px"
+              [ngModel]="bomSearchTerm()" (ngModelChange)="bomSearchTerm.set($event)"
+              [placeholder]="'::FilterBOMs' | abpLocalization" />
+            <select class="form-select form-select-sm" style="width:280px" [(ngModel)]="selectedBomId" (ngModelChange)="loadBomTree()">
               <option value="">{{ '::SelectBOM' | abpLocalization }}</option>
-              @for (bom of availableBoms(); track bom.id) {
+              @for (bom of filteredBoms(); track bom.id) {
                 <option [value]="bom.id">{{ bom.bomNumber }} — {{ bom.itemName }}</option>
               }
             </select>
+            @if (selectedBomId) {
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearSelection()" [title]="'::Clear' | abpLocalization">
+                <i class="fas fa-times"></i>
+              </button>
+              <a class="btn btn-sm btn-outline-primary" [routerLink]="['/manufacturing/bom', selectedBomId]">
+                <i class="fas fa-external-link-alt me-1"></i>{{ '::OpenBOM' | abpLocalization }}
+              </a>
+            }
             <button class="btn btn-sm btn-outline-secondary" (click)="expandAll()" [disabled]="!tree()">
               <i class="fas fa-expand-alt"></i>
             </button>
@@ -135,10 +146,39 @@ export class BomExplorerComponent implements OnInit {
   loading = signal(false);
   tree = signal<BomTreeNode | null>(null);
   availableBoms = signal<any[]>([]);
-  selectedBomId = '';
+  bomSearchTerm = signal('');
+  private selectedBomIdSignal = signal('');
+
+  get selectedBomId(): string {
+    return this.selectedBomIdSignal();
+  }
+  set selectedBomId(value: string) {
+    this.selectedBomIdSignal.set(value ?? '');
+  }
+
+  /** Per ERPNext PR #71108 (BomBrowser.vue): filter BOM selector by number, item code, or item name while keeping current selection visible. */
+  filteredBoms = computed(() => {
+    const term = this.bomSearchTerm().trim().toLowerCase();
+    const list = this.availableBoms();
+    const currentId = this.selectedBomIdSignal();
+    if (!term) return list;
+    return list.filter((b: any) =>
+      (currentId && b.id === currentId)
+      || (b.bomNumber ?? '').toLowerCase().includes(term)
+      || (b.itemCode ?? '').toLowerCase().includes(term)
+      || (b.itemName ?? '').toLowerCase().includes(term)
+    );
+  });
 
   totalCost = signal(0);
   totalComponents = signal(0);
+
+  clearSelection(): void {
+    this.selectedBomId = '';
+    this.tree.set(null);
+    this.totalCost.set(0);
+    this.totalComponents.set(0);
+  }
 
   ngOnInit(): void {
     this.loadBomList();

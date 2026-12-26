@@ -658,7 +658,63 @@ public class ProductBundleDecompositionService : DomainService
 
         return warehouseId;
     }
+
+    /// <summary>
+    /// Computes how many whole bundles can be assembled from a single component's stock using exact
+    /// <see cref="decimal"/> division per ERPNext PR #70585 (<c>product_bundle_balance.py</c>):
+    /// avoids IEEE-754 float precision loss where <c>1.2 / 0.4 == 2.9999999999999996</c> floored to 2 instead of 3.
+    /// Negative stock or non-positive component qty returns <c>0</c>.
+    /// </summary>
+    public static decimal CalculateComponentBundleQty(decimal actualQty, decimal minimumQty)
+    {
+        if (actualQty <= 0m || minimumQty <= 0m)
+        {
+            return 0m;
+        }
+
+        return Math.Max(0m, Math.Floor(actualQty / minimumQty));
+    }
+
+    /// <summary>
+    /// Calculates per-component and overall Product Bundle available balance across component rows
+    /// per ERPNext PR #70585 (<c>product_bundle_balance.py</c>).
+    /// The parent bundle balance equals the minimum component bundle quantity (or <c>0</c> if empty).
+    /// </summary>
+    public static BundleBalanceResult CalculateBundleBalance(IEnumerable<BundleComponentStockInput>? components)
+    {
+        var rows = new List<BundleComponentBalanceRow>();
+        if (components != null)
+        {
+            foreach (var comp in components)
+            {
+                var bundleQty = CalculateComponentBundleQty(comp.ActualQty, comp.MinimumQty);
+                rows.Add(new BundleComponentBalanceRow(
+                    comp.ComponentItemId,
+                    comp.ActualQty,
+                    comp.MinimumQty,
+                    bundleQty));
+            }
+        }
+
+        var available = rows.Count > 0 ? rows.Min(r => r.BundleQty) : 0m;
+        return new BundleBalanceResult(available, rows);
+    }
 }
+
+public readonly record struct BundleComponentStockInput(
+    Guid ComponentItemId,
+    decimal ActualQty,
+    decimal MinimumQty);
+
+public readonly record struct BundleComponentBalanceRow(
+    Guid ComponentItemId,
+    decimal ActualQty,
+    decimal MinimumQty,
+    decimal BundleQty);
+
+public sealed record BundleBalanceResult(
+    decimal AvailableBundleQty,
+    IReadOnlyList<BundleComponentBalanceRow> Components);
 
 public record PickedComponentSlice(Guid WarehouseId, decimal Qty, Guid? BatchId = null);
 

@@ -8025,7 +8025,9 @@
     "LoadFailed": "Failed to load",
     "InvalidDateRange": "From date cannot be after to date",
     "Projects": "Projects",
-    "ScanMode": "Scan Mode"
+    "ScanMode": "Scan Mode",
+    "OpenBOM": "Open BOM",
+    "FilterBOMs": "Filter BOMs..."
   }
 }
 
