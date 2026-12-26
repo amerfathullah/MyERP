@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Inventory.Entities;
@@ -366,7 +367,69 @@ public class StockRepostGuardService : DomainService
 
         return false;
     }
+
+    /// <summary>
+    /// Computes the stock value shift to apply to later SLEs after a backdated entry or cancellation
+    /// per ERPNext PR #63525 (<c>stock_ledger.py: get_value_shift_for_future_sle</c>): returns 0 when
+    /// no future SLE exists, the entry's <c>stock_value_difference</c> on submit, or the negated
+    /// original cancelled entry's <c>stock_value_difference</c> on cancellation.
+    /// </summary>
+    public static decimal ResolveFutureSleValueShift(
+        bool futureSleExists,
+        bool isCancelled,
+        decimal entryStockValueDifference,
+        decimal cancelledOriginalStockValueDifference = 0m)
+    {
+        if (!futureSleExists)
+        {
+            return 0m;
+        }
+
+        return isCancelled ? -cancelledOriginalStockValueDifference : entryStockValueDifference;
+    }
+
+    /// <summary>
+    /// Shifts a future SLE's running quantity, stock value, valuation rate, and FIFO/LIFO queue in
+    /// tandem until the full background repost runs per ERPNext PR #63525
+    /// (<c>stock_ledger.py: set_value_shift_in_future_sle</c>).
+    /// </summary>
+    public static FutureSleValueShiftResult ApplyFutureSleValueShift(
+        decimal existingQty,
+        decimal existingStockValue,
+        decimal existingValuationRate,
+        decimal qtyShift,
+        decimal valueShift,
+        string? valuationMethod,
+        bool hasSerialNo,
+        bool hasBatchNo,
+        string? existingStockQueue = null)
+    {
+        var newQty = existingQty + qtyShift;
+        if (valueShift == 0m)
+        {
+            return new FutureSleValueShiftResult(newQty, existingStockValue, existingValuationRate, existingStockQueue);
+        }
+
+        var newValue = existingStockValue + valueShift;
+        var newRate = newQty != 0m ? newValue / newQty : existingValuationRate;
+
+        var newQueue = existingStockQueue;
+        var isFifoOrLifo = string.Equals(valuationMethod?.Trim(), "FIFO", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(valuationMethod?.Trim(), "LIFO", StringComparison.OrdinalIgnoreCase);
+        if (isFifoOrLifo && !hasSerialNo && !hasBatchNo)
+        {
+            newQueue = $"[[{newQty.ToString(CultureInfo.InvariantCulture)}, {newRate.ToString(CultureInfo.InvariantCulture)}]]";
+        }
+
+        return new FutureSleValueShiftResult(newQty, newValue, newRate, newQueue);
+    }
 }
+
+public readonly record struct FutureSleValueShiftResult(
+    decimal NewQty,
+    decimal NewStockValue,
+    decimal NewValuationRate,
+    string? NewStockQueue);
 
 public sealed record PostDeliveryBilledItemLink(
     Guid SalesInvoiceId,

@@ -3273,6 +3273,72 @@ public class WorkOrderManager : DomainService
 
         return pendingQty;
     }
+
+    /// <summary>
+    /// Determines whether a Work Order required-item row needs its rate refreshed from the BOM
+    /// per ERPNext PR #64090 (<c>work_order/services/required_items.py: _is_edited_item</c>):
+    /// returns <c>true</c> when an existing row's item changed, or when a newly added row has no
+    /// rate or is not present on the BOM.
+    /// </summary>
+    public static bool IsWorkOrderRequiredItemEdited(
+        Guid? rowId,
+        Guid currentItemId,
+        decimal currentRate,
+        IReadOnlyDictionary<Guid, Guid>? previousRowItemIds,
+        IReadOnlySet<Guid>? bomItemIds)
+    {
+        if (rowId.HasValue
+            && previousRowItemIds != null
+            && previousRowItemIds.TryGetValue(rowId.Value, out var previousItemId))
+        {
+            return previousItemId != currentItemId;
+        }
+
+        return currentRate == 0m || bomItemIds == null || !bomItemIds.Contains(currentItemId);
+    }
+
+    /// <summary>
+    /// Computes a Work Order required-item row's amount (<c>rate * requiredQty</c>) rounded to
+    /// <paramref name="amountPrecision"/> per ERPNext PR #64090 (<c>set_required_item_amounts</c>).
+    /// </summary>
+    public static decimal CalculateWorkOrderRequiredItemAmount(
+        decimal rate,
+        decimal requiredQty,
+        int amountPrecision = 2)
+    {
+        return Math.Round(rate * requiredQty, amountPrecision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Converts a BOM raw material rate into company currency using the BOM's conversion rate
+    /// per ERPNext PR #64090 (<c>work_order/mapper.py: get_raw_material_rate</c>).
+    /// </summary>
+    public static decimal ConvertBomRawMaterialRateToCompanyCurrency(
+        decimal bomRawMaterialRate,
+        decimal bomConversionRate,
+        int ratePrecision = 4)
+    {
+        var factor = bomConversionRate > 0m ? bomConversionRate : 1m;
+        return Math.Round(bomRawMaterialRate * factor, ratePrecision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Returns true when a Work Order should collect operations from its BOM tree per ERPNext PR #63906
+    /// (<c>work_order/services/operations.py: set_work_order_operations</c>): with multi-level BOM enabled,
+    /// sub-assembly operations apply even when the top-level FG BOM has <c>with_operations = false</c>.
+    /// </summary>
+    public static bool ShouldCollectWorkOrderOperations(
+        Guid? bomId,
+        bool topLevelBomHasOperations,
+        bool useMultiLevelBom)
+    {
+        if (!bomId.HasValue || bomId.Value == Guid.Empty)
+        {
+            return false;
+        }
+
+        return useMultiLevelBom || topLevelBomHasOperations;
+    }
 }
 
 public readonly record struct PlanWorkOrderOperationCoverage(

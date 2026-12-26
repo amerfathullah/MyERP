@@ -623,6 +623,32 @@ public class SerialAndBatchBundle : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return remaining;
     }
+
+    /// <summary>
+    /// Resolves the <c>(ItemId, ReferenceDetailId)</c> lookup key for a packed return item using the
+    /// caller's reference-detail map (e.g. <c>si_detail</c> on Sales Invoice returns or <c>dn_detail</c>
+    /// on Delivery Note returns) per ERPNext PR #63902 (<c>serial_batch_bundle_service.py: get_value_for_packed_item</c>),
+    /// instead of hardcoding <c>dn_detail</c>.
+    /// </summary>
+    public static (Guid ItemId, Guid ReferenceDetailId)? ResolvePackedItemReturnBundleLookupKey(
+        Guid packedItemId,
+        Guid parentDetailId,
+        IReadOnlyDictionary<Guid, Guid?>? parentRowReferenceDetailIds)
+    {
+        if (packedItemId == Guid.Empty || parentDetailId == Guid.Empty || parentRowReferenceDetailIds == null)
+        {
+            return null;
+        }
+
+        if (parentRowReferenceDetailIds.TryGetValue(parentDetailId, out var referenceDetailId)
+            && referenceDetailId.HasValue
+            && referenceDetailId.Value != Guid.Empty)
+        {
+            return (packedItemId, referenceDetailId.Value);
+        }
+
+        return null;
+    }
 }
 
 public sealed record BundleVoucherSyncValues(

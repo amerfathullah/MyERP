@@ -88,8 +88,8 @@ export class WorkOrderFormComponent implements OnInit {
     this.service.getBomList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: '' } as any)
       .subscribe(res => {
         this.boms.set(res.items ?? []);
-        if (this.isEditMode && this.form.get('bomId')?.value && this.bomMaterials().length === 0) {
-          this.onBomChanged(true);
+        if (this.form.get('bomId')?.value && this.bomMaterials().length === 0) {
+          this.onBomChanged(this.isEditMode);
         }
       });
   }
@@ -141,7 +141,7 @@ export class WorkOrderFormComponent implements OnInit {
       return;
     }
 
-    // Pre-fill from query params (when navigating from SO "Make Work Order")
+    // Pre-fill from query params (when navigating from SO or BOM "Make Work Order")
     const params = this.route.snapshot.queryParams;
     if (params['salesOrderId']) {
       this.form.patchValue({ salesOrderId: params['salesOrderId'] });
@@ -149,12 +149,25 @@ export class WorkOrderFormComponent implements OnInit {
     if (params['companyId']) {
       this.form.patchValue({ companyId: params['companyId'] });
     }
+    if (params['itemId']) {
+      this.form.patchValue({ itemId: params['itemId'] });
+    }
+    if (params['bomId']) {
+      this.form.patchValue({ bomId: params['bomId'] });
+    }
+    if (params['fgWarehouseId']) {
+      this.form.patchValue({ fgWarehouseId: params['fgWarehouseId'] });
+    }
+    if (params['wipWarehouseId']) {
+      this.form.patchValue({ wipWarehouseId: params['wipWarehouseId'] });
+    }
     // Fallback: auto-fill from company context if not set from query params
     if (!this.form.get('companyId')?.value) {
       const cid = this.companyContext.currentCompanyId();
       if (cid) this.form.patchValue({ companyId: cid });
     }
 
+    // Per ERPNext PR #63992: populate default WIP warehouse even when FG warehouse is already set
     this.setDefaultWarehouses();
   }
 

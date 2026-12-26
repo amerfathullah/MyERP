@@ -735,7 +735,69 @@ public class BomCostPropagationService : DomainService
 
         return Math.Round(baseCost / stockQty, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Computes per-unit operating cost across a multi-level BOM tree converted into company currency
+    /// per ERPNext PR #63906 (<c>bom/services/operations_cost.py: get_op_cost_from_sub_assemblies</c>):
+    /// when <paramref name="skipBomsWithOperations"/> is <c>true</c>, BOMs whose own operations are
+    /// already costed on the Work Order contribute 0 own operating cost while still traversing sub-BOMs
+    /// so FG-based operating costs are included without double counting.
+    /// </summary>
+    public static decimal CalculateSubAssemblyUnitOperatingCost(
+        Guid rootBomId,
+        IReadOnlyDictionary<Guid, BomTreeOperatingCostNode> bomNodes,
+        decimal bomConversionRate = 1m,
+        bool skipBomsWithOperations = false)
+    {
+        if (bomNodes == null || !bomNodes.ContainsKey(rootBomId))
+        {
+            return 0m;
+        }
+
+        var memo = new Dictionary<Guid, decimal>();
+        var visiting = new HashSet<Guid>();
+
+        decimal ComputeNode(Guid bomId)
+        {
+            if (memo.TryGetValue(bomId, out var cached))
+            {
+                return cached;
+            }
+
+            if (!bomNodes.TryGetValue(bomId, out var node) || !visiting.Add(bomId))
+            {
+                return 0m;
+            }
+
+            var quantity = node.Quantity > 0m ? node.Quantity : 1m;
+            var cost = skipBomsWithOperations && node.WithOperations
+                ? 0m
+                : node.OperatingCost / quantity;
+
+            if (node.SubBomLinks != null)
+            {
+                foreach (var (childBomId, stockQty) in node.SubBomLinks)
+                {
+                    cost += (stockQty / quantity) * ComputeNode(childBomId);
+                }
+            }
+
+            visiting.Remove(bomId);
+            memo[bomId] = cost;
+            return cost;
+        }
+
+        var rate = bomConversionRate > 0m ? bomConversionRate : 1m;
+        return ComputeNode(rootBomId) * rate;
+    }
 }
+
+public sealed record BomTreeOperatingCostNode(
+    Guid BomId,
+    decimal OperatingCost,
+    decimal Quantity,
+    bool WithOperations,
+    IReadOnlyList<(Guid ChildBomId, decimal StockQty)>? SubBomLinks = null);
 
 public sealed record BomOperationCostInput(
     Guid OperationId,

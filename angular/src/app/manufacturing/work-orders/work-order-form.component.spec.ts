@@ -420,5 +420,49 @@ describe('WorkOrderFormComponent', () => {
       comp.onBomChanged(true);
       expect(comp.form.get('sourceWarehouseId')?.value).toBe('wh-user');
     });
+
+    it('sets default WIP warehouse even when FG warehouse is already pre-filled from BOM (ERPNext PR #63992)', () => {
+      const mfgMock = {
+        getBomList: vi.fn().mockReturnValue(of({
+          items: [{ id: 'bom-1', sourceWarehouseId: 'wh-src', items: [{ itemId: 'rm-1', quantity: 2 }] }],
+        })),
+        getWorkOrder: vi.fn().mockReturnValue(of({})),
+      };
+      const companyMock = {
+        get: vi.fn().mockReturnValue(of({
+          defaultWipWarehouseId: 'wh-wip-default',
+          defaultFgWarehouseId: 'wh-fg-default',
+        })),
+      };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          {
+            provide: ActivatedRoute,
+            useValue: {
+              snapshot: {
+                paramMap: { get: () => null },
+                queryParams: { companyId: 'comp-1', itemId: 'fg-1', bomId: 'bom-1', fgWarehouseId: 'wh-fg-from-bom' },
+              },
+            },
+          },
+          { provide: ManufacturingService, useValue: mfgMock },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyService, useValue: companyMock },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new WorkOrderFormComponent());
+      comp.ngOnInit();
+
+      expect(companyMock.get).toHaveBeenCalledWith('comp-1');
+      expect(comp.form.get('wipWarehouseId')?.value).toBe('wh-wip-default');
+      expect(comp.form.get('fgWarehouseId')?.value).toBe('wh-fg-from-bom');
+      expect(comp.form.get('bomId')?.value).toBe('bom-1');
+    });
   });
 });
