@@ -260,6 +260,7 @@ public class AssetLifecycleManager : DomainService
                 detail.Validate();
             }
 
+            asset.ValidateFirstDepreciationPeriod();
             asset.ValidateManualSchedule();
         }
     }
@@ -1032,5 +1033,104 @@ public class AssetLifecycleManager : DomainService
         var totalPeriodDays = (expectedEnd - previousDate.Date).Days;
         var coveredDays = (scheduleDate.Date - previousDate.Date).Days;
         return totalPeriodDays > 0 ? frequencyMonths * ((double)coveredDays / totalPeriodDays) : frequencyMonths;
+    }
+
+    /// <summary>
+    /// Computes the reference <c>prev_depreciation_start_date</c> used to test whether a Straight Line / Manual
+    /// asset has a pro-rata first period per ERPNext PR #71691 &amp; PR #72595
+    /// (<c>DepreciationScheduleController</c>):
+    /// - For brand-new assets (<paramref name="openingNumberOfBookedDepreciations"/> == 0), keeps the exact
+    ///   mid-month <paramref name="depreciationStartDate"/> so the first row is pro-rated accurately.
+    /// - For existing assets with opening booked depreciations (&gt; 0), snaps to month-end because booked
+    ///   opening periods are counted as whole months of use.
+    /// </summary>
+    public static DateTime GetProRataPreviousDepreciationStartDate(
+        DateTime depreciationStartDate,
+        int frequencyMonths,
+        int openingNumberOfBookedDepreciations)
+    {
+        var prev = depreciationStartDate.Date.AddMonths(-frequencyMonths * openingNumberOfBookedDepreciations);
+        if (openingNumberOfBookedDepreciations > 0)
+        {
+            prev = new DateTime(prev.Year, prev.Month, DateTime.DaysInMonth(prev.Year, prev.Month));
+        }
+
+        return prev;
+    }
+
+    /// <summary>
+    /// Computes a schedule row's period share for shift-based pro-rata depreciation per ERPNext PR #71721
+    /// (<c>StraightLineMethod.get_period_share</c>):
+    /// first pro-rata row (when no opening accumulated depreciation) gets <paramref name="firstPeriodShare"/>,
+    /// final pro-rata row gets <c>1 - firstPeriodShare</c>, and all full rows get <c>1</c>.
+    /// </summary>
+    public static decimal CalculateShiftBasedPeriodShare(
+        int rowIndex,
+        int finalNumberOfDepreciations,
+        bool hasProRata,
+        decimal firstPeriodShare,
+        decimal openingAccumulatedDepreciation = 0m)
+    {
+        if (!hasProRata)
+            return 1m;
+
+        if (rowIndex == 0 && openingAccumulatedDepreciation == 0m)
+            return firstPeriodShare;
+
+        if (rowIndex == finalNumberOfDepreciations - 1)
+            return 1m - firstPeriodShare;
+
+        return 1m;
+    }
+
+    /// <summary>
+    /// Computes a shift-based Straight Line row's depreciation amount weighting unbooked shift factors
+    /// by each row's pro-rata period share per ERPNext PR #71721 (<c>StraightLineMethod.get_depreciation_amount</c>).
+    /// </summary>
+    public static decimal CalculateShiftBasedDepreciationAmount(
+        decimal depreciableValue,
+        int rowIndex,
+        IReadOnlyList<(decimal ShiftFactor, bool IsBooked)> rows,
+        bool hasProRata,
+        decimal firstPeriodShare,
+        decimal openingAccumulatedDepreciation = 0m,
+        int precision = 2)
+    {
+        if (rows == null || rowIndex < 0 || rowIndex >= rows.Count)
+            return 0m;
+
+        decimal weightedSum = 0m;
+        for (int idx = 0; idx < rows.Count; idx++)
+        {
+            if (rows[idx].IsBooked)
+                continue;
+            var share = CalculateShiftBasedPeriodShare(idx, rows.Count, hasProRata, firstPeriodShare, openingAccumulatedDepreciation);
+            weightedSum += rows[idx].ShiftFactor * share;
+        }
+
+        if (weightedSum <= 0m)
+            return 0m;
+
+        var rowShare = CalculateShiftBasedPeriodShare(rowIndex, rows.Count, hasProRata, firstPeriodShare, openingAccumulatedDepreciation);
+        return Math.Round((depreciableValue / weightedSum) * rows[rowIndex].ShiftFactor * rowShare, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Computes the fiscal-year opening Written Down Value when rescheduling mid-year by adding back
+    /// depreciation rows already booked on or after <paramref name="fiscalYearStartDate"/> per ERPNext PR #71689
+    /// (<c>DepreciationScheduleController.get_fiscal_year_opening_value</c>).
+    /// </summary>
+    public static decimal CalculateFiscalYearOpeningWdv(
+        decimal pendingDepreciationAmount,
+        IEnumerable<(DateTime ScheduleDate, decimal DepreciationAmount, bool IsBooked)>? existingScheduleRows,
+        DateTime fiscalYearStartDate)
+    {
+        var bookedSinceFyStart = existingScheduleRows == null
+            ? 0m
+            : existingScheduleRows
+                .Where(r => r.IsBooked && r.ScheduleDate.Date >= fiscalYearStartDate.Date)
+                .Sum(r => r.DepreciationAmount);
+
+        return pendingDepreciationAmount + bookedSinceFyStart;
     }
 }

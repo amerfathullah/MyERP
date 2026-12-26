@@ -7,6 +7,7 @@ import { CompanyService } from '../../../proxy/core/company.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import {
   FixedAssetRegisterComponent,
+  aggregateFixedAssetChartPeriodsByDate,
   calculateFixedAssetTotals,
   filterFixedAssetRows,
 } from './fixed-asset-register.component';
@@ -80,5 +81,23 @@ describe('FixedAssetRegisterComponent', () => {
 
     expect(comp.loading()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Asset register query failed');
+  });
+
+  it('matches chart periods by inclusive date range for mid-month fiscal years (PR #72388)', () => {
+    const periods = [
+      { label: '15 Jan 2026 - 14 Feb 2026', fromDate: '2026-01-15', toDate: '2026-02-14' },
+      { label: '15 Feb 2026 - 14 Mar 2026', fromDate: '2026-02-15', toDate: '2026-03-14' },
+    ];
+    const rows: FixedAssetRegisterRowDto[] = [
+      { purchaseDate: '2026-02-05T00:00:00Z', assetValue: 1000, depreciatedAmount: 100 },
+      { purchaseDate: '2026-02-20T00:00:00Z', assetValue: 2500, depreciatedAmount: 250 },
+      { purchaseDate: undefined, assetValue: 9999, depreciatedAmount: 999 },
+    ];
+
+    const chart = aggregateFixedAssetChartPeriodsByDate(rows, periods, 'purchaseDate');
+    expect(chart).toEqual([
+      { label: '15 Jan 2026 - 14 Feb 2026', assetValue: 1000, depreciatedAmount: 100 },
+      { label: '15 Feb 2026 - 14 Mar 2026', assetValue: 2500, depreciatedAmount: 250 },
+    ]);
   });
 });

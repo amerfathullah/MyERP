@@ -764,6 +764,44 @@ public class AssetReportingAppService : ApplicationService, IAssetReportingAppSe
     }
 
     /// <summary>
+    /// Aggregates Fixed Asset Register chart values into periods by inclusive date-range match
+    /// (<c>FromDate &lt;= date &lt;= ToDate</c>) rather than formatted <c>MMM YYYY</c> label per ERPNext PR #72388
+    /// (<c>fixed_asset_register.py: prepare_chart_data</c>), supporting fiscal years starting mid-month.
+    /// </summary>
+    public static Dictionary<string, (decimal AssetValue, decimal DepreciatedAmount)> AggregateChartByDatePeriods(
+        IEnumerable<(DateTime? Date, decimal AssetValue, decimal DepreciatedAmount)> rows,
+        IReadOnlyList<(string Label, DateTime FromDate, DateTime ToDate)> periods)
+    {
+        var map = new Dictionary<string, (decimal AssetValue, decimal DepreciatedAmount)>();
+        foreach (var period in periods)
+        {
+            map[period.Label] = (0m, 0m);
+        }
+
+        if (rows == null)
+            return map;
+
+        foreach (var (date, assetValue, depreciatedAmount) in rows)
+        {
+            if (!date.HasValue)
+                continue;
+
+            var d = date.Value.Date;
+            foreach (var period in periods)
+            {
+                if (d >= period.FromDate.Date && d <= period.ToDate.Date)
+                {
+                    var cur = map[period.Label];
+                    map[period.Label] = (cur.AssetValue + assetValue, cur.DepreciatedAmount + depreciatedAmount);
+                    break;
+                }
+            }
+        }
+
+        return map;
+    }
+
+    /// <summary>
     /// Returns the root cost center and all its recursive descendant IDs.
     /// Per ERPNext PR #59326 (commit 30ce0fbf04): get_cost_centers_with_children([filters.cost_center]).
     /// </summary>

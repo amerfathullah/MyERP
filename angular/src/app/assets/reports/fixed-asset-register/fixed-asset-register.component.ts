@@ -65,6 +65,48 @@ export function calculateFixedAssetTotals(rows: FixedAssetRegisterRowDto[]): Fix
   );
 }
 
+export interface FixedAssetChartPeriod {
+  label: string;
+  fromDate: string;
+  toDate: string;
+}
+
+export interface FixedAssetChartPoint {
+  label: string;
+  assetValue: number;
+  depreciatedAmount: number;
+}
+
+/**
+ * Aggregates Fixed Asset Register rows into chart periods by inclusive date-range match
+ * (`fromDate <= date <= toDate`) instead of formatted `MMM YYYY` month name per ERPNext PR #72388
+ * (`fixed_asset_register.py: prepare_chart_data`), supporting fiscal years that start mid-month.
+ */
+export function aggregateFixedAssetChartPeriodsByDate(
+  rows: FixedAssetRegisterRowDto[],
+  periods: FixedAssetChartPeriod[],
+  dateField: 'purchaseDate' | 'availableForUseDate' = 'purchaseDate',
+): FixedAssetChartPoint[] {
+  const buckets = periods.map(p => ({
+    period: p,
+    point: { label: p.label, assetValue: 0, depreciatedAmount: 0 },
+  }));
+
+  for (const row of rows ?? []) {
+    const rawDate = (row[dateField] ?? '').slice(0, 10);
+    if (!rawDate) continue;
+    const match = buckets.find(
+      b => rawDate >= b.period.fromDate.slice(0, 10) && rawDate <= b.period.toDate.slice(0, 10),
+    );
+    if (match) {
+      match.point.assetValue += row.assetValue ?? 0;
+      match.point.depreciatedAmount += row.depreciatedAmount ?? 0;
+    }
+  }
+
+  return buckets.map(b => b.point);
+}
+
 @Component({
   selector: 'app-fixed-asset-register',
   standalone: true,

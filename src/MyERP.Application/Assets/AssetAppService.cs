@@ -236,7 +236,8 @@ public class AssetAppService : ApplicationService, IAssetAppService
     }
 
     /// <summary>
-    /// Per ERPNext PR #70038: Available for Use Date is mandatory on save when Calculate Depreciation is enabled.
+    /// Per ERPNext PR #70038 &amp; PR #71720: Available for Use Date is mandatory on save when Calculate
+    /// Depreciation is enabled, and Depreciation Posting Date cannot be more than one period after it.
     /// </summary>
     private static void ValidateAvailableForUseDate(Asset asset)
     {
@@ -246,6 +247,8 @@ public class AssetAppService : ApplicationService, IAssetAppService
                 .WithData("assetName", asset.AssetName)
                 .WithData("fieldName", "AvailableForUseDate");
         }
+
+        asset.ValidateFirstDepreciationPeriod();
     }
 
     /// <summary>

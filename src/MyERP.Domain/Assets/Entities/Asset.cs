@@ -482,6 +482,85 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
                     : Math.Round(100m / periods, 4);
             }
         }
+
+        // Per ERPNext PR #71723: also compute and persist the derived rate of depreciation on each
+        // Asset Finance Book row whose Rate was not explicitly entered.
+        foreach (var detail in DepreciationDetails)
+        {
+            if (detail.Rate == 0m && detail.TotalNumberOfDepreciations > 0 && detail.FrequencyOfDepreciation > 0)
+            {
+                var detailUsefulLifeMonths = detail.TotalNumberOfDepreciations * detail.FrequencyOfDepreciation;
+                detail.Rate = detail.DepreciationMethod == DepreciationMethod.WrittenDownValue
+                    && detail.ExpectedValueAfterUsefulLife > 0m
+                    ? CalculateWrittenDownValueRate(detail.ValueAfterDepreciation, detail.ExpectedValueAfterUsefulLife, detailUsefulLifeMonths)
+                    : Math.Round(100m / detail.TotalNumberOfDepreciations, 4);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Validates that <c>DepreciationStartDate</c> is not more than one depreciation period after
+    /// <c>AvailableForUseDate</c> for new assets (with zero opening booked depreciations) per ERPNext PR #71720
+    /// (<c>Asset.validate_first_depreciation_period</c>).
+    /// </summary>
+    public void ValidateFirstDepreciationPeriod()
+    {
+        if (!CalculateDepreciation || !AvailableForUseDate.HasValue || OpeningNumberOfBookedDepreciations > 0)
+            return;
+
+        if (DepreciationDetails.Count > 0)
+        {
+            for (int i = 0; i < DepreciationDetails.Count; i++)
+            {
+                var detail = DepreciationDetails[i];
+                if (detail.DepreciationStartDate.HasValue && detail.FrequencyOfDepreciation > 0)
+                {
+                    ValidateSingleFirstDepreciationPeriod(
+                        AvailableForUseDate.Value,
+                        detail.DepreciationStartDate.Value,
+                        detail.FrequencyOfDepreciation,
+                        rowIndex: i + 1);
+                }
+            }
+            return;
+        }
+
+        if (DepreciationStartDate.HasValue && FrequencyMonths > 0)
+        {
+            ValidateSingleFirstDepreciationPeriod(
+                AvailableForUseDate.Value,
+                DepreciationStartDate.Value,
+                FrequencyMonths,
+                rowIndex: null);
+        }
+    }
+
+    public static void ValidateSingleFirstDepreciationPeriod(
+        DateTime availableForUseDate,
+        DateTime depreciationStartDate,
+        int frequencyMonths,
+        int? rowIndex = null)
+    {
+        if (frequencyMonths <= 0)
+            return;
+
+        var startDate = depreciationStartDate.Date;
+        var previousPeriodEnd = startDate.AddMonths(-frequencyMonths);
+        if (startDate.Day == DateTime.DaysInMonth(startDate.Year, startDate.Month))
+        {
+            previousPeriodEnd = new DateTime(
+                previousPeriodEnd.Year,
+                previousPeriodEnd.Month,
+                DateTime.DaysInMonth(previousPeriodEnd.Year, previousPeriodEnd.Month));
+        }
+
+        if (availableForUseDate.Date < previousPeriodEnd)
+        {
+            var prefix = rowIndex.HasValue ? $"Row #{rowIndex.Value}: " : string.Empty;
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("title", "Invalid Schedule")
+                .WithData("detail", $"{prefix}Depreciation Posting Date is more than one depreciation period after the Available-for-use Date.");
+        }
     }
 
     /// <summary>
