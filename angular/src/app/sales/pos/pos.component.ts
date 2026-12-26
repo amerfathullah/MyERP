@@ -92,6 +92,7 @@ export class PosComponent implements OnInit, OnDestroy {
 
   // State
   isProcessing = false;
+  allowNegativeStock = false;
   lastInvoice: string | null = null;
   lastInvoiceId = signal<string | null>(null);
   receiptEmailPreview = signal<PosReceiptEmailContentDto | null>(null);
@@ -108,7 +109,19 @@ export class PosComponent implements OnInit, OnDestroy {
   // Payment modes available
   paymentModes = ['Cash', 'Credit Card', 'Bank Transfer', 'E-Wallet', 'Cheque'];
 
+  /**
+   * Per ERPNext PR #71688 (pos_controller.js): read allow_negative_stock synchronously from
+   * application boot configuration instead of issuing an extra RPC lookup on POS init.
+   */
+  resolveAllowNegativeStockFromConfig(): boolean {
+    const raw: unknown = this.configState.getSetting?.('MyERP.Inventory.AllowNegativeStock')
+      ?? this.configState.getOne?.('setting')?.values?.['MyERP.Inventory.AllowNegativeStock'];
+    const normalized = String(raw ?? '').trim().toLowerCase();
+    return normalized === 'true' || normalized === '1';
+  }
+
   ngOnInit(): void {
+    this.allowNegativeStock = this.resolveAllowNegativeStockFromConfig();
     this.companyId = this.companyContext.currentCompanyId() ?? '';
     const profileId = this.route.snapshot.queryParams['posProfileId'] || null;
     this.posProfileId.set(profileId);

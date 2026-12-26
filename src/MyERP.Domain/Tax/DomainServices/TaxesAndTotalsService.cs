@@ -1465,6 +1465,24 @@ public class TaxesAndTotalsService : DomainService
         var adjustment = Math.Round(rounded - grandTotal, precision, MidpointRounding.AwayFromZero);
         return (rounded, adjustment);
     }
+
+    /// <summary>
+    /// Preserves a tax withholding row's fixed company-currency base amount when set, letting ledger
+    /// round-off absorb any exchange-rate conversion gap per ERPNext PR #71702
+    /// (<c>taxes_and_totals.py: set_fixed_base_tax_amount</c>).
+    /// </summary>
+    public static decimal ApplyFixedBaseTaxAmount(
+        decimal computedBaseTaxAmount,
+        decimal? fixedBaseTaxAmount,
+        int baseTaxPrecision = 2)
+    {
+        if (fixedBaseTaxAmount.HasValue)
+        {
+            return Math.Round(fixedBaseTaxAmount.Value, baseTaxPrecision, MidpointRounding.AwayFromZero);
+        }
+
+        return computedBaseTaxAmount;
+    }
 }
 
 /// <summary>

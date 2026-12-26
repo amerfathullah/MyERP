@@ -2007,7 +2007,49 @@ public class JobCardManager : DomainService
 
         return ordered.ToList();
     }
+
+    /// <summary>
+    /// Finds Job Card time logs overlapping a target candidate log using the simplified single
+    /// interval-overlap predicate per ERPNext PR #72110 (<c>job_card.py: validate_overlap_in_time_log /
+    /// get_base_overlap_query</c>):
+    /// - Early-returns empty when <paramref name="candidate"/> has no <c>FromTime</c>.
+    /// - Excludes the same time-log row, the same parent Job Card, and cancelled Job Cards.
+    /// - Matches <c>existing.FromTime &lt; effectiveToTime &amp;&amp; (existing.ToTime &gt; candidate.FromTime ||
+    ///   (includeRunning &amp;&amp; existing.ToTime == null &amp;&amp; existing.IsDraft))</c>.
+    /// </summary>
+    public static IReadOnlyList<JobCardOverlapTimeLog> FindOverlappingJobCardTimeLogs(
+        JobCardOverlapTimeLog candidate,
+        IEnumerable<JobCardOverlapTimeLog>? existingLogs,
+        bool includeRunning = false)
+    {
+        if (!candidate.FromTime.HasValue || existingLogs == null)
+        {
+            return Array.Empty<JobCardOverlapTimeLog>();
+        }
+
+        var start = candidate.FromTime.Value;
+        var end = candidate.ToTime ?? (includeRunning ? DateTime.MaxValue : start);
+
+        return existingLogs
+            .Where(row =>
+                !row.IsCancelled
+                && row.RowId != candidate.RowId
+                && row.JobCardId != candidate.JobCardId
+                && row.FromTime.HasValue
+                && row.FromTime.Value < end
+                && ((row.ToTime.HasValue && row.ToTime.Value > start)
+                    || (includeRunning && !row.ToTime.HasValue && row.IsDraft)))
+            .ToList();
+    }
 }
+
+public readonly record struct JobCardOverlapTimeLog(
+    Guid RowId,
+    Guid JobCardId,
+    DateTime? FromTime,
+    DateTime? ToTime,
+    bool IsDraft = true,
+    bool IsCancelled = false);
 
 public readonly record struct JobCardExistingItemRow(
     Guid RowId,

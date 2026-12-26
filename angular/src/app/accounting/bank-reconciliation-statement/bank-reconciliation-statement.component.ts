@@ -241,13 +241,29 @@ export class BankReconciliationStatementComponent implements OnInit {
     this.loadFinanceBooks();
   }
 
+  /**
+   * Mirrors ERPNext PR #71537 (bank_reconciliation_statement.py: validate_account):
+   * accepts only enabled, non-group Bank (subType 12) or Cash (subType 13) accounts of the active company.
+   */
+  isEligibleReconciliationAccount(account: any, companyId: string): boolean {
+    if (!account || account.isGroup) return false;
+    if (account.isActive === false || account.disabled === true) return false;
+    if (companyId && account.companyId && account.companyId !== companyId) return false;
+    if (account.accountSubType !== undefined && account.accountSubType !== null) {
+      const sub = account.accountSubType;
+      const isBankOrCash = sub === 12 || sub === 13 || sub === 'BankAccount' || sub === 'CashAccount' || sub === 'Bank' || sub === 'Cash';
+      if (!isBankOrCash) return false;
+    }
+    return true;
+  }
+
   private loadBankAccounts(): void {
-    // Load accounts of type Bank for the current company
+    // Load enabled non-group Bank/Cash accounts for the current company (PR #71537)
     const cid = this.companyContext.currentCompanyId() || '';
     this.accountService.getList({ companyId: cid || undefined, maxResultCount: 200, skipCount: 0, sorting: '', accountType: 'Bank' } as any).subscribe({
       next: (res) => {
         const items = (res.items || [])
-          .filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+          .filter((a: any) => this.isEligibleReconciliationAccount(a, cid))
           .map((a: any) => ({
             id: a.id,
             accountCode: a.accountCode,

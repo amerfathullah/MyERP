@@ -65,4 +65,32 @@ describe('BankReconciliationStatementComponent', () => {
     expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1', accountType: 'Bank' }));
     expect(comp.bankAccounts().map(a => a.id)).toEqual(['bank-c1']);
   });
+
+  it('excludes disabled and non-Bank/Cash accounts while allowing enabled Cash accounts (ERPNext PR #71537)', () => {
+    const accountMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'bank-ok', accountCode: '1110', accountName: 'Maybank', companyId: 'comp-1', isGroup: false, isActive: true, accountSubType: 12 },
+          { id: 'cash-ok', accountCode: '1120', accountName: 'Petty Cash', companyId: 'comp-1', isGroup: false, isActive: true, accountSubType: 13 },
+          { id: 'bank-disabled', accountCode: '1111', accountName: 'Closed Bank', companyId: 'comp-1', isGroup: false, isActive: false, accountSubType: 12 },
+          { id: 'ar-bad', accountCode: '1200', accountName: 'Debtors', companyId: 'comp-1', isGroup: false, isActive: true, accountSubType: 14 },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: AccountService, useValue: accountMock },
+        { provide: BankReconciliationService, useValue: {} },
+        { provide: FinanceBookService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new BankReconciliationStatementComponent());
+    comp.ngOnInit();
+
+    expect(comp.bankAccounts().map(a => a.id)).toEqual(['bank-ok', 'cash-ok']);
+  });
 });

@@ -320,4 +320,34 @@ public class Company : FullAuditedAggregateRoot<Guid>, IMultiTenant
             ? (ExchangeGainAccountId ?? ExchangeGainLossAccountId)
             : (ExchangeLossAccountId ?? ExchangeGainLossAccountId);
     }
+
+    /// <summary>
+    /// Company link fields pointing to <c>Warehouse</c> that ignore Warehouse user permissions
+    /// per ERPNext PR #72794 (<c>company.json</c>) so warehouse-restricted users can still open and
+    /// save Company master records without failing Link permission checks.
+    /// </summary>
+    public static readonly System.Collections.Generic.IReadOnlySet<string> WarehouseLinkFieldsIgnoringUserPermissions =
+        new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            nameof(DefaultWarehouseForSalesReturnId),
+            "default_warehouse_for_sales_return",
+            nameof(DefaultInTransitWarehouseId),
+            "default_in_transit_warehouse",
+            nameof(DefaultWarehouseId),
+            "default_warehouse",
+            nameof(SampleRetentionWarehouseId),
+            "sample_retention_warehouse",
+            nameof(DefaultWipWarehouseId),
+            "default_wip_warehouse",
+            nameof(DefaultFgWarehouseId),
+            "default_fg_warehouse",
+            nameof(DefaultScrapWarehouseId),
+            "default_scrap_warehouse",
+        };
+
+    public static bool ShouldIgnoreUserPermissionsForWarehouseField(string? fieldName)
+    {
+        return !string.IsNullOrWhiteSpace(fieldName)
+            && WarehouseLinkFieldsIgnoringUserPermissions.Contains(fieldName.Trim());
+    }
 }

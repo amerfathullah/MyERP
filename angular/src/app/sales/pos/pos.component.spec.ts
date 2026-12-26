@@ -549,5 +549,31 @@ describe('PosComponent Logic', () => {
       expect(comp.writeOffAmount).toBe(0);
       expect(comp.changeAdjustment).toBe(0);
     });
+
+    it('reads allowNegativeStock synchronously from app boot config settings on init (ERPNext PR #71688)', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: PosService, useValue: { searchItems: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: PosOpeningService, useValue: { getCurrentOpen: vi.fn().mockReturnValue(of(null)) } },
+          { provide: PosProfileService, useValue: { getForCurrentUser: vi.fn().mockReturnValue(of([])) } },
+          {
+            provide: ConfigStateService,
+            useValue: {
+              getOne: vi.fn().mockReturnValue(null),
+              getSetting: vi.fn().mockImplementation((k: string) => (k === 'MyERP.Inventory.AllowNegativeStock' ? 'true' : null)),
+            },
+          },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {} } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PosComponent());
+      comp.ngOnInit();
+      expect(comp.allowNegativeStock).toBe(true);
+    });
   });
 });

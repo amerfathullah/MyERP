@@ -518,6 +518,37 @@ public class TaxWithholdingService : DomainService
 
         return documentConversionRate > 0m ? documentConversionRate : 1m;
     }
+
+    /// <summary>
+    /// Clears existing tax withholding amounts AND any stale <c>FixedBaseTaxAmount</c> on every
+    /// tax withholding row (even when <c>TaxAmount</c> is already 0) before recalculating TDS
+    /// per ERPNext PR #71702 (<c>tax_withholding_entry.py: _clear_existing_tax_amounts</c>).
+    /// </summary>
+    public static void ResetWithholdingTaxRows(IEnumerable<WithholdingTaxRowState>? rows)
+    {
+        if (rows == null)
+        {
+            return;
+        }
+
+        foreach (var row in rows)
+        {
+            if (row.IsTaxWithholdingAccount)
+            {
+                row.TaxAmount = 0m;
+                row.BaseTaxAmountAfterDiscountAmount = 0m;
+                row.FixedBaseTaxAmount = null;
+            }
+        }
+    }
+}
+
+public class WithholdingTaxRowState
+{
+    public bool IsTaxWithholdingAccount { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal BaseTaxAmountAfterDiscountAmount { get; set; }
+    public decimal? FixedBaseTaxAmount { get; set; }
 }
 
 /// <summary>Lightweight Journal Entry line snapshot for TDS reconciliation (PR #69351).</summary>

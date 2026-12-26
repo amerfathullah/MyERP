@@ -472,6 +472,55 @@ public class AccountBalanceService : DomainService
             .Where(e => currentPeriodVouchers.Contains((voucherTypeSelector(e), voucherNoSelector(e))))
             .ToList();
     }
+
+    private static readonly HashSet<string> AllowedAccountBalanceRootTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Asset", "Liability", "Income", "Expense", "Equity", "Revenue",
+    };
+
+    private static readonly HashSet<string> AllowedAccountBalanceAccountTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Accumulated Depreciation", "Asset Received But Not Billed", "Bank", "Cash", "Chargeable",
+        "Capital Work in Progress", "Cost of Goods Sold", "Depreciation", "Equity", "Expense Account",
+        "Expenses Included In Asset Valuation", "Expenses Included In Valuation", "Fixed Asset",
+        "Income Account", "Payable", "Receivable", "Round Off", "Stock", "Stock Adjustment",
+        "Stock Received But Not Billed", "Tax", "Temporary",
+    };
+
+    /// <summary>
+    /// Validates Account Balance report filters server-side per ERPNext PR #69763
+    /// (<c>account_balance.json: validate_filters = 1</c>): requires <paramref name="reportDate"/>
+    /// and ensures optional <paramref name="rootType"/> and <paramref name="accountType"/> match
+    /// allowed report options.
+    /// </summary>
+    public static void ValidateAccountBalanceReportFilters(
+        DateTime? reportDate,
+        string? rootType = null,
+        string? accountType = null)
+    {
+        if (!reportDate.HasValue || reportDate.Value == default)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "reportDate")
+                .WithData("detail", "Date filter is mandatory for Account Balance report.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(rootType) && !AllowedAccountBalanceRootTypes.Contains(rootType.Trim()))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "rootType")
+                .WithData("value", rootType)
+                .WithData("detail", $"Invalid Root Type filter '{rootType}'.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(accountType) && !AllowedAccountBalanceAccountTypes.Contains(accountType.Trim()))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "accountType")
+                .WithData("value", accountType)
+                .WithData("detail", $"Invalid Account Type filter '{accountType}'.");
+        }
+    }
 }
 
 /// <summary>
