@@ -139,10 +139,10 @@ public class UomConversionService : DomainService
             }
         }
 
-        // Priority 2: global conversion (ItemId = null)
+        // Priority 2: global conversion (ItemId = null, strictly positive per PR #62336)
         var globalConversion = query
             .FirstOrDefault(c => c.ItemId == null
-                && c.FromUom == transactionUom && c.ToUom == stockUom);
+                && c.FromUom == transactionUom && c.ToUom == stockUom && c.ConversionFactor > 0);
 
         if (globalConversion != null)
             return globalConversion.ConversionFactor;
@@ -150,33 +150,33 @@ public class UomConversionService : DomainService
         // Check reverse global
         var reverseGlobal = query
             .FirstOrDefault(c => c.ItemId == null
-                && c.FromUom == stockUom && c.ToUom == transactionUom);
+                && c.FromUom == stockUom && c.ToUom == transactionUom && c.ConversionFactor > 0);
 
-        if (reverseGlobal != null && reverseGlobal.ConversionFactor != 0)
+        if (reverseGlobal != null && reverseGlobal.ConversionFactor > 0)
             return Math.Round(1m / reverseGlobal.ConversionFactor, 9);
 
-        // Priority 3: Intermediate conversion via shared source UOM (per PR #58305)
+        // Priority 3: Intermediate conversion via shared source UOM (per PR #58305 & PR #62336 positive guard)
         // e.g. Kg -> mg (1,000,000) and Kg -> g (1,000) => g -> mg = 1,000,000 / 1,000 = 1,000
         var sharedSource = (
-            from first in query.Where(c => c.ItemId == null && c.ToUom == stockUom)
-            join second in query.Where(c => c.ItemId == null && c.ToUom == transactionUom && c.ConversionFactor != 0)
+            from first in query.Where(c => c.ItemId == null && c.ToUom == stockUom && c.ConversionFactor > 0)
+            join second in query.Where(c => c.ItemId == null && c.ToUom == transactionUom && c.ConversionFactor > 0)
                 on first.FromUom equals second.FromUom
             select Math.Round(first.ConversionFactor / second.ConversionFactor, 9)
         ).FirstOrDefault();
 
-        if (sharedSource != 0)
+        if (sharedSource > 0)
             return sharedSource;
 
-        // Priority 4: Intermediate conversion via shared target UOM (per PR #58305)
+        // Priority 4: Intermediate conversion via shared target UOM (per PR #58305 & PR #62336 positive guard)
         // e.g. 3 Kg Bag -> Kg (3) and 25 Kg Bag -> Kg (25) => 3 Kg Bag -> 25 Kg Bag = 3 / 25 = 0.12
         var sharedTarget = (
-            from first in query.Where(c => c.ItemId == null && c.FromUom == transactionUom)
-            join second in query.Where(c => c.ItemId == null && c.FromUom == stockUom && c.ConversionFactor != 0)
+            from first in query.Where(c => c.ItemId == null && c.FromUom == transactionUom && c.ConversionFactor > 0)
+            join second in query.Where(c => c.ItemId == null && c.FromUom == stockUom && c.ConversionFactor > 0)
                 on first.ToUom equals second.ToUom
             select Math.Round(first.ConversionFactor / second.ConversionFactor, 9)
         ).FirstOrDefault();
 
-        if (sharedTarget != 0)
+        if (sharedTarget > 0)
             return sharedTarget;
 
         return null;
@@ -404,5 +404,39 @@ public class UomConversionService : DomainService
 
         var stockUomRate = Math.Round(rate / effectiveFactor, precision, MidpointRounding.AwayFromZero);
         return (effectiveFactor, stockUomRate);
+    }
+
+    /// <summary>
+    /// Validates that a stock item has a defined conversion factor for <paramref name="uom"/> when
+    /// <paramref name="throwIfMissing"/> is enabled per ERPNext PR #62336 (<c>get_item_details.py: get_conversion_factor</c>),
+    /// throwing when a stock item's transaction UOM differs from <paramref name="stockUom"/> and no factor was found.
+    /// </summary>
+    public static decimal ResolveConversionFactorOrThrow(
+        string itemCode,
+        string uom,
+        string stockUom,
+        decimal? resolvedFactor,
+        bool isStockItem,
+        bool throwIfMissing = true)
+    {
+        if (string.Equals(uom?.Trim(), stockUom?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return 1m;
+        }
+
+        if (resolvedFactor.HasValue && resolvedFactor.Value > 0m)
+        {
+            return resolvedFactor.Value;
+        }
+
+        if (throwIfMissing && isStockItem)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("itemCode", itemCode ?? string.Empty)
+                .WithData("uom", uom ?? string.Empty)
+                .WithData("detail", $"UOM {uom} has no conversion factor in Item {itemCode}.");
+        }
+
+        return 1m;
     }
 }

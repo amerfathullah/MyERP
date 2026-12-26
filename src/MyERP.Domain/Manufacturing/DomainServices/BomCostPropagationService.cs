@@ -790,6 +790,26 @@ public class BomCostPropagationService : DomainService
         var rate = bomConversionRate > 0m ? bomConversionRate : 1m;
         return ComputeNode(rootBomId) * rate;
     }
+
+    /// <summary>
+    /// Computes an exploded BOM row's <c>qty_consumed_per_unit</c> per ERPNext PR #62568
+    /// (<c>bom/services/exploded_items.py</c>): non-phantom sub-assemblies divide <paramref name="itemStockQty"/>
+    /// by good output quantity (<c>bomQuantity - bomProcessLossQty</c>) instead of gross <c>bomQuantity</c>,
+    /// while phantom BOMs divide by <c>bomQuantity</c>.
+    /// </summary>
+    public static decimal CalculateExplodedQtyConsumedPerUnit(
+        decimal itemStockQty,
+        decimal bomQuantity,
+        decimal bomProcessLossQty,
+        bool isPhantomBom = false)
+    {
+        var grossQty = bomQuantity > 0m ? bomQuantity : 1m;
+        var goodQty = isPhantomBom
+            ? grossQty
+            : (grossQty - bomProcessLossQty > 0m ? grossQty - bomProcessLossQty : grossQty);
+
+        return itemStockQty / goodQty;
+    }
 }
 
 public sealed record BomTreeOperatingCostNode(

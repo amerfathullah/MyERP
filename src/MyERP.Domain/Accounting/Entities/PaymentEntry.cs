@@ -631,6 +631,42 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
 
         return rate > 0m ? rate : 1m;
     }
+
+    /// <summary>
+    /// Computes unallocated amount and its base-currency rounding remainder when reconciling advances
+    /// per ERPNext PR #63804 (<c>payment_entry.py: set_unallocated_amount</c> &amp;
+    /// <c>get_unallocated_amount_rounding</c>):
+    /// - Keeps the signed <c>base_unallocated_amount</c> (without premature clamping to 0) so a
+    ///   rounded-up advance fully allocated leaves its true negative base remainder.
+    /// - Clamps display <c>unallocated_amount</c> to <c>&gt;= 0</c>.
+    /// - Returns <c>0</c> rounding adjustment (instead of writing off an over-allocation) whenever
+    ///   <c>rounding &lt; 0</c> and <paramref name="totalAllocatedAmount"/> exceeds the rounded payment balance.
+    /// </summary>
+    public static (decimal UnallocatedAmount, decimal UnallocatedRoundingAdjustment) CalculateUnallocatedAmountAndRounding(
+        PaymentType paymentType,
+        decimal baseAmount,
+        decimal deductions,
+        decimal baseTotalAllocatedAmount,
+        decimal includedTaxes,
+        decimal totalAllocatedAmount,
+        decimal exchangeRate,
+        int partyCurrencyPrecision = 2,
+        int differencePrecision = 2)
+    {
+        var rate = exchangeRate > 0m ? exchangeRate : 1m;
+        var baseUnallocated = baseAmount - deductions - baseTotalAllocatedAmount - includedTaxes;
+        var unallocated = Math.Round(Math.Max(0m, baseUnallocated) / rate, partyCurrencyPrecision, MidpointRounding.AwayFromZero);
+
+        var rounding = baseUnallocated - (unallocated * rate);
+        if (rounding < 0m
+            && totalAllocatedAmount > Math.Round((baseTotalAllocatedAmount + baseUnallocated) / rate, partyCurrencyPrecision, MidpointRounding.AwayFromZero))
+        {
+            return (unallocated, 0m);
+        }
+
+        var signedRounding = rounding * (paymentType == PaymentType.Pay ? -1m : 1m);
+        return (unallocated, Math.Round(signedRounding, differencePrecision, MidpointRounding.AwayFromZero));
+    }
 }
 
 // Domain Events

@@ -726,6 +726,35 @@ public class PricingRuleApplicationService : DomainService
 
         return itemRate <= Math.Round(ruleRate.Value, ratePrecision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Resolves the row's <c>price_list_rate</c> when a <c>Rate</c>-type Pricing Rule is removed
+    /// per ERPNext PR #63813 (<c>pricing_rule.py: get_pricing_rule_for_item</c>):
+    /// - Uses the freshly fetched Item Price when available.
+    /// - Throws only when a removed Rate rule is coupon-code-based and no Item Price exists.
+    /// - For non-coupon Rate rules removed without an Item Price, preserves the row's existing
+    ///   <paramref name="existingRowPriceListRate"/> so replacement discount rules have a base rate.
+    /// </summary>
+    public static decimal ResolvePriceListRateAfterRateRuleRemoval(
+        string itemCode,
+        decimal existingRowPriceListRate,
+        decimal? fetchedItemPriceListRate,
+        bool anyRemovedRateRuleIsCouponBased)
+    {
+        if (fetchedItemPriceListRate.HasValue)
+        {
+            return fetchedItemPriceListRate.Value;
+        }
+
+        if (anyRemovedRateRuleIsCouponBased)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("itemCode", itemCode)
+                .WithData("detail", $"Set an Item Price for item {itemCode} before removing or replacing its Rate pricing rule.");
+        }
+
+        return existingRowPriceListRate;
+    }
 }
 
 public readonly record struct PricingRuleRequestRow(

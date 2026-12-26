@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using MyERP.Sales;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
@@ -143,5 +144,75 @@ public class Customer : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public void SetName(string name)
     {
         Name = Check.NotNullOrWhiteSpace(name?.Trim(), nameof(name), CustomerConsts.MaxNameLength);
+    }
+
+    /// <summary>
+    /// Returns true when uniqueness of <c>RepresentsCompany</c> for an internal customer must be enforced
+    /// per ERPNext PR #63744 (<c>customer.py: validate_internal_customer</c>): disabled internal customers
+    /// do not conflict with active ones.
+    /// </summary>
+    public static bool ShouldEnforceUniqueInternalCustomer(bool isInternalCustomer, bool isDisabled)
+        => isInternalCustomer && !isDisabled;
+
+    /// <summary>
+    /// Validates that a customer's primary Contact or Address is linked to the Customer (or, on initial
+    /// creation, to its source Lead / Opportunity / Prospect) per ERPNext PR #63744
+    /// (<c>customer.py: validate_primary_contact_and_address</c>).
+    /// </summary>
+    public static void ValidatePrimaryEntityLink(
+        string customerName,
+        string linkedDocType,
+        string linkedEntityName,
+        bool isNewCustomer,
+        IReadOnlySet<(string LinkDocType, string LinkName)>? existingDynamicLinks,
+        string? leadName = null,
+        string? opportunityName = null,
+        string? prospectName = null)
+    {
+        if (string.IsNullOrWhiteSpace(linkedEntityName))
+            return;
+
+        var allowed = new HashSet<(string, string)> { ("Customer", customerName) };
+        if (isNewCustomer)
+        {
+            if (!string.IsNullOrWhiteSpace(leadName)) allowed.Add(("Lead", leadName));
+            if (!string.IsNullOrWhiteSpace(opportunityName)) allowed.Add(("Opportunity", opportunityName));
+            if (!string.IsNullOrWhiteSpace(prospectName)) allowed.Add(("Prospect", prospectName));
+        }
+
+        var isLinked = existingDynamicLinks != null && existingDynamicLinks.Overlaps(allowed);
+        if (!isLinked)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("docType", linkedDocType)
+                .WithData("entityName", linkedEntityName)
+                .WithData("customerName", customerName)
+                .WithData("detail", $"{linkedDocType} {linkedEntityName} is not linked to Customer {customerName}");
+        }
+    }
+
+    /// <summary>
+    /// Determines whether fetching loyalty programs may auto-assign a single matching loyalty program
+    /// to the Customer per ERPNext PR #63744 (<c>sales_invoice.py: get_loyalty_programs</c>): requires
+    /// Customer write permission so read-only callers do not mutate customer master data.
+    /// </summary>
+    public static bool ShouldAutoAssignSingleLoyaltyProgram(bool hasCustomerWritePermission, int matchingProgramCount)
+        => hasCustomerWritePermission && matchingProgramCount == 1;
+
+    /// <summary>
+    /// Resolves the mapped customer address per ERPNext PR #63744 (<c>customer/mapper.py: _set_missing_values</c>):
+    /// falls back to the default active address when primary address is missing or disabled.
+    /// </summary>
+    public static Guid? ResolveMappedCustomerAddress(
+        Guid? primaryAddressId,
+        bool primaryAddressDisabled,
+        Guid? defaultActiveAddressId)
+    {
+        if (primaryAddressId.HasValue && primaryAddressId.Value != Guid.Empty && !primaryAddressDisabled)
+        {
+            return primaryAddressId;
+        }
+
+        return defaultActiveAddressId;
     }
 }
