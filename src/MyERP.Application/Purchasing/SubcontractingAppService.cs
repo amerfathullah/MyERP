@@ -917,32 +917,6 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
 
         scr.Submit();
 
-        // Stock-in for received finished goods
-        foreach (var item in scr.Items)
-        {
-            var warehouseId = item.WarehouseId ?? scr.WarehouseId
-                ?? throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.MissingWarehouse);
-
-            await _stockValuationService.CreateLedgerEntryAsync(
-                scr.CompanyId, item.ItemId, warehouseId, scr.PostingDate,
-                item.Qty, item.Rate, "SubcontractingReceipt", scr.Id, scr.TenantId,
-                voucherDetailNo: item.Id);
-
-            await _binService.ApplyStockMovementAsync(item.ItemId, warehouseId, item.Qty, item.Qty * item.Rate);
-
-            if (!scr.IsReturn && item.RejectedQty > 0 && item.RejectedWarehouseId.HasValue)
-            {
-                await _stockValuationService.CreateLedgerEntryAsync(
-                    scr.CompanyId, item.ItemId, item.RejectedWarehouseId.Value, scr.PostingDate,
-                    item.RejectedQty, 0m, "SubcontractingReceipt", scr.Id, scr.TenantId);
-
-                await _binService.ApplyStockMovementAsync(item.ItemId, item.RejectedWarehouseId.Value, item.RejectedQty, 0m);
-            }
-        }
-
-        // Update linked SCO fulfillment via domain service (replaces inline logic)
-        await scManager.UpdateOrderOnReceiptAsync(scr, reverse: false);
-
         // RM consumption: calculate and track consumed quantities
         // Per ERPNext subcontracting_controller: RM consumed proportional to received FG qty
         // Per ERPNext PR #46892 / commit 7479e1ec32: backflush setting is ignored on returns
@@ -955,7 +929,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         var sco = await _scoRepository.GetAsync(scr.SubcontractingOrderId);
         var rmConsumptions = await ResolveRmConsumptionsAsync(scManager, scr, sco, totalReceivedFgQty, isCancel: false);
 
-        // Per ERPNext PR #61505: validate batches on Subcontracting Receipt items and supplied items.
+        // Per ERPNext PR #61505: validate batches on Subcontracting Receipt items and supplied items BEFORE posting SLEs.
         // Supplied items only check for disabled/cancelled batches (expiry is not checked for raw material return/consumption).
         var batchRepo = LazyServiceProvider.LazyGetService<IRepository<Batch, Guid>>();
         if (batchRepo != null)
@@ -989,6 +963,8 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             }
         }
 
+        // Per ERPNext PR #64070: post supplied item SLEs BEFORE finished goods SLEs so a backdated repost
+        // revalues all consumed raw materials prior to the finished goods made from them.
         foreach (var rm in rmConsumptions)
         {
             if (rm.ConsumedQty == 0 || !rm.WarehouseId.HasValue) continue;
@@ -1055,6 +1031,32 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
 
             await _binService.ApplyStockMovementAsync(rm.ItemId, rm.WarehouseId.Value, qtyChange, stockValueChange);
         }
+
+        // Stock-in for received finished goods (posted AFTER supplied item SLEs per ERPNext PR #64070)
+        foreach (var item in scr.Items)
+        {
+            var warehouseId = item.WarehouseId ?? scr.WarehouseId
+                ?? throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.MissingWarehouse);
+
+            await _stockValuationService.CreateLedgerEntryAsync(
+                scr.CompanyId, item.ItemId, warehouseId, scr.PostingDate,
+                item.Qty, item.Rate, "SubcontractingReceipt", scr.Id, scr.TenantId,
+                voucherDetailNo: item.Id);
+
+            await _binService.ApplyStockMovementAsync(item.ItemId, warehouseId, item.Qty, item.Qty * item.Rate);
+
+            if (!scr.IsReturn && item.RejectedQty > 0 && item.RejectedWarehouseId.HasValue)
+            {
+                await _stockValuationService.CreateLedgerEntryAsync(
+                    scr.CompanyId, item.ItemId, item.RejectedWarehouseId.Value, scr.PostingDate,
+                    item.RejectedQty, 0m, "SubcontractingReceipt", scr.Id, scr.TenantId);
+
+                await _binService.ApplyStockMovementAsync(item.ItemId, item.RejectedWarehouseId.Value, item.RejectedQty, 0m);
+            }
+        }
+
+        // Update linked SCO fulfillment via domain service (replaces inline logic)
+        await scManager.UpdateOrderOnReceiptAsync(scr, reverse: false);
 
         await _scoRepository.UpdateAsync(sco);
 

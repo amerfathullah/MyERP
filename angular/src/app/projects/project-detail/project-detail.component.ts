@@ -130,35 +130,37 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <h4>{{ project()!.taskCount }}</h4>
             </div>
           </div>
-          <!-- Costing & Billing (collapsible per ERPNext PR #68336) -->
-          <div class="card mb-3">
-            <div class="card-header py-2 d-flex justify-content-between align-items-center"
-                 role="button" tabindex="0"
-                 (click)="toggleCostingSection()" (keydown.enter)="toggleCostingSection()">
-              <h6 class="mb-0"><i class="fas fa-coins me-1"></i>{{ '::CostingAndBilling' | abpLocalization }}</h6>
-              <i class="fas" [class.fa-chevron-down]="costingCollapsed()" [class.fa-chevron-up]="!costingCollapsed()"></i>
-            </div>
-            @if (!costingCollapsed()) {
-              <div class="card-body py-2 small">
-                <div class="d-flex justify-content-between py-1 border-bottom">
-                  <span class="text-muted">{{ '::TotalCostingAmount' | abpLocalization }}</span>
-                  <span class="fw-semibold">{{ (project()!.totalCostingAmount ?? 0) | number:'1.2-2' }}</span>
-                </div>
-                <div class="d-flex justify-content-between py-1 border-bottom">
-                  <span class="text-muted">{{ '::MaterialCost' | abpLocalization }}</span>
-                  <span class="fw-semibold">{{ (project()!.totalConsumedMaterialCost ?? 0) | number:'1.2-2' }}</span>
-                </div>
-                <div class="d-flex justify-content-between py-1 border-bottom">
-                  <span class="text-muted">{{ '::TotalBillingAmount' | abpLocalization }}</span>
-                  <span class="fw-semibold">{{ (project()!.totalBillingAmount ?? 0) | number:'1.2-2' }}</span>
-                </div>
-                <div class="d-flex justify-content-between py-1">
-                  <span class="text-muted">{{ '::TotalBilledAmount' | abpLocalization }}</span>
-                  <span class="fw-semibold">{{ (project()!.totalBilledAmount ?? 0) | number:'1.2-2' }}</span>
-                </div>
+          <!-- Costing & Billing (collapsible per ERPNext PR #68336; empty-state hidden per PR #64034) -->
+          @if (hasCostingSources()) {
+            <div class="card mb-3">
+              <div class="card-header py-2 d-flex justify-content-between align-items-center"
+                   role="button" tabindex="0"
+                   (click)="toggleCostingSection()" (keydown.enter)="toggleCostingSection()">
+                <h6 class="mb-0"><i class="fas fa-coins me-1"></i>{{ '::CostingAndBilling' | abpLocalization }}</h6>
+                <i class="fas" [class.fa-chevron-down]="costingCollapsed()" [class.fa-chevron-up]="!costingCollapsed()"></i>
               </div>
-            }
-          </div>
+              @if (!costingCollapsed()) {
+                <div class="card-body py-2 small">
+                  <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted">{{ '::TotalCostingAmount' | abpLocalization }}</span>
+                    <span class="fw-semibold">{{ (project()!.totalCostingAmount ?? 0) | number:'1.2-2' }}</span>
+                  </div>
+                  <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted">{{ '::MaterialCost' | abpLocalization }}</span>
+                    <span class="fw-semibold">{{ (project()!.totalConsumedMaterialCost ?? 0) | number:'1.2-2' }}</span>
+                  </div>
+                  <div class="d-flex justify-content-between py-1 border-bottom">
+                    <span class="text-muted">{{ '::TotalBillingAmount' | abpLocalization }}</span>
+                    <span class="fw-semibold">{{ (project()!.totalBillingAmount ?? 0) | number:'1.2-2' }}</span>
+                  </div>
+                  <div class="d-flex justify-content-between py-1">
+                    <span class="text-muted">{{ '::TotalBilledAmount' | abpLocalization }}</span>
+                    <span class="fw-semibold">{{ (project()!.totalBilledAmount ?? 0) | number:'1.2-2' }}</span>
+                  </div>
+                </div>
+              }
+            </div>
+          }
           <!-- Margin (collapsible per ERPNext PR #68336) -->
           <div class="card mb-3">
             <div class="card-header py-2 d-flex justify-content-between align-items-center"
@@ -857,6 +859,28 @@ export class ProjectDetailComponent implements OnInit {
     const p = this.project();
     if (!p) return 0;
     return (p.totalCostingAmount ?? 0) + (p.totalConsumedMaterialCost ?? 0);
+  });
+
+  /**
+   * True when at least one costing or billing source carries a positive amount
+   * per ERPNext PR #64034 (project-costing-empty-state): hides empty Costing & Billing cards.
+   */
+  hasCostingSources = computed(() => {
+    const p = this.project();
+    if (!p) return false;
+    return (p.totalCostingAmount ?? 0) > 0
+      || (p.totalConsumedMaterialCost ?? 0) > 0
+      || (p.totalBillingAmount ?? 0) > 0
+      || (p.totalBilledAmount ?? 0) > 0;
+  });
+
+  /**
+   * Closed projects without an estimated cost have nothing to track or set (ERPNext PR #64034).
+   */
+  hasCostingTracking = computed(() => {
+    const p = this.project();
+    if (!p) return false;
+    return (p.estimatedCost ?? 0) > 0 || p.status === 0;
   });
 
   computedGrossMargin = computed(() => {

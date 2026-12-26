@@ -710,6 +710,31 @@ public class BomCostPropagationService : DomainService
         var rate = bomConversionRate > 0m ? bomConversionRate : 1m;
         return existingOperatingCost + (subAssemblyUnitOperatingCost * rate);
     }
+
+    /// <summary>
+    /// Computes the unit basic rate of a <c>Manual</c>-valued BOM secondary item in company currency
+    /// (<c>base_cost / stock_qty</c>) for Manufacture Stock Entries and Subcontracting Receipts
+    /// per ERPNext PR #64012 (<c>manufacturing.py</c> / <c>subcontracting_receipt.py</c>), rather than
+    /// dividing the BOM's foreign-currency <c>cost</c>.
+    /// </summary>
+    public static decimal? CalculateManualSecondaryItemRateInCompanyCurrency(
+        string? valuationType,
+        decimal baseCost,
+        decimal stockQty,
+        int precision = 4)
+    {
+        if (!string.Equals(valuationType?.Trim(), "Manual", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (stockQty <= 0m)
+        {
+            return 0m;
+        }
+
+        return Math.Round(baseCost / stockQty, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public sealed record BomOperationCostInput(

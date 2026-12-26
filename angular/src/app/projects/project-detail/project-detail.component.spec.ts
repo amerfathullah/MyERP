@@ -124,6 +124,38 @@ describe('ProjectDetailComponent Task Dependencies', () => {
     expect(comp.costingCollapsed()).toBe(false);
   });
 
+  it('hides costing breakdown when no source has a positive amount and skips tracking on closed projects without estimate (PR #64034)', () => {
+    const { comp } = createComponent();
+
+    // Closed project with zero costing and zero estimate
+    comp.project.set({
+      id: 'proj-empty',
+      projectName: 'Closed Empty',
+      status: 1, // Completed/Closed
+      estimatedCost: 0,
+      totalCostingAmount: 0,
+      totalConsumedMaterialCost: 0,
+      totalBillingAmount: 0,
+      totalBilledAmount: 0,
+    });
+    expect(comp.hasCostingSources()).toBe(false);
+    expect(comp.hasCostingTracking()).toBe(false);
+
+    // Adding material cost shows costing sources; open status or positive estimate enables tracking
+    comp.project.set({
+      id: 'proj-active',
+      projectName: 'Active Project',
+      status: 0,
+      estimatedCost: 0,
+      totalCostingAmount: 0,
+      totalConsumedMaterialCost: 250,
+      totalBillingAmount: 0,
+      totalBilledAmount: 0,
+    });
+    expect(comp.hasCostingSources()).toBe(true);
+    expect(comp.hasCostingTracking()).toBe(true);
+  });
+
   it('surfaces error toasts on complete, cancel, and member mutation failures', () => {
     const { comp, projectMock, toasterMock } = createComponent();
     projectMock.complete.mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Open tasks remain' } } })));

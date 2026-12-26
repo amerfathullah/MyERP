@@ -258,4 +258,42 @@ public class AgingReportAppService : ApplicationService, IAgingReportAppService
                 .WithData("detail", $"{trimmedPartyType} is not a Party Type with the account type {reportAccountType}.");
         }
     }
+
+    /// <summary>
+    /// Appends a consolidated AR/AP report group, its optional single-currency subtotal row, and a blank
+    /// group separator row per ERPNext PR #64154 (<c>consolidated_accounts_receivable.py</c>):
+    /// when a group spans multiple currencies, the subtotal row is skipped but the blank separator row
+    /// is still appended whenever grouping/subtotals are active.
+    /// </summary>
+    public static void AppendConsolidatedGroupWithSeparator<TRow>(
+        List<TRow> target,
+        IReadOnlyList<TRow> groupRows,
+        Func<IReadOnlyList<TRow>, IEnumerable<string?>> getCurrencies,
+        Func<IReadOnlyList<TRow>, TRow>? buildSubtotal,
+        Func<TRow> buildBlankSeparator)
+    {
+        if (target == null || groupRows == null || groupRows.Count == 0)
+        {
+            return;
+        }
+
+        target.AddRange(groupRows);
+        if (buildSubtotal == null)
+        {
+            return;
+        }
+
+        var distinctCurrencies = new HashSet<string>(
+            (getCurrencies(groupRows) ?? Array.Empty<string?>())
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Select(c => c!.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+
+        if (distinctCurrencies.Count <= 1)
+        {
+            target.Add(buildSubtotal(groupRows));
+        }
+
+        target.Add(buildBlankSeparator());
+    }
 }
