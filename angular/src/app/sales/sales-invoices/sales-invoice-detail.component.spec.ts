@@ -402,7 +402,7 @@ describe('SalesInvoiceDetailComponent Logic', () => {
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'si-1' } } } },
           { provide: Router, useValue: { navigate: vi.fn() } },
           { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
-          { provide: SalesInvoiceService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: SalesInvoiceService, useValue: { get: vi.fn().mockReturnValue(of({})), getPayments: vi.fn().mockReturnValue(of([])), getPaymentSchedule: vi.fn().mockReturnValue(of([])) } },
           { provide: EInvoiceService, useValue: eInvoiceMock },
           { provide: DunningService, useValue: {} },
           { provide: DocumentConversionService, useValue: {} },
@@ -459,6 +459,45 @@ describe('SalesInvoiceDetailComponent Logic', () => {
       // PR #66937: still show button when link exists (partial / returned PI) as long as canCreateInterCompanyPurchaseInvoice is true
       comp.invoice = { id: 'si-1', status: 'Posted', isInternalCustomer: true, interCompanyPurchaseInvoiceId: 'ic-pi-1', canCreateInterCompanyPurchaseInvoice: true } as any;
       expect(comp.workflowActions.some(a => a.name === 'createPurchaseInvoice')).toBe(true);
+    });
+
+    it('warns instead of showing success when LHDN submission returns NotSubmitted', () => {
+      const eInvoiceMock = {
+        submit: vi.fn().mockReturnValueOnce(of({ status: 'NotSubmitted' }))
+          .mockReturnValueOnce(of({ status: 'Accepted' })),
+      };
+      const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'si-1' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: SalesInvoiceService, useValue: { get: vi.fn().mockReturnValue(of({})), getPayments: vi.fn().mockReturnValue(of([])), getPaymentSchedule: vi.fn().mockReturnValue(of([])) } },
+          { provide: DunningService, useValue: {} },
+          { provide: EInvoiceService, useValue: eInvoiceMock },
+          { provide: DocumentConversionService, useValue: {} },
+          { provide: SalesInvoiceStore, useValue: {} },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: ToasterService, useValue: toasterMock },
+          { provide: DocumentPrintService, useValue: {} },
+          { provide: MasterDataService, useValue: { getModesOfPayment: vi.fn().mockReturnValue(of([])) } },
+          { provide: PaymentEntryService, useValue: {} },
+          { provide: DocumentEmailService, useValue: {} },
+          { provide: SalesPersonService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: PermissionService, useValue: { getGrantedPolicy: () => true } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new SalesInvoiceDetailComponent());
+      comp.invoice = { id: 'si-1', companyId: 'co-1', status: 'Posted' } as any;
+
+      comp.onWorkflowAction('submitLhdn');
+      expect(toasterMock.warn).toHaveBeenCalledWith('::LhdnSubmissionSkipped');
+      expect(toasterMock.success).not.toHaveBeenCalled();
+
+      comp.onWorkflowAction('submitLhdn');
+      expect(toasterMock.success).toHaveBeenCalledWith('::LhdnSubmissionSuccessful');
     });
   });
 });

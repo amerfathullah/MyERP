@@ -4288,6 +4288,7 @@
     "AccessDenied": "You do not have permission to perform this action",
     "RateLimited": "Too many requests. Please wait a moment",
     "LhdnSubmissionSuccessful": "Submitted to LHDN successfully",
+    "LhdnSubmissionSkipped": "LHDN submission was skipped. Ensure LHDN e-Invoice is enabled for the company and the invoice is marked for submission.",
     "EnterProducedQuantity": "Enter produced quantity",
     "SuccessfullyRecorded": "Successfully recorded",
     "PleaseSelectSupplier": "Please select a supplier",

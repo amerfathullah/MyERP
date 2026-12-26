@@ -1527,11 +1527,24 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                 DiscountAmount = discountAmt,
             });
             invoice.NetTotal = totals.NetTotal;
-            invoice.TaxAmount = totals.TaxAmount;
-            invoice.GrandTotal = totals.GrandTotal;
             invoice.BaseNetTotal = totals.BaseNetTotal;
-            invoice.BaseTaxAmount = totals.BaseTaxAmount;
-            invoice.BaseGrandTotal = totals.BaseGrandTotal;
+            var itemTaxTotal = invoice.Items.Sum(i => i.TaxAmount);
+            if (totals.TaxAmount == 0m && itemTaxTotal != 0m)
+            {
+                var rate = invoice.ExchangeRate > 0m ? invoice.ExchangeRate : 1m;
+                var baseItemTax = Math.Round(itemTaxTotal * rate, 2, MidpointRounding.AwayFromZero);
+                invoice.TaxAmount = itemTaxTotal;
+                invoice.GrandTotal = totals.GrandTotal + itemTaxTotal;
+                invoice.BaseTaxAmount = baseItemTax;
+                invoice.BaseGrandTotal = totals.BaseGrandTotal + baseItemTax;
+            }
+            else
+            {
+                invoice.TaxAmount = totals.TaxAmount;
+                invoice.GrandTotal = totals.GrandTotal;
+                invoice.BaseTaxAmount = totals.BaseTaxAmount;
+                invoice.BaseGrandTotal = totals.BaseGrandTotal;
+            }
         }
 
         // Validate payment schedule integrity before submit

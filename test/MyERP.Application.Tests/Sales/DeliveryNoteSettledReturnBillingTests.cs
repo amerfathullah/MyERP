@@ -107,7 +107,7 @@ public abstract class DeliveryNoteSettledReturnBillingTests<TStartupModule> : My
                 CompanyId = company.Id,
                 CustomerId = cust.Id,
                 WarehouseId = wh.Id,
-                PostingDate = DateTime.UtcNow.Date,
+                PostingDate = DateTime.Today,
                 Items = [new() { ItemId = item.Id, Description = "Item", Quantity = 10m, UnitPrice = 100m, Uom = "Nos" }]
             });
             await dnAppService.SubmitAsync(dn.Id);
@@ -143,7 +143,7 @@ public abstract class DeliveryNoteSettledReturnBillingTests<TStartupModule> : My
                 WarehouseId = wh.Id,
                 IsReturn = true,
                 ReturnAgainstId = dn.Id,
-                PostingDate = DateTime.UtcNow.Date,
+                PostingDate = DateTime.Today,
                 Items =
                 [
                     new()
@@ -189,7 +189,7 @@ public abstract class DeliveryNoteSettledReturnBillingTests<TStartupModule> : My
                 CompanyId = company.Id,
                 CustomerId = cust.Id,
                 WarehouseId = wh.Id,
-                PostingDate = DateTime.UtcNow.Date,
+                PostingDate = DateTime.Today,
                 Items = [new() { ItemId = item.Id, Description = "Item", Quantity = 10m, UnitPrice = 100m, Uom = "Nos" }]
             });
             await dnAppService.SubmitAsync(dn.Id);
@@ -235,7 +235,7 @@ public abstract class DeliveryNoteSettledReturnBillingTests<TStartupModule> : My
                 CompanyId = company.Id,
                 CustomerId = cust.Id,
                 WarehouseId = wh.Id,
-                PostingDate = DateTime.UtcNow.Date,
+                PostingDate = DateTime.Today,
                 Items = [new() { ItemId = item.Id, Description = "Item", Quantity = 2m, UnitPrice = 1000m, Uom = "Box", ConversionFactor = 10m }]
             });
             await dnAppService.SubmitAsync(dn.Id);
@@ -248,7 +248,7 @@ public abstract class DeliveryNoteSettledReturnBillingTests<TStartupModule> : My
                 WarehouseId = wh.Id,
                 IsReturn = true,
                 ReturnAgainstId = dn.Id,
-                PostingDate = DateTime.UtcNow.Date,
+                PostingDate = DateTime.Today,
                 Items =
                 [
                     new()
@@ -301,7 +301,7 @@ public abstract class DeliveryNoteSettledReturnBillingTests<TStartupModule> : My
                 CustomerId = cust.Id,
                 WarehouseId = wh.Id,
                 SalesOrderId = so.Id,
-                PostingDate = DateTime.UtcNow.Date,
+                PostingDate = DateTime.Today,
                 Items = [new() { ItemId = item.Id, Description = "SO Item", Quantity = 5m, UnitPrice = 100m, Uom = "Nos", SalesOrderItemId = soItemId }]
             });
             await dnAppService.SubmitAsync(dn1.Id);
@@ -341,7 +341,7 @@ public abstract class DeliveryNoteSettledReturnBillingTests<TStartupModule> : My
                 CustomerId = cust.Id,
                 WarehouseId = wh.Id,
                 SalesOrderId = so.Id,
-                PostingDate = DateTime.UtcNow.Date,
+                PostingDate = DateTime.Today,
                 Items = [new() { ItemId = item.Id, Description = "SO Item", Quantity = 5m, UnitPrice = 100m, Uom = "Nos", SalesOrderItemId = soItemId }]
             });
             await dnAppService.SubmitAsync(dn2.Id);

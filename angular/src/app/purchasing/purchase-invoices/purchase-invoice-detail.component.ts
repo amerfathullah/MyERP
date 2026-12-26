@@ -376,7 +376,11 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
       sourceDocumentId: this.invoice!.id!,
     }).subscribe({
       next: (submission: any) => {
-        this.toaster.success('::SuccessfullySubmittedToLhdn');
+        if (!submission?.status || submission.status === 'NotSubmitted') {
+          this.toaster.warn('::LhdnSubmissionSkipped');
+        } else {
+          this.toaster.success('::SuccessfullySubmittedToLhdn');
+        }
         this.reloadAfterAction();
       },
       error: (err: any) => {

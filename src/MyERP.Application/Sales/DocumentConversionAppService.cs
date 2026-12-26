@@ -714,14 +714,46 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             Clock.Now.Date,
             deliveryNote.TenantId);
 
+        invoice.DeliveryNoteId = deliveryNote.Id;
         invoice.CurrencyCode = deliveryNote.CurrencyCode;
+        invoice.ExchangeRate = deliveryNote.ExchangeRate > 0 ? deliveryNote.ExchangeRate : 1m;
         invoice.UpdateStock = false; // Per ERPNext PR #60230 / commit 637fadfee9: disable update stock for sales invoice created from DN
         invoice.IsReturn = deliveryNote.IsReturn;
-        if (deliveryNote.IsReturn && deliveryNote.ReturnAgainstId.HasValue)
+        SalesInvoice? origDnInv = null;
+        if (deliveryNote.IsReturn)
         {
-            var origDnInv = await _salesInvoiceRepository.FindAsync(
-                i => i.DeliveryNoteId == deliveryNote.ReturnAgainstId.Value && i.Status != Core.DocumentStatus.Cancelled);
-            invoice.ReturnAgainstId = origDnInv?.Id;
+            invoice.EInvoiceDocType = EInvoiceDocumentType.CreditNote;
+            if (deliveryNote.ReturnAgainstId.HasValue)
+            {
+                var origDnId = deliveryNote.ReturnAgainstId.Value;
+                origDnInv = await _salesInvoiceRepository.FindAsync(
+                    i => i.DeliveryNoteId == origDnId && !i.IsReturn && i.Status != Core.DocumentStatus.Cancelled,
+                    includeDetails: true);
+                if (origDnInv == null)
+                {
+                    var origDn = await _deliveryNoteRepository.FindAsync(origDnId, includeDetails: true);
+                    var origDnItemIds = origDn?.Items.Select(x => x.Id).ToHashSet() ?? new HashSet<Guid>();
+                    if (origDnItemIds.Count > 0)
+                    {
+                        var origInvCandidates = await _salesInvoiceRepository.WithDetailsAsync(i => i.Items);
+                        origDnInv = origInvCandidates.FirstOrDefault(i =>
+                            !i.IsReturn
+                            && i.Status != Core.DocumentStatus.Cancelled
+                            && i.Items.Any(item => item.DeliveryNoteItemId.HasValue && origDnItemIds.Contains(item.DeliveryNoteItemId.Value)));
+                    }
+                }
+                if (origDnInv != null)
+                {
+                    invoice.ReturnAgainstId = origDnInv.Id;
+                    invoice.CurrencyCode = origDnInv.CurrencyCode;
+                    invoice.ExchangeRate = origDnInv.ExchangeRate > 0 ? origDnInv.ExchangeRate : invoice.ExchangeRate;
+                    invoice.CostCenterId = origDnInv.CostCenterId;
+                    if (origDnInv.DebitToAccountId != Guid.Empty)
+                        invoice.DebitToAccountId = origDnInv.DebitToAccountId;
+                    invoice.BuyerTin = origDnInv.BuyerTin;
+                    invoice.IsSubmitToLhdn = origDnInv.IsSubmitToLhdn;
+                }
+            }
         }
 
         var firstSoItemId = deliveryNote.Items.FirstOrDefault(i => i.SalesOrderItemId.HasValue)?.SalesOrderItemId;
@@ -759,6 +791,18 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             lastItem.DeliveryNoteItemId = item.Id; // Track which DN item is being billed
             lastItem.StockUom = item.StockUom;
             lastItem.ConversionFactor = item.ConversionFactor;
+            if (origDnInv != null)
+            {
+                var origInvItem = origDnInv.Items.FirstOrDefault(oi =>
+                    (item.OriginalDeliveryNoteItemId.HasValue && oi.DeliveryNoteItemId == item.OriginalDeliveryNoteItemId) ||
+                    (item.SalesOrderItemId.HasValue && oi.SalesOrderItemId == item.SalesOrderItemId) ||
+                    oi.ItemId == item.ItemId);
+                if (origInvItem != null)
+                {
+                    lastItem.TaxCategoryId ??= origInvItem.TaxCategoryId;
+                    lastItem.ClassificationCode ??= origInvItem.ClassificationCode;
+                }
+            }
         }
 
         await _salesInvoiceRepository.InsertAsync(invoice, autoSave: true);

@@ -961,64 +961,11 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                 }
             }
 
-            // Auto-create Credit Note (negative Sales Invoice) when return is not settled and original DN was invoiced
-            try
-            {
-                var siRepo = LazyServiceProvider?.LazyGetService<IRepository<SalesInvoice, Guid>>();
-                if (siRepo == null)
-                {
-                    throw new InvalidOperationException("SalesInvoice repository not available.");
-                }
-                var originalDn = dn.ReturnAgainstId.HasValue ? await _repository.FindAsync(dn.ReturnAgainstId.Value) : null;
-                var origInv = originalDn != null
-                    ? await siRepo.FindAsync(i => i.DeliveryNoteId == originalDn.Id && i.Status != Core.DocumentStatus.Cancelled)
-                    : null;
-                var originalDnWasBilled = originalDn == null
-                    || origInv != null
-                    || originalDn.Items.Any(i => i.BilledQty > 0m);
-                var itemsToCredit = dn.Items
-                    .Where(i => i.PendingBillingQty > 0m)
-                    .ToList();
-
-                if (originalDnWasBilled && itemsToCredit.Count > 0)
-                {
-                    var creditNoteNumber = await _numberGenerator.GenerateAsync("SalesInvoice", dn.CompanyId);
-
-                    var creditNote = new SalesInvoice(
-                        GuidGenerator.Create(), dn.CompanyId, dn.CustomerId,
-                        creditNoteNumber, dn.PostingDate, dn.TenantId);
-                    creditNote.IsReturn = true;
-                    creditNote.ReturnAgainstId = origInv?.Id;
-                    creditNote.DeliveryNoteId = dn.Id;
-                    creditNote.Notes = $"Credit Note for Return {dn.DeliveryNumber}";
-
-                    foreach (var item in itemsToCredit)
-                    {
-                        // Return items have negative qty — per DO-NOT rule
-                        var qty = -Math.Abs(item.PendingBillingQty);
-                        creditNote.AddItem(item.ItemId, item.Description ?? "", qty, item.UnitPrice, item.TaxAmount, item.Uom);
-                        var added = creditNote.Items.Last();
-                        added.StockUom = item.StockUom;
-                        added.ConversionFactor = item.ConversionFactor;
-                    }
-
-                    creditNote.Submit();
-                    await siRepo.InsertAsync(creditNote, autoSave: true);
-
-                    creditNote.Post();
-                    var glService = LazyServiceProvider?.LazyGetService<Accounting.DomainServices.GlRepostService>();
-                    if (glService != null)
-                    {
-                        await glService.RebuildSalesInvoiceGlAsync(creditNote);
-                    }
-                    await siRepo.UpdateAsync(creditNote, autoSave: true);
-                }
-            }
-            catch (Exception ex)
-            {
-                // Non-blocking: credit note failure should not rollback stock return
-                Logger.LogWarning(ex, "Auto credit note creation failed for DN return {DnId}", dn.Id);
-            }
+            // Per ERPNext delivery_note.py & PR #60607: submitting a Return Delivery Note only reverses
+            // stock/COGS, updates SO/DN returned qty, and recalculates settled returns. Credit Notes are
+            // created explicitly via DocumentConversionAppService.ConvertDeliveryNoteToSalesInvoiceAsync
+            // (never auto-created on DN submit, which caused ghost/double Credit Notes and blocked
+            // standalone return cancellations).
         }
         else
         {
