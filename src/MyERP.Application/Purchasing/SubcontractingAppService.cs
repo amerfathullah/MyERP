@@ -1257,7 +1257,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                 var priorReturned = priorReturnedRejectedByItem.GetValueOrDefault(retItem.ItemId, 0m);
                 var origRejQty = origItem.RejectedQty;
                 var maxReturnable = Math.Round(origRejQty - priorReturned, 4, MidpointRounding.AwayFromZero);
-                if (maxReturnable <= 0m)
+                if (origRejQty > 0m && maxReturnable <= 0m)
                 {
                     // Per ERPNext PR #67404 (commit ef84f3c6bd): reject when all rejected qty is already returned.
                     throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)

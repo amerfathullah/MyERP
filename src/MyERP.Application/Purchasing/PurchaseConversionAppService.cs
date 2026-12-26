@@ -1141,37 +1141,62 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
         debitNote.CurrencyCode = original.CurrencyCode;
         debitNote.ExchangeRate = original.ExchangeRate;
         debitNote.CreditToAccountId = original.CreditToAccountId;
+        debitNote.CostCenterId = original.CostCenterId;
+        debitNote.ProjectId = original.ProjectId;
         debitNote.PriceListId = original.PriceListId;
         debitNote.UpdateStock = original.UpdateStock;
         debitNote.Terms = original.Terms;
+        debitNote.SupplierTin = original.SupplierTin;
+        debitNote.BuyerTin = original.BuyerTin;
+        debitNote.IsSubmitToLhdn = original.IsSubmitToLhdn;
+        debitNote.EInvoiceDocType = Sales.EInvoiceDocumentType.SelfBilledCreditNote;
         debitNote.Notes = $"Debit Note against Purchase Invoice {original.InvoiceNumber}";
         debitNote.TotalAdvance = 0; // Per ERPNext PR #59612
-        debitNote.AmountPaid = -1m * original.AmountPaid;
+        debitNote.AmountPaid = 0m;
 
+        var remainingPriorByItem = new Dictionary<Guid, decimal>(priorReturnedByItem);
         var returnableCount = 0;
         foreach (var origItem in original.Items)
         {
             var factor = origItem.ConversionFactor > 0 ? origItem.ConversionFactor : 1m;
             var origStock = origItem.Quantity * factor;
-            var alreadyReturned = priorReturnedByItem.GetValueOrDefault(origItem.ItemId, 0m);
-            var remaining = Math.Max(0m, (origStock - alreadyReturned) / factor);
+            var availablePrior = remainingPriorByItem.GetValueOrDefault(origItem.ItemId, 0m);
+            var consumedPrior = Math.Min(origStock, availablePrior);
+            remainingPriorByItem[origItem.ItemId] = Math.Max(0m, availablePrior - consumedPrior);
+            var remaining = Math.Max(0m, (origStock - consumedPrior) / factor);
 
             if (remaining > 0.0000001m)
             {
                 returnableCount++;
+                var scaledTax = origItem.TaxAmount > 0 && origItem.Quantity > 0
+                    ? -1m * Math.Round(origItem.TaxAmount * (remaining / origItem.Quantity), 2, MidpointRounding.AwayFromZero)
+                    : 0m;
                 debitNote.AddItem(
                     origItem.ItemId,
                     origItem.Description,
                     -1m * remaining,
                     origItem.UnitPrice,
-                    origItem.TaxAmount > 0 && origItem.Quantity > 0 ? -1m * (origItem.TaxAmount * (remaining / origItem.Quantity)) : 0m,
+                    scaledTax,
                     origItem.Uom,
                     origItem.WarehouseId,
                     materialRequestItemId: origItem.MaterialRequestItemId);
                 var retItem = debitNote.Items[^1];
                 retItem.StockUom = origItem.StockUom;
                 retItem.ConversionFactor = factor;
+                retItem.PurchaseOrderItemId = origItem.PurchaseOrderItemId;
+                retItem.PurchaseReceiptItemId = origItem.PurchaseReceiptItemId;
                 retItem.SalesInvoiceItemId = origItem.SalesInvoiceItemId;
+                retItem.TaxCategoryId = origItem.TaxCategoryId;
+                retItem.ClassificationCode = origItem.ClassificationCode;
+
+                if (origItem.EnableDeferredExpense)
+                {
+                    retItem.EnableDeferredExpense = true;
+                    retItem.DeferredExpenseAccountId = origItem.DeferredExpenseAccountId;
+                    retItem.ServiceStartDate = origItem.ServiceStartDate;
+                    retItem.ServiceEndDate = origItem.ServiceEndDate;
+                    retItem.ServiceStopDate = origItem.ServiceStopDate;
+                }
             }
         }
 

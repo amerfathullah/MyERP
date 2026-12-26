@@ -529,4 +529,88 @@ public abstract class PurchaseConversionAppServiceTests<TStartupModule> : MyERPA
             ex.Code.ShouldBe(MyERPDomainErrorCodes.DocumentAlreadyConverted);
         });
     }
+
+    [Fact]
+    public async Task MakePurchaseInvoiceReturnAsync_PreservesMetadataLinksDeferredExpenseAndSplitsDuplicateItems()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var supplierRepo = GetRequiredService<IRepository<Supplier, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var piRepo = GetRequiredService<IRepository<PurchaseInvoice, Guid>>();
+            var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+            var conversionService = GetRequiredService<IPurchaseConversionAppService>();
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "PI Return Full Co") { CurrencyCode = "MYR" }, autoSave: true);
+            var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "PI Return Supplier", company.TenantId), autoSave: true);
+            var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "ITEM-PI-RET-META", "Deferred Item", ItemType.Service) { MaintainStock = false }, autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "PIS-META", "PurchaseInvoice", "PIM-"), autoSave: true);
+
+            var costCenterId = Guid.NewGuid();
+            var projectId = Guid.NewGuid();
+            var deferredAccountId = Guid.NewGuid();
+            var poItemId1 = Guid.NewGuid();
+            var prItemId1 = Guid.NewGuid();
+            var taxCategoryId = Guid.NewGuid();
+
+            var pi = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PI-META-001", DateTime.Today)
+            {
+                CostCenterId = costCenterId,
+                ProjectId = projectId,
+                SupplierTin = "C1111222233",
+                BuyerTin = "C9999888877",
+                IsSubmitToLhdn = true,
+                AmountPaid = 200m,
+            };
+            pi.AddItem(item.Id, "Row 1", 4m, 100m, 24m);
+            pi.Items[0].PurchaseOrderItemId = poItemId1;
+            pi.Items[0].PurchaseReceiptItemId = prItemId1;
+            pi.Items[0].TaxCategoryId = taxCategoryId;
+            pi.Items[0].ClassificationCode = "022";
+            pi.Items[0].EnableDeferredExpense = true;
+            pi.Items[0].DeferredExpenseAccountId = deferredAccountId;
+            pi.Items[0].ServiceStartDate = DateTime.Today;
+            pi.Items[0].ServiceEndDate = DateTime.Today.AddMonths(3);
+            pi.AddItem(item.Id, "Row 2", 3m, 100m, 18m);
+            pi.Submit();
+            await piRepo.InsertAsync(pi, autoSave: true);
+
+            // Prior partial return of 2 units on same item => Row 1 has 2 remaining, Row 2 keeps all 3 remaining
+            var priorRet = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PI-META-RET-0", DateTime.Today)
+            {
+                IsReturn = true,
+                ReturnAgainstId = pi.Id,
+            };
+            priorRet.AddItem(item.Id, "Row 1", -2m, 100m, -12m);
+            priorRet.Submit();
+            await piRepo.InsertAsync(priorRet, autoSave: true);
+
+            var debitNoteDto = await conversionService.MakePurchaseInvoiceReturnAsync(pi.Id);
+            var debitNote = await piRepo.GetAsync(debitNoteDto.Id, includeDetails: true);
+
+            debitNote.IsReturn.ShouldBeTrue();
+            debitNote.ReturnAgainstId.ShouldBe(pi.Id);
+            debitNote.EInvoiceDocType.ShouldBe(Sales.EInvoiceDocumentType.SelfBilledCreditNote);
+            debitNote.CostCenterId.ShouldBe(costCenterId);
+            debitNote.ProjectId.ShouldBe(projectId);
+            debitNote.SupplierTin.ShouldBe("C1111222233");
+            debitNote.BuyerTin.ShouldBe("C9999888877");
+            debitNote.IsSubmitToLhdn.ShouldBeTrue();
+            debitNote.AmountPaid.ShouldBe(0m);
+
+            debitNote.Items.Count.ShouldBe(2);
+            debitNote.Items[0].Quantity.ShouldBe(-2m);
+            debitNote.Items[0].TaxAmount.ShouldBe(-12m);
+            debitNote.Items[0].PurchaseOrderItemId.ShouldBe(poItemId1);
+            debitNote.Items[0].PurchaseReceiptItemId.ShouldBe(prItemId1);
+            debitNote.Items[0].TaxCategoryId.ShouldBe(taxCategoryId);
+            debitNote.Items[0].ClassificationCode.ShouldBe("022");
+            debitNote.Items[0].EnableDeferredExpense.ShouldBeTrue();
+            debitNote.Items[0].DeferredExpenseAccountId.ShouldBe(deferredAccountId);
+
+            debitNote.Items[1].Quantity.ShouldBe(-3m);
+            debitNote.Items[1].TaxAmount.ShouldBe(-18m);
+        });
+    }
 }

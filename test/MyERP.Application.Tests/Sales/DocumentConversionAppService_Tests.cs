@@ -937,4 +937,47 @@ public abstract class DocumentConversionAppService_Tests<TStartupModule> : MyERP
             mr.Items.ShouldNotContain(i => i.ItemId == parentBundleItemId);
         });
     }
+
+    [Fact]
+    public async Task MakeSalesInvoiceReturnAsync_PreservesDimensionsLhdnAndItemTaxMetadata()
+    {
+        var (companyId, customerId, _) = await SeedDataAsync();
+        var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+        var siRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
+
+        var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), companyId, "ITEM-SI-META", "LHDN Item", ItemType.Goods) { MaintainStock = false }, autoSave: true);
+        var costCenterId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var dnId = Guid.NewGuid();
+        var taxCategoryId = Guid.NewGuid();
+
+        var originalSi = new SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-META-100", DateTime.Today)
+        {
+            CostCenterId = costCenterId,
+            ProjectId = projectId,
+            DeliveryNoteId = dnId,
+            BuyerTin = "C5555666677",
+            IsSubmitToLhdn = true,
+        };
+        originalSi.AddItem(item.Id, "LHDN Item", 3m, 100m, 10m);
+        originalSi.Items[0].TaxCategoryId = taxCategoryId;
+        originalSi.Items[0].ClassificationCode = "022";
+        originalSi.Submit();
+        await siRepo.InsertAsync(originalSi, autoSave: true);
+
+        var creditNoteDto = await _conversionService.MakeSalesInvoiceReturnAsync(originalSi.Id);
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var cn = await siRepo.GetAsync(creditNoteDto.Id, includeDetails: true);
+            cn.EInvoiceDocType.ShouldBe(EInvoiceDocumentType.CreditNote);
+            cn.CostCenterId.ShouldBe(costCenterId);
+            cn.ProjectId.ShouldBe(projectId);
+            cn.DeliveryNoteId.ShouldBe(dnId);
+            cn.BuyerTin.ShouldBe("C5555666677");
+            cn.IsSubmitToLhdn.ShouldBeTrue();
+            cn.Items.Single().TaxCategoryId.ShouldBe(taxCategoryId);
+            cn.Items.Single().ClassificationCode.ShouldBe("022");
+            cn.Items.Single().TaxAmount.ShouldBe(-10m);
+        });
+    }
 }

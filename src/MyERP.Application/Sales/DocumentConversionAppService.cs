@@ -1561,13 +1561,19 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
 
         creditNote.IsReturn = true;
         creditNote.ReturnAgainstId = original.Id;
+        creditNote.DeliveryNoteId = original.DeliveryNoteId;
         creditNote.CurrencyCode = original.CurrencyCode;
         creditNote.ExchangeRate = original.ExchangeRate;
         creditNote.DebitToAccountId = original.DebitToAccountId;
+        creditNote.CostCenterId = original.CostCenterId;
+        creditNote.ProjectId = original.ProjectId;
         creditNote.PriceListId = original.PriceListId;
         creditNote.UpdateStock = original.UpdateStock;
         creditNote.WarehouseId = returnWarehouseId;
         creditNote.Terms = original.Terms;
+        creditNote.BuyerTin = original.BuyerTin;
+        creditNote.IsSubmitToLhdn = original.IsSubmitToLhdn;
+        creditNote.EInvoiceDocType = EInvoiceDocumentType.CreditNote;
         creditNote.Notes = $"Credit Note against Sales Invoice {original.InvoiceNumber}";
         creditNote.TotalAdvance = 0; // Per ERPNext PR #59612
 
@@ -1577,7 +1583,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             var remainingQty = Math.Abs(origItem.Quantity) - alreadyReturned;
 
             var taxAmount = origItem.TaxAmount > 0 && Math.Abs(origItem.Quantity) > 0
-                ? -1m * (origItem.TaxAmount * (remainingQty / Math.Abs(origItem.Quantity)))
+                ? -1m * Math.Round(origItem.TaxAmount * (remainingQty / Math.Abs(origItem.Quantity)), 2, MidpointRounding.AwayFromZero)
                 : 0m;
 
             creditNote.AddItem(
@@ -1595,6 +1601,8 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             addedItem.DeliveryNoteItemId = origItem.DeliveryNoteItemId;
             addedItem.PurchaseInvoiceItemId = origItem.PurchaseInvoiceItemId;
             addedItem.BatchId = origItem.BatchId;
+            addedItem.TaxCategoryId = origItem.TaxCategoryId;
+            addedItem.ClassificationCode = origItem.ClassificationCode;
 
             // Per ERPNext make_sales_return: the credit note row keeps the original row's deferred
             // revenue setup — that is what lets it reverse the deferred account while the original
