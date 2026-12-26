@@ -43,6 +43,11 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
         var accessToken = await _settingProvider.GetOrNullAsync("EInvoice.AccessToken");
         var tokenExpiry = await _settingProvider.GetOrNullAsync("EInvoice.TokenExpiresAt");
         var pfxConfigured = await _settingProvider.GetOrNullAsync("EInvoice.CertificatePfxBase64");
+        var configuredVersion = await _settingProvider.GetOrNullAsync("EInvoice.DocumentVersion");
+        var hasCert = !string.IsNullOrEmpty(pfxConfigured);
+        var documentVersion = string.IsNullOrWhiteSpace(configuredVersion)
+            ? (hasCert ? "1.1" : "1.0")
+            : NormalizeDocumentVersion(configuredVersion);
 
         var isConnected = !string.IsNullOrEmpty(accessToken);
         DateTime? expiresAt = null;
@@ -59,7 +64,8 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
             Environment = environment,
             ClientId = clientId,
             TokenExpiresAt = expiresAt,
-            IsCertificateConfigured = !string.IsNullOrEmpty(pfxConfigured),
+            IsCertificateConfigured = hasCert,
+            DocumentVersion = documentVersion,
         };
     }
 
@@ -86,6 +92,12 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
 
         await _settingManager.SetGlobalAsync("EInvoice.ClientId", trimmedClientId);
         await _settingManager.SetGlobalAsync("EInvoice.Environment", normalizedEnv);
+
+        if (!string.IsNullOrWhiteSpace(input.DocumentVersion))
+        {
+            var normalizedVersion = NormalizeDocumentVersion(input.DocumentVersion);
+            await _settingManager.SetGlobalAsync("EInvoice.DocumentVersion", normalizedVersion);
+        }
 
         if (!string.IsNullOrWhiteSpace(input.ClientSecret))
         {
@@ -216,6 +228,18 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
 
         throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
             .WithData("detail", $"Invalid LHDN environment '{environment}'. Must be 'Sandbox' or 'Production'.");
+    }
+
+    private static string NormalizeDocumentVersion(string? version)
+    {
+        var trimmed = version?.Trim();
+        if (string.Equals(trimmed, "1.0", StringComparison.Ordinal))
+            return "1.0";
+        if (string.Equals(trimmed, "1.1", StringComparison.Ordinal))
+            return "1.1";
+
+        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("detail", $"Invalid LHDN document version '{version}'. Must be '1.0' (unsigned) or '1.1' (signed XAdES).");
     }
 
     /// <summary>

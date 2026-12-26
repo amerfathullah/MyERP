@@ -59,6 +59,7 @@ export interface EInvoiceConnectionStatusDto {
   clientId?: string | null;
   tokenExpiresAt?: string | null;
   isCertificateConfigured?: boolean;
+  documentVersion?: string;
 }
 
 export interface EInvoiceConsolidationDto extends EntityDto<string> {
@@ -205,6 +206,7 @@ export interface SaveEInvoiceCredentialsDto {
   clientId: string;
   clientSecret?: string | null;
   environment: string;
+  documentVersion?: string | null;
 }
 
 export interface SearchTaxpayerDto {

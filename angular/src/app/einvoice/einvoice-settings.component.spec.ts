@@ -32,9 +32,9 @@ describe('EInvoiceSettingsComponent', () => {
     expect(toaster.error).toHaveBeenCalledWith('LHDN status failed');
   });
 
-  it('reloads status and clears clientSecret after saveCredentials, and trims TIN lookup', () => {
+  it('reloads status and clears clientSecret after saveCredentials, persists documentVersion, and trims TIN lookup', () => {
     const settingsService = {
-      getConnectionStatus: vi.fn().mockReturnValue(of({ isConnected: false, environment: 'Production', clientId: 'cid-99' })),
+      getConnectionStatus: vi.fn().mockReturnValue(of({ isConnected: false, environment: 'Production', clientId: 'cid-99', documentVersion: '1.1' })),
       saveCredentials: vi.fn().mockReturnValue(of(void 0)),
       searchTaxpayer: vi.fn().mockReturnValue(of({ isSuccess: true, tin: 'C123' })),
     };
@@ -50,15 +50,17 @@ describe('EInvoiceSettingsComponent', () => {
     });
 
     const comp = runInInjectionContext(injector, () => new EInvoiceSettingsComponent());
-    comp.credForm.patchValue({ clientId: ' cid-99 ', clientSecret: 's3cr3t', environment: 'Production' });
+    comp.credForm.patchValue({ clientId: ' cid-99 ', clientSecret: 's3cr3t', environment: 'Production', documentVersion: '1.1' });
     comp.saveCredentials();
 
     expect(settingsService.saveCredentials).toHaveBeenCalledWith({
       clientId: 'cid-99',
       clientSecret: 's3cr3t',
       environment: 'Production',
+      documentVersion: '1.1',
     });
     expect(comp.credForm.get('clientSecret')?.value).toBe('');
+    expect(comp.credForm.get('documentVersion')?.value).toBe('1.1');
     expect(settingsService.getConnectionStatus).toHaveBeenCalled();
 
     comp.tinIdType = 'BRN';

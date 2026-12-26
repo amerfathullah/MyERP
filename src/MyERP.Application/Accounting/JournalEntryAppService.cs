@@ -649,7 +649,8 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
             Narration = original.Narration,
             IsOpening = original.IsOpening,
             IsMultiCurrency = original.IsMultiCurrency,
-            InterCompanyJournalEntryId = original.InterCompanyJournalEntryId
+            // Do not carry cancelled inter-company link into a fresh draft amendment
+            InterCompanyJournalEntryId = null
         };
 
         // Explicitly ensure ClearanceDate is null (stale clearance date prevention per gotcha #11/#265)

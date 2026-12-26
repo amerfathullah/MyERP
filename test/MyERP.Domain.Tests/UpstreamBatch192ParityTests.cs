@@ -105,6 +105,46 @@ public class UpstreamBatch192ParityTests
     }
 
     [Fact]
+    public async Task EInvoiceSettings_DocumentVersion_PersistsValidValues_RejectsInvalid_AndDefaultsByCertificate()
+    {
+        var settingProvider = Substitute.For<ISettingProvider>();
+        var settingManager = Substitute.For<ISettingManager>();
+        var apiClient = Substitute.For<ILhdnApiClient>();
+        var service = new EInvoiceSettingsAppService(settingProvider, settingManager, apiClient);
+
+        // Invalid document version rejected
+        var exBadVersion = await Should.ThrowAsync<BusinessException>(() => service.SaveCredentialsAsync(new SaveEInvoiceCredentialsDto
+        {
+            ClientId = "cid-1",
+            Environment = "Sandbox",
+            DocumentVersion = "2.0",
+        }));
+        exBadVersion.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        // Valid version persisted
+        await service.SaveCredentialsAsync(new SaveEInvoiceCredentialsDto
+        {
+            ClientId = "cid-1",
+            Environment = "Sandbox",
+            DocumentVersion = "1.1",
+        });
+        await settingManager.Received(1).SetGlobalAsync("EInvoice.DocumentVersion", "1.1");
+
+        // Status defaults to 1.0 when neither DocumentVersion nor PFX certificate is configured
+        settingProvider.GetOrNullAsync("EInvoice.DocumentVersion").Returns((string?)null);
+        settingProvider.GetOrNullAsync("EInvoice.CertificatePfxBase64").Returns((string?)null);
+        (await service.GetConnectionStatusAsync()).DocumentVersion.ShouldBe("1.0");
+
+        // Status defaults to 1.1 when PFX certificate is configured and DocumentVersion is unset
+        settingProvider.GetOrNullAsync("EInvoice.CertificatePfxBase64").Returns("BASE64CERT");
+        (await service.GetConnectionStatusAsync()).DocumentVersion.ShouldBe("1.1");
+
+        // Explicit DocumentVersion overrides certificate default
+        settingProvider.GetOrNullAsync("EInvoice.DocumentVersion").Returns("1.0");
+        (await service.GetConnectionStatusAsync()).DocumentVersion.ShouldBe("1.0");
+    }
+
+    [Fact]
     public async Task Maintenance_CreateScheduleAndGenerator_RejectInvertedDateRange()
     {
         var appService = new MaintenanceAppService(

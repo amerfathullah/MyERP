@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using MyERP.Accounting;
+using MyERP.Accounting.Entities;
 using MyERP.Core.Entities;
 using MyERP.Inventory;
 using MyERP.Inventory.Entities;
@@ -281,6 +283,71 @@ public abstract class DocumentAmendmentParityTests<TStartupModule> : MyERPApplic
             amendedPo.BillingAddressId.ShouldBe(billingAddrId);
             amendedPo.IsSubcontracted.ShouldBeTrue();
             amendedPo.Items.Single().ConversionFactor.ShouldBe(8m);
+        });
+    }
+
+    [Fact]
+    public async Task AmendAsync_PaymentEntryAndJournalEntry_PreservesBankAccountsRemarksAndClearsInterCompanyAndClearance()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
+            var acctRepo = GetRequiredService<IRepository<Account, Guid>>();
+            var peRepo = GetRequiredService<IRepository<PaymentEntry, Guid>>();
+            var jeRepo = GetRequiredService<IRepository<JournalEntry, Guid>>();
+            var peService = GetRequiredService<IPaymentEntryAppService>();
+            var jeService = GetRequiredService<IJournalEntryAppService>();
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Amend Acct Co") { CurrencyCode = "MYR" }, autoSave: true);
+            var fy = await fyRepo.InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, "FY2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)), autoSave: true);
+            var bankA = await acctRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "1110", "Bank A", AccountType.Asset) { AccountSubType = AccountSubType.BankAccount }, autoSave: true);
+            var bankB = await acctRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "1120", "Bank B", AccountType.Asset) { AccountSubType = AccountSubType.BankAccount }, autoSave: true);
+
+            var fromBankAcctId = Guid.NewGuid();
+            var toBankAcctId = Guid.NewGuid();
+
+            var pe = new PaymentEntry(Guid.NewGuid(), company.Id, PaymentType.InternalTransfer, DateTime.Today, 500m, bankA.Id, bankB.Id)
+            {
+                PaymentNumber = "PE-AMEND-001",
+                PaidFromBankAccountId = fromBankAcctId,
+                PaidToBankAccountId = toBankAcctId,
+                Remarks = "Treasury sweep",
+            };
+            pe.Submit();
+            pe.Post();
+            pe.SetClearanceDate(DateTime.Today);
+            pe.Cancel();
+            await peRepo.InsertAsync(pe, autoSave: true);
+
+            var amendedPeDto = await peService.AmendAsync(pe.Id);
+            var amendedPe = await peRepo.GetAsync(amendedPeDto.Id, includeDetails: true);
+            amendedPe.AmendedFromId.ShouldBe(pe.Id);
+            amendedPe.PaidFromBankAccountId.ShouldBe(fromBankAcctId);
+            amendedPe.PaidToBankAccountId.ShouldBe(toBankAcctId);
+            amendedPe.Remarks.ShouldBe("Treasury sweep");
+            amendedPe.ClearanceDate.ShouldBeNull();
+
+            var je = new JournalEntry(Guid.NewGuid(), company.Id, fy.Id, DateTime.Today)
+            {
+                EntryNumber = "JE-AMEND-001",
+                Narration = "Inter-company transfer",
+                VoucherType = JournalEntryVoucherType.InterCompanyJournalEntry,
+                InterCompanyJournalEntryId = Guid.NewGuid(),
+            };
+            je.AddLine(bankA.Id, 250m, true, "DR Bank A");
+            je.AddLine(bankB.Id, 250m, false, "CR Bank B");
+            je.Post();
+            je.SetClearanceDate(DateTime.Today);
+            je.Cancel();
+            await jeRepo.InsertAsync(je, autoSave: true);
+
+            var amendedJeDto = await jeService.AmendAsync(je.Id);
+            var amendedJe = await jeRepo.GetAsync(amendedJeDto.Id, includeDetails: true);
+            amendedJe.AmendedFromId.ShouldBe(je.Id);
+            amendedJe.InterCompanyJournalEntryId.ShouldBeNull();
+            amendedJe.ClearanceDate.ShouldBeNull();
+            amendedJe.Lines.Count.ShouldBe(2);
         });
     }
 }

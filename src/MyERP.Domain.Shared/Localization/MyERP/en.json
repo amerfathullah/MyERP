@@ -8039,7 +8039,10 @@
     "Projects": "Projects",
     "ScanMode": "Scan Mode",
     "OpenBOM": "Open BOM",
-    "FilterBOMs": "Filter BOMs..."
+    "FilterBOMs": "Filter BOMs...",
+    "EInvoiceDocumentVersion": "Document Version",
+    "EInvoiceVersion10": "1.0 (Unsigned)",
+    "EInvoiceVersion11": "1.1 (Signed XAdES)"
   }
 }
 

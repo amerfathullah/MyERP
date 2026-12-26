@@ -65,11 +65,11 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
         <div class="card-body">
           <form [formGroup]="credForm" (ngSubmit)="saveCredentials()">
             <div class="row g-3">
-              <div class="col-md-5">
+              <div class="col-md-4">
                 <label class="form-label">{{ '::ClientId' | abpLocalization }} *</label>
                 <input class="form-control font-monospace" formControlName="clientId" [placeholder]="'::Placeholder:MyInvoisClientId' | abpLocalization" />
               </div>
-              <div class="col-md-5">
+              <div class="col-md-4">
                 <label class="form-label">{{ '::ClientSecret' | abpLocalization }}</label>
                 <input type="password" class="form-control font-monospace" formControlName="clientSecret" [placeholder]="'::Placeholder:LeaveBlankToKeep' | abpLocalization" />
               </div>
@@ -78,6 +78,13 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                 <select class="form-select" formControlName="environment">
                   <option value="Sandbox">{{ '::Sandbox' | abpLocalization }}</option>
                   <option value="Production">{{ '::Production' | abpLocalization }}</option>
+                </select>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label">{{ '::EInvoiceDocumentVersion' | abpLocalization }}</label>
+                <select class="form-select" formControlName="documentVersion">
+                  <option value="1.0">{{ '::EInvoiceVersion10' | abpLocalization }}</option>
+                  <option value="1.1">{{ '::EInvoiceVersion11' | abpLocalization }}</option>
                 </select>
               </div>
             </div>
@@ -183,6 +190,7 @@ export class EInvoiceSettingsComponent implements OnInit {
     clientId: ['', Validators.required],
     clientSecret: [''],
     environment: ['Sandbox', Validators.required],
+    documentVersion: ['1.0'],
   });
 
   certForm = this.fb.group({
@@ -200,6 +208,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.credForm.patchValue({
           clientId: s?.clientId ?? this.credForm.get('clientId')?.value ?? '',
           environment: s?.environment || 'Sandbox',
+          documentVersion: s?.documentVersion || (s?.isCertificateConfigured ? '1.1' : '1.0'),
         });
         this.statusLoading.set(false);
       },
@@ -237,6 +246,7 @@ export class EInvoiceSettingsComponent implements OnInit {
       clientId: (val.clientId || '').trim(),
       clientSecret: val.clientSecret || '',
       environment: val.environment || 'Sandbox',
+      documentVersion: val.documentVersion || '1.0',
     } as any).subscribe({
       next: () => {
         this.toaster.success('::CredentialsSaved');

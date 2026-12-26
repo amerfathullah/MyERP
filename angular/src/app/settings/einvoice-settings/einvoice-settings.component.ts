@@ -57,18 +57,25 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
         <div class="card-header"><h6 class="mb-0"><i class="fa fa-key me-2"></i>{{ '::APICredentials' | abpLocalization }}</h6></div>
         <div class="card-body">
           <div class="row g-3">
-            <div class="col-md-4">
+            <div class="col-md-3">
               <label class="form-label">{{ '::Environment' | abpLocalization }}</label>
               <select class="form-select" [(ngModel)]="credentials.environment">
                 <option value="Sandbox">{{ '::SandboxTesting' | abpLocalization }}</option>
                 <option value="Production">{{ '::Production' | abpLocalization }}</option>
               </select>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
+              <label class="form-label">{{ '::EInvoiceDocumentVersion' | abpLocalization }}</label>
+              <select class="form-select" [(ngModel)]="credentials.documentVersion">
+                <option value="1.0">{{ '::EInvoiceVersion10' | abpLocalization }}</option>
+                <option value="1.1">{{ '::EInvoiceVersion11' | abpLocalization }}</option>
+              </select>
+            </div>
+            <div class="col-md-3">
               <label class="form-label">{{ '::ClientId' | abpLocalization }}</label>
               <input type="text" class="form-control" [(ngModel)]="credentials.clientId" [placeholder]="'::Placeholder:LhdnClientId' | abpLocalization">
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
               <label class="form-label">{{ '::ClientSecret' | abpLocalization }}</label>
               <input type="password" class="form-control" [(ngModel)]="credentials.clientSecret" [placeholder]="'::Placeholder:LeaveBlankToKeepExisting' | abpLocalization">
             </div>
@@ -166,7 +173,7 @@ export class EInvoiceSettingsComponent implements OnInit {
   isSearching = signal(false);
   searchResult = signal<any>(null);
 
-  credentials = { clientId: '', clientSecret: '', environment: 'Sandbox' };
+  credentials = { clientId: '', clientSecret: '', environment: 'Sandbox', documentVersion: '1.0' };
   certBase64 = '';
   certPassword = '';
   searchIdType = 'BRN';
@@ -183,6 +190,7 @@ export class EInvoiceSettingsComponent implements OnInit {
         this.status.set(res);
         if (res.clientId) this.credentials.clientId = res.clientId;
         if (res.environment) this.credentials.environment = res.environment;
+        if (res.documentVersion) this.credentials.documentVersion = res.documentVersion;
         this.isLoading.set(false);
       },
       error: (err: any) => { this.isLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
@@ -195,6 +203,7 @@ export class EInvoiceSettingsComponent implements OnInit {
       clientId: this.credentials.clientId.trim(),
       clientSecret: this.credentials.clientSecret,
       environment: this.credentials.environment,
+      documentVersion: this.credentials.documentVersion,
     } as any).subscribe({
       next: () => {
         this.toaster.success('::SuccessfullySaved');

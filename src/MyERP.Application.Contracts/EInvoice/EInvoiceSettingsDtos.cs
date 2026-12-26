@@ -26,6 +26,9 @@ public class EInvoiceConnectionStatusDto
 
     /// <summary>Whether a signing certificate is configured.</summary>
     public bool IsCertificateConfigured { get; set; }
+
+    /// <summary>LHDN UBL document version ("1.0" unsigned or "1.1" signed XAdES).</summary>
+    public string DocumentVersion { get; set; } = "1.0";
 }
 
 /// <summary>Input for saving LHDN API credentials.</summary>
@@ -40,6 +43,10 @@ public class SaveEInvoiceCredentialsDto
 
     [Required][StringLength(20)]
     public string Environment { get; set; } = "Sandbox";
+
+    /// <summary>Optional LHDN UBL document version ("1.0" unsigned or "1.1" signed XAdES).</summary>
+    [StringLength(10)]
+    public string? DocumentVersion { get; set; }
 }
 
 /// <summary>Result of LHDN authentication attempt.</summary>

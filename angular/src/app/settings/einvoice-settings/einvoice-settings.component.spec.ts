@@ -40,9 +40,9 @@ describe('Settings EInvoiceSettingsComponent', () => {
     expect(toaster.error).toHaveBeenCalledWith('TIN API timeout');
   });
 
-  it('clears clientSecret after saveCredentials, trims TIN search input, and prefers ABP detail message', () => {
+  it('clears clientSecret after saveCredentials, persists documentVersion, trims TIN search input, and prefers ABP detail message', () => {
     const service = {
-      getConnectionStatus: vi.fn().mockReturnValue(of({ isConnected: false, environment: 'Production', clientId: 'cid-1' })),
+      getConnectionStatus: vi.fn().mockReturnValue(of({ isConnected: false, environment: 'Production', clientId: 'cid-1', documentVersion: '1.1' })),
       saveCredentials: vi.fn().mockReturnValue(of(void 0)),
       searchTaxpayer: vi.fn().mockReturnValue(throwError(() => ({
         error: { error: { data: { detail: 'LHDN Client ID is required.' }, message: 'Validation failed' } },
@@ -58,15 +58,17 @@ describe('Settings EInvoiceSettingsComponent', () => {
     });
 
     const comp = runInInjectionContext(injector, () => new EInvoiceSettingsComponent());
-    comp.credentials = { clientId: ' cid-1 ', clientSecret: 'top-secret', environment: 'Production' };
+    comp.credentials = { clientId: ' cid-1 ', clientSecret: 'top-secret', environment: 'Production', documentVersion: '1.1' };
     comp.saveCredentials();
 
     expect(service.saveCredentials).toHaveBeenCalledWith({
       clientId: 'cid-1',
       clientSecret: 'top-secret',
       environment: 'Production',
+      documentVersion: '1.1',
     });
     expect(comp.credentials.clientSecret).toBe('');
+    expect(comp.credentials.documentVersion).toBe('1.1');
     expect(service.getConnectionStatus).toHaveBeenCalled();
 
     comp.searchIdType = 'BRN';
