@@ -4023,6 +4023,32 @@ public class StockReservationManager : DomainService
             .Select(sn => sn.Trim())
             .ToList();
     }
+
+    /// <summary>
+    /// Resolves a packed item row's warehouse from the Sales Order's reserved Packed Item row
+    /// per ERPNext PR #63060 (<c>packed_item.py: update_packed_item_stock_data</c>):
+    /// carries the SO packed item warehouse only for non-return documents when the SO packed row
+    /// has <c>reserve_stock</c> enabled (avoiding the tuple-unpack bug and preserving return warehouse).
+    /// </summary>
+    public static Guid? ResolvePackedItemSourceWarehouse(
+        Guid? salesOrderDetailId,
+        bool isReturn,
+        Guid? soPackedWarehouseId,
+        bool soPackedReserveStock,
+        Guid? fallbackWarehouseId)
+    {
+        if (salesOrderDetailId.HasValue
+            && salesOrderDetailId.Value != Guid.Empty
+            && !isReturn
+            && soPackedReserveStock
+            && soPackedWarehouseId.HasValue
+            && soPackedWarehouseId.Value != Guid.Empty)
+        {
+            return soPackedWarehouseId.Value;
+        }
+
+        return fallbackWarehouseId;
+    }
 }
 
 public readonly record struct ReservedSerialAllocationRow(

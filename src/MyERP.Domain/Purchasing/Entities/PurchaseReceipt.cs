@@ -384,4 +384,42 @@ public class PurchaseReceipt : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
 
         return (isPerpetualInventory && isStockItem) || (isFixedAsset && !hasPurchaseInvoice);
     }
+
+    /// <summary>
+    /// Computes per-item valuation tax amount from <c>On Net Total</c> valuation taxes with their
+    /// Add (<c>+1</c>) / Deduct (<c>-1</c>) sign applied per ERPNext PR #63124
+    /// (<c>buying_controller.py: get_item_wise_tax_amount</c>).
+    /// </summary>
+    public static decimal CalculateItemValuationTaxAmount(
+        decimal netAmount,
+        decimal? salesIncomingRate,
+        decimal qty,
+        IReadOnlyDictionary<Guid, decimal?>? itemTaxRates,
+        IEnumerable<(Guid AccountId, string? AddDeductTax)>? onNetTotalValuationTaxes)
+    {
+        if (itemTaxRates == null || onNetTotalValuationTaxes == null)
+        {
+            return 0m;
+        }
+
+        var effectiveBase = salesIncomingRate.HasValue && salesIncomingRate.Value != 0m
+            ? qty * salesIncomingRate.Value
+            : netAmount;
+
+        decimal total = 0m;
+        foreach (var (accountId, addDeductTax) in onNetTotalValuationTaxes)
+        {
+            if (!itemTaxRates.TryGetValue(accountId, out var rate) || !rate.HasValue || rate.Value == decimal.MinValue)
+            {
+                continue;
+            }
+
+            var multiplier = string.Equals(addDeductTax?.Trim(), "Deduct", StringComparison.OrdinalIgnoreCase)
+                ? -1m
+                : 1m;
+            total += effectiveBase * rate.Value / 100m * multiplier;
+        }
+
+        return total;
+    }
 }

@@ -52,12 +52,28 @@ public class PosOpeningEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     /// <summary>
     /// Records the initial cash/payment float for this payment mode.
-    /// Called during shift opening to register starting balances.
+    /// Per ERPNext PR #62496 (<c>pos_opening_entry.py: validate_balance_details</c>):
+    /// rejects negative opening amounts and duplicate modes of payment.
     /// </summary>
     public void AddOpeningBalance(Guid modeOfPaymentId, string modeName, decimal openingAmount)
     {
         if (Status != PosOpeningStatus.Open)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        if (openingAmount < 0m)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("modeName", modeName ?? string.Empty)
+                .WithData("openingAmount", openingAmount)
+                .WithData("detail", $"Opening Amount for {modeName} cannot be negative.");
+
+        var isDuplicate = _payments.Any(p =>
+            (modeOfPaymentId != Guid.Empty && p.ModeOfPaymentId == modeOfPaymentId)
+            || (!string.IsNullOrWhiteSpace(modeName)
+                && string.Equals(p.ModeName?.Trim(), modeName.Trim(), StringComparison.OrdinalIgnoreCase)));
+        if (isDuplicate)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("modeName", modeName ?? string.Empty)
+                .WithData("detail", $"Mode of Payment {modeName} is added more than once.");
 
         _payments.Add(new PosOpeningPayment(Guid.NewGuid(), Id, modeOfPaymentId, modeName, openingAmount));
     }
@@ -118,6 +134,28 @@ public class PosOpeningEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
         throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
             .WithData("invoiceDocType", label)
             .WithData("detail", $"You do not have permission to create {label}.");
+    }
+
+    /// <summary>
+    /// Validates that the cashier is listed under the POS Profile's Applicable for Users when the
+    /// profile restricts users per ERPNext PR #62496 (<c>pos_opening_entry.py: validate_cashier_of_pos_profile</c>).
+    /// </summary>
+    public static void ValidateCashierAssignedToProfile(
+        Guid cashierUserId,
+        IEnumerable<Guid>? profileAllowedUserIds,
+        string profileName)
+    {
+        var allowed = profileAllowedUserIds?.Where(id => id != Guid.Empty).ToList();
+        if (allowed == null || allowed.Count == 0)
+            return;
+
+        if (!allowed.Contains(cashierUserId))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("userId", cashierUserId)
+                .WithData("profileName", profileName ?? string.Empty)
+                .WithData("detail", $"User {cashierUserId} is not in Applicable for Users of POS Profile {profileName}.");
+        }
     }
 }
 

@@ -1488,6 +1488,30 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return valuationAmount;
     }
+
+    /// <summary>
+    /// Resolves the first non-depreciated row index on an Asset Depreciation Schedule before
+    /// regeneration per ERPNext PR #62919 (<c>deppreciation_schedule_controller.py</c>):
+    /// returns <c>rowHasJournalEntry.Count</c> when every row is already booked (never <c>0</c>),
+    /// so a fully booked depreciation schedule is never wiped and regenerated.
+    /// </summary>
+    public static int ResolveFirstNonDepreciatedScheduleRowIndex(IReadOnlyList<bool>? rowHasJournalEntry)
+    {
+        if (rowHasJournalEntry == null || rowHasJournalEntry.Count == 0)
+        {
+            return 0;
+        }
+
+        for (int i = 0; i < rowHasJournalEntry.Count; i++)
+        {
+            if (!rowHasJournalEntry[i])
+            {
+                return i;
+            }
+        }
+
+        return rowHasJournalEntry.Count;
+    }
 }
 
 public readonly record struct SalvageValueSyncResult(

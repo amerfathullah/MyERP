@@ -908,6 +908,68 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
 
         return totalAccountCurrency != 0m ? totalBase / totalAccountCurrency : 1m;
     }
+
+    /// <summary>
+    /// Computes party-account-currency <c>UnallocatedAmount</c> (rounded to party account currency
+    /// precision) and the signed base-currency rounding difference carried to <c>DifferenceAmount</c>
+    /// and Round-Off GL per ERPNext PR #62984 (<c>payment_entry.py: set_unallocated_amount / get_unallocated_amount_rounding</c>).
+    /// </summary>
+    public static (decimal UnallocatedAmount, decimal UnallocatedRounding)
+        CalculateUnallocatedAmountAndAccountCurrencyRounding(
+            PaymentType paymentType,
+            bool hasParty,
+            decimal basePaidAmount,
+            decimal baseReceivedAmount,
+            decimal baseTotalAllocatedAmount,
+            decimal nonFxDeductions,
+            decimal includedTaxes,
+            decimal partyAccountExchangeRate,
+            int partyAccountCurrencyPrecision = 2,
+            int differencePrecision = 2)
+    {
+        if (!hasParty || paymentType == PaymentType.InternalTransfer)
+        {
+            return (0m, 0m);
+        }
+
+        var raw = paymentType == PaymentType.Receive
+            ? basePaidAmount + nonFxDeductions - baseTotalAllocatedAmount
+            : baseReceivedAmount - nonFxDeductions - baseTotalAllocatedAmount;
+        var baseUnallocated = raw > 0m ? raw - includedTaxes : 0m;
+
+        var rate = partyAccountExchangeRate > 0m ? partyAccountExchangeRate : 1m;
+        var unallocated = Math.Round(baseUnallocated / rate, partyAccountCurrencyPrecision, MidpointRounding.AwayFromZero);
+
+        var roundingRaw = baseUnallocated - unallocated * rate;
+        var signedRounding = roundingRaw * (paymentType == PaymentType.Pay ? -1m : 1m);
+        var rounding = Math.Round(signedRounding, differencePrecision, MidpointRounding.AwayFromZero);
+
+        return (unallocated, rounding);
+    }
+
+    /// <summary>
+    /// Resolves Payment Reconciliation debit/credit direction and exchange gain/loss polarity from
+    /// the selected account's <see cref="AccountSubType"/> (<c>AccountsReceivable</c> vs <c>AccountsPayable</c>)
+    /// rather than <c>PartyType == "Customer"</c> per ERPNext PR #62925
+    /// (<c>payment_reconciliation.py</c> &amp; <c>exchange_gain_loss.py</c>), enabling Employee
+    /// reconciliation on both Receivable and Payable accounts.
+    /// </summary>
+    public static (bool IsReceivableAccount, bool IsExchangeGain, string GainLossSide)
+        ResolveReconciliationPolarityByAccountType(
+            AccountSubType? accountSubType,
+            decimal differenceAmount)
+    {
+        var isReceivable = accountSubType == AccountSubType.AccountsReceivable;
+        var isGain = isReceivable ? differenceAmount > 0m : differenceAmount < 0m;
+
+        var drOrCr = differenceAmount > 0m ? "Debit" : "Credit";
+        if (!isReceivable)
+        {
+            drOrCr = drOrCr == "Debit" ? "Credit" : "Debit";
+        }
+
+        return (isReceivable, isGain, drOrCr);
+    }
 }
 
 public readonly record struct JournalEntryPartyExchangeRow(
