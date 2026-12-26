@@ -50,7 +50,7 @@ export class LhdnDashboardComponent implements OnInit, AfterViewInit {
       { labelKey: '::Invalid', count: stats.invalid, textClass: 'text-danger', icon: 'fa-circle-xmark', statusFilter: 'Invalid' },
       { labelKey: '::Submitted', count: stats.submitted, textClass: 'text-primary', icon: 'fa-clock', statusFilter: 'Pending' },
       { labelKey: '::Cancelled', count: stats.cancelled, textClass: 'text-secondary', icon: 'fa-ban', statusFilter: 'Cancelled' },
-      { labelKey: '::Failed', count: stats.failed, textClass: 'text-warning', icon: 'fa-triangle-exclamation', statusFilter: 'Invalid' },
+      { labelKey: '::Failed', count: stats.failed, textClass: 'text-warning', icon: 'fa-triangle-exclamation', statusFilter: 'Rejected' },
       { labelKey: '::NotSubmitted', count: stats.notSubmitted, textClass: 'text-muted', icon: 'fa-file', statusFilter: 'NotSubmitted' }];
   }
 
@@ -95,6 +95,7 @@ export class LhdnDashboardComponent implements OnInit, AfterViewInit {
   }
 
   ngOnInit(): void {
+    this.companyContext?.load?.();
     this.initialized = true;
     const cid = this.companyContext?.currentCompanyId?.() ?? '';
     this.store.loadDashboard(cid);

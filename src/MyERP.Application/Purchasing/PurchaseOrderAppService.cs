@@ -948,7 +948,7 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
         var newNumber = amendService.GenerateAmendedNumber(original.OrderNumber, original.AmendmentIndex + 1);
 
         var amended = new PurchaseOrder(
-            GuidGenerator.Create(), original.CompanyId, original.SupplierId, newNumber, DateTime.UtcNow.Date);
+            GuidGenerator.Create(), original.CompanyId, original.SupplierId, newNumber, DateTime.UtcNow.Date, original.TenantId);
 
         amended.AmendedFromId = original.Id;
         amended.AmendmentIndex = original.AmendmentIndex + 1;
@@ -956,6 +956,17 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
         amended.CurrencyCode = original.CurrencyCode;
         amended.ExchangeRate = original.ExchangeRate;
         amended.PriceListId = original.PriceListId;
+        amended.CostCenterId = original.CostCenterId;
+        amended.ProjectId = original.ProjectId;
+        amended.BillingAddressId = original.BillingAddressId;
+        amended.ShippingAddressId = original.ShippingAddressId;
+        amended.CustomerId = original.CustomerId;
+        amended.IncotermId = original.IncotermId;
+        amended.IsSubcontracted = original.IsSubcontracted;
+        amended.SupplierQuotationId = original.SupplierQuotationId;
+        amended.AdditionalDiscountPercentage = original.AdditionalDiscountPercentage;
+        amended.DiscountAmount = original.DiscountAmount;
+        amended.ApplyDiscountOn = original.ApplyDiscountOn;
         amended.Terms = original.Terms;
         amended.TermsAndConditionsId = original.TermsAndConditionsId;
         amended.Notes = original.Notes;
@@ -964,8 +975,15 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
         foreach (var item in original.Items)
         {
             amended.AddItem(item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom, item.WarehouseId, item.ExpenseAccountId);
+            var added = amended.Items[^1];
+            added.StockUom = item.StockUom;
+            added.ConversionFactor = item.ConversionFactor;
+            added.MaterialRequestItemId = item.MaterialRequestItemId;
+            added.SupplierQuotationItemId = item.SupplierQuotationItemId;
+            added.ExpectedDeliveryDate = item.ExpectedDeliveryDate;
+            added.DeliveredBySupplier = item.DeliveredBySupplier;
             if (item.BlanketOrderId.HasValue)
-                amended.Items[^1].BlanketOrderId = item.BlanketOrderId;
+                added.BlanketOrderId = item.BlanketOrderId;
         }
 
         await _repository.InsertAsync(amended, autoSave: true);

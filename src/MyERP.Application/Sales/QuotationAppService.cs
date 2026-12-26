@@ -775,10 +775,11 @@ public class QuotationAppService : ApplicationService, IQuotationAppService
 
         var amended = new Quotation(
             GuidGenerator.Create(), original.CompanyId, original.CustomerId,
-            newNumber, DateTime.UtcNow.Date);
+            newNumber, DateTime.UtcNow.Date, original.TenantId);
 
         amended.AmendedFromId = original.Id;
         amended.AmendmentIndex = original.AmendmentIndex + 1;
+        amended.OpportunityId = original.OpportunityId;
         amended.CurrencyCode = original.CurrencyCode;
         amended.PriceListId = original.PriceListId;
         amended.ValidUntil = DateTime.UtcNow.Date.AddDays(30); // Fresh validity
@@ -789,6 +790,9 @@ public class QuotationAppService : ApplicationService, IQuotationAppService
         foreach (var item in original.Items)
         {
             amended.AddItem(item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom, item.IsAlternative, item.BlanketOrderId);
+            var added = amended.Items[^1];
+            added.StockUom = item.StockUom;
+            added.ConversionFactor = item.ConversionFactor;
         }
 
         await _repository.InsertAsync(amended, autoSave: true);

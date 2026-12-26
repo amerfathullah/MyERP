@@ -2776,27 +2776,61 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             original.CompanyId,
             original.SupplierId,
             newNumber,
-            DateTime.UtcNow.Date);
+            DateTime.UtcNow.Date,
+            original.TenantId);
 
         amended.AmendedFromId = original.Id;
         amended.AmendmentIndex = original.AmendmentIndex + 1;
+        amended.BranchId = original.BranchId;
+        amended.CreditToAccountId = original.CreditToAccountId;
         amended.CurrencyCode = original.CurrencyCode;
         amended.ExchangeRate = original.ExchangeRate;
         amended.PriceListId = original.PriceListId;
+        amended.CostCenterId = original.CostCenterId;
+        amended.ProjectId = original.ProjectId;
+        amended.BillingAddressId = original.BillingAddressId;
         amended.SupplierInvoiceNumber = original.SupplierInvoiceNumber;
         amended.PaymentTermsTemplateId = original.PaymentTermsTemplateId;
         amended.TermsAndConditionsId = original.TermsAndConditionsId;
         amended.Terms = original.Terms;
         amended.Notes = original.Notes;
+        amended.UpdateStock = original.UpdateStock;
+        amended.WarehouseId = original.WarehouseId;
+        amended.RejectedWarehouseId = original.RejectedWarehouseId;
+        amended.IsSubcontracted = original.IsSubcontracted;
         amended.IsReturn = original.IsReturn;
         amended.IsDebitNote = original.IsDebitNote;
+        amended.IsReturnRefund = original.IsReturnRefund;
         amended.ReturnAgainstId = original.ReturnAgainstId;
         amended.UpdateBilledAmountInPurchaseOrder = original.UpdateBilledAmountInPurchaseOrder;
+        amended.IsSubmitToLhdn = original.IsSubmitToLhdn;
+        amended.SupplierTin = original.SupplierTin;
+        amended.BuyerTin = original.BuyerTin;
+        amended.EInvoiceDocType = original.EInvoiceDocType;
+        amended.OriginalInvoiceNumber = original.OriginalInvoiceNumber;
+        amended.OriginalInvoiceUuid = original.OriginalInvoiceUuid;
+        amended.AdditionalDiscountPercentage = original.AdditionalDiscountPercentage;
+        amended.DiscountAmount = original.DiscountAmount;
 
         foreach (var item in original.Items)
         {
-            amended.AddItem(item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom);
-            amended.Items.Last().ClassificationCode = item.ClassificationCode;
+            amended.AddItem(item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom, item.WarehouseId, materialRequestItemId: item.MaterialRequestItemId);
+            var added = amended.Items[^1];
+            added.StockUom = item.StockUom;
+            added.ConversionFactor = item.ConversionFactor;
+            added.PurchaseOrderItemId = item.PurchaseOrderItemId;
+            added.PurchaseReceiptItemId = item.PurchaseReceiptItemId;
+            added.SalesInvoiceItemId = item.SalesInvoiceItemId;
+            added.TaxCategoryId = item.TaxCategoryId;
+            added.ClassificationCode = item.ClassificationCode;
+            if (item.EnableDeferredExpense)
+            {
+                added.EnableDeferredExpense = true;
+                added.DeferredExpenseAccountId = item.DeferredExpenseAccountId;
+                added.ServiceStartDate = item.ServiceStartDate;
+                added.ServiceEndDate = item.ServiceEndDate;
+                added.ServiceStopDate = item.ServiceStopDate;
+            }
         }
 
         await _repository.InsertAsync(amended, autoSave: true);
@@ -2819,7 +2853,8 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             original.CompanyId,
             original.SupplierId,
             newNumber,
-            DateTime.UtcNow.Date);
+            DateTime.UtcNow.Date,
+            original.TenantId);
 
         debitNote.IsDebitNote = true;
         debitNote.ReturnAgainstId = original.Id;
@@ -2829,6 +2864,9 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         debitNote.PriceListId = original.PriceListId;
         debitNote.CostCenterId = original.CostCenterId;
         debitNote.ProjectId = original.ProjectId;
+        debitNote.SupplierTin = original.SupplierTin;
+        debitNote.BuyerTin = original.BuyerTin;
+        debitNote.IsSubmitToLhdn = original.IsSubmitToLhdn;
         debitNote.UpdateStock = false;
         debitNote.UpdateBilledAmountInPurchaseOrder = true;
         debitNote.EInvoiceDocType = EInvoiceDocumentType.SelfBilledDebitNote;
@@ -2843,6 +2881,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             added.SalesInvoiceItemId = item.SalesInvoiceItemId;
             added.StockUom = item.StockUom;
             added.ConversionFactor = item.ConversionFactor;
+            added.TaxCategoryId = item.TaxCategoryId;
             added.ClassificationCode = item.ClassificationCode;
         }
 

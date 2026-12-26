@@ -21,15 +21,18 @@ describe('LhdnDashboardComponent', () => {
   let localizationMock: any;
 
   function createComponent(companyId = 'comp-1'): LhdnDashboardComponent {
+    const companyContextMock = { load: vi.fn(), currentCompanyId: () => companyId };
     const injector = Injector.create({
       providers: [
         { provide: LhdnDashboardStore, useValue: storeMock },
         { provide: Router, useValue: routerMock },
         { provide: LocalizationService, useValue: localizationMock },
-        { provide: CompanyContextService, useValue: { currentCompanyId: () => companyId } },
+        { provide: CompanyContextService, useValue: companyContextMock },
       ],
     });
-    return runInInjectionContext(injector, () => new LhdnDashboardComponent());
+    const comp = runInInjectionContext(injector, () => new LhdnDashboardComponent());
+    (comp as any).__companyContextMock = companyContextMock;
+    return comp;
   }
 
   beforeEach(() => {
@@ -52,6 +55,7 @@ describe('LhdnDashboardComponent', () => {
     expect(cards).toHaveLength(6);
     expect(cards.every(c => c.labelKey.startsWith('::'))).toBe(true);
     expect(cards[0]).toMatchObject({ labelKey: '::Valid', count: 12, statusFilter: 'Valid' });
+    expect(cards[4]).toMatchObject({ labelKey: '::Failed', count: 1, statusFilter: 'Rejected' });
     expect(cards[5]).toMatchObject({ labelKey: '::NotSubmitted', count: 4, statusFilter: 'NotSubmitted' });
   });
 
@@ -68,6 +72,7 @@ describe('LhdnDashboardComponent', () => {
     const comp = createComponent('comp-lhdn');
     comp.ngOnInit();
 
+    expect((comp as any).__companyContextMock.load).toHaveBeenCalledTimes(1);
     expect(storeMock.loadDashboard).toHaveBeenCalledWith('comp-lhdn');
     expect(storeMock.loadMonthlyTrend).toHaveBeenCalledWith('comp-lhdn');
   });

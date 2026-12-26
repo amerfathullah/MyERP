@@ -64,7 +64,20 @@ public class SalesOrderAmendmentAppService : ApplicationService, ISalesOrderAmen
         amended.DeliveryDate = original.DeliveryDate;
         amended.CustomerPoNumber = original.CustomerPoNumber;
         amended.CurrencyCode = original.CurrencyCode;
+        amended.ExchangeRate = original.ExchangeRate;
         amended.PriceListId = original.PriceListId;
+        amended.CostCenterId = original.CostCenterId;
+        amended.ProjectId = original.ProjectId;
+        amended.BillingAddressId = original.BillingAddressId;
+        amended.ShippingAddressId = original.ShippingAddressId;
+        amended.ContactPersonId = original.ContactPersonId;
+        amended.ShippingContactPersonId = original.ShippingContactPersonId;
+        amended.IncotermId = original.IncotermId;
+        amended.SalesPartnerId = original.SalesPartnerId;
+        amended.CommissionRate = original.CommissionRate;
+        amended.QuotationId = original.QuotationId;
+        amended.OrderType = original.OrderType;
+        amended.SkipDeliveryNote = original.SkipDeliveryNote;
         amended.Terms = original.Terms;
         amended.TermsAndConditionsId = original.TermsAndConditionsId;
         amended.Notes = $"Amended from {original.OrderNumber}";
@@ -72,7 +85,15 @@ public class SalesOrderAmendmentAppService : ApplicationService, ISalesOrderAmen
         // Copy items
         foreach (var item in original.Items)
         {
-            amended.AddItem(item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom);
+            amended.AddItem(item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom, quotationItemId: item.QuotationItemId);
+            var added = amended.Items[^1];
+            added.WarehouseId = item.WarehouseId;
+            added.StockUom = item.StockUom;
+            added.ConversionFactor = item.ConversionFactor;
+            added.BlanketOrderId = item.BlanketOrderId;
+            added.DeliveryDate = item.DeliveryDate;
+            added.DeliveredBySupplier = item.DeliveredBySupplier;
+            added.SkipDelivery = item.SkipDelivery;
         }
 
         await _repository.InsertAsync(amended, autoSave: true);

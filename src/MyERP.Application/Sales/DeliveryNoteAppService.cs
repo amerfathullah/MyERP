@@ -1622,16 +1622,37 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
 
         var amended = new DeliveryNote(
             GuidGenerator.Create(), original.CompanyId, original.CustomerId,
-            original.WarehouseId, newNumber, DateTime.UtcNow.Date, CurrentTenant.Id);
+            original.WarehouseId, newNumber, DateTime.UtcNow.Date, original.TenantId ?? CurrentTenant.Id);
 
         amended.AmendedFromId = original.Id;
         amended.AmendmentIndex = original.AmendmentIndex + 1;
+        amended.BranchId = original.BranchId;
         amended.SalesOrderId = original.SalesOrderId;
+        amended.PickListId = original.PickListId;
+        amended.CurrencyCode = original.CurrencyCode;
+        amended.ExchangeRate = original.ExchangeRate;
+        amended.BillingAddressId = original.BillingAddressId;
+        amended.ShippingAddressId = original.ShippingAddressId;
+        amended.ShippingAddress = original.ShippingAddress;
+        amended.ContactPersonId = original.ContactPersonId;
+        amended.ShippingContactPersonId = original.ShippingContactPersonId;
+        amended.Transporter = original.Transporter;
+        amended.TrackingNumber = original.TrackingNumber;
+        amended.IsReturn = original.IsReturn;
+        amended.ReturnAgainstId = original.ReturnAgainstId;
         amended.Notes = original.Notes;
 
         foreach (var item in original.Items)
         {
             amended.AddItem(item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom, item.SalesOrderItemId);
+            var added = amended.Items[^1];
+            added.WarehouseId = item.WarehouseId;
+            added.StockUom = item.StockUom;
+            added.ConversionFactor = item.ConversionFactor;
+            added.BatchId = item.BatchId;
+            added.SerialNoId = item.SerialNoId;
+            added.PickListItemId = item.PickListItemId;
+            added.OriginalDeliveryNoteItemId = item.OriginalDeliveryNoteItemId;
         }
 
         await _repository.InsertAsync(amended, autoSave: true);
