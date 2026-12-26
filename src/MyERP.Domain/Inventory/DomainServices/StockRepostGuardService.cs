@@ -223,6 +223,67 @@ public class StockRepostGuardService : DomainService
 
         return directMatched.ToList();
     }
+
+    /// <summary>
+    /// Validates that a Repost Item Valuation posting date does not fall on or before the Company's
+    /// <c>AccountsFrozenTillDate</c> (unless the caller holds the frozen-accounts edit role), naming
+    /// both the setting field and override role per ERPNext PR #72504
+    /// (<c>RepostItemValuation.validate_accounts_freeze</c>).
+    /// </summary>
+    public static void ValidateAccountsFreezeForRepost(
+        DateTime postingDate,
+        DateTime? accountsFrozenTillDate,
+        string companyName,
+        bool userHasFrozenAccountEditRole = false)
+    {
+        if (!accountsFrozenTillDate.HasValue || userHasFrozenAccountEditRole)
+            return;
+
+        if (postingDate.Date <= accountsFrozenTillDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AccountingPeriodClosed)
+                .WithData("title", "Accounts Frozen")
+                .WithData("frozenTill", accountsFrozenTillDate.Value.ToString("yyyy-MM-dd"))
+                .WithData("postingDate", postingDate.ToString("yyyy-MM-dd"))
+                .WithData("detail", $"You cannot repost item valuation on or before {accountsFrozenTillDate.Value:yyyy-MM-dd} because Accounts Frozen Till Date in Company {companyName} is set to this date. Change the date, or ask a user with the role set in Roles Allowed to Set and Edit Frozen Account Entries to repost.");
+        }
+    }
+
+    /// <summary>
+    /// Validates Stock Settings freeze constraints (<c>StockFrozenUpto</c> and <c>StockFrozenUptoDays</c>)
+    /// for a stock posting or valuation repost, naming the Stock Settings freeze fields and override role
+    /// per ERPNext PR #72504 (<c>stock_ledger_entry.py: check_stock_frozen_date</c>).
+    /// </summary>
+    public static void ValidateStockFreezeForRepost(
+        DateTime postingDate,
+        DateTime? stockFrozenUpto,
+        int stockFrozenUptoDays = 0,
+        DateTime? today = null,
+        bool userHasStockAuthRole = false)
+    {
+        if (userHasStockAuthRole)
+            return;
+
+        if (stockFrozenUpto.HasValue && postingDate.Date <= stockFrozenUpto.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("title", "Stock Frozen")
+                .WithData("frozenUpto", stockFrozenUpto.Value.ToString("yyyy-MM-dd"))
+                .WithData("detail", $"Stock transactions on or before {stockFrozenUpto.Value:yyyy-MM-dd} are frozen because Stock Frozen Upto in Stock Settings is set to this date. Change the date, or ask a user with the role set in Role Allowed to Edit Frozen Stock to post this transaction.");
+        }
+
+        if (stockFrozenUptoDays > 0)
+        {
+            var referenceToday = (today ?? DateTime.UtcNow).Date;
+            if (postingDate.Date.AddDays(stockFrozenUptoDays) <= referenceToday)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("title", "Stock Frozen")
+                    .WithData("frozenDays", stockFrozenUptoDays)
+                    .WithData("detail", $"Stock transactions that are {stockFrozenUptoDays} or more days old are frozen because of Freeze Stocks Older Than [Days] in Stock Settings. Change the number of days, or ask a user with the role set in Role Allowed to Edit Frozen Stock to post this transaction.");
+            }
+        }
+    }
 }
 
 public sealed record PostDeliveryBilledItemLink(

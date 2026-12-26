@@ -68,6 +68,20 @@ public class RepostItemValuationAppService : ApplicationService, IRepostItemValu
                 .WithData("detail", $"Due to period closing, you cannot repost item valuation on or before {maxPeriodClosing.Value:yyyy-MM-dd}.");
         }
 
+        // Per ERPNext PR #72504: validate Company Accounts Frozen Till Date before queueing repost
+        var companyRepo = LazyServiceProvider.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
+        if (companyRepo != null && input.CompanyId != Guid.Empty)
+        {
+            var company = await companyRepo.FindAsync(input.CompanyId);
+            if (company != null)
+            {
+                DomainServices.StockRepostGuardService.ValidateAccountsFreezeForRepost(
+                    input.PostingDate,
+                    company.AccountsFrozenTillDate,
+                    company.Name);
+            }
+        }
+
         if (input.WarehouseId.HasValue && input.WarehouseId.Value != Guid.Empty)
         {
             var whRepo = LazyServiceProvider.LazyGetService<IRepository<Warehouse, Guid>>();

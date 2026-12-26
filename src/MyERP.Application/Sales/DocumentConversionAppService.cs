@@ -796,10 +796,42 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             ProjectId = salesOrder.ProjectId,
         };
 
+        var bundleRepo = LazyServiceProvider.LazyGetService<IRepository<ProductBundle, Guid>>();
+
         foreach (var item in salesOrder.Items.Where(i => i.PendingDeliveryQty > 0))
         {
             var pendingToRequest = Math.Max(0, item.PendingDeliveryQty - item.RequestedQty);
             if (pendingToRequest <= 0) continue;
+
+            // Per ERPNext PR #72325: use the row's own ProductBundleId flag (not live active bundle master),
+            // so even an inactive bundle version maps only its stamped components while plain rows stay plain.
+            if (item.ProductBundleId.HasValue && bundleRepo != null)
+            {
+                var bundle = (await bundleRepo.WithDetailsAsync(b => b.Items))
+                    ?.FirstOrDefault(b => b.Id == item.ProductBundleId.Value)
+                    ?? await bundleRepo.FindAsync(item.ProductBundleId.Value);
+
+                if (bundle != null && bundle.Items.Count > 0)
+                {
+                    foreach (var component in bundle.Items)
+                    {
+                        var compQty = Math.Round(pendingToRequest * component.Qty, 4, MidpointRounding.AwayFromZero);
+                        if (compQty <= 0) continue;
+
+                        mr.AddItem(
+                            component.ComponentItemId,
+                            component.ItemName ?? string.Empty,
+                            compQty,
+                            component.Uom ?? item.Uom ?? "Unit",
+                            warehouseId: item.WarehouseId,
+                            salesOrderId: salesOrder.Id,
+                            salesOrderItemId: item.Id,
+                            projectId: salesOrder.ProjectId,
+                            conversionFactor: 1m);
+                    }
+                    continue;
+                }
+            }
 
             mr.AddItem(
                 item.ItemId,

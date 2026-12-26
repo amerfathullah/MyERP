@@ -34,4 +34,22 @@ describe('RepostItemValuationListComponent', () => {
     comp.cancel({ id: 'riv-1' } as any);
     expect(serviceMock.cancel).toHaveBeenCalledWith('riv-1');
   });
+
+  it('extracts first non-empty failure line from repost errorLog (PR #72504)', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: RepostItemValuationService, useValue: { getList: vi.fn(), getPendingCount: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new RepostItemValuationListComponent());
+
+    expect(comp.getFailureSummary({ errorLog: '\nAccounts Frozen Till Date in Company Acme\nstack trace...' } as any))
+      .toBe('Accounts Frozen Till Date in Company Acme');
+    expect(comp.getFailureSummary({ errorLog: '   ' } as any)).toBe('');
+    expect(comp.getFailureSummary({} as any)).toBe('');
+  });
 });

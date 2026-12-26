@@ -3164,6 +3164,197 @@ public class SerialBatchBundleValidationService : DomainService
         return normalized.Equals("FIFO", StringComparison.OrdinalIgnoreCase)
             || normalized.Equals("LIFO", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Aggregates delivered quantities per batch across EVERY entry of an original Serial and Batch Bundle
+    /// when limiting sales return quantities per ERPNext PR #72552 (<c>BundleReturn.get_available_batches</c>):
+    /// a delivery bundle may hold the same batch across multiple rows, so quantities must be summed per batch
+    /// rather than overwritten by the last entry.
+    /// </summary>
+    public static Dictionary<string, decimal> AggregateDeliveredBatchQuantitiesFromBundleEntries(
+        IEnumerable<(string BatchNo, decimal Qty)>? entries)
+    {
+        var totals = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        if (entries == null)
+        {
+            return totals;
+        }
+
+        foreach (var (batchNo, qty) in entries)
+        {
+            if (string.IsNullOrWhiteSpace(batchNo))
+            {
+                continue;
+            }
+
+            var key = batchNo.Trim();
+            totals[key] = totals.GetValueOrDefault(key, 0m) + Math.Abs(qty);
+        }
+
+        return totals;
+    }
+
+    /// <summary>
+    /// Computes the quantity-weighted average incoming/delivery rate per batch across all entries
+    /// belonging to the last delivered bundle for each batch per ERPNext PR #72574
+    /// (<c>BundleReturn.get_valuation_rate_for_return</c> / <c>get_average_rate</c>).
+    /// Prevents taking only the last entry's rate when a batch was split across multiple bundle entries.
+    /// </summary>
+    public static Dictionary<string, decimal> CalculateWeightedBatchReturnRates(
+        IEnumerable<(string BundleName, string BatchNo, decimal Qty, decimal IncomingRate)>? entries)
+    {
+        var rates = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        if (entries == null)
+        {
+            return rates;
+        }
+
+        var grouped = new Dictionary<(string Bundle, string Batch), List<(decimal Qty, decimal Rate)>>();
+        var lastBundleByBatch = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (bundleName, batchNo, qty, incomingRate) in entries)
+        {
+            if (string.IsNullOrWhiteSpace(batchNo))
+            {
+                continue;
+            }
+
+            var batchKey = batchNo.Trim();
+            var bundleKey = bundleName?.Trim() ?? string.Empty;
+            var groupKey = (bundleKey, batchKey.ToUpperInvariant());
+            if (!grouped.TryGetValue(groupKey, out var list))
+            {
+                list = new List<(decimal, decimal)>();
+                grouped[groupKey] = list;
+            }
+
+            list.Add((qty, incomingRate));
+            lastBundleByBatch[batchKey] = bundleKey;
+        }
+
+        foreach (var (batchKey, bundleKey) in lastBundleByBatch)
+        {
+            var batchEntries = grouped[(bundleKey, batchKey.ToUpperInvariant())];
+            var totalQty = batchEntries.Sum(e => Math.Abs(e.Qty));
+            rates[batchKey] = totalQty > 0m
+                ? batchEntries.Sum(e => Math.Abs(e.Qty) * e.Rate) / totalQty
+                : batchEntries[^1].Rate;
+        }
+
+        return rates;
+    }
+
+    /// <summary>
+    /// Checks whether a batch is valid (not yet expired) as of the voucher's <paramref name="postingDate"/>
+    /// per ERPNext PR #72399 (<c>availability/batches.py</c>).
+    /// </summary>
+    public static bool IsBatchValidOnPostingDate(DateTime? expiryDate, DateTime postingDate)
+        => !expiryDate.HasValue || expiryDate.Value.Date >= postingDate.Date;
+
+    /// <summary>
+    /// Caps available batch quantity at <paramref name="postingDateQty"/> by what remains after later ledger
+    /// entries (<paramref name="futureNetQty"/>) for outward auto-pick, while preserving the exact historical
+    /// balance when <paramref name="forStockLevels"/> is true per ERPNext PR #72399
+    /// (<c>filter_zero_near_batches</c>).
+    /// </summary>
+    public static decimal CapAvailableBatchQtyByFutureBalance(
+        decimal postingDateQty,
+        decimal? futureNetQty,
+        bool forStockLevels = false)
+    {
+        if (forStockLevels || postingDateQty <= 0m || !futureNetQty.HasValue)
+        {
+            return postingDateQty;
+        }
+
+        return Math.Max(Math.Min(postingDateQty, futureNetQty.Value), 0m);
+    }
+
+    /// <summary>
+    /// Determines whether serial numbers held by open POS Invoices should be excluded from the serial lookup
+    /// per ERPNext PR #71517 (<c>availability/serial_nos.py</c> / <c>validation.py</c>):
+    /// returns <c>false</c> when <paramref name="forStockLevels"/> is true (inward duplicate-serial validation)
+    /// so receiving a serial held by an open POS Invoice is rejected as already in stock.
+    /// </summary>
+    public static bool ShouldExcludePosReservedSerialNos(bool forStockLevels)
+        => !forStockLevels;
+
+    /// <summary>
+    /// Determines whether a Stock Reconciliation row missing a Serial and Batch Bundle must throw
+    /// per ERPNext PR #72387 (<c>StockReconciliation.validate_data</c>):
+    /// requires a bundle whenever <paramref name="rowQty"/> is non-zero, OR for zero-qty batch rows when
+    /// warehouse is unset or the warehouse currently holds non-zero stock.
+    /// </summary>
+    public static bool RequiresSerialBatchBundleForReconciliationRow(
+        bool hasBatchNo,
+        bool hasSerialNo,
+        bool hasBundleOrSerialBatchFields,
+        decimal rowQty,
+        bool hasWarehouse,
+        decimal currentWarehouseQty)
+    {
+        if ((!hasBatchNo && !hasSerialNo) || hasBundleOrSerialBatchFields)
+        {
+            return false;
+        }
+
+        if (rowQty != 0m)
+        {
+            return true;
+        }
+
+        return hasBatchNo && (!hasWarehouse || currentWarehouseQty != 0m);
+    }
+
+    /// <summary>
+    /// Rounds each Serial and Batch Bundle entry derived from Stock Reservations as the step between
+    /// rounded running totals and drops entries that round to zero per ERPNext PR #72447
+    /// (<c>stock_reservation_entry.py: round_to_ledger_qty</c>).
+    /// </summary>
+    public static List<(string Key, decimal Qty)> RoundReservationBundleEntriesToLedgerQty(
+        IEnumerable<(string Key, decimal Qty)>? entries,
+        int precision = 3)
+    {
+        var result = new List<(string Key, decimal Qty)>();
+        if (entries == null)
+        {
+            return result;
+        }
+
+        decimal runningQty = 0m;
+        decimal roundedBefore = 0m;
+        foreach (var (key, qty) in entries)
+        {
+            runningQty += qty;
+            var roundedQty = Math.Round(runningQty, precision, MidpointRounding.AwayFromZero);
+            var step = Math.Round(roundedQty - roundedBefore, precision, MidpointRounding.AwayFromZero);
+            roundedBefore = roundedQty;
+            if (step != 0m)
+            {
+                result.Add((key, step));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Returns <paramref name="fullQty"/> when <paramref name="qty"/> falls short of it by strictly less than
+    /// one precision unit (<c>10^-precision</c>), comparing the shortfall at 9 decimals so float noise does not
+    /// close a reservation short by a full unit per ERPNext PR #72447
+    /// (<c>stock_reservation_entry.py: get_qty_up_to_rounding</c>).
+    /// </summary>
+    public static decimal GetQtyUpToRounding(decimal qty, decimal fullQty, int precision = 3)
+    {
+        var unit = 1m;
+        for (int i = 0; i < precision; i++)
+        {
+            unit /= 10m;
+        }
+
+        var shortfall = Math.Round(fullQty - qty, 9, MidpointRounding.AwayFromZero);
+        return shortfall < unit ? fullQty : qty;
+    }
 }
 
 public readonly record struct PickListBundleEntry(

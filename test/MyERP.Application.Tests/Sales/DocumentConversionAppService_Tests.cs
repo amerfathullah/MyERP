@@ -896,4 +896,45 @@ public abstract class DocumentConversionAppService_Tests<TStartupModule> : MyERP
             po.Items[0].ExpectedDeliveryDate!.Value.Date.ShouldBeGreaterThanOrEqualTo(DateTime.UtcNow.Date);
         });
     }
+
+    [Fact]
+    public async Task ConvertSalesOrderToMaterialRequest_DecomposesInactiveStampedBundleComponents_PR72325()
+    {
+        var (companyId, customerId, warehouseId) = await SeedDataAsync();
+        await _seriesRepository.InsertAsync(
+            new DocumentSeries(Guid.NewGuid(), companyId, "MRS-BND", "MR", "MR-"), autoSave: true);
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var bundleRepo = GetRequiredService<IRepository<ProductBundle, Guid>>();
+            var mrRepo = GetRequiredService<IRepository<Purchasing.Entities.MaterialRequest, Guid>>();
+
+            var parentBundleItemId = Guid.NewGuid();
+            var compAId = Guid.NewGuid();
+            var compBId = Guid.NewGuid();
+
+            var bundle = new ProductBundle(Guid.NewGuid(), parentBundleItemId)
+            {
+                ItemName = "Legacy Bundle",
+                IsActive = false,
+                IsDisabled = true,
+            };
+            bundle.AddItem(compAId, qty: 2m, itemName: "Component A", uom: "Nos");
+            bundle.AddItem(compBId, qty: 3m, itemName: "Component B", uom: "Nos");
+            await bundleRepo.InsertAsync(bundle, autoSave: true);
+
+            var so = new SalesOrder(Guid.NewGuid(), companyId, customerId, "SO-BND-MR-1", DateTime.UtcNow.Date);
+            so.AddItem(parentBundleItemId, "Legacy Bundle", 4m, 200m, 0m, "Set", productBundleId: bundle.Id);
+            so.Items[0].WarehouseId = warehouseId;
+            so.Submit();
+            await _salesOrderRepository.InsertAsync(so, autoSave: true);
+
+            var mrId = await _conversionService.ConvertSalesOrderToMaterialRequestAsync(so.Id);
+            var mr = await mrRepo.GetAsync(mrId);
+
+            mr.Items.Count.ShouldBe(2);
+            mr.Items.ShouldContain(i => i.ItemId == compAId && i.Quantity == 8m);
+            mr.Items.ShouldContain(i => i.ItemId == compBId && i.Quantity == 12m);
+            mr.Items.ShouldNotContain(i => i.ItemId == parentBundleItemId);
+        });
+    }
 }

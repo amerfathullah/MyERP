@@ -75,6 +75,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                         <span class="text-danger" [title]="entry.errorLog ?? ''">
                           <i class="fa fa-exclamation-triangle me-1"></i>Failed
                         </span>
+                        @if (getFailureSummary(entry)) {
+                          <small class="d-block text-danger text-truncate" style="max-width: 320px;" [title]="entry.errorLog ?? ''">
+                            {{ getFailureSummary(entry) }}
+                          </small>
+                        }
                       } @else if (entry.isDeduplicated) {
                         <span class="text-muted"><i class="fa fa-link me-1"></i>Deduplicated</span>
                       } @else {
@@ -172,6 +177,14 @@ export class RepostItemValuationListComponent implements OnInit {
   getProgress(entry: RepostItemValuationDto): number {
     return entry.totalAffectedEntries
       ? ((entry.currentIndex ?? 0) / entry.totalAffectedEntries) * 100 : 0;
+  }
+
+  /** Extracts first non-empty summary line from a failed repost error log (e.g., Accounts/Stock Freeze details). */
+  getFailureSummary(entry: RepostItemValuationDto): string {
+    const raw = (entry.errorLog ?? '').trim();
+    if (!raw) return '';
+    const firstLine = raw.split(/\r?\n/).find(line => line.trim().length > 0) ?? '';
+    return firstLine.trim();
   }
 
   onPageChange(event: PageEvent) {
