@@ -10,6 +10,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import {
   computeReconciliationPreview,
   mapReconciliationPreviewRows,
+  roundReconciliationRowQty,
   StockReconciliationFormComponent,
 } from './stock-reconciliation-form.component';
 
@@ -237,5 +238,34 @@ describe('StockReconciliationFormComponent', () => {
     expect(rows[1].useSerialBatchFields).toBe(true);
     expect(rows[1].serialNo).toBe('SN-01');
     expect(rows[2].useSerialBatchFields).toBe(false);
+  });
+
+  it('rounds positive reconciliation qty to precision while leaving blank null and tiny negatives unrounded (PR #72324)', () => {
+    expect(roundReconciliationRowQty(null)).toBeNull();
+    expect(roundReconciliationRowQty('')).toBeNull();
+    expect(roundReconciliationRowQty(0)).toBe(0);
+    expect(roundReconciliationRowQty(12.34567)).toBe(12.3457);
+    expect(roundReconciliationRowQty(-0.00001)).toBe(-0.00001);
+
+    const preview = computeReconciliationPreview({
+      itemId: 'item-1',
+      warehouseId: 'wh-1',
+      currentQuantity: 10,
+      currentValuationRate: 20,
+      newQuantity: 10.12346,
+      newValuationRate: 20,
+    });
+    expect(preview.effectiveQty).toBe(10.1235);
+    expect(preview.quantityDifference).toBe(0.1235);
+
+    const negativePreview = computeReconciliationPreview({
+      itemId: 'item-1',
+      warehouseId: 'wh-1',
+      currentQuantity: 10,
+      currentValuationRate: 20,
+      newQuantity: -0.00001,
+      newValuationRate: 20,
+    });
+    expect(negativePreview.effectiveQty).toBe(-0.00001);
   });
 });

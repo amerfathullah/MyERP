@@ -535,7 +535,115 @@ public class SubcontractingInwardOrder : FullAuditedAggregateRoot<Guid>, IMultiT
 
         return Math.Round(availableRm * fgOrderQty / requiredQty, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Aggregates own (non-customer-provided) raw material consumption across multiple warehouses onto
+    /// the Subcontracting Inward Order's BOM row (<c>WarehouseId == null</c>) whenever those warehouses
+    /// have no dedicated additional-item row per ERPNext PR #72245
+    /// (<c>subcontracting_inward_controller.py</c>), preventing duplicate additional-item rows and
+    /// double-billing when BOM material is consumed from several warehouses.
+    /// </summary>
+    public static (Dictionary<Guid, decimal> UpdatedConsumedQtyByRowId, List<(Guid RmItemId, Guid WarehouseId, decimal Qty)> NewAdditionalItems)
+        AllocateOwnMaterialConsumptionAcrossWarehouses(
+            IReadOnlyList<ScioReceivedMaterialRowSnapshot> existingRows,
+            IReadOnlyDictionary<(Guid RmItemId, Guid WarehouseId), decimal> consumedByItemWarehouse,
+            int precision = 4)
+    {
+        var ownWarehouseRows = new HashSet<(Guid RmItemId, Guid WarehouseId)>(
+            existingRows.Where(r => r.WarehouseId.HasValue).Select(r => (r.RmItemId, r.WarehouseId!.Value)));
+        var usedItemWh = new HashSet<(Guid RmItemId, Guid WarehouseId)>();
+        var updates = new Dictionary<Guid, decimal>();
+
+        foreach (var row in existingRows)
+        {
+            decimal consumed;
+            if (row.WarehouseId.HasValue)
+            {
+                var key = (row.RmItemId, row.WarehouseId.Value);
+                consumed = consumedByItemWarehouse.TryGetValue(key, out var c) ? c : 0m;
+            }
+            else
+            {
+                var keys = consumedByItemWarehouse.Keys
+                    .Where(k => k.RmItemId == row.RmItemId && !ownWarehouseRows.Contains(k) && !usedItemWh.Contains(k))
+                    .ToList();
+                foreach (var k in keys)
+                {
+                    usedItemWh.Add(k);
+                }
+
+                consumed = keys.Sum(k => consumedByItemWarehouse[k]);
+            }
+
+            updates[row.RowId] = Math.Round(row.ConsumedQty + consumed, precision, MidpointRounding.AwayFromZero);
+        }
+
+        var accounted = new HashSet<(Guid RmItemId, Guid WarehouseId)>(ownWarehouseRows);
+        accounted.UnionWith(usedItemWh);
+
+        var newAdditional = consumedByItemWarehouse
+            .Where(kv => kv.Value > 0m && !accounted.Contains(kv.Key))
+            .Select(kv => (kv.Key.RmItemId, kv.Key.WarehouseId, Math.Round(kv.Value, precision, MidpointRounding.AwayFromZero)))
+            .ToList();
+
+        return (updates, newAdditional);
+    }
+
+    /// <summary>
+    /// Validates cancelling a Manufacturing Stock Entry against own (non-customer-provided) raw
+    /// material billing per ERPNext PR #72245 (<c>subcontracting_inward_controller.py</c>):
+    /// falls back from <c>(RmItemId, WarehouseId)</c> to the BOM row <c>(RmItemId, null)</c> and
+    /// compares <c>BilledQty - ReturnedQty</c> against <c>max(RequiredQty, ConsumedQty - cancellingQty)</c>.
+    /// </summary>
+    public static void ValidateCancelOwnMaterialConsumption(
+        IReadOnlyList<ScioReceivedMaterialRowSnapshot> ownRows,
+        IReadOnlyList<(int RowIdx, Guid RmItemId, string ItemCode, Guid? SourceWarehouseId, decimal TransferQty)> cancellingItems,
+        int precision = 4)
+    {
+        var rowMap = ownRows.ToDictionary(
+            r => (r.RmItemId, r.IsAdditionalItem ? r.WarehouseId : (Guid?)null),
+            r => r);
+
+        var cancellingByKey = new Dictionary<(Guid RmItemId, Guid? WarehouseId), decimal>();
+        foreach (var item in cancellingItems)
+        {
+            var key = (item.RmItemId, item.SourceWarehouseId);
+            if (!rowMap.ContainsKey(key))
+            {
+                key = (item.RmItemId, null);
+            }
+
+            cancellingByKey[key] = cancellingByKey.GetValueOrDefault(key, 0m) + item.TransferQty;
+            if (rowMap.TryGetValue(key, out var scioRow))
+            {
+                var netBilled = Math.Round(scioRow.BilledQty - scioRow.ReturnedQty, precision, MidpointRounding.AwayFromZero);
+                var remainingBillable = Math.Round(
+                    Math.Max(scioRow.RequiredQty, scioRow.ConsumedQty - cancellingByKey[key]),
+                    precision,
+                    MidpointRounding.AwayFromZero);
+
+                if (netBilled > remainingBillable)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("rowIdx", item.RowIdx)
+                        .WithData("itemCode", item.ItemCode)
+                        .WithData("detail",
+                            $"Row #{item.RowIdx}: Cannot cancel this Manufacturing Stock Entry as billed quantity of Item {item.ItemCode} cannot be greater than consumed quantity.");
+                }
+            }
+        }
+    }
 }
+
+public readonly record struct ScioReceivedMaterialRowSnapshot(
+    Guid RowId,
+    Guid RmItemId,
+    Guid? WarehouseId,
+    bool IsAdditionalItem,
+    decimal RequiredQty,
+    decimal ConsumedQty,
+    decimal BilledQty = 0m,
+    decimal ReturnedQty = 0m);
 
 /// <summary>FG item expected from subcontracting.</summary>
 public class SubcontractingInwardOrderItem : FullAuditedEntity<Guid>, IMultiTenant

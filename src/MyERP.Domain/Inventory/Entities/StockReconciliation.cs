@@ -511,6 +511,66 @@ public class StockReconciliation : FullAuditedAggregateRoot<Guid>, IMultiTenant
                     "Adjustment Entry can only be used by the system from the Stock Valuation Comparison report. Users can only select the purpose Opening Stock to add opening stock, or Stock Reconciliation to update stock quantity or valuation rate.");
         }
     }
+
+    /// <summary>
+    /// Rounds a positive Stock Reconciliation row quantity to field precision while leaving blank
+    /// (<c>null</c>) blank and leaving negative quantities unrounded so validation rejects negative
+    /// values (including tiny negatives like <c>-0.00001</c> that would otherwise round to zero)
+    /// per ERPNext PR #72324 (<c>stock_reconciliation.py: round_row_qty</c>).
+    /// </summary>
+    public static decimal? RoundReconciliationRowQty(decimal? qty, int qtyPrecision = 4)
+    {
+        if (!qty.HasValue)
+        {
+            return null;
+        }
+
+        if (qty.Value > 0m)
+        {
+            return Math.Round(qty.Value, qtyPrecision, MidpointRounding.AwayFromZero);
+        }
+
+        return qty.Value;
+    }
+
+    /// <summary>
+    /// Computes the quantity shift applied to subsequent SLEs when submitting or cancelling a
+    /// Stock Reconciliation entry per ERPNext PR #72280 (<c>stock_ledger.py: get_stock_reco_qty_shift</c>):
+    /// - A Serial and Batch Bundle reconciliation entry moves stock in/out as a movement on BOTH submit
+    ///   and cancel, so its shift is ALWAYS <paramref name="actualQty"/> (never <paramref name="previousQtyAfterTransaction"/>).
+    /// - An Adjustment Entry on submit returns <paramref name="actualQty"/>.
+    /// - Cancelling a balance-reset entry shifts by <c>qtyAfterTransaction - previousQtyAfterTransaction</c>
+    ///   (or <paramref name="actualQty"/> when no prior balance was recorded).
+    /// - Submitting a balance-reset entry shifts by <c>qtyAfterTransaction - previousLedgerBalance</c>.
+    /// </summary>
+    public static decimal CalculateStockReconciliationQtyShift(
+        bool hasSerialAndBatchBundle,
+        bool isAdjustmentEntry,
+        bool isCancelled,
+        decimal actualQty,
+        decimal qtyAfterTransaction,
+        decimal? previousQtyAfterTransaction,
+        decimal previousLedgerBalance = 0m)
+    {
+        if (hasSerialAndBatchBundle)
+        {
+            return actualQty;
+        }
+
+        if (isAdjustmentEntry && !isCancelled)
+        {
+            return actualQty;
+        }
+
+        if (isCancelled)
+        {
+            return previousQtyAfterTransaction.HasValue
+                ? qtyAfterTransaction - previousQtyAfterTransaction.Value
+                : actualQty;
+        }
+
+        return qtyAfterTransaction - previousLedgerBalance;
+    }
 }
 
 public readonly record struct StockReconciliationRowValidationInput(

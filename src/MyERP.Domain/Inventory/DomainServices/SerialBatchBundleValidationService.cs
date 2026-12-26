@@ -3444,7 +3444,40 @@ public class SerialBatchBundleValidationService : DomainService
             && !hasStaleSerialNoWiseOutgoingRate
             && !isReturn;
     }
+
+    /// <summary>
+    /// Filters auto-picked serial candidates by checking batch expiry inline against
+    /// <paramref name="expiryFrom"/> (coalescing missing/non-expiring batch expiry dates to
+    /// <see cref="DateTime.MaxValue"/>) per ERPNext PR #72706
+    /// (<c>serial_batch_bundle/availability/serial_nos.py: get_serial_nos_based_on_filters</c>),
+    /// avoiding an unindexed full-table Batch scan per row.
+    /// </summary>
+    public static IReadOnlyList<SerialBatchExpiryCandidate> FilterSerialsExcludingExpiredBatches(
+        IEnumerable<SerialBatchExpiryCandidate>? candidates,
+        DateTime expiryFrom,
+        bool excludeExpiredBatches)
+    {
+        if (candidates == null)
+        {
+            return Array.Empty<SerialBatchExpiryCandidate>();
+        }
+
+        if (!excludeExpiredBatches)
+        {
+            return candidates.ToList();
+        }
+
+        var cutoff = expiryFrom.Date;
+        return candidates
+            .Where(c => (c.BatchExpiryDate?.Date ?? DateTime.MaxValue.Date) >= cutoff)
+            .ToList();
+    }
 }
+
+public readonly record struct SerialBatchExpiryCandidate(
+    string SerialNo,
+    string? BatchNo,
+    DateTime? BatchExpiryDate);
 
 public readonly record struct PickListBundleEntry(
     string? SerialNo,

@@ -260,4 +260,58 @@ public class WarehouseAppService :
             }
         }
     }
+
+    /// <summary>
+    /// Builds permission-scoped warehouse search results with stock display per ERPNext PR #72809
+    /// (<c>controllers/queries.py: warehouse_query</c>):
+    /// - Joins ONLY bins the user is permitted to read (never exposing restricted or other-company warehouse stock).
+    /// - Orders by readable stock descending (falling back to 0 so hidden stock never affects sort order).
+    /// - Shows <c>"Actual Qty : {qty}"</c> ONLY when a readable bin exists for that warehouse, and
+    ///   <c>null</c> (no quantity, rather than <c>0</c>) when the user lacks Bin read permission or no readable bin exists.
+    /// </summary>
+    public static System.Collections.Generic.IReadOnlyList<WarehouseSearchStockResult> BuildPermissionScopedWarehouseSearchResults(
+        System.Collections.Generic.IEnumerable<(Guid WarehouseId, string WarehouseName)> warehouses,
+        System.Collections.Generic.IReadOnlyDictionary<Guid, decimal>? readableBinsByWarehouseId,
+        bool hasBinReadPermission)
+    {
+        if (warehouses == null)
+        {
+            return Array.Empty<WarehouseSearchStockResult>();
+        }
+
+        var list = warehouses
+            .Select(w =>
+            {
+                decimal? readableQty = hasBinReadPermission
+                    && readableBinsByWarehouseId != null
+                    && readableBinsByWarehouseId.TryGetValue(w.WarehouseId, out var qty)
+                    ? Math.Round(qty, 2, MidpointRounding.AwayFromZero)
+                    : null;
+
+                var label = readableQty.HasValue
+                    ? $"Actual Qty : {readableQty.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"
+                    : null;
+
+                return new WarehouseSearchStockResult(w.WarehouseId, w.WarehouseName, readableQty, label);
+            })
+            .ToList();
+
+        if (hasBinReadPermission)
+        {
+            return list
+                .OrderByDescending(r => r.ReadableActualQty ?? 0m)
+                .ThenBy(r => r.WarehouseName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        return list
+            .OrderBy(r => r.WarehouseName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
 }
+
+public readonly record struct WarehouseSearchStockResult(
+    Guid WarehouseId,
+    string WarehouseName,
+    decimal? ReadableActualQty,
+    string? ActualQtyLabel);

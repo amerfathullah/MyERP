@@ -1035,7 +1035,59 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
             .WithData("forQuantity", ForQuantity)
             .WithData("detail", $"Total Completed Qty ({CompletedQty}), Process Loss Qty ({ProcessLossQty}) and Pending Qty ({PendingQty}) must add up to the Qty to Manufacture ({ForQuantity}).");
     }
+
+    /// <summary>
+    /// Computes the remaining finished-good quantity to order when creating a Subcontracting Purchase
+    /// Order from a Job Card per ERPNext PR #71989 (<c>job_card/mapper.py: make_subcontracting_po /
+    /// get_qty_to_receive</c>):
+    /// subtracts both <paramref name="manufacturedQty"/> AND finished-good qty still open to receive on
+    /// non-cancelled, non-closed Purchase Order rows linked to the Job Card (treating a closed
+    /// Subcontracting Order as settled for its full ordered qty and an open submitted SCO as settled for
+    /// its received qty). Throws when <c>pendingQty &lt;= 0</c>.
+    /// </summary>
+    public static decimal CalculatePendingSubcontractingPoQty(
+        string jobCardName,
+        decimal forQuantity,
+        decimal manufacturedQty,
+        IEnumerable<JobCardSubcontractPoLineSnapshot>? openPoLines,
+        int precision = 4)
+    {
+        decimal qtyToReceive = 0m;
+        if (openPoLines != null)
+        {
+            foreach (var line in openPoLines)
+            {
+                if (line.IsCancelled || line.IsPoClosed || line.IsRowClosed)
+                {
+                    continue;
+                }
+
+                var settled = line.IsScoClosed ? line.ScoOrderedQty : line.ScoReceivedQty;
+                qtyToReceive += Math.Max(line.FgItemQty - settled, 0m);
+            }
+        }
+
+        var pendingQty = Math.Round(forQuantity - manufacturedQty - qtyToReceive, precision, MidpointRounding.AwayFromZero);
+        if (pendingQty <= 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("jobCard", jobCardName)
+                .WithData("pendingQty", pendingQty)
+                .WithData("detail", $"Purchase Orders already cover the full qty of Job Card {jobCardName}.");
+        }
+
+        return pendingQty;
+    }
 }
+
+public readonly record struct JobCardSubcontractPoLineSnapshot(
+    decimal FgItemQty,
+    decimal ScoOrderedQty = 0m,
+    decimal ScoReceivedQty = 0m,
+    bool IsScoClosed = false,
+    bool IsPoClosed = false,
+    bool IsRowClosed = false,
+    bool IsCancelled = false);
 
 public class JobCardTimeLog : FullAuditedEntity<Guid>
 {

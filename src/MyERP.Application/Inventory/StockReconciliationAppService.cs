@@ -280,8 +280,10 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
             var uom = !string.IsNullOrWhiteSpace(item.StockUom)
                 ? item.StockUom
                 : (itemMap.TryGetValue(item.ItemId, out var defaultUom) ? defaultUom : null);
+            // Per ERPNext PR #72324: round positive row qty to field precision after negative qty validation
+            var roundedNewQty = StockReconciliation.RoundReconciliationRowQty(item.NewQuantity)!.Value;
 
-            sr.AddItem(item.ItemId, item.WarehouseId, item.NewQuantity, item.NewValuationRate,
+            sr.AddItem(item.ItemId, item.WarehouseId, roundedNewQty, item.NewValuationRate,
                 item.CurrentQuantity, item.CurrentValuationRate, uom,
                 item.SerialAndBatchBundleId, item.CurrentSerialAndBatchBundleId,
                 item.AllowZeroValuationRate);

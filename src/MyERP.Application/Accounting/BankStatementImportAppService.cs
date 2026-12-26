@@ -370,5 +370,23 @@ public class BankStatementImportAppService : ApplicationService, IBankStatementI
         var txnRef = (transactionReference ?? "").Trim();
         return string.IsNullOrEmpty(txnRef) ? null : txnRef;
     }
+
+    /// <summary>
+    /// Verifies the caller has access to the bank statement import file (including MT940 conversion
+    /// and starting import even when a remote sheet URL is also set) before reading file content
+    /// per ERPNext PR #72475 (<c>bank_statement_import.py: get_accessible_file</c>).
+    /// </summary>
+    public static void ValidateImportFileAccess(string? fileUrl, Func<string, bool> canAccessFile)
+    {
+        if (string.IsNullOrWhiteSpace(fileUrl))
+        {
+            return;
+        }
+
+        if (canAccessFile == null || !canAccessFile(fileUrl.Trim()))
+        {
+            throw new Volo.Abp.Authorization.AbpAuthorizationException("You are not permitted to access this file.");
+        }
+    }
 }
 

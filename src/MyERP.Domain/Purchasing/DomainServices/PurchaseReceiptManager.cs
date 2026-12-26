@@ -2245,6 +2245,70 @@ public class PurchaseReceiptManager : DomainService
         var reversedFactor = replayedReversedAmount != 0m ? postedReversedAmount / replayedReversedAmount : 0m;
         return (openFactor, reversedFactor);
     }
+
+    /// <summary>
+    /// Scopes invoiced quantities strictly to a single Purchase Receipt's rows when shared multi-receipt
+    /// <paramref name="invoicedByReceiptItemId"/> contains rows from sibling receipts per ERPNext PR #72188
+    /// (<c>purchase_receipt/services/billing_status.py: get_invoiced_qty</c>).
+    /// Direct Purchase-Invoice-linked receipt rows use their own <c>Qty</c>.
+    /// </summary>
+    public static Dictionary<Guid, decimal> FilterReceiptInvoicedQuantities(
+        IReadOnlyList<(Guid ReceiptItemId, decimal Qty, Guid? PurchaseInvoiceItemId)> receiptItems,
+        IReadOnlyDictionary<Guid, decimal> invoicedByReceiptItemId)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        foreach (var item in receiptItems)
+        {
+            if (item.PurchaseInvoiceItemId.HasValue)
+            {
+                result[item.ReceiptItemId] = item.Qty;
+            }
+            else if (invoicedByReceiptItemId.TryGetValue(item.ReceiptItemId, out var qty))
+            {
+                result[item.ReceiptItemId] = qty;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Validates over-billing on a Purchase Receipt row during billing percentage calculation,
+    /// allowing repair/recalculation callers to disable enforcement via <paramref name="validateOverBilling"/>
+    /// so already over-billed receipts do not abort repair batches per ERPNext PR #72188
+    /// (<c>billing_status.py: get_percent_billed_by_amount</c>).
+    /// </summary>
+    public static void ValidateReceiptRowOverBilling(
+        decimal itemAmount,
+        decimal rejectedAmount,
+        decimal billedAmount,
+        decimal overBillingAllowance,
+        bool hasOverBillRole,
+        bool validateOverBilling = true)
+    {
+        if (!validateOverBilling)
+        {
+            return;
+        }
+
+        var totalAmount = itemAmount + rejectedAmount;
+        if (totalAmount == 0m || billedAmount <= totalAmount)
+        {
+            return;
+        }
+
+        var perOverBilled = Math.Round((billedAmount / totalAmount * 100m) - 100m, 2, MidpointRounding.AwayFromZero);
+        if (perOverBilled > overBillingAllowance && !hasOverBillRole)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("billedAmount", billedAmount)
+                .WithData("totalAmount", totalAmount)
+                .WithData("perOverBilled", perOverBilled)
+                .WithData("allowance", overBillingAllowance)
+                .WithData("detail",
+                    $"Over-billing of {perOverBilled:F2}% exceeds allowed over-billing allowance ({overBillingAllowance:F2}%).");
+        }
+    }
 }
 
 public readonly record struct PurchaseReceiptReturnUomRow(

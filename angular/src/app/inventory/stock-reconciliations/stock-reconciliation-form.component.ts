@@ -40,17 +40,36 @@ function roundTo(value: number, decimals: number): number {
 }
 
 /**
+ * Per ERPNext PR #72324 (stock_reconciliation.py: round_row_qty):
+ * leaves blank qty as null, keeps negative qty unrounded so validation rejects values like -0.00001
+ * instead of silently rounding them to 0, and rounds positive qty to qty precision (4 decimals).
+ */
+export function roundReconciliationRowQty(
+  qty: number | string | null | undefined,
+  precision = 4,
+): number | null {
+  if (qty === null || qty === undefined || qty === '') {
+    return null;
+  }
+  const numeric = Number(qty);
+  if (Number.isNaN(numeric)) {
+    return null;
+  }
+  return numeric > 0 ? roundTo(numeric, precision) : numeric;
+}
+
+/**
  * Derives live Stock Reconciliation preview figures (ERPNext stock_reconciliation.js parity):
  * - Blank/null newQuantity or newValuationRate falls back to current value (no false write-off).
  * - Explicit 0 refreshes amounts and differences to 0 / -currentAmount.
+ * - Positive newQuantity is rounded to 4-decimal precision; negative qty stays unrounded (PR #72324).
  * - Derives currentAmount from currentQuantity * currentValuationRate and rounds diffs cleanly.
  */
 export function computeReconciliationPreview(row: ReconciliationFormRow): ReconciliationPreviewValues {
   const curQty = Number(row.currentQuantity ?? 0);
   const curRate = Number(row.currentValuationRate ?? 0);
-  const effectiveQty = row.newQuantity === null || row.newQuantity === undefined || (row.newQuantity as unknown) === ''
-    ? curQty
-    : Number(row.newQuantity);
+  const normalizedQty = roundReconciliationRowQty(row.newQuantity, 4);
+  const effectiveQty = normalizedQty === null ? curQty : normalizedQty;
   const effectiveRate = row.newValuationRate === null || row.newValuationRate === undefined || (row.newValuationRate as unknown) === ''
     ? curRate
     : Number(row.newValuationRate);

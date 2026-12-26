@@ -641,4 +641,103 @@ public abstract class StockReconciliationValidationTests<TStartupModule> : MyERP
             ex.Code.ShouldBe(MyERPDomainErrorCodes.InsufficientStock);
         });
     }
+
+    [Fact]
+    public async Task CreateAsync_RoundsPositiveQtyAndRejectsTinyNegativeBeforeRounding_PR72324()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var company = await GetRequiredService<IRepository<Company, Guid>>().InsertAsync(
+                new Company(Guid.NewGuid(), "SR Round Qty Co"), autoSave: true);
+            var warehouse = await GetRequiredService<IRepository<MyERP.Inventory.Entities.Warehouse, Guid>>().InsertAsync(
+                new MyERP.Inventory.Entities.Warehouse(Guid.NewGuid(), company.Id, "SR Round WH"), autoSave: true);
+            var item = await GetRequiredService<IRepository<MyERP.Inventory.Entities.Item, Guid>>().InsertAsync(
+                new MyERP.Inventory.Entities.Item(Guid.NewGuid(), company.Id, "SR-RND-1", "SR Round Item", MyERP.Inventory.ItemType.Goods), autoSave: true);
+
+            var srAppService = GetRequiredService<IStockReconciliationAppService>();
+
+            // Tiny negative qty (-0.00001) must be rejected BEFORE rounding to 0
+            var negEx = await Should.ThrowAsync<Volo.Abp.BusinessException>(() =>
+                srAppService.CreateAsync(new CreateStockReconciliationDto
+                {
+                    CompanyId = company.Id,
+                    PostingDate = DateTime.Today,
+                    Purpose = "Stock Reconciliation",
+                    Items =
+                    [
+                        new CreateStockReconciliationItemDto
+                        {
+                            ItemId = item.Id,
+                            WarehouseId = warehouse.Id,
+                            NewQuantity = -0.00001m,
+                            NewValuationRate = 10m,
+                        }
+                    ]
+                }));
+            negEx.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+            // Positive qty with extra decimals is rounded to qty precision (4 decimals)
+            var created = await srAppService.CreateAsync(new CreateStockReconciliationDto
+            {
+                CompanyId = company.Id,
+                PostingDate = DateTime.Today,
+                Purpose = "Stock Reconciliation",
+                Items =
+                [
+                    new CreateStockReconciliationItemDto
+                    {
+                        ItemId = item.Id,
+                        WarehouseId = warehouse.Id,
+                        NewQuantity = 10.12346m,
+                        NewValuationRate = 10m,
+                    }
+                ]
+            });
+
+            created.Items.Length.ShouldBe(1);
+            created.Items[0].NewQuantity.ShouldBe(10.1235m);
+        });
+    }
+
+    [Fact]
+    public void WarehouseSearchAndBankImportGuards_ScopeStockAndCheckFileAccess_PR72809_PR72475()
+    {
+        // PR #72809: hide restricted/other-company warehouse stock and show null when no readable bin
+        var whAllowedWithStock = Guid.NewGuid();
+        var whAllowedEmpty = Guid.NewGuid();
+        var whRestricted = Guid.NewGuid();
+        var warehouses = new[]
+        {
+            (whAllowedEmpty, "Alpha Empty WH"),
+            (whRestricted, "Restricted WH"),
+            (whAllowedWithStock, "Zeta Stocked WH"),
+        };
+        var readableBins = new Dictionary<Guid, decimal>
+        {
+            [whAllowedWithStock] = 12.345m,
+            // whRestricted intentionally absent from readableBins even if DB has 999
+        };
+
+        var results = MyERP.Inventory.WarehouseAppService.BuildPermissionScopedWarehouseSearchResults(
+            warehouses, readableBins, hasBinReadPermission: true);
+        results[0].WarehouseId.ShouldBe(whAllowedWithStock);
+        results[0].ActualQtyLabel.ShouldBe("Actual Qty : 12.35");
+        results[1].WarehouseId.ShouldBe(whAllowedEmpty);
+        results[1].ActualQtyLabel.ShouldBeNull();
+        results[2].WarehouseId.ShouldBe(whRestricted);
+        results[2].ActualQtyLabel.ShouldBeNull();
+
+        // Without Bin read permission, all qty labels are null and sort is purely by name
+        var noBinPerm = MyERP.Inventory.WarehouseAppService.BuildPermissionScopedWarehouseSearchResults(
+            warehouses, readableBins, hasBinReadPermission: false);
+        noBinPerm.ShouldAllBe(r => r.ActualQtyLabel == null);
+        noBinPerm[0].WarehouseId.ShouldBe(whAllowedEmpty);
+
+        // PR #72475: bank statement import checks file access before reading
+        MyERP.Accounting.BankStatementImportAppService.ValidateImportFileAccess(
+            "/private/files/stmt.mt940", url => url == "/private/files/stmt.mt940");
+        Should.Throw<Volo.Abp.Authorization.AbpAuthorizationException>(() =>
+            MyERP.Accounting.BankStatementImportAppService.ValidateImportFileAccess(
+                "/private/files/other-user.mt940", _ => false));
+    }
 }
