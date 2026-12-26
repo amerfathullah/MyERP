@@ -23,6 +23,10 @@ public class InventoryDimensionValidationService : DomainService
     {
         ["Stock Entry Detail"] = "doc.s_warehouse",
         ["StockEntryItem"] = "doc.s_warehouse",
+        ["Purchase Receipt Item"] = "doc.qty",
+        ["PurchaseReceiptItem"] = "doc.qty",
+        ["Purchase Invoice Item"] = "doc.qty",
+        ["PurchaseInvoiceItem"] = "doc.qty",
         ["Subcontracting Receipt Supplied Item"] = "doc.reference_name",
         ["SubcontractingReceiptSuppliedItem"] = "doc.reference_name",
         ["Packed Item"] = "doc.parent_detail_docname and parent.doctype in ('Delivery Note', 'Sales Invoice', 'POS Invoice')",
@@ -109,9 +113,11 @@ public class InventoryDimensionValidationService : DomainService
 
         if (RejectedDimensionDocTypes.Contains(childDocumentType.Trim()))
         {
+            // Per ERPNext PR #72517: rejected dimension depends on rejected_qty > 0 and backend condition,
+            // independent of accepted qty (`doc.qty`), so 100%-rejected rows require rejected_{field} only.
             fields.Add(new MandatoryInventoryDimensionField(
                 $"rejected_{fieldName}",
-                JoinConditions(condition, "doc.rejected_qty > 0")));
+                JoinConditions("doc.rejected_qty > 0", backendCondition)));
         }
 
         if (TransferDimensionFields.TryGetValue(childDocumentType.Trim(), out var transfer))
@@ -137,9 +143,11 @@ public class InventoryDimensionValidationService : DomainService
         }
 
         var normalized = documentType?.Replace(" ", string.Empty, StringComparison.Ordinal).Trim() ?? string.Empty;
+        // Per ERPNext PR #72517: POS Invoice without Update Stock moves no stock either
         var isStockUpdateOptionalInvoice =
             string.Equals(normalized, "SalesInvoice", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(normalized, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase);
+            || string.Equals(normalized, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "POSInvoice", StringComparison.OrdinalIgnoreCase);
 
         if (isStockUpdateOptionalInvoice && !updateStock)
         {
@@ -224,13 +232,20 @@ public class InventoryDimensionValidationService : DomainService
             return;
         }
 
+        // Per ERPNext PR #72517: supplied raw material rows are rebuilt on every save,
+        // so enforce mandatory inventory dimensions on them at submit rather than draft save.
+        var normalizedChild = childDocumentType.Trim();
+        if (isDraft && (string.Equals(normalizedChild, "Subcontracting Receipt Supplied Item", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalizedChild, "SubcontractingReceiptSuppliedItem", StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
         var mandatoryDimensions = GetMandatoryInventoryDimensions(childDocumentType, dimensions);
         if (mandatoryDimensions.Count == 0 || rows == null || rows.Count == 0)
         {
             return;
         }
-
-        var normalizedChild = childDocumentType.Trim();
         foreach (var dimension in mandatoryDimensions)
         {
             var backendCondition = dimension.IsRequired ? null : dimension.MandatoryDependsOnBackend?.Trim();
@@ -326,7 +341,93 @@ public class InventoryDimensionValidationService : DomainService
             return !string.IsNullOrWhiteSpace(row.ParentDetailDocName) && isDeliveryOrInvoice;
         }
 
+        if (RejectedDimensionDocTypes.Contains(childDocumentType))
+        {
+            // Per ERPNext PR #72517: base accepted dimension on PR/PI rows is required only when accepted qty > 0
+            return row.AcceptedQty > 0m;
+        }
+
         return true;
+    }
+
+    /// <summary>
+    /// Validates Inventory Dimension balance when an inward entry is cancelled (and across future entries)
+    /// per ERPNext PR #72514 (<c>StockLedgerEntry.validate_future_dimension_balance_after_voucher</c>):
+    /// - Skips non-negative ledger changes and skips repost entries (<paramref name="isRepostEntry"/> = true,
+    ///   e.g. Landed Cost Voucher / recreate_stock_ledgers where entries are immediately re-posted).
+    /// - On normal cancel (<paramref name="isCancelled"/> = true), rejects if balance after previous transaction
+    ///   is already negative or if any subsequent dimension movement drives balance below zero.
+    /// </summary>
+    public static void ValidateInventoryDimensionBalanceOnCancel(
+        decimal actualQty,
+        decimal availableQtyAfterPrevTransaction,
+        IEnumerable<decimal>? futureDimensionQtys,
+        bool isCancelled,
+        bool isRepostEntry,
+        string dimensionLabel,
+        int precision = 2)
+    {
+        if (actualQty >= 0m || (isCancelled && isRepostEntry))
+        {
+            return;
+        }
+
+        var balance = Math.Round(availableQtyAfterPrevTransaction, precision, MidpointRounding.AwayFromZero);
+        if (isCancelled && balance < 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InsufficientStock)
+                .WithData("dimension", dimensionLabel)
+                .WithData("balance", balance)
+                .WithData("detail", $"Insufficient stock balance ({balance}) for Inventory Dimension {dimensionLabel} after cancelling inward entry.");
+        }
+
+        if (futureDimensionQtys == null)
+        {
+            return;
+        }
+
+        foreach (var futureQty in futureDimensionQtys)
+        {
+            balance = Math.Round(balance + futureQty, precision, MidpointRounding.AwayFromZero);
+            if (balance < 0m)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.InsufficientStock)
+                    .WithData("dimension", dimensionLabel)
+                    .WithData("balance", balance)
+                    .WithData("detail", $"Future stock balance ({balance}) becomes negative for Inventory Dimension {dimensionLabel}.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Maps transit inventory dimension values from an internal transfer delivery/invoice onto its
+    /// counterpart internal transfer receipt (<c>from_{field}</c> &lt;- source <c>to_{field}</c>)
+    /// per ERPNext PR #72516 (<c>sales_invoice/mapper.py</c> / <c>delivery_note.py</c>).
+    /// </summary>
+    public static Dictionary<string, string?> MapInternalTransferTransitDimensions(
+        IReadOnlyDictionary<string, string?>? sourceRowDimensions,
+        IEnumerable<string> dimensionSourceFieldNames)
+    {
+        var mapped = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        if (sourceRowDimensions == null || dimensionSourceFieldNames == null)
+        {
+            return mapped;
+        }
+
+        foreach (var fieldName in dimensionSourceFieldNames)
+        {
+            if (string.IsNullOrWhiteSpace(fieldName))
+                continue;
+
+            var trimmed = fieldName.Trim();
+            var transitKey = $"to_{trimmed}";
+            if (sourceRowDimensions.TryGetValue(transitKey, out var transitVal) && !string.IsNullOrWhiteSpace(transitVal))
+            {
+                mapped[$"from_{trimmed}"] = transitVal;
+            }
+        }
+
+        return mapped;
     }
 }
 
@@ -358,4 +459,5 @@ public sealed record InventoryDimensionRowSnapshot(
     bool IsInternalCustomer = false,
     bool IsInternalSupplier = false,
     string? ReferenceName = null,
-    string? ParentDetailDocName = null);
+    string? ParentDetailDocName = null,
+    decimal AcceptedQty = 1m);

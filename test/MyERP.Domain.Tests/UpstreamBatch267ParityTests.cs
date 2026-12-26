@@ -136,11 +136,11 @@ public class UpstreamBatch267ParityTests
         seFields[1].FieldName.ShouldBe("to_shelf");
         seFields[1].Condition.ShouldBe("(doc.t_warehouse)");
 
-        // Purchase Receipt Item: base + rejected_shelf + from_shelf (internal supplier)
+        // Purchase Receipt Item: base (conditioned on doc.qty per PR #72517) + rejected_shelf + from_shelf (internal supplier)
         var prFields = InventoryDimensionValidationService.GetMandatoryDimensionFields("Purchase Receipt Item", shelfDim);
         prFields.Count.ShouldBe(3);
         prFields[0].FieldName.ShouldBe("shelf");
-        prFields[0].Condition.ShouldBeNull();
+        prFields[0].Condition.ShouldBe("(doc.qty)");
         prFields[1].FieldName.ShouldBe("rejected_shelf");
         prFields[1].Condition.ShouldBe("(doc.rejected_qty > 0)");
         prFields[2].FieldName.ShouldBe("from_shelf");

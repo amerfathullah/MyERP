@@ -4127,6 +4127,38 @@ public class StockEntryManager : DomainService
                 .WithData("detail", message);
         }
     }
+
+    /// <summary>
+    /// Resolves the target warehouse for a finished good fetched from a BOM per ERPNext PR #72662
+    /// (<c>StockEntry.get_finished_good_warehouse</c> / <c>get_default_warehouses</c>):
+    /// uses the entry's explicit <paramref name="entryTargetWarehouseId"/> first, otherwise picks the
+    /// first accessible non-empty default warehouse in Item -&gt; Item Group -&gt; Brand priority order.
+    /// </summary>
+    public static Guid? ResolveFinishedGoodWarehouseFromBom(
+        Guid? entryTargetWarehouseId,
+        Guid? itemDefaultWarehouseId,
+        Guid? itemGroupDefaultWarehouseId,
+        Guid? brandDefaultWarehouseId,
+        Func<Guid, bool>? hasWarehouseAccess = null)
+    {
+        if (entryTargetWarehouseId.HasValue && entryTargetWarehouseId.Value != Guid.Empty)
+        {
+            return entryTargetWarehouseId.Value;
+        }
+
+        var candidates = new[] { itemDefaultWarehouseId, itemGroupDefaultWarehouseId, brandDefaultWarehouseId };
+        foreach (var candidate in candidates)
+        {
+            if (candidate.HasValue
+                && candidate.Value != Guid.Empty
+                && (hasWarehouseAccess == null || hasWarehouseAccess(candidate.Value)))
+            {
+                return candidate.Value;
+            }
+        }
+
+        return null;
+    }
 }
 
 public readonly record struct JobCardTransferredBundleEntry(

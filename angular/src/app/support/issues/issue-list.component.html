@@ -25,8 +25,8 @@
         <thead>
           <tr>
             <th>{{ '::Subject' | abpLocalization }}</th>
-            <th>{{ '::Priority' | abpLocalization }}</th>
             <th>{{ '::Status' | abpLocalization }}</th>
+            <th>{{ '::Priority' | abpLocalization }}</th>
             <th>{{ '::OpeningDate' | abpLocalization }}</th>
             <th></th>
           </tr>
@@ -35,8 +35,8 @@
           @for (issue of store.entities(); track issue.id) {
             <tr>
               <td class="text-truncate" style="max-width: 300px;">{{ issue.subject }}</td>
-              <td [class]="getPriorityClass(issue.priority)">{{ issue.priority }}</td>
               <td><app-status-badge [status]="getStatusLabel(issue.status)" /></td>
+              <td [class]="getPriorityClass(issue.priority)">{{ issue.priority }}</td>
               <td>{{ issue.openingDate | date:'dd/MM/yyyy' }}</td>
               <td>
                 <div class="btn-group btn-group-sm">

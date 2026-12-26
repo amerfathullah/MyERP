@@ -3355,6 +3355,95 @@ public class SerialBatchBundleValidationService : DomainService
         var shortfall = Math.Round(fullQty - qty, 9, MidpointRounding.AwayFromZero);
         return shortfall < unit ? fullQty : qty;
     }
+
+    /// <summary>
+    /// Selects outward Serial and Batch Bundles to value the inward side of a transfer per ERPNext PR #72801
+    /// (<c>BundleValuation.get_outward_valuation_rates</c>):
+    /// ignores leftover unused draft bundles whenever at least one submitted outward bundle exists.
+    /// </summary>
+    public static List<string> SelectOutwardBundlesForTransferValuation(
+        IEnumerable<(string BundleName, bool IsSubmitted)>? outwardBundles)
+    {
+        if (outwardBundles == null)
+        {
+            return new List<string>();
+        }
+
+        var list = outwardBundles.Where(b => !string.IsNullOrWhiteSpace(b.BundleName)).ToList();
+        var submitted = list.Where(b => b.IsSubmitted).Select(b => b.BundleName).ToList();
+        return submitted.Count > 0 ? submitted : list.Select(b => b.BundleName).ToList();
+    }
+
+    /// <summary>
+    /// Merges duplicate <c>(SerialNo, BatchNo)</c> reservation bundle entries into a single entry per
+    /// batch/serial summing quantities at ledger precision per ERPNext PR #72553
+    /// (<c>stock_reservation_entry.py: merge_batch_entries</c>).
+    /// </summary>
+    public static List<(string? SerialNo, string? BatchNo, decimal Qty)> MergeReservationBundleEntries(
+        IEnumerable<(string? SerialNo, string? BatchNo, decimal Qty)>? entries,
+        int precision = 3)
+    {
+        var merged = new Dictionary<(string? SerialNo, string? BatchNo), decimal>();
+        var order = new List<(string? SerialNo, string? BatchNo)>();
+        if (entries == null)
+        {
+            return new List<(string?, string?, decimal)>();
+        }
+
+        foreach (var (serialNo, batchNo, qty) in entries)
+        {
+            var normSerial = string.IsNullOrWhiteSpace(serialNo) ? null : serialNo.Trim();
+            var normBatch = string.IsNullOrWhiteSpace(batchNo) ? null : batchNo.Trim();
+            var key = (normSerial, normBatch);
+            if (merged.ContainsKey(key))
+            {
+                merged[key] = Math.Round(merged[key] + qty, precision, MidpointRounding.AwayFromZero);
+            }
+            else
+            {
+                merged[key] = Math.Round(qty, precision, MidpointRounding.AwayFromZero);
+                order.Add(key);
+            }
+        }
+
+        return order.Select(k => (k.SerialNo, k.BatchNo, merged[k])).ToList();
+    }
+
+    /// <summary>
+    /// Determines whether an outward Stock Ledger Entry carries a stale stored <c>outgoing_rate</c>
+    /// that must be cleared during reposting per ERPNext PR #72377
+    /// (<c>update_entries_after.has_stale_outgoing_rate</c>):
+    /// clears stored outgoing rate on non-return outward Stock Entry, Delivery Note, Sales Invoice,
+    /// and Subcontracting Receipt rows (while preserving serial-no-wise outgoing rates set by repost).
+    /// </summary>
+    public static bool HasStaleOutgoingRateOnRepost(
+        string? voucherType,
+        decimal actualQty,
+        decimal outgoingRate,
+        bool isReturn,
+        bool hasStaleSerialNoWiseOutgoingRate = false)
+    {
+        if (actualQty >= 0m || string.IsNullOrWhiteSpace(voucherType))
+        {
+            return false;
+        }
+
+        var normalized = voucherType.Replace(" ", string.Empty, StringComparison.Ordinal).Trim();
+        if (normalized.Equals("StockEntry", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var isSalesOrSubconOutward =
+            normalized.Equals("DeliveryNote", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("SalesInvoice", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("SubcontractingReceipt", StringComparison.OrdinalIgnoreCase);
+
+        return isSalesOrSubconOutward
+            && outgoingRate != 0m
+            && !hasStaleSerialNoWiseOutgoingRate
+            && !isReturn;
+    }
 }
 
 public readonly record struct PickListBundleEntry(
