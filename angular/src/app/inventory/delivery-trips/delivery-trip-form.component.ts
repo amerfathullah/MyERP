@@ -257,7 +257,26 @@ export class DeliveryTripFormComponent implements OnInit {
         }
       });
     } else {
-      this.addStop();
+      // Per ERPNext PRs #65468 & #65580: auto-load stops when navigated from Delivery Note detail/list
+      const singleDnId =
+        this.route.snapshot.queryParamMap?.get('deliveryNoteId') ??
+        this.route.snapshot.queryParams?.['deliveryNoteId'];
+      const multiDnIds =
+        this.route.snapshot.queryParamMap?.get('deliveryNoteIds') ??
+        this.route.snapshot.queryParams?.['deliveryNoteIds'];
+      const preselectedIds: string[] = [];
+      if (singleDnId) preselectedIds.push(singleDnId);
+      if (typeof multiDnIds === 'string' && multiDnIds.trim()) {
+        for (const id of multiDnIds.split(',').map(s => s.trim()).filter(Boolean)) {
+          if (!preselectedIds.includes(id)) preselectedIds.push(id);
+        }
+      }
+      if (preselectedIds.length > 0 && sourceCompanyId) {
+        for (const id of preselectedIds) this.selectedDnIds.add(id);
+        this.addStopsFromSelectedDns();
+      } else {
+        this.addStop();
+      }
     }
   }
 

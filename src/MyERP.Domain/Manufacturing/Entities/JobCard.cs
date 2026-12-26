@@ -1037,6 +1037,38 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
+    /// Applies a Job Card completion cycle while preserving completed and lost quantities from
+    /// earlier cycles per ERPNext PR #64082 (<c>job_card.py: complete_job_card</c> / <c>set_for_quantity</c>):
+    /// - When <paramref name="cycleForQuantity"/> is positive, sets
+    ///   <c>ForQuantity = Round(CompletedQty + ProcessLossQty + cycleForQuantity, precision)</c>
+    ///   before updating this cycle's quantities.
+    /// - Accumulates <c>ProcessLossQty += cycleProcessLossQty</c> rather than overwriting earlier cycles.
+    /// - Accumulates <c>CompletedQty += cycleCompletedQty</c> and sets <c>PendingQty = cyclePendingQty</c>.
+    /// </summary>
+    public void ApplyCycleCompletion(
+        decimal cycleCompletedQty,
+        decimal cycleProcessLossQty,
+        decimal cyclePendingQty,
+        decimal? cycleForQuantity = null,
+        int precision = 4)
+    {
+        if (cycleCompletedQty < 0m || cycleProcessLossQty < 0m || cyclePendingQty < 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("detail", "Completion quantities cannot be negative.");
+        }
+
+        if (cycleForQuantity.HasValue && cycleForQuantity.Value > 0m)
+        {
+            ForQuantity = Math.Round(CompletedQty + ProcessLossQty + cycleForQuantity.Value, precision, MidpointRounding.AwayFromZero);
+        }
+
+        PendingQty = cyclePendingQty;
+        ProcessLossQty = Math.Round(ProcessLossQty + cycleProcessLossQty, precision, MidpointRounding.AwayFromZero);
+        CompletedQty = Math.Round(CompletedQty + cycleCompletedQty, precision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
     /// Computes the remaining finished-good quantity to order when creating a Subcontracting Purchase
     /// Order from a Job Card per ERPNext PR #71989 (<c>job_card/mapper.py: make_subcontracting_po /
     /// get_qty_to_receive</c>):

@@ -178,14 +178,21 @@ public class FifoValuation
         return JsonSerializer.Serialize(data);
     }
 
-    /// <summary>Deserializes a queue from JSON stored in SLE.StockQueue.</summary>
+    /// <summary>
+    /// Deserializes a queue from JSON stored in SLE.StockQueue.
+    /// Per ERPNext PR #64102 (<c>stock_ledger_invariant_check.py</c>): treats null queue rates/quantities
+    /// as <c>0</c> instead of failing deserialization.
+    /// </summary>
     public static FifoValuation Deserialize(string? json, bool isLifo = false)
     {
         if (string.IsNullOrEmpty(json))
             return new FifoValuation(isLifo: isLifo);
 
-        var data = JsonSerializer.Deserialize<List<decimal[]>>(json) ?? new List<decimal[]>();
-        var bins = data.Select(arr => new StockBin(arr[0], arr.Length > 1 ? arr[1] : 0)).ToList();
+        var data = JsonSerializer.Deserialize<List<decimal?[]>>(json) ?? new List<decimal?[]>();
+        var bins = data
+            .Where(arr => arr != null && arr.Length > 0)
+            .Select(arr => new StockBin(arr[0] ?? 0m, arr.Length > 1 ? arr[1] ?? 0m : 0m))
+            .ToList();
         return new FifoValuation(bins, isLifo);
     }
 

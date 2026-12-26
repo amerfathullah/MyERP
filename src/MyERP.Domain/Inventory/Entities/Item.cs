@@ -782,6 +782,21 @@ public class Item : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return counts;
     }
+
+    /// <summary>
+    /// Disallows negative valuation rates on an Item per ERPNext PR #63996
+    /// (<c>item.json: valuation_rate.non_negative = 1</c>).
+    /// </summary>
+    public static void ValidateNonNegativeValuationRate(decimal? valuationRate)
+    {
+        if (valuationRate.HasValue && valuationRate.Value < 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "ValuationRate")
+                .WithData("value", valuationRate.Value)
+                .WithData("detail", "Valuation Rate cannot be negative.");
+        }
+    }
 }
 
 public readonly record struct ItemRestrictedFieldSnapshot(

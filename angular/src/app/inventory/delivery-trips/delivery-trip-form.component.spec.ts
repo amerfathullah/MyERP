@@ -65,4 +65,48 @@ describe('DeliveryTripFormComponent', () => {
 
     expect(comp.form.get('companyId')?.value).toBe('co-source-dn');
   });
+
+  it('auto-loads delivery stops when navigated with deliveryNoteIds and companyId query params (PR #65580)', () => {
+    const tripService = {
+      getStopsFromDeliveryNotes: vi.fn().mockReturnValue(of([
+        { address: '123 KL St', customerName: 'Acme Sdn Bhd', deliveryNoteNumber: 'DN-001', distance: 12 },
+        { address: '456 PJ Rd', customerName: 'Beta Bhd', deliveryNoteNumber: 'DN-002', distance: 8 },
+      ])),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              params: {},
+              paramMap: { get: () => null },
+              queryParamMap: {
+                get: (k: string) =>
+                  k === 'companyId' ? 'co-east' : k === 'deliveryNoteIds' ? 'dn-1,dn-2' : null,
+              },
+              queryParams: { companyId: 'co-east', deliveryNoteIds: 'dn-1,dn-2' },
+            },
+          },
+        },
+        { provide: DeliveryTripService, useValue: tripService },
+        { provide: DeliveryNoteService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { selectedCompanyId: () => 'co-active', currentCompanyId: () => 'co-active' } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new DeliveryTripFormComponent());
+    comp.ngOnInit();
+
+    expect(comp.form.get('companyId')?.value).toBe('co-east');
+    expect(tripService.getStopsFromDeliveryNotes).toHaveBeenCalledWith({
+      companyId: 'co-east',
+      deliveryNoteIds: ['dn-1', 'dn-2'],
+    });
+    expect(comp.deliveryStops.length).toBe(2);
+    expect(comp.deliveryStops.at(0).get('deliveryNoteNumber')?.value).toBe('DN-001');
+  });
 });

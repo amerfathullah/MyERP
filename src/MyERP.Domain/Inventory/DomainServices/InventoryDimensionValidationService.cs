@@ -521,6 +521,49 @@ public class InventoryDimensionValidationService : DomainService
 
         return matched;
     }
+
+    /// <summary>
+    /// Compares expected vs actual Inventory Dimension values on a Stock Ledger Entry (e.g., End Transit
+    /// Stock Entry) per ERPNext PR #63859 (<c>stock_ledger_entry.py</c>): treats empty/whitespace strings
+    /// and <c>null</c> identically as unset (<c>"Not Set"</c>) so blank-vs-null never raises a spurious mismatch.
+    /// </summary>
+    public static List<string> FindInventoryDimensionMismatches(
+        IEnumerable<(string DimensionName, string FieldName)> dimensions,
+        IReadOnlyDictionary<string, string?>? expectedValues,
+        IReadOnlyDictionary<string, string?>? actualValues)
+    {
+        var mismatches = new List<string>();
+        if (dimensions == null)
+        {
+            return mismatches;
+        }
+
+        foreach (var (dimensionName, fieldName) in dimensions)
+        {
+            if (string.IsNullOrWhiteSpace(fieldName))
+                continue;
+
+            var key = fieldName.Trim();
+            string? expected = null;
+            if (expectedValues != null && expectedValues.TryGetValue(key, out var rawExpected) && !string.IsNullOrWhiteSpace(rawExpected))
+            {
+                expected = rawExpected.Trim();
+            }
+
+            string? actual = null;
+            if (actualValues != null && actualValues.TryGetValue(key, out var rawActual) && !string.IsNullOrWhiteSpace(rawActual))
+            {
+                actual = rawActual.Trim();
+            }
+
+            if (!string.Equals(expected, actual, StringComparison.Ordinal))
+            {
+                mismatches.Add($"{dimensionName}: expected \"{expected ?? "Not Set"}\", got \"{actual ?? "Not Set"}\"");
+            }
+        }
+
+        return mismatches;
+    }
 }
 
 public sealed record InventoryDimensionConditionContext(
