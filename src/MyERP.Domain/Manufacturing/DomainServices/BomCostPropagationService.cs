@@ -810,6 +810,75 @@ public class BomCostPropagationService : DomainService
 
         return itemStockQty / goodQty;
     }
+
+    /// <summary>
+    /// Resolves a BOM non-phantom item row's cost in company currency per ERPNext PR #63090
+    /// (<c>bom/services/operations_cost.py: _non_phantom_item_amounts</c>): uses <paramref name="baseAmount"/>
+    /// when reading from the BOM <c>items</c> table and <paramref name="amount"/> for <c>exploded_items</c>.
+    /// </summary>
+    public static decimal ResolveBomItemCostInCompanyCurrency(
+        bool isItemsTable,
+        decimal baseAmount,
+        decimal amount)
+        => isItemsTable ? baseAmount : amount;
+
+    /// <summary>
+    /// Computes remaining operating cost per finished unit in company currency per ERPNext PR #63090
+    /// (<c>stock_entry.py: get_remaining_operating_cost</c>): falls back to <c>bomBaseOperatingCost / bomQuantity</c>
+    /// rather than transaction-currency <c>operating_cost</c> when Work Order remaining cost is zero.
+    /// </summary>
+    public static decimal CalculateBomRemainingOperatingCostPerUnit(
+        decimal workOrderRemainingOperatingCost,
+        decimal bomBaseOperatingCost,
+        decimal bomQuantity)
+    {
+        if (workOrderRemainingOperatingCost != 0m)
+        {
+            return workOrderRemainingOperatingCost;
+        }
+
+        return bomQuantity > 0m ? bomBaseOperatingCost / bomQuantity : 0m;
+    }
+
+    /// <summary>
+    /// Computes finished-good cost allocation percentage &amp; amount and validates that finished-good
+    /// plus secondary-item allocations equal 100% at field precision per ERPNext PR #63142
+    /// (<c>bom.py: set_fg_cost_allocation / validate_secondary_items_cost</c>).
+    /// </summary>
+    public static (decimal FgCostAllocationPercentage, decimal FgCostAllocationAmount)
+        CalculateAndValidateBomCostAllocation(
+            decimal rawMaterialCost,
+            IEnumerable<(decimal OwnCost, decimal CostAllocationPercentage)>? secondaryItems,
+            int percentagePrecision = 2,
+            int amountPrecision = 2,
+            decimal? explicitFgCostAllocationPercentage = null)
+    {
+        decimal ownCost = 0m;
+        decimal totalSecondaryPct = 0m;
+        if (secondaryItems != null)
+        {
+            foreach (var item in secondaryItems)
+            {
+                ownCost += item.OwnCost;
+                totalSecondaryPct += item.CostAllocationPercentage;
+            }
+        }
+
+        var fgPct = explicitFgCostAllocationPercentage.HasValue
+            ? Math.Round(explicitFgCostAllocationPercentage.Value, percentagePrecision, MidpointRounding.AwayFromZero)
+            : Math.Round(100m - totalSecondaryPct, percentagePrecision, MidpointRounding.AwayFromZero);
+
+        var totalPct = Math.Round(fgPct + totalSecondaryPct, percentagePrecision, MidpointRounding.AwayFromZero);
+        if (fgPct < 0m || totalPct != 100m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("totalPercentage", totalPct)
+                .WithData("detail", "Cost allocation between finished goods and secondary items should equal 100%");
+        }
+
+        var fgAmount = Math.Round((rawMaterialCost - ownCost) * fgPct / 100m, amountPrecision, MidpointRounding.AwayFromZero);
+        return (fgPct, fgAmount);
+    }
 }
 
 public sealed record BomTreeOperatingCostNode(

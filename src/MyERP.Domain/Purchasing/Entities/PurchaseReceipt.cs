@@ -336,4 +336,23 @@ public class PurchaseReceipt : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
         TaxAmount = _items.Sum(i => i.TaxAmount);
         GrandTotal = NetTotal + TaxAmount;
     }
+
+    /// <summary>
+    /// Computes the valuation net amount for rejected Purchase Receipt quantity in company currency
+    /// per ERPNext PR #63128 (<c>buying_controller.py: update_valuation_rate</c>): multiplies
+    /// <paramref name="rejectedQty"/> by <paramref name="baseNetRate"/> (company currency), NOT
+    /// transaction-currency <c>net_rate</c>, when <paramref name="setValuationRateForRejectedMaterials"/> is enabled.
+    /// </summary>
+    public static decimal CalculateRejectedMaterialNetValue(
+        decimal rejectedQty,
+        decimal baseNetRate,
+        bool setValuationRateForRejectedMaterials)
+    {
+        if (!setValuationRateForRejectedMaterials || rejectedQty <= 0m)
+        {
+            return 0m;
+        }
+
+        return rejectedQty * baseNetRate;
+    }
 }

@@ -280,4 +280,24 @@ public class BankTransaction : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return removedCount;
     }
+
+    /// <summary>
+    /// Resolves Bank Transaction lifecycle status on validate/submit/cancel/amend per ERPNext PR #62497
+    /// (<c>bank_transaction.py: set_status</c>): resets draft/amended documents (<c>docStatus == 0</c>)
+    /// back to <c>Pending</c> instead of retaining stale <c>Cancelled</c> status from the amended source.
+    /// </summary>
+    public static string ResolveLifecycleStatus(int docStatus, decimal unallocatedAmount)
+    {
+        if (docStatus <= 0)
+        {
+            return "Pending";
+        }
+
+        if (docStatus == 2)
+        {
+            return "Cancelled";
+        }
+
+        return unallocatedAmount > 0m ? "Unreconciled" : "Reconciled";
+    }
 }

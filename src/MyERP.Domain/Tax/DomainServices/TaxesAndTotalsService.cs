@@ -1637,7 +1637,75 @@ public class TaxesAndTotalsService : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Distributes inclusive-tax net amount rounding across items sharing the same item-tax-rate group
+    /// per ERPNext PR #62420 (<c>taxes_and_totals.py / taxes_and_totals.js: determine_exclusive_rate</c>):
+    /// when <paramref name="roundRowWiseTax"/> is false (and skipping Quotation alternative items),
+    /// carries the cumulative unrounded net remainder between items in the same tax group so the sum of
+    /// rounded item <c>NetAmount</c> values matches the rounded group net total without mixing tax groups.
+    /// </summary>
+    public static List<InclusiveNetRoundingResult> DistributeInclusiveTaxNetRounding(
+        IEnumerable<InclusiveNetRoundingInput>? items,
+        bool roundRowWiseTax = false,
+        bool isQuotation = false,
+        int netAmountPrecision = 2,
+        int netRatePrecision = 4)
+    {
+        var results = new List<InclusiveNetRoundingResult>();
+        if (items == null)
+        {
+            return results;
+        }
+
+        var groupTotals = new Dictionary<string, (decimal Unrounded, decimal Rounded)>(StringComparer.Ordinal);
+
+        foreach (var item in items)
+        {
+            var amountMinusIntercept = item.Amount - item.TotalTaxIntercept;
+            var divisor = 1m + item.TotalTaxSlope;
+            var unroundedNet = divisor != 0m ? amountMinusIntercept / divisor : amountMinusIntercept;
+            decimal netAmount;
+
+            if (!roundRowWiseTax && !(isQuotation && item.IsAlternative))
+            {
+                var key = item.TaxGroupKey ?? string.Empty;
+                var prev = groupTotals.TryGetValue(key, out var acc) ? acc : (0m, 0m);
+                var nextUnrounded = prev.Item1 + unroundedNet;
+                var targetRounded = Math.Round(nextUnrounded, netAmountPrecision, MidpointRounding.AwayFromZero);
+                netAmount = Math.Round(targetRounded - prev.Item2, netAmountPrecision, MidpointRounding.AwayFromZero);
+                groupTotals[key] = (nextUnrounded, prev.Item2 + netAmount);
+            }
+            else
+            {
+                netAmount = Math.Round(unroundedNet, netAmountPrecision, MidpointRounding.AwayFromZero);
+            }
+
+            var netRate = item.BilledQty != 0m
+                ? Math.Round(netAmount / item.BilledQty, netRatePrecision, MidpointRounding.AwayFromZero)
+                : 0m;
+
+            results.Add(new InclusiveNetRoundingResult(item.RowKey, unroundedNet, netAmount, netRate));
+        }
+
+        return results;
+    }
 }
+
+public sealed record InclusiveNetRoundingInput(
+    string RowKey,
+    decimal Amount,
+    decimal BilledQty,
+    decimal TotalTaxSlope,
+    decimal TotalTaxIntercept = 0m,
+    string? TaxGroupKey = null,
+    bool IsAlternative = false);
+
+public readonly record struct InclusiveNetRoundingResult(
+    string RowKey,
+    decimal UnroundedNetAmount,
+    decimal NetAmount,
+    decimal NetRate);
 
 /// <summary>
 /// Tracks persistence state of an Item Wise Tax Detail child row across bulk insert and subsequent saves (ERPNext PR #71422).

@@ -611,6 +611,33 @@ public class DeliveryNote : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
             .Distinct()
             .ToList();
     }
+
+    /// <summary>
+    /// Determines whether over-delivery quantity limits apply to an item row per ERPNext PR #62987
+    /// (<c>status_updater.py: _get_over_limit_rows</c>): active submitted Product Bundles move real
+    /// stock through their packed items and must be limited like stock items (except for installations).
+    /// </summary>
+    public static bool ShouldCheckOverDeliveryLimitForItem(
+        bool isQtyCheck,
+        bool isInstallation,
+        bool isStockItem,
+        bool isActiveSubmittedProductBundle)
+    {
+        if (!isQtyCheck || isInstallation)
+        {
+            return true;
+        }
+
+        return isStockItem || isActiveSubmittedProductBundle;
+    }
+
+    /// <summary>
+    /// Determines whether return status updaters should be attached on submit/cancel per ERPNext PR #62987
+    /// (<c>delivery_note.py: update_status_updater_args</c>): attaches lazily when <c>isReturn</c> is set
+    /// after construction (e.g. server-built <c>make_return_doc</c>), guarding against duplicate appends.
+    /// </summary>
+    public static bool ShouldAttachReturnStatusUpdaters(bool isReturn, bool returnUpdatersAlreadyAttached)
+        => isReturn && !returnUpdatersAlreadyAttached;
 }
 
 public readonly record struct InternalDeliveryNoteReceiptCandidate(

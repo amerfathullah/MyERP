@@ -1260,6 +1260,36 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
             }
         }
     }
+
+    /// <summary>
+    /// Sums Job Card transferred or consumed material quantities from submitted Stock Entry rows
+    /// in stock UOM (<c>TransferQty</c>, not transaction-UOM <c>Qty</c>) per ERPNext PR #63134
+    /// (<c>job_card.py: get_transferred_qty / get_consumed_qty</c>).
+    /// </summary>
+    public static decimal SumJobCardStockEntryTransferQty(
+        IEnumerable<(bool IsSubmitted, string Purpose, Guid? JobCardItemId, decimal Qty, decimal TransferQty)>? stockEntryItems,
+        Guid targetJobCardItemId,
+        string expectedPurpose)
+    {
+        if (stockEntryItems == null || targetJobCardItemId == Guid.Empty || string.IsNullOrWhiteSpace(expectedPurpose))
+        {
+            return 0m;
+        }
+
+        var normalizedPurpose = expectedPurpose.Trim();
+        decimal total = 0m;
+        foreach (var row in stockEntryItems)
+        {
+            if (row.IsSubmitted
+                && row.JobCardItemId == targetJobCardItemId
+                && string.Equals(row.Purpose?.Trim(), normalizedPurpose, StringComparison.OrdinalIgnoreCase))
+            {
+                total += row.TransferQty;
+            }
+        }
+
+        return total;
+    }
 }
 
 public readonly record struct JobCardSubcontractPoLineSnapshot(
