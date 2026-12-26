@@ -114,6 +114,7 @@ public class PosRegisterAppService : ApplicationService, IPosRegisterAppService
 
             rawRows.Add(new PosRegisterRowDto
             {
+                CompanyId = inv.CompanyId,
                 PostingDate = inv.IssueDate,
                 InvoiceType = inv.IsPos ? "POS Invoice" : "Sales Invoice",
                 InvoiceId = inv.Id,
@@ -192,9 +193,10 @@ public class PosRegisterAppService : ApplicationService, IPosRegisterAppService
                 groupedRows.Add(item);
             }
 
-            // Subtotal row
+            // Subtotal row — preserve CompanyId per ERPNext PR #64840 (pos_register.py: add_subtotal_row)
             groupedRows.Add(new PosRegisterRowDto
             {
+                CompanyId = groupItems[0].CompanyId ?? input.CompanyId,
                 GroupKey = group.Key,
                 InvoiceNumber = $"Total - {group.Key}",
                 GrandTotal = groupItems.Sum(i => i.GrandTotal),

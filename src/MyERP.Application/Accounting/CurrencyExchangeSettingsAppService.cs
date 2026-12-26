@@ -112,8 +112,36 @@ public class CurrencyExchangeSettingsAppService : MyERPAppService, ICurrencyExch
             };
         }
 
-        var fromCurrency = string.IsNullOrWhiteSpace(input.FromCurrency) ? "USD" : input.FromCurrency.Trim().ToUpperInvariant();
-        var toCurrency = string.IsNullOrWhiteSpace(input.ToCurrency) ? "MYR" : input.ToCurrency.Trim().ToUpperInvariant();
+        // Per ERPNext PR #66599: default test currency pair uses default company currency (EUR->USD when default is USD)
+        string? defaultCompanyCurrency = null;
+        if (string.IsNullOrWhiteSpace(input.ToCurrency) || string.IsNullOrWhiteSpace(input.FromCurrency))
+        {
+            var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Core.Entities.Company, Guid>>();
+            if (companyRepo != null)
+            {
+                try
+                {
+                    var companies = await companyRepo.GetQueryableAsync();
+                    defaultCompanyCurrency = companies
+                        .Where(c => !string.IsNullOrWhiteSpace(c.CurrencyCode))
+                        .Select(c => c.CurrencyCode)
+                        .FirstOrDefault();
+                }
+                catch
+                {
+                    // Unit tests without a stubbed company repository fall back cleanly to MYR
+                }
+            }
+        }
+
+        var defaultPair = CurrencyExchangeSettings.GetTestCurrencyPair(
+            string.IsNullOrWhiteSpace(input.ToCurrency) ? defaultCompanyCurrency : input.ToCurrency);
+        var toCurrency = string.IsNullOrWhiteSpace(input.ToCurrency)
+            ? defaultPair.ToCurrency
+            : input.ToCurrency.Trim().ToUpperInvariant();
+        var fromCurrency = string.IsNullOrWhiteSpace(input.FromCurrency)
+            ? defaultPair.FromCurrency
+            : input.FromCurrency.Trim().ToUpperInvariant();
         var txDate = (input.TransactionDate ?? DateTime.UtcNow).ToString("yyyy-MM-dd");
 
         var endpoint = settings.ApiEndpoint
@@ -121,10 +149,30 @@ public class CurrencyExchangeSettingsAppService : MyERPAppService, ICurrencyExch
             .Replace("{from_currency}", fromCurrency)
             .Replace("{to_currency}", toCurrency);
 
-        var queryParams = string.Join("&", settings.ReqParams.Select(p =>
-            $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(p.Value.Replace("{transaction_date}", txDate).Replace("{from_currency}", fromCurrency).Replace("{to_currency}", toCurrency))}"));
+        var queryEntries = settings.ReqParams
+            .Select(p => new System.Collections.Generic.KeyValuePair<string, string>(
+                p.Key,
+                p.Value
+                    .Replace("{transaction_date}", txDate)
+                    .Replace("{from_currency}", fromCurrency)
+                    .Replace("{to_currency}", toCurrency)))
+            .ToList();
 
-        var fullUrl = queryParams.Length > 0 ? (endpoint.Contains('?') ? $"{endpoint}&{queryParams}" : $"{endpoint}?{queryParams}") : endpoint;
+        foreach (var authParam in settings.GetAuthParams())
+        {
+            if (!queryEntries.Any(e => string.Equals(e.Key, authParam.Key, StringComparison.OrdinalIgnoreCase)))
+            {
+                queryEntries.Add(authParam);
+            }
+        }
+
+        var queryParams = string.Join("&", queryEntries.Select(p =>
+            $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(p.Value)}"));
+
+        var fullUrl = queryParams.Length > 0
+            ? (endpoint.Contains('?') ? $"{endpoint}&{queryParams}" : $"{endpoint}?{queryParams}")
+            : endpoint;
+        var safeUrl = CurrencyExchangeSettings.RedactAccessKeyFromUrl(fullUrl);
 
         try
         {
@@ -137,9 +185,9 @@ public class CurrencyExchangeSettingsAppService : MyERPAppService, ICurrencyExch
                 return new TestCurrencyExchangeApiResponseDto
                 {
                     Success = false,
-                    ResolvedUrl = fullUrl,
+                    ResolvedUrl = safeUrl,
                     RawResponse = content,
-                    ErrorMessage = $"HTTP {response.StatusCode}: {content}"
+                    ErrorMessage = $"HTTP {(int)response.StatusCode} {response.ReasonPhrase ?? response.StatusCode.ToString()}"
                 };
             }
 
@@ -153,7 +201,7 @@ public class CurrencyExchangeSettingsAppService : MyERPAppService, ICurrencyExch
                     .Replace("{from_currency}", fromCurrency)
                     .Replace("{to_currency}", toCurrency);
 
-                if (current.ValueKind == JsonValueKind.Object && current.TryGetProperty(key, out var next))
+                if (CurrencyExchangeSettings.TryGetResultValue(current, key, out var next))
                 {
                     current = next;
                 }
@@ -162,23 +210,28 @@ public class CurrencyExchangeSettingsAppService : MyERPAppService, ICurrencyExch
                     return new TestCurrencyExchangeApiResponseDto
                     {
                         Success = false,
-                        ResolvedUrl = fullUrl,
+                        ResolvedUrl = safeUrl,
                         RawResponse = content,
                         ErrorMessage = $"Failed to find key '{key}' in JSON response."
                     };
                 }
             }
 
-            decimal rate = 0;
-            if (current.ValueKind == JsonValueKind.Number && current.TryGetDecimal(out var decRate))
+            if (!CurrencyExchangeSettings.TryParsePositiveFiniteRate(current, out var rate))
             {
-                rate = decRate;
+                return new TestCurrencyExchangeApiResponseDto
+                {
+                    Success = false,
+                    ResolvedUrl = safeUrl,
+                    RawResponse = content,
+                    ErrorMessage = "Returned exchange rate must be a positive finite number."
+                };
             }
 
             return new TestCurrencyExchangeApiResponseDto
             {
                 Success = true,
-                ResolvedUrl = fullUrl,
+                ResolvedUrl = safeUrl,
                 RawResponse = content,
                 ExchangeRate = rate
             };
@@ -188,8 +241,8 @@ public class CurrencyExchangeSettingsAppService : MyERPAppService, ICurrencyExch
             return new TestCurrencyExchangeApiResponseDto
             {
                 Success = false,
-                ResolvedUrl = fullUrl,
-                ErrorMessage = ex.Message
+                ResolvedUrl = safeUrl,
+                ErrorMessage = CurrencyExchangeSettings.GetSafeErrorReason(ex)
             };
         }
     }

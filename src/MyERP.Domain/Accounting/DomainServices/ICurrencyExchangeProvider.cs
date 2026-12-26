@@ -61,7 +61,13 @@ public class FrankfurterExchangeProvider : ICurrencyExchangeProvider
 
             if (doc.RootElement.TryGetProperty("rate", out var rateElement))
             {
-                return rateElement.GetDecimal();
+                if (Entities.CurrencyExchangeSettings.TryParsePositiveFiniteRate(rateElement, out var parsedRate))
+                {
+                    return parsedRate;
+                }
+
+                _logger.LogWarning("Currency exchange API returned invalid rate value for {From}→{To}", fromCurrency, toCurrency);
+                return null;
             }
 
             _logger.LogWarning("Currency exchange API response missing 'rate' property for {From}→{To}", fromCurrency, toCurrency);

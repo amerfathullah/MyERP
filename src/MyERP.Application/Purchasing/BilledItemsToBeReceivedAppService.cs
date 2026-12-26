@@ -39,6 +39,8 @@ public class BilledItemsToBeReceivedAppService : ApplicationService, IBilledItem
 
     public async Task<BilledItemsToBeReceivedReportDto> GetReportAsync(GetBilledItemsToBeReceivedInput input)
     {
+        ValidateFilters(input);
+
         var company = await _companyRepo.FindAsync(input.CompanyId);
         var companyCurrency = company?.CurrencyCode ?? "MYR";
         var cutoffDate = input.PostingDate ?? DateTime.UtcNow.Date;
@@ -143,5 +145,25 @@ public class BilledItemsToBeReceivedAppService : ApplicationService, IBilledItem
             TotalPendingAmount = Math.Round(rows.Sum(r => r.PendingAmount), 2),
             Currency = companyCurrency
         };
+    }
+
+    /// <summary>
+    /// Validates mandatory server-side filters for Billed Items To Be Received per ERPNext PR #69785:
+    /// Company is required (PostingDate defaults to today when omitted).
+    /// </summary>
+    public static void ValidateFilters(GetBilledItemsToBeReceivedInput input)
+    {
+        if (input == null)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Report filters are required.");
+        }
+
+        if (input.CompanyId == Guid.Empty)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "companyId")
+                .WithData("detail", "Company is required.");
+        }
     }
 }

@@ -268,4 +268,40 @@ describe('StockReconciliationFormComponent', () => {
     });
     expect(negativePreview.effectiveQty).toBe(-0.00001);
   });
+
+  it('preserves batchNo on warehouse change when scanMode is enabled and clears it when disabled (PR #72119)', () => {
+    const getBalanceSpy = vi.fn().mockReturnValue(of({ currentQuantity: 10, currentValuationRate: 15 }));
+    const injector = Injector.create({
+      providers: [
+        { provide: StockReconciliationService, useValue: { getStockBalanceFor: getBalanceSpy } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ItemService, useValue: {} },
+        { provide: WarehouseService, useValue: {} },
+        { provide: ToasterService, useValue: { error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new StockReconciliationFormComponent());
+    const row: any = {
+      itemId: 'item-1',
+      warehouseId: 'wh-1',
+      batchNo: 'BATCH-SCAN-01',
+      currentQuantity: 0,
+      currentValuationRate: 0,
+      newQuantity: null,
+      newValuationRate: null,
+    };
+
+    // Scan mode ON: warehouse change preserves scanned batchNo
+    comp.scanMode = true;
+    comp.onWarehouseChanged(row);
+    expect(row.batchNo).toBe('BATCH-SCAN-01');
+
+    // Scan mode OFF: warehouse change clears batchNo
+    comp.scanMode = false;
+    row.warehouseId = 'wh-2';
+    comp.onWarehouseChanged(row);
+    expect(row.batchNo).toBeNull();
+  });
 });

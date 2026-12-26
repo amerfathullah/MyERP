@@ -886,6 +886,8 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
     public async Task<BankReconciliationStatementDto> GetReconciliationStatementAsync(
         GetBankReconciliationStatementInput input)
     {
+        ValidateBankReconciliationReportFilters(input);
+
         // Step 1: Get and validate bank/cash GL account and currencies (ERPNext PR #71534)
         var accountRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Account, Guid>>();
         var account = await accountRepo.FindAsync(input.BankAccountId);
@@ -1053,6 +1055,8 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
     public async Task<List<BankStatementEntryDto>> GetIncorrectlyClearedEntriesAsync(
         GetBankReconciliationStatementInput input)
     {
+        ValidateBankReconciliationReportFilters(input);
+
         var accountRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Account, Guid>>();
         var account = await accountRepo.FindAsync(input.BankAccountId);
         ValidateBankOrCashAccountFilter(account, input.CompanyId, input.BankAccountId);
@@ -1073,6 +1077,40 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             peQuery.ToList(),
             jeRepo,
             jeLineRepo);
+    }
+
+    /// <summary>
+    /// Validates mandatory server-side report filters for Bank Reconciliation Statement (PR #69784)
+    /// and Cheques &amp; Deposits Incorrectly Cleared (PR #69786): Company, Bank/Cash Account, and Report Date.
+    /// </summary>
+    public static void ValidateBankReconciliationReportFilters(GetBankReconciliationStatementInput input)
+    {
+        if (input == null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Report filters are required.");
+        }
+
+        if (input.CompanyId == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "companyId")
+                .WithData("detail", "Company is required.");
+        }
+
+        if (input.BankAccountId == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "bankAccountId")
+                .WithData("detail", "Bank Account is required.");
+        }
+
+        if (input.ReportDate == default)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "reportDate")
+                .WithData("detail", "Report Date is required.");
+        }
     }
 
     /// <summary>

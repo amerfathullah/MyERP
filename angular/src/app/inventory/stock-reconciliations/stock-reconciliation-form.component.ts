@@ -140,9 +140,15 @@ export function mapReconciliationPreviewRows(
             </select>
           </div>
           <div class="col-md-3">
-            <div class="form-check mb-1">
-              <input class="form-check-input" type="checkbox" id="ignoreEmpty" [(ngModel)]="ignoreEmptyStock" />
-              <label class="form-check-label small" for="ignoreEmpty">{{ '::IgnoreEmptyStock' | abpLocalization }}</label>
+            <div class="d-flex gap-3 mb-1">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="ignoreEmpty" [(ngModel)]="ignoreEmptyStock" />
+                <label class="form-check-label small" for="ignoreEmpty">{{ '::IgnoreEmptyStock' | abpLocalization }}</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="scanMode" [(ngModel)]="scanMode" />
+                <label class="form-check-label small" for="scanMode">{{ '::ScanMode' | abpLocalization }}</label>
+              </div>
             </div>
             <button type="button" class="btn btn-outline-info btn-sm w-100"
               [disabled]="!fetchWarehouseId || fetchingItems" (click)="fetchItemsFromWarehouse()">
@@ -225,6 +231,7 @@ export class StockReconciliationFormComponent implements OnInit {
   saving = false;
   fetchingItems = false;
   ignoreEmptyStock = true;
+  scanMode = false;
   fetchWarehouseId = '';
   isDirty = false;
   availableItems = signal<{ id: string; itemCode: string; itemName: string }[]>([]);
@@ -312,9 +319,11 @@ export class StockReconciliationFormComponent implements OnInit {
 
   private rowBalanceEpoch = new WeakMap<ReconciliationFormRow, number>();
 
-  /** Per ERPNext commit b6320a401c: clear batchNo when warehouse changes before refetching balance. */
+  /** Per ERPNext PR #72119 (commit 35cbe89c2f, stock_reconciliation.js): clear batchNo when warehouse changes unless scanMode is enabled. */
   onWarehouseChanged(row: ReconciliationFormRow): void {
-    row.batchNo = null;
+    if (row.batchNo && !this.scanMode) {
+      row.batchNo = null;
+    }
     this.onRowSelectionChanged(row, false);
   }
 

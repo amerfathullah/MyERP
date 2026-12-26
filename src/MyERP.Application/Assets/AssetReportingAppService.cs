@@ -59,16 +59,45 @@ public class AssetReportingAppService : ApplicationService, IAssetReportingAppSe
     /// - Opening accumulated depreciation nets reversals before FromDate.
     /// - Supports grouping by Asset Category or Asset.
     /// </summary>
-    public async Task<AssetDepreciationsAndBalancesReportDto> GetAssetDepreciationsAndBalancesAsync(AssetDepreciationsAndBalancesRequestDto input)
+    /// <summary>
+    /// Validates mandatory server-side filters for Asset Depreciation Ledger (PR #69766)
+    /// and Asset Depreciations and Balances (PR #69782): Company, From Date, To Date, and date range.
+    /// </summary>
+    public static void ValidateAssetReportFilters(Guid companyId, DateTime fromDate, DateTime toDate)
     {
-        var fromDate = input.FromDate.Date;
-        var toDate = input.ToDate.Date;
+        if (companyId == Guid.Empty)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "companyId")
+                .WithData("detail", "Company is required.");
+        }
 
-        // Per ERPNext PR #63602 (commit 73ebedaed4): validate report date range before querying.
-        if (fromDate > toDate)
+        if (fromDate == default)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "fromDate")
+                .WithData("detail", "From Date is required.");
+        }
+
+        if (toDate == default)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "toDate")
+                .WithData("detail", "To Date is required.");
+        }
+
+        if (fromDate.Date > toDate.Date)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
         }
+    }
+
+    public async Task<AssetDepreciationsAndBalancesReportDto> GetAssetDepreciationsAndBalancesAsync(AssetDepreciationsAndBalancesRequestDto input)
+    {
+        // Per ERPNext PR #63602 (commit 73ebedaed4) & PR #69782: validate mandatory filters and date range before querying.
+        ValidateAssetReportFilters(input.CompanyId, input.FromDate, input.ToDate);
+        var fromDate = input.FromDate.Date;
+        var toDate = input.ToDate.Date;
 
         // Resolve effective finance book (user selection or company default)
         var bookQueryable = await _financeBookRepository.GetQueryableAsync();
@@ -561,12 +590,10 @@ public class AssetReportingAppService : ApplicationService, IAssetReportingAppSe
     public async Task<AssetDepreciationLedgerReportDto> GetAssetDepreciationLedgerAsync(
         AssetDepreciationLedgerRequestDto input)
     {
+        // Per ERPNext PR #69766: validate mandatory Company, From Date, To Date, and date range before querying.
+        ValidateAssetReportFilters(input.CompanyId, input.FromDate, input.ToDate);
         var fromDate = input.FromDate.Date;
         var toDate = input.ToDate.Date;
-        if (fromDate > toDate)
-        {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
-        }
 
         var effectiveFinanceBookId = await ResolveEffectiveFinanceBookAsync(
             input.CompanyId, input.FinanceBookId, input.IncludeDefaultBookAssets);

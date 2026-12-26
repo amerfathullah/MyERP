@@ -8024,7 +8024,8 @@
     "FailedToLoadData": "Failed to load data",
     "LoadFailed": "Failed to load",
     "InvalidDateRange": "From date cannot be after to date",
-    "Projects": "Projects"
+    "Projects": "Projects",
+    "ScanMode": "Scan Mode"
   }
 }
 

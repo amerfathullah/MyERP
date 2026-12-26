@@ -71,11 +71,7 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
 
     public async Task<List<BankClearanceEntryDto>> GetEntriesAsync(GetBankClearanceEntriesInput input)
     {
-        if (input.FromDate.Date > input.ToDate.Date)
-        {
-            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid)
-                .WithData("reason", "From Date cannot be greater than To Date");
-        }
+        ValidateBankClearanceFilters(input);
 
         var entries = new List<BankClearanceEntryDto>();
 
@@ -511,6 +507,32 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
             performedByUserId: userId,
             details: $"Clearance date changed from {oldText} to {newText} via Bank Clearance Tool",
             tenantId: tenantId));
+    }
+
+    /// <summary>
+    /// Validates mandatory server-side filters for Bank Clearance Summary per ERPNext PR #69783:
+    /// Bank Account is mandatory and From Date cannot exceed To Date.
+    /// </summary>
+    public static void ValidateBankClearanceFilters(GetBankClearanceEntriesInput input)
+    {
+        if (input == null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Report filters are required.");
+        }
+
+        if (input.BankAccountId == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "bankAccountId")
+                .WithData("detail", "Bank Account is required.");
+        }
+
+        if (input.FromDate != default && input.ToDate != default && input.FromDate.Date > input.ToDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DateRangeInvalid)
+                .WithData("reason", "From Date cannot be greater than To Date");
+        }
     }
 
     /// <summary>

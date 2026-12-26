@@ -31,6 +31,7 @@ public class PosRegisterDto
 
 public class PosRegisterRowDto
 {
+    public Guid? CompanyId { get; set; }
     public DateTime? PostingDate { get; set; }
     public string? InvoiceType { get; set; }
     public Guid? InvoiceId { get; set; }
