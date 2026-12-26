@@ -56,4 +56,36 @@ describe('BlanketOrderFormComponent multi-currency support', () => {
     expect(comp.form.currency).toBe('USD');
     expect(comp.form.exchangeRate).toBe(1);
   });
+
+  it('scopes party dropdown queries to active company and blocks saving inverted validity dates (PR #67492)', () => {
+    const createMock = vi.fn().mockReturnValue(of({ id: 'bo-2' }));
+    const customerGetList = vi.fn().mockReturnValue(of({ items: [] }));
+    const supplierGetList = vi.fn().mockReturnValue(of({ items: [] }));
+    const toasterMock = { error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: BlanketOrderService, useValue: { create: createMock } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-7'), currentCurrency: signal('MYR') } },
+        { provide: CustomerService, useValue: { getList: customerGetList } },
+        { provide: SupplierService, useValue: { getList: supplierGetList } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new BlanketOrderFormComponent());
+    comp.ngOnInit();
+    expect(customerGetList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-7' }));
+
+    comp.form.orderType = 'Buying';
+    comp.onTypeChange();
+    expect(supplierGetList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-7' }));
+
+    comp.form.fromDate = '2026-12-31';
+    comp.form.toDate = '2026-01-01';
+    comp.save();
+    expect(createMock).not.toHaveBeenCalled();
+    expect(toasterMock.error).toHaveBeenCalledWith('::InvalidDateRange');
+  });
 });

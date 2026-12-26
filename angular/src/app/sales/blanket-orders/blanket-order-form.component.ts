@@ -138,6 +138,11 @@ export class BlanketOrderFormComponent implements OnInit {
   addItem(): void { this.form.items.push({ itemId: '', qty: 1, rate: 0, stockUom: '' }); this.isDirty = true; }
 
   save(): void {
+    if (this.form.fromDate && this.form.toDate && this.form.toDate < this.form.fromDate) {
+      this.toaster.error('::InvalidDateRange');
+      return;
+    }
+
     this.saving = true;
     const companyId = this.companyContext.currentCompanyId();
     const dto = {
@@ -164,12 +169,13 @@ export class BlanketOrderFormComponent implements OnInit {
   hasUnsavedChanges(): boolean { return this.isDirty && !this.saving; }
 
   private loadParties(): void {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
     if (this.form.orderType === 'Selling') {
-      this.customerService.getList({ maxResultCount: 200 } as any).subscribe(r =>
+      this.customerService.getList({ companyId, maxResultCount: 200 } as any).subscribe(r =>
         this.parties.set((r.items ?? []).map((c: any) => ({ id: c.id, name: c.customerName ?? c.name })))
       );
     } else {
-      this.supplierService.getList({ maxResultCount: 200 } as any).subscribe(r =>
+      this.supplierService.getList({ companyId, maxResultCount: 200 } as any).subscribe(r =>
         this.parties.set((r.items ?? []).map((s: any) => ({ id: s.id, name: s.supplierName ?? s.name })))
       );
     }

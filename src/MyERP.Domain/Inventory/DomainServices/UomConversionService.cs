@@ -380,4 +380,29 @@ public class UomConversionService : DomainService
 
         return null;
     }
+
+    /// <summary>
+    /// Resets <paramref name="conversionFactor"/> to <c>1</c> when the row's transaction UOM matches
+    /// <paramref name="stockUom"/> (or is blank) BEFORE computing the stock-UOM unit rate
+    /// (<c>rate / effectiveFactor</c>) per ERPNext PR #67458 (<c>stock_controller.py: validate</c>).
+    /// Prevents a stale conversion factor from a prior UOM from dividing <c>stock_uom_rate</c> incorrectly.
+    /// </summary>
+    public static (decimal EffectiveConversionFactor, decimal StockUomRate) CalculateStockUomRateWithFactorReset(
+        string? uom,
+        string? stockUom,
+        decimal conversionFactor,
+        decimal rate,
+        int precision = 4)
+    {
+        var isStockUom = string.IsNullOrWhiteSpace(uom)
+            || (!string.IsNullOrWhiteSpace(stockUom)
+                && string.Equals(uom.Trim(), stockUom.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        var effectiveFactor = isStockUom
+            ? 1m
+            : (conversionFactor > 0m ? conversionFactor : 1m);
+
+        var stockUomRate = Math.Round(rate / effectiveFactor, precision, MidpointRounding.AwayFromZero);
+        return (effectiveFactor, stockUomRate);
+    }
 }

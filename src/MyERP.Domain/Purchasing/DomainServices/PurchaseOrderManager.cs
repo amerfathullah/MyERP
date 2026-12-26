@@ -832,7 +832,66 @@ public class PurchaseOrderManager : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Computes each source row's remaining quantity to order in the source row's OWN transaction UOM
+    /// from unrounded submitted Purchase Order stock quantities (<c>Sum(po.Qty * po.ConversionFactor)</c>)
+    /// per ERPNext PR #66583 (<c>buying/utils.py: get_qty_to_order</c>).
+    /// Avoids rounding drift when mapping remaining quantities from Supplier Quotations or Sales Orders
+    /// whose UOM conversion factor is fractional.
+    /// </summary>
+    public static Dictionary<Guid, decimal> CalculateRemainingQtyToOrderInSourceUom(
+        IEnumerable<SourceRowForPurchaseOrder>? sourceRows,
+        IEnumerable<SubmittedPoLinkedRow>? submittedPoRows,
+        int qtyPrecision = 4)
+    {
+        var result = new Dictionary<Guid, decimal>();
+        if (sourceRows == null)
+        {
+            return result;
+        }
+
+        var orderedStockBySourceRow = new Dictionary<Guid, decimal>();
+        if (submittedPoRows != null)
+        {
+            foreach (var poRow in submittedPoRows)
+            {
+                if (!poRow.IsSubmitted)
+                {
+                    continue;
+                }
+
+                var factor = poRow.ConversionFactor > 0m ? poRow.ConversionFactor : 1m;
+                orderedStockBySourceRow[poRow.SourceRowId] =
+                    orderedStockBySourceRow.GetValueOrDefault(poRow.SourceRowId, 0m) + (poRow.Qty * factor);
+            }
+        }
+
+        foreach (var row in sourceRows)
+        {
+            var sourceFactor = row.ConversionFactor > 0m ? row.ConversionFactor : 1m;
+            var orderedStockQty = orderedStockBySourceRow.GetValueOrDefault(row.SourceRowId, 0m);
+            var remainingInSourceUom = Math.Round(
+                row.Qty - (orderedStockQty / sourceFactor),
+                qtyPrecision,
+                MidpointRounding.AwayFromZero);
+            result[row.SourceRowId] = remainingInSourceUom;
+        }
+
+        return result;
+    }
 }
+
+public readonly record struct SourceRowForPurchaseOrder(
+    Guid SourceRowId,
+    decimal Qty,
+    decimal ConversionFactor = 1m);
+
+public readonly record struct SubmittedPoLinkedRow(
+    Guid SourceRowId,
+    decimal Qty,
+    decimal ConversionFactor = 1m,
+    bool IsSubmitted = true);
 
 /// <summary>Summary of overdue items in a Purchase Order.</summary>
 public class PurchaseOrderOverdueSummary

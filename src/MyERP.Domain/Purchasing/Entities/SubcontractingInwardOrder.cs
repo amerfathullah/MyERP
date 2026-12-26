@@ -633,7 +633,70 @@ public class SubcontractingInwardOrder : FullAuditedAggregateRoot<Guid>, IMultiT
             }
         }
     }
+
+    /// <summary>
+    /// Builds pending Material-from-Customer Stock Entry rows for a Subcontracting Inward Order
+    /// per ERPNext PR #67505 (<c>subcontracting_inward_order.py: make_rm_stock_entry</c>):
+    /// computes <c>Round(RequiredQty - ReceivedQty + ReturnedQty + QtyConsumedPerUnit * ProcessLossQty, precision)</c>
+    /// and skips non-customer-provided, zero-required, or already fully received rows (<c>qty &lt;= 0</c>).
+    /// </summary>
+    public static List<ScioPendingCustomerMaterialRow> BuildPendingCustomerProvidedMaterialRows(
+        IEnumerable<ScioCustomerMaterialInput>? rows,
+        int precision = 4)
+    {
+        var result = new List<ScioPendingCustomerMaterialRow>();
+        if (rows == null)
+        {
+            return result;
+        }
+
+        foreach (var row in rows)
+        {
+            if (!row.IsCustomerProvidedItem || row.RequiredQty <= 0m)
+            {
+                continue;
+            }
+
+            var pendingQty = Math.Round(
+                row.RequiredQty - row.ReceivedQty + row.ReturnedQty + (row.QtyConsumedPerUnit * row.ProcessLossQty),
+                precision,
+                MidpointRounding.AwayFromZero);
+
+            if (pendingQty <= 0m)
+            {
+                continue;
+            }
+
+            result.Add(new ScioPendingCustomerMaterialRow(
+                row.RowId,
+                row.RmItemId,
+                pendingQty,
+                row.TargetWarehouseId,
+                row.StockUom));
+        }
+
+        return result;
+    }
 }
+
+public readonly record struct ScioCustomerMaterialInput(
+    Guid RowId,
+    Guid RmItemId,
+    bool IsCustomerProvidedItem,
+    decimal RequiredQty,
+    decimal ReceivedQty,
+    decimal ReturnedQty = 0m,
+    decimal QtyConsumedPerUnit = 0m,
+    decimal ProcessLossQty = 0m,
+    Guid? TargetWarehouseId = null,
+    string? StockUom = null);
+
+public readonly record struct ScioPendingCustomerMaterialRow(
+    Guid RowId,
+    Guid RmItemId,
+    decimal PendingQty,
+    Guid? TargetWarehouseId,
+    string? StockUom);
 
 public readonly record struct ScioReceivedMaterialRowSnapshot(
     Guid RowId,
