@@ -51,6 +51,7 @@ export class EinvoiceStatusReportComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.companyContext?.load?.();
     this.initialized = true;
     const status = this.route.snapshot.queryParamMap.get('status');
     if (status) {

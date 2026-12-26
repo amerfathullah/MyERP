@@ -25,23 +25,23 @@ describe('EinvoiceStatusReportComponent', () => {
     };
     const toasterMock = { error: vi.fn() };
 
+    const companyContextMock = {
+      load: vi.fn(),
+      currentCompanyId: () => companyId,
+      currentCurrency: () => currency,
+    };
+
     const injector = Injector.create({
       providers: [
         { provide: EInvoiceService, useValue: einvoiceServiceMock },
-        {
-          provide: CompanyContextService,
-          useValue: {
-            currentCompanyId: () => companyId,
-            currentCurrency: () => currency,
-          },
-        },
+        { provide: CompanyContextService, useValue: companyContextMock },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },
         { provide: ToasterService, useValue: toasterMock },
       ],
     });
 
     const comp = runInInjectionContext(injector, () => new EinvoiceStatusReportComponent());
-    return { comp, einvoiceServiceMock, toasterMock };
+    return { comp, einvoiceServiceMock, toasterMock, companyContextMock };
   }
 
   it('passes active companyId to sales, purchase, and VAT report queries', () => {
@@ -87,5 +87,16 @@ describe('EinvoiceStatusReportComponent', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('Invalid fiscal period');
     expect(comp.isLoading()).toBe(false);
+  });
+
+  it('loads company context on ngOnInit before generating report', () => {
+    const { comp, einvoiceServiceMock, companyContextMock } = createComponent('comp-42');
+
+    comp.ngOnInit();
+
+    expect(companyContextMock.load).toHaveBeenCalledTimes(1);
+    expect(einvoiceServiceMock.getSalesStatusReport).toHaveBeenCalledWith(
+      expect.objectContaining({ companyId: 'comp-42' })
+    );
   });
 });

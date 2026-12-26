@@ -59,6 +59,44 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
         return customer?.Name;
     }
 
+    private async Task PopulateSalesInvoiceLhdnDefaultsAsync(SalesInvoice invoice)
+    {
+        if (string.IsNullOrWhiteSpace(invoice.BuyerTin))
+        {
+            var customer = await _customerRepository.FindAsync(invoice.CustomerId);
+            if (!string.IsNullOrWhiteSpace(customer?.Tin))
+            {
+                invoice.BuyerTin = customer!.Tin;
+            }
+        }
+
+        var missingClassItems = invoice.Items
+            .Where(i => string.IsNullOrWhiteSpace(i.ClassificationCode))
+            .ToList();
+        if (missingClassItems.Count > 0)
+        {
+            var itemRepo = LazyServiceProvider?.LazyGetService<IRepository<Item, Guid>>();
+            if (itemRepo != null)
+            {
+                var itemIds = missingClassItems.Select(i => i.ItemId).Distinct().ToList();
+                var itemMasters = await itemRepo.GetListAsync(i => itemIds.Contains(i.Id));
+                if (itemMasters is { Count: > 0 })
+                {
+                    var classByItemId = itemMasters
+                        .Where(i => !string.IsNullOrWhiteSpace(i.LhdnClassificationCode))
+                        .ToDictionary(i => i.Id, i => i.LhdnClassificationCode!);
+                    foreach (var row in missingClassItems)
+                    {
+                        if (classByItemId.TryGetValue(row.ItemId, out var code))
+                        {
+                            row.ClassificationCode = code;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// Computes returned quantity per DN item across all submitted Return Delivery Notes referencing this DN.
     /// Per ERPNext PR #58953, PR #58869 & PR #60570 (commit 257d827f5b): enables accurate billable quantity calculation
@@ -149,6 +187,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
 
         salesOrder.QuotationId = quotation.Id;
         salesOrder.CurrencyCode = quotation.CurrencyCode;
+        salesOrder.TermsAndConditionsId = quotation.TermsAndConditionsId;
         salesOrder.Terms = quotation.Terms;
         salesOrder.Notes = quotation.Notes;
         salesOrder.PriceListId = quotation.PriceListId;
@@ -194,9 +233,12 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
         foreach (var item in itemsToOrder)
         {
             salesOrder.AddItem(item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom, quotationItemId: item.Id);
+            var addedSoItem = salesOrder.Items[^1];
+            addedSoItem.StockUom = item.StockUom;
+            addedSoItem.ConversionFactor = item.ConversionFactor > 0 ? item.ConversionFactor : 1m;
             if (item.BlanketOrderId.HasValue)
             {
-                salesOrder.Items[^1].BlanketOrderId = item.BlanketOrderId;
+                addedSoItem.BlanketOrderId = item.BlanketOrderId;
             }
         }
 
@@ -247,6 +289,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             quotation.TenantId);
 
         invoice.CurrencyCode = quotation.CurrencyCode;
+        invoice.TermsAndConditionsId = quotation.TermsAndConditionsId;
         invoice.Terms = quotation.Terms;
         invoice.Notes = quotation.Notes;
         invoice.PriceListId = quotation.PriceListId;
@@ -297,6 +340,8 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
         if (invoice.Items.Count == 0)
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", "No items to convert into Sales Invoice.");
+
+        await PopulateSalesInvoiceLhdnDefaultsAsync(invoice);
 
         await _salesInvoiceRepository.InsertAsync(invoice, autoSave: true);
 
@@ -638,6 +683,8 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
                 .WithData("documentNumber", salesOrder.OrderNumber ?? "")
                 .WithData("reason", "All items in this Sales Order have been fully billed or have pending draft invoices.");
 
+        await PopulateSalesInvoiceLhdnDefaultsAsync(invoice);
+
         await _salesInvoiceRepository.InsertAsync(invoice, autoSave: true);
 
         // Audit trail
@@ -838,6 +885,8 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
                 }
             }
         }
+
+        await PopulateSalesInvoiceLhdnDefaultsAsync(invoice);
 
         await _salesInvoiceRepository.InsertAsync(invoice, autoSave: true);
 

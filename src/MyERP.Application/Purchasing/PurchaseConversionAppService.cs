@@ -58,6 +58,53 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
         _activityLog = activityLog;
     }
 
+    private async Task PopulatePurchaseInvoiceLhdnDefaultsAsync(PurchaseInvoice invoice)
+    {
+        if (string.IsNullOrWhiteSpace(invoice.SupplierTin))
+        {
+            var supplier = await _supplierRepository.FindAsync(invoice.SupplierId);
+            if (!string.IsNullOrWhiteSpace(supplier?.Tin))
+            {
+                invoice.SupplierTin = supplier!.Tin;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(invoice.BuyerTin))
+        {
+            var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<Company, Guid>>();
+            if (companyRepo != null)
+            {
+                var company = await companyRepo.FindAsync(invoice.CompanyId);
+                if (!string.IsNullOrWhiteSpace(company?.TaxId))
+                {
+                    invoice.BuyerTin = company!.TaxId;
+                }
+            }
+        }
+
+        var missingClassItems = invoice.Items
+            .Where(i => string.IsNullOrWhiteSpace(i.ClassificationCode))
+            .ToList();
+        if (missingClassItems.Count > 0)
+        {
+            var itemIds = missingClassItems.Select(i => i.ItemId).Distinct().ToList();
+            var itemMasters = await _itemRepository.GetListAsync(i => itemIds.Contains(i.Id));
+            if (itemMasters is { Count: > 0 })
+            {
+                var classByItemId = itemMasters
+                    .Where(i => !string.IsNullOrWhiteSpace(i.LhdnClassificationCode))
+                    .ToDictionary(i => i.Id, i => i.LhdnClassificationCode!);
+                foreach (var row in missingClassItems)
+                {
+                    if (classByItemId.TryGetValue(row.ItemId, out var code))
+                    {
+                        row.ClassificationCode = code;
+                    }
+                }
+            }
+        }
+    }
+
     [Authorize(MyERPPermissions.PurchaseReceipts.Create)]
     public async Task<PurchaseReceiptDto> ConvertPurchaseOrderToReceiptAsync(Guid purchaseOrderId)
     {
@@ -221,6 +268,8 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                 .WithData("documentNumber", po.OrderNumber)
                 .WithData("reason", "All items in this Purchase Order have been fully billed or have pending draft invoices.");
 
+        await PopulatePurchaseInvoiceLhdnDefaultsAsync(invoice);
+
         await _purchaseInvoiceRepository.InsertAsync(invoice, autoSave: true);
 
         // Audit trail
@@ -360,6 +409,8 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                 .WithData("documentType", "PurchaseReceipt")
                 .WithData("documentNumber", receipt.ReceiptNumber)
                 .WithData("reason", "All items in this Purchase Receipt have been fully billed or have pending draft invoices.");
+
+        await PopulatePurchaseInvoiceLhdnDefaultsAsync(invoice);
 
         await _purchaseInvoiceRepository.InsertAsync(invoice, autoSave: true);
 
@@ -728,6 +779,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             // Rate starts at 0 — supplier fills in their quoted rate
             sq.AddItem(rfqItem.ItemId, rfqItem.Qty, 0m, rfqItem.Description,
                 rfqItem.Uom);
+            sq.Items[^1].MaterialRequestItemId = rfqItem.MaterialRequestItemId;
         }
 
         await _sqRepository.InsertAsync(sq, autoSave: true);
@@ -818,12 +870,14 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
         po.SupplierQuotationId = supplierQuotationId;
         po.CurrencyCode = sq.Currency;
         po.ExchangeRate = sq.ExchangeRate;
+        po.Notes = sq.Notes;
 
         foreach (var (sqItem, convertQty, _) in pendingItems)
         {
             po.AddItem(sqItem.ItemId, sqItem.ItemName ?? "", convertQty > 0 ? convertQty : sqItem.Qty, sqItem.Rate, 0m, sqItem.Uom ?? "Unit");
             var lastPoItem = po.Items.Last();
             lastPoItem.SupplierQuotationItemId = sqItem.Id;
+            lastPoItem.MaterialRequestItemId = sqItem.MaterialRequestItemId;
             lastPoItem.StockUom = sqItem.StockUom;
             lastPoItem.ConversionFactor = sqItem.ConversionFactor;
         }

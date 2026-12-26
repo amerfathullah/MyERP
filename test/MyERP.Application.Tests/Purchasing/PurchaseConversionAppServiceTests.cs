@@ -769,4 +769,74 @@ public abstract class PurchaseConversionAppServiceTests<TStartupModule> : MyERPA
             pr.Items[1].PurchaseOrderItemId.ShouldBe(po.Items[1].Id);
         });
     }
+
+    [Fact]
+    public async Task ConvertProcurementChain_PreservesMrLinksToPo_AndPopulatesLhdnDefaultsOnPi()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var supplierRepo = GetRequiredService<IRepository<Supplier, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var warehouseRepo = GetRequiredService<IRepository<Warehouse, Guid>>();
+            var rfqRepo = GetRequiredService<IRepository<RequestForQuotation, Guid>>();
+            var sqRepo = GetRequiredService<IRepository<SupplierQuotation, Guid>>();
+            var poRepo = GetRequiredService<IRepository<PurchaseOrder, Guid>>();
+            var piRepo = GetRequiredService<IRepository<PurchaseInvoice, Guid>>();
+            var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+            var conversionService = GetRequiredService<IPurchaseConversionAppService>();
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "LHDN Proc Co")
+            {
+                CurrencyCode = "MYR",
+                TaxId = "C10020030040",
+            }, autoSave: true);
+            var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "LHDN Vendor", company.TenantId)
+            {
+                Tin = "C90080070060",
+            }, autoSave: true);
+            var wh = await warehouseRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "Proc WH", company.TenantId) { WarehouseCode = "WH-PROC-LHDN" }, autoSave: true);
+            var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "ITEM-PROC-LHDN", "Raw Plate", ItemType.Goods)
+            {
+                MaintainStock = true,
+                Uom = "Unit",
+                LhdnClassificationCode = "036",
+            }, autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SQS-LHDN", "SupplierQuotation", "SQL-"), autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "POS-LHDN", "PurchaseOrder", "POL-"), autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "PIS-LHDN", "PurchaseInvoice", "PIL-"), autoSave: true);
+
+            var mrItemId = Guid.NewGuid();
+            var rfq = new RequestForQuotation(Guid.NewGuid(), company.Id, "RFQ-LHDN-1", DateTime.Today);
+            rfq.AddItem(item.Id, "Raw Plate", 5m, "Unit", wh.Id, mrItemId);
+            rfq.AddSupplier(supplier.Id, supplier.Name);
+            rfq.Submit();
+            await rfqRepo.InsertAsync(rfq, autoSave: true);
+
+            // 1) RFQ -> SQ preserves MaterialRequestItemId
+            var sqDto = await conversionService.ConvertRfqToSupplierQuotationAsync(rfq.Id, supplier.Id);
+            var sq = await sqRepo.GetAsync(sqDto.Id, includeDetails: true);
+            sq.Items.Single().MaterialRequestItemId.ShouldBe(mrItemId);
+            sq.Notes = "Quoted valid 14 days";
+            sq.Items.Single().Rate = 80m;
+            sq.Submit();
+            await sqRepo.UpdateAsync(sq, autoSave: true);
+
+            // 2) SQ -> PO preserves MaterialRequestItemId and Notes
+            var poDto = await conversionService.ConvertSupplierQuotationToPurchaseOrderAsync(sq.Id);
+            var po = await poRepo.GetAsync(poDto.Id, includeDetails: true);
+            po.Notes.ShouldBe("Quoted valid 14 days");
+            po.Items.Single().MaterialRequestItemId.ShouldBe(mrItemId);
+            po.Items.Single().WarehouseId = wh.Id;
+            po.Submit();
+            await poRepo.UpdateAsync(po, autoSave: true);
+
+            // 3) PO -> PI populates SupplierTin, BuyerTin, and Item ClassificationCode
+            var piDto = await conversionService.ConvertPurchaseOrderToInvoiceAsync(po.Id);
+            var pi = await piRepo.GetAsync(piDto.Id, includeDetails: true);
+            pi.SupplierTin.ShouldBe("C90080070060");
+            pi.BuyerTin.ShouldBe("C10020030040");
+            pi.Items.Single().ClassificationCode.ShouldBe("036");
+        });
+    }
 }

@@ -1147,4 +1147,71 @@ public abstract class DocumentConversionAppService_Tests<TStartupModule> : MyERP
             soSi.CommissionRate.ShouldBe(5m);
         });
     }
+
+    [Fact]
+    public async Task ConvertQuotation_PreservesTermsAndUomToSo_AndPopulatesLhdnDefaultsOnSi()
+    {
+        var (companyId, customerId, warehouseId) = await SeedDataAsync();
+        var customerRepo = GetRequiredService<IRepository<Customer, Guid>>();
+        var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+        var quotationRepo = GetRequiredService<IRepository<Quotation, Guid>>();
+        var siRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
+
+        var customer = await customerRepo.GetAsync(customerId);
+        customer.Tin = "C77788899900";
+        await customerRepo.UpdateAsync(customer, autoSave: true);
+
+        var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), companyId, "ITEM-Q-LHDN", "Boxed LHDN Item", ItemType.Goods)
+        {
+            MaintainStock = true,
+            Uom = "Unit",
+            LhdnClassificationCode = "022",
+        }, autoSave: true);
+
+        var termsId = Guid.NewGuid();
+        var quotation = new Quotation(Guid.NewGuid(), companyId, customerId, "QTN-LHDN-001", DateTime.Today)
+        {
+            TermsAndConditionsId = termsId,
+            Terms = "Standard Sales Terms",
+            ValidUntil = DateTime.Today.AddDays(15),
+        };
+        quotation.AddItem(item.Id, "Boxed LHDN Item", 2m, 120m, 14.4m, "Box");
+        quotation.Items[0].StockUom = "Unit";
+        quotation.Items[0].ConversionFactor = 12m;
+        quotation.Submit();
+        await quotationRepo.InsertAsync(quotation, autoSave: true);
+
+        // 1) Quotation -> SI populates TermsAndConditionsId, BuyerTin from Customer, ClassificationCode from Item
+        var qSiDto = await _conversionService.ConvertQuotationToSalesInvoiceAsync(quotation.Id);
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var qSi = await siRepo.GetAsync(qSiDto.Id, includeDetails: true);
+            qSi.TermsAndConditionsId.ShouldBe(termsId);
+            qSi.BuyerTin.ShouldBe("C77788899900");
+            qSi.Items.Single().ClassificationCode.ShouldBe("022");
+            qSi.Items.Single().ConversionFactor.ShouldBe(12m);
+        });
+
+        // 2) Quotation -> SO preserves TermsAndConditionsId, StockUom, ConversionFactor
+        var soDto = await _conversionService.ConvertQuotationToSalesOrderAsync(quotation.Id);
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var so = await _salesOrderRepository.GetAsync(soDto.Id, includeDetails: true);
+            so.TermsAndConditionsId.ShouldBe(termsId);
+            so.Items.Single().StockUom.ShouldBe("Unit");
+            so.Items.Single().ConversionFactor.ShouldBe(12m);
+            so.Items.Single().WarehouseId = warehouseId;
+            so.Submit();
+            await _salesOrderRepository.UpdateAsync(so, autoSave: true);
+        });
+
+        // 3) SO -> SI populates BuyerTin and Item ClassificationCode
+        var soSiDto = await _conversionService.ConvertSalesOrderToSalesInvoiceAsync(soDto.Id);
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var soSi = await siRepo.GetAsync(soSiDto.Id, includeDetails: true);
+            soSi.BuyerTin.ShouldBe("C77788899900");
+            soSi.Items.Single().ClassificationCode.ShouldBe("022");
+        });
+    }
 }
