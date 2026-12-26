@@ -195,4 +195,20 @@ public class PickListItem : FullAuditedEntity<Guid>
         if (qty < 0) throw new ArgumentException("Reserved qty cannot be negative.");
         StockReservedQty = qty;
     }
+
+    /// <summary>
+    /// Preserves <c>use_serial_batch_fields</c> when mapping a Pick List location row onto a downstream
+    /// Delivery Note or Stock Entry item and exposes the Pick List's Work Order as the reserved-serial
+    /// source voucher per ERPNext PR #63189 (<c>pick_list/mapper.py: update_common_item_properties</c> &amp;
+    /// <c>serial_and_batch_bundle.py: get_reserved_voucher_details</c>).
+    /// </summary>
+    public static (bool UseSerialBatchFields, Guid? ReservedWorkOrderId) ResolveMappedItemSerialBatchSettings(
+        bool locationUseSerialBatchFields,
+        Guid? pickListWorkOrderId)
+    {
+        var woId = pickListWorkOrderId.HasValue && pickListWorkOrderId.Value != Guid.Empty
+            ? pickListWorkOrderId
+            : null;
+        return (locationUseSerialBatchFields, woId);
+    }
 }

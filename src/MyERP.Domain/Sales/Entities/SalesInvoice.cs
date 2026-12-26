@@ -683,13 +683,20 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     }
 
     /// <summary>
-    /// Computes the POS/cash change amount on the invoice per ERPNext commit 0548448122 (calculate_change_amount):
-    /// Uses RoundedTotal when rounding is enabled (falling back to GrandTotal when DisableRoundedTotal is true
-    /// or RoundedTotal is 0). When AmountPaid exceeds that effective invoice total and hasCashPayment is true,
-    /// sets ChangeAmount = Math.Round(AmountPaid - effectiveTotal, precision) and BaseChangeAmount = Math.Round(ChangeAmount * ExchangeRate, precision).
+    /// Computes the POS/cash change amount on the invoice per ERPNext commit 0548448122 &amp; PR #62493
+    /// (<c>calculate_change_amount</c>):
+    /// When <paramref name="keepChangeAmount"/> is true and a cash payment is present (e.g. consolidated
+    /// POS invoice carrying summed change amounts), preserves existing <see cref="ChangeAmount"/> unchanged.
+    /// Otherwise uses RoundedTotal when rounding is enabled (falling back to GrandTotal when DisableRoundedTotal is true
+    /// or RoundedTotal is 0) and sets ChangeAmount = Math.Round(AmountPaid - effectiveTotal, precision).
     /// </summary>
-    public decimal CalculateChangeAmount(bool hasCashPayment = true, int precision = 2)
+    public decimal CalculateChangeAmount(bool hasCashPayment = true, int precision = 2, bool keepChangeAmount = false)
     {
+        if (keepChangeAmount && hasCashPayment)
+        {
+            return ChangeAmount;
+        }
+
         ChangeAmount = 0m;
         BaseChangeAmount = 0m;
 
@@ -1443,6 +1450,30 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         }
 
         return missing;
+    }
+
+    /// <summary>
+    /// Blocks cancellation of a consolidated POS Invoice with an accurate blocking document reference
+    /// per ERPNext PR #62561 (<c>pos_invoice.py: on_cancel</c>): references the linked POS Closing Entry
+    /// when present, otherwise falls back to the consolidated Sales Invoice instead of indexing an empty list.
+    /// </summary>
+    public static void ValidateCanCancelConsolidatedPosInvoice(
+        string? consolidatedInvoiceNumber,
+        string? posClosingEntryNumber)
+    {
+        if (string.IsNullOrWhiteSpace(consolidatedInvoiceNumber))
+        {
+            return;
+        }
+
+        var detail = !string.IsNullOrWhiteSpace(posClosingEntryNumber)
+            ? $"You need to cancel POS Closing Entry {posClosingEntryNumber} to be able to cancel this document."
+            : $"You need to cancel Sales Invoice {consolidatedInvoiceNumber} to be able to cancel this document.";
+
+        throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+            .WithData("consolidatedInvoice", consolidatedInvoiceNumber)
+            .WithData("posClosingEntry", posClosingEntryNumber ?? string.Empty)
+            .WithData("detail", detail);
     }
 }
 

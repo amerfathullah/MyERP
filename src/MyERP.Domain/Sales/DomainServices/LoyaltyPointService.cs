@@ -90,6 +90,15 @@ public class LoyaltyPointService : DomainService
         Guid? invoiceId = null,
         Guid? tenantId = null)
     {
+        // Per ERPNext PR #62561 (loyalty_program.py: validate_loyalty_points):
+        // reject negative or zero point redemptions before balance lookup.
+        if (pointsToRedeem <= 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("requested", pointsToRedeem)
+                .WithData("detail", "Loyalty Points to redeem must be greater than 0.");
+        }
+
         var program = await _programRepository.GetAsync(loyaltyProgramId);
         // Per ERPNext PR #62208 / commit 25d099ca26: cross-doctype redemption allowed, but skip points earned by current invoice
         var availablePoints = await GetAvailablePointsAsync(customerId, loyaltyProgramId, postingDate, invoiceId);

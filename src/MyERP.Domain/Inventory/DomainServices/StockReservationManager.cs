@@ -3985,7 +3985,52 @@ public class StockReservationManager : DomainService
         => targetRowRequiredQty.HasValue && targetRowRequiredQty.Value > 0m
             ? targetRowRequiredQty.Value
             : qtyToReserve;
+
+    /// <summary>
+    /// Filters warehouse serial numbers available for new Stock Reservation Entries per ERPNext PR #63172
+    /// (<c>stock_reservation_entry.py: get_available_serial_nos_to_reserve</c>):
+    /// excludes a serial number only when BOTH its parent SRE still has undelivered qty
+    /// (<c>SreDeliveredQty &lt; SreReservedQty</c>) AND the serial's own entry has undelivered qty
+    /// (<c>EntryDeliveredQty &lt; EntryQty</c>), so a serial delivered from a partly-delivered reservation
+    /// and later returned to stock can be reserved again.
+    /// </summary>
+    public static List<string> FilterAvailableSerialNosToReserve(
+        IEnumerable<string>? warehouseSerialNos,
+        IEnumerable<ReservedSerialAllocationRow>? existingSerialReservations)
+    {
+        if (warehouseSerialNos == null)
+        {
+            return new List<string>();
+        }
+
+        var activelyReserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (existingSerialReservations != null)
+        {
+            foreach (var row in existingSerialReservations)
+            {
+                if (string.IsNullOrWhiteSpace(row.SerialNo))
+                    continue;
+
+                if (row.SreDeliveredQty < row.SreReservedQty && row.EntryDeliveredQty < row.EntryQty)
+                {
+                    activelyReserved.Add(row.SerialNo.Trim());
+                }
+            }
+        }
+
+        return warehouseSerialNos
+            .Where(sn => !string.IsNullOrWhiteSpace(sn) && !activelyReserved.Contains(sn.Trim()))
+            .Select(sn => sn.Trim())
+            .ToList();
+    }
 }
+
+public readonly record struct ReservedSerialAllocationRow(
+    string SerialNo,
+    decimal SreReservedQty,
+    decimal SreDeliveredQty,
+    decimal EntryQty,
+    decimal EntryDeliveredQty);
 
 public readonly record struct DocumentRowLink(
     Guid DocumentItemId,

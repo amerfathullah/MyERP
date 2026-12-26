@@ -685,7 +685,90 @@ public class PosConsolidationService : DomainService
 
         return (returnPaidAmount, changeByRow);
     }
+
+    /// <summary>
+    /// Validates Customer Group membership for all POS Invoices in a Customer-Group-based merge log
+    /// per ERPNext PR #62493 (<c>pos_invoice_merge_log.py: validate_customer_group</c>):
+    /// requires <paramref name="customerGroup"/> to be set and rejects any POS Invoice whose customer
+    /// does not belong to <paramref name="customerGroup"/> or its descendant groups.
+    /// </summary>
+    public static void ValidateCustomerGroupForMerge(
+        string? customerGroup,
+        IReadOnlySet<string> allowedCustomerGroups,
+        IEnumerable<(int RowIdx, string PosInvoiceNumber, string CustomerName, string? CustomerGroup)> rows)
+    {
+        if (string.IsNullOrWhiteSpace(customerGroup))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Customer Group is mandatory to merge invoices based on Customer Group.");
+        }
+
+        if (rows == null)
+        {
+            return;
+        }
+
+        foreach (var row in rows)
+        {
+            var isMember = !string.IsNullOrWhiteSpace(row.CustomerGroup)
+                && allowedCustomerGroups != null
+                && allowedCustomerGroups.Contains(row.CustomerGroup);
+            if (!isMember)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", row.RowIdx)
+                    .WithData("customer", row.CustomerName)
+                    .WithData("posInvoice", row.PosInvoiceNumber)
+                    .WithData("customerGroup", customerGroup)
+                    .WithData("detail",
+                        $"Row #{row.RowIdx}: Customer {row.CustomerName} of POS Invoice {row.PosInvoiceNumber} is not in Customer Group {customerGroup}.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sums rounding, change, and write-off amounts from source POS Invoices onto a consolidated
+    /// Sales Invoice and enables <c>KeepChangeAmount</c> per ERPNext PR #62493
+    /// (<c>pos_invoice_merge_log.py: set_summed_amounts</c>).
+    /// </summary>
+    public static ConsolidatedPosSummedAmounts SumConsolidatedPosInvoiceAmounts(
+        IEnumerable<ConsolidatedPosSourceAmounts>? sourceInvoices,
+        int precision = 2)
+    {
+        var list = sourceInvoices?.ToList() ?? new List<ConsolidatedPosSourceAmounts>();
+        return new ConsolidatedPosSummedAmounts(
+            RoundingAdjustment: Math.Round(list.Sum(x => x.RoundingAdjustment), precision, MidpointRounding.AwayFromZero),
+            BaseRoundingAdjustment: Math.Round(list.Sum(x => x.BaseRoundingAdjustment), precision, MidpointRounding.AwayFromZero),
+            RoundedTotal: Math.Round(list.Sum(x => x.RoundedTotal), precision, MidpointRounding.AwayFromZero),
+            BaseRoundedTotal: Math.Round(list.Sum(x => x.BaseRoundedTotal), precision, MidpointRounding.AwayFromZero),
+            ChangeAmount: Math.Round(list.Sum(x => x.ChangeAmount), precision, MidpointRounding.AwayFromZero),
+            BaseChangeAmount: Math.Round(list.Sum(x => x.BaseChangeAmount), precision, MidpointRounding.AwayFromZero),
+            WriteOffAmount: Math.Round(list.Sum(x => x.WriteOffAmount), precision, MidpointRounding.AwayFromZero),
+            BaseWriteOffAmount: Math.Round(list.Sum(x => x.BaseWriteOffAmount), precision, MidpointRounding.AwayFromZero),
+            KeepChangeAmount: true);
+    }
 }
+
+public sealed record ConsolidatedPosSourceAmounts(
+    decimal RoundingAdjustment,
+    decimal BaseRoundingAdjustment,
+    decimal RoundedTotal,
+    decimal BaseRoundedTotal,
+    decimal ChangeAmount,
+    decimal BaseChangeAmount,
+    decimal WriteOffAmount,
+    decimal BaseWriteOffAmount);
+
+public sealed record ConsolidatedPosSummedAmounts(
+    decimal RoundingAdjustment,
+    decimal BaseRoundingAdjustment,
+    decimal RoundedTotal,
+    decimal BaseRoundedTotal,
+    decimal ChangeAmount,
+    decimal BaseChangeAmount,
+    decimal WriteOffAmount,
+    decimal BaseWriteOffAmount,
+    bool KeepChangeAmount);
 
 public readonly record struct PosChangeAdjustmentGlLeg(
     Guid AccountId,

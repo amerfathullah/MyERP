@@ -131,7 +131,145 @@ public class PromotionalScheme : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     public void ClearProductDiscountSlabs() => _productDiscountSlabs.Clear();
+
+    /// <summary>
+    /// Checks whether two Promotional Scheme slabs conflict per ERPNext PR #62492
+    /// (<c>promotional_scheme.py: are_slabs_conflicting</c>):
+    /// conflicts when priority matches, not both allow multiple pricing rules, warehouses overlap,
+    /// price lists are not distinct, and both qty and amount ranges overlap.
+    /// </summary>
+    public static bool AreSlabsConflicting(PromotionalSlabWindow a, PromotionalSlabWindow b)
+    {
+        if (a.Priority != b.Priority)
+            return false;
+
+        if (a.ApplyMultiplePricingRules && b.ApplyMultiplePricingRules)
+            return false;
+
+        if (AreWarehousesDistinct(a, b))
+            return false;
+
+        if (ArePriceListsDistinct(a, b))
+            return false;
+
+        return AreRangesOverlapping(a.MinQty, a.MaxQty, b.MinQty, b.MaxQty)
+            && AreRangesOverlapping(a.MinAmount, a.MaxAmount, b.MinAmount, b.MaxAmount);
+    }
+
+    private static bool AreWarehousesDistinct(PromotionalSlabWindow a, PromotionalSlabWindow b)
+    {
+        if (!a.WarehouseId.HasValue || !b.WarehouseId.HasValue || a.WarehouseId == b.WarehouseId)
+            return false;
+
+        if (a.WarehouseLft.HasValue && a.WarehouseRgt.HasValue && b.WarehouseLft.HasValue && b.WarehouseRgt.HasValue)
+        {
+            return a.WarehouseRgt.Value < b.WarehouseLft.Value || b.WarehouseRgt.Value < a.WarehouseLft.Value;
+        }
+
+        return true;
+    }
+
+    private static bool ArePriceListsDistinct(PromotionalSlabWindow a, PromotionalSlabWindow b)
+    {
+        var plA = (a.ForPriceList ?? string.Empty).Trim();
+        var plB = (b.ForPriceList ?? string.Empty).Trim();
+        if (string.Equals(plA, plB, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (!string.IsNullOrEmpty(plA) && !string.IsNullOrEmpty(plB))
+            return true;
+
+        return string.Equals(a.RateOrDiscount ?? "Discount Percentage", "Discount Percentage", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(b.RateOrDiscount ?? "Discount Percentage", "Discount Percentage", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool AreRangesOverlapping(decimal minA, decimal maxA, decimal minB, decimal maxB)
+    {
+        var upperA = maxA > 0m ? maxA : decimal.MaxValue;
+        var upperB = maxB > 0m ? maxB : decimal.MaxValue;
+        return Math.Max(minA, minB) <= Math.Min(upperA, upperB);
+    }
+
+    /// <summary>
+    /// Rejects overlapping enabled slabs on active non-Transaction Promotional Schemes per ERPNext PR #62492
+    /// (<c>promotional_scheme.py: validate_overlapping_slabs</c>).
+    /// </summary>
+    public static void ValidateNoOverlappingSlabs(
+        bool isSchemeDisabled,
+        bool applyOnTransaction,
+        IEnumerable<PromotionalSlabWindow>? slabs)
+    {
+        if (isSchemeDisabled || applyOnTransaction || slabs == null)
+            return;
+
+        var active = slabs.Where(s => !s.IsDisabled).ToList();
+        for (int i = 0; i < active.Count; i++)
+        {
+            for (int j = i + 1; j < active.Count; j++)
+            {
+                if (AreSlabsConflicting(active[i], active[j]))
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("row1", active[i].RowIdx)
+                        .WithData("row2", active[j].RowIdx)
+                        .WithData("detail",
+                            $"Row {active[i].RowIdx} and row {active[j].RowIdx} apply to the same quantity and amount. Change the ranges, set a different Priority, or enable Apply Multiple Pricing Rules on both rows.");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Partitions Pricing Rules belonging to deleted Promotional Scheme slabs into rules to delete
+    /// (unlinked) versus rules to disable (already linked to transactions) per ERPNext PR #62492
+    /// (<c>promotional_scheme.py: remove_pricing_rules_of_deleted_slabs</c>).
+    /// </summary>
+    public static (IReadOnlyList<Guid> ToDelete, IReadOnlyList<Guid> ToDisable) PartitionDeletedSlabPricingRules(
+        IEnumerable<(Guid PricingRuleId, Guid? SlabId, bool IsDisabled)>? existingRules,
+        IReadOnlySet<Guid>? currentSlabIds,
+        IReadOnlySet<Guid>? linkedPricingRuleIds)
+    {
+        var toDelete = new List<Guid>();
+        var toDisable = new List<Guid>();
+        if (existingRules == null)
+            return (toDelete, toDisable);
+
+        var activeSlabs = currentSlabIds ?? new HashSet<Guid>();
+        var linked = linkedPricingRuleIds ?? new HashSet<Guid>();
+
+        foreach (var (ruleId, slabId, isDisabled) in existingRules)
+        {
+            if (slabId.HasValue && activeSlabs.Contains(slabId.Value))
+                continue;
+
+            if (!linked.Contains(ruleId))
+            {
+                toDelete.Add(ruleId);
+            }
+            else if (!isDisabled)
+            {
+                toDisable.Add(ruleId);
+            }
+        }
+
+        return (toDelete, toDisable);
+    }
 }
+
+public sealed record PromotionalSlabWindow(
+    int RowIdx,
+    decimal MinQty,
+    decimal MaxQty,
+    decimal MinAmount,
+    decimal MaxAmount,
+    int Priority = 0,
+    bool ApplyMultiplePricingRules = false,
+    Guid? WarehouseId = null,
+    int? WarehouseLft = null,
+    int? WarehouseRgt = null,
+    string? ForPriceList = null,
+    string? RateOrDiscount = "Discount Percentage",
+    bool IsDisabled = false);
 
 /// <summary>Apply-on target (item/group/brand id) for a Promotional Scheme, matched per the scheme's ApplyOn.</summary>
 public class PromotionalSchemeTarget : Entity<Guid>
