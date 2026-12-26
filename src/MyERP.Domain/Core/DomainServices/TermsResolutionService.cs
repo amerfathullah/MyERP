@@ -178,4 +178,117 @@ public class TermsResolutionService : DomainService
 
         return (termsId, termsText);
     }
+
+    /// <summary>
+    /// Validates Terms and Conditions template syntax before save per ERPNext PR #65594
+    /// (<c>terms_and_conditions.py</c>): rejects unbalanced template delimiters (<c>{{ }}</c>,
+    /// <c>{% %}</c>) and disallowed dunder introspection attributes.
+    /// </summary>
+    public static void ValidateTemplateSyntax(string? templateText, string? templateName = null)
+    {
+        if (string.IsNullOrWhiteSpace(templateText))
+        {
+            return;
+        }
+
+        var openExpr = CountOccurrences(templateText, "{{");
+        var closeExpr = CountOccurrences(templateText, "}}");
+        if (openExpr != closeExpr)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("template", templateName ?? string.Empty)
+                .WithData("detail", $"Terms and Conditions {templateName ?? string.Empty} has unbalanced expression delimiters ('{{{{' / '}}}}').");
+        }
+
+        var openStmt = CountOccurrences(templateText, "{%");
+        var closeStmt = CountOccurrences(templateText, "%}");
+        if (openStmt != closeStmt)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("template", templateName ?? string.Empty)
+                .WithData("detail", $"Terms and Conditions {templateName ?? string.Empty} has unbalanced block delimiters ('{{%' / '%}}').");
+        }
+
+        // Verify matching {% if ... %}/{% endif %} and {% for ... %}/{% endfor %} blocks
+        var ifCount = System.Text.RegularExpressions.Regex.Matches(templateText, @"\{%-?\s*if\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count;
+        var endIfCount = System.Text.RegularExpressions.Regex.Matches(templateText, @"\{%-?\s*endif\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count;
+        var forCount = System.Text.RegularExpressions.Regex.Matches(templateText, @"\{%-?\s*for\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count;
+        var endForCount = System.Text.RegularExpressions.Regex.Matches(templateText, @"\{%-?\s*endfor\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count;
+        if (ifCount != endIfCount || forCount != endForCount)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("template", templateName ?? string.Empty)
+                .WithData("detail", $"Terms and Conditions {templateName ?? string.Empty} has unclosed template control blocks.");
+        }
+
+        if (System.Text.RegularExpressions.Regex.IsMatch(
+            templateText,
+            @"__(?:class|bases|subclasses|mro|globals|builtins|import|dict)__",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("template", templateName ?? string.Empty)
+                .WithData("detail", $"Terms and Conditions {templateName ?? string.Empty} contains disallowed template attribute access.");
+        }
+    }
+
+    /// <summary>
+    /// Renders missing terms for a document per ERPNext PRs #65594 &amp; #65632
+    /// (<c>accounts_controller.py: set_missing_terms</c> / <c>set_missing_terms_for_display</c>):
+    /// - Skips rendering if <paramref name="templateName"/> is empty or <paramref name="currentTerms"/> is already set.
+    /// - When <paramref name="raiseOnError"/> is <c>true</c> (save/submit), rethrows render failures as a
+    ///   <see cref="Volo.Abp.BusinessException"/>.
+    /// - When <paramref name="raiseOnError"/> is <c>false</c> (opening/printing a draft), catches template,
+    ///   argument, and permission errors and returns empty terms with a warning message so drafts remain openable.
+    /// </summary>
+    public static (string? Terms, string? WarningMessage) RenderTermsForDocument(
+        string? templateName,
+        string? currentTerms,
+        Func<string?> renderTerms,
+        bool raiseOnError = true)
+    {
+        if (string.IsNullOrWhiteSpace(templateName) || !string.IsNullOrWhiteSpace(currentTerms))
+        {
+            return (currentTerms, null);
+        }
+
+        try
+        {
+            var rendered = renderTerms();
+            return (rendered, null);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            if (raiseOnError)
+            {
+                throw;
+            }
+
+            return (null, $"Terms and Conditions {templateName} could not be rendered due to missing permissions.");
+        }
+        catch (Exception ex) when (ex is Volo.Abp.BusinessException or FormatException or InvalidOperationException or ArgumentException)
+        {
+            var message = $"Terms and Conditions {templateName} could not be rendered: {ex.Message}";
+            if (raiseOnError)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("template", templateName)
+                    .WithData("detail", message);
+            }
+
+            return (null, message);
+        }
+    }
+
+    private static int CountOccurrences(string source, string token)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = source.IndexOf(token, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += token.Length;
+        }
+        return count;
+    }
 }

@@ -113,6 +113,7 @@ export class DeliveryNoteDetailComponent implements OnInit {
         // Per ERPNext PR #72569: promote Make Invoice as primary on Submitted non-return Delivery Notes
         if (!this.deliveryNote.isReturn) {
           actions.push({ name: 'invoice', label: '::MakeInvoice', icon: 'file-invoice', color: 'primary' });
+          actions.push({ name: 'delivery_trip', label: '::NewDeliveryTrip', icon: 'route', color: 'info' });
           actions.push({ name: 'installation_note', label: '::InstallationNote', icon: 'screwdriver-wrench', color: 'info' });
           actions.push({ name: 'return', label: '::CreateReturn', icon: 'rotate-left', color: 'warning' });
         } else {
@@ -200,6 +201,12 @@ export class DeliveryNoteDetailComponent implements OnInit {
       case 'packing_slip':
         this.router.navigate(['/sales/packing-slips/new'], {
           queryParams: { deliveryNoteId: id }
+        });
+        break;
+      case 'delivery_trip':
+        // Per ERPNext PRs #65468 & #65580: create Delivery Trip in the Delivery Note's company
+        this.router.navigate(['/inventory/delivery-trips/new'], {
+          queryParams: { deliveryNoteId: id, companyId: this.deliveryNote?.companyId }
         });
         break;
       case 'installation_note':

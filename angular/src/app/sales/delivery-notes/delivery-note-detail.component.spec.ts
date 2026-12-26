@@ -301,6 +301,33 @@ describe('DeliveryNoteDetailComponent', () => {
       expect(returnActions.find(a => a.name === 'invoice')?.color).toBe('info');
       expect(returnActions.map(a => a.name)).not.toContain('return');
       expect(returnActions.map(a => a.name)).not.toContain('installation_note');
+      expect(returnActions.map(a => a.name)).not.toContain('delivery_trip');
+    });
+
+    it('creates Delivery Trip from Submitted Delivery Note carrying source companyId (PRs #65468, #65580)', () => {
+      const routerMock = { navigate: vi.fn() };
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'dn-7' } } } },
+          { provide: DeliveryNoteService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: DocumentConversionService, useValue: {} },
+          { provide: DeliveryNoteStore, useValue: {} },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: Router, useValue: routerMock },
+          { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: DocumentEmailService, useValue: {} },
+          { provide: DocumentPrintService, useValue: {} },
+        ],
+      });
+      const comp = runInInjectionContext(injector, () => new DeliveryNoteDetailComponent());
+      comp.deliveryNote = { id: 'dn-7', companyId: 'co-north', status: 'Submitted', isReturn: false } as any;
+
+      expect(comp.workflowActions.map(a => a.name)).toContain('delivery_trip');
+      comp.onWorkflowAction('delivery_trip');
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/inventory/delivery-trips/new'], {
+        queryParams: { deliveryNoteId: 'dn-7', companyId: 'co-north' },
+      });
     });
   });
 });

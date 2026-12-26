@@ -1317,6 +1317,54 @@ public class ItemDetailsResolverService : DomainService
         var resolvedPriceList = isSameParty ? currentDocPriceList : defaultPriceList;
         return (resolvedCurrency, resolvedPriceList);
     }
+
+    /// <summary>
+    /// Rounds <paramref name="stockQty"/> to <paramref name="stockQtyPrecision"/> before auto-picking
+    /// serial and batch numbers per ERPNext PR #65732 (<c>get_item_details.py: update_stock</c>),
+    /// avoiding unrounded float precision artifacts in auto-pick requests.
+    /// </summary>
+    public static decimal RoundStockQtyForAutoPick(decimal stockQty, int stockQtyPrecision = 4)
+        => Math.Round(stockQty, stockQtyPrecision, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// Computes a sales row's stock quantity when auto-setting a batch on API-inserted rows that omit
+    /// <c>stock_qty</c> or <c>uom</c> per ERPNext PR #65499 (<c>get_item_details.py: get_row_stock_qty</c>):
+    /// - Returns <paramref name="explicitStockQty"/> directly when non-zero.
+    /// - Otherwise resolves the conversion factor using <paramref name="rowUom"/> or falling back to
+    ///   <paramref name="itemDefaultSalesUom"/> when <paramref name="conversionFactor"/> is unset.
+    /// </summary>
+    public static decimal ResolveSalesRowStockQty(
+        decimal qty,
+        decimal? explicitStockQty,
+        decimal? conversionFactor,
+        string? rowUom,
+        string? itemDefaultSalesUom,
+        Func<string, decimal?>? getUomConversionFactor = null)
+    {
+        if (explicitStockQty.HasValue && explicitStockQty.Value != 0m)
+        {
+            return explicitStockQty.Value;
+        }
+
+        var cf = conversionFactor.HasValue && conversionFactor.Value > 0m
+            ? conversionFactor.Value
+            : (decimal?)null;
+
+        var effectiveUom = !string.IsNullOrWhiteSpace(rowUom)
+            ? rowUom.Trim()
+            : (!string.IsNullOrWhiteSpace(itemDefaultSalesUom) ? itemDefaultSalesUom.Trim() : null);
+
+        if (!cf.HasValue && effectiveUom != null && getUomConversionFactor != null)
+        {
+            var lookedUp = getUomConversionFactor(effectiveUom);
+            if (lookedUp.HasValue && lookedUp.Value > 0m)
+            {
+                cf = lookedUp.Value;
+            }
+        }
+
+        return qty * (cf ?? 1m);
+    }
 }
 
 // --- Supporting types ---

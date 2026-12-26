@@ -53,6 +53,9 @@ public class TermsAndConditionsAppService : MyERPAppService, ITermsAndConditions
     [Authorize(MyERPPermissions.TermsAndConditions.Create)]
     public async Task<TermsAndConditionsDto> CreateAsync(CreateUpdateTermsAndConditionsDto input)
     {
+        // Per ERPNext PR #65594: refuse unrenderable Terms and Conditions templates on save
+        DomainServices.TermsResolutionService.ValidateTemplateSyntax(input.Terms, input.Title);
+
         var entity = new TermsAndConditions(GuidGenerator.Create(), input.CompanyId, input.Title, CurrentTenant.Id)
         {
             Terms = input.Terms,
@@ -69,6 +72,9 @@ public class TermsAndConditionsAppService : MyERPAppService, ITermsAndConditions
     [Authorize(MyERPPermissions.TermsAndConditions.Edit)]
     public async Task<TermsAndConditionsDto> UpdateAsync(Guid id, CreateUpdateTermsAndConditionsDto input)
     {
+        // Per ERPNext PR #65594: refuse unrenderable Terms and Conditions templates on save
+        DomainServices.TermsResolutionService.ValidateTemplateSyntax(input.Terms, input.Title);
+
         var entity = await _repository.GetAsync(id);
         entity.Title = input.Title;
         entity.Terms = input.Terms;
