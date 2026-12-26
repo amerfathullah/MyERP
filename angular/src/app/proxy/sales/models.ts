@@ -160,6 +160,8 @@ export interface CreateDeliveryNoteDto {
   shippingAddress?: string | null;
   transporter?: string | null;
   trackingNumber?: string | null;
+  currencyCode?: string | null;
+  exchangeRate?: number | null;
   isReturn?: boolean;
   returnAgainstId?: string | null;
   notes?: string | null;
@@ -491,6 +493,7 @@ export interface CreateSalesOrderDto {
   contactPersonId?: string | null;
   shippingContactPersonId?: string | null;
   currencyCode?: string;
+  exchangeRate?: number | null;
   priceListId?: string | null;
   termsAndConditionsId?: string | null;
   terms?: string | null;
@@ -1110,6 +1113,7 @@ export interface DeliveryNoteDto extends EntityDto<string> {
   transporter?: string | null;
   trackingNumber?: string | null;
   currencyCode?: string;
+  exchangeRate?: number;
   netTotal?: number;
   taxAmount?: number;
   grandTotal?: number;
@@ -2670,6 +2674,7 @@ export interface SalesOrderDto extends FullAuditedEntityDto<string> {
   contactPersonId?: string | null;
   shippingContactPersonId?: string | null;
   currencyCode?: string;
+  exchangeRate?: number;
   priceListId?: string | null;
   netTotal?: number;
   taxAmount?: number;

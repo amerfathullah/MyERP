@@ -72,6 +72,8 @@ export class SalesOrderFormComponent implements OnInit {
     warehouseId: [''],
     paymentTermsTemplateId: [''],
     priceListId: [''],
+    currencyCode: [this.companyContext.currentCurrency?.() || 'MYR'],
+    exchangeRate: [1],
     couponCode: [''],
     loyaltyPointsToRedeem: [0],
     items: this.fb.array([]),
@@ -133,6 +135,8 @@ export class SalesOrderFormComponent implements OnInit {
           customerId: so.customerId,
           warehouseId: itemWarehouse,
           priceListId: so.priceListId ?? '',
+          currencyCode: so.currencyCode || this.companyContext.currentCurrency?.() || 'MYR',
+          exchangeRate: so.exchangeRate && so.exchangeRate > 0 ? so.exchangeRate : 1,
         });
         (so.items ?? []).forEach((item: any) => {
           this.items.push(this.fb.group({

@@ -256,4 +256,51 @@ describe('SalesOrderFormComponent warehouse scoping', () => {
     expect(comp.form.get('priceListId')?.value).toBe('pl-sell-1');
     expect(comp.form.get('paymentTermsTemplateId')?.value).toBe('pt-net30');
   });
+
+  it('loads and preserves currencyCode and exchangeRate in edit mode', () => {
+    const soService = {
+      get: vi.fn().mockReturnValue(of({
+        id: 'so-fx',
+        orderNumber: 'SO-FX-001',
+        companyId: 'comp-1',
+        customerId: 'cust-1',
+        orderDate: '2026-04-10',
+        deliveryDate: '2026-04-20',
+        currencyCode: 'USD',
+        exchangeRate: 4.6,
+        items: [{ itemId: 'itm-1', description: 'Widget', quantity: 2, unitPrice: 50 }],
+      })),
+      update: vi.fn().mockReturnValue(of({})),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: (k: string) => (k === 'id' ? 'so-fx' : null) }, queryParams: {} } } },
+        { provide: TaxCalculationService, useValue: { calculate: vi.fn().mockReturnValue({ netTotal: 100, taxLines: [], totalTax: 0, grandTotal: 100 }) } },
+        { provide: SalesOrderService, useValue: soService },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PaymentTermsTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: TaxCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: TaxRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PartyDetailsService, useValue: { getCustomerDetails: vi.fn().mockReturnValue(of({})) } },
+        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn(), warn: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SalesOrderFormComponent());
+    comp.ngOnInit();
+
+    expect(comp.form.get('currencyCode')?.value).toBe('USD');
+    expect(comp.form.get('exchangeRate')?.value).toBe(4.6);
+    comp.save();
+    expect(soService.update).toHaveBeenCalledWith('so-fx', expect.objectContaining({
+      currencyCode: 'USD',
+      exchangeRate: 4.6,
+    }));
+  });
 });

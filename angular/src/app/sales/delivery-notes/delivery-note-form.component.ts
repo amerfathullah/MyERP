@@ -67,6 +67,8 @@ export class DeliveryNoteFormComponent implements OnInit {
     postingDate: [todayLocalDate(), Validators.required],
     salesOrderId: [''],
     warehouseId: ['', Validators.required],
+    currencyCode: [this.companyContext.currentCurrency?.() || 'MYR'],
+    exchangeRate: [1],
     isReturn: [false],
     returnAgainstId: [''],
     items: this.fb.array([]),
@@ -135,6 +137,8 @@ export class DeliveryNoteFormComponent implements OnInit {
           postingDate: dn.postingDate,
           salesOrderId: dn.salesOrderId,
           warehouseId: dn.warehouseId,
+          currencyCode: dn.currencyCode || this.companyContext.currentCurrency?.() || 'MYR',
+          exchangeRate: dn.exchangeRate && dn.exchangeRate > 0 ? dn.exchangeRate : 1,
         });
         dn.items?.forEach((item: any) => this.addItemRow(item));
       });
@@ -151,6 +155,8 @@ export class DeliveryNoteFormComponent implements OnInit {
           customerId: original.customerId,
           warehouseId: original.warehouseId,
           salesOrderId: original.salesOrderId ?? '',
+          currencyCode: original.currencyCode || this.companyContext.currentCurrency?.() || 'MYR',
+          exchangeRate: original.exchangeRate && original.exchangeRate > 0 ? original.exchangeRate : 1,
         });
         // Add items with negative quantities for return
         original.items?.forEach((item: any) => {
@@ -207,9 +213,15 @@ export class DeliveryNoteFormComponent implements OnInit {
         // Clear existing items
         while (this.items.length > 0) this.items.removeAt(0);
 
-        // Auto-fill customer if not set
+        // Auto-fill customer and FX from SO
         if (!this.form.get('customerId')?.value && so.customerId) {
           this.form.patchValue({ customerId: so.customerId });
+        }
+        if (so.currencyCode) {
+          this.form.patchValue({
+            currencyCode: so.currencyCode,
+            exchangeRate: so.exchangeRate && so.exchangeRate > 0 ? so.exchangeRate : 1,
+          });
         }
 
         // Auto-fill warehouse from first pending item's warehouse (per ERPNext SO→DN mapper)

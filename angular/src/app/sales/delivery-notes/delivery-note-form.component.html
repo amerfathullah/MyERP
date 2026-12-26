@@ -54,6 +54,14 @@
               }
             </select>
           </div>
+          <div class="col-12 col-md-3 mb-3">
+            <label class="form-label">{{ '::Currency' | abpLocalization }}</label>
+            <input type="text" class="form-control" formControlName="currencyCode" maxlength="3" />
+          </div>
+          <div class="col-12 col-md-3 mb-3">
+            <label class="form-label">{{ '::ExchangeRate' | abpLocalization }}</label>
+            <input type="number" class="form-control" formControlName="exchangeRate" min="0.0001" step="0.0001" />
+          </div>
         </div>
 
         <!-- Line Items -->

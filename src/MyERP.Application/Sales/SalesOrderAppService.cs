@@ -429,7 +429,11 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
         order.CustomerPoNumber = input.CustomerPoNumber;
         order.ContactPersonId = input.ContactPersonId;
         order.ShippingContactPersonId = input.ShippingContactPersonId;
-        order.CurrencyCode = input.CurrencyCode;
+        order.CurrencyCode = !string.IsNullOrWhiteSpace(input.CurrencyCode)
+            ? input.CurrencyCode.Trim().ToUpperInvariant()
+            : "MYR";
+        if (input.ExchangeRate.HasValue && input.ExchangeRate.Value > 0m)
+            order.ExchangeRate = input.ExchangeRate.Value;
         var termsResolution = LazyServiceProvider.LazyGetRequiredService<MyERP.Core.DomainServices.TermsResolutionService>();
         var (sellingTermsId, sellingTerms) = await termsResolution.ResolveSellingTermsAsync(
             order.Status, order.CompanyId, input.TermsAndConditionsId, input.Terms);
@@ -1338,7 +1342,11 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
         order.CustomerPoNumber = input.CustomerPoNumber;
         order.ContactPersonId = input.ContactPersonId;
         order.ShippingContactPersonId = input.ShippingContactPersonId;
-        order.CurrencyCode = input.CurrencyCode;
+        order.CurrencyCode = !string.IsNullOrWhiteSpace(input.CurrencyCode)
+            ? input.CurrencyCode.Trim().ToUpperInvariant()
+            : order.CurrencyCode;
+        if (input.ExchangeRate.HasValue && input.ExchangeRate.Value > 0m)
+            order.ExchangeRate = input.ExchangeRate.Value;
 
         // Per ERPNext commit a5cc569789: refresh party default addresses when customer changes on draft update
         if (customerChanged)

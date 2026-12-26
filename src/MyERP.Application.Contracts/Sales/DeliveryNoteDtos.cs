@@ -21,6 +21,7 @@ public class DeliveryNoteDto : EntityDto<Guid>
     public string? Transporter { get; set; }
     public string? TrackingNumber { get; set; }
     public string CurrencyCode { get; set; } = null!;
+    public decimal ExchangeRate { get; set; } = 1m;
     public decimal NetTotal { get; set; }
     public decimal TaxAmount { get; set; }
     public decimal GrandTotal { get; set; }
@@ -76,6 +77,8 @@ public class CreateDeliveryNoteDto
     [StringLength(500)] public string? ShippingAddress { get; set; }
     [StringLength(200)] public string? Transporter { get; set; }
     [StringLength(100)] public string? TrackingNumber { get; set; }
+    [StringLength(3)] public string? CurrencyCode { get; set; }
+    public decimal? ExchangeRate { get; set; }
     public bool IsReturn { get; set; }
     public Guid? ReturnAgainstId { get; set; }
     public string? Notes { get; set; }

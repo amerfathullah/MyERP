@@ -450,4 +450,125 @@ public abstract class DocumentAmendmentParityTests<TStartupModule> : MyERPApplic
             fetchedSq.Items.ShouldHaveSingleItem().Uom.ShouldBe("Box");
         });
     }
+
+    [Fact]
+    public async Task CreateAndUpdate_SalesOrderAndDeliveryNote_PersistsAndInheritsMultiCurrencyFx()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var customerRepo = GetRequiredService<IRepository<Customer, Guid>>();
+            var whRepo = GetRequiredService<IRepository<Warehouse, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+            var soService = GetRequiredService<ISalesOrderAppService>();
+            var dnService = GetRequiredService<IDeliveryNoteAppService>();
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "FX Sales Co") { CurrencyCode = "MYR" }, autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SalesOrder", "SalesOrder", "SO-FX-"), autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "DeliveryNote", "DeliveryNote", "DN-FX-"), autoSave: true);
+            var customer = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), company.Id, "USD Buyer"), autoSave: true);
+            var wh = await whRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "FX WH") { WarehouseCode = "WH-FX" }, autoSave: true);
+            var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "ITEM-FX-1", "Widget", ItemType.Goods) { MaintainStock = true, Uom = "Unit" }, autoSave: true);
+
+            // 1) SalesOrder CreateAsync + UpdateAsync persist CurrencyCode & ExchangeRate
+            var soDto = await soService.CreateAsync(new CreateSalesOrderDto
+            {
+                CompanyId = company.Id,
+                CustomerId = customer.Id,
+                OrderDate = DateTime.Today,
+                DeliveryDate = DateTime.Today.AddDays(5),
+                CurrencyCode = "usd",
+                ExchangeRate = 4.55m,
+                Items =
+                [
+                    new CreateSalesOrderItemDto
+                    {
+                        ItemId = item.Id,
+                        Description = "Widget",
+                        Quantity = 2m,
+                        UnitPrice = 100m,
+                        Uom = "Unit",
+                        WarehouseId = wh.Id,
+                    }
+                ],
+            });
+            soDto.CurrencyCode.ShouldBe("USD");
+            soDto.ExchangeRate.ShouldBe(4.55m);
+
+            var updatedSoDto = await soService.UpdateAsync(soDto.Id, new CreateSalesOrderDto
+            {
+                CompanyId = company.Id,
+                CustomerId = customer.Id,
+                OrderDate = DateTime.Today,
+                DeliveryDate = DateTime.Today.AddDays(5),
+                CurrencyCode = "eur",
+                ExchangeRate = 4.85m,
+                Items =
+                [
+                    new CreateSalesOrderItemDto
+                    {
+                        ItemId = item.Id,
+                        Description = "Widget",
+                        Quantity = 2m,
+                        UnitPrice = 100m,
+                        Uom = "Unit",
+                        WarehouseId = wh.Id,
+                    }
+                ],
+            });
+            updatedSoDto.CurrencyCode.ShouldBe("EUR");
+            updatedSoDto.ExchangeRate.ShouldBe(4.85m);
+
+            // 2) DeliveryNote inherits CurrencyCode & ExchangeRate from linked SO when omitted
+            var dnInherited = await dnService.CreateAsync(new CreateDeliveryNoteDto
+            {
+                CompanyId = company.Id,
+                CustomerId = customer.Id,
+                WarehouseId = wh.Id,
+                PostingDate = DateTime.Today,
+                SalesOrderId = updatedSoDto.Id,
+                Items =
+                [
+                    new CreateDeliveryNoteItemDto
+                    {
+                        ItemId = item.Id,
+                        Description = "Widget",
+                        Quantity = 1m,
+                        UnitPrice = 100m,
+                        Uom = "Unit",
+                        SalesOrderItemId = updatedSoDto.Items.Single().Id,
+                    }
+                ],
+            });
+            dnInherited.CurrencyCode.ShouldBe("EUR");
+            dnInherited.ExchangeRate.ShouldBe(4.85m);
+
+            // 3) DeliveryNote UpdateAsync persists explicit CurrencyCode & ExchangeRate
+            var dnUpdated = await dnService.UpdateAsync(dnInherited.Id, new CreateDeliveryNoteDto
+            {
+                CompanyId = company.Id,
+                CustomerId = customer.Id,
+                WarehouseId = wh.Id,
+                PostingDate = DateTime.Today,
+                SalesOrderId = updatedSoDto.Id,
+                CurrencyCode = "sgd",
+                ExchangeRate = 3.45m,
+                Items =
+                [
+                    new CreateDeliveryNoteItemDto
+                    {
+                        ItemId = item.Id,
+                        Description = "Widget",
+                        Quantity = 1m,
+                        UnitPrice = 100m,
+                        Uom = "Unit",
+                        SalesOrderItemId = updatedSoDto.Items.Single().Id,
+                    }
+                ],
+            });
+            dnUpdated.CurrencyCode.ShouldBe("SGD");
+            dnUpdated.ExchangeRate.ShouldBe(3.45m);
+        });
+    }
 }

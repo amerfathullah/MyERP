@@ -292,11 +292,15 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
         dn.ShippingAddress = input.ShippingAddress;
         dn.Transporter = input.Transporter;
         dn.TrackingNumber = input.TrackingNumber;
+        if (!string.IsNullOrWhiteSpace(input.CurrencyCode))
+            dn.CurrencyCode = input.CurrencyCode.Trim().ToUpperInvariant();
+        if (input.ExchangeRate.HasValue && input.ExchangeRate.Value > 0m)
+            dn.ExchangeRate = input.ExchangeRate.Value;
         dn.IsReturn = input.IsReturn;
         dn.ReturnAgainstId = input.ReturnAgainstId;
         dn.Notes = input.Notes;
 
-        // Auto-fill addresses and contacts from linked SO or customer
+        // Auto-fill addresses, contacts, and FX from linked SO or customer
         if (input.SalesOrderId.HasValue)
         {
             var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.SalesOrder, Guid>>();
@@ -307,6 +311,10 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                 dn.ShippingAddressId = so.ShippingAddressId;
                 dn.ContactPersonId ??= so.ContactPersonId;
                 dn.ShippingContactPersonId ??= so.ShippingContactPersonId;
+                if (string.IsNullOrWhiteSpace(input.CurrencyCode) && !string.IsNullOrWhiteSpace(so.CurrencyCode))
+                    dn.CurrencyCode = so.CurrencyCode;
+                if ((!input.ExchangeRate.HasValue || input.ExchangeRate.Value <= 0m) && so.ExchangeRate > 0m)
+                    dn.ExchangeRate = so.ExchangeRate;
             }
         }
         else
@@ -326,6 +334,13 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
         if (dn.IsReturn && dn.ReturnAgainstId.HasValue)
         {
             originalDnForReturn = await _repository.FindAsync(dn.ReturnAgainstId.Value);
+            if (originalDnForReturn != null)
+            {
+                if (string.IsNullOrWhiteSpace(input.CurrencyCode) && !string.IsNullOrWhiteSpace(originalDnForReturn.CurrencyCode))
+                    dn.CurrencyCode = originalDnForReturn.CurrencyCode;
+                if ((!input.ExchangeRate.HasValue || input.ExchangeRate.Value <= 0m) && originalDnForReturn.ExchangeRate > 0m)
+                    dn.ExchangeRate = originalDnForReturn.ExchangeRate;
+            }
         }
 
         foreach (var item in input.Items)
@@ -516,6 +531,10 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
         dn.ShippingAddress = input.ShippingAddress;
         dn.Transporter = input.Transporter;
         dn.TrackingNumber = input.TrackingNumber;
+        if (!string.IsNullOrWhiteSpace(input.CurrencyCode))
+            dn.CurrencyCode = input.CurrencyCode.Trim().ToUpperInvariant();
+        if (input.ExchangeRate.HasValue && input.ExchangeRate.Value > 0m)
+            dn.ExchangeRate = input.ExchangeRate.Value;
         dn.Notes = input.Notes;
 
         dn.ClearItems();

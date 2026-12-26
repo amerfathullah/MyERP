@@ -17,6 +17,7 @@ public class SalesOrderDto : FullAuditedEntityDto<Guid>
     public Guid? ContactPersonId { get; set; }
     public Guid? ShippingContactPersonId { get; set; }
     public string CurrencyCode { get; set; } = null!;
+    public decimal ExchangeRate { get; set; } = 1m;
     public Guid? PriceListId { get; set; }
     public decimal NetTotal { get; set; }
     public decimal TaxAmount { get; set; }
@@ -159,6 +160,7 @@ public class CreateSalesOrderDto
 
     [StringLength(SalesOrderConsts.MaxCurrencyCodeLength)]
     public string CurrencyCode { get; set; } = "MYR";
+    public decimal? ExchangeRate { get; set; }
 
     /// <summary>Selling Price List. When omitted, defaults from Customer.DefaultPriceListId.</summary>
     public Guid? PriceListId { get; set; }

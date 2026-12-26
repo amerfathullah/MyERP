@@ -345,4 +345,66 @@ describe('DeliveryNoteFormComponent autoPickBatches', () => {
     comp.autoPickBatches();
     expect(toasterMock.error).toHaveBeenCalledWith('No unexpired batches available');
   });
+
+  it('inherits currencyCode and exchangeRate from original DN on returnAgainst and from linked SO', () => {
+    const dnService = {
+      get: vi.fn().mockReturnValue(of({
+        id: 'dn-orig',
+        companyId: 'comp-1',
+        customerId: 'cust-1',
+        warehouseId: 'wh-1',
+        salesOrderId: 'so-1',
+        currencyCode: 'USD',
+        exchangeRate: 4.5,
+        items: [{ itemId: 'itm-1', description: 'Widget', quantity: 2, unitPrice: 100 }],
+      })),
+      create: vi.fn().mockReturnValue(of({})),
+    };
+    const soService = {
+      get: vi.fn().mockReturnValue(of({
+        id: 'so-eur',
+        customerId: 'cust-1',
+        currencyCode: 'EUR',
+        exchangeRate: 4.9,
+        items: [{ id: 'soi-1', itemId: 'itm-1', description: 'Widget', quantity: 3, deliveredQty: 0, unitPrice: 80, warehouseId: 'wh-1' }],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        FormBuilder,
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: { returnAgainst: 'dn-orig' } } } },
+        { provide: DeliveryNoteService, useValue: dnService },
+        { provide: SalesOrderService, useValue: soService },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PickListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: BatchService, useValue: { autoPickBatchesForDocument: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+        { provide: ToasterService, useValue: { warn: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() } },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new DeliveryNoteFormComponent());
+    comp.ngOnInit();
+
+    expect(comp.form.get('currencyCode')?.value).toBe('USD');
+    expect(comp.form.get('exchangeRate')?.value).toBe(4.5);
+
+    comp.save();
+    expect(dnService.create).toHaveBeenCalledWith(expect.objectContaining({
+      currencyCode: 'USD',
+      exchangeRate: 4.5,
+      isReturn: true,
+      returnAgainstId: 'dn-orig',
+    }));
+
+    comp.form.patchValue({ salesOrderId: 'so-eur' });
+    comp.onSalesOrderChanged();
+    expect(comp.form.get('currencyCode')?.value).toBe('EUR');
+    expect(comp.form.get('exchangeRate')?.value).toBe(4.9);
+  });
 });
