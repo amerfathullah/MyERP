@@ -400,8 +400,7 @@ public class DefaultDataSeeder : IDataSeedContributor, ITransientDependency
 
             // Malaysian public holidays (gazetted)
             list.AddHoliday(new Holiday(_guidGenerator.Create(), list.Id, new DateTime(currentYear, 1, 1), "New Year's Day"));
-            list.AddHoliday(new Holiday(_guidGenerator.Create(), list.Id, new DateTime(currentYear, 2, 1), "Federal Territory Day"));
-            list.AddHoliday(new Holiday(_guidGenerator.Create(), list.Id, new DateTime(currentYear, 2, 1), "Thaipusam"));
+            list.AddHoliday(new Holiday(_guidGenerator.Create(), list.Id, new DateTime(currentYear, 2, 1), "Federal Territory Day / Thaipusam"));
             list.AddHoliday(new Holiday(_guidGenerator.Create(), list.Id, new DateTime(currentYear, 4, 10), "Hari Raya Aidilfitri"));
             list.AddHoliday(new Holiday(_guidGenerator.Create(), list.Id, new DateTime(currentYear, 4, 11), "Hari Raya Aidilfitri (2nd Day)"));
             list.AddHoliday(new Holiday(_guidGenerator.Create(), list.Id, new DateTime(currentYear, 5, 1), "Labour Day"));
