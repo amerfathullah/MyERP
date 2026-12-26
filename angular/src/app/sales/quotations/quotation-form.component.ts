@@ -214,4 +214,23 @@ export class QuotationFormComponent implements OnInit {
   cancel(): void { this.router.navigate(['/sales/quotations']); }
 
   hasUnsavedChanges(): boolean { return this.form.dirty; }
+
+  /**
+   * Resolves party field label and search query mode for a Quotation's <c>quotationTo</c> party type
+   * per ERPNext PR #63379 (<c>quotation.js</c>): uses customer/lead queries for Customer and Lead,
+   * and resets custom party search query to <c>null</c> (default search) for any other party type
+   * such as Prospect or CRM Deal.
+   */
+  static resolvePartyFieldConfigForQuotationTo(
+    quotationTo: string | null | undefined,
+  ): { label: string; queryType: 'customer' | 'lead' | null } {
+    const normalized = quotationTo?.trim() ?? '';
+    if (normalized === 'Customer') {
+      return { label: 'Customer', queryType: 'customer' };
+    }
+    if (normalized === 'Lead') {
+      return { label: 'Lead', queryType: 'lead' };
+    }
+    return { label: normalized || 'Party', queryType: null };
+  }
 }

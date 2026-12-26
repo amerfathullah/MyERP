@@ -252,4 +252,23 @@ describe('QuotationFormComponent Prospect Details', () => {
     expect(comp.prospectId()).toBe('pros-1');
     expect(comp.form.get('customerId')?.value).toBe('cust-from-pros');
   });
+
+  it('resets party search query to null for non-Customer/non-Lead Quotation To values like Prospect or CRM Deal (ERPNext PR #63379)', () => {
+    expect(QuotationFormComponent.resolvePartyFieldConfigForQuotationTo('Customer')).toEqual({
+      label: 'Customer',
+      queryType: 'customer',
+    });
+    expect(QuotationFormComponent.resolvePartyFieldConfigForQuotationTo('Lead')).toEqual({
+      label: 'Lead',
+      queryType: 'lead',
+    });
+    expect(QuotationFormComponent.resolvePartyFieldConfigForQuotationTo('Prospect')).toEqual({
+      label: 'Prospect',
+      queryType: null,
+    });
+    expect(QuotationFormComponent.resolvePartyFieldConfigForQuotationTo('CRM Deal')).toEqual({
+      label: 'CRM Deal',
+      queryType: null,
+    });
+  });
 });

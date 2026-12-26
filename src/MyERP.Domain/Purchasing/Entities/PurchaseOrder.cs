@@ -468,6 +468,59 @@ public class PurchaseOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmen
         var cf = rowConversionFactor > 0m ? rowConversionFactor : 1m;
         return Math.Round((lastPurchaseRateInCompanyCurrency * cf) / fx, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Determines whether a Purchase Order row is eligible to map onto a Purchase Invoice per ERPNext PR #63296
+    /// (<c>purchase_order/mapper.py: get_mapped_purchase_invoice</c>): includes rows whose full quantity is
+    /// already billed (<c>qty &lt;= billedAndMappedQty</c>) whenever <c>|billedAmt| &lt; |amount|</c> and the row
+    /// is not yet mapped in the target invoice, so remaining unbilled amount can still be invoiced.
+    /// </summary>
+    public static bool IsRowEligibleForPurchaseInvoiceMapping(
+        decimal qty,
+        decimal billedAndMappedQty,
+        decimal amount,
+        decimal billedAmt,
+        bool isAlreadyMappedInTarget,
+        bool isUnitPriceRow = false,
+        bool isClosed = false)
+    {
+        if (isClosed)
+        {
+            return false;
+        }
+
+        if (isUnitPriceRow)
+        {
+            return !isAlreadyMappedInTarget;
+        }
+
+        if (qty > billedAndMappedQty)
+        {
+            return true;
+        }
+
+        var isQtyBilledBelowAmount = !isAlreadyMappedInTarget
+            && qty <= billedAndMappedQty
+            && Math.Abs(billedAmt) < Math.Abs(amount);
+        return isQtyBilledBelowAmount;
+    }
+
+    /// <summary>
+    /// Computes the mapped Purchase Invoice quantity for a Purchase Order row per ERPNext PR #63296:
+    /// clamps to <c>0</c> when full qty is already billed (so amount-only catch-up billing does not emit negative qty).
+    /// </summary>
+    public static decimal CalculateMappedPurchaseInvoiceQty(
+        decimal qty,
+        decimal billedAndMappedQty,
+        bool isUnitPriceRow = false)
+    {
+        if (isUnitPriceRow)
+        {
+            return 0m;
+        }
+
+        return Math.Max(qty - billedAndMappedQty, 0m);
+    }
 }
 
 public class PurchaseOrderItem : CreationAuditedEntity<Guid>, IMultiTenant

@@ -1459,6 +1459,35 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return filters;
     }
+
+    /// <summary>
+    /// Derives an Asset's <c>PurchaseAmount</c> from its linked Purchase Receipt / Purchase Invoice row
+    /// per ERPNext PR #62629 (<c>asset.py: get_purchase_row_amount</c>):
+    /// preserves <paramref name="netPurchaseAmount"/> when it matches either <c>baseNetRate * assetQuantity</c>
+    /// or <c>valuationRate * conversionFactor * assetQuantity</c> at <paramref name="precision"/>;
+    /// otherwise returns <c>valuationAmount</c>.
+    /// </summary>
+    public static decimal DerivePurchaseAmountFromPurchaseRow(
+        decimal netPurchaseAmount,
+        decimal assetQuantity,
+        decimal rowBaseNetRate,
+        decimal rowValuationRate,
+        decimal rowConversionFactor = 1m,
+        int precision = 2)
+    {
+        var cf = rowConversionFactor > 0m ? rowConversionFactor : 1m;
+        var baseNetAmount = rowBaseNetRate * assetQuantity;
+        var valuationAmount = rowValuationRate * cf * assetQuantity;
+        var roundedNetPurchase = Math.Round(netPurchaseAmount, precision, MidpointRounding.AwayFromZero);
+
+        if (Math.Round(baseNetAmount, precision, MidpointRounding.AwayFromZero) == roundedNetPurchase
+            || Math.Round(valuationAmount, precision, MidpointRounding.AwayFromZero) == roundedNetPurchase)
+        {
+            return netPurchaseAmount;
+        }
+
+        return valuationAmount;
+    }
 }
 
 public readonly record struct SalvageValueSyncResult(

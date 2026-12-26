@@ -1600,6 +1600,43 @@ public class TaxesAndTotalsService : DomainService
             BaseGrandTotal = Math.Round(grandTotal * rate, precision, MidpointRounding.AwayFromZero),
         };
     }
+
+    /// <summary>
+    /// Returns true when a purchase tax row combines <c>Category == "Valuation"</c> with
+    /// <c>AddDeductTax == "Deduct"</c> per ERPNext PR #62478 (<c>accounts/services/taxes.py: is_deduct_with_valuation</c>).
+    /// </summary>
+    public static bool IsDeductWithValuationCategory(string? taxCategory, string? addDeductTax)
+    {
+        return string.Equals(taxCategory?.Trim(), "Valuation", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(addDeductTax?.Trim(), "Deduct", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Rejects purchase tax rows with <c>Category == "Valuation"</c> and <c>AddDeductTax == "Deduct"</c>
+    /// unless the account head is grandfathered from a submitted source document (PO/PR/PI/SQ/amended/return)
+    /// per ERPNext PR #62478 (<c>accounts/services/taxes.py: validate_deduct_with_valuation_category</c>).
+    /// </summary>
+    public static void ValidateNoDeductWithValuationTaxes(
+        IEnumerable<(int RowIndex, Guid AccountId, string? TaxCategory, string? AddDeductTax)>? taxes,
+        IReadOnlySet<Guid>? grandfatheredSourceAccountIds = null)
+    {
+        if (taxes == null)
+        {
+            return;
+        }
+
+        foreach (var tax in taxes)
+        {
+            if (IsDeductWithValuationCategory(tax.TaxCategory, tax.AddDeductTax)
+                && (grandfatheredSourceAccountIds == null || !grandfatheredSourceAccountIds.Contains(tax.AccountId)))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rowIdx", tax.RowIndex)
+                    .WithData("accountId", tax.AccountId)
+                    .WithData("detail", $"Row {tax.RowIndex}: Add or Deduct cannot be Deduct when Consider Tax or Charge for is Valuation");
+            }
+        }
+    }
 }
 
 /// <summary>

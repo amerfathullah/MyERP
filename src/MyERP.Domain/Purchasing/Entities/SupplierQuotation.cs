@@ -150,6 +150,24 @@ public class SupplierQuotation : FullAuditedAggregateRoot<Guid>, IMultiTenant
         GrandTotal = NetTotal;
         HasUnitPriceItems = _items.Any(i => i.Quantity == 0);
     }
+
+    /// <summary>
+    /// Blocks server-side <c>Update Items</c> on Supplier Quotations that are <c>Ordered</c>, <c>Stopped</c>,
+    /// or <c>Expired</c> per ERPNext PR #63249 (<c>child_item_update.py</c>).
+    /// </summary>
+    public static void ValidateCanUpdateItems(string quotationNumber, string? status)
+    {
+        var normalized = status?.Trim() ?? string.Empty;
+        if (string.Equals(normalized, "Ordered", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "Stopped", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "Expired", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("quotation", quotationNumber)
+                .WithData("status", normalized)
+                .WithData("detail", $"Cannot update items of Supplier Quotation {quotationNumber} because it is {normalized}.");
+        }
+    }
 }
 
 public class SupplierQuotationItem : FullAuditedEntity<Guid>

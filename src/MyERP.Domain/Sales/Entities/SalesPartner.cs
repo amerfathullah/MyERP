@@ -133,6 +133,66 @@ public class SalesPartner : FullAuditedAggregateRoot<Guid>, IMultiTenant
             Targets.Remove(target);
         }
     }
+
+    /// <summary>
+    /// Resolves a selling document's <c>CommissionRate</c> based on <paramref name="salesPartnerId"/>
+    /// per ERPNext PR #61833 (<c>selling_controller.py: calculate_commission</c>):
+    /// - Clears rate to <c>0</c> when <paramref name="salesPartnerId"/> is null/empty.
+    /// - Refreshes from <paramref name="partnerDefaultCommissionRate"/> when rate is unset OR when the
+    ///   sales partner changed without an explicit edit to <c>commission_rate</c>.
+    /// - Validates the resolved rate lies within <c>[0, 100]</c>.
+    /// </summary>
+    public static decimal ResolveDocumentCommissionRate(
+        Guid? salesPartnerId,
+        decimal? currentCommissionRate,
+        decimal partnerDefaultCommissionRate,
+        bool salesPartnerChanged = false,
+        bool commissionRateChanged = false,
+        int precision = 2)
+    {
+        decimal resolved;
+        if (!salesPartnerId.HasValue || salesPartnerId.Value == Guid.Empty)
+        {
+            resolved = 0m;
+        }
+        else if (!currentCommissionRate.HasValue || (salesPartnerChanged && !commissionRateChanged))
+        {
+            resolved = partnerDefaultCommissionRate;
+        }
+        else
+        {
+            resolved = currentCommissionRate.Value;
+        }
+
+        resolved = Math.Round(resolved, precision, MidpointRounding.AwayFromZero);
+        if (resolved < 0m || resolved > 100m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidCommissionRate)
+                .WithData("rate", resolved);
+        }
+
+        return resolved;
+    }
+
+    /// <summary>
+    /// Rejects duplicate portal routes across Sales Partners per ERPNext PR #61833
+    /// (<c>sales_partner.py: validate_route</c>).
+    /// </summary>
+    public static void ValidateUniqueRoute(string? route, IEnumerable<string?>? otherPartnerRoutes)
+    {
+        var normalized = route?.Trim();
+        if (string.IsNullOrWhiteSpace(normalized) || otherPartnerRoutes == null)
+        {
+            return;
+        }
+
+        if (otherPartnerRoutes.Any(r => string.Equals(r?.Trim(), normalized, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("route", normalized)
+                .WithData("detail", $"Route {normalized} is already used by another Sales Partner. Please choose another route.");
+        }
+    }
 }
 
 /// <summary>
