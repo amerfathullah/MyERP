@@ -63,7 +63,14 @@ export class PurchaseReceiptDetailComponent implements OnInit {
       actions.push({ name: 'submit', label: '::Submit', icon: 'paper-plane', color: 'primary' });
     }
     if (this.receipt.status === 'Submitted') {
-      actions.push({ name: 'invoice', label: '::MakeInvoice', icon: 'file-invoice', color: 'info' });
+      if ((this.receipt.perBilled ?? 0) < 100) {
+        actions.push({
+          name: 'invoice',
+          label: this.receipt.isReturn ? '::CreateDebitNote' : '::MakeInvoice',
+          icon: 'file-invoice',
+          color: 'info',
+        });
+      }
       if (!this.receipt.isReturn) {
         actions.push({ name: 'return', label: '::CreateReturn', icon: 'rotate-left', color: 'warning' });
         const hasRejectedLeft = this.receipt.hasRejectedQtyToReturn !== undefined

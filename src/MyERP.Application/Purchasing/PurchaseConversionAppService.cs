@@ -252,6 +252,39 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
         invoice.ExchangeRate = receipt.ExchangeRate > 0 ? receipt.ExchangeRate : 1m;
         invoice.UseTransactionDateExchangeRate = false;
         invoice.UpdateStock = false; // Stock is already received via Purchase Receipt
+        invoice.IsReturn = receipt.IsReturn;
+
+        PurchaseInvoice? origPrInv = null;
+        if (receipt.IsReturn)
+        {
+            invoice.EInvoiceDocType = Sales.EInvoiceDocumentType.SelfBilledCreditNote;
+            if (receipt.ReturnAgainstId.HasValue)
+            {
+                var origPr = await _purchaseReceiptRepository.FindAsync(receipt.ReturnAgainstId.Value, includeDetails: true);
+                var origPrItemIds = origPr?.Items.Select(x => x.Id).ToHashSet() ?? new HashSet<Guid>();
+                if (origPrItemIds.Count > 0)
+                {
+                    var origPiCandidates = await _purchaseInvoiceRepository.WithDetailsAsync(p => p.Items);
+                    origPrInv = origPiCandidates.FirstOrDefault(p =>
+                        !p.IsReturn
+                        && p.Status != Core.DocumentStatus.Cancelled
+                        && p.Items.Any(item => item.PurchaseReceiptItemId.HasValue && origPrItemIds.Contains(item.PurchaseReceiptItemId.Value)));
+                }
+
+                if (origPrInv != null)
+                {
+                    invoice.ReturnAgainstId = origPrInv.Id;
+                    invoice.CurrencyCode = origPrInv.CurrencyCode;
+                    invoice.ExchangeRate = origPrInv.ExchangeRate > 0 ? origPrInv.ExchangeRate : invoice.ExchangeRate;
+                    invoice.CostCenterId = origPrInv.CostCenterId;
+                    if (origPrInv.CreditToAccountId != Guid.Empty)
+                        invoice.CreditToAccountId = origPrInv.CreditToAccountId;
+                    invoice.SupplierTin = origPrInv.SupplierTin;
+                    invoice.BuyerTin = origPrInv.BuyerTin;
+                    invoice.IsSubmitToLhdn = origPrInv.IsSubmitToLhdn;
+                }
+            }
+        }
 
         // Deduct quantities already mapped in draft Purchase Invoices (per ERPNext PR #58617 & PR #60570)
         var prItemIds = receipt.Items.Select(i => i.Id).ToList();
@@ -261,7 +294,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
         {
             var piQuery2 = await _purchaseInvoiceRepository.GetQueryableAsync();
             var draftInvoices2 = piQuery2
-                .Where(pi => pi.Status == Core.DocumentStatus.Draft && !pi.IsReturn && !pi.IsDebitNote)
+                .Where(pi => pi.Status == Core.DocumentStatus.Draft && pi.IsReturn == receipt.IsReturn && !pi.IsDebitNote)
                 .SelectMany(pi => pi.Items)
                 .Where(i => i.PurchaseReceiptItemId.HasValue && prItemIds.Contains(i.PurchaseReceiptItemId.Value))
                 .ToList();
@@ -274,7 +307,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                     {
                         var prItem = receipt.Items.FirstOrDefault(pri => pri.Id == g.Key);
                         var factor = prItem != null && prItem.ConversionFactor > 0 ? prItem.ConversionFactor : 1m;
-                        return (i.Quantity * (i.ConversionFactor > 0 ? i.ConversionFactor : 1m)) / factor;
+                        return (Math.Abs(i.Quantity) * (i.ConversionFactor > 0 ? i.ConversionFactor : 1m)) / factor;
                     })
                 );
         }
@@ -287,14 +320,31 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             var pendingQty = Math.Max(0, item.PendingBillingQty - draftQty);
             if (pendingQty <= 0) continue;
 
-            var itemTax = item.Quantity > 0 ? Math.Round(item.TaxAmount * (pendingQty / item.Quantity), 2) : 0m;
-            invoice.AddItem(item.ItemId, item.Description, pendingQty, item.UnitPrice, itemTax, item.Uom);
+            var absItemQty = Math.Abs(item.Quantity);
+            var scaledTax = absItemQty > 0m
+                ? Math.Round(Math.Abs(item.TaxAmount) * (pendingQty / absItemQty), 2, MidpointRounding.AwayFromZero)
+                : Math.Abs(item.TaxAmount);
+            var itemQty = receipt.IsReturn ? -pendingQty : pendingQty;
+            var itemTax = receipt.IsReturn ? -scaledTax : scaledTax;
+            invoice.AddItem(item.ItemId, item.Description, itemQty, item.UnitPrice, itemTax, item.Uom);
             var lastItem = invoice.Items.Last();
             lastItem.PurchaseOrderItemId = item.PurchaseOrderItemId;
             lastItem.PurchaseReceiptItemId = item.Id;
             lastItem.MaterialRequestItemId = item.MaterialRequestItemId;
             lastItem.StockUom = item.StockUom;
             lastItem.ConversionFactor = item.ConversionFactor;
+
+            if (origPrInv != null)
+            {
+                var origPiItem = origPrInv.Items.FirstOrDefault(oi =>
+                    (item.PurchaseOrderItemId.HasValue && oi.PurchaseOrderItemId == item.PurchaseOrderItemId) ||
+                    oi.ItemId == item.ItemId);
+                if (origPiItem != null)
+                {
+                    lastItem.TaxCategoryId ??= origPiItem.TaxCategoryId;
+                    lastItem.ClassificationCode ??= origPiItem.ClassificationCode;
+                }
+            }
         }
 
         if (invoice.Items.Count == 0)

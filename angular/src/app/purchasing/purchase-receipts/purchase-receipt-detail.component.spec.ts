@@ -275,16 +275,29 @@ describe('PurchaseReceiptDetailComponent', () => {
       expect(comp.workflowActions.map(a => a.name)).not.toContain('returnRejected');
       expect(comp.workflowActions.map(a => a.name)).toContain('return');
 
-      // Return receipt itself -> neither Create Return nor Return Rejected Qty shown
+      // Return receipt itself -> neither Create Return nor Return Rejected Qty shown; invoice button labeled CreateDebitNote
       comp.receipt = {
         id: 'pr-ret-1',
         status: 'Submitted',
         isReturn: true,
+        perBilled: 0,
         hasRejectedQtyToReturn: false,
         items: [{ itemId: 'itm-1', rejectedQty: -2 }],
       } as any;
       expect(comp.workflowActions.map(a => a.name)).not.toContain('return');
       expect(comp.workflowActions.map(a => a.name)).not.toContain('returnRejected');
+      expect(comp.workflowActions.find(a => a.name === 'invoice')?.label).toBe('::CreateDebitNote');
+
+      // Fully billed return receipt -> invoice/debit-note button hidden
+      comp.receipt = {
+        id: 'pr-ret-1',
+        status: 'Submitted',
+        isReturn: true,
+        perBilled: 100,
+        hasRejectedQtyToReturn: false,
+        items: [{ itemId: 'itm-1', rejectedQty: -2 }],
+      } as any;
+      expect(comp.workflowActions.map(a => a.name)).not.toContain('invoice');
     });
   });
 });
