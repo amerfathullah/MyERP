@@ -402,6 +402,31 @@ public class PaymentLedgerService : DomainService
                 && (!hasVoucherFilter || string.Equals(row.VoucherNo, voucherNo!.Trim(), StringComparison.OrdinalIgnoreCase)))
             .ToList();
     }
+
+    /// <summary>
+    /// Computes the company-currency Payment Ledger Entry amount from a GL entry's debit and credit
+    /// by rounding <paramref name="debit"/> and <paramref name="credit"/> individually to
+    /// <paramref name="currencyPrecision"/> before subtracting, matching GL Entry rounding
+    /// per ERPNext PR #71518 (<c>accounts/utils.py: get_payment_ledger_entries</c>).
+    /// For Receivable accounts: <c>roundedDebit - roundedCredit</c>; for Payable accounts:
+    /// <c>roundedCredit - roundedDebit</c>; negated when <paramref name="isCancel"/> is true.
+    /// </summary>
+    public static decimal CalculatePaymentLedgerAmountFromGl(
+        decimal debit,
+        decimal credit,
+        bool isPayable,
+        bool isCancel = false,
+        int currencyPrecision = 2)
+    {
+        var roundedDebit = Math.Round(debit, currencyPrecision, MidpointRounding.AwayFromZero);
+        var roundedCredit = Math.Round(credit, currencyPrecision, MidpointRounding.AwayFromZero);
+
+        var amount = isPayable
+            ? roundedCredit - roundedDebit
+            : roundedDebit - roundedCredit;
+
+        return isCancel ? -amount : amount;
+    }
 }
 
 public readonly record struct OutstandingVoucherKey(string VoucherType, string VoucherNo);

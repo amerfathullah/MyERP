@@ -257,6 +257,7 @@ export class StockEntryFormComponent implements OnInit {
             conversionFactor: [1],
             transferQty: [itemQty],
             basicRate: [rate],
+            fetchedBasicRate: [rate],
             amount: [Math.round(itemQty * rate * 100) / 100],
             setBasicRateManually: [false],
             isFinishedItem: [!item.isRawMaterial],
@@ -344,6 +345,7 @@ export class StockEntryFormComponent implements OnInit {
             conversionFactor: [1],
             transferQty: [qty],
             basicRate: [rate],
+            fetchedBasicRate: [rate],
             amount: [Math.round(qty * rate * 100) / 100],
             setBasicRateManually: [false],
             isFinishedItem: [false],
@@ -411,6 +413,7 @@ export class StockEntryFormComponent implements OnInit {
       conversionFactor: [1],
       transferQty: [1],
       basicRate: [0],
+      fetchedBasicRate: [0],
       amount: [0],
       setBasicRateManually: [false],
       isFinishedItem: [false],
@@ -428,9 +431,10 @@ export class StockEntryFormComponent implements OnInit {
     const row = this.items.at(index);
     if (!row) return;
 
-    // Per ERPNext PR #67385: clear previous item's basicRate and manual override flag when item changes
+    // Per ERPNext PR #67385 & PR #72493: clear previous item's basicRate, fetchedBasicRate, and manual override flag when item changes
     row.patchValue({
       basicRate: 0,
+      fetchedBasicRate: 0,
       setBasicRateManually: false,
     }, { emitEvent: false });
 
@@ -442,12 +446,37 @@ export class StockEntryFormComponent implements OnInit {
         uom,
         stockUom: uom,
         basicRate,
+        fetchedBasicRate: basicRate,
       });
       this.calculateRowAmount(index);
       this.fetchStockAndRateForItem(index, item.id);
     } else {
       this.calculateRowAmount(index);
     }
+  }
+
+  /**
+   * Per ERPNext PR #72493 (commit 3af2734c89): returns true when a row's basicRate is empty/zero
+   * or still equals the last rate fetched by the form (so warehouse changes refresh it, while
+   * user-typed rates — including rates cleared and retyped — stay preserved).
+   */
+  isFetchedBasicRate(basicRate: number, fetchedBasicRate: number): boolean {
+    const rate = Number(basicRate) || 0;
+    const fetched = Number(fetchedBasicRate) || 0;
+    return !rate || rate === fetched;
+  }
+
+  /**
+   * Per ERPNext PR #72493: refreshes stock & fetched basic rates for all rows with an item selected
+   * when the document-level source or target warehouse changes.
+   */
+  onHeaderWarehouseChanged(): void {
+    this.items.controls.forEach((ctrl, idx) => {
+      const itemId = ctrl.get('itemId')?.value;
+      if (itemId) {
+        this.fetchStockAndRateForItem(idx, itemId);
+      }
+    });
   }
 
   /**
@@ -498,7 +527,18 @@ export class StockEntryFormComponent implements OnInit {
   onRateChanged(index: number): void {
     const row = this.items.at(index);
     if (!row) return;
-    row.patchValue({ setBasicRateManually: true }, { emitEvent: false });
+    const rate = Number(row.get('basicRate')?.value ?? 0);
+    const fetched = Number(row.get('fetchedBasicRate')?.value ?? 0);
+    // Per ERPNext PR #72493: a rate the user types stays typed, even if cleared or later set back to the fetched rate
+    const nextFetched = rate !== fetched ? 0 : fetched;
+    const entryType = this.form.get('entryType')?.value;
+    const isManual = entryType === 'MaterialReceipt'
+      ? !this.isFetchedBasicRate(rate, nextFetched)
+      : true;
+    row.patchValue({
+      fetchedBasicRate: nextFetched,
+      setBasicRateManually: isManual,
+    }, { emitEvent: false });
     this.calculateRowAmount(index);
   }
 
@@ -573,16 +613,37 @@ export class StockEntryFormComponent implements OnInit {
 
   /**
    * Fetches stock availability and valuation rate for an item across warehouses.
-   * Per ERPNext PR #60751 & update_bin_details: updates availability and rate.
+   * Per ERPNext PR #60751 & PR #72493:
+   * - Ignores stale async responses when the row's item or active warehouse changed in-flight.
+   * - On Material Receipt, refreshes a fetched basicRate on warehouse change while keeping a
+   *   user-typed basicRate untouched.
    */
   fetchStockAndRateForItem(index: number, itemId: string): void {
     if (!itemId) return;
     const row = this.items.at(index);
-    const sourceWarehouse = row?.get('sourceWarehouseId')?.value || this.form.get('sourceWarehouse')?.value;
+    const resolveActiveWarehouse = (targetRow: any): string =>
+      targetRow?.get('sourceWarehouseId')?.value
+      || targetRow?.get('targetWarehouseId')?.value
+      || this.form.get('sourceWarehouse')?.value
+      || this.form.get('targetWarehouse')?.value
+      || '';
+
+    const requestedWarehouse = resolveActiveWarehouse(row);
     this.stockBalanceService.getItemStock(itemId).subscribe({
       next: (result: any) => {
+        const currentRow = this.items.at(index);
+        if (
+          !currentRow
+          || currentRow.get('itemId')?.value !== itemId
+          || resolveActiveWarehouse(currentRow) !== requestedWarehouse
+        ) {
+          return;
+        }
+
         if (result?.length > 0) {
-          const matchingBin = sourceWarehouse ? result.find((b: any) => b.warehouseId === sourceWarehouse) || result[0] : result[0];
+          const matchingBin = requestedWarehouse
+            ? result.find((b: any) => b.warehouseId === requestedWarehouse) || result[0]
+            : result[0];
           const info = this.itemStockInfo();
           this.itemStockInfo.set({
             ...info,
@@ -594,9 +655,16 @@ export class StockEntryFormComponent implements OnInit {
             }
           });
 
-          if (row && !row.get('setBasicRateManually')?.value) {
+          const entryType = this.form.get('entryType')?.value;
+          const currentRate = Number(currentRow.get('basicRate')?.value ?? 0);
+          const fetchedRate = Number(currentRow.get('fetchedBasicRate')?.value ?? 0);
+          const shouldRefreshRate = entryType === 'MaterialReceipt'
+            ? this.isFetchedBasicRate(currentRate, fetchedRate)
+            : !currentRow.get('setBasicRateManually')?.value;
+
+          if (shouldRefreshRate) {
             const rate = matchingBin.valuationRate ?? 0;
-            row.patchValue({ basicRate: rate }, { emitEvent: false });
+            currentRow.patchValue({ basicRate: rate, fetchedBasicRate: rate }, { emitEvent: false });
             this.calculateRowAmount(index);
           }
         }

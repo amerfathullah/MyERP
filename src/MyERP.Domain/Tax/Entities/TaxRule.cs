@@ -96,4 +96,79 @@ public class TaxRule : FullAuditedEntity<Guid>, IMultiTenant
             ? supplierAddress
             : customerAddress;
     }
+
+    /// <summary>
+    /// Resolves the shipping address sent to Tax Rule matching per ERPNext PR #71715
+    /// (<c>party.js: set_taxes</c> &amp; <c>buying.js</c>):
+    /// for <c>Supplier</c> transactions uses <paramref name="dispatchAddress"/> (falling back to
+    /// <paramref name="supplierAddress"/> on doctypes without a dispatch address field, such as
+    /// Supplier Quotation); for selling transactions uses <paramref name="shippingAddressName"/>.
+    /// </summary>
+    public static string? ResolveTaxRuleShippingAddress(
+        string? partyType,
+        string? shippingAddressName,
+        string? dispatchAddress,
+        bool hasDispatchAddressField = true,
+        string? supplierAddress = null)
+    {
+        if (string.Equals(partyType, "Supplier", StringComparison.OrdinalIgnoreCase))
+        {
+            return hasDispatchAddressField ? dispatchAddress : supplierAddress;
+        }
+
+        return shippingAddressName;
+    }
+
+    /// <summary>
+    /// Resolves the supplier group sent to Tax Rule matching per ERPNext PR #71715
+    /// (<c>party.py: set_taxes</c>): when <paramref name="partyType"/> is <c>Supplier</c> and
+    /// the document has no explicit <paramref name="explicitSupplierGroup"/> (e.g. Purchase Receipt
+    /// or Supplier Quotation), falls back to the Supplier master's <paramref name="supplierMasterGroup"/>.
+    /// </summary>
+    public static string? ResolveTaxRuleSupplierGroup(
+        string? partyType,
+        string? explicitSupplierGroup,
+        string? supplierMasterGroup)
+    {
+        if (string.Equals(partyType, "Supplier", StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrWhiteSpace(explicitSupplierGroup))
+        {
+            return supplierMasterGroup;
+        }
+
+        return explicitSupplierGroup;
+    }
+
+    /// <summary>
+    /// Resolves the tax template when the party changes on a transaction and no Tax Rule matched
+    /// per ERPNext PR #71716 (<c>party.py: get_party_details / get_fallback_tax_template</c>):
+    /// keeps the matched tax rule template when present; otherwise when
+    /// <paramref name="fallbackTaxTemplate"/> is true, falls back to the POS Profile's template first,
+    /// then the company default template (returning <c>null</c> if none exists so the previous party's
+    /// stale template is cleared instead of carried over).
+    /// </summary>
+    public static (bool ShouldOverwriteTemplate, string? TaxTemplate) ResolveFallbackTaxTemplateOnPartyChange(
+        bool fallbackTaxTemplate,
+        bool hasMatchedTaxRuleTemplate,
+        string? matchedTaxRuleTemplate,
+        string? posProfileTaxTemplate,
+        string? companyDefaultTaxTemplate)
+    {
+        if (hasMatchedTaxRuleTemplate)
+        {
+            return (true, matchedTaxRuleTemplate);
+        }
+
+        if (!fallbackTaxTemplate)
+        {
+            return (false, null);
+        }
+
+        if (!string.IsNullOrWhiteSpace(posProfileTaxTemplate))
+        {
+            return (true, posProfileTaxTemplate);
+        }
+
+        return (true, string.IsNullOrWhiteSpace(companyDefaultTaxTemplate) ? null : companyDefaultTaxTemplate);
+    }
 }

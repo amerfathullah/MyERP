@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Inventory.Entities;
+using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
 
@@ -103,11 +104,31 @@ public class PutawayService : DomainService
                     allocations.Add(new PutawayAllocation
                     {
                         ItemId = item.ItemId,
-                        WarehouseId = Guid.Empty,
+                        WarehouseId = item.TargetWarehouseId ?? Guid.Empty,
                         Qty = remaining,
                         RejectedQty = item.RejectedQty,
                         ReceivedQty = remaining + item.RejectedQty,
                         IsUnallocated = true
+                    });
+                }
+                continue;
+            }
+
+            // Per ERPNext PR #72408: keep a row whose qty rounds to zero out of putaway rules
+            // while preserving its target warehouse and rejected qty.
+            var stockQty = item.Qty * (item.ConversionFactor > 0m ? item.ConversionFactor : 1m);
+            if (!IsPutawayPending(remaining, stockQty))
+            {
+                if (remaining > 0 || item.RejectedQty > 0)
+                {
+                    allocations.Add(new PutawayAllocation
+                    {
+                        ItemId = item.ItemId,
+                        WarehouseId = item.TargetWarehouseId ?? item.SourceWarehouseId ?? Guid.Empty,
+                        Qty = remaining,
+                        RejectedQty = item.RejectedQty,
+                        ReceivedQty = remaining + item.RejectedQty,
+                        IsUnallocated = !item.TargetWarehouseId.HasValue
                     });
                 }
                 continue;
@@ -310,7 +331,218 @@ public class PutawayService : DomainService
 
         return slices;
     }
+
+    /// <summary>
+    /// Validates putaway rule capacity across all net stock movements brought into warehouses by any
+    /// receiving voucher (Purchase Receipt, Purchase Invoice with update_stock, Stock Entry,
+    /// Stock Reconciliation, Delivery Note / Sales Invoice returns &amp; internal transfers, and
+    /// Subcontracting Receipt / return) per ERPNext PR #72546 (<c>putaway_rule.py: validate_putaway_capacity</c>).
+    /// Movements are netted per <c>(ItemId, WarehouseId)</c> so stock leaving and entering the same
+    /// warehouse consumes no additional capacity. Disabled rules and unlimited rules (<c>StockCapacity &lt;= 0</c>)
+    /// are skipped.
+    /// </summary>
+    public async Task ValidatePutawayCapacityAsync(
+        Guid companyId,
+        IEnumerable<PutawayStockMovement>? movements,
+        int precision = 4)
+    {
+        if (movements == null)
+        {
+            return;
+        }
+
+        var receivedQty = NetPositivePutawayMovements(movements, precision);
+        if (receivedQty.Count == 0)
+        {
+            return;
+        }
+
+        var ruleQueryable = await _ruleRepository.GetQueryableAsync();
+        var itemIds = receivedQty.Keys.Select(k => k.ItemId).Distinct().ToList();
+        var warehouseIds = receivedQty.Keys.Select(k => k.WarehouseId).Distinct().ToList();
+
+        var enabledRules = ruleQueryable
+            .Where(r => r.CompanyId == companyId
+                && r.IsEnabled
+                && r.ItemId.HasValue
+                && itemIds.Contains(r.ItemId.Value)
+                && warehouseIds.Contains(r.WarehouseId))
+            .ToList();
+
+        if (enabledRules.Count == 0)
+        {
+            return;
+        }
+
+        var binQueryable = await _binRepository.GetQueryableAsync();
+        var binBalances = binQueryable
+            .Where(b => itemIds.Contains(b.ItemId) && warehouseIds.Contains(b.WarehouseId))
+            .ToDictionary(b => (b.ItemId, b.WarehouseId), b => b.ActualQty);
+
+        foreach (var rule in enabledRules)
+        {
+            var key = (rule.ItemId!.Value, rule.WarehouseId);
+            if (!receivedQty.TryGetValue(key, out var incomingQty))
+            {
+                continue;
+            }
+
+            if (rule.StockCapacity <= 0m)
+            {
+                continue;
+            }
+
+            var currentBalance = binBalances.TryGetValue(key, out var bal) ? bal : 0m;
+            var freeSpace = Math.Round(rule.GetAvailableCapacity(currentBalance), precision, MidpointRounding.AwayFromZero);
+
+            if (incomingQty > freeSpace)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.PutawayRuleCapacityBelowStock)
+                    .WithData("itemId", rule.ItemId.Value)
+                    .WithData("warehouseId", rule.WarehouseId)
+                    .WithData("qty", incomingQty)
+                    .WithData("freeSpace", freeSpace)
+                    .WithData("detail",
+                        $"{incomingQty} qty of Item {rule.ItemId.Value} is being received into Warehouse {rule.WarehouseId} with capacity {freeSpace}.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Nets stock movements per <c>(ItemId, WarehouseId)</c> and keeps only pairs with strictly positive
+    /// incoming quantity at <paramref name="precision"/> per ERPNext PR #72546.
+    /// </summary>
+    public static Dictionary<(Guid ItemId, Guid WarehouseId), decimal> NetPositivePutawayMovements(
+        IEnumerable<PutawayStockMovement>? movements,
+        int precision = 4)
+    {
+        var net = new Dictionary<(Guid ItemId, Guid WarehouseId), decimal>();
+        if (movements == null)
+        {
+            return net;
+        }
+
+        foreach (var m in movements)
+        {
+            if (m.ItemId == Guid.Empty || !m.WarehouseId.HasValue || m.WarehouseId.Value == Guid.Empty)
+            {
+                continue;
+            }
+
+            var key = (m.ItemId, m.WarehouseId.Value);
+            net[key] = net.TryGetValue(key, out var current) ? current + m.StockQty : m.StockQty;
+        }
+
+        var positive = new Dictionary<(Guid ItemId, Guid WarehouseId), decimal>();
+        foreach (var (key, qty) in net)
+        {
+            var rounded = Math.Round(qty, precision, MidpointRounding.AwayFromZero);
+            if (rounded > 0m)
+            {
+                positive[key] = rounded;
+            }
+        }
+
+        return positive;
+    }
+
+    /// <summary>
+    /// Returns true when remaining putaway quantity is non-zero in EITHER the row UOM or stock UOM
+    /// per ERPNext PR #72408 (<c>putaway_rule.py: is_pending</c>): a float residue like
+    /// <c>0.8 - 0.7 - 0.1</c> rounds to zero in both UOMs, whereas a real shortfall below one UOM's
+    /// precision still shows up in the other UOM.
+    /// </summary>
+    public static bool IsPutawayPending(
+        decimal qty,
+        decimal stockQty,
+        int qtyPrecision = 4,
+        int stockQtyPrecision = 4)
+    {
+        return Math.Round(qty, qtyPrecision, MidpointRounding.AwayFromZero) > 0m
+            || Math.Round(stockQty, stockQtyPrecision, MidpointRounding.AwayFromZero) > 0m;
+    }
+
+    /// <summary>
+    /// Computes the rounded stock quantity for a putaway split row per ERPNext PR #72408
+    /// (<c>putaway_rule.py: get_row_stock_qty</c>): Purchase Receipt rounds <paramref name="qty"/>
+    /// to <paramref name="qtyPrecision"/> before multiplying by <paramref name="conversionFactor"/>,
+    /// whereas Stock Entry multiplies directly before rounding to <paramref name="stockQtyPrecision"/>.
+    /// </summary>
+    public static decimal CalculatePutawayRowStockQty(
+        decimal qty,
+        decimal conversionFactor,
+        bool isStockEntry,
+        int qtyPrecision = 4,
+        int stockQtyPrecision = 4)
+    {
+        var factor = conversionFactor > 0m ? conversionFactor : 1m;
+        var effectiveQty = isStockEntry
+            ? qty
+            : Math.Round(qty, qtyPrecision, MidpointRounding.AwayFromZero);
+        return Math.Round(effectiveQty * factor, stockQtyPrecision, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Refuses a putaway split when the sum of rounded split rows is strictly less than the row's
+    /// expected stock quantity per ERPNext PR #72408 (<c>putaway_rule.py: validate_rounding_shortfall</c>).
+    /// </summary>
+    public static void ValidatePutawayRoundingShortfall(
+        int rowIndex,
+        string itemCode,
+        decimal expectedStockQty,
+        decimal allocatedStockQty,
+        int stockQtyPrecision = 4)
+    {
+        var roundedExpected = Math.Round(expectedStockQty, stockQtyPrecision, MidpointRounding.AwayFromZero);
+        var roundedAllocated = Math.Round(allocatedStockQty, stockQtyPrecision, MidpointRounding.AwayFromZero);
+
+        if (roundedAllocated < roundedExpected)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.PutawayRuleCapacityBelowStock)
+                .WithData("rowIndex", rowIndex)
+                .WithData("itemCode", itemCode)
+                .WithData("allocatedStockQty", roundedAllocated)
+                .WithData("expectedStockQty", roundedExpected)
+                .WithData("detail",
+                    $"Row #{rowIndex}: After rounding, the Putaway Rules can put away only {roundedAllocated} of the {roundedExpected} stock qty of Item {itemCode}. Change the qty or untick Apply Putaway Rule.");
+        }
+    }
+
+    /// <summary>
+    /// Refuses submission when putaway rules can no longer accommodate the saved quantity
+    /// per ERPNext PR #72408 (<c>putaway_rule.py: show_unassigned_items_message(..., throw=on_submit)</c>):
+    /// on submit, saved qty must never silently shrink.
+    /// </summary>
+    public static void ValidatePutawayUnassignedOnSubmit(
+        bool onSubmit,
+        IReadOnlyList<PutawayAllocation>? allocations,
+        int qtyPrecision = 4)
+    {
+        if (!onSubmit || allocations == null || allocations.Count == 0)
+        {
+            return;
+        }
+
+        var unassigned = allocations
+            .Where(a => a.IsUnallocated && Math.Round(a.Qty, qtyPrecision, MidpointRounding.AwayFromZero) > 0m)
+            .ToList();
+
+        if (unassigned.Count > 0)
+        {
+            var totalUnassigned = unassigned.Sum(a => Math.Round(a.Qty, qtyPrecision, MidpointRounding.AwayFromZero));
+            throw new BusinessException(MyERPDomainErrorCodes.PutawayRuleCapacityBelowStock)
+                .WithData("unassignedCount", unassigned.Count)
+                .WithData("unassignedQty", totalUnassigned)
+                .WithData("detail",
+                    $"Insufficient putaway capacity on submit: {unassigned.Count} item row(s) with total unassigned qty {totalUnassigned} could not be accommodated.");
+        }
+    }
 }
+
+public sealed record PutawayStockMovement(
+    Guid ItemId,
+    Guid? WarehouseId,
+    decimal StockQty);
 
 public sealed record PutawayBundleEntrySpec(
     string? SerialNo,
@@ -336,4 +568,6 @@ public class PutawayBatchItem
     public Guid? ItemGroupId { get; set; }
     public bool MustBeWholeNumber { get; set; }
     public Guid? SourceWarehouseId { get; set; }
+    public Guid? TargetWarehouseId { get; set; }
+    public decimal ConversionFactor { get; set; } = 1m;
 }

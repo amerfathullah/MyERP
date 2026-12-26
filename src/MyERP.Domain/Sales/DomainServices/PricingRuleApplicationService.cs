@@ -631,6 +631,101 @@ public class PricingRuleApplicationService : DomainService
 
         return (discountPct, discountAmt, pricingRuleFor, order);
     }
+
+    /// <summary>
+    /// Filters matched pricing rules down to those that should actively modify a transaction row
+    /// per ERPNext PR #71714 (<c>taxes_and_totals.py: get_rules_to_apply</c>):
+    /// returns empty when <paramref name="ignorePricingRule"/> is true, and excludes validate-only
+    /// rules (<c>validate_applied_rule</c>) which only validate the row on save/submit and never alter it.
+    /// </summary>
+    public static IReadOnlyList<T> FilterApplicablePricingRules<T>(
+        bool ignorePricingRule,
+        IEnumerable<T>? matchedRules,
+        Func<T, bool> isValidateOnly)
+    {
+        if (ignorePricingRule || matchedRules == null)
+        {
+            return Array.Empty<T>();
+        }
+
+        return matchedRules.Where(r => !isValidateOnly(r)).ToList();
+    }
+
+    /// <summary>
+    /// Determines whether manual margin fields on a row should be cleared during pricing rule evaluation
+    /// per ERPNext PR #71714 (<c>pricing_rule.py: get_pricing_rule_for_item</c>):
+    /// only clears manual margin when at least one non-validate-only rule actually applies AND none of
+    /// the applied rules sets a margin. Validate-only rules leave typed row margins untouched.
+    /// </summary>
+    public static bool ShouldResetManualMarginOnPricingRules(bool hasRuleToApply, bool hasRuleMargin)
+    {
+        return hasRuleToApply && !hasRuleMargin;
+    }
+
+    /// <summary>
+    /// Computes the effective rate a Pricing Rule would produce for a row in deterministic
+    /// <c>Rate</c> → <c>Margin</c> → <c>Discount</c> order per ERPNext PR #71714
+    /// (<c>pricing_rule.py: get_rate_by_pricing_rule</c>).
+    /// Returns <c>null</c> when the price-list / rule base rate with margin is zero (nothing to evaluate).
+    /// </summary>
+    public static decimal? CalculatePricingRuleRate(
+        decimal priceListRate,
+        string? rateOrDiscount,
+        decimal ruleRate,
+        decimal ruleDiscountPercentage,
+        decimal ruleDiscountAmount,
+        string? marginType = null,
+        decimal marginRateOrAmount = 0m)
+    {
+        var baseRate = string.Equals(rateOrDiscount, "Rate", StringComparison.OrdinalIgnoreCase) && ruleRate > 0m
+            ? ruleRate
+            : priceListRate;
+
+        decimal rateWithMargin = baseRate;
+        if (string.Equals(marginType, "Percentage", StringComparison.OrdinalIgnoreCase))
+        {
+            rateWithMargin *= 1m + (marginRateOrAmount / 100m);
+        }
+        else if (string.Equals(marginType, "Amount", StringComparison.OrdinalIgnoreCase))
+        {
+            rateWithMargin += marginRateOrAmount;
+        }
+
+        if (rateWithMargin == 0m)
+        {
+            return null;
+        }
+
+        decimal discountAmount = 0m;
+        if (string.Equals(rateOrDiscount, "Discount Percentage", StringComparison.OrdinalIgnoreCase))
+        {
+            discountAmount = rateWithMargin * (ruleDiscountPercentage / 100m);
+        }
+        else if (string.Equals(rateOrDiscount, "Discount Amount", StringComparison.OrdinalIgnoreCase))
+        {
+            discountAmount = ruleDiscountAmount;
+        }
+
+        return rateWithMargin - discountAmount;
+    }
+
+    /// <summary>
+    /// Evaluates whether a validate-only Pricing Rule has been satisfied by the row's current
+    /// <paramref name="itemRate"/> per ERPNext PR #71714 (<c>accounts_controller.py: is_pricing_rule_given</c>):
+    /// a lower rate is better for the party, so only a rate strictly above the rule's computed rate misses it.
+    /// </summary>
+    public static bool IsValidateOnlyPricingRuleSatisfied(
+        decimal itemRate,
+        decimal? ruleRate,
+        int ratePrecision = 2)
+    {
+        if (!ruleRate.HasValue)
+        {
+            return true;
+        }
+
+        return itemRate <= Math.Round(ruleRate.Value, ratePrecision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public readonly record struct PricingRuleRequestRow(

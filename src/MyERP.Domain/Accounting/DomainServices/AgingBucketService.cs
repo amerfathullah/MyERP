@@ -493,7 +493,90 @@ public class AgingBucketService : DomainService
         _ = showFuturePayments;
         return plePostingDate.Date <= reportDate.Date;
     }
+
+    /// <summary>
+    /// Allocates submitted future-dated payments and draft PDC payments into separate columns for an
+    /// AR/AP aging row per ERPNext PR #72572 (<c>accounts_receivable.py: set_future_payments /
+    /// allocate_payments</c>):
+    /// - Submitted future-dated payments (<c>IsDraft == false</c>) allocate first against <paramref name="outstanding"/>.
+    /// - Draft PDC payments (<c>IsDraft == true</c>) allocate next against <c>outstanding - futureAmount</c>.
+    /// - <c>RemainingBalance = outstanding - futureAmount - draftPaymentAmount</c>.
+    /// - Handles negative <paramref name="outstanding"/> (credits / partial refunds) using <c>Math.Max</c>
+    ///   when remaining balance is negative so the rest of a credit is preserved after a partial refund.
+    /// </summary>
+    public static AgingFutureAndDraftAllocation AllocateFutureAndDraftPayments(
+        decimal outstanding,
+        IEnumerable<AgingPendingPayment>? payments,
+        bool inPartyCurrency = false)
+    {
+        if (payments == null)
+        {
+            return new AgingFutureAndDraftAllocation(0m, null, 0m, null, outstanding);
+        }
+
+        var list = payments.ToList();
+        var futurePayments = list.Where(p => !p.IsDraft).ToList();
+        var draftPayments = list.Where(p => p.IsDraft).ToList();
+
+        var (futureAmount, futureRef) = AllocatePendingPaymentGroup(futurePayments, outstanding, inPartyCurrency);
+        var (draftAmount, draftRef) = AllocatePendingPaymentGroup(draftPayments, outstanding - futureAmount, inPartyCurrency);
+        var remainingBalance = outstanding - futureAmount - draftAmount;
+
+        return new AgingFutureAndDraftAllocation(futureAmount, futureRef, draftAmount, draftRef, remainingBalance);
+    }
+
+    private static (decimal Allocated, string? References) AllocatePendingPaymentGroup(
+        List<AgingPendingPayment> payments,
+        decimal balance,
+        bool inPartyCurrency)
+    {
+        decimal allocated = 0m;
+        var refs = new List<string>();
+
+        foreach (var payment in payments)
+        {
+            var remaining = balance - allocated;
+            var available = inPartyCurrency ? payment.Amount : payment.BaseAmount;
+            if (remaining != 0m && available != 0m)
+            {
+                var amount = remaining > 0m
+                    ? Math.Min(available, remaining)
+                    : Math.Max(available, remaining);
+                allocated += amount;
+                if (inPartyCurrency)
+                {
+                    payment.Amount -= amount;
+                }
+                else
+                {
+                    payment.BaseAmount -= amount;
+                }
+
+                refs.Add($"{payment.Reference ?? string.Empty}/{payment.PostingDate:yyyy-MM-dd}");
+            }
+        }
+
+        return (allocated, refs.Count > 0 ? string.Join(", ", refs) : null);
+    }
 }
+
+/// <summary>Pending future-dated or draft PDC payment candidate for AR/AP report allocation (ERPNext PR #72572).</summary>
+public class AgingPendingPayment
+{
+    public bool IsDraft { get; set; }
+    public decimal Amount { get; set; }
+    public decimal BaseAmount { get; set; }
+    public string? Reference { get; set; }
+    public DateTime PostingDate { get; set; }
+}
+
+/// <summary>Result of allocating submitted future payments and draft PDCs against a voucher's outstanding balance.</summary>
+public readonly record struct AgingFutureAndDraftAllocation(
+    decimal FutureAmount,
+    string? FutureRef,
+    decimal DraftPaymentAmount,
+    string? DraftPaymentRef,
+    decimal RemainingBalance);
 
 public class AgingReport
 {

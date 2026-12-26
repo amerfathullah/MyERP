@@ -2,7 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder, FormArray, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { StockEntryFormComponent } from './stock-entry-form.component';
 import { StockEntryService } from '../../proxy/inventory/stock-entry.service';
@@ -375,6 +375,94 @@ describe('StockEntryFormComponent warehouse scoping', () => {
     expect(warehouseMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
     expect(mfgMock.getWorkOrderList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
     expect(mfgMock.getBomList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
+  });
+});
+
+describe('StockEntryFormComponent Material Receipt rate refresh & stale response guard (ERPNext PR #72493)', () => {
+  function createComponent(stockBalanceMock: any) {
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: {} } } },
+        { provide: StockEntryService, useValue: { get: vi.fn(), create: vi.fn(), update: vi.fn() } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ManufacturingService, useValue: { getWorkOrderList: vi.fn().mockReturnValue(of({ items: [] })), getBomList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: StockBalanceService, useValue: stockBalanceMock },
+      ],
+    });
+    return runInInjectionContext(injector, () => new StockEntryFormComponent());
+  }
+
+  it('refreshes fetched Material Receipt rate on target warehouse change while preserving a user-typed or retyped rate', () => {
+    const stockBalanceMock = {
+      getItemStock: vi.fn().mockReturnValue(of([
+        { warehouseId: 'wh-1', actualQty: 10, reservedQty: 0, projectedQty: 10, valuationRate: 100 },
+        { warehouseId: 'wh-2', actualQty: 5, reservedQty: 0, projectedQty: 5, valuationRate: 150 },
+      ])),
+    };
+    const comp = createComponent(stockBalanceMock);
+    comp.form.patchValue({ entryType: 'MaterialReceipt', targetWarehouse: 'wh-1' });
+    comp.addItem();
+    comp.items.at(0).patchValue({ itemId: 'item-1', qty: 2 });
+    comp.onItemSelected(0, { id: 'item-1', itemName: 'Widget', uom: 'Nos', standardBuyingPrice: 80 } as any);
+
+    // Initial fetch from wh-1 sets fetched rate 100
+    expect(comp.items.at(0).get('basicRate')?.value).toBe(100);
+    expect(comp.items.at(0).get('fetchedBasicRate')?.value).toBe(100);
+
+    // Changing target warehouse to wh-2 refreshes fetched rate to 150
+    comp.form.patchValue({ targetWarehouse: 'wh-2' });
+    comp.items.at(0).patchValue({ targetWarehouseId: '' });
+    comp.onHeaderWarehouseChanged();
+    expect(comp.items.at(0).get('basicRate')?.value).toBe(150);
+    expect(comp.items.at(0).get('fetchedBasicRate')?.value).toBe(150);
+
+    // User clears rate to 0, then retypes 150 (same as fetched) -> must be treated as typed, not fetched
+    comp.items.at(0).patchValue({ basicRate: 0 });
+    comp.onRateChanged(0);
+    expect(comp.items.at(0).get('fetchedBasicRate')?.value).toBe(0);
+
+    comp.items.at(0).patchValue({ basicRate: 150 });
+    comp.onRateChanged(0);
+    expect(comp.items.at(0).get('fetchedBasicRate')?.value).toBe(0);
+
+    // Changing warehouse back to wh-1 keeps user-retyped 150
+    comp.form.patchValue({ targetWarehouse: 'wh-1' });
+    comp.onHeaderWarehouseChanged();
+    expect(comp.items.at(0).get('basicRate')?.value).toBe(150);
+  });
+
+  it('ignores stale async getItemStock replies after row warehouse or item changes', () => {
+    const firstReply$ = new Subject<any[]>();
+    const secondReply$ = new Subject<any[]>();
+    const stockBalanceMock = {
+      getItemStock: vi.fn()
+        .mockReturnValueOnce(firstReply$.asObservable())
+        .mockReturnValueOnce(secondReply$.asObservable()),
+    };
+    const comp = createComponent(stockBalanceMock);
+    comp.form.patchValue({ entryType: 'MaterialReceipt', targetWarehouse: 'wh-1' });
+    comp.addItem();
+    comp.items.at(0).patchValue({ itemId: 'item-1', qty: 1, targetWarehouseId: '' });
+
+    // Trigger first fetch for wh-1 (still in-flight)
+    comp.fetchStockAndRateForItem(0, 'item-1');
+
+    // Switch warehouse to wh-2 and trigger second fetch
+    comp.form.patchValue({ targetWarehouse: 'wh-2' });
+    comp.fetchStockAndRateForItem(0, 'item-1');
+
+    // Second reply arrives first (wh-2 -> rate 200)
+    secondReply$.next([{ warehouseId: 'wh-2', actualQty: 5, reservedQty: 0, projectedQty: 5, valuationRate: 200 }]);
+    expect(comp.items.at(0).get('basicRate')?.value).toBe(200);
+
+    // Stale first reply for wh-1 arrives late (rate 50) -> MUST be ignored
+    firstReply$.next([{ warehouseId: 'wh-1', actualQty: 10, reservedQty: 0, projectedQty: 10, valuationRate: 50 }]);
+    expect(comp.items.at(0).get('basicRate')?.value).toBe(200);
   });
 });
 

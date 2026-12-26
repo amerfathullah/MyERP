@@ -310,6 +310,31 @@ public class PaymentScheduleValidationService : DomainService
             && isUpdatingPartyDetails
             && existingScheduleCount > 0;
     }
+
+    /// <summary>
+    /// Builds/recalculates the payment schedule FIRST and THEN resolves the document's <c>DueDate</c>
+    /// from the built schedule per ERPNext PR #71718 (<c>payment_schedule.py</c>: run
+    /// <c>set_payment_schedule()</c> before <c>set_due_date()</c>) so the header due date reflects
+    /// the latest generated schedule terms instead of stale or empty rows.
+    /// </summary>
+    public (IReadOnlyList<RecalculatedScheduleEntry> Schedule, DateTime DueDate) BuildScheduleAndResolveDueDate(
+        IReadOnlyList<PaymentScheduleInput> entries,
+        decimal grandTotal,
+        DateTime postingDate,
+        decimal exchangeRate = 1m,
+        bool keepSettled = false)
+    {
+        var schedule = RecalculateAmounts(entries, grandTotal, exchangeRate, keepSettled);
+        var builtInputs = schedule.Select(s => new PaymentScheduleInput
+        {
+            DueDate = s.DueDate,
+            InvoicePortion = s.InvoicePortion,
+            PaymentAmount = s.PaymentAmount,
+        }).ToList();
+
+        var dueDate = ResolveDueDate(builtInputs, postingDate);
+        return (schedule, dueDate);
+    }
 }
 
 // --- Supporting types ---
