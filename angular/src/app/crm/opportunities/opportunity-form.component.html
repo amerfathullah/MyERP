@@ -98,7 +98,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (row of items.controls; track $index; let i = $index) {
+              @for (row of items.controls; track row; let i = $index) {
                 <tr [formGroup]="$any(row)">
                   <td><input type="text" class="form-control form-control-sm" formControlName="description" /></td>
                   <td><input type="number" class="form-control form-control-sm" formControlName="quantity" min="0.01" step="0.01" /></td>

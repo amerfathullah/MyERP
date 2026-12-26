@@ -53,7 +53,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <table class="table table-sm">
               <thead><tr><th>{{ '::Name' | abpLocalization }}</th><th>{{ '::Min' | abpLocalization }}</th><th>{{ '::Max' | abpLocalization }}</th><th>{{ '::BlockPO' | abpLocalization }}</th><th>{{ '::BlockRFQ' | abpLocalization }}</th><th></th></tr></thead>
               <tbody>
-                @for (s of standings.controls; track $index; let i = $index) {
+                @for (s of standings.controls; track s; let i = $index) {
                   <tr [formGroup]="$any(s)">
                     <td><input type="text" class="form-control form-control-sm" formControlName="name"></td>
                     <td><input type="number" class="form-control form-control-sm" formControlName="minScore" style="width:70px"></td>
@@ -79,7 +79,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <table class="table table-sm">
               <thead><tr><th>{{ '::Name' | abpLocalization }}</th><th>{{ '::WeightPercent' | abpLocalization }}</th><th>{{ '::MaxScore' | abpLocalization }}</th><th></th></tr></thead>
               <tbody>
-                @for (c of criteria.controls; track $index; let i = $index) {
+                @for (c of criteria.controls; track c; let i = $index) {
                   <tr [formGroup]="$any(c)">
                     <td><input type="text" class="form-control form-control-sm" formControlName="name"></td>
                     <td><input type="number" class="form-control form-control-sm" formControlName="weight" style="width:70px"></td>

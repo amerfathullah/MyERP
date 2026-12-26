@@ -72,7 +72,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     </tr>
                   </thead>
                   <tbody formArrayName="objectives">
-                    @for (obj of objectivesArray.controls; track $index; let i = $index) {
+                    @for (obj of objectivesArray.controls; track obj; let i = $index) {
                       <tr [formGroupName]="i">
                         <td>
                           <input type="text" class="form-control form-control-sm" formControlName="objective" />

@@ -62,7 +62,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   </tr>
                 </thead>
                 <tbody formArrayName="items">
-                  @for (item of itemsArray.controls; track $index) {
+                  @for (item of itemsArray.controls; track item) {
                     <tr [formGroupName]="$index">
                       <td>
                         <select class="form-select form-select-sm" formControlName="employeeId" (change)="onEmployeeChange($index)">

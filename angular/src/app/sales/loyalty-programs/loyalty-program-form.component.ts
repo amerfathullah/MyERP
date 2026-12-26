@@ -58,7 +58,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <th></th>
             </tr></thead>
             <tbody>
-              @for (tier of tiers.controls; track $index; let i = $index) {
+              @for (tier of tiers.controls; track tier; let i = $index) {
                 <tr [formGroup]="$any(tier)">
                   <td><input type="text" class="form-control form-control-sm" formControlName="tierName"></td>
                   <td><input type="number" class="form-control form-control-sm" formControlName="minSpent" step="100"></td>

@@ -88,7 +88,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 </tr>
               </thead>
               <tbody formArrayName="items">
-                @for (item of itemsArray.controls; track $index; let i = $index) {
+                @for (item of itemsArray.controls; track item; let i = $index) {
                   <tr [formGroupName]="i">
                     <td>
                       <select class="form-select form-select-sm" formControlName="itemId">
@@ -317,6 +317,7 @@ export class PickListFormComponent implements OnInit {
 
     this.service.create(dto).subscribe({
       next: (created) => {
+        this.form.markAsPristine();
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/inventory/pick-lists', created.id]);
       },

@@ -87,7 +87,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (row of items.controls; track $index; let i = $index) {
+              @for (row of items.controls; track row; let i = $index) {
                 <tr [formGroup]="$any(row)">
                   <td>
                     <select class="form-select form-select-sm" formControlName="itemId" (change)="onItemSelected(i, $safeNavigationMigration($any(row).get('itemId')?.value))">

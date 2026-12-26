@@ -109,7 +109,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 </tr>
               </thead>
               <tbody formArrayName="payments">
-                @for (p of payments.controls; track $index; let i = $index) {
+                @for (p of payments.controls; track p; let i = $index) {
                   <tr [formGroupName]="i">
                     <td>
                       <input type="text" class="form-control form-control-sm" formControlName="modeOfPayment" [readonly]="isSubmitted">

@@ -95,7 +95,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (row of lines.controls; track $index; let i = $index) {
+              @for (row of lines.controls; track row; let i = $index) {
                 <tr [formGroup]="$any(row)">
                   <td>
                     <app-link-picker

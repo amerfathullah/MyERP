@@ -154,7 +154,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (row of items.controls; track $index; let i = $index) {
+              @for (row of items.controls; track row; let i = $index) {
                 <tr [formGroup]="$any(row)">
                   <td>
                     <app-item-picker formControlName="itemId" (itemSelected)="onItemSelected(i, $event)" />

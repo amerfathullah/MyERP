@@ -64,7 +64,7 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
           <table class="table table-sm">
             <thead><tr><th>{{ '::DayOfWeek' | abpLocalization }}</th><th>{{ '::StartTime' | abpLocalization }}</th><th>{{ '::EndTime' | abpLocalization }}</th><th></th></tr></thead>
             <tbody formArrayName="availabilityOfSlots">
-              @for (row of availabilityOfSlots.controls; track $index; let i = $index) {
+              @for (row of availabilityOfSlots.controls; track row; let i = $index) {
                 <tr [formGroupName]="i">
                   <td>
                     <select class="form-select form-select-sm" formControlName="dayOfWeek">

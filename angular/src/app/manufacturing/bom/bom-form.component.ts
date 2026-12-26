@@ -82,7 +82,7 @@ import { ItemPickerComponent } from '../../shared/components/item-picker/item-pi
                 </tr>
               </thead>
               <tbody formArrayName="materials">
-                @for (mat of materials.controls; track $index; let i = $index) {
+                @for (mat of materials.controls; track mat; let i = $index) {
                   <tr [formGroupName]="i">
                     <td class="ps-3">
                       <app-item-picker formControlName="itemId" [companyId]="form.get('companyId')?.value || null"
@@ -131,7 +131,7 @@ import { ItemPickerComponent } from '../../shared/components/item-picker/item-pi
                 </tr>
               </thead>
               <tbody>
-                @for (op of operations.controls; track $index; let i = $index) {
+                @for (op of operations.controls; track op; let i = $index) {
                   <tr [formGroup]="$any(op)">
                     <td><input type="number" class="form-control form-control-sm" formControlName="sequenceId" min="1" /></td>
                     <td><input type="text" class="form-control form-control-sm" formControlName="description" [placeholder]="'::OperationName' | abpLocalization" /></td>
@@ -199,7 +199,7 @@ import { ItemPickerComponent } from '../../shared/components/item-picker/item-pi
                 </tr>
               </thead>
               <tbody formArrayName="secondaryItems">
-                @for (si of secondaryItems.controls; track $index; let i = $index) {
+                @for (si of secondaryItems.controls; track si; let i = $index) {
                   <tr [formGroupName]="i">
                     <td class="ps-3">
                       <app-item-picker formControlName="itemId" [companyId]="form.get('companyId')?.value || null"

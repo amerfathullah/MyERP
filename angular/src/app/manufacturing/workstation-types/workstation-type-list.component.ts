@@ -88,7 +88,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <table class="table table-sm">
                 <thead><tr><th>{{ '::Component' | abpLocalization }}</th><th>{{ '::CostPerHour' | abpLocalization }}</th><th></th></tr></thead>
                 <tbody formArrayName="costs">
-                  @for (c of costs.controls; track $index) {
+                  @for (c of costs.controls; track c) {
                     <tr [formGroupName]="$index">
                       <td><input class="form-control form-control-sm" formControlName="component" /></td>
                       <td><input type="number" class="form-control form-control-sm" formControlName="operatingCost" /></td>

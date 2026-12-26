@@ -137,7 +137,7 @@ export function mapCandidateEntries(items: CandidatePaymentEntryDto[] | undefine
               </tr>
             </thead>
             <tbody formArrayName="references">
-              @for (row of references.controls; track $index; let i = $index) {
+              @for (row of references.controls; track row; let i = $index) {
                 <tr [formGroupName]="i">
                   <td>
                     <select class="form-select form-select-sm" formControlName="supplierId">

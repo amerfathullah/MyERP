@@ -68,7 +68,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 </tr>
               </thead>
               <tbody formArrayName="items">
-                @for (comp of componentsArray.controls; track $index; let i = $index) {
+                @for (comp of componentsArray.controls; track comp; let i = $index) {
                   <tr [formGroupName]="i">
                     <td>
                       <select class="form-select form-select-sm" formControlName="itemId" (change)="onComponentItemSelected(i)">
@@ -179,6 +179,7 @@ export class ProductBundleFormComponent implements OnInit {
 
     this.service.create(dto as any).subscribe({
       next: () => {
+        this.form.markAsPristine();
         this.toaster.success('::SuccessfullyCreated');
         this.router.navigate(['/sales/product-bundles']);
       },

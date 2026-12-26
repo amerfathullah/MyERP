@@ -144,7 +144,7 @@
             @if (barcodesArray.length === 0) {
               <p class="text-muted small mb-0">{{ '::NoBarcodesYet' | abpLocalization }}</p>
             }
-            @for (row of barcodesArray.controls; track $index) {
+            @for (row of barcodesArray.controls; track row) {
               <div class="row align-items-center mb-2" [formGroupName]="$index">
                 <div class="col-5">
                   <input type="text" class="form-control form-control-sm" formControlName="barcode" [placeholder]="'::Barcode' | abpLocalization" />
@@ -182,7 +182,7 @@
             @if (suppliersArray.length === 0) {
               <p class="text-muted small mb-0">{{ '::NoSuppliersYet' | abpLocalization }}</p>
             }
-            @for (row of suppliersArray.controls; track $index) {
+            @for (row of suppliersArray.controls; track row) {
               <div class="row align-items-center mb-2" [formGroupName]="$index">
                 <div class="col-6">
                   <select class="form-select form-select-sm" formControlName="supplierId">
@@ -215,7 +215,7 @@
             @if (customerDetailsArray.length === 0) {
               <p class="text-muted small mb-0">{{ '::NoCustomerItemCodesYet' | abpLocalization }}</p>
             }
-            @for (row of customerDetailsArray.controls; track $index) {
+            @for (row of customerDetailsArray.controls; track row) {
               <div class="row align-items-center mb-2" [formGroupName]="$index">
                 <div class="col-6">
                   <select class="form-select form-select-sm" formControlName="customerId">
@@ -248,7 +248,7 @@
             @if (reordersArray.length === 0) {
               <p class="text-muted small mb-0">{{ '::NoWarehouseReordersYet' | abpLocalization }}</p>
             }
-            @for (row of reordersArray.controls; track $index) {
+            @for (row of reordersArray.controls; track row) {
               <div class="row align-items-center mb-2" [formGroupName]="$index">
                 <div class="col-3">
                   <select class="form-select form-select-sm" formControlName="warehouseId">

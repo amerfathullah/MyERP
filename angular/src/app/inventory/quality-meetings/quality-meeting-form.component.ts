@@ -105,7 +105,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
                 <div class="card-body p-0">
                   <table class="table table-sm mb-0">
                     <tbody formArrayName="agendas">
-                      @for (a of agendasArray.controls; track $index; let i = $index) {
+                      @for (a of agendasArray.controls; track a; let i = $index) {
                         <tr [formGroupName]="i">
                           <td><input type="text" class="form-control form-control-sm" formControlName="agenda" /></td>
                           <td style="width: 60px" class="text-center">
@@ -137,7 +137,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
                       </tr>
                     </thead>
                     <tbody formArrayName="minutes">
-                      @for (m of minutesArray.controls; track $index; let i = $index) {
+                      @for (m of minutesArray.controls; track m; let i = $index) {
                         <tr [formGroupName]="i">
                           <td><input type="text" class="form-control form-control-sm" formControlName="discussion" /></td>
                           <td><input type="text" class="form-control form-control-sm" formControlName="actionPlan" /></td>

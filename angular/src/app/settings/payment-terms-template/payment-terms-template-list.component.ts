@@ -38,7 +38,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     <th></th>
                   </tr></thead>
                   <tbody>
-                    @for (term of termsArray.controls; track $index) {
+                    @for (term of termsArray.controls; track term) {
                       <tr [formGroup]="$any(term)">
                         <td><input class="form-control form-control-sm" type="number" formControlName="dueDateDays" /></td>
                         <td><input class="form-control form-control-sm" type="number" formControlName="invoicePortion" /></td>

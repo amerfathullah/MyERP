@@ -80,7 +80,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 </tr>
               </thead>
               <tbody formArrayName="reqParams">
-                @for (p of reqParams.controls; track $index; let i = $index) {
+                @for (p of reqParams.controls; track p; let i = $index) {
                   <tr [formGroupName]="i">
                     <td><input type="text" class="form-control form-control-sm" formControlName="key"></td>
                     <td><input type="text" class="form-control form-control-sm" formControlName="value"></td>
@@ -111,7 +111,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 </tr>
               </thead>
               <tbody formArrayName="resultKeys">
-                @for (r of resultKeys.controls; track $index; let i = $index) {
+                @for (r of resultKeys.controls; track r; let i = $index) {
                   <tr [formGroupName]="i">
                     <td><input type="text" class="form-control form-control-sm" formControlName="key"></td>
                     <td class="text-center">

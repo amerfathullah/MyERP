@@ -101,7 +101,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               </tr>
             </thead>
             <tbody formArrayName="suppliers">
-              @for (row of suppliersArray.controls; track $index; let i = $index) {
+              @for (row of suppliersArray.controls; track row; let i = $index) {
                 <tr [formGroupName]="i">
                   <td>
                     <select class="form-select form-select-sm" formControlName="supplierId">

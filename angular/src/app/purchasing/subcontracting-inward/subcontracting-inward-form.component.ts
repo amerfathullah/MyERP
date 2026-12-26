@@ -103,7 +103,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
                 </tr>
               </thead>
               <tbody formArrayName="items">
-                @for (itemCtrl of itemsArray.controls; track $index; let i = $index) {
+                @for (itemCtrl of itemsArray.controls; track itemCtrl; let i = $index) {
                   <tr [formGroupName]="i">
                     <td>
                       <select class="form-select form-select-sm" formControlName="itemId">

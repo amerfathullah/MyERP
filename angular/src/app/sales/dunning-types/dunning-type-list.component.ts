@@ -148,7 +148,7 @@ interface DunningTypeRow {
                   </tr>
                 </thead>
                 <tbody formArrayName="letterText">
-                  @for (row of letterTextArray.controls; track $index; let i = $index) {
+                  @for (row of letterTextArray.controls; track row; let i = $index) {
                     <tr [formGroupName]="i">
                       <td class="text-center text-muted">{{ i + 1 }}</td>
                       <td><input class="form-control form-control-sm" formControlName="language" [placeholder]="'::Placeholder:LanguageCodeSample' | abpLocalization" /></td>

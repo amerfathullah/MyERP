@@ -113,7 +113,7 @@
               </tr>
             </thead>
             <tbody formArrayName="items">
-              @for (item of items.controls; track $index; let i = $index) {
+              @for (item of items.controls; track item; let i = $index) {
                 <tr [formGroupName]="i">
                   <td>
                     <select class="form-select form-select-sm" formControlName="itemId" (change)="onItemSelected(i)">

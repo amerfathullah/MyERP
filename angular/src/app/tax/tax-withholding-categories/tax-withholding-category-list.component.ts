@@ -166,7 +166,7 @@ interface TaxWithholdingCategoryRow {
                   </tr>
                 </thead>
                 <tbody formArrayName="rates">
-                  @for (row of ratesArray.controls; track $index; let i = $index) {
+                  @for (row of ratesArray.controls; track row; let i = $index) {
                     <tr [formGroupName]="i">
                       <td class="text-center text-muted">{{ i + 1 }}</td>
                       <td><input class="form-control form-control-sm" type="date" formControlName="fromDate" /></td>
@@ -197,7 +197,7 @@ interface TaxWithholdingCategoryRow {
                   </tr>
                 </thead>
                 <tbody formArrayName="accounts">
-                  @for (row of accountsArray.controls; track $index; let i = $index) {
+                  @for (row of accountsArray.controls; track row; let i = $index) {
                     <tr [formGroupName]="i">
                       <td class="text-center text-muted">{{ i + 1 }}</td>
                       <td>

@@ -74,7 +74,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     </tr>
                   </thead>
                   <tbody formArrayName="steps">
-                    @for (step of stepsArray.controls; track $index; let i = $index) {
+                    @for (step of stepsArray.controls; track step; let i = $index) {
                       <tr [formGroupName]="i">
                         <td>
                           <input type="number" class="form-control form-control-sm" formControlName="sequence" />

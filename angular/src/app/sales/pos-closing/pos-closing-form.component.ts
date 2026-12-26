@@ -98,7 +98,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 </tr>
               </thead>
               <tbody formArrayName="payments">
-                @for (payment of paymentsArray.controls; track $index; let i = $index) {
+                @for (payment of paymentsArray.controls; track payment; let i = $index) {
                   <tr [formGroupName]="i">
                     <td>
                       <select class="form-select form-select-sm" formControlName="modeOfPaymentId">
@@ -305,6 +305,7 @@ export class PosClosingFormComponent implements OnInit {
 
     this.service.create(dto as any).subscribe({
       next: (created) => {
+        this.form.markAsPristine();
         this.toaster.success(this.l('::SuccessfullyCreated'));
         this.router.navigate(['/sales/pos-closing', created.id]);
       },

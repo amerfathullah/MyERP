@@ -41,7 +41,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <button type="button" class="btn btn-sm btn-outline-primary" (click)="addTerm()"><i class="fa fa-plus"></i></button>
           </div>
           <div formArrayName="fulfilmentTerms">
-            @for (row of fulfilmentTerms.controls; track $index; let i = $index) {
+            @for (row of fulfilmentTerms.controls; track row; let i = $index) {
               <div class="input-group input-group-sm mb-2" [formGroupName]="i">
                 <input type="text" class="form-control" formControlName="termText">
                 <button type="button" class="btn btn-outline-danger" (click)="removeTerm(i)"><i class="fa fa-trash"></i></button>

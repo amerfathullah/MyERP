@@ -183,7 +183,7 @@ interface TaxRow {
                   </tr>
                 </thead>
                 <tbody formArrayName="rows">
-                  @for (row of rowsArray.controls; track $index; let i = $index) {
+                  @for (row of rowsArray.controls; track row; let i = $index) {
                     <tr [formGroupName]="i">
                       <td class="text-center text-muted">{{ i + 1 }}</td>
                       <td>

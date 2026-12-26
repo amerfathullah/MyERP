@@ -118,7 +118,7 @@ import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.dir
                   </tr>
                 </thead>
                 <tbody formArrayName="details">
-                  @for (row of details.controls; track $index; let i = $index) {
+                  @for (row of details.controls; track row; let i = $index) {
                     <tr [formGroupName]="i">
                       <td><input type="text" class="form-control form-control-sm" formControlName="activityType"></td>
                       <td><input type="number" class="form-control form-control-sm text-end" formControlName="hours" step="0.5"></td>

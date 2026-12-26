@@ -75,7 +75,7 @@ const VOUCHER_TYPES: { value: number; key: string }[] = [
                 <th></th>
               </tr></thead>
               <tbody>
-                @for (row of lines.controls; track $index) {
+                @for (row of lines.controls; track row) {
                   <tr [formGroupName]="$index">
                     <td>
                       <select class="form-select form-select-sm" formControlName="accountId">

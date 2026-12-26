@@ -70,7 +70,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 </tr>
               </thead>
               <tbody formArrayName="purposes">
-                @for (purpose of purposes.controls; track $index) {
+                @for (purpose of purposes.controls; track purpose) {
                   <tr [formGroupName]="$index">
                     <td><input type="text" class="form-control form-control-sm" formControlName="itemName" /></td>
                     <td><input type="text" class="form-control form-control-sm" formControlName="workDone" /></td>

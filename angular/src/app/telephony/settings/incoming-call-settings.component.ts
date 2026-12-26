@@ -67,7 +67,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   </tr>
                 </thead>
                 <tbody formArrayName="schedules">
-                  @for (slot of schedulesArray.controls; track $index; let i = $index) {
+                  @for (slot of schedulesArray.controls; track slot; let i = $index) {
                     <tr [formGroupName]="i">
                       <td>
                         <select class="form-select form-select-sm" formControlName="dayOfWeek">

@@ -86,7 +86,7 @@ import type { SupplierDto } from '../../proxy/purchasing/models';
                   </tr>
                 </thead>
                 <tbody formArrayName="timeslots">
-                  @for (slot of timeslotsArray.controls; track $index; let i = $index) {
+                  @for (slot of timeslotsArray.controls; track slot; let i = $index) {
                     <tr [formGroupName]="i">
                       <td>
                         <select class="form-select form-select-sm" formControlName="dayOfWeek">

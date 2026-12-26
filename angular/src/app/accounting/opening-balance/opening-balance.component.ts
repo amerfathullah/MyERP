@@ -106,7 +106,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 </tr>
               </thead>
               <tbody formArrayName="lines">
-                @for (line of jeLines.controls; track $index) {
+                @for (line of jeLines.controls; track line) {
                   <tr [formGroupName]="$index">
                     <td>
                       <select class="form-select form-select-sm" formControlName="accountId">

@@ -126,7 +126,7 @@ interface ItemTaxTemplateDetailRow {
                   </tr>
                 </thead>
                 <tbody formArrayName="details">
-                  @for (row of detailsArray.controls; track $index; let i = $index) {
+                  @for (row of detailsArray.controls; track row; let i = $index) {
                     <tr [formGroupName]="i">
                       <td class="text-center text-muted">{{ i + 1 }}</td>
                       <td>

@@ -51,7 +51,7 @@
           <div class="mt-3">
             <h6 class="mb-2"><i class="fa fa-random me-2"></i>Alternative Items</h6>
             <small class="text-muted d-block mb-2">An alternative is an offer for the row above it and is left out of the totals.</small>
-            @for (ctrl of items.controls; track $index) {
+            @for (ctrl of items.controls; track ctrl) {
               @if ($index > 0 && ctrl.get('itemId')?.value) {
                 <div class="form-check">
                   <input class="form-check-input" type="checkbox" [id]="'alt' + $index"

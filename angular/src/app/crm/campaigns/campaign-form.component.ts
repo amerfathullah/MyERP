@@ -39,7 +39,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           <table class="table table-sm">
             <thead><tr><th>{{ '::EmailTemplateId' | abpLocalization }}</th><th>{{ '::SendAfterDays' | abpLocalization }}</th><th></th></tr></thead>
             <tbody formArrayName="emailSchedules">
-              @for (row of emailSchedules.controls; track $index; let i = $index) {
+              @for (row of emailSchedules.controls; track row; let i = $index) {
                 <tr [formGroupName]="i">
                   <td>
                     <select class="form-select form-select-sm" formControlName="emailTemplateId">

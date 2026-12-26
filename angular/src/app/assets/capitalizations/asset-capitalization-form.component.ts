@@ -74,7 +74,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   </tr>
                 </thead>
                 <tbody formArrayName="stockItems">
-                  @for (row of stockItems.controls; track $index; let i = $index) {
+                  @for (row of stockItems.controls; track row; let i = $index) {
                     <tr [formGroupName]="i">
                       <td>
                         <select class="form-select form-select-sm" formControlName="itemId" (change)="onStockItemSelected(i)">
@@ -130,7 +130,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   </tr>
                 </thead>
                 <tbody formArrayName="serviceItems">
-                  @for (row of serviceItems.controls; track $index; let i = $index) {
+                  @for (row of serviceItems.controls; track row; let i = $index) {
                     <tr [formGroupName]="i">
                       <td>
                         <select class="form-select form-select-sm" formControlName="itemId" (change)="onServiceItemSelected(i)">
@@ -181,7 +181,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   </tr>
                 </thead>
                 <tbody formArrayName="consumedAssets">
-                  @for (row of consumedAssets.controls; track $index; let i = $index) {
+                  @for (row of consumedAssets.controls; track row; let i = $index) {
                     <tr [formGroupName]="i">
                       <td>
                         <select class="form-select form-select-sm" formControlName="assetId" (change)="onConsumedAssetSelected(i)">

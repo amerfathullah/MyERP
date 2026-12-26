@@ -79,7 +79,7 @@
         @if (items.length > 0) {
           <div class="mt-3">
             <h6 class="mb-2"><i class="fa fa-truck me-2"></i>Drop Ship</h6>
-            @for (ctrl of items.controls; track $index) {
+            @for (ctrl of items.controls; track ctrl) {
               @if (ctrl.get('itemId')?.value) {
                 <div class="row g-2 align-items-center mb-1">
                   <div class="col-md-4 text-truncate">{{ ctrl.get('description')?.value || ctrl.get('itemName')?.value || ctrl.get('itemId')?.value }}</div>
@@ -106,7 +106,7 @@
             }
           </div>
           <div class="mt-2 d-flex flex-wrap gap-2">
-            @for (ctrl of items.controls; track $index) {
+            @for (ctrl of items.controls; track ctrl) {
               @if (ctrl.get('itemId')?.value) {
                 <app-stock-availability
                   [itemId]="ctrl.get('itemId')!.value"

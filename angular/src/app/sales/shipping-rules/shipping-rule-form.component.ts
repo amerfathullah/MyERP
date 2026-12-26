@@ -57,7 +57,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <table class="table table-sm">
               <thead><tr><th>{{ '::From' | abpLocalization }}</th><th>{{ '::ToZeroCatchAll' | abpLocalization }}</th><th>{{ '::Amount' | abpLocalization }}</th><th></th></tr></thead>
               <tbody>
-                @for (cond of conditions.controls; track $index; let i = $index) {
+                @for (cond of conditions.controls; track cond; let i = $index) {
                   <tr [formGroup]="$any(cond)">
                     <td><input type="number" class="form-control form-control-sm" formControlName="fromValue"></td>
                     <td><input type="number" class="form-control form-control-sm" formControlName="toValue"></td>

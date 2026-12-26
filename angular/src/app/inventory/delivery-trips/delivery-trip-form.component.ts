@@ -129,7 +129,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   </tr>
                 </thead>
                 <tbody>
-                  @for (stop of deliveryStops.controls; track $index) {
+                  @for (stop of deliveryStops.controls; track stop) {
                     <tr [formGroupName]="$index">
                       <td class="text-center">{{ $index + 1 }}</td>
                       <td>

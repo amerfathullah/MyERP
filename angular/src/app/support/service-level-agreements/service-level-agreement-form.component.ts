@@ -65,7 +65,7 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
           <table class="table table-sm">
             <thead><tr><th>{{ '::PriorityName' | abpLocalization }}</th><th>{{ '::ResponseTimeHours' | abpLocalization }}</th><th>{{ '::ResolutionTimeHours' | abpLocalization }}</th><th></th></tr></thead>
             <tbody formArrayName="priorities">
-              @for (row of priorities.controls; track $index; let i = $index) {
+              @for (row of priorities.controls; track row; let i = $index) {
                 <tr [formGroupName]="i">
                   <td><input type="text" class="form-control form-control-sm" formControlName="priorityName" [placeholder]="'::Placeholder:PriorityLevels' | abpLocalization"></td>
                   <td><input type="number" class="form-control form-control-sm" formControlName="responseTimeHours" min="0"></td>
@@ -85,7 +85,7 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
           <table class="table table-sm">
             <thead><tr><th>{{ '::DayOfWeek' | abpLocalization }}</th><th>{{ '::StartTime' | abpLocalization }}</th><th>{{ '::EndTime' | abpLocalization }}</th><th></th></tr></thead>
             <tbody formArrayName="serviceDays">
-              @for (row of serviceDays.controls; track $index; let i = $index) {
+              @for (row of serviceDays.controls; track row; let i = $index) {
                 <tr [formGroupName]="i">
                   <td>
                     <select class="form-select form-select-sm" formControlName="dayOfWeek">
