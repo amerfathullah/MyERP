@@ -1,6 +1,19 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder, FormArray, Validators } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { LocalizationService } from '@abp/ng.core';
+import { ToasterService } from '@abp/ng.theme.shared';
 import { PaymentEntryFormComponent } from './payment-entry-form.component';
+import { PaymentEntryService } from '../../proxy/accounting/payment-entry.service';
+import { BankAccountService } from '../../proxy/accounting/bank-account.service';
+import { AccountService } from '../../proxy/accounting/account.service';
+import { CustomerService } from '../../proxy/sales/customer.service';
+import { SupplierService } from '../../proxy/purchasing/supplier.service';
+import { CurrencyExchangeService } from '../../proxy/accounting/currency-exchange.service';
+import { ProjectService } from '../../proxy/projects/project.service';
+import { CostCenterService } from '../../proxy/accounting/cost-center.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { PaymentTaxChargeType } from '../../proxy/accounting/payment-tax-charge-type.enum';
 import { TaxAddDeduct } from '../../proxy/accounting/tax-add-deduct.enum';
 
@@ -409,6 +422,57 @@ describe('PaymentEntry form validation', () => {
       const edited = computeUnallocated(3000, 0, initial.recalculated);
       expect(edited.recalculated[0].taxAmount).toBe(300);
       expect(edited.unallocated).toBe(2700);
+    });
+  });
+
+  describe('company bank account selection (ERPNext PR #62093)', () => {
+    function createComponent(): PaymentEntryFormComponent {
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: {} } } },
+          { provide: PaymentEntryService, useValue: {} },
+          { provide: AccountService, useValue: {} },
+          { provide: CustomerService, useValue: {} },
+          { provide: SupplierService, useValue: {} },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+          { provide: CurrencyExchangeService, useValue: {} },
+          { provide: ProjectService, useValue: {} },
+          { provide: CostCenterService, useValue: {} },
+          { provide: BankAccountService, useValue: {} },
+        ],
+      });
+      return runInInjectionContext(injector, () => new PaymentEntryFormComponent());
+    }
+
+    it('updates paidToAccount on Receive and paidFromAccount on Pay when user selects bank account, while preserving Mode of Payment default on party auto-fill', () => {
+      const comp = createComponent();
+      comp.bankAccounts.set([
+        { id: 'ba-1', accountId: 'gl-bank-1', isDisabled: false } as any,
+        { id: 'ba-2', accountId: 'gl-bank-2', isDisabled: false } as any,
+      ]);
+
+      // Receive + explicit user selection -> sets paidToAccount even when modeOfPayment is set
+      comp.form.patchValue({ paymentType: 'Receive', modeOfPayment: 'Bank Draft', paidToAccount: 'gl-mop-default' });
+      expect(comp.applyCompanyBankAccountSelection('ba-1')).toBe(true);
+      expect(comp.form.get('paidToAccount')?.value).toBe('gl-bank-1');
+
+      // Party auto-fill with Mode of Payment default account -> preserves Mode of Payment account
+      comp.form.patchValue({ paidToAccount: 'gl-mop-default' });
+      expect(comp.applyCompanyBankAccountSelection('ba-2', { autoFilledFromParty: true, modeOfPaymentHasDefaultAccount: true })).toBe(false);
+      expect(comp.form.get('paidToAccount')?.value).toBe('gl-mop-default');
+
+      // Pay + explicit selection -> sets paidFromAccount
+      comp.form.patchValue({ paymentType: 'Pay', paidFromAccount: '' });
+      expect(comp.applyCompanyBankAccountSelection('ba-2')).toBe(true);
+      expect(comp.form.get('paidFromAccount')?.value).toBe('gl-bank-2');
+
+      // Internal Transfer -> returns false
+      comp.form.patchValue({ paymentType: 'InternalTransfer' });
+      expect(comp.applyCompanyBankAccountSelection('ba-1')).toBe(false);
     });
   });
 });

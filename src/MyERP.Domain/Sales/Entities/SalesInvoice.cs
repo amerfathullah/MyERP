@@ -1347,6 +1347,45 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         BaseTaxAmount = TaxAmount * ExchangeRate;
         BaseGrandTotal = GrandTotal * ExchangeRate;
     }
+
+    /// <summary>
+    /// Filters invoice rows subject to billing overflow checks per ERPNext PR #62630
+    /// (<c>status_updater.py</c>, <c>sales_invoice.py</c>, <c>purchase_invoice.py</c>):
+    /// - For return invoices where <paramref name="updateBilledAmountInOrder"/> is false, skips all rows
+    ///   (the return does not alter the order's billed amount).
+    /// - For return invoices on save/submit (not cancel), validates only rows where <c>qty * rate &gt; 0</c>
+    ///   (e.g., negative rate on negative qty adding to billing), using live <c>qty * rate</c>.
+    /// </summary>
+    public static List<T> FilterBillingOverflowRowsToValidate<T>(
+        IReadOnlyList<T>? rows,
+        Func<T, decimal> getQty,
+        Func<T, decimal> getRate,
+        bool isReturn,
+        bool isCancelling,
+        bool updateBilledAmountInOrder)
+    {
+        if (rows == null || rows.Count == 0)
+        {
+            return new List<T>();
+        }
+
+        if (!isReturn)
+        {
+            return rows.ToList();
+        }
+
+        if (!updateBilledAmountInOrder)
+        {
+            return new List<T>();
+        }
+
+        if (!isCancelling)
+        {
+            return rows.Where(r => (getQty(r) * getRate(r)) > 0m).ToList();
+        }
+
+        return rows.ToList();
+    }
 }
 
 public sealed record PosPaymentGlRowInput(Guid AccountId, decimal BaseAmount, decimal TransactionAmount);

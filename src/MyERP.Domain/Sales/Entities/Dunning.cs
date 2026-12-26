@@ -263,7 +263,98 @@ public class Dunning : FullAuditedAggregateRoot<Guid>, IMultiTenant
         return Math.Round(successorDunningAmount, precision, MidpointRounding.AwayFromZero)
             >= Math.Round(currentDunningAmount, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Finds a paid/resolved later Dunning notice that covers every installment and at least the charges
+    /// of this notice per ERPNext PR #62651 (<c>dunning.py: get_settled_successor</c>), preventing
+    /// duplicate fee/interest collection across sequential dunning notices.
+    /// </summary>
+    public static string? FindSettledSuccessorDunning(
+        Guid currentDunningId,
+        DateTime currentPostingDate,
+        decimal currentBaseDunningAmount,
+        IReadOnlySet<Guid>? currentPaymentScheduleIds,
+        IEnumerable<DunningSuccessorCandidate>? candidates,
+        int precision = 2)
+    {
+        if (currentPaymentScheduleIds == null || currentPaymentScheduleIds.Count == 0 || candidates == null)
+        {
+            return null;
+        }
+
+        foreach (var candidate in candidates)
+        {
+            if (candidate.Id == currentDunningId
+                || !candidate.IsSubmitted
+                || !candidate.IsSettled
+                || candidate.PostingDate.Date < currentPostingDate.Date
+                || candidate.PaymentScheduleIds == null)
+            {
+                continue;
+            }
+
+            if (IsSuccessorDunningAmountEligible(candidate.BaseDunningAmount, currentBaseDunningAmount, precision)
+                && candidate.PaymentScheduleIds.IsSupersetOf(currentPaymentScheduleIds))
+            {
+                return candidate.DunningNumber;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Computes unpaid base dunning amount per ERPNext PR #62651 (<c>dunning.py: get_unpaid_base_dunning_amount</c>):
+    /// returns <c>0</c> when a paid successor notice has already superseded this dunning notice unless
+    /// <paramref name="ignoreSuccessors"/> is <c>true</c>.
+    /// </summary>
+    public static decimal ResolveUnpaidBaseDunningAmount(
+        decimal baseDunningAmount,
+        decimal paidDunningAmount,
+        string? settledSuccessorDunningName,
+        bool ignoreSuccessors = false,
+        int precision = 2)
+    {
+        if (baseDunningAmount == 0m)
+        {
+            return 0m;
+        }
+
+        var unpaid = Math.Round(baseDunningAmount - paidDunningAmount, precision, MidpointRounding.AwayFromZero);
+        if (unpaid > 0m && !ignoreSuccessors && !string.IsNullOrWhiteSpace(settledSuccessorDunningName))
+        {
+            return 0m;
+        }
+
+        return unpaid;
+    }
+
+    /// <summary>
+    /// Blocks creating a Payment Entry against a Dunning notice that has already been settled through
+    /// a later successor notice per ERPNext PR #62651 (<c>payment_entry.py: get_payment_entry</c>).
+    /// </summary>
+    public static void ValidateDunningNotSupersededForPayment(
+        string dunningName,
+        string? settledSuccessorDunningName)
+    {
+        if (!string.IsNullOrWhiteSpace(settledSuccessorDunningName))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("dunning", dunningName)
+                .WithData("successor", settledSuccessorDunningName)
+                .WithData("detail", $"Dunning {dunningName} has already been settled through Dunning {settledSuccessorDunningName}.");
+        }
+    }
 }
+
+public sealed record DunningSuccessorCandidate(
+    Guid Id,
+    string DunningNumber,
+    DateTime PostingDate,
+    decimal BaseDunningAmount,
+    bool IsSubmitted,
+    bool IsSettled,
+    IReadOnlySet<Guid> PaymentScheduleIds);
 
 public sealed record DunningPrecisionTotals(
     IReadOnlyList<decimal> RowInterests,

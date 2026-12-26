@@ -445,6 +445,29 @@ public class PurchaseOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmen
 
         return (pendingQty, qtyToBill, pendingAmount);
     }
+
+    /// <summary>
+    /// Recomputes a Purchase Order row's <c>last_purchase_rate</c> in the row's transaction UOM and
+    /// order currency per ERPNext PR #63507 (<c>purchase_order.py: set_last_purchase_rate</c> &amp;
+    /// <c>child_item_update.py</c>): returns <c>0</c> when <paramref name="disableLastPurchaseRate"/>
+    /// is enabled; otherwise converts stock-UOM company-currency rate via <c>conversionFactor / exchangeRate</c>.
+    /// </summary>
+    public static decimal CalculateRowLastPurchaseRateInOrderUom(
+        decimal lastPurchaseRateInCompanyCurrency,
+        decimal orderExchangeRate,
+        decimal rowConversionFactor,
+        bool disableLastPurchaseRate = false,
+        int precision = 4)
+    {
+        if (disableLastPurchaseRate || lastPurchaseRateInCompanyCurrency <= 0m)
+        {
+            return 0m;
+        }
+
+        var fx = orderExchangeRate > 0m ? orderExchangeRate : 1m;
+        var cf = rowConversionFactor > 0m ? rowConversionFactor : 1m;
+        return Math.Round((lastPurchaseRateInCompanyCurrency * cf) / fx, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public class PurchaseOrderItem : CreationAuditedEntity<Guid>, IMultiTenant

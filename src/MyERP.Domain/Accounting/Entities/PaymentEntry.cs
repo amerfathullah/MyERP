@@ -667,6 +667,43 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         var signedRounding = rounding * (paymentType == PaymentType.Pay ? -1m : 1m);
         return (unallocated, Math.Round(signedRounding, differencePrecision, MidpointRounding.AwayFromZero));
     }
+
+    /// <summary>
+    /// Caps per-payment-term allocated amounts at the remaining invoice outstanding per ERPNext PR #63515
+    /// (<c>payment_entry.py: get_reference_as_per_payment_terms</c>): independently rounded multi-currency
+    /// payment terms can otherwise sum above the invoice's actual outstanding amount.
+    /// Supports both positive invoices and negative credit/debit notes symmetrically.
+    /// </summary>
+    public static List<(string PaymentTerm, decimal PaymentTermOutstanding, decimal AllocatedAmount)>
+        AllocatePaymentScheduleTermsWithinOutstanding(
+            decimal invoiceOutstanding,
+            IEnumerable<(string PaymentTerm, decimal PaymentTermOutstanding)>? scheduleTerms,
+            int precision = 2)
+    {
+        var results = new List<(string, decimal, decimal)>();
+        if (scheduleTerms == null)
+        {
+            return results;
+        }
+
+        var remainingOutstanding = invoiceOutstanding;
+        foreach (var (termName, termOutstanding) in scheduleTerms)
+        {
+            if (termOutstanding == 0m)
+            {
+                continue;
+            }
+
+            var allocated = termOutstanding > 0m
+                ? Math.Min(termOutstanding, remainingOutstanding)
+                : Math.Max(termOutstanding, remainingOutstanding);
+
+            remainingOutstanding = Math.Round(remainingOutstanding - allocated, precision, MidpointRounding.AwayFromZero);
+            results.Add((termName, termOutstanding, allocated));
+        }
+
+        return results;
+    }
 }
 
 // Domain Events

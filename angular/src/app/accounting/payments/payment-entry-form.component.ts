@@ -977,4 +977,45 @@ export class PaymentEntryFormComponent implements OnInit {
     }
   }
   hasUnsavedChanges(): boolean { return this.form.dirty; }
+
+  /**
+   * Resolves the account form control corresponding to the company's Bank Account for a Payment Type
+   * per ERPNext PR #62093 (<c>payment_entry.js: bank_account</c>): <c>paidFromAccount</c> for Pay,
+   * <c>paidToAccount</c> for Receive, and <c>null</c> for Internal Transfer.
+   */
+  static resolveBankAccountTargetField(paymentType: string | null | undefined): 'paidFromAccount' | 'paidToAccount' | null {
+    if (paymentType === 'Pay') return 'paidFromAccount';
+    if (paymentType === 'Receive') return 'paidToAccount';
+    return null;
+  }
+
+  /**
+   * Applies a selected company Bank Account's GL account to <c>paidFromAccount</c> (Pay) or
+   * <c>paidToAccount</c> (Receive) per ERPNext PR #62093:
+   * - Explicit user selection of a company bank account always updates the corresponding account field.
+   * - Auto-filled default bank account from party details preserves an existing Mode of Payment default account.
+   */
+  applyCompanyBankAccountSelection(
+    bankAccountId: string | null | undefined,
+    options?: {
+      autoFilledFromParty?: boolean;
+      modeOfPaymentHasDefaultAccount?: boolean;
+    },
+  ): boolean {
+    if (!bankAccountId) return false;
+    const paymentType = this.form.get('paymentType')?.value;
+    const targetField = PaymentEntryFormComponent.resolveBankAccountTargetField(paymentType);
+    if (!targetField) return false;
+
+    const bankAccount = this.bankAccounts().find(b => b.id === bankAccountId && !b.isDisabled);
+    if (!bankAccount?.accountId) return false;
+
+    const modeOfPayment = this.form.get('modeOfPayment')?.value;
+    if (options?.autoFilledFromParty && modeOfPayment && options?.modeOfPaymentHasDefaultAccount) {
+      return false;
+    }
+
+    this.form.patchValue({ [targetField]: bankAccount.accountId });
+    return true;
+  }
 }
