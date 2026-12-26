@@ -129,11 +129,15 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
               </tr></thead>
               <tbody>
                 @for (r of results()!.results ?? []; track r.documentId) {
-                  <tr [class.table-success]="r.success" [class.table-danger]="!r.success">
+                  <tr [class.table-success]="r.success" [class.table-warning]="isSkippedResult(r)" [class.table-danger]="!r.success && !isSkippedResult(r)">
                     <td>{{ r.documentNumber || r.documentId }}</td>
                     <td>
-                      <span class="badge" [class.bg-success]="r.success" [class.bg-danger]="!r.success">
-                        {{ (r.success ? '::Success' : '::Failed') | abpLocalization }}
+                      <span class="badge"
+                        [class.bg-success]="r.success"
+                        [class.bg-warning]="isSkippedResult(r)"
+                        [class.text-dark]="isSkippedResult(r)"
+                        [class.bg-danger]="!r.success && !isSkippedResult(r)">
+                        {{ (r.success ? '::Success' : isSkippedResult(r) ? '::Skipped' : '::Failed') | abpLocalization }}
                       </span>
                     </td>
                     <td class="font-monospace small">{{ r.lhdnUuid || '—' }}</td>
@@ -177,8 +181,13 @@ export class EInvoiceBatchSubmitComponent {
   });
 
   isSelectable(inv: any): boolean {
+    if (inv?.isSubmitToLhdn === false) return false;
     const status = inv?.eInvoiceStatus;
     return status !== 'Valid' && status !== 'Submitted' && status !== 'Pending';
+  }
+
+  isSkippedResult(r: any): boolean {
+    return !r?.success && !!r?.status;
   }
 
   loadInvoices(): void {
@@ -284,6 +293,9 @@ export class EInvoiceBatchSubmitComponent {
         }
         if ((r.failedCount ?? 0) > 0) {
           this.toaster.error({ key: '::DocumentsFailed', defaultValue: `${r.failedCount} document(s) failed` }, undefined, { messageLocalizationParams: [String(r.failedCount)] });
+        }
+        if ((r.skippedCount ?? 0) > 0 && (r.succeededCount ?? 0) === 0 && (r.failedCount ?? 0) === 0) {
+          this.toaster.warn('::LhdnSubmissionSkipped');
         }
       },
       error: (err: any) => {

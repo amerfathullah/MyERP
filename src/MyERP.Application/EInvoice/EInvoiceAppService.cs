@@ -475,6 +475,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 invoice.LhdnLongId = submission.LongId;
             if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
                 invoice.QrCodeUrl = submission.QrCodeUrl;
+            if (submission.ValidatedAt.HasValue)
+                invoice.LhdnValidationDate = submission.ValidatedAt;
             invoice.LhdnSubmissionId = submission.Id;
             invoice.LhdnSubmittedAt = DateTime.UtcNow;
             await _salesInvoiceRepository.UpdateAsync(invoice);
@@ -705,6 +707,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 invoice.LhdnLongId = submission.LongId;
             if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
                 invoice.QrCodeUrl = submission.QrCodeUrl;
+            if (submission.ValidatedAt.HasValue)
+                invoice.LhdnValidationDate = submission.ValidatedAt;
             await _salesInvoiceRepository.UpdateAsync(invoice);
             if (invoice.IsConsolidated)
             {
@@ -754,6 +758,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 child.LhdnLongId = submission.LongId;
             if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
                 child.QrCodeUrl = submission.QrCodeUrl;
+            if (submission.ValidatedAt.HasValue)
+                child.LhdnValidationDate = submission.ValidatedAt;
             if (updateSubmissionMeta)
             {
                 child.LhdnSubmissionId = submission.Id;

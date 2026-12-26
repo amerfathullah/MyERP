@@ -613,4 +613,72 @@ public abstract class PurchaseConversionAppServiceTests<TStartupModule> : MyERPA
             debitNote.Items[1].TaxAmount.ShouldBe(-18m);
         });
     }
+
+    [Fact]
+    public async Task MakePurchaseReceiptReturnAsync_PreservesUomConversionAndSplitsPriorReturnsAcrossDuplicateRows()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var supplierRepo = GetRequiredService<IRepository<Supplier, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var warehouseRepo = GetRequiredService<IRepository<Warehouse, Guid>>();
+            var prRepo = GetRequiredService<IRepository<PurchaseReceipt, Guid>>();
+            var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+            var conversionService = GetRequiredService<IPurchaseConversionAppService>();
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "PR Return UOM Co") { CurrencyCode = "MYR" }, autoSave: true);
+            var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "PR Return Supplier", company.TenantId), autoSave: true);
+            var wh = await warehouseRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "Main WH", company.TenantId) { WarehouseCode = "WH-PR-RET-UOM" }, autoSave: true);
+            var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "ITEM-PR-RET-UOM", "Boxed Widget", ItemType.Goods) { MaintainStock = true, Uom = "Unit" }, autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "PRS-UOM", "PurchaseReceipt", "PRU-"), autoSave: true);
+
+            var pr = new PurchaseReceipt(Guid.NewGuid(), company.Id, supplier.Id, wh.Id, "PR-UOM-001", DateTime.Today)
+            {
+                CurrencyCode = "USD",
+                ExchangeRate = 4.2m,
+            };
+            // Two duplicate item rows in Boxes (1 Box = 12 Units): Row 1 = 3 Boxes (36 Units), Row 2 = 2 Boxes (24 Units)
+            pr.AddItem(item.Id, "Widget Row 1", 3m, 120m, 18m, uom: "Box");
+            pr.Items[0].StockUom = "Unit";
+            pr.Items[0].ConversionFactor = 12m;
+            pr.AddItem(item.Id, "Widget Row 2", 2m, 120m, 12m, uom: "Box");
+            pr.Items[1].StockUom = "Unit";
+            pr.Items[1].ConversionFactor = 12m;
+            pr.Submit();
+            await prRepo.InsertAsync(pr, autoSave: true);
+
+            // Prior partial return of 1 Box (12 Units) => Row 1 has 2 Boxes remaining, Row 2 keeps all 2 Boxes remaining
+            var priorRet = new PurchaseReceipt(Guid.NewGuid(), company.Id, supplier.Id, wh.Id, "PR-UOM-RET-0", DateTime.Today)
+            {
+                IsReturn = true,
+                ReturnAgainstId = pr.Id,
+            };
+            priorRet.AddItem(item.Id, "Widget Row 1", -1m, 120m, -6m, uom: "Box");
+            priorRet.Items[0].StockUom = "Unit";
+            priorRet.Items[0].ConversionFactor = 12m;
+            priorRet.Submit();
+            await prRepo.InsertAsync(priorRet, autoSave: true);
+
+            var returnDto = await conversionService.MakePurchaseReceiptReturnAsync(pr.Id);
+            var retPr = await prRepo.GetAsync(returnDto.Id, includeDetails: true);
+
+            retPr.IsReturn.ShouldBeTrue();
+            retPr.CurrencyCode.ShouldBe("USD");
+            retPr.ExchangeRate.ShouldBe(4.2m);
+            retPr.Items.Count.ShouldBe(2);
+
+            retPr.Items[0].Quantity.ShouldBe(-2m);
+            retPr.Items[0].StockUom.ShouldBe("Unit");
+            retPr.Items[0].ConversionFactor.ShouldBe(12m);
+            retPr.Items[0].StockQty.ShouldBe(-24m);
+            retPr.Items[0].TaxAmount.ShouldBe(-12m);
+
+            retPr.Items[1].Quantity.ShouldBe(-2m);
+            retPr.Items[1].StockUom.ShouldBe("Unit");
+            retPr.Items[1].ConversionFactor.ShouldBe(12m);
+            retPr.Items[1].StockQty.ShouldBe(-24m);
+            retPr.Items[1].TaxAmount.ShouldBe(-12m);
+        });
+    }
 }

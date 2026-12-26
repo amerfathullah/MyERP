@@ -244,6 +244,12 @@ public abstract class UpstreamBatch19IntegrationTests<TStartupModule> : MyERPApp
             logEntry.CurrencyCode.ShouldBe("MYR");
             logEntry.ValidatedAt.ShouldNotBeNull();
 
+            // LhdnValidationDate must propagate onto consolidated invoice AND its child B2C invoices
+            var refreshedConsolidated = await invoiceRepo.GetAsync(createdIds[0]);
+            var refreshedChild1 = await invoiceRepo.GetAsync(inv1.Id);
+            refreshedConsolidated.LhdnValidationDate.ShouldNotBeNull();
+            refreshedChild1.LhdnValidationDate.ShouldNotBeNull();
+
             // VAT report must count original posted B2C invoices once (350 base, 21 tax) and NOT double-count consolidated wrapper
             var vat = await eInvoiceAppService.GetVatReportAsync(new LhdnVatReportRequestDto
             {

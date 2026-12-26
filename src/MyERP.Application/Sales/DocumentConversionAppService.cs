@@ -1426,19 +1426,25 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             original.TenantId);
 
         returnDn.SalesOrderId = original.SalesOrderId;
+        returnDn.PickListId = original.PickListId;
+        returnDn.BranchId = original.BranchId;
+        returnDn.CurrencyCode = original.CurrencyCode;
+        returnDn.ExchangeRate = original.ExchangeRate;
+        returnDn.BillingAddressId = original.BillingAddressId;
+        returnDn.ShippingAddressId = original.ShippingAddressId;
+        returnDn.ShippingAddress = original.ShippingAddress;
+        returnDn.ContactPersonId = original.ContactPersonId;
+        returnDn.ShippingContactPersonId = original.ShippingContactPersonId;
         returnDn.IsReturn = true;
         returnDn.ReturnAgainstId = original.Id;
         returnDn.Notes = $"Return against Delivery Note {original.DeliveryNumber}";
 
-        // Prior returned serial numbers
+        // Prior returned serial numbers (project Items directly so EF Core loads child serial links)
         var dnQuery = await _deliveryNoteRepository.GetQueryableAsync();
-        var priorReturnDns = dnQuery
+        var alreadyReturnedSerialIds = dnQuery
             .Where(dn => dn.ReturnAgainstId == original.Id && dn.IsReturn
                       && dn.Status != Core.DocumentStatus.Draft
                       && dn.Status != Core.DocumentStatus.Cancelled)
-            .ToList();
-
-        var alreadyReturnedSerialIds = priorReturnDns
             .SelectMany(dn => dn.Items)
             .Where(i => i.SerialNoId.HasValue)
             .Select(i => i.SerialNoId!.Value)
@@ -1460,7 +1466,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
 
             var itemWarehouse = company?.DefaultWarehouseForSalesReturnId ?? origItem.WarehouseId ?? returnWarehouseId;
             var taxAmount = origItem.TaxAmount > 0 && Math.Abs(origItem.Quantity) > 0
-                ? -1m * (origItem.TaxAmount * (remainingQty / Math.Abs(origItem.Quantity)))
+                ? -1m * Math.Round(origItem.TaxAmount * (remainingQty / Math.Abs(origItem.Quantity)), 2, MidpointRounding.AwayFromZero)
                 : 0m;
 
             returnDn.AddItem(
@@ -1478,6 +1484,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             addedItem.StockUom = origItem.StockUom;
             addedItem.BatchId = origItem.BatchId;
             addedItem.SerialNoId = assignedSerialId;
+            addedItem.PickListItemId = origItem.PickListItemId;
             addedItem.OriginalDeliveryNoteItemId = origItem.Id;
         }
 

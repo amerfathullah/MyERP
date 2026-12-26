@@ -192,6 +192,8 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
                 invoice.LhdnLongId = submission.LongId;
             if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
                 invoice.QrCodeUrl = submission.QrCodeUrl;
+            if (submission.ValidatedAt.HasValue)
+                invoice.LhdnValidationDate = submission.ValidatedAt;
             await _salesInvoiceRepository.UpdateAsync(invoice);
 
             if (invoice.IsConsolidated)
@@ -209,6 +211,8 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
                         child.LhdnLongId = submission.LongId;
                     if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
                         child.QrCodeUrl = submission.QrCodeUrl;
+                    if (submission.ValidatedAt.HasValue)
+                        child.LhdnValidationDate = submission.ValidatedAt;
                     await _salesInvoiceRepository.UpdateAsync(child);
                 }
             }

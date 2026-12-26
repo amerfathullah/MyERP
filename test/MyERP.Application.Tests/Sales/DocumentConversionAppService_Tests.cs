@@ -980,4 +980,71 @@ public abstract class DocumentConversionAppService_Tests<TStartupModule> : MyERP
             cn.Items.Single().TaxAmount.ShouldBe(-10m);
         });
     }
+
+    [Fact]
+    public async Task MakeDeliveryNoteReturnAsync_PreservesFxAddressesPickListAndExcludesPriorReturnedSerials()
+    {
+        var (companyId, customerId, warehouseId) = await SeedDataAsync();
+        var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+        var dnRepo = GetRequiredService<IRepository<DeliveryNote, Guid>>();
+        var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), companyId, "ITEM-DN-RET-META", "Serialized Item", ItemType.Goods) { MaintainStock = true }, autoSave: true);
+
+        var serial1 = Guid.NewGuid();
+        var serial2 = Guid.NewGuid();
+        var billingAddrId = Guid.NewGuid();
+        var shippingAddrId = Guid.NewGuid();
+        var pickListId = Guid.NewGuid();
+        var pickListItemId = Guid.NewGuid();
+
+        var origDn = new DeliveryNote(Guid.NewGuid(), companyId, customerId, warehouseId, "DN-META-001", DateTime.Today)
+        {
+            CurrencyCode = "USD",
+            ExchangeRate = 4.5m,
+            BillingAddressId = billingAddrId,
+            ShippingAddressId = shippingAddrId,
+            ShippingAddress = "123 Export Way",
+            PickListId = pickListId,
+        };
+        origDn.AddItem(item.Id, "Serialized A", 2m, 100m, 10m);
+        origDn.Items[0].SerialNoId = serial1;
+        origDn.Items[0].PickListItemId = pickListItemId;
+        origDn.AddItem(item.Id, "Serialized B", 1m, 100m, 5m);
+        origDn.Items[1].SerialNoId = serial2;
+        origDn.Submit();
+        await dnRepo.InsertAsync(origDn, autoSave: true);
+
+        // Prior partial return already returned serial1 (1 of 2 units on row 0)
+        var priorRet = new DeliveryNote(Guid.NewGuid(), companyId, customerId, warehouseId, "DN-META-RET-0", DateTime.Today)
+        {
+            IsReturn = true,
+            ReturnAgainstId = origDn.Id,
+        };
+        priorRet.AddItem(item.Id, "Serialized A", -1m, 100m, -5m);
+        priorRet.Items[0].SerialNoId = serial1;
+        priorRet.Items[0].OriginalDeliveryNoteItemId = origDn.Items[0].Id;
+        priorRet.Submit();
+        await dnRepo.InsertAsync(priorRet, autoSave: true);
+
+        var returnDto = await _conversionService.MakeDeliveryNoteReturnAsync(origDn.Id);
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var retDn = await dnRepo.GetAsync(returnDto.Id, includeDetails: true);
+            retDn.CurrencyCode.ShouldBe("USD");
+            retDn.ExchangeRate.ShouldBe(4.5m);
+            retDn.BillingAddressId.ShouldBe(billingAddrId);
+            retDn.ShippingAddressId.ShouldBe(shippingAddrId);
+            retDn.ShippingAddress.ShouldBe("123 Export Way");
+            retDn.PickListId.ShouldBe(pickListId);
+
+            retDn.Items.Count.ShouldBe(2);
+            // Row 0 had serial1 returned earlier -> serial1 must NOT be reassigned
+            retDn.Items[0].Quantity.ShouldBe(-1m);
+            retDn.Items[0].SerialNoId.ShouldBeNull();
+            retDn.Items[0].PickListItemId.ShouldBe(pickListItemId);
+            retDn.Items[0].TaxAmount.ShouldBe(-5m);
+            // Row 1 still has unreturned serial2
+            retDn.Items[1].Quantity.ShouldBe(-1m);
+            retDn.Items[1].SerialNoId.ShouldBe(serial2);
+        });
+    }
 }

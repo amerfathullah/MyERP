@@ -34,7 +34,7 @@ describe('EInvoiceBatchSubmitComponent', () => {
     const piMock = {
       getList: vi.fn().mockReturnValue(of({ items: purchaseInvoices })),
     };
-    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
 
     const injector = Injector.create({
       providers: [
@@ -137,5 +137,28 @@ describe('EInvoiceBatchSubmitComponent', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('LHDN certificate expired');
     expect(comp.submitting()).toBe(false);
+  });
+
+  it('excludes isSubmitToLhdn=false from selection, warns on all-skipped batch, and classifies skipped rows', () => {
+    const { comp, eiMock, toasterMock } = createComponent();
+    expect(comp.isSelectable({ eInvoiceStatus: 'NotSubmitted', isSubmitToLhdn: false })).toBe(false);
+    expect(comp.isSelectable({ eInvoiceStatus: 'NotSubmitted', isSubmitToLhdn: true })).toBe(true);
+    expect(comp.isSkippedResult({ success: false, status: 'NotSubmitted' })).toBe(true);
+    expect(comp.isSkippedResult({ success: false, status: null })).toBe(false);
+    expect(comp.isSkippedResult({ success: true, status: 'Valid' })).toBe(false);
+
+    eiMock.batchSubmit.mockReturnValue(of({
+      succeededCount: 0,
+      failedCount: 0,
+      skippedCount: 1,
+      results: [{ documentId: 'si-posted', success: false, status: 'NotSubmitted', errorMessage: 'LHDN disabled' }],
+    }));
+    comp.loadInvoices();
+    comp.selectAll();
+    comp.submitBatch();
+
+    expect(toasterMock.warn).toHaveBeenCalledWith('::LhdnSubmissionSkipped');
+    expect(toasterMock.success).not.toHaveBeenCalled();
+    expect(toasterMock.error).not.toHaveBeenCalled();
   });
 });

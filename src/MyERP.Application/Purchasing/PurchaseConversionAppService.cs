@@ -1011,12 +1011,17 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             original.TenantId);
 
         returnPr.PurchaseOrderId = original.PurchaseOrderId;
+        returnPr.BranchId = original.BranchId;
         returnPr.IsReturn = true;
         returnPr.ReturnAgainstId = original.Id;
+        returnPr.IsSubcontracted = original.IsSubcontracted;
         returnPr.CurrencyCode = original.CurrencyCode;
         returnPr.ExchangeRate = original.ExchangeRate;
+        returnPr.UseTransactionDateExchangeRate = original.UseTransactionDateExchangeRate;
         returnPr.Notes = $"Return against Purchase Receipt {original.ReceiptNumber}";
 
+        var remainingPriorAccepted = new Dictionary<Guid, decimal>(priorReturnedAccepted);
+        var remainingPriorRejected = new Dictionary<Guid, decimal>(priorReturnedRejected);
         var returnableCount = 0;
         foreach (var origItem in original.Items)
         {
@@ -1025,8 +1030,10 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             if (returnAgainstRejectedQty)
             {
                 var origRejectedStock = origItem.RejectedQty * factor;
-                var alreadyReturned = priorReturnedRejected.GetValueOrDefault(origItem.ItemId, 0m);
-                var remainingRejected = Math.Max(0m, (origRejectedStock - alreadyReturned) / factor);
+                var availRej = remainingPriorRejected.GetValueOrDefault(origItem.ItemId, 0m);
+                var consumedRej = Math.Min(origRejectedStock, availRej);
+                remainingPriorRejected[origItem.ItemId] = Math.Max(0m, availRej - consumedRej);
+                var remainingRejected = Math.Max(0m, (origRejectedStock - consumedRej) / factor);
 
                 if (remainingRejected > 0.0000001m)
                 {
@@ -1046,27 +1053,37 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                         fromWarehouseId: origItem.FromWarehouseId,
                         materialRequestItemId: origItem.MaterialRequestItemId,
                         returnQtyFromRejectedWarehouse: true);
+                    var retItem = returnPr.Items[^1];
+                    retItem.StockUom = origItem.StockUom;
+                    retItem.ConversionFactor = factor;
                 }
             }
             else
             {
                 var origAcceptedStock = origItem.Quantity * factor;
-                var alreadyReturnedAccepted = priorReturnedAccepted.GetValueOrDefault(origItem.ItemId, 0m);
-                var remainingAccepted = Math.Max(0m, (origAcceptedStock - alreadyReturnedAccepted) / factor);
+                var availAcc = remainingPriorAccepted.GetValueOrDefault(origItem.ItemId, 0m);
+                var consumedAcc = Math.Min(origAcceptedStock, availAcc);
+                remainingPriorAccepted[origItem.ItemId] = Math.Max(0m, availAcc - consumedAcc);
+                var remainingAccepted = Math.Max(0m, (origAcceptedStock - consumedAcc) / factor);
 
                 var origRejectedStock = origItem.RejectedQty * factor;
-                var alreadyReturnedRejected = priorReturnedRejected.GetValueOrDefault(origItem.ItemId, 0m);
-                var remainingRejected = Math.Max(0m, (origRejectedStock - alreadyReturnedRejected) / factor);
+                var availRej = remainingPriorRejected.GetValueOrDefault(origItem.ItemId, 0m);
+                var consumedRej = Math.Min(origRejectedStock, availRej);
+                remainingPriorRejected[origItem.ItemId] = Math.Max(0m, availRej - consumedRej);
+                var remainingRejected = Math.Max(0m, (origRejectedStock - consumedRej) / factor);
 
                 if (remainingAccepted > 0.0000001m || remainingRejected > 0.0000001m)
                 {
                     returnableCount++;
+                    var scaledTax = origItem.TaxAmount > 0 && origItem.Quantity > 0
+                        ? -1m * Math.Round(origItem.TaxAmount * (remainingAccepted / origItem.Quantity), 2, MidpointRounding.AwayFromZero)
+                        : 0m;
                     returnPr.AddItem(
                         origItem.ItemId,
                         origItem.Description,
                         remainingAccepted > 0 ? -1m * remainingAccepted : 0m,
                         origItem.UnitPrice,
-                        origItem.TaxAmount > 0 && origItem.Quantity > 0 ? -1m * (origItem.TaxAmount * (remainingAccepted / origItem.Quantity)) : 0m,
+                        scaledTax,
                         origItem.Uom,
                         origItem.PurchaseOrderItemId,
                         origItem.WarehouseId,
@@ -1076,6 +1093,9 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                         fromWarehouseId: origItem.FromWarehouseId,
                         materialRequestItemId: origItem.MaterialRequestItemId,
                         returnQtyFromRejectedWarehouse: false);
+                    var retItem = returnPr.Items[^1];
+                    retItem.StockUom = origItem.StockUom;
+                    retItem.ConversionFactor = factor;
                 }
             }
         }
