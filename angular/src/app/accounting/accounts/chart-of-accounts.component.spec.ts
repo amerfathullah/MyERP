@@ -6,12 +6,14 @@ import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { FormBuilder, Validators } from '@angular/forms';
 import { AccountType } from '../../proxy/accounting/account-type.enum';
+import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
 import { AccountService } from '../../proxy/accounting/account.service';
 import { ChartOfAccountsImportService } from '../../proxy/accounting/chart-of-accounts-import.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import {
   ChartOfAccountsComponent,
+  filterCompatibleMergeTargets,
   flattenAccountNodes,
   parseCoaCsv,
   type AccountNode,
@@ -166,6 +168,77 @@ describe('Chart of Accounts logic', () => {
 
       expect(comp.merging()).toBe(false);
       expect(toaster.error).toHaveBeenCalledWith('Cannot merge group into ledger account');
+    });
+
+    it('filters compatible merge targets by isGroup, root type, currency, and ledger accountSubType (PR #62471)', () => {
+      const cash1: AccountNode = {
+        id: 'cash-1',
+        accountCode: '1110',
+        accountName: 'Main Cash',
+        accountType: AccountType.Asset,
+        accountSubType: AccountSubType.CashAccount,
+        isGroup: false,
+        currency: 'MYR',
+      };
+      const cash2: AccountNode = {
+        id: 'cash-2',
+        accountCode: '1111',
+        accountName: 'Petty Cash',
+        accountType: AccountType.Asset,
+        accountSubType: AccountSubType.CashAccount,
+        isGroup: false,
+        currency: 'MYR',
+      };
+      const bank: AccountNode = {
+        id: 'bank-1',
+        accountCode: '1120',
+        accountName: 'Maybank',
+        accountType: AccountType.Asset,
+        accountSubType: AccountSubType.BankAccount,
+        isGroup: false,
+        currency: 'MYR',
+      };
+      const usdCash: AccountNode = {
+        id: 'cash-usd',
+        accountCode: '1112',
+        accountName: 'USD Cash',
+        accountType: AccountType.Asset,
+        accountSubType: AccountSubType.CashAccount,
+        isGroup: false,
+        currency: 'USD',
+      };
+      const grp1: AccountNode = {
+        id: 'grp-1',
+        accountCode: '1100',
+        accountName: 'Current Assets',
+        accountType: AccountType.Asset,
+        accountSubType: null,
+        isGroup: true,
+        currency: 'MYR',
+      };
+      const grp2: AccountNode = {
+        id: 'grp-2',
+        accountCode: '1200',
+        accountName: 'Fixed Assets',
+        accountType: AccountType.Asset,
+        accountSubType: AccountSubType.FixedAsset,
+        isGroup: true,
+        currency: 'MYR',
+      };
+
+      const all = [cash1, cash2, bank, usdCash, grp1, grp2];
+      // Ledger source only matches ledger targets with identical root type, currency, and accountSubType
+      expect(filterCompatibleMergeTargets(cash1, all).map(a => a.id)).toEqual(['cash-2']);
+      // Group source ignores accountSubType and matches other group accounts with same root type & currency
+      expect(filterCompatibleMergeTargets(grp1, all).map(a => a.id)).toEqual(['grp-2']);
+
+      const { comp } = createComponent();
+      comp.accounts.set(all);
+      comp.mergeNewAccountId.set('bank-1');
+      comp.onMergeSourceChanged('cash-1');
+      expect(comp.compatibleMergeTargets().map(a => a.id)).toEqual(['cash-2']);
+      // Incompatible pre-selected target is automatically cleared
+      expect(comp.mergeNewAccountId()).toBe('');
     });
   });
 });

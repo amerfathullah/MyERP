@@ -316,6 +316,42 @@ public class BlanketOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return fetchedPriceListRate ?? 0m;
     }
+
+    /// <summary>
+    /// Returns the sorted distinct union of Blanket Order IDs currently referenced on order items
+    /// and any Blanket Order IDs from rows removed or modified during Update Items per ERPNext PR #63178
+    /// (<c>child_item_update.py / stock_controller.py: update_blanket_order</c>), so removed rows'
+    /// Blanket Orders always recompute their <c>OrderedQty</c>.
+    /// </summary>
+    public static IReadOnlyList<Guid> CollectBlanketOrderIdsToRefresh(
+        IEnumerable<Guid?>? currentItemBlanketOrderIds,
+        IEnumerable<Guid?>? extraBlanketOrderIds = null)
+    {
+        var ids = new HashSet<Guid>();
+        if (currentItemBlanketOrderIds != null)
+        {
+            foreach (var id in currentItemBlanketOrderIds)
+            {
+                if (id.HasValue && id.Value != Guid.Empty)
+                {
+                    ids.Add(id.Value);
+                }
+            }
+        }
+
+        if (extraBlanketOrderIds != null)
+        {
+            foreach (var id in extraBlanketOrderIds)
+            {
+                if (id.HasValue && id.Value != Guid.Empty)
+                {
+                    ids.Add(id.Value);
+                }
+            }
+        }
+
+        return ids.OrderBy(id => id).ToList();
+    }
 }
 
 public class BlanketOrderItem : FullAuditedEntity<Guid>

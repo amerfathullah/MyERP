@@ -368,6 +368,72 @@ public class PaymentRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
         var capped = Math.Min(Math.Max(requestedAmount, 0m), Math.Max(referenceOwedAmount, 0m));
         return Math.Round(capped, precision, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// Validates that the Payment Request's party type and party match the referenced document
+    /// per ERPNext PR #62474 (<c>payment_request.py: validate_party</c>).
+    /// </summary>
+    public static void ValidatePartyMatchesReference(
+        string? partyType,
+        Guid? partyId,
+        string referenceDoctype,
+        string? expectedReferencePartyType,
+        Guid? referencePartyId)
+    {
+        if (string.IsNullOrWhiteSpace(partyType))
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(expectedReferencePartyType)
+            || !string.Equals(partyType.Trim(), expectedReferencePartyType.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("partyType", partyType)
+                .WithData("referenceDoctype", referenceDoctype ?? string.Empty)
+                .WithData("detail", $"Party Type {partyType} is not valid for {referenceDoctype}.");
+        }
+
+        if (partyId.HasValue && partyId.Value != Guid.Empty && partyId != referencePartyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("partyType", partyType)
+                .WithData("partyId", partyId.Value)
+                .WithData("referenceDoctype", referenceDoctype ?? string.Empty)
+                .WithData("detail", $"{partyType} {partyId.Value} is not the {partyType} of {referenceDoctype}.");
+        }
+    }
+
+    /// <summary>
+    /// Rejects zero-amount Payment Requests unconditionally (even when <c>payment_reference</c> is set)
+    /// per ERPNext PR #62474 (<c>payment_request.py: validate_payment_request_amount</c>).
+    /// </summary>
+    public static void ValidateGrandTotalNonZero(decimal grandTotal)
+    {
+        if (grandTotal == 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Grand Total cannot be zero.");
+        }
+    }
+
+    /// <summary>
+    /// Determines whether a payment gateway authorization callback should mark the Payment Request as Paid
+    /// per ERPNext PR #62474 (<c>payment_request.py: on_payment_authorized</c>):
+    /// returns <c>true</c> only when <paramref name="gatewayStatus"/> is <c>Authorized</c> or
+    /// <c>Completed</c> and the request is not already <see cref="PaymentRequestStatus.Paid"/>.
+    /// </summary>
+    public static bool ShouldMarkPaidOnGatewayCallback(string? gatewayStatus, PaymentRequestStatus currentStatus)
+    {
+        if (currentStatus == PaymentRequestStatus.Paid || string.IsNullOrWhiteSpace(gatewayStatus))
+        {
+            return false;
+        }
+
+        var normalized = gatewayStatus.Trim();
+        return normalized.Equals("Authorized", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("Completed", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 public enum PaymentRequestStatus

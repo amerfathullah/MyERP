@@ -42,7 +42,7 @@
             <label class="form-label small">{{ '::SourceAccount' | abpLocalization }}</label>
             <select class="form-select form-select-sm"
               [value]="mergeOldAccountId()"
-              (change)="mergeOldAccountId.set($any($event.target).value)">
+              (change)="onMergeSourceChanged($any($event.target).value)">
               <option value="">-- {{ '::Select' | abpLocalization }} --</option>
               @for (a of flatAccounts(); track a.id) {
                 <option [value]="a.id">{{ a.accountCode }} - {{ a.accountName }}</option>
@@ -55,7 +55,7 @@
               [value]="mergeNewAccountId()"
               (change)="mergeNewAccountId.set($any($event.target).value)">
               <option value="">-- {{ '::Select' | abpLocalization }} --</option>
-              @for (a of flatAccounts(); track a.id) {
+              @for (a of compatibleMergeTargets(); track a.id) {
                 <option [value]="a.id">{{ a.accountCode }} - {{ a.accountName }}</option>
               }
             </select>

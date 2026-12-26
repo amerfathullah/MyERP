@@ -262,10 +262,12 @@ public class PeriodClosingPostingService : DomainService
         Guid companyId, DateTime upToDate, Guid? tenantId = null)
     {
         var upToDateExclusive = GetNextDayExclusive(upToDate);
-        // Get all posted journal entries for the company up to the transaction date
+        // Get all posted journal entries for the company up to the transaction date,
+        // excluding prior Period Closing Voucher entries per ERPNext PR #62468 (process_date_range).
         var journals = await _journalRepository.GetListAsync(je =>
             je.CompanyId == companyId &&
             je.Status == DocumentStatus.Posted &&
+            je.ReferenceType != "PeriodClosingVoucher" &&
             je.PostingDate < upToDateExclusive);
 
         if (!journals.Any())
@@ -396,6 +398,24 @@ public class PeriodClosingPostingService : DomainService
     {
         return (debit - credit) != 0m
             || (debitInAccountCurrency - creditInAccountCurrency) != 0m;
+    }
+
+    /// <summary>
+    /// Determines whether a GL entry must be reversed during cancellation per ERPNext PR #62468
+    /// (<c>general_ledger.py: make_reverse_gl_entries</c>): reverses whenever any of company-currency
+    /// or account-currency debit/credit is non-zero, so foreign-currency entries whose company-currency
+    /// amount rounded to zero are not orphaned on cancel.
+    /// </summary>
+    public static bool ShouldReverseGlEntry(
+        decimal debit,
+        decimal credit,
+        decimal debitInAccountCurrency,
+        decimal creditInAccountCurrency)
+    {
+        return debit != 0m
+            || credit != 0m
+            || debitInAccountCurrency != 0m
+            || creditInAccountCurrency != 0m;
     }
 
     private static DateTime GetNextDayExclusive(DateTime date)

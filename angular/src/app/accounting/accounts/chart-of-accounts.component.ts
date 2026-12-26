@@ -10,6 +10,7 @@ import { CompanyService } from '../../proxy/core/company.service';
 import type { AccountDto, CoaTemplateRowDto } from '../../proxy/accounting/models';
 import type { CompanyDto } from '../../proxy/core/models';
 import { AccountType } from '../../proxy/accounting/account-type.enum';
+import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
@@ -18,6 +19,7 @@ export interface AccountNode {
   accountCode: string;
   accountName: string;
   accountType: AccountType | string;
+  accountSubType?: AccountSubType | number | string | null;
   isGroup: boolean;
   currency?: string | null;
   isFrozen?: boolean;
@@ -46,6 +48,34 @@ export function flattenAccountNodes(nodes: AccountNode[]): AccountNode[] {
   };
   walk(nodes);
   return result;
+}
+
+/**
+ * Filters candidate target accounts compatible for merging with the selected source account
+ * per ERPNext PR #62471 (ledger_merge.js / account.py: get_merge_properties):
+ * requires same isGroup, same root accountType, same currency, and (for ledger accounts)
+ * same accountSubType.
+ */
+export function filterCompatibleMergeTargets(
+  source: AccountNode | undefined,
+  allAccounts: AccountNode[],
+): AccountNode[] {
+  if (!source) {
+    return allAccounts;
+  }
+  const sourceCurrency = (source.currency ?? '').trim().toUpperCase();
+  const sourceSubType = source.accountSubType ?? null;
+  return allAccounts.filter((candidate) => {
+    if (candidate.id === source.id) return false;
+    if (candidate.isGroup !== source.isGroup) return false;
+    if (candidate.accountType !== source.accountType) return false;
+    const candidateCurrency = (candidate.currency ?? '').trim().toUpperCase();
+    if (candidateCurrency !== sourceCurrency) return false;
+    if (!source.isGroup && (candidate.accountSubType ?? null) !== sourceSubType) {
+      return false;
+    }
+    return true;
+  });
 }
 
 export function parseCoaCsv(csvText: string): CoaTemplateRowDto[] {
@@ -124,6 +154,13 @@ export class ChartOfAccountsComponent implements OnInit {
   mergeNewAccountId = signal<string>('');
   merging = signal<boolean>(false);
   flatAccounts = computed(() => flattenAccountNodes(this.accounts()));
+  compatibleMergeTargets = computed(() => {
+    const all = this.flatAccounts();
+    const sourceId = this.mergeOldAccountId();
+    if (!sourceId) return all;
+    const source = all.find((a) => a.id === sourceId);
+    return filterCompatibleMergeTargets(source, all);
+  });
 
   filteredAccounts = computed(() => {
     const query = this.searchQuery().trim().toLowerCase();
@@ -248,6 +285,14 @@ export class ChartOfAccountsComponent implements OnInit {
     }
   }
 
+  onMergeSourceChanged(sourceId: string): void {
+    this.mergeOldAccountId.set(sourceId);
+    const currentTarget = this.mergeNewAccountId();
+    if (currentTarget && !this.compatibleMergeTargets().some((a) => a.id === currentTarget)) {
+      this.mergeNewAccountId.set('');
+    }
+  }
+
   mergeAccounts(): void {
     const oldAccountId = this.mergeOldAccountId();
     const newAccountId = this.mergeNewAccountId();
@@ -338,6 +383,7 @@ export class ChartOfAccountsComponent implements OnInit {
         accountCode: acc.accountCode ?? '',
         accountName: acc.accountName ?? '',
         accountType: acc.accountType ?? AccountType.Asset,
+        accountSubType: acc.accountSubType ?? null,
         isGroup: acc.isGroup ?? false,
         currency: acc.currency,
         isFrozen: acc.isFrozen ?? false,

@@ -90,4 +90,39 @@ public class Account : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         ParentAccountId = parentAccountId;
     }
+
+    /// <summary>
+    /// Returns true if the account root type belongs to the Balance Sheet (Asset, Liability, Equity)
+    /// rather than Profit and Loss (Revenue, Expense).
+    /// </summary>
+    public static bool IsBalanceSheetAccountType(AccountType accountType) =>
+        accountType is AccountType.Asset or AccountType.Liability or AccountType.Equity;
+
+    /// <summary>
+    /// Blocks changing an account's Report Type (Balance Sheet &lt;-&gt; Profit and Loss) whenever
+    /// the account or any descendant has non-cancelled ledger entries per ERPNext PR #62471
+    /// (<c>account.py: validate_report_type_change / has_ledger_entries_in_subtree</c>).
+    /// </summary>
+    public static void ValidateReportTypeChange(
+        string accountName,
+        AccountType oldAccountType,
+        AccountType newAccountType,
+        bool hasLedgerEntriesInSubtree)
+    {
+        var oldIsBalanceSheet = IsBalanceSheetAccountType(oldAccountType);
+        var newIsBalanceSheet = IsBalanceSheetAccountType(newAccountType);
+        if (oldIsBalanceSheet == newIsBalanceSheet || !hasLedgerEntriesInSubtree)
+        {
+            return;
+        }
+
+        var oldReportType = oldIsBalanceSheet ? "Balance Sheet" : "Profit and Loss";
+        var newReportType = newIsBalanceSheet ? "Balance Sheet" : "Profit and Loss";
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("accountName", accountName ?? string.Empty)
+            .WithData("oldReportType", oldReportType)
+            .WithData("newReportType", newReportType)
+            .WithData("detail",
+                $"Cannot change Report Type of {accountName} from {oldReportType} to {newReportType} because the account or its child accounts have ledger entries.");
+    }
 }

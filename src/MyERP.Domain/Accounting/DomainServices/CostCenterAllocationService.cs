@@ -325,4 +325,87 @@ public class CostCenterAllocationService : DomainService
             }
         }
     }
+
+    /// <summary>
+    /// Splits a GL entry across Cost Center Allocation rows using cumulative rounding on all 6 amount fields
+    /// (<c>debit</c>, <c>credit</c>, <c>debit_in_account_currency</c>, <c>credit_in_account_currency</c>,
+    /// <c>debit_in_transaction_currency</c>, <c>credit_in_transaction_currency</c>) per ERPNext PR #62462
+    /// (<c>general_ledger.py: split_gl_entry_by_cost_center_allocation</c>), ensuring every currency column
+    /// carries forward its rounding remainder and sums exactly to the original GL entry.
+    /// </summary>
+    public static List<CostCenterGlAllocationSlice> SplitGlEntryByCostCenterAllocation(
+        CostCenterGlAllocationInput entry,
+        IReadOnlyList<(Guid ChildCostCenterId, decimal Percentage)> allocations,
+        int companyPrecision = 2)
+    {
+        var result = new List<CostCenterGlAllocationSlice>(allocations?.Count ?? 0);
+        if (allocations == null || allocations.Count == 0)
+        {
+            return result;
+        }
+
+        var txPrecision = GetCurrencyPrecision(entry.TransactionCurrency, companyPrecision);
+        decimal cumulativePct = 0m;
+        decimal allocDebit = 0m, allocCredit = 0m;
+        decimal allocDebitAcc = 0m, allocCreditAcc = 0m;
+        decimal allocDebitTx = 0m, allocCreditTx = 0m;
+
+        foreach (var (childCcId, percentage) in allocations)
+        {
+            cumulativePct += percentage;
+
+            var cumDebit = Math.Round(entry.Debit * cumulativePct / 100m, companyPrecision, MidpointRounding.AwayFromZero);
+            var sliceDebit = Math.Round(cumDebit - allocDebit, companyPrecision, MidpointRounding.AwayFromZero);
+            allocDebit = cumDebit;
+
+            var cumCredit = Math.Round(entry.Credit * cumulativePct / 100m, companyPrecision, MidpointRounding.AwayFromZero);
+            var sliceCredit = Math.Round(cumCredit - allocCredit, companyPrecision, MidpointRounding.AwayFromZero);
+            allocCredit = cumCredit;
+
+            var cumDebitAcc = Math.Round(entry.DebitInAccountCurrency * cumulativePct / 100m, companyPrecision, MidpointRounding.AwayFromZero);
+            var sliceDebitAcc = Math.Round(cumDebitAcc - allocDebitAcc, companyPrecision, MidpointRounding.AwayFromZero);
+            allocDebitAcc = cumDebitAcc;
+
+            var cumCreditAcc = Math.Round(entry.CreditInAccountCurrency * cumulativePct / 100m, companyPrecision, MidpointRounding.AwayFromZero);
+            var sliceCreditAcc = Math.Round(cumCreditAcc - allocCreditAcc, companyPrecision, MidpointRounding.AwayFromZero);
+            allocCreditAcc = cumCreditAcc;
+
+            var cumDebitTx = Math.Round(entry.DebitInTransactionCurrency * cumulativePct / 100m, txPrecision, MidpointRounding.AwayFromZero);
+            var sliceDebitTx = Math.Round(cumDebitTx - allocDebitTx, txPrecision, MidpointRounding.AwayFromZero);
+            allocDebitTx = cumDebitTx;
+
+            var cumCreditTx = Math.Round(entry.CreditInTransactionCurrency * cumulativePct / 100m, txPrecision, MidpointRounding.AwayFromZero);
+            var sliceCreditTx = Math.Round(cumCreditTx - allocCreditTx, txPrecision, MidpointRounding.AwayFromZero);
+            allocCreditTx = cumCreditTx;
+
+            result.Add(new CostCenterGlAllocationSlice(
+                childCcId,
+                sliceDebit,
+                sliceCredit,
+                sliceDebitAcc,
+                sliceCreditAcc,
+                sliceDebitTx,
+                sliceCreditTx));
+        }
+
+        return result;
+    }
 }
+
+public sealed record CostCenterGlAllocationInput(
+    decimal Debit,
+    decimal Credit,
+    decimal DebitInAccountCurrency,
+    decimal CreditInAccountCurrency,
+    decimal DebitInTransactionCurrency,
+    decimal CreditInTransactionCurrency,
+    string? TransactionCurrency = null);
+
+public sealed record CostCenterGlAllocationSlice(
+    Guid CostCenterId,
+    decimal Debit,
+    decimal Credit,
+    decimal DebitInAccountCurrency,
+    decimal CreditInAccountCurrency,
+    decimal DebitInTransactionCurrency,
+    decimal CreditInTransactionCurrency);

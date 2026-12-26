@@ -221,11 +221,12 @@ public class AccountAppService :
             }
         }
 
-        // Per ERPNext PR #72006 (fix/account-report-type-closed-period):
-        // Block changing an account's Report Type (Balance Sheet <-> Profit & Loss) when a submitted
-        // Period Closing Voucher has recorded closing balances for the account or its descendants.
-        if (IsBalanceSheetAccountType(entity.AccountType) != IsBalanceSheetAccountType(input.AccountType))
+        // Per ERPNext PR #62471 & PR #72006:
+        // Block changing an account's Report Type (Balance Sheet <-> Profit & Loss) when the account
+        // or its descendants have non-cancelled ledger entries or closed period balances.
+        if (Account.IsBalanceSheetAccountType(entity.AccountType) != Account.IsBalanceSheetAccountType(input.AccountType))
         {
+            await ValidateReportTypeChangeAgainstSubtreeGlEntriesAsync(entity, input.AccountType);
             await ValidateReportTypeChangeAgainstClosedPeriodsAsync(entity, input.AccountType);
         }
 
@@ -829,7 +830,50 @@ public class AccountAppService :
     }
 
     private static bool IsBalanceSheetAccountType(AccountType accountType) =>
-        accountType is AccountType.Asset or AccountType.Liability or AccountType.Equity;
+        Account.IsBalanceSheetAccountType(accountType);
+
+    private async Task<HashSet<Guid>> CollectSubtreeAccountIdsAsync(Account entity)
+    {
+        var allAccounts = (await Repository.GetQueryableAsync())
+            .Where(a => a.CompanyId == entity.CompanyId)
+            .Select(a => new { a.Id, a.ParentAccountId })
+            .ToList();
+        var subtreeIds = new HashSet<Guid> { entity.Id };
+        var queue = new Queue<Guid>();
+        queue.Enqueue(entity.Id);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            foreach (var child in allAccounts.Where(a => a.ParentAccountId == current))
+            {
+                if (subtreeIds.Add(child.Id))
+                    queue.Enqueue(child.Id);
+            }
+        }
+        return subtreeIds;
+    }
+
+    /// <summary>
+    /// Per ERPNext PR #62471 (<c>account.py: validate_report_type_change / has_ledger_entries_in_subtree</c>):
+    /// blocks Report Type change when any non-cancelled GL entry exists in the account's subtree.
+    /// </summary>
+    private async Task ValidateReportTypeChangeAgainstSubtreeGlEntriesAsync(Account entity, AccountType targetAccountType)
+    {
+        var jeRepo = JournalRepository;
+        if (jeRepo == null)
+            return;
+
+        var jeQuery = await jeRepo.GetQueryableAsync();
+        if (jeQuery == null)
+            return;
+
+        var subtreeIds = await CollectSubtreeAccountIdsAsync(entity);
+        var hasLedgerEntries = jeQuery.Any(je =>
+            je.Status != Core.DocumentStatus.Cancelled
+            && je.Lines.Any(l => subtreeIds.Contains(l.AccountId)));
+
+        Account.ValidateReportTypeChange(entity.AccountName, entity.AccountType, targetAccountType, hasLedgerEntries);
+    }
 
     private async Task ValidateReportTypeChangeAgainstClosedPeriodsAsync(Account entity, AccountType targetAccountType)
     {
@@ -847,23 +891,7 @@ public class AccountAppService :
         if (submittedPcvIds.Count == 0)
             return;
 
-        // Collect this account and all descendants within the company
-        var allAccounts = (await Repository.GetQueryableAsync())
-            .Where(a => a.CompanyId == entity.CompanyId)
-            .Select(a => new { a.Id, a.ParentAccountId })
-            .ToList();
-        var subtreeIds = new HashSet<Guid> { entity.Id };
-        var queue = new Queue<Guid>();
-        queue.Enqueue(entity.Id);
-        while (queue.Count > 0)
-        {
-            var current = queue.Dequeue();
-            foreach (var child in allAccounts.Where(a => a.ParentAccountId == current))
-            {
-                if (subtreeIds.Add(child.Id))
-                    queue.Enqueue(child.Id);
-            }
-        }
+        var subtreeIds = await CollectSubtreeAccountIdsAsync(entity);
 
         var acbQuery = await acbRepo.GetQueryableAsync();
         var blockingPcvId = acbQuery
