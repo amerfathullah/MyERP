@@ -1662,6 +1662,117 @@ public class PickListManager : DomainService
             .Select(r => r.PackedRowId)
             .ToList();
     }
+
+    /// <summary>
+    /// Maps source packed item rows onto a Sales Return Delivery Note / Sales Invoice per ERPNext PR #63177
+    /// (<c>sales_and_purchase_return.py: update_packed_items</c>): negates <c>Qty</c>, re-keys
+    /// <c>parent_detail_docname</c> to the target bundle row's <c>Idx</c>, and preserves each packed row's
+    /// warehouse unless <paramref name="defaultSalesReturnWarehouseId"/> overrides it.
+    /// </summary>
+    public static List<(Guid PackedRowId, Guid ParentItemId, Guid ComponentItemId, int? TargetParentRowIdx, decimal Qty, Guid? WarehouseId)>
+        MapReturnPackedItemRows(
+            IReadOnlyList<(Guid PackedRowId, Guid ParentItemId, Guid ComponentItemId, Guid OriginalParentDetailId, decimal Qty, Guid? WarehouseId)>? sourcePackedItems,
+            IReadOnlyDictionary<Guid, int>? targetItemIdxByOriginalDetailId,
+            Guid? defaultSalesReturnWarehouseId = null)
+    {
+        var mapped = new List<(Guid, Guid, Guid, int?, decimal, Guid?)>();
+        if (sourcePackedItems == null)
+        {
+            return mapped;
+        }
+
+        foreach (var row in sourcePackedItems)
+        {
+            int? targetIdx = null;
+            if (targetItemIdxByOriginalDetailId != null
+                && targetItemIdxByOriginalDetailId.TryGetValue(row.OriginalParentDetailId, out var idx))
+            {
+                targetIdx = idx;
+            }
+
+            var targetWarehouse = defaultSalesReturnWarehouseId.HasValue && defaultSalesReturnWarehouseId.Value != Guid.Empty
+                ? defaultSalesReturnWarehouseId
+                : row.WarehouseId;
+
+            mapped.Add((row.PackedRowId, row.ParentItemId, row.ComponentItemId, targetIdx, row.Qty * -1m, targetWarehouse));
+        }
+
+        return mapped;
+    }
+
+    /// <summary>
+    /// Resolves the indexed packed-item lookup key when amending a cancelled document per ERPNext PR #63177
+    /// (<c>packed_item.py: get_indexed_packed_items_table</c> &amp; <c>get_cancelled_row_idx</c>): maps a
+    /// cancelled parent row's old ID to its numeric <c>idx</c> so copied packed rows keep their warehouses.
+    /// </summary>
+    public static (Guid ParentItemId, Guid ComponentItemId, string ParentRowKey) ResolveAmendedPackedRowKey(
+        Guid parentItemId,
+        Guid componentItemId,
+        string originalParentDetailKey,
+        IReadOnlyDictionary<string, string>? cancelledRowIdxByOldRowName)
+    {
+        var resolvedKey = cancelledRowIdxByOldRowName != null
+            && cancelledRowIdxByOldRowName.TryGetValue(originalParentDetailKey, out var idxKey)
+            ? idxKey
+            : originalParentDetailKey;
+        return (parentItemId, componentItemId, resolvedKey);
+    }
+
+    /// <summary>
+    /// Removes serial numbers reserved in Stock Reservation Entries for other vouchers from available
+    /// Pick List locations per ERPNext PR #63183 (<c>pick_list.py: remove_serial_nos_reserved_for_others</c>),
+    /// decrementing each location's <c>Qty</c> accordingly and dropping locations with zero remaining qty.
+    /// </summary>
+    public static List<PickLocationAllocation> RemoveSerialNosReservedForOtherVouchers(
+        IReadOnlyList<PickLocationAllocation>? locations,
+        IEnumerable<(string SerialNo, Guid VoucherId)>? reservedSerialEntries,
+        IReadOnlySet<Guid>? ownVoucherIds = null)
+    {
+        if (locations == null || locations.Count == 0)
+        {
+            return new List<PickLocationAllocation>();
+        }
+
+        var reservedForOthers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (reservedSerialEntries != null)
+        {
+            foreach (var (serialNo, voucherId) in reservedSerialEntries)
+            {
+                if (!string.IsNullOrWhiteSpace(serialNo)
+                    && (ownVoucherIds == null || !ownVoucherIds.Contains(voucherId)))
+                {
+                    reservedForOthers.Add(serialNo.Trim());
+                }
+            }
+        }
+
+        if (reservedForOthers.Count == 0)
+        {
+            return locations.Where(l => l.Qty > 0m).ToList();
+        }
+
+        var result = new List<PickLocationAllocation>();
+        foreach (var loc in locations)
+        {
+            var keptSerials = loc.SerialNumbers
+                .Where(sn => !reservedForOthers.Contains(sn.Trim()))
+                .ToList();
+            var removedCount = loc.SerialNumbers.Count - keptSerials.Count;
+            var newQty = loc.Qty - removedCount;
+            if (newQty > 0m)
+            {
+                result.Add(new PickLocationAllocation
+                {
+                    WarehouseId = loc.WarehouseId,
+                    BatchId = loc.BatchId,
+                    Qty = newQty,
+                    SerialNumbers = keptSerials,
+                });
+            }
+        }
+
+        return result;
+    }
 }
 
 public readonly record struct PickListOrderHoldRow(

@@ -143,6 +143,70 @@ public class PosClosingEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// </summary>
     public bool CanRetry(bool isMergeJobRunning, bool hasCompletedConsolidation) =>
         Status == PosClosingStatus.Failed || IsStuckInQueue(isMergeJobRunning, hasCompletedConsolidation);
+
+    /// <summary>
+    /// Validates before submit or retry that all POS/Sales Invoices created during the POS session
+    /// are included in this closing entry per ERPNext PR #62494 (<c>pos_closing_entry.py: validate_session_invoices_are_included</c>).
+    /// Lists up to 10 missing invoice numbers plus an overflow count.
+    /// </summary>
+    public static void ValidateSessionInvoicesIncluded(
+        IReadOnlySet<string>? includedInvoiceNumbers,
+        IReadOnlyList<string>? sessionInvoiceNumbers)
+    {
+        if (sessionInvoiceNumbers == null || sessionInvoiceNumbers.Count == 0)
+        {
+            return;
+        }
+
+        var missing = sessionInvoiceNumbers
+            .Where(inv => !string.IsNullOrWhiteSpace(inv) && (includedInvoiceNumbers == null || !includedInvoiceNumbers.Contains(inv)))
+            .ToList();
+
+        if (missing.Count == 0)
+        {
+            return;
+        }
+
+        var listed = string.Join(", ", missing.Take(10));
+        if (missing.Count > 10)
+        {
+            listed += $" and {missing.Count - 10} more";
+        }
+
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("missingCount", missing.Count)
+            .WithData("detail", $"Missing session invoices in POS Closing Entry: {listed}.");
+    }
+
+    /// <summary>
+    /// Resolves the POS Closing Entry status after a background consolidation/unconsolidation merge failure
+    /// per ERPNext PR #62494 (<c>pos_invoice_merge_log.py: set_closing_entry_status_after_failure</c>):
+    /// returns <c>null</c> for drafts (<c>docStatus == 0</c>), keeps <see cref="PosClosingStatus.Failed"/>
+    /// when a cancellation merge fails (<c>docStatus == 2</c>) so retry remains available, and uses
+    /// <paramref name="fallbackStatus"/> otherwise.
+    /// </summary>
+    public static PosClosingStatus? ResolveStatusAfterMergeFailure(int docStatus, PosClosingStatus fallbackStatus)
+    {
+        if (docStatus <= 0)
+        {
+            return null;
+        }
+
+        return docStatus == 2 ? PosClosingStatus.Failed : fallbackStatus;
+    }
+
+    /// <summary>
+    /// Rejects calling retry on any POS Closing Entry that is Draft (<c>docStatus == 0</c>) or not in
+    /// <see cref="PosClosingStatus.Failed"/> per ERPNext PR #62494 (<c>pos_closing_entry.py: retry</c>).
+    /// </summary>
+    public static void ValidateCanRetryFailedEntry(int docStatus, PosClosingStatus status)
+    {
+        if (docStatus <= 0 || status != PosClosingStatus.Failed)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Only a POS Closing Entry with status Failed can be retried");
+        }
+    }
 }
 
 public class PosClosingPayment : CreationAuditedEntity<Guid>

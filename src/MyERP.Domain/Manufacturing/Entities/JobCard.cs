@@ -1214,6 +1214,52 @@ public class JobCard : FullAuditedAggregateRoot<Guid>, IMultiTenant
             .WithData("suggestedForQuantity", suggestedForQty)
             .WithData("detail", $"Job Card {jobCardName}: Completed Qty and Process Loss of operation {operationName} add up to {inputQty}, but the previous operation {bottleneck.OperationName} completed only {prevCompleted}. Reduce For Quantity to {suggestedForQty}.");
     }
+
+    /// <summary>
+    /// Rejects incoming Material Request quantities that exceed a Job Card item's remaining required
+    /// quantity (<c>requiredQty - alreadyRequestedQty</c>) per ERPNext PR #63248
+    /// (<c>job_card.py: validate_incoming_material_demand</c> &amp; <c>material_request.py: before_submit</c>).
+    /// </summary>
+    public static void ValidateIncomingMaterialRequestDemand(
+        string jobCardName,
+        IEnumerable<(Guid JobCardItemId, string ItemCode, string StockUom, decimal RequiredQty)>? jobCardItems,
+        IReadOnlyDictionary<Guid, decimal>? alreadyRequestedStockQtyByItemId,
+        IEnumerable<(Guid JobCardItemId, decimal StockQty)>? incomingRequestItems,
+        int precision = 4)
+    {
+        if (jobCardItems == null || incomingRequestItems == null)
+        {
+            return;
+        }
+
+        var incomingByItem = new Dictionary<Guid, decimal>();
+        foreach (var row in incomingRequestItems)
+        {
+            incomingByItem[row.JobCardItemId] = incomingByItem.GetValueOrDefault(row.JobCardItemId) + row.StockQty;
+        }
+
+        foreach (var item in jobCardItems)
+        {
+            if (!incomingByItem.TryGetValue(item.JobCardItemId, out var incomingQty))
+            {
+                continue;
+            }
+
+            var requested = alreadyRequestedStockQtyByItemId != null
+                && alreadyRequestedStockQtyByItemId.TryGetValue(item.JobCardItemId, out var req)
+                ? req
+                : 0m;
+            var pending = item.RequiredQty - requested;
+            if (Math.Round(incomingQty - pending, precision, MidpointRounding.AwayFromZero) > 0m)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("jobCard", jobCardName)
+                    .WithData("itemCode", item.ItemCode)
+                    .WithData("pendingQty", Math.Max(pending, 0m))
+                    .WithData("detail", $"Only {Math.Max(pending, 0m)} {item.StockUom} of {item.ItemCode} is pending to request in Job Card {jobCardName}.");
+            }
+        }
+    }
 }
 
 public readonly record struct JobCardSubcontractPoLineSnapshot(

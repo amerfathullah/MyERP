@@ -798,6 +798,79 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         var paid = Math.Min(allocatedAmount - discounted, currentTermPaidAmount);
         return (Math.Max(paid, 0m) + discounted, discounted);
     }
+
+    /// <summary>
+    /// Computes the payment term early-payment discount actually applied by this Payment Entry's
+    /// non-FX, non-dunning discount deductions per ERPNext PR #63056
+    /// (<c>payment_entry.py: set_payment_term_discounts</c>), consuming from
+    /// <paramref name="remainingDeductionsById"/> so configured discounts that were not actually
+    /// deducted are never recorded as applied on the Payment Schedule.
+    /// </summary>
+    public static decimal CalculateAppliedPaymentTermDiscount(
+        PaymentType paymentType,
+        DateTime effectivePaymentDate,
+        DateTime? termDiscountDate,
+        string? termDiscountType,
+        decimal termDiscountValue,
+        decimal existingTermDiscountedAmount,
+        decimal invoiceGrandTotal,
+        decimal invoiceConversionRate,
+        decimal allocatedAmountInTransactionCurrency,
+        IEnumerable<(Guid DeductionId, Guid AccountId, decimal Amount, bool IsExchangeGainLoss, bool IsDunning)>? deductions,
+        IReadOnlySet<Guid>? eligibleDiscountAccountIds,
+        IDictionary<Guid, decimal> remainingDeductionsById,
+        int precision = 2)
+    {
+        if (!termDiscountDate.HasValue
+            || effectivePaymentDate.Date > termDiscountDate.Value.Date
+            || existingTermDiscountedAmount > 0m
+            || termDiscountValue <= 0m
+            || allocatedAmountInTransactionCurrency <= 0m
+            || deductions == null
+            || eligibleDiscountAccountIds == null)
+        {
+            return 0m;
+        }
+
+        var rate = invoiceConversionRate > 0m ? invoiceConversionRate : 1m;
+        var maxTermDiscount = string.Equals(termDiscountType?.Trim(), "Percentage", StringComparison.OrdinalIgnoreCase)
+            ? (invoiceGrandTotal * termDiscountValue / 100m)
+            : termDiscountValue;
+        var capDiscount = Math.Min(maxTermDiscount, allocatedAmountInTransactionCurrency);
+        if (capDiscount <= 0m)
+        {
+            return 0m;
+        }
+
+        var sign = paymentType == PaymentType.Pay ? -1m : 1m;
+        decimal applied = 0m;
+
+        foreach (var ded in deductions)
+        {
+            if (ded.IsExchangeGainLoss || ded.IsDunning || !eligibleDiscountAccountIds.Contains(ded.AccountId))
+            {
+                continue;
+            }
+
+            if (!remainingDeductionsById.TryGetValue(ded.DeductionId, out var availableBase))
+            {
+                availableBase = Math.Max(0m, ded.Amount * sign);
+                remainingDeductionsById[ded.DeductionId] = availableBase;
+            }
+
+            if (availableBase <= 0m)
+            {
+                continue;
+            }
+
+            var neededBase = Math.Max(0m, capDiscount - applied) * rate;
+            var takeBase = Math.Min(availableBase, neededBase);
+            applied += takeBase / rate;
+            remainingDeductionsById[ded.DeductionId] = availableBase - takeBase;
+        }
+
+        return Math.Round(applied, precision, MidpointRounding.AwayFromZero);
+    }
 }
 
 public sealed class PaymentScheduleSyncTerm
