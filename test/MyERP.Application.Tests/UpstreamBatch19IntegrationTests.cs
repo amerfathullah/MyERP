@@ -154,6 +154,13 @@ public abstract class UpstreamBatch19IntegrationTests<TStartupModule> : MyERPApp
                     LongId = "LONG-B19-CONSOL",
                     RawJson = "{\"acceptedDocuments\":[{\"uuid\":\"UUID-B19-CONSOL\"}]}",
                 }));
+            NSubstitute.SubstituteExtensions.Returns(
+                mockLhdn.CancelDocumentAsync(
+                    NSubstitute.Arg.Any<string>(),
+                    NSubstitute.Arg.Any<string>(),
+                    NSubstitute.Arg.Any<string>(),
+                    NSubstitute.Arg.Any<LhdnEnvironment>()),
+                Task.FromResult(new LhdnCancelResponse { IsSuccess = true }));
 
             var mockSettings = NSubstitute.Substitute.For<Volo.Abp.Settings.ISettingProvider>();
             NSubstitute.SubstituteExtensions.Returns(mockSettings.GetOrNullAsync("EInvoice.Environment"), "Sandbox");
@@ -259,6 +266,41 @@ public abstract class UpstreamBatch19IntegrationTests<TStartupModule> : MyERPApp
             });
             vat.TotalSalesAmount.ShouldBe(350m);
             vat.TotalSalesVat.ShouldBe(21m);
+
+            // Cancelling the consolidated LHDN submission must release child B2C invoices for re-consolidation
+            var cancelledSub = await eInvoiceAppService.CancelAsync(new CancelEInvoiceDto
+            {
+                SubmissionId = subDto.Id,
+                Reason = "Wrong consolidation grouping",
+            });
+            cancelledSub.Status.ShouldBe("Cancelled");
+            await uowManager.Current!.SaveChangesAsync();
+
+            var cancelledParent = await invoiceRepo.GetAsync(createdIds[0]);
+            cancelledParent.EInvoiceStatus.ShouldBe(Sales.EInvoiceStatus.Cancelled);
+
+            var releasedChild1 = await invoiceRepo.GetAsync(inv1.Id);
+            var releasedChild2 = await invoiceRepo.GetAsync(inv2.Id);
+            releasedChild1.ConsolidatedSalesInvoiceId.ShouldBeNull();
+            releasedChild1.EInvoiceStatus.ShouldBe(Sales.EInvoiceStatus.Cancelled);
+            releasedChild1.LhdnUuid.ShouldBeNull();
+            releasedChild1.LhdnValidationDate.ShouldBeNull();
+            releasedChild2.ConsolidatedSalesInvoiceId.ShouldBeNull();
+            releasedChild2.EInvoiceStatus.ShouldBe(Sales.EInvoiceStatus.Cancelled);
+
+            // Released child invoices immediately reappear as eligible consolidation candidates
+            var candidatesAfterCancel = await eInvoiceAppService.GetConsolidationCandidatesAsync(new GetConsolidationCandidatesInputDto
+            {
+                CompanyId = company.Id,
+            });
+            candidatesAfterCancel.Select(c => c.InvoiceId).ShouldContain(inv1.Id);
+            candidatesAfterCancel.Select(c => c.InvoiceId).ShouldContain(inv2.Id);
+
+            // Re-consolidating the released child invoices succeeds while preserving historical cancelled record
+            var reConsolidatedIds = await consolidationService.ConsolidateInvoicesAsync(
+                new List<Guid> { inv1.Id, inv2.Id }, company.Id);
+            reConsolidatedIds.Count.ShouldBe(1);
+            reConsolidatedIds[0].ShouldNotBe(createdIds[0]);
         });
     }
 }

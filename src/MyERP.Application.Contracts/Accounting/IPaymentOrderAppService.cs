@@ -14,6 +14,7 @@ public interface IPaymentOrderAppService : IApplicationService
     Task<PaymentOrderDto> CreateAsync(CreatePaymentOrderDto input);
     Task<PaymentOrderDto> SubmitAsync(Guid id);
     Task<PaymentOrderDto> CancelAsync(Guid id);
+    Task<PaymentOrderDto> AmendAsync(Guid id);
     Task DeleteAsync(Guid id);
 
     /// <summary>Batches all reference rows for one supplier into a single Journal Entry (bank submission run).</summary>

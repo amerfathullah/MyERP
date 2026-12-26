@@ -350,4 +350,102 @@ public abstract class DocumentAmendmentParityTests<TStartupModule> : MyERPApplic
             amendedJe.Lines.Count.ShouldBe(2);
         });
     }
+
+    [Fact]
+    public async Task AmendAsync_PaymentOrder_And_SupplierQuotationCreate_PreservesReferencesNotesUomAndExchangeRate()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var acctRepo = GetRequiredService<IRepository<Account, Guid>>();
+            var bankRepo = GetRequiredService<IRepository<BankAccount, Guid>>();
+            var suppRepo = GetRequiredService<IRepository<Supplier, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var prRepo = GetRequiredService<IRepository<PaymentRequest, Guid>>();
+            var poOrderService = GetRequiredService<IPaymentOrderAppService>();
+            var sqService = GetRequiredService<ISupplierQuotationAppService>();
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Amend PO SQ Co") { CurrencyCode = "MYR" }, autoSave: true);
+            var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "PaymentOrder", "PaymentOrder", "PMO-AM-"), autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SQ", "SQ", "SQ-AM-"), autoSave: true);
+            var bankGl = await acctRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "1010-AM", "Main Bank", AccountType.Asset) { AccountSubType = AccountSubType.BankAccount }, autoSave: true);
+            var bankAcct = await bankRepo.InsertAsync(new BankAccount(Guid.NewGuid(), company.Id, "Maybank Amend", bankGl.Id, "Maybank"), autoSave: true);
+            var supplier = await suppRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "Amend Vendor"), autoSave: true);
+            var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "ITEM-SQ-AM", "Steel Rod", ItemType.Goods) { Uom = "Box" }, autoSave: true);
+
+            // 1) PaymentOrder: Create -> Submit -> Cancel -> Amend preserves refs and links AmendedFromId
+            var payReq = new PaymentRequest(Guid.NewGuid(), company.Id, "PurchaseInvoice", Guid.NewGuid(), supplier.Id, "Supplier", 300m);
+            payReq.Submit();
+            await prRepo.InsertAsync(payReq, autoSave: true);
+
+            var paymentOrder = await poOrderService.CreateAsync(new CreatePaymentOrderDto
+            {
+                CompanyId = company.Id,
+                PaymentOrderType = PaymentOrderType.PaymentRequest,
+                PostingDate = DateTime.Today,
+                CompanyBankAccountId = bankAcct.Id,
+                PartyId = supplier.Id,
+                References =
+                [
+                    new CreatePaymentOrderReferenceDto
+                    {
+                        ReferenceType = "PaymentRequest",
+                        ReferenceId = payReq.Id,
+                        Amount = 300m,
+                        SupplierId = supplier.Id,
+                        ModeOfPayment = "Bank Transfer",
+                        BankAccountId = bankAcct.Id,
+                        PaymentReference = "REF-AMEND-1",
+                    }
+                ],
+            });
+
+            // Non-cancelled PaymentOrder cannot be amended
+            await Should.ThrowAsync<Volo.Abp.BusinessException>(() => poOrderService.AmendAsync(paymentOrder.Id));
+
+            await poOrderService.SubmitAsync(paymentOrder.Id);
+            await poOrderService.CancelAsync(paymentOrder.Id);
+
+            var amendedOrder = await poOrderService.AmendAsync(paymentOrder.Id);
+            amendedOrder.AmendedFromId.ShouldBe(paymentOrder.Id);
+            amendedOrder.Status.ShouldBe((int)DocumentStatus.Draft);
+            amendedOrder.OrderNumber.ShouldBe($"{paymentOrder.OrderNumber}-1");
+            amendedOrder.PartyId.ShouldBe(supplier.Id);
+            amendedOrder.CompanyBankAccountId.ShouldBe(bankAcct.Id);
+            var amendedRef = amendedOrder.References.ShouldHaveSingleItem();
+            amendedRef.ReferenceId.ShouldBe(payReq.Id);
+            amendedRef.Amount.ShouldBe(300m);
+            amendedRef.PaymentReference.ShouldBe("REF-AMEND-1");
+
+            // 2) SupplierQuotation CreateAsync persists Notes, ExchangeRate, and item Uom
+            var sqDto = await sqService.CreateAsync(new CreateSupplierQuotationDto
+            {
+                CompanyId = company.Id,
+                SupplierId = supplier.Id,
+                TransactionDate = DateTime.Today,
+                ValidTill = DateTime.Today.AddDays(14),
+                Currency = "USD",
+                ExchangeRate = 4.45m,
+                Notes = "Amended quote with faster delivery",
+                Items =
+                [
+                    new CreateSQItemDto
+                    {
+                        ItemId = item.Id,
+                        ItemName = "Steel Rod",
+                        Uom = "Box",
+                        Qty = 5m,
+                        Rate = 120m,
+                    }
+                ],
+            });
+
+            var fetchedSq = await sqService.GetAsync(sqDto.Id);
+            fetchedSq.Currency.ShouldBe("USD");
+            fetchedSq.ExchangeRate.ShouldBe(4.45m);
+            fetchedSq.Notes.ShouldBe("Amended quote with faster delivery");
+            fetchedSq.Items.ShouldHaveSingleItem().Uom.ShouldBe("Box");
+        });
+    }
 }

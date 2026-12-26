@@ -1,5 +1,5 @@
 import { Injector, runInInjectionContext } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
@@ -21,6 +21,7 @@ describe('PaymentOrderDetailComponent', () => {
     const injector = Injector.create({
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'po-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: PaymentOrderService, useValue: service },
         { provide: ToasterService, useValue: toaster },
         { provide: ConfirmationService, useValue: confirmation },
@@ -51,6 +52,7 @@ describe('PaymentOrderDetailComponent', () => {
     const injector = Injector.create({
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'po-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: PaymentOrderService, useValue: service },
         { provide: ToasterService, useValue: toaster },
         { provide: ConfirmationService, useValue: confirmation },
@@ -85,6 +87,7 @@ describe('PaymentOrderDetailComponent', () => {
     const injector = Injector.create({
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'po-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: PaymentOrderService, useValue: service },
         { provide: ToasterService, useValue: toaster },
         { provide: ConfirmationService, useValue: confirmation },
@@ -104,5 +107,36 @@ describe('PaymentOrderDetailComponent', () => {
     comp.makePaymentRecords('sup-1');
     expect(toaster.success).toHaveBeenCalledWith('::JournalEntryCreated');
     expect(service.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('amends cancelled payment order and navigates to amended order, surfacing errors on failure', () => {
+    const router = { navigate: vi.fn() };
+    const service = {
+      get: vi.fn().mockReturnValue(of({ id: 'po-1', status: 4 })),
+      amend: vi.fn()
+        .mockReturnValueOnce(of({ id: 'po-2', orderNumber: 'PMO-001-1', amendedFromId: 'po-1' }))
+        .mockReturnValueOnce(throwError(() => ({ error: { error: { data: { detail: 'Only cancelled Payment Orders can be amended.' } } } }))),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+    const confirmation = { warn: vi.fn().mockReturnValue(of('confirm')) };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'po-1' } } } },
+        { provide: Router, useValue: router },
+        { provide: PaymentOrderService, useValue: service },
+        { provide: ToasterService, useValue: toaster },
+        { provide: ConfirmationService, useValue: confirmation },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PaymentOrderDetailComponent());
+    comp.amend();
+    expect(service.amend).toHaveBeenCalledWith('po-1');
+    expect(toaster.success).toHaveBeenCalledWith('::DocumentAmended');
+    expect(router.navigate).toHaveBeenCalledWith(['/accounting/payment-orders', 'po-2']);
+
+    comp.amend();
+    expect(toaster.error).toHaveBeenCalledWith('Only cancelled Payment Orders can be amended.');
   });
 });

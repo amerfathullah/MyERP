@@ -122,12 +122,24 @@ public class EInvoiceConsolidationService : DomainService
                 .WithData("invoiceNumbers", string.Join(", ", b2bInvoices.Select(i => i.InvoiceNumber)));
         }
 
-        // Check if any already consolidated
+        // Check if any already consolidated under an active (non-cancelled) consolidated parent
         var existingConsolidations = await _consolidationRepository.GetListAsync(c => distinctIds.Contains(c.OriginalInvoiceId));
-        if (existingConsolidations.Any())
+        if (existingConsolidations is { Count: > 0 })
         {
-            var alreadyMergedIds = existingConsolidations.Select(c => c.OriginalInvoiceId).ToList();
-            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceConsolidationAlreadyConsolidated, $"Some invoices are already consolidated: {string.Join(", ", alreadyMergedIds)}");
+            var parentIds = existingConsolidations.Select(c => c.ConsolidatedInvoiceId).Distinct().ToList();
+            var parents = (await _salesInvoiceRepository.GetQueryableAsync())
+                .Where(p => parentIds.Contains(p.Id))
+                .ToDictionary(p => p.Id);
+            var activeConsolidations = existingConsolidations
+                .Where(c => !parents.TryGetValue(c.ConsolidatedInvoiceId, out var parent)
+                    || (parent.Status != Core.DocumentStatus.Cancelled
+                        && parent.EInvoiceStatus != EInvoiceStatus.Cancelled))
+                .ToList();
+            if (activeConsolidations.Count > 0)
+            {
+                var alreadyMergedIds = activeConsolidations.Select(c => c.OriginalInvoiceId).Distinct().ToList();
+                throw new BusinessException(MyERPDomainErrorCodes.EInvoiceConsolidationAlreadyConsolidated, $"Some invoices are already consolidated: {string.Join(", ", alreadyMergedIds)}");
+            }
         }
 
         var createdInvoiceIds = new List<Guid>();

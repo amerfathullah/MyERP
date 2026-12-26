@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { of } from 'rxjs';
 import { SupplierQuotationFormComponent } from './supplier-quotation-form.component';
@@ -14,12 +14,13 @@ describe('SupplierQuotationFormComponent', () => {
     const sqService = { create: vi.fn().mockReturnValue(of({})) };
     const injector = Injector.create({
       providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => null } } } },
         { provide: SupplierQuotationService, useValue: sqService },
         { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         {
           provide: CompanyContextService,
-          useValue: { currentCompanyId: () => 'comp-sg', currentCurrency: () => 'SGD' },
+          useValue: { load: vi.fn(), currentCompanyId: () => 'comp-sg', currentCurrency: () => 'SGD' },
         },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
@@ -28,12 +29,68 @@ describe('SupplierQuotationFormComponent', () => {
 
     const comp = runInInjectionContext(injector, () => new SupplierQuotationFormComponent());
     comp.form.supplierId = 'sup-1';
-    comp.form.items = [{ itemId: 'itm-1', qty: 2, rate: 50 }];
+    comp.form.items = [{ itemId: 'itm-1', uom: 'Box', qty: 2, rate: 50 }];
     comp.save();
 
     expect(sqService.create).toHaveBeenCalledWith(expect.objectContaining({
       companyId: 'comp-sg',
       currency: 'SGD',
+    }));
+  });
+
+  it('loads company context and prefills form from amendFrom query param', () => {
+    const companyLoad = vi.fn();
+    const sqService = {
+      get: vi.fn().mockReturnValue(of({
+        id: 'sq-old',
+        supplierId: 'sup-9',
+        transactionDate: '2026-04-01T00:00:00Z',
+        validTill: '2026-04-30T00:00:00Z',
+        currency: 'USD',
+        exchangeRate: 4.5,
+        requestForQuotationId: 'rfq-7',
+        notes: 'Revised quote',
+        items: [{ itemId: 'itm-2', itemName: 'Bolt', uom: 'Pack', qty: 10, rate: 12.5 }],
+      })),
+      create: vi.fn().mockReturnValue(of({})),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: (k: string) => (k === 'amendFrom' ? 'sq-old' : null) } } } },
+        { provide: SupplierQuotationService, useValue: sqService },
+        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        {
+          provide: CompanyContextService,
+          useValue: { load: companyLoad, currentCompanyId: () => 'comp-my', currentCurrency: () => 'MYR' },
+        },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SupplierQuotationFormComponent());
+    comp.ngOnInit();
+
+    expect(companyLoad).toHaveBeenCalled();
+    expect(sqService.get).toHaveBeenCalledWith('sq-old');
+    expect(comp.form.supplierId).toBe('sup-9');
+    expect(comp.form.transactionDate).toBe('2026-04-01');
+    expect(comp.form.validTill).toBe('2026-04-30');
+    expect(comp.form.currency).toBe('USD');
+    expect(comp.form.exchangeRate).toBe(4.5);
+    expect(comp.form.requestForQuotationId).toBe('rfq-7');
+    expect(comp.form.notes).toBe('Revised quote');
+    expect(comp.form.items).toEqual([{ itemId: 'itm-2', itemName: 'Bolt', uom: 'Pack', qty: 10, rate: 12.5 }]);
+
+    comp.save();
+    expect(sqService.create).toHaveBeenCalledWith(expect.objectContaining({
+      supplierId: 'sup-9',
+      currency: 'USD',
+      exchangeRate: 4.5,
+      requestForQuotationId: 'rfq-7',
+      notes: 'Revised quote',
+      items: [{ itemId: 'itm-2', itemName: 'Bolt', uom: 'Pack', qty: 10, rate: 12.5 }],
     }));
   });
 });

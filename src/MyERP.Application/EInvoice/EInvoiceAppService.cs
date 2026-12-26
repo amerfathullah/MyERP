@@ -751,19 +751,34 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
         foreach (var child in children)
         {
-            child.EInvoiceStatus = status;
-            if (!string.IsNullOrWhiteSpace(submission.DocumentUuid))
-                child.LhdnUuid = submission.DocumentUuid;
-            if (!string.IsNullOrWhiteSpace(submission.LongId))
-                child.LhdnLongId = submission.LongId;
-            if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
-                child.QrCodeUrl = submission.QrCodeUrl;
-            if (submission.ValidatedAt.HasValue)
-                child.LhdnValidationDate = submission.ValidatedAt;
-            if (updateSubmissionMeta)
+            if (status == Sales.EInvoiceStatus.Cancelled)
             {
-                child.LhdnSubmissionId = submission.Id;
-                child.LhdnSubmittedAt = parentInvoice.LhdnSubmittedAt;
+                // Per LHDN MyInvois consolidation lifecycle: keep Cancelled status on child invoices
+                // while releasing ConsolidatedSalesInvoiceId and stale LHDN validation artifacts so they
+                // can be re-consolidated or re-submitted individually.
+                child.EInvoiceStatus = Sales.EInvoiceStatus.Cancelled;
+                child.ConsolidatedSalesInvoiceId = null;
+                child.LhdnUuid = null;
+                child.LhdnLongId = null;
+                child.QrCodeUrl = null;
+                child.LhdnValidationDate = null;
+            }
+            else
+            {
+                child.EInvoiceStatus = status;
+                if (!string.IsNullOrWhiteSpace(submission.DocumentUuid))
+                    child.LhdnUuid = submission.DocumentUuid;
+                if (!string.IsNullOrWhiteSpace(submission.LongId))
+                    child.LhdnLongId = submission.LongId;
+                if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
+                    child.QrCodeUrl = submission.QrCodeUrl;
+                if (submission.ValidatedAt.HasValue)
+                    child.LhdnValidationDate = submission.ValidatedAt;
+                if (updateSubmissionMeta)
+                {
+                    child.LhdnSubmissionId = submission.Id;
+                    child.LhdnSubmittedAt = parentInvoice.LhdnSubmittedAt;
+                }
             }
             await _salesInvoiceRepository.UpdateAsync(child);
         }
@@ -1651,17 +1666,25 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             salesQuery = salesQuery.Where(x => x.IssueDate < toDateExclusive);
         }
 
-        // Only submitted or posted B2C sales invoices not submitted to LHDN directly,
-        // excluding returns/credit notes, debit notes, consolidated parent invoices, and already-merged POS invoices.
+        // Only submitted or posted B2C sales invoices not actively submitted to LHDN,
+        // excluding returns/credit notes, debit notes, consolidated parent invoices, and currently-merged POS invoices.
         salesQuery = salesQuery.Where(x => (x.Status == Core.DocumentStatus.Submitted || x.Status == Core.DocumentStatus.Posted) &&
-                                           x.EInvoiceStatus == Sales.EInvoiceStatus.NotSubmitted &&
+                                           (x.EInvoiceStatus == Sales.EInvoiceStatus.NotSubmitted || x.EInvoiceStatus == Sales.EInvoiceStatus.Cancelled) &&
                                            !x.IsReturn &&
                                            !x.IsDebitNote &&
                                            !x.IsConsolidated &&
                                            !x.ConsolidatedSalesInvoiceId.HasValue);
 
-        var alreadyConsolidatedIds = consolQuery.Select(c => c.OriginalInvoiceId);
-        salesQuery = salesQuery.Where(x => !alreadyConsolidatedIds.Contains(x.Id));
+        var allSalesQuery = await _salesInvoiceRepository.GetQueryableAsync();
+        var activeConsolidatedIds =
+            from c in consolQuery
+            join parent in allSalesQuery on c.ConsolidatedInvoiceId equals parent.Id into parentJoin
+            from parent in parentJoin.DefaultIfEmpty()
+            where parent == null
+                || (parent.Status != Core.DocumentStatus.Cancelled
+                    && parent.EInvoiceStatus != Sales.EInvoiceStatus.Cancelled)
+            select c.OriginalInvoiceId;
+        salesQuery = salesQuery.Where(x => !activeConsolidatedIds.Contains(x.Id));
 
         var maxAmount = input.MaxAmount ?? 10000m;
         // LHDN B2C consolidation ceiling (RM 10,000) applies in MYR base currency

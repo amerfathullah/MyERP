@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -42,7 +42,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
         <h6 class="mb-2">{{ '::Items' | abpLocalization }}</h6>
         <table class="table table-sm">
-          <thead><tr><th>{{ '::Item' | abpLocalization }}</th><th>{{ '::Quantity' | abpLocalization }}</th><th>{{ '::Rate' | abpLocalization }}</th><th></th></tr></thead>
+          <thead><tr><th>{{ '::Item' | abpLocalization }}</th><th>{{ '::UOM' | abpLocalization }}</th><th>{{ '::Quantity' | abpLocalization }}</th><th>{{ '::Rate' | abpLocalization }}</th><th></th></tr></thead>
           <tbody>
             @for (item of form.items; track $index) {
               <tr>
@@ -54,6 +54,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
                     }
                   </select>
                 </td>
+                <td><input type="text" class="form-control form-control-sm" (ngModelChange)="isDirty=true" [(ngModel)]="item.uom" /></td>
                 <td><input type="number" class="form-control form-control-sm" min="0" (ngModelChange)="isDirty=true" [(ngModel)]="item.qty" /></td>
                 <td><input type="number" class="form-control form-control-sm" min="0" step="0.01" (ngModelChange)="isDirty=true" [(ngModel)]="item.rate" /></td>
                 <td><button class="btn btn-sm btn-outline-danger" (click)="form.items.splice($index, 1); isDirty=true"><i class="fa fa-trash"></i></button></td>
@@ -65,6 +66,11 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
           <i class="fa fa-plus me-1"></i>{{ '::AddItem' | abpLocalization }}
         </button>
 
+        <div class="mb-3">
+          <label class="form-label">{{ '::Notes' | abpLocalization }}</label>
+          <textarea class="form-control" rows="2" (ngModelChange)="isDirty=true" [(ngModel)]="form.notes"></textarea>
+        </div>
+
         <div class="d-flex justify-content-end gap-2">
           <button class="btn btn-secondary" routerLink="/purchasing/supplier-quotations">{{ '::Cancel' | abpLocalization }}</button>
           <button class="btn btn-primary" (click)="save()" [disabled]="saving"><i class="fa fa-save me-1"></i>{{ '::Save' | abpLocalization }}</button>
@@ -74,6 +80,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
   `,
 })
 export class SupplierQuotationFormComponent implements OnInit {
+  private route = inject(ActivatedRoute);
   private supplierService = inject(SupplierService);
   private sqService = inject(SupplierQuotationService);
   private router = inject(Router);
@@ -86,11 +93,18 @@ export class SupplierQuotationFormComponent implements OnInit {
   suppliers = signal<{ id: string; name: string }[]>([]);
   availableItems = signal<{ id: string; itemCode: string; itemName: string }[]>([]);
   form: any = {
-    transactionDate: todayLocalDate(), supplierId: '', validTill: '',
-    items: [{ itemId: '', qty: 1, rate: 0 }]
+    transactionDate: todayLocalDate(),
+    supplierId: '',
+    validTill: '',
+    currency: '',
+    exchangeRate: 1,
+    requestForQuotationId: null as string | null,
+    notes: '',
+    items: [{ itemId: '', itemName: '', uom: '', qty: 1, rate: 0 }]
   };
 
   ngOnInit() {
+    this.companyContext.load?.();
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.supplierService.getList({ maxResultCount: 200 } as any).subscribe(r =>
       this.suppliers.set((r.items ?? []).map((s: any) => ({ id: s.id, name: s.supplierName ?? s.name })))
@@ -98,21 +112,56 @@ export class SupplierQuotationFormComponent implements OnInit {
     this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r =>
       this.availableItems.set((r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName })))
     );
+
+    const amendFromId = this.route.snapshot?.queryParamMap?.get('amendFrom');
+    if (amendFromId) {
+      this.sqService.get(amendFromId).subscribe({
+        next: (source) => {
+          this.form.supplierId = source.supplierId ?? '';
+          this.form.transactionDate = source.transactionDate ? String(source.transactionDate).slice(0, 10) : todayLocalDate();
+          this.form.validTill = source.validTill ? String(source.validTill).slice(0, 10) : '';
+          this.form.currency = source.currency ?? '';
+          this.form.exchangeRate = source.exchangeRate && source.exchangeRate > 0 ? source.exchangeRate : 1;
+          this.form.requestForQuotationId = source.requestForQuotationId ?? null;
+          this.form.notes = source.notes ?? '';
+          this.form.items = (source.items && source.items.length > 0)
+            ? source.items.map(it => ({
+              itemId: it.itemId ?? '',
+              itemName: it.itemName ?? '',
+              uom: it.uom ?? '',
+              qty: it.qty ?? 1,
+              rate: it.rate ?? 0,
+            }))
+            : [{ itemId: '', itemName: '', uom: '', qty: 1, rate: 0 }];
+        },
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+      });
+    }
   }
 
-  addItem() { this.form.items.push({ itemId: '', qty: 1, rate: 0 }); this.isDirty = true; }
+  addItem() { this.form.items.push({ itemId: '', itemName: '', uom: '', qty: 1, rate: 0 }); this.isDirty = true; }
 
   save() {
     this.saving = true;
+    const itemLookup = new Map(this.availableItems().map(i => [i.id, i.itemName]));
     const dto = {
       companyId: this.companyContext.currentCompanyId(),
       supplierId: this.form.supplierId || undefined,
       transactionDate: this.form.transactionDate,
       validTill: this.form.validTill || undefined,
-      currency: this.companyContext.currentCurrency?.() || 'MYR',
+      currency: this.form.currency || this.companyContext.currentCurrency?.() || 'MYR',
+      exchangeRate: this.form.exchangeRate && this.form.exchangeRate > 0 ? this.form.exchangeRate : 1,
+      requestForQuotationId: this.form.requestForQuotationId || undefined,
+      notes: this.form.notes || undefined,
       items: this.form.items
         .filter((i: any) => i.itemId)
-        .map((i: any) => ({ itemId: i.itemId, qty: i.qty || 0, rate: i.rate || 0 }))
+        .map((i: any) => ({
+          itemId: i.itemId,
+          itemName: i.itemName || itemLookup.get(i.itemId) || undefined,
+          uom: i.uom || undefined,
+          qty: i.qty || 0,
+          rate: i.rate || 0,
+        }))
     };
     this.sqService.create(dto).subscribe({
       next: () => { this.isDirty = false; this.router.navigate(['/purchasing/supplier-quotations']); },

@@ -244,6 +244,118 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         return MapToDto(entity, fulfillmentStatus);
     }
 
+    [Authorize(MyERPPermissions.PaymentOrders.Create)]
+    public async Task<PaymentOrderDto> AmendAsync(Guid id)
+    {
+        var cancelled = (await _repository.WithDetailsAsync()).First(o => o.Id == id);
+        if (cancelled.Status != DocumentStatus.Cancelled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only cancelled Payment Orders can be amended.");
+        }
+
+        var bankAccount = await _bankAccountRepository.FindAsync(cancelled.CompanyBankAccountId);
+        if (bankAccount == null || bankAccount.IsDisabled || !bankAccount.IsCompanyAccount || bankAccount.CompanyId != cancelled.CompanyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Bank Account must be an active company account belonging to the Payment Order's company.");
+        }
+
+        foreach (var r in cancelled.References)
+        {
+            if (string.Equals(r.ReferenceType, "PaymentRequest", StringComparison.OrdinalIgnoreCase))
+            {
+                var pr = await _paymentRequestRepository.FindAsync(r.ReferenceId);
+                if (pr == null || pr.Status != PaymentRequestStatus.Initiated)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Payment Request {r.ReferenceId} must be Initiated to amend this Payment Order.");
+                }
+            }
+            else if (string.Equals(r.ReferenceType, "PaymentEntry", StringComparison.OrdinalIgnoreCase))
+            {
+                var pe = await _paymentEntryRepository.FindAsync(r.ReferenceId);
+                if (pe == null || (pe.Status != DocumentStatus.Submitted && pe.Status != DocumentStatus.Posted))
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Payment Entry {r.ReferenceId} must be submitted to amend this Payment Order.");
+                }
+            }
+        }
+
+        await ValidateReferencesNotInOtherOrdersAsync(
+            cancelled.CompanyId,
+            cancelled.References.Select(r => (r.ReferenceType, r.ReferenceId)),
+            excludeOrderId: cancelled.Id);
+
+        var nextOrderNumber = await GenerateNextAmendmentOrderNumberAsync(cancelled);
+
+        var amended = new PaymentOrder(
+            GuidGenerator.Create(),
+            cancelled.CompanyId,
+            cancelled.PaymentOrderType,
+            cancelled.PostingDate,
+            cancelled.CompanyBankAccountId,
+            cancelled.TenantId ?? CurrentTenant.Id)
+        {
+            OrderNumber = nextOrderNumber,
+            PartyId = cancelled.PartyId,
+            AmendedFromId = cancelled.Id,
+        };
+
+        foreach (var r in cancelled.References)
+        {
+            amended.AddReference(
+                r.ReferenceType,
+                r.ReferenceId,
+                r.Amount,
+                r.SupplierId,
+                r.ModeOfPayment,
+                r.BankAccountId,
+                r.PaymentReference);
+        }
+
+        await _repository.InsertAsync(amended);
+        return MapToDto(amended);
+    }
+
+    private async Task<string> GenerateNextAmendmentOrderNumberAsync(PaymentOrder cancelled)
+    {
+        var raw = cancelled.OrderNumber;
+        if (string.IsNullOrWhiteSpace(raw))
+            return await _numberGenerator.GenerateAsync("PaymentOrder", cancelled.CompanyId, cancelled.PostingDate);
+
+        var baseNumber = raw;
+        var currentIndex = 0;
+        if (cancelled.AmendedFromId.HasValue)
+        {
+            var lastDash = raw.LastIndexOf('-');
+            if (lastDash > 0 && int.TryParse(raw[(lastDash + 1)..], out var parsedIdx) && parsedIdx > 0)
+            {
+                baseNumber = raw[..lastDash];
+                currentIndex = parsedIdx;
+            }
+        }
+
+        var nextIndex = currentIndex + 1;
+        var existingQuery = await _repository.GetQueryableAsync();
+        if (existingQuery != null)
+        {
+            var prefix = baseNumber + "-";
+            var existingNumbers = existingQuery
+                .Where(o => o.CompanyId == cancelled.CompanyId && o.OrderNumber != null && o.OrderNumber.StartsWith(prefix))
+                .Select(o => o.OrderNumber!)
+                .ToList();
+            foreach (var num in existingNumbers)
+            {
+                if (int.TryParse(num[prefix.Length..], out var idx) && idx >= nextIndex)
+                    nextIndex = idx + 1;
+            }
+        }
+
+        return $"{baseNumber}-{nextIndex}";
+    }
+
     [Authorize(MyERPPermissions.PaymentOrders.Delete)]
     public async Task DeleteAsync(Guid id)
     {

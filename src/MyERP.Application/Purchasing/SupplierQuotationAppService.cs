@@ -130,10 +130,12 @@ public class SupplierQuotationAppService : ApplicationService, ISupplierQuotatio
             SupplierName = input.SupplierName ?? supplier.Name,
             ValidTill = input.ValidTill,
             Currency = input.Currency ?? "MYR",
+            ExchangeRate = input.ExchangeRate.HasValue && input.ExchangeRate.Value > 0m ? input.ExchangeRate.Value : 1m,
             RequestForQuotationId = input.RequestForQuotationId,
+            Notes = input.Notes,
         };
         foreach (var item in input.Items)
-            sq.AddItem(item.ItemId, item.Qty, item.Rate, item.ItemName);
+            sq.AddItem(item.ItemId, item.Qty, item.Rate, item.ItemName, item.Uom);
         await _repository.InsertAsync(sq);
         return ObjectMapper.Map<SupplierQuotation, SupplierQuotationDto>(sq);
     }

@@ -1,6 +1,6 @@
 import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
@@ -30,6 +30,12 @@ const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
           <div class="row mt-3">
             <div class="col-md-3"><strong>{{ '::PostingDate' | abpLocalization }}:</strong> {{ d.postingDate | date:'dd/MM/yyyy' }}</div>
             <div class="col-md-3"><strong>{{ '::Type' | abpLocalization }}:</strong> {{ d.paymentOrderType === 0 ? ('::PaymentRequest' | abpLocalization) : ('::PaymentEntry' | abpLocalization) }}</div>
+            @if (d.amendedFromId) {
+              <div class="col-md-6">
+                <strong>{{ '::AmendedFrom' | abpLocalization }}:</strong>
+                <a class="ms-1" [routerLink]="['/accounting/payment-orders', d.amendedFromId]">{{ d.amendedFromId }}</a>
+              </div>
+            }
           </div>
 
           <table class="table table-sm mt-3">
@@ -65,6 +71,9 @@ const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
               </button>
               <button class="btn btn-sm btn-outline-danger" (click)="cancel()"><i class="fa fa-ban me-1"></i>{{ '::Cancel' | abpLocalization }}</button>
             }
+            @if (d.status === 4) {
+              <button class="btn btn-sm btn-outline-success" (click)="amend()"><i class="fa fa-file-circle-plus me-1"></i>{{ '::Amend' | abpLocalization }}</button>
+            }
           </div>
         </div></div>
       }
@@ -73,6 +82,7 @@ const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
 })
 export class PaymentOrderDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
+  private router = inject(Router);
   private service = inject(PaymentOrderService);
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
@@ -131,6 +141,17 @@ export class PaymentOrderDetailComponent implements OnInit {
           error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::CancelFailed')),
         });
       }
+    });
+  }
+
+  amend(): void {
+    const id = this.route.snapshot.paramMap.get('id')!;
+    this.service.amend(id).subscribe({
+      next: (amended) => {
+        this.toaster.success('::DocumentAmended');
+        this.router.navigate(['/accounting/payment-orders', amended.id]);
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 

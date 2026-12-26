@@ -240,6 +240,7 @@ export interface CreateRfqSupplierDto {
 export interface CreateSQItemDto {
   itemId?: string;
   itemName?: string | null;
+  uom?: string | null;
   qty?: number;
   rate?: number;
 }
@@ -364,7 +365,9 @@ export interface CreateSupplierQuotationDto {
   transactionDate?: string;
   validTill?: string | null;
   currency?: string;
+  exchangeRate?: number | null;
   requestForQuotationId?: string | null;
+  notes?: string | null;
   items?: CreateSQItemDto[];
 }
 
@@ -1888,6 +1891,9 @@ export interface SupplierQuotationDto extends EntityDto<string> {
   transactionDate?: string;
   validTill?: string | null;
   currency?: string;
+  exchangeRate?: number;
+  requestForQuotationId?: string | null;
+  notes?: string | null;
   netTotal?: number;
   grandTotal?: number;
   status?: number;
@@ -1898,6 +1904,7 @@ export interface SupplierQuotationDto extends EntityDto<string> {
 export interface SupplierQuotationItemDto extends EntityDto<string> {
   itemId?: string;
   itemName?: string | null;
+  uom?: string | null;
   qty?: number;
   rate?: number;
   amount?: number;

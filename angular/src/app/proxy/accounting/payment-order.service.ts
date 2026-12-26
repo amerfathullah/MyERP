@@ -13,6 +13,16 @@ export class PaymentOrderService {
   
 
   
+  amend = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, PaymentOrderDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/payment-order/${id}/amend`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   cancel = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PaymentOrderDto>({
       method: 'POST',
