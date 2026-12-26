@@ -443,13 +443,41 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     /// <summary>
     /// Sets asset status to InMaintenance when open maintenance logs are due on or before today.
-    /// Per ERPNext PR #59998 / commit 730bb168b7.
+    /// Per ERPNext PR #59998 (commit 730bb168b7) and PR #63884 (<c>asset.py: get_maintenance_status</c>):
+    /// a FullyDepreciated asset has nothing left to depreciate and keeps FullyDepreciated, and an
+    /// OutOfOrder asset under pending repair keeps OutOfOrder.
     /// </summary>
     public void SetInMaintenance()
     {
-        if (Status is AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Cancelled or AssetStatus.Draft or AssetStatus.Capitalized or AssetStatus.WorkInProgress)
+        if (Status is AssetStatus.Sold
+            or AssetStatus.Scrapped
+            or AssetStatus.Cancelled
+            or AssetStatus.Draft
+            or AssetStatus.Capitalized
+            or AssetStatus.WorkInProgress
+            or AssetStatus.FullyDepreciated
+            or AssetStatus.OutOfOrder)
             return;
         Status = AssetStatus.InMaintenance;
+    }
+
+    /// <summary>
+    /// Resolves effective maintenance/repair lifecycle status per ERPNext PR #63884
+    /// (<c>asset.py: get_maintenance_status</c>): pending repair takes precedence (<c>OutOfOrder</c>),
+    /// then due maintenance (<c>InMaintenance</c>) unless already <c>FullyDepreciated</c>.
+    /// </summary>
+    public static AssetStatus ResolveMaintenanceLifecycleStatus(
+        AssetStatus baseStatus,
+        bool hasPendingRepair,
+        bool hasDueMaintenance)
+    {
+        if (hasPendingRepair)
+            return AssetStatus.OutOfOrder;
+
+        if (baseStatus != AssetStatus.FullyDepreciated && hasDueMaintenance)
+            return AssetStatus.InMaintenance;
+
+        return baseStatus;
     }
 
     /// <summary>

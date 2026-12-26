@@ -30,6 +30,35 @@ import { AutoValidationDirective } from '../../shared/directives/auto-validation
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
 import { distinctUntilChanged } from 'rxjs/operators';
 
+/**
+ * Determines whether the frontend should fetch a fresh exchange rate when currency triggers fire
+ * per ERPNext PR #63808 (<c>transaction.js</c>): a mapped document preserves its source exchange
+ * rate on initial load, UNLESS it is inter-company, configured to use transaction-date rate, or
+ * its currency actually changed from the previously loaded currency.
+ */
+export function shouldFetchExchangeRateForCurrency(
+  currency: string | null | undefined,
+  companyCurrency: string,
+  options?: {
+    loadAfterMapping?: boolean;
+    isInterCompany?: boolean;
+    useTransactionDateExchangeRate?: boolean;
+    previousCurrency?: string | null;
+  },
+): boolean {
+  if (!currency || currency === companyCurrency) {
+    return false;
+  }
+  if (!options?.loadAfterMapping) {
+    return true;
+  }
+  return Boolean(
+    options.isInterCompany
+    || options.useTransactionDateExchangeRate
+    || (options.previousCurrency != null && options.previousCurrency !== currency),
+  );
+}
+
 @Component({
   selector: 'app-sales-invoice-form',
   standalone: true,
@@ -69,6 +98,8 @@ export class SalesInvoiceFormComponent implements OnInit {
   private l = inject(LocalizationService);
 
   isMultiCurrency = signal(false);
+  isMappedDocument = false;
+  private lastDocumentCurrency: string | null = null;
   customers = signal<any[]>([]);
   priceLists = signal<any[]>([]);
   taxCategories = signal<any[]>([]);
@@ -281,6 +312,8 @@ export class SalesInvoiceFormComponent implements OnInit {
       const returnAgainst = this.route.snapshot.queryParams['returnAgainst'];
       if (duplicateFrom) {
         this.service.get(duplicateFrom).subscribe((source) => {
+          this.isMappedDocument = true;
+          this.lastDocumentCurrency = source.currencyCode ?? null;
           this.form.patchValue({
             companyId: source.companyId,
             customerId: source.customerId,
@@ -298,6 +331,8 @@ export class SalesInvoiceFormComponent implements OnInit {
         });
       } else if (returnAgainst) {
         this.service.get(returnAgainst).subscribe((source) => {
+          this.isMappedDocument = true;
+          this.lastDocumentCurrency = source.currencyCode ?? null;
           this.form.patchValue({
             companyId: source.companyId,
             customerId: source.customerId,
@@ -789,9 +824,11 @@ export class SalesInvoiceFormComponent implements OnInit {
     return this.form.dirty;
   }
 
-  /** Fetches exchange rate when currency differs from active company base currency */
+  /** Fetches exchange rate when currency differs from active company base currency (PR #63808). */
   onCurrencyChanged(): void {
     const currency = this.form.get('currencyCode')?.value;
+    const previousCurrency = this.lastDocumentCurrency;
+    this.lastDocumentCurrency = currency ?? null;
     const baseCurrency = this.companyContext.currentCurrency?.() || 'MYR';
     if (!currency || currency === baseCurrency) {
       this.isMultiCurrency.set(false);
@@ -799,6 +836,12 @@ export class SalesInvoiceFormComponent implements OnInit {
       return;
     }
     this.isMultiCurrency.set(true);
+    if (!shouldFetchExchangeRateForCurrency(currency, baseCurrency, {
+      loadAfterMapping: this.isMappedDocument,
+      previousCurrency,
+    })) {
+      return;
+    }
     const issueDate = this.form.get('issueDate')?.value || todayLocalDate();
     this.currencyExchangeService.getRate(currency, baseCurrency, issueDate).subscribe({
       next: (result) => {

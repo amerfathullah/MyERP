@@ -628,5 +628,61 @@ describe('SalesInvoice form calculations', () => {
       expect(withoutAdj.baseRoundingAdjustment).toBe(0);
       expect(withoutAdj.baseRoundedTotal).toBe(449.99);
     });
+
+    it('keeps mapped source exchange rate on initial load but fetches fresh rate when currency changes (PR #63808)', () => {
+      const getRateMock = vi.fn().mockReturnValue(of({ rate: 4.85 }));
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: { returnAgainst: 'si-src' } } } },
+          { provide: TaxCalculationService, useValue: new TaxCalculationService() },
+          {
+            provide: SalesInvoiceService,
+            useValue: {
+              get: vi.fn().mockReturnValue(of({
+                id: 'si-src',
+                invoiceNumber: 'SINV-001',
+                companyId: 'comp-1',
+                customerId: 'cust-1',
+                customerName: 'Acme',
+                currencyCode: 'USD',
+                taxAmount: 0,
+                items: [],
+              })),
+            },
+          },
+          { provide: SalesOrderService, useValue: { getBillableSalesOrders: vi.fn().mockReturnValue(of([])) } },
+          { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: SalesPersonService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+          { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: PaymentTermsTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CurrencyExchangeService, useValue: { getRate: getRateMock } },
+          { provide: PartyDetailsService, useValue: { getCustomerDetails: vi.fn().mockReturnValue(of({})) } },
+          { provide: TaxCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: TaxRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: TaxChargesTemplateService, useValue: { getActiveTemplates: vi.fn().mockReturnValue(of([])) } },
+          { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new SalesInvoiceFormComponent());
+      comp.ngOnInit();
+      comp.form.patchValue({ exchangeRate: 4.2 });
+
+      // Same mapped currency ('USD') -> preserves source rate 4.2 without calling getRate
+      comp.onCurrencyChanged();
+      expect(getRateMock).not.toHaveBeenCalled();
+      expect(comp.form.get('exchangeRate')?.value).toBe(4.2);
+
+      // User switches mapped invoice currency to 'EUR' -> fetches fresh exchange rate
+      comp.form.patchValue({ currencyCode: 'EUR' });
+      comp.onCurrencyChanged();
+      expect(getRateMock).toHaveBeenCalledWith('EUR', 'MYR', expect.any(String));
+      expect(comp.form.get('exchangeRate')?.value).toBe(4.85);
+    });
   });
 });

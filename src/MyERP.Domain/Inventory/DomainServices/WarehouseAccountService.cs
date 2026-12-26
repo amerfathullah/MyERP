@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Accounting;
@@ -176,4 +177,18 @@ public class WarehouseAccountService : DomainService
             ?? throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
                 .WithData("message", "No stock adjustment account configured.");
     }
+
+    /// <summary>
+    /// Child tables scanned when building an item-wise inventory account map on stock documents
+    /// per ERPNext PR #63582 (<c>stock_controller.py: get_item_wise_inventory_account_map</c>):
+    /// includes <c>stock_items</c> (Asset Capitalization consumed stock rows) alongside <c>items</c>,
+    /// <c>packed_items</c>, and <c>supplied_items</c>.
+    /// </summary>
+    public static readonly IReadOnlyList<string> InventoryAccountChildTables = new[]
+    {
+        "items",
+        "packed_items",
+        "supplied_items",
+        "stock_items",
+    };
 }

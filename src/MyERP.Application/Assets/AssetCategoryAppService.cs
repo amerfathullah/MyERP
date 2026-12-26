@@ -135,7 +135,11 @@ public class AssetCategoryAppService : ApplicationService, IAssetCategoryAppServ
         var assetRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Asset, Guid>>();
         var activeAssetsQuery = await assetRepo.GetQueryableAsync();
         var companyIdsWithActiveAssets = activeAssetsQuery
-            .Where(a => a.AssetCategoryId == id && a.CalculateDepreciation && (a.Status == AssetStatus.Submitted || a.Status == AssetStatus.PartiallyDepreciated))
+            .Where(a => a.AssetCategoryId == id
+                && a.CalculateDepreciation
+                && (a.Status == AssetStatus.Submitted
+                    || a.Status == AssetStatus.PartiallyDepreciated
+                    || a.Status == AssetStatus.InMaintenance))
             .Select(a => a.CompanyId)
             .Distinct()
             .ToList();

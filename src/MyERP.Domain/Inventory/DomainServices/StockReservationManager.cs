@@ -3820,7 +3820,132 @@ public class StockReservationManager : DomainService
         return normalized.Equals("StockEntry", StringComparison.OrdinalIgnoreCase)
             || normalized.Equals("ProductionPlan", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Pairs each packed component row on a Delivery Note or Sales Invoice with the Sales Order
+    /// packed row it delivers in index order, popping matched rows so duplicate components in a
+    /// Product Bundle map 1-to-1 regardless of delivery warehouse per ERPNext PR #63185
+    /// (<c>packed_item.py: get_order_packed_item_pairs</c>).
+    /// </summary>
+    public static List<(DocumentPackedItemRow DocumentPackedRow, OrderPackedItemRow OrderPackedRow)>
+        PairDocumentPackedItemsWithOrderPackedItems(
+            IReadOnlyList<DocumentRowLink> documentItems,
+            IReadOnlyList<DocumentPackedItemRow> documentPackedItems,
+            IReadOnlyList<OrderPackedItemRow> orderPackedItems)
+    {
+        var pairs = new List<(DocumentPackedItemRow, OrderPackedItemRow)>();
+        if (documentItems == null || documentPackedItems == null || orderPackedItems == null)
+        {
+            return pairs;
+        }
+
+        var orderPackedBySoDetail = orderPackedItems
+            .GroupBy(p => p.ParentSalesOrderItemId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        foreach (var docItem in documentItems)
+        {
+            if (!docItem.SalesOrderItemId.HasValue
+                || !orderPackedBySoDetail.TryGetValue(docItem.SalesOrderItemId.Value, out var sourceQueue))
+            {
+                continue;
+            }
+
+            var remaining = new List<OrderPackedItemRow>(sourceQueue);
+            foreach (var packed in documentPackedItems)
+            {
+                if (packed.ParentDocumentItemId != docItem.DocumentItemId)
+                    continue;
+
+                var matchIdx = remaining.FindIndex(r =>
+                    r.ParentItemId == packed.ParentItemId && r.ComponentItemId == packed.ComponentItemId);
+                if (matchIdx >= 0)
+                {
+                    var matched = remaining[matchIdx];
+                    remaining.RemoveAt(matchIdx);
+                    pairs.Add((packed, matched));
+                }
+            }
+        }
+
+        return pairs;
+    }
+
+    /// <summary>
+    /// Determines whether a Product Bundle packed component row should be flagged <c>ReserveStock</c>
+    /// per ERPNext PR #63185 (<c>packed_item.py: add_packed_item_row</c> &amp; <c>update_packed_item_stock_data</c>):
+    /// non-stock components never reserve; new components added on a saved order (or Update Items) inherit
+    /// reservation just like on a brand-new order.
+    /// </summary>
+    public static bool ShouldReserveNewPackedItemRow(
+        bool documentReserveStock,
+        bool isNewDocument,
+        bool packedRowAlreadyExists,
+        bool isStockItem)
+    {
+        if (!isStockItem)
+        {
+            return false;
+        }
+
+        return documentReserveStock && (isNewDocument || !packedRowAlreadyExists);
+    }
+
+    /// <summary>
+    /// Resolves a packed component row's delivery warehouse against the linked Sales Order packed row
+    /// per ERPNext PR #63185 (<c>packed_item.py: update_packed_item_stock_data</c>): reserved stock
+    /// must ship from the reserved warehouse; unreserved rows preserve an explicit user edit.
+    /// </summary>
+    public static Guid? ResolvePackedItemDeliveryWarehouse(
+        Guid? orderPackedWarehouseId,
+        bool orderPackedReserveStock,
+        Guid? existingDocPackedWarehouseId,
+        bool isReturn = false)
+    {
+        if (!isReturn && orderPackedWarehouseId.HasValue && (orderPackedReserveStock || !existingDocPackedWarehouseId.HasValue))
+        {
+            return orderPackedWarehouseId;
+        }
+
+        return existingDocPackedWarehouseId;
+    }
+
+    /// <summary>
+    /// Rejects Pick List creation when the Sales Order has ANY active Stock Reservation Entry —
+    /// including reservations on Product Bundle components, not only top-level order rows —
+    /// per ERPNext PR #63185 (<c>pick_list.py: validate_no_reserved_stock</c>).
+    /// </summary>
+    public static void ValidateNoReservedStockForPickList(
+        string salesOrderNumber,
+        bool hasAnySalesOrderReservationEntry)
+    {
+        if (hasAnySalesOrderReservationEntry)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("salesOrder", salesOrderNumber)
+                .WithData("detail", $"Cannot create a pick list for Sales Order {salesOrderNumber} because it has reserved stock. Please unreserve the stock in order to create a pick list.");
+        }
+    }
 }
+
+public readonly record struct DocumentRowLink(
+    Guid DocumentItemId,
+    Guid? SalesOrderItemId);
+
+public readonly record struct DocumentPackedItemRow(
+    Guid PackedItemRowId,
+    Guid ParentDocumentItemId,
+    Guid ParentItemId,
+    Guid ComponentItemId,
+    Guid? WarehouseId);
+
+public readonly record struct OrderPackedItemRow(
+    Guid OrderPackedRowId,
+    Guid ParentSalesOrderItemId,
+    Guid ParentItemId,
+    Guid ComponentItemId,
+    Guid? WarehouseId,
+    bool ReserveStock);
 
 public readonly record struct PickListPackedComponentRow(
     Guid PickListItemId,

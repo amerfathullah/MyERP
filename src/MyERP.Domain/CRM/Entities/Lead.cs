@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
@@ -142,5 +143,28 @@ public class Lead : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status is not (LeadStatus.Lost or LeadStatus.DoNotContact))
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = LeadStatus.Open;
+    }
+
+    /// <summary>
+    /// Resolves phone and mobile number to sync from a linked Contact to its Lead per ERPNext PR #63884
+    /// (<c>crm/utils.py: get_lead_phone_numbers</c>): returns primary phone/mobile when set (or empty when
+    /// no phone numbers exist), and falls back to the first contact phone number for both fields when none
+    /// is marked primary.
+    /// </summary>
+    public static (string Phone, string MobileNo) ResolveLeadPhoneNumbers(
+        string? primaryPhone,
+        string? primaryMobileNo,
+        IReadOnlyList<string>? contactPhoneNumbers)
+    {
+        if (!string.IsNullOrWhiteSpace(primaryPhone)
+            || !string.IsNullOrWhiteSpace(primaryMobileNo)
+            || contactPhoneNumbers == null
+            || contactPhoneNumbers.Count == 0)
+        {
+            return (primaryPhone?.Trim() ?? string.Empty, primaryMobileNo?.Trim() ?? string.Empty);
+        }
+
+        var first = contactPhoneNumbers[0]?.Trim() ?? string.Empty;
+        return (first, first);
     }
 }

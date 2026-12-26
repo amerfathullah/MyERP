@@ -12,6 +12,7 @@ public enum AssetStatus
     Cancelled = 7,
     Capitalized = 8,
     WorkInProgress = 9,
+    OutOfOrder = 10,
 }
 
 public enum DepreciationMethod
