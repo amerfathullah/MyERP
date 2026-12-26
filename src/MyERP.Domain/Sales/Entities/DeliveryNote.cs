@@ -552,7 +552,78 @@ public class DeliveryNote : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         var remaining = maxCreditableFromBilling - Math.Max(0m, Math.Abs(alreadyCreditedStockQty));
         return Math.Max(0m, Math.Round(remaining, qtyPrecision, MidpointRounding.AwayFromZero));
     }
+
+    /// <summary>
+    /// Computes the remaining quantity eligible to be received on an internal Purchase Receipt
+    /// against an internal Delivery Note row per ERPNext PR #61507 (<c>queries.py: get_delivery_notes_to_be_received</c>):
+    /// <c>returned_qty</c> is stored in stock UOM, so it is divided by <paramref name="conversionFactor"/>
+    /// before subtracting <c>received_qty + returned_tx_qty</c> from <paramref name="qty"/>.
+    /// </summary>
+    public static decimal CalculatePendingInternalReceiptQty(
+        decimal qty,
+        decimal receivedQty,
+        decimal returnedStockQty,
+        decimal conversionFactor,
+        int precision = 4)
+    {
+        if (qty <= 0m)
+        {
+            return 0m;
+        }
+
+        var cf = conversionFactor != 0m ? conversionFactor : 1m;
+        var returnedInTxUom = Math.Abs(returnedStockQty) / cf;
+        var pending = qty - (Math.Max(0m, receivedQty) + returnedInTxUom);
+        return Math.Max(0m, Math.Round(pending, precision, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>
+    /// Filters Delivery Notes that have at least one pending non-closed, non-bundle-parent item row
+    /// receivable into <paramref name="receivingCompanyId"/> per ERPNext PR #61507
+    /// (<c>get_delivery_notes_to_be_received</c>).
+    /// </summary>
+    public static List<Guid> FilterDeliveryNotesEligibleForInternalReceipt(
+        Guid receivingCompanyId,
+        IEnumerable<InternalDeliveryNoteReceiptCandidate> candidates,
+        ISet<Guid>? allowedReceivingCompanyIds = null)
+    {
+        if (receivingCompanyId == Guid.Empty || candidates == null)
+        {
+            return new List<Guid>();
+        }
+
+        if (allowedReceivingCompanyIds != null && allowedReceivingCompanyIds.Count > 0
+            && !allowedReceivingCompanyIds.Contains(receivingCompanyId))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("companyId", receivingCompanyId)
+                .WithData("detail", $"You are not permitted to receive into Company {receivingCompanyId}.");
+        }
+
+        return candidates
+            .Where(c => c.IsSubmitted
+                && c.IsInternalTransfer
+                && c.TargetCompanyId == receivingCompanyId
+                && !c.IsClosed
+                && !c.IsProductBundleParent
+                && CalculatePendingInternalReceiptQty(c.Qty, c.ReceivedQty, c.ReturnedStockQty, c.ConversionFactor) > 0m)
+            .Select(c => c.DeliveryNoteId)
+            .Distinct()
+            .ToList();
+    }
 }
+
+public readonly record struct InternalDeliveryNoteReceiptCandidate(
+    Guid DeliveryNoteId,
+    Guid TargetCompanyId,
+    bool IsSubmitted,
+    bool IsInternalTransfer,
+    bool IsClosed,
+    bool IsProductBundleParent,
+    decimal Qty,
+    decimal ReceivedQty,
+    decimal ReturnedStockQty,
+    decimal ConversionFactor = 1m);
 
 /// <summary>Row projection for Delivery Note packing-slip eligibility and validation (ERPNext PR #71854).</summary>
 public readonly record struct DeliveryNotePackableRow(

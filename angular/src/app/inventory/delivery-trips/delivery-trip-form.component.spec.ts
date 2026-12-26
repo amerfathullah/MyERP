@@ -36,4 +36,33 @@ describe('DeliveryTripFormComponent', () => {
     expect(comp.loadingStops).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('DN address missing');
   });
+
+  it('inherits companyId from source Delivery Note query parameter over active company (PR #65468)', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              params: {},
+              paramMap: { get: () => null },
+              queryParamMap: { get: (k: string) => (k === 'companyId' ? 'co-source-dn' : null) },
+              queryParams: { companyId: 'co-source-dn' },
+            },
+          },
+        },
+        { provide: DeliveryTripService, useValue: {} },
+        { provide: DeliveryNoteService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { selectedCompanyId: () => 'co-active', currentCompanyId: () => 'co-active' } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new DeliveryTripFormComponent());
+    comp.ngOnInit();
+
+    expect(comp.form.get('companyId')?.value).toBe('co-source-dn');
+  });
 });

@@ -216,12 +216,16 @@ export class DeliveryTripFormComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.id = this.route.snapshot.params['id'];
+    this.id = this.route.snapshot.params?.['id'] ?? this.route.snapshot.paramMap?.get('id') ?? undefined;
     this.isEditMode = !!this.id;
 
-    const currentCompanyId = this.companyContext.selectedCompanyId();
-    if (currentCompanyId) {
-      this.form.patchValue({ companyId: currentCompanyId });
+    // Per ERPNext PR #65468: prefer the source Delivery Note's company over the global switcher company.
+    const sourceCompanyId =
+      this.route.snapshot.queryParamMap?.get('companyId') ??
+      this.route.snapshot.queryParams?.['companyId'] ??
+      this.companyContext.selectedCompanyId();
+    if (sourceCompanyId) {
+      this.form.patchValue({ companyId: sourceCompanyId });
     }
 
     if (this.isEditMode && this.id) {

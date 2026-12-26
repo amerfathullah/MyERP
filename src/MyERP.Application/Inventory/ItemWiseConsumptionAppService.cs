@@ -57,12 +57,13 @@ public class ItemWiseConsumptionAppService : ApplicationService, IItemWiseConsum
             .Select(se => se.Id)
             .ToHashSet();
 
-        // 2. Fetch outward SLEs
+        // 2. Fetch outward SLEs (per ERPNext PR #65307: Stock Reconciliation recounts stock, never counts as consumption)
         var sleQuery = await _sleRepository.GetQueryableAsync();
         var outwardSles = sleQuery
             .Where(s => !s.IsCancelled &&
-                         !s.IsAdjustmentEntry &&
                          s.QuantityChange < 0 &&
+                         s.VoucherType != "StockReconciliation" &&
+                         s.VoucherType != "Stock Reconciliation" &&
                          s.PostingDateTime >= fromDate &&
                          s.PostingDateTime <= toDateCutoff)
             .ToList();

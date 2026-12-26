@@ -476,7 +476,80 @@ public class SerialAndBatchBundle : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return remaining;
     }
+
+    /// <summary>
+    /// Relinks this bundle to a new voucher (for example during POS Invoice consolidation into a
+    /// Sales Invoice) and propagates synced voucher/cancellation fields to child entries per
+    /// ERPNext PR #65322 (<c>serial_and_batch_bundle.py: set_serial_and_batch_values</c>).
+    /// Child entries receive <c>is_cancelled = false</c>, <c>voucher_type</c>, <c>voucher_no</c>,
+    /// <c>voucher_detail_no</c>, <c>posting_date</c>, and <c>warehouse</c>, while <c>returned_against</c>
+    /// remains header-only.
+    /// </summary>
+    public BundleVoucherSyncValues RelinkToVoucher(
+        string voucherType,
+        Guid voucherId,
+        Guid? voucherDetailId = null,
+        DateTime? postingDate = null,
+        Guid? warehouseId = null,
+        Guid? returnedAgainstId = null)
+    {
+        Check.NotNullOrWhiteSpace(voucherType, nameof(voucherType));
+        Check.NotDefaultOrNull<Guid>(voucherId, nameof(voucherId));
+
+        IsCancelled = false;
+        if (Status == DocumentStatus.Cancelled)
+        {
+            Status = DocumentStatus.Submitted;
+        }
+
+        VoucherType = voucherType.Trim();
+        VoucherId = voucherId;
+        if (voucherDetailId.HasValue)
+        {
+            VoucherDetailId = voucherDetailId.Value;
+        }
+        if (postingDate.HasValue)
+        {
+            PostingDate = postingDate.Value;
+        }
+        if (warehouseId.HasValue)
+        {
+            WarehouseId = warehouseId.Value;
+        }
+
+        foreach (var entry in Entries)
+        {
+            if (warehouseId.HasValue)
+            {
+                entry.WarehouseId = warehouseId.Value;
+            }
+        }
+
+        Recalculate();
+
+        return new BundleVoucherSyncValues(
+            IsCancelled: false,
+            VoucherType: VoucherType,
+            VoucherId: VoucherId,
+            VoucherDetailId: VoucherDetailId,
+            PostingDate: PostingDate,
+            WarehouseId: WarehouseId,
+            HeaderReturnedAgainstId: returnedAgainstId,
+            EntryFieldsExcludesReturnedAgainst: true,
+            SyncedEntryCount: Entries.Count);
+    }
 }
+
+public sealed record BundleVoucherSyncValues(
+    bool IsCancelled,
+    string VoucherType,
+    Guid VoucherId,
+    Guid? VoucherDetailId,
+    DateTime PostingDate,
+    Guid WarehouseId,
+    Guid? HeaderReturnedAgainstId,
+    bool EntryFieldsExcludesReturnedAgainst,
+    int SyncedEntryCount);
 
 /// <summary>
 /// Individual entry within a Serial and Batch Bundle.

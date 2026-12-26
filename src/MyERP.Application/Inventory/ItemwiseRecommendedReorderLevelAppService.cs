@@ -104,7 +104,7 @@ public class ItemwiseRecommendedReorderLevelAppService : ApplicationService, IIt
         var fromDate = DateRangeHelper.StartOfDay(input.FromDate);
         var toDateExclusive = DateRangeHelper.ExclusiveNextDay(input.ToDate);
 
-        // Query outgoing SLEs within date range
+        // Query outgoing SLEs within date range (per ERPNext PR #65307: Stock Reconciliation recounts stock, never consumption)
         var sleQuery = await _sleRepository.GetQueryableAsync();
         var sles = sleQuery
             .Where(s =>
@@ -112,7 +112,8 @@ public class ItemwiseRecommendedReorderLevelAppService : ApplicationService, IIt
                 s.PostingDate >= fromDate &&
                 s.PostingDate < toDateExclusive &&
                 !s.IsCancelled &&
-                !s.IsAdjustmentEntry &&
+                s.VoucherType != "StockReconciliation" &&
+                s.VoucherType != "Stock Reconciliation" &&
                 s.QuantityChange < 0 &&
                 itemIds.Contains(s.ItemId))
             .Select(s => new
@@ -148,11 +149,18 @@ public class ItemwiseRecommendedReorderLevelAppService : ApplicationService, IIt
         {
             var qty = Math.Abs(s.QuantityChange);
 
-            if (s.VoucherType == "DeliveryNote" || s.VoucherType == "SalesInvoice")
+            if (s.VoucherType == "DeliveryNote" || s.VoucherType == "Delivery Note"
+                || s.VoucherType == "SalesInvoice" || s.VoucherType == "Sales Invoice")
             {
                 deliveredMap[s.ItemId] = deliveredMap.GetValueOrDefault(s.ItemId) + qty;
             }
-            else if (s.VoucherType == "StockEntry")
+            else if (s.VoucherType == "PurchaseReceipt" || s.VoucherType == "Purchase Receipt"
+                || s.VoucherType == "PurchaseInvoice" || s.VoucherType == "Purchase Invoice"
+                || s.VoucherType == "StockReconciliation" || s.VoucherType == "Stock Reconciliation")
+            {
+                continue; // Purchase returns and stock reconciliations are not consumption (ERPNext PR #65307)
+            }
+            else if (s.VoucherType == "StockEntry" || s.VoucherType == "Stock Entry")
             {
                 if (s.VoucherId.HasValue && transferStockEntryIds.Contains(s.VoucherId.Value))
                 {
