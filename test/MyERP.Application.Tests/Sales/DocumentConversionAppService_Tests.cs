@@ -1047,4 +1047,104 @@ public abstract class DocumentConversionAppService_Tests<TStartupModule> : MyERP
             retDn.Items[1].SerialNoId.ShouldBe(serial2);
         });
     }
+
+    [Fact]
+    public async Task ConvertSalesOrder_PreservesExchangeRateDimensionsAddressesAndTermsAcrossDnAndSi()
+    {
+        var (companyId, customerId, warehouseId) = await SeedDataAsync();
+        var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+        var dnRepo = GetRequiredService<IRepository<DeliveryNote, Guid>>();
+        var siRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
+
+        var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), companyId, "ITEM-SO-FX-META", "Export Unit", ItemType.Goods) { MaintainStock = true }, autoSave: true);
+        var costCenterId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var priceListId = Guid.NewGuid();
+        var billingAddrId = Guid.NewGuid();
+        var shippingAddrId = Guid.NewGuid();
+        var contactId = Guid.NewGuid();
+        var shipContactId = Guid.NewGuid();
+        var termsId = Guid.NewGuid();
+        var partnerId = Guid.NewGuid();
+
+        var so = new SalesOrder(Guid.NewGuid(), companyId, customerId, "SO-FX-META-001", DateTime.Today)
+        {
+            CurrencyCode = "USD",
+            ExchangeRate = 4.65m,
+            CostCenterId = costCenterId,
+            ProjectId = projectId,
+            PriceListId = priceListId,
+            BillingAddressId = billingAddrId,
+            ShippingAddressId = shippingAddrId,
+            ContactPersonId = contactId,
+            ShippingContactPersonId = shipContactId,
+            TermsAndConditionsId = termsId,
+            Terms = "Net 30",
+            SalesPartnerId = partnerId,
+            CommissionRate = 5m,
+            CustomerPoNumber = "CUST-PO-465",
+        };
+        so.AddItem(item.Id, "Export Unit", 4m, 100m, 24m);
+        so.Items[0].WarehouseId = warehouseId;
+        so.Submit();
+        await _salesOrderRepository.InsertAsync(so, autoSave: true);
+
+        // 1) SO -> DN preserves FX, addresses, contacts
+        var dnDto = await _conversionService.ConvertSalesOrderToDeliveryNoteAsync(so.Id);
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var dn = await dnRepo.GetAsync(dnDto.Id, includeDetails: true);
+            dn.CurrencyCode.ShouldBe("USD");
+            dn.ExchangeRate.ShouldBe(4.65m);
+            dn.BillingAddressId.ShouldBe(billingAddrId);
+            dn.ShippingAddressId.ShouldBe(shippingAddrId);
+            dn.ContactPersonId.ShouldBe(contactId);
+            dn.ShippingContactPersonId.ShouldBe(shipContactId);
+
+            // Submit DN so we can verify DN -> SI inherits addresses from DN and dimensions/terms from SO
+            dn.Submit();
+            await dnRepo.UpdateAsync(dn, autoSave: true);
+        });
+
+        var dnSiDto = await _conversionService.ConvertDeliveryNoteToSalesInvoiceAsync(dnDto.Id);
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var dnSi = await siRepo.GetAsync(dnSiDto.Id);
+            dnSi.CurrencyCode.ShouldBe("USD");
+            dnSi.ExchangeRate.ShouldBe(4.65m);
+            dnSi.BillingAddressId.ShouldBe(billingAddrId);
+            dnSi.ShippingAddressId.ShouldBe(shippingAddrId);
+            dnSi.ContactPersonId.ShouldBe(contactId);
+            dnSi.ShippingContactPersonId.ShouldBe(shipContactId);
+            dnSi.CostCenterId.ShouldBe(costCenterId);
+            dnSi.ProjectId.ShouldBe(projectId);
+            dnSi.PriceListId.ShouldBe(priceListId);
+            dnSi.TermsAndConditionsId.ShouldBe(termsId);
+            dnSi.Terms.ShouldBe("Net 30");
+            dnSi.CustomerPoNumber.ShouldBe("CUST-PO-465");
+
+            // Clean up draft SI so SO -> SI can run on the same SO
+            await siRepo.DeleteAsync(dnSi, autoSave: true);
+        });
+
+        // 2) SO -> SI directly preserves FX, dimensions, addresses, terms, partner
+        var soSiDto = await _conversionService.ConvertSalesOrderToSalesInvoiceAsync(so.Id);
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var soSi = await siRepo.GetAsync(soSiDto.Id);
+            soSi.CurrencyCode.ShouldBe("USD");
+            soSi.ExchangeRate.ShouldBe(4.65m);
+            soSi.CostCenterId.ShouldBe(costCenterId);
+            soSi.ProjectId.ShouldBe(projectId);
+            soSi.PriceListId.ShouldBe(priceListId);
+            soSi.BillingAddressId.ShouldBe(billingAddrId);
+            soSi.ShippingAddressId.ShouldBe(shippingAddrId);
+            soSi.ContactPersonId.ShouldBe(contactId);
+            soSi.ShippingContactPersonId.ShouldBe(shipContactId);
+            soSi.TermsAndConditionsId.ShouldBe(termsId);
+            soSi.Terms.ShouldBe("Net 30");
+            soSi.SalesPartnerId.ShouldBe(partnerId);
+            soSi.CommissionRate.ShouldBe(5m);
+        });
+    }
 }

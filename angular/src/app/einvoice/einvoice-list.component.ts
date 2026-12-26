@@ -23,7 +23,7 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
       <div class="row g-3 mb-4">
         <div class="col-6 col-md-3">
           <div class="card border-0 bg-body-tertiary text-center p-3">
-            <div class="fs-2 fw-bold text-primary">{{ totalCount() }}</div>
+            <div class="fs-2 fw-bold text-primary">{{ scopedTotalCount() }}</div>
             <div class="small text-muted">{{ '::Total' | abpLocalization }}</div>
           </div>
         </div>
@@ -222,11 +222,19 @@ export class EInvoiceListComponent implements OnInit {
     return this.companyItems().filter(i => i.status === s);
   });
 
+  scopedTotalCount = computed(() => {
+    const cid = this.companyContext?.currentCompanyId?.();
+    return cid ? this.companyItems().length : this.totalCount();
+  });
+
   validCount = computed(() => this.companyItems().filter(i => i.status === 'Valid').length);
   invalidCount = computed(() => this.companyItems().filter(i => i.status === 'Invalid').length);
   cancelledCount = computed(() => this.companyItems().filter(i => i.status === 'Cancelled').length);
 
-  ngOnInit(): void { this.loadData(); }
+  ngOnInit(): void {
+    this.companyContext?.load?.();
+    this.loadData();
+  }
 
   loadData(): void {
     this.isLoading.set(true);

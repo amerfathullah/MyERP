@@ -80,6 +80,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             po.TenantId);
 
         receipt.PurchaseOrderId = po.Id;
+        receipt.IsSubcontracted = po.IsSubcontracted;
         receipt.CurrencyCode = po.CurrencyCode;
         var (prExchangeRate, prUseTxRate) = await ResolveExchangeRateForMappingFromOrderAsync(
             po.CompanyId, po.CurrencyCode, po.ExchangeRate, receipt.PostingDate);
@@ -158,6 +159,13 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             po.TenantId);
 
         invoice.CurrencyCode = po.CurrencyCode;
+        invoice.PriceListId = po.PriceListId;
+        invoice.CostCenterId = po.CostCenterId;
+        invoice.ProjectId = po.ProjectId;
+        invoice.BillingAddressId = po.BillingAddressId;
+        invoice.TermsAndConditionsId = po.TermsAndConditionsId;
+        invoice.Terms = po.Terms;
+        invoice.IsSubcontracted = po.IsSubcontracted;
         invoice.Notes = po.Notes;
         var (piExchangeRate, piUseTxRate) = await ResolveExchangeRateForMappingFromOrderAsync(
             po.CompanyId, po.CurrencyCode, po.ExchangeRate, invoice.IssueDate);
@@ -380,19 +388,23 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
 
         var receiptNumber = await _numberGenerator.GenerateAsync("PurchaseReceipt", pi.CompanyId);
 
-        // Find debit notes against this purchase invoice to subtract returned quantities (PR #50971 / commit 66407d22fc)
+        // Find debit notes against this purchase invoice to subtract returned quantities (PR #50971 / commit 66407d22fc).
+        // Project Items directly in LINQ so EF Core loads child rows instead of returning empty navigation collections.
         var piQuery = await _purchaseInvoiceRepository.GetQueryableAsync();
-        var debitNotes = piQuery
+        var debitNoteItems = piQuery
             .Where(d => d.IsReturn
                      && d.ReturnAgainstId == pi.Id
                      && d.Status != Core.DocumentStatus.Draft
                      && d.Status != Core.DocumentStatus.Cancelled)
+            .SelectMany(d => d.Items)
+            .Select(i => new { i.ItemId, i.Quantity, i.ConversionFactor })
             .ToList();
 
-        var returnedQtyByItem = debitNotes
-            .SelectMany(dn => dn.Items)
+        var remainingReturnedStockByItem = debitNoteItems
             .GroupBy(dni => dni.ItemId)
-            .ToDictionary(g => g.Key, g => g.Sum(dni => Math.Abs(dni.Quantity)));
+            .ToDictionary(
+                g => g.Key,
+                g => g.Sum(dni => Math.Abs(dni.Quantity) * (dni.ConversionFactor > 0 ? dni.ConversionFactor : 1m)));
 
         var warehouseId = pi.WarehouseId
             ?? pi.Items.FirstOrDefault(i => i.WarehouseId.HasValue)?.WarehouseId
@@ -409,21 +421,29 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             Clock.Now.Date,
             pi.TenantId);
 
+        receipt.BranchId = pi.BranchId;
+        receipt.IsSubcontracted = pi.IsSubcontracted;
         receipt.CurrencyCode = pi.CurrencyCode;
         receipt.ExchangeRate = pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m;
         receipt.UseTransactionDateExchangeRate = false;
 
         foreach (var item in pi.Items)
         {
-            var returnedQty = returnedQtyByItem.GetValueOrDefault(item.ItemId, 0m);
-            var pendingQty = item.Quantity - returnedQty;
-            if (pendingQty <= 0) continue;
+            var factor = item.ConversionFactor > 0 ? item.ConversionFactor : 1m;
+            var itemStockQty = item.Quantity * factor;
+            var availReturnedStock = remainingReturnedStockByItem.GetValueOrDefault(item.ItemId, 0m);
+            var consumedReturnedStock = Math.Min(itemStockQty, availReturnedStock);
+            remainingReturnedStockByItem[item.ItemId] = Math.Max(0m, availReturnedStock - consumedReturnedStock);
+            var pendingQty = Math.Max(0m, (itemStockQty - consumedReturnedStock) / factor);
+            if (pendingQty <= 0.0000001m) continue;
 
-            var itemTax = item.Quantity > 0 ? Math.Round(item.TaxAmount * (pendingQty / item.Quantity), 2) : 0m;
-            receipt.AddItem(item.ItemId, item.Description, pendingQty, item.UnitPrice, itemTax, item.Uom);
+            var itemTax = item.Quantity > 0
+                ? Math.Round(item.TaxAmount * (pendingQty / item.Quantity), 2, MidpointRounding.AwayFromZero)
+                : 0m;
+            receipt.AddItem(item.ItemId, item.Description, pendingQty, item.UnitPrice, itemTax, item.Uom, purchaseOrderItemId: item.PurchaseOrderItemId);
             var lastItem = receipt.Items[^1];
             lastItem.StockUom = item.StockUom;
-            lastItem.ConversionFactor = item.ConversionFactor;
+            lastItem.ConversionFactor = factor;
             lastItem.MaterialRequestItemId = item.MaterialRequestItemId;
             if (item.WarehouseId.HasValue)
                 lastItem.WarehouseId = item.WarehouseId;

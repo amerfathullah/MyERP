@@ -400,6 +400,11 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
 
         deliveryNote.SalesOrderId = salesOrder.Id;
         deliveryNote.CurrencyCode = salesOrder.CurrencyCode;
+        deliveryNote.ExchangeRate = salesOrder.ExchangeRate > 0 ? salesOrder.ExchangeRate : 1m;
+        deliveryNote.BillingAddressId = salesOrder.BillingAddressId;
+        deliveryNote.ShippingAddressId = salesOrder.ShippingAddressId;
+        deliveryNote.ContactPersonId = salesOrder.ContactPersonId;
+        deliveryNote.ShippingContactPersonId = salesOrder.ShippingContactPersonId;
 
         var (allowancePct, wholeNumberUoms) = await GetDeliveryAllowanceContextAsync(salesOrder);
         var canOverDeliverAllRows = salesOrder.PerDelivered >= 100m;
@@ -499,6 +504,11 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
 
         deliveryNote.SalesOrderId = salesOrder.Id;
         deliveryNote.CurrencyCode = salesOrder.CurrencyCode;
+        deliveryNote.ExchangeRate = salesOrder.ExchangeRate > 0 ? salesOrder.ExchangeRate : 1m;
+        deliveryNote.BillingAddressId = salesOrder.BillingAddressId;
+        deliveryNote.ShippingAddressId = salesOrder.ShippingAddressId;
+        deliveryNote.ContactPersonId = salesOrder.ContactPersonId;
+        deliveryNote.ShippingContactPersonId = salesOrder.ShippingContactPersonId;
 
         var (allowancePct, wholeNumberUoms) = await GetDeliveryAllowanceContextAsync(salesOrder);
         var canOverDeliverAllRows = salesOrder.PerDelivered >= 100m;
@@ -522,6 +532,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             var lastItem = deliveryNote.Items[^1];
             lastItem.StockUom = item.StockUom;
             lastItem.ConversionFactor = item.ConversionFactor;
+            lastItem.WarehouseId = item.WarehouseId;
         }
 
         if (deliveryNote.Items.Count == 0)
@@ -564,6 +575,18 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             salesOrder.TenantId);
 
         invoice.CurrencyCode = salesOrder.CurrencyCode;
+        invoice.ExchangeRate = salesOrder.ExchangeRate > 0 ? salesOrder.ExchangeRate : 1m;
+        invoice.PriceListId = salesOrder.PriceListId;
+        invoice.CostCenterId = salesOrder.CostCenterId;
+        invoice.ProjectId = salesOrder.ProjectId;
+        invoice.BillingAddressId = salesOrder.BillingAddressId;
+        invoice.ShippingAddressId = salesOrder.ShippingAddressId;
+        invoice.ContactPersonId = salesOrder.ContactPersonId;
+        invoice.ShippingContactPersonId = salesOrder.ShippingContactPersonId;
+        invoice.TermsAndConditionsId = salesOrder.TermsAndConditionsId;
+        invoice.Terms = salesOrder.Terms;
+        invoice.SalesPartnerId = salesOrder.SalesPartnerId;
+        invoice.CommissionRate = salesOrder.CommissionRate;
         invoice.Notes = salesOrder.Notes;
         invoice.CustomerPoNumber = salesOrder.CustomerPoNumber;
         invoice.CouponCode = salesOrder.CouponCode;
@@ -715,8 +738,13 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             deliveryNote.TenantId);
 
         invoice.DeliveryNoteId = deliveryNote.Id;
+        invoice.BranchId = deliveryNote.BranchId;
         invoice.CurrencyCode = deliveryNote.CurrencyCode;
         invoice.ExchangeRate = deliveryNote.ExchangeRate > 0 ? deliveryNote.ExchangeRate : 1m;
+        invoice.BillingAddressId = deliveryNote.BillingAddressId;
+        invoice.ShippingAddressId = deliveryNote.ShippingAddressId;
+        invoice.ContactPersonId = deliveryNote.ContactPersonId;
+        invoice.ShippingContactPersonId = deliveryNote.ShippingContactPersonId;
         invoice.UpdateStock = false; // Per ERPNext PR #60230 / commit 637fadfee9: disable update stock for sales invoice created from DN
         invoice.IsReturn = deliveryNote.IsReturn;
         SalesInvoice? origDnInv = null;
@@ -762,9 +790,15 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesOrder, Guid>>();
             var soQuery = await soRepo.GetQueryableAsync();
             var so = soQuery.FirstOrDefault(s => s.Items.Any(i => i.Id == firstSoItemId.Value));
-            if (so != null && !string.IsNullOrWhiteSpace(so.CustomerPoNumber))
+            if (so != null)
             {
-                invoice.CustomerPoNumber = so.CustomerPoNumber;
+                if (!string.IsNullOrWhiteSpace(so.CustomerPoNumber))
+                    invoice.CustomerPoNumber = so.CustomerPoNumber;
+                invoice.CostCenterId ??= so.CostCenterId;
+                invoice.ProjectId ??= so.ProjectId;
+                invoice.PriceListId ??= so.PriceListId;
+                invoice.TermsAndConditionsId ??= so.TermsAndConditionsId;
+                invoice.Terms ??= so.Terms;
             }
         }
 

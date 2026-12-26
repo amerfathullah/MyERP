@@ -117,6 +117,7 @@ describe('EInvoiceListComponent', () => {
     comp.ngOnInit();
 
     expect(comp.filtered().map(i => i.id)).toEqual(['sub-a']);
+    expect(comp.scopedTotalCount()).toBe(1);
     expect(comp.validCount()).toBe(1);
     expect(comp.invalidCount()).toBe(0);
 

@@ -681,4 +681,92 @@ public abstract class PurchaseConversionAppServiceTests<TStartupModule> : MyERPA
             retPr.Items[1].TaxAmount.ShouldBe(-12m);
         });
     }
+
+    [Fact]
+    public async Task ConvertPurchaseOrderAndInvoice_PreservesDimensionsAndSubtractsDebitNoteItemsInEfCore()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var supplierRepo = GetRequiredService<IRepository<Supplier, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var warehouseRepo = GetRequiredService<IRepository<Warehouse, Guid>>();
+            var poRepo = GetRequiredService<IRepository<PurchaseOrder, Guid>>();
+            var piRepo = GetRequiredService<IRepository<PurchaseInvoice, Guid>>();
+            var prRepo = GetRequiredService<IRepository<PurchaseReceipt, Guid>>();
+            var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+            var conversionService = GetRequiredService<IPurchaseConversionAppService>();
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "PO PI PR Meta Co") { CurrencyCode = "MYR" }, autoSave: true);
+            var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "Meta Supplier", company.TenantId), autoSave: true);
+            var wh = await warehouseRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "Main WH", company.TenantId) { WarehouseCode = "WH-POPR-META" }, autoSave: true);
+            var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "ITEM-POPR-META", "Component X", ItemType.Goods) { MaintainStock = true, Uom = "Unit" }, autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "PIS-POPR", "PurchaseInvoice", "PIP-"), autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "PRS-POPR", "PurchaseReceipt", "PRP-"), autoSave: true);
+
+            var costCenterId = Guid.NewGuid();
+            var projectId = Guid.NewGuid();
+            var priceListId = Guid.NewGuid();
+            var billingAddrId = Guid.NewGuid();
+            var termsId = Guid.NewGuid();
+            var branchId = Guid.NewGuid();
+
+            var po = new PurchaseOrder(Guid.NewGuid(), company.Id, supplier.Id, "PO-META-001", DateTime.Today)
+            {
+                CurrencyCode = "USD",
+                ExchangeRate = 4.4m,
+                CostCenterId = costCenterId,
+                ProjectId = projectId,
+                PriceListId = priceListId,
+                BillingAddressId = billingAddrId,
+                TermsAndConditionsId = termsId,
+                Terms = "FOB Penang",
+                IsSubcontracted = true,
+            };
+            po.AddItem(item.Id, "Row 1", 5m, 100m, 30m);
+            po.Items[0].WarehouseId = wh.Id;
+            po.AddItem(item.Id, "Row 2", 3m, 100m, 18m);
+            po.Items[1].WarehouseId = wh.Id;
+            po.Submit();
+            await poRepo.InsertAsync(po, autoSave: true);
+
+            // 1) PO -> PI preserves dimensions, price list, billing address, terms, subcontracted flag
+            var piDto = await conversionService.ConvertPurchaseOrderToInvoiceAsync(po.Id);
+            var pi = await piRepo.GetAsync(piDto.Id, includeDetails: true);
+            pi.CostCenterId.ShouldBe(costCenterId);
+            pi.ProjectId.ShouldBe(projectId);
+            pi.PriceListId.ShouldBe(priceListId);
+            pi.BillingAddressId.ShouldBe(billingAddrId);
+            pi.TermsAndConditionsId.ShouldBe(termsId);
+            pi.Terms.ShouldBe("FOB Penang");
+            pi.IsSubcontracted.ShouldBeTrue();
+
+            pi.BranchId = branchId;
+            pi.WarehouseId = wh.Id;
+            pi.Submit();
+            await piRepo.UpdateAsync(pi, autoSave: true);
+
+            // 2) Submit a Debit Note returning 2 units against PI -> PI -> PR must subtract 2 units from Row 1, keeping Row 2 intact
+            var debitNote = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "DN-PI-META-1", DateTime.Today)
+            {
+                IsReturn = true,
+                ReturnAgainstId = pi.Id,
+            };
+            debitNote.AddItem(item.Id, "Row 1", -2m, 100m, -12m);
+            debitNote.Submit();
+            await piRepo.InsertAsync(debitNote, autoSave: true);
+
+            var prDto = await conversionService.ConvertPurchaseInvoiceToReceiptAsync(pi.Id);
+            var pr = await prRepo.GetAsync(prDto.Id, includeDetails: true);
+            pr.BranchId.ShouldBe(branchId);
+            pr.IsSubcontracted.ShouldBeTrue();
+            pr.Items.Count.ShouldBe(2);
+            pr.Items[0].Quantity.ShouldBe(3m);
+            pr.Items[0].TaxAmount.ShouldBe(18m);
+            pr.Items[0].PurchaseOrderItemId.ShouldBe(po.Items[0].Id);
+            pr.Items[1].Quantity.ShouldBe(3m);
+            pr.Items[1].TaxAmount.ShouldBe(18m);
+            pr.Items[1].PurchaseOrderItemId.ShouldBe(po.Items[1].Id);
+        });
+    }
 }
