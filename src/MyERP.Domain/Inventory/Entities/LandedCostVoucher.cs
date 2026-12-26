@@ -388,4 +388,52 @@ public class LandedCostVoucher : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         return currentAmount;
     }
+
+    /// <summary>
+    /// Aggregates submitted Landed Cost Voucher charges and fallback cost center by receipt item row ID
+    /// in a single pass per ERPNext PR #69852 (<c>landed_cost_voucher.py: get_landed_cost_by_receipt_row</c>),
+    /// avoiding per-row aggregate queries when updating receipt landed cost amounts.
+    /// </summary>
+    public static Dictionary<Guid, LandedCostReceiptRowSummary> AggregateLandedCostByReceiptRow(
+        IEnumerable<LandedCostRowAllocation>? submittedRows)
+    {
+        var totals = new Dictionary<Guid, LandedCostReceiptRowSummary>();
+        if (submittedRows == null)
+        {
+            return totals;
+        }
+
+        foreach (var row in submittedRows)
+        {
+            if (!row.IsSubmitted)
+            {
+                continue;
+            }
+
+            if (totals.TryGetValue(row.ReceiptItemId, out var existing))
+            {
+                totals[row.ReceiptItemId] = new LandedCostReceiptRowSummary(
+                    existing.ApplicableCharges + row.ApplicableCharges,
+                    existing.CostCenterId ?? row.CostCenterId);
+            }
+            else
+            {
+                totals[row.ReceiptItemId] = new LandedCostReceiptRowSummary(
+                    row.ApplicableCharges,
+                    row.CostCenterId);
+            }
+        }
+
+        return totals;
+    }
 }
+
+public readonly record struct LandedCostRowAllocation(
+    Guid ReceiptItemId,
+    decimal ApplicableCharges,
+    Guid? CostCenterId = null,
+    bool IsSubmitted = true);
+
+public readonly record struct LandedCostReceiptRowSummary(
+    decimal ApplicableCharges,
+    Guid? CostCenterId);

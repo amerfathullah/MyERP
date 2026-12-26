@@ -213,14 +213,14 @@ import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defa
                           <td>{{ row.uom || '-' }}</td>
                         }
                         <td class="text-end">{{ row.qty | number:'1.2-2' }}</td>
-                        <td class="text-end text-success">{{ row.deliveredQty | number:'1.2-2' }}</td>
+                        <td class="text-end" [class.text-success]="row.deliveredQty > 0" [class.text-muted]="row.deliveredQty <= 0">{{ row.deliveredQty | number:'1.2-2' }}</td>
                         <td class="text-end">{{ row.pendingQty | number:'1.2-2' }}</td>
-                        <td class="text-end text-info">{{ row.billedQty | number:'1.2-2' }}</td>
+                        <td class="text-end" [class.text-info]="row.billedQty > 0" [class.text-muted]="row.billedQty <= 0">{{ row.billedQty | number:'1.2-2' }}</td>
                         <td class="text-end">{{ row.qtyToBill | number:'1.2-2' }}</td>
                         <td class="text-end fw-semibold">{{ row.amount | number:'1.2-2' }}</td>
-                        <td class="text-end text-success">{{ row.deliveredQtyAmount | number:'1.2-2' }}</td>
-                        <td class="text-end text-info">{{ row.billedAmount | number:'1.2-2' }}</td>
-                        <td class="text-end text-warning">{{ row.pendingAmount | number:'1.2-2' }}</td>
+                        <td class="text-end" [class.text-success]="row.deliveredQtyAmount > 0" [class.text-muted]="row.deliveredQtyAmount <= 0">{{ row.deliveredQtyAmount | number:'1.2-2' }}</td>
+                        <td class="text-end" [class.text-success]="row.billedAmount > 0" [class.text-muted]="row.billedAmount <= 0">{{ row.billedAmount | number:'1.2-2' }}</td>
+                        <td class="text-end" [class.text-warning]="row.pendingAmount > 0" [class.text-muted]="row.pendingAmount <= 0">{{ row.pendingAmount | number:'1.2-2' }}</td>
                         @if (!groupBySo && !groupByItem) {
                           <td>{{ row.deliveryDate ? (row.deliveryDate | date:'yyyy-MM-dd') : '-' }}</td>
                           <td class="text-center">

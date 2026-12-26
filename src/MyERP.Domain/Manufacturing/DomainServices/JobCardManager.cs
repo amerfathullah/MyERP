@@ -2041,6 +2041,43 @@ public class JobCardManager : DomainService
                     || (includeRunning && !row.ToTime.HasValue && row.IsDraft)))
             .ToList();
     }
+
+    /// <summary>
+    /// Validates that total Job Card quantity for an operation does not exceed the Work Order's
+    /// allowed quantity (including overproduction allowance) per ERPNext PR #67473
+    /// (<c>job_card.py: validate_job_card_qty</c>):
+    /// - Corrective Job Cards are exempt.
+    /// - Compares rounded <paramref name="totalJobCardQty"/> directly against rounded allowed WO qty
+    ///   without subtracting <c>completed_qty</c>, preventing double-creation after earlier Job Cards complete.
+    /// </summary>
+    public static void ValidateTotalJobCardQty(
+        decimal totalJobCardQty,
+        decimal workOrderQty,
+        decimal overproductionAllowancePct = 0m,
+        bool isCorrectiveJobCard = false,
+        int precision = 4)
+    {
+        if (isCorrectiveJobCard)
+        {
+            return;
+        }
+
+        var allowedQty = overproductionAllowancePct > 0m
+            ? workOrderQty * (1m + (overproductionAllowancePct / 100m))
+            : workOrderQty;
+
+        var roundedTotal = Math.Round(totalJobCardQty, precision, MidpointRounding.AwayFromZero);
+        var roundedAllowed = Math.Round(allowedQty, precision, MidpointRounding.AwayFromZero);
+
+        if (roundedTotal > roundedAllowed)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("totalJobCardQty", roundedTotal)
+                .WithData("allowedWorkOrderQty", roundedAllowed)
+                .WithData("detail",
+                    $"Total Job Card quantity ({roundedTotal}) exceeds allowed Work Order quantity ({roundedAllowed}).");
+        }
+    }
 }
 
 public readonly record struct JobCardOverlapTimeLog(

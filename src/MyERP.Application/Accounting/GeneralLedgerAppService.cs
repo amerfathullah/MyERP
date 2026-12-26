@@ -291,6 +291,7 @@ public class GeneralLedgerAppService : ApplicationService, IGeneralLedgerAppServ
                     PresentationCurrency = targetPresentationCurrency,
                     AmountInAccountCurrency = line.AmountInAccountCurrency,
                     AccountCurrency = line.AccountCurrency ?? acct?.AccountCurrency,
+                    IsTotalRow = false,
                 });
             }
         }
@@ -304,6 +305,49 @@ public class GeneralLedgerAppService : ApplicationService, IGeneralLedgerAppServ
             Balance = entries.LastOrDefault()?.Balance ?? openingBalance,
             Count = entries.Count,
             PresentationCurrency = targetPresentationCurrency,
+        };
+    }
+
+    /// <summary>
+    /// Builds Opening, Total, and Closing summary rows marked with <see cref="GeneralLedgerLineDto.IsTotalRow"/> = true
+    /// per ERPNext PR #68272 (<c>general_ledger.py: get_data_with_opening_closing</c>).
+    /// </summary>
+    public static List<GeneralLedgerLineDto> BuildSummaryRows(
+        decimal openingBalance,
+        decimal totalDebit,
+        decimal totalCredit,
+        string? presentationCurrency = null)
+    {
+        var closingBalance = openingBalance + totalDebit - totalCredit;
+        return new List<GeneralLedgerLineDto>
+        {
+            new()
+            {
+                AccountName = "Opening",
+                DebitAmount = openingBalance > 0m ? openingBalance : 0m,
+                CreditAmount = openingBalance < 0m ? Math.Abs(openingBalance) : 0m,
+                Balance = openingBalance,
+                PresentationCurrency = presentationCurrency,
+                IsTotalRow = true,
+            },
+            new()
+            {
+                AccountName = "Total",
+                DebitAmount = totalDebit,
+                CreditAmount = totalCredit,
+                Balance = totalDebit - totalCredit,
+                PresentationCurrency = presentationCurrency,
+                IsTotalRow = true,
+            },
+            new()
+            {
+                AccountName = "Closing (Opening + Total)",
+                DebitAmount = closingBalance > 0m ? closingBalance : 0m,
+                CreditAmount = closingBalance < 0m ? Math.Abs(closingBalance) : 0m,
+                Balance = closingBalance,
+                PresentationCurrency = presentationCurrency,
+                IsTotalRow = true,
+            },
         };
     }
 

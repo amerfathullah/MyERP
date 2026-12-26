@@ -27,6 +27,13 @@ export function filterMovementRows(
   );
 }
 
+/** Per ERPNext PR #64836 (stock_balance.py: formatter): highlight in_qty green and out_qty red ONLY when > 0. */
+export function getStockMovementTone(kind: 'in' | 'out', value: number | null | undefined): string {
+  const numeric = value ?? 0;
+  if (numeric <= 0) return 'text-muted';
+  return kind === 'in' ? 'text-success' : 'text-danger';
+}
+
 interface StockBalanceRow {
   itemId: string;
   itemCode: string;
@@ -238,10 +245,10 @@ interface StockBalanceRow {
                         }
                         <td class="text-end font-monospace">{{ (row.openingQty ?? 0) | number:'1.0-2' }}</td>
                         <td class="text-end font-monospace">{{ (row.openingValue ?? 0) | number:'1.2-2' }}</td>
-                        <td class="text-end font-monospace text-success">{{ (row.inQty ?? 0) | number:'1.0-2' }}</td>
-                        <td class="text-end font-monospace text-success">{{ (row.inValue ?? 0) | number:'1.2-2' }}</td>
-                        <td class="text-end font-monospace text-danger">{{ (row.outQty ?? 0) | number:'1.0-2' }}</td>
-                        <td class="text-end font-monospace text-danger">{{ (row.outValue ?? 0) | number:'1.2-2' }}</td>
+                        <td class="text-end font-monospace" [class.text-success]="(row.inQty ?? 0) > 0" [class.text-muted]="(row.inQty ?? 0) <= 0">{{ (row.inQty ?? 0) | number:'1.0-2' }}</td>
+                        <td class="text-end font-monospace" [class.text-success]="(row.inValue ?? 0) > 0" [class.text-muted]="(row.inValue ?? 0) <= 0">{{ (row.inValue ?? 0) | number:'1.2-2' }}</td>
+                        <td class="text-end font-monospace" [class.text-danger]="(row.outQty ?? 0) > 0" [class.text-muted]="(row.outQty ?? 0) <= 0">{{ (row.outQty ?? 0) | number:'1.0-2' }}</td>
+                        <td class="text-end font-monospace" [class.text-danger]="(row.outValue ?? 0) > 0" [class.text-muted]="(row.outValue ?? 0) <= 0">{{ (row.outValue ?? 0) | number:'1.2-2' }}</td>
                         <td class="text-end font-monospace fw-bold">{{ (row.balanceQty ?? 0) | number:'1.0-2' }}</td>
                         <td class="text-end font-monospace fw-semibold">{{ (row.balanceValue ?? 0) | number:'1.2-2' }}</td>
                         <td class="text-end font-monospace">{{ (row.valuationRate ?? 0) | number:'1.2-4' }}</td>

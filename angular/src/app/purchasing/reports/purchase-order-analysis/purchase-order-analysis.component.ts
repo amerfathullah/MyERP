@@ -220,14 +220,14 @@ import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defa
                           <td>{{ row.uom || '-' }}</td>
                         }
                         <td class="text-end">{{ row.qty | number:'1.2-2' }}</td>
-                        <td class="text-end text-success">{{ row.receivedQty | number:'1.2-2' }}</td>
+                        <td class="text-end" [class.text-success]="row.receivedQty > 0" [class.text-muted]="row.receivedQty <= 0">{{ row.receivedQty | number:'1.2-2' }}</td>
                         <td class="text-end">{{ row.pendingQty | number:'1.2-2' }}</td>
-                        <td class="text-end text-info">{{ row.billedQty | number:'1.2-2' }}</td>
+                        <td class="text-end" [class.text-info]="row.billedQty > 0" [class.text-muted]="row.billedQty <= 0">{{ row.billedQty | number:'1.2-2' }}</td>
                         <td class="text-end">{{ row.qtyToBill | number:'1.2-2' }}</td>
                         <td class="text-end fw-semibold">{{ row.amount | number:'1.2-2' }}</td>
-                        <td class="text-end text-success">{{ row.receivedQtyAmount | number:'1.2-2' }}</td>
-                        <td class="text-end text-info">{{ row.billedAmount | number:'1.2-2' }}</td>
-                        <td class="text-end text-warning">{{ row.pendingAmount | number:'1.2-2' }}</td>
+                        <td class="text-end" [class.text-success]="row.receivedQtyAmount > 0" [class.text-muted]="row.receivedQtyAmount <= 0">{{ row.receivedQtyAmount | number:'1.2-2' }}</td>
+                        <td class="text-end" [class.text-success]="row.billedAmount > 0" [class.text-muted]="row.billedAmount <= 0">{{ row.billedAmount | number:'1.2-2' }}</td>
+                        <td class="text-end" [class.text-warning]="row.pendingAmount > 0" [class.text-muted]="row.pendingAmount <= 0">{{ row.pendingAmount | number:'1.2-2' }}</td>
                         @if (!groupByPo && !groupByItem) {
                           <td class="text-center">
                             @if (row.delayDays > 0) {

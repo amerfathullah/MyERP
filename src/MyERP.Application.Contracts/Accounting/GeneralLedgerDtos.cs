@@ -22,6 +22,8 @@ public class GeneralLedgerLineDto
     public string? PresentationCurrency { get; set; }
     public decimal? AmountInAccountCurrency { get; set; }
     public string? AccountCurrency { get; set; }
+    /// <summary>Marks summary/total rows (Opening, Total, Closing) per ERPNext PR #68272.</summary>
+    public bool IsTotalRow { get; set; }
 }
 
 public class GeneralLedgerReportDto

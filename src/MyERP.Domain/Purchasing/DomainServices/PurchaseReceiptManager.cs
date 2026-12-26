@@ -2309,7 +2309,99 @@ public class PurchaseReceiptManager : DomainService
                     $"Over-billing of {perOverBilled:F2}% exceeds allowed over-billing allowance ({overBillingAllowance:F2}%).");
         }
     }
+
+    /// <summary>
+    /// Builds balanced exchange-rate difference GL legs between Stock Received But Not Billed (SRNB)
+    /// and Exchange Gain/Loss when a pre-billed Purchase Receipt is booked at a different exchange rate
+    /// than its Purchase Invoice per ERPNext PR #67455 (<c>purchase_receipt/services/gl_composer.py</c>):
+    /// rounds <c>qty * netRate * (invoiceExchangeRate - receiptExchangeRate)</c> to currency precision
+    /// and ensures both legs carry matching company-currency and account-currency debit/credit amounts.
+    /// </summary>
+    public static IReadOnlyList<PurchaseReceiptExchangeDiffGlLeg> BuildExchangeRateDifferenceGlLegs(
+        Guid srnbAccountId,
+        Guid exchangeGainLossAccountId,
+        decimal qty,
+        decimal netRate,
+        decimal invoiceExchangeRate,
+        decimal receiptExchangeRate,
+        int precision = 2)
+    {
+        if (invoiceExchangeRate == receiptExchangeRate)
+        {
+            return Array.Empty<PurchaseReceiptExchangeDiffGlLeg>();
+        }
+
+        var discrepancy = Math.Round(
+            qty * netRate * (invoiceExchangeRate - receiptExchangeRate),
+            precision,
+            MidpointRounding.AwayFromZero);
+
+        if (discrepancy == 0m)
+        {
+            return Array.Empty<PurchaseReceiptExchangeDiffGlLeg>();
+        }
+
+        var absAmount = Math.Abs(discrepancy);
+        var srnbIsCredit = discrepancy > 0m;
+
+        return new[]
+        {
+            new PurchaseReceiptExchangeDiffGlLeg(
+                AccountId: srnbAccountId,
+                Debit: srnbIsCredit ? 0m : absAmount,
+                Credit: srnbIsCredit ? absAmount : 0m,
+                DebitInAccountCurrency: srnbIsCredit ? 0m : absAmount,
+                CreditInAccountCurrency: srnbIsCredit ? absAmount : 0m),
+            new PurchaseReceiptExchangeDiffGlLeg(
+                AccountId: exchangeGainLossAccountId,
+                Debit: srnbIsCredit ? absAmount : 0m,
+                Credit: srnbIsCredit ? 0m : absAmount,
+                DebitInAccountCurrency: srnbIsCredit ? absAmount : 0m,
+                CreditInAccountCurrency: srnbIsCredit ? 0m : absAmount)
+        };
+    }
+
+    /// <summary>
+    /// Aggregates non-cancelled Purchase Receipt Stock Ledger Entry value differences by
+    /// <c>(VoucherDetailId, WarehouseId)</c> in a single pass per ERPNext PR #70597
+    /// (<c>purchase_receipt.py: get_stock_value_differences</c>), replacing per-row SLE lookups.
+    /// </summary>
+    public static Dictionary<(Guid VoucherDetailId, Guid WarehouseId), decimal> AggregateStockValueDifferencesByRowAndWarehouse(
+        IEnumerable<ReceiptStockValueDiffRow>? rows)
+    {
+        var map = new Dictionary<(Guid VoucherDetailId, Guid WarehouseId), decimal>();
+        if (rows == null)
+        {
+            return map;
+        }
+
+        foreach (var row in rows)
+        {
+            if (row.IsCancelled)
+            {
+                continue;
+            }
+
+            var key = (row.VoucherDetailId, row.WarehouseId);
+            map[key] = map.GetValueOrDefault(key, 0m) + row.StockValueDifference;
+        }
+
+        return map;
+    }
 }
+
+public readonly record struct PurchaseReceiptExchangeDiffGlLeg(
+    Guid AccountId,
+    decimal Debit,
+    decimal Credit,
+    decimal DebitInAccountCurrency,
+    decimal CreditInAccountCurrency);
+
+public readonly record struct ReceiptStockValueDiffRow(
+    Guid VoucherDetailId,
+    Guid WarehouseId,
+    decimal StockValueDifference,
+    bool IsCancelled = false);
 
 public readonly record struct PurchaseReceiptReturnUomRow(
     Guid ReturnReceiptItemId,
