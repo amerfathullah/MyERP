@@ -1074,10 +1074,16 @@ public partial class ShippingRuleMapper : MapperBase<Sales.Entities.ShippingRule
 {
     [MapProperty(nameof(Sales.Entities.ShippingRule.FixedAmount), nameof(Sales.ShippingRuleDto.ShippingAmount))]
     [MapperIgnoreTarget(nameof(Sales.ShippingRuleDto.CompanyId))]
+    [MapperIgnoreTarget(nameof(Sales.ShippingRuleDto.AccountName))]
+    [MapperIgnoreTarget(nameof(Sales.ShippingRuleDto.CostCenterName))]
+    [MapperIgnoreTarget(nameof(Sales.ShippingRuleDto.ProjectName))]
     [MapperIgnoreTarget(nameof(Sales.ShippingRuleDto.Countries))]
     public override partial Sales.ShippingRuleDto Map(Sales.Entities.ShippingRule source);
     [MapProperty(nameof(Sales.Entities.ShippingRule.FixedAmount), nameof(Sales.ShippingRuleDto.ShippingAmount))]
     [MapperIgnoreTarget(nameof(Sales.ShippingRuleDto.CompanyId))]
+    [MapperIgnoreTarget(nameof(Sales.ShippingRuleDto.AccountName))]
+    [MapperIgnoreTarget(nameof(Sales.ShippingRuleDto.CostCenterName))]
+    [MapperIgnoreTarget(nameof(Sales.ShippingRuleDto.ProjectName))]
     [MapperIgnoreTarget(nameof(Sales.ShippingRuleDto.Countries))]
     public override partial void Map(Sales.Entities.ShippingRule source, Sales.ShippingRuleDto destination);
 

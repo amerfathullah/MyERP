@@ -582,43 +582,73 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
 
         // Apply shipping rule if applicable (adds shipping charge to order)
         var shippingRuleRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<ShippingRule, Guid>>();
-        var shippingRules = (await shippingRuleRepo.GetListAsync())
-            .Where(r => r.RuleType == ShippingRuleType.Selling && r.IsEnabled)
-            .OrderBy(r => r.Label)
-            .ToList();
+        var exchangeRate = order.ExchangeRate > 0m ? order.ExchangeRate : 1m;
+        var netTotal = order.Items.Sum(i => i.LineTotal);
+        var baseNetTotal = Math.Round(netTotal * exchangeRate, 2, MidpointRounding.AwayFromZero);
 
-        if (shippingRules.Any())
+        if (input.ShippingRuleId.HasValue && input.ShippingRuleId.Value != Guid.Empty)
         {
-            var netTotal = order.Items.Sum(i => i.LineTotal);
-
-            // Only compute net weight when a rule actually needs it — Calculate() was being fed
-            // netTotal unconditionally before, so a "Based on Net Weight" rule matched its tiers
-            // against the order's currency total instead of its weight.
-            decimal netWeight = 0m;
-            if (shippingRules.Any(r => r.CalculationMode == ShippingCalculationMode.BasedOnNetWeight))
+            var explicitRule = await shippingRuleRepo.GetAsync(input.ShippingRuleId.Value);
+            explicitRule.ValidateApplicableForDocument(ShippingRuleType.Selling);
+            if (!explicitRule.IsEnabled)
             {
-                foreach (var soItem in order.Items)
-                {
-                    var itemEntity = await itemRepo.FindAsync(soItem.ItemId);
-                    netWeight += soItem.Quantity * (itemEntity?.WeightPerUnit ?? 0m);
-                }
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Shipping Rule '{explicitRule.Label}' is disabled.");
             }
-
-            foreach (var rule in shippingRules)
+            if (explicitRule.CompanyId.HasValue && explicitRule.CompanyId.Value != order.CompanyId)
             {
-                // Check country restriction (if any)
-                if (!string.IsNullOrEmpty(input.ShippingCountry) && !rule.AppliesToCountry(input.ShippingCountry))
-                    continue;
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("documentCompany", order.CompanyId);
+            }
+            if (string.IsNullOrEmpty(input.ShippingCountry) || explicitRule.AppliesToCountry(input.ShippingCountry))
+            {
+                var value = explicitRule.CalculationMode == ShippingCalculationMode.BasedOnNetWeight
+                    ? await ComputeOrderNetWeightAsync(order, itemRepo)
+                    : baseNetTotal;
+                order.ShippingCharge = explicitRule.CalculateInDocumentCurrency(value, exchangeRate);
+            }
+        }
+        else
+        {
+            var shippingRules = (await shippingRuleRepo.GetListAsync())
+                .Where(r => r.RuleType == ShippingRuleType.Selling
+                            && r.IsEnabled
+                            && (!r.CompanyId.HasValue || r.CompanyId == order.CompanyId))
+                .OrderBy(r => r.Label)
+                .ToList();
 
-                var value = rule.CalculationMode == ShippingCalculationMode.BasedOnNetWeight
-                    ? netWeight
-                    : netTotal;
-
-                var shippingCharge = rule.Calculate(value);
-                if (shippingCharge > 0)
+            if (shippingRules.Any())
+            {
+                decimal? cachedNetWeight = null;
+                foreach (var rule in shippingRules)
                 {
-                    order.ShippingCharge = shippingCharge;
-                    break; // First matching rule wins
+                    if (!string.IsNullOrEmpty(input.ShippingCountry) && !rule.AppliesToCountry(input.ShippingCountry))
+                        continue;
+
+                    decimal value;
+                    if (rule.CalculationMode == ShippingCalculationMode.BasedOnNetWeight)
+                    {
+                        cachedNetWeight ??= await ComputeOrderNetWeightAsync(order, itemRepo);
+                        value = cachedNetWeight.Value;
+                    }
+                    else
+                    {
+                        value = baseNetTotal;
+                    }
+
+                    try
+                    {
+                        var shippingCharge = rule.CalculateInDocumentCurrency(value, exchangeRate);
+                        if (shippingCharge > 0)
+                        {
+                            order.ShippingCharge = shippingCharge;
+                            break; // First matching rule wins
+                        }
+                    }
+                    catch (BusinessException ex) when (ex.Code == "MyERP:03007")
+                    {
+                        // Value outside this rule's tier bands — try next applicable rule
+                    }
                 }
             }
         }
@@ -2411,6 +2441,19 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
         }
 
         return warnings;
+    }
+
+    private static async Task<decimal> ComputeOrderNetWeightAsync(
+        SalesOrder order,
+        IRepository<MyERP.Inventory.Entities.Item, Guid> itemRepo)
+    {
+        decimal netWeight = 0m;
+        foreach (var soItem in order.Items)
+        {
+            var itemEntity = await itemRepo.FindAsync(soItem.ItemId);
+            netWeight += soItem.Quantity * (itemEntity?.WeightPerUnit ?? 0m);
+        }
+        return netWeight;
     }
 }
 

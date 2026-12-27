@@ -97,7 +97,53 @@ public class ShippingRule : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// </summary>
     public void AddCountry(string countryCode)
     {
-        Countries.Add(new ShippingRuleCountry(Guid.NewGuid(), Id, countryCode));
+        var normalized = countryCode?.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(normalized)) return;
+        if (Countries.Any(c => string.Equals(c.CountryCode, normalized, StringComparison.OrdinalIgnoreCase))) return;
+        Countries.Add(new ShippingRuleCountry(Guid.NewGuid(), Id, normalized));
+    }
+
+    /// <summary>
+    /// Updates mutable rule properties before re-validating.
+    /// </summary>
+    public void UpdateDetails(
+        string label,
+        ShippingRuleType ruleType,
+        ShippingCalculationMode calculationMode,
+        Guid accountId,
+        decimal fixedAmount,
+        bool isEnabled,
+        Guid? costCenterId,
+        Guid? projectId)
+    {
+        Label = Check.NotNullOrWhiteSpace(label, nameof(label));
+        RuleType = ruleType;
+        CalculationMode = calculationMode;
+        AccountId = accountId;
+        FixedAmount = fixedAmount;
+        IsEnabled = isEnabled;
+        CostCenterId = costCenterId;
+        ProjectId = projectId;
+    }
+
+    public void ReplaceConditions(IEnumerable<(decimal FromValue, decimal ToValue, decimal ShippingAmount)> conditions)
+    {
+        Conditions.Clear();
+        if (conditions == null) return;
+        foreach (var cond in conditions)
+        {
+            AddCondition(cond.FromValue, cond.ToValue, cond.ShippingAmount);
+        }
+    }
+
+    public void ReplaceCountries(IEnumerable<string> countryCodes)
+    {
+        Countries.Clear();
+        if (countryCodes == null) return;
+        foreach (var code in countryCodes)
+        {
+            AddCountry(code);
+        }
     }
 
     /// <summary>
@@ -116,10 +162,31 @@ public class ShippingRule : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
+    /// Enforces Selling vs Buying rule applicability per ERPNext shipping_rule.py.
+    /// </summary>
+    public void ValidateApplicableForDocument(ShippingRuleType expectedRuleType)
+    {
+        if (RuleType != expectedRuleType)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("rule", Label)
+                .WithData("ruleType", RuleType.ToString())
+                .WithData("expectedRuleType", expectedRuleType.ToString())
+                .WithData("detail", $"Shipping Rule '{Label}' is only applicable for {RuleType} transactions.");
+        }
+    }
+
+    /// <summary>
     /// Validate rule configuration.
     /// </summary>
     public void Validate()
     {
+        if (FixedAmount < 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", nameof(FixedAmount));
+        }
+
         if (CalculationMode == ShippingCalculationMode.Fixed)
         {
             // Fixed mode clears conditions (they're irrelevant per ERPNext PR #54415)
@@ -134,6 +201,25 @@ public class ShippingRule : FullAuditedAggregateRoot<Guid>, IMultiTenant
         {
             throw new BusinessException("MyERP:03004")
                 .WithData("rule", Label);
+        }
+
+        // Per ERPNext shipping_rule.py: per-row non-negative and from_value < to_value checks
+        foreach (var cond in Conditions)
+        {
+            if (cond.FromValue < 0m || cond.ToValue < 0m || cond.ShippingAmount < 0m)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rule", Label)
+                    .WithData("detail", "Shipping rule condition values and shipping amount cannot be negative.");
+            }
+            if (cond.ToValue > 0m && cond.FromValue >= cond.ToValue)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("rule", Label)
+                    .WithData("fromValue", cond.FromValue)
+                    .WithData("toValue", cond.ToValue)
+                    .WithData("detail", $"From Value ({cond.FromValue}) must be strictly less than To Value ({cond.ToValue}).");
+            }
         }
 
         // Only ONE condition can have to_value = 0 (catch-all "and above")
@@ -163,7 +249,7 @@ public class ShippingRule : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
-    /// Calculate the shipping amount for a given value (net total or weight).
+    /// Calculate the shipping amount in company currency for a given value (net total or weight).
     /// </summary>
     public decimal Calculate(decimal value)
     {
@@ -191,6 +277,31 @@ public class ShippingRule : FullAuditedAggregateRoot<Guid>, IMultiTenant
         throw new BusinessException("MyERP:03007")
             .WithData("rule", Label)
             .WithData("value", value);
+    }
+
+    /// <summary>
+    /// Calculates the shipping amount converted from company currency to document currency
+    /// when <paramref name="conversionRate"/> != 1 (ERPNext shipping_rule.py).
+    /// </summary>
+    public decimal CalculateInDocumentCurrency(decimal value, decimal conversionRate = 1m)
+    {
+        var companyAmount = Calculate(value);
+        if (conversionRate > 0m && conversionRate != 1m)
+        {
+            return Math.Round(companyAmount / conversionRate, 2, MidpointRounding.AwayFromZero);
+        }
+        return Math.Round(companyAmount, 2, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Resolves ERPNext purchase shipping tax category: "Valuation and Total" when Buying rule
+    /// applies to stock/asset items, otherwise "Total".
+    /// </summary>
+    public string ResolveTaxCategory(bool hasStockOrAssetItems)
+    {
+        return RuleType == ShippingRuleType.Buying && hasStockOrAssetItems
+            ? "Valuation and Total"
+            : "Total";
     }
 
     /// <summary>

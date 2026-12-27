@@ -187,6 +187,9 @@ public class CreateSalesOrderDto
     /// <summary>Shipping destination country code (for shipping rule matching).</summary>
     public string? ShippingCountry { get; set; }
 
+    /// <summary>Optional explicit Shipping Rule ID to apply on this Sales Order.</summary>
+    public Guid? ShippingRuleId { get; set; }
+
     /// <summary>Coupon code to apply pricing discount (validated + recorded on creation).</summary>
     public string? CouponCode { get; set; }
 

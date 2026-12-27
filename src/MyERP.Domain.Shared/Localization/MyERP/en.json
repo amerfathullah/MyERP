@@ -8105,6 +8105,14 @@
     "StatusSynced": "Subscription status synced",
     "ConfirmPauseSubscription": "Pause this subscription? Recurring invoicing will stop until reactivated.",
     "ConfirmRestartSubscription": "Restart this cancelled subscription starting today?",
-    "BillingPeriod": "Billing Period"
+    "BillingPeriod": "Billing Period",
+    "EditShippingRule": "Edit Shipping Rule",
+    "Tiered": "Tiered",
+    "CalculateShipping": "Calculate Shipping",
+    "TestValue": "Test Value (Net Total / Weight)",
+    "CountryCode": "Country Code",
+    "CalculatedCharge": "Calculated Charge",
+    "ConfirmDeleteShippingRule": "Are you sure you want to delete this shipping rule?",
+    "ShippingRuleCalculator": "Shipping Rule Calculator"
   }
 }

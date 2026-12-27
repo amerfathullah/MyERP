@@ -3633,6 +3633,13 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.ShippingRules.Create' },
   },
   {
+    path: 'sales/shipping-rules/:id/edit',
+    loadComponent: () => import('./sales/shipping-rules/shipping-rule-form.component').then(c => c.ShippingRuleFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.ShippingRules.Edit' },
+  },
+  {
     path: 'sales/sales-persons/new',
     loadComponent: () => import('./sales/sales-persons/sales-person-form.component').then(c => c.SalesPersonFormComponent),
     canActivate: [authGuard, permissionGuard],

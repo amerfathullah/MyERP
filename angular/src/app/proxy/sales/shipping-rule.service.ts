@@ -1,6 +1,13 @@
-import type { CreateShippingRuleDto, ShippingRuleDto } from './models';
+import type {
+  CalculateShippingRuleInput,
+  CalculatedShippingChargeDto,
+  CreateShippingRuleDto,
+  GetShippingRuleListDto,
+  ShippingRuleDto,
+  UpdateShippingRuleDto,
+} from './models';
 import { RestService, Rest } from '@abp/ng.core';
-import type { PagedAndSortedResultRequestDto, PagedResultDto } from '@abp/ng.core';
+import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
 
 @Injectable({
@@ -18,6 +25,17 @@ export class ShippingRuleService {
       headers: { Accept: 'application/json' },
       url: `/api/app/shipping-rule/calculate/${ruleId}`,
       params: { value, countryCode },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  calculateDetail = (input: CalculateShippingRuleInput, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, CalculatedShippingChargeDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/shipping-rule/calculate-detail',
+      body: input,
     },
       { apiName: this.apiName,...config });
   
@@ -53,12 +71,20 @@ export class ShippingRuleService {
   
 
   
-  getList = (input: PagedAndSortedResultRequestDto, config?: Partial<Rest.Config>) =>
+  getList = (input: GetShippingRuleListDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PagedResultDto<ShippingRuleDto>>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/shipping-rule',
-      params: { sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+      params: {
+        companyId: input.companyId,
+        filter: input.filter,
+        ruleType: input.ruleType,
+        isEnabled: input.isEnabled,
+        sorting: input.sorting,
+        skipCount: input.skipCount,
+        maxResultCount: input.maxResultCount,
+      },
     },
       { apiName: this.apiName,...config });
   
@@ -70,6 +96,17 @@ export class ShippingRuleService {
       headers: { Accept: 'application/json' },
       url: `/api/app/shipping-rule/${id}/toggle`,
       params: { isEnabled },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  update = (id: string, input: UpdateShippingRuleDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, ShippingRuleDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/shipping-rule/${id}`,
+      body: input,
     },
       { apiName: this.apiName,...config });
 }

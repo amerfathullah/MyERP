@@ -587,6 +587,50 @@ export interface CreateShippingRuleDto {
   countries?: string[];
 }
 
+export interface UpdateShippingRuleDto {
+  label?: string;
+  accountId?: string;
+  costCenterId?: string | null;
+  projectId?: string | null;
+  calculationMode?: ShippingCalculationMode;
+  ruleType?: ShippingRuleType;
+  fixedAmount?: number;
+  isEnabled?: boolean;
+  conditions?: ShippingConditionDto[];
+  countries?: string[];
+}
+
+export interface GetShippingRuleListDto extends PagedAndSortedResultRequestDto {
+  companyId?: string | null;
+  filter?: string | null;
+  ruleType?: ShippingRuleType | null;
+  isEnabled?: boolean | null;
+}
+
+export interface CalculateShippingRuleInput {
+  ruleId?: string;
+  value?: number;
+  countryCode?: string | null;
+  conversionRate?: number;
+  expectedRuleType?: ShippingRuleType | null;
+  hasStockOrAssetItems?: boolean;
+}
+
+export interface CalculatedShippingChargeDto {
+  ruleId?: string;
+  label?: string;
+  ruleType?: string;
+  accountId?: string;
+  costCenterId?: string | null;
+  projectId?: string | null;
+  companyCurrencyAmount?: number;
+  documentCurrencyAmount?: number;
+  conversionRate?: number;
+  addDeductTax?: string | null;
+  category?: string;
+  applied?: boolean;
+}
+
 export interface CreateSubscriptionDto {
   companyId?: string;
   partyId?: string;
@@ -3284,12 +3328,16 @@ export interface ShippingConditionDto {
 export interface ShippingRuleDto extends EntityDto<string> {
   label?: string;
   companyId?: string;
+  accountId?: string;
+  accountName?: string | null;
   calculationMode?: string;
   ruleType?: string;
   shippingAmount?: number;
   isEnabled?: boolean;
   costCenterId?: string | null;
+  costCenterName?: string | null;
   projectId?: string | null;
+  projectName?: string | null;
   conditions?: ShippingConditionDto[];
   countries?: string[];
 }
