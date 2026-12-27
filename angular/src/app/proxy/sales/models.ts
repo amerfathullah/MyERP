@@ -457,6 +457,7 @@ export interface CreateSalesInvoiceDto {
   warehouseId?: string | null;
   isPos?: boolean;
   isConsolidated?: boolean;
+  isDiscounted?: boolean;
   consolidatedSalesInvoiceId?: string | null;
   buyerTin?: string | null;
   supplierTin?: string | null;
@@ -2604,6 +2605,7 @@ export interface SalesInvoiceDto extends FullAuditedEntityDto<string> {
   commissionRate?: number;
   isPos?: boolean;
   isConsolidated?: boolean;
+  isDiscounted?: boolean;
   consolidatedSalesInvoiceId?: string | null;
   consolidatedSalesInvoiceNumber?: string | null;
   buyerTin?: string | null;

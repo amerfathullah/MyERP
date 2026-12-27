@@ -225,6 +225,9 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     /// </summary>
     public bool IsBatchCheckNeeded => UpdateStock && !IsConsolidated;
 
+    /// <summary>True while pledged into an active (Sanctioned/Disbursed) Invoice Discounting (ERPNext is_discounted).</summary>
+    public bool IsDiscounted { get; set; }
+
     /// <summary>Linked POS Profile for POS invoices. Per ERPNext PR #46907 / commit 3de1b22480.</summary>
     public Guid? PosProfileId { get; set; }
 

@@ -1274,6 +1274,7 @@ public class MyERPDbContext :
             b.Property(x => x.GrandTotal).HasColumnType("decimal(18,4)");
             b.Property(x => x.AmountPaid).HasColumnType("decimal(18,4)");
             b.Property(x => x.TotalAdvance).HasColumnType("decimal(18,4)");
+            b.Property(x => x.IsDiscounted).HasDefaultValue(false);
             b.Property(x => x.WriteOffAmount).HasColumnType("decimal(18,4)");
             b.Property(x => x.RoundedTotal).HasColumnType("decimal(18,4)");
             b.Property(x => x.RoundingAdjustment).HasColumnType("decimal(18,4)");

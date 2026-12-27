@@ -114,6 +114,7 @@ public class SalesInvoiceDto : FullAuditedEntityDto<Guid>
     public decimal CommissionRate { get; set; }
     public bool IsPos { get; set; }
     public bool IsConsolidated { get; set; }
+    public bool IsDiscounted { get; set; }
     public Guid? ConsolidatedSalesInvoiceId { get; set; }
     public string? ConsolidatedSalesInvoiceNumber { get; set; }
     public string? BuyerTin { get; set; }

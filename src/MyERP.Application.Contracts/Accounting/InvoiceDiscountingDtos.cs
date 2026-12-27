@@ -16,11 +16,17 @@ public class InvoiceDiscountingDto : EntityDto<Guid>
     public decimal BankCharges { get; set; }
 
     public Guid ShortTermLoanAccountId { get; set; }
+    public string? ShortTermLoanAccountName { get; set; }
     public Guid BankAccountId { get; set; }
+    public string? BankAccountName { get; set; }
     public Guid BankChargesAccountId { get; set; }
+    public string? BankChargesAccountName { get; set; }
     public Guid AccountsReceivableCreditAccountId { get; set; }
+    public string? AccountsReceivableCreditAccountName { get; set; }
     public Guid AccountsReceivableDiscountedAccountId { get; set; }
+    public string? AccountsReceivableDiscountedAccountName { get; set; }
     public Guid AccountsReceivableUnpaidAccountId { get; set; }
+    public string? AccountsReceivableUnpaidAccountName { get; set; }
 
     public Guid? SanctionJournalEntryId { get; set; }
     public Guid? DisbursementJournalEntryId { get; set; }
@@ -54,11 +60,17 @@ public class CreateInvoiceDiscountingDto
     public Guid CompanyId { get; set; }
     public DateTime PostingDate { get; set; }
     public Guid ShortTermLoanAccountId { get; set; }
+    public string? ShortTermLoanAccountName { get; set; }
     public Guid BankAccountId { get; set; }
+    public string? BankAccountName { get; set; }
     public Guid BankChargesAccountId { get; set; }
+    public string? BankChargesAccountName { get; set; }
     public Guid AccountsReceivableCreditAccountId { get; set; }
+    public string? AccountsReceivableCreditAccountName { get; set; }
     public Guid AccountsReceivableDiscountedAccountId { get; set; }
+    public string? AccountsReceivableDiscountedAccountName { get; set; }
     public Guid AccountsReceivableUnpaidAccountId { get; set; }
+    public string? AccountsReceivableUnpaidAccountName { get; set; }
     public List<CreateInvoiceDiscountingInvoiceDto> Invoices { get; set; } = new();
 }
 
@@ -77,6 +89,8 @@ public class SubmitInvoiceDiscountingDto
 public class DisburseInvoiceDiscountingDto
 {
     public decimal BankCharges { get; set; }
+    /// <summary>Optional posting date for the disbursement JE (defaults to LoanStartDate or PostingDate).</summary>
+    public DateTime? DisbursementDate { get; set; }
 }
 
 public class CalculateDiscountingDto

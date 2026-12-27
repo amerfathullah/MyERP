@@ -53,17 +53,18 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
         var totalCount = query.Count();
         var items = query
             .OrderByDescending(x => x.PostingDate)
+            .ThenByDescending(x => x.CreationTime)
             .Skip(input.SkipCount)
             .Take(input.MaxResultCount)
             .ToList();
 
-        return new PagedResultDto<InvoiceDiscountingDto>(totalCount, items.Select(ToDto).ToList());
+        var dtos = await ToDetailedDtosAsync(items);
+        return new PagedResultDto<InvoiceDiscountingDto>(totalCount, dtos);
     }
 
     public async Task<InvoiceDiscountingDto> GetAsync(Guid id)
     {
-        var query = await _repository.WithDetailsAsync(x => x.Invoices);
-        var entity = query.First(x => x.Id == id);
+        var entity = await GetWithInvoicesAsync(id);
         return await ToDetailedDtoAsync(entity);
     }
 
@@ -85,7 +86,13 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
             hasInvoiceDiscountingCreatePermission: true);
     }
 
-    public async Task<List<InvoiceForDiscountingDto>> GetEligibleInvoicesAsync(Guid companyId, Guid? customerId = null)
+    public async Task<List<InvoiceForDiscountingDto>> GetEligibleInvoicesAsync(
+        Guid companyId,
+        Guid? customerId = null,
+        DateTime? fromDate = null,
+        DateTime? toDate = null,
+        decimal? minAmount = null,
+        decimal? maxAmount = null)
     {
         await ValidateSalesInvoiceReadPermissionAsync();
 
@@ -111,16 +118,30 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
             .Where(si => si.CompanyId == companyId
                 && si.Status == DocumentStatus.Posted
                 && !si.IsReturn
-                && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0.01m);
+                && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0.01m);
 
         if (customerId.HasValue)
             candidates = candidates.Where(si => si.CustomerId == customerId.Value);
+        if (fromDate.HasValue)
+        {
+            var fromDay = fromDate.Value.Date;
+            candidates = candidates.Where(si => si.IssueDate >= fromDay);
+        }
+        if (toDate.HasValue)
+        {
+            var toNextDay = toDate.Value.Date.AddDays(1);
+            candidates = candidates.Where(si => si.IssueDate < toNextDay);
+        }
+        if (minAmount.HasValue)
+            candidates = candidates.Where(si => si.BaseGrandTotal >= minAmount.Value);
+        if (maxAmount.HasValue)
+            candidates = candidates.Where(si => si.BaseGrandTotal <= maxAmount.Value);
 
         var invoices = candidates
             .Select(si => new
             {
                 si.Id, si.InvoiceNumber, si.CustomerId, si.IssueDate, si.ExchangeRate,
-                Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance,
+                Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount,
             })
             .ToList()
             .Where(si => !pledgedInvoiceIds.Contains(si.Id))
@@ -176,6 +197,40 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
             GuidGenerator.Create(), input.CompanyId, input.PostingDate,
             input.ShortTermLoanAccountId, input.BankAccountId, input.BankChargesAccountId,
             input.AccountsReceivableCreditAccountId, input.AccountsReceivableDiscountedAccountId,
+            input.AccountsReceivableUnpaidAccountId, CurrentTenant.Id);
+
+        var salesInvoices = await LoadSalesInvoicesAsync(input.Invoices.Select(i => i.SalesInvoiceId));
+        var lines = input.Invoices.Select(i => new InvoiceDiscountingInvoice(
+            GuidGenerator.Create(), doc.Id, i.SalesInvoiceId, salesInvoices[i.SalesInvoiceId].CustomerId, i.OutstandingAmount));
+        doc.SetInvoices(lines);
+
+        await _repository.InsertAsync(doc, autoSave: true);
+        return await ToDetailedDtoAsync(doc);
+    }
+
+    [Authorize(MyERPPermissions.InvoiceDiscounting.Edit)]
+    public async Task<InvoiceDiscountingDto> UpdateAsync(Guid id, CreateInvoiceDiscountingDto input)
+    {
+        await ValidateSalesInvoiceReadPermissionAsync();
+
+        var doc = await GetWithInvoicesAsync(id);
+        if (doc.Status != InvoiceDiscountingStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        if (input.Invoices.Count == 0)
+            throw new BusinessException(MyERPDomainErrorCodes.InvoiceDiscountingNoInvoices);
+
+        await ValidateAccountsAsync(doc.CompanyId,
+            input.ShortTermLoanAccountId, input.BankAccountId, input.BankChargesAccountId,
+            input.AccountsReceivableCreditAccountId, input.AccountsReceivableDiscountedAccountId,
+            input.AccountsReceivableUnpaidAccountId);
+
+        await ValidateInvoicesEligibleAsync(doc.CompanyId, input.Invoices, excludeInvoiceDiscountingId: doc.Id);
+
+        doc.UpdateDraftHeader(
+            input.PostingDate,
+            input.ShortTermLoanAccountId, input.BankAccountId, input.BankChargesAccountId,
+            input.AccountsReceivableCreditAccountId, input.AccountsReceivableDiscountedAccountId,
             input.AccountsReceivableUnpaidAccountId);
 
         var salesInvoices = await LoadSalesInvoicesAsync(input.Invoices.Select(i => i.SalesInvoiceId));
@@ -183,8 +238,19 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
             GuidGenerator.Create(), doc.Id, i.SalesInvoiceId, salesInvoices[i.SalesInvoiceId].CustomerId, i.OutstandingAmount));
         doc.SetInvoices(lines);
 
-        await _repository.InsertAsync(doc);
+        await _repository.UpdateAsync(doc, autoSave: true);
         return await ToDetailedDtoAsync(doc);
+    }
+
+    [Authorize(MyERPPermissions.InvoiceDiscounting.Delete)]
+    public async Task DeleteAsync(Guid id)
+    {
+        var doc = await GetWithInvoicesAsync(id);
+        if (doc.Status != InvoiceDiscountingStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only Draft Invoice Discounting documents can be deleted. Cancel submitted documents instead.");
+
+        await _repository.DeleteAsync(doc, autoSave: true);
     }
 
     [Authorize(MyERPPermissions.InvoiceDiscounting.Submit)]
@@ -199,13 +265,17 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
             doc.Invoices.Select(i => new CreateInvoiceDiscountingInvoiceDto { SalesInvoiceId = i.SalesInvoiceId, OutstandingAmount = i.OutstandingAmount }).ToList(),
             excludeInvoiceDiscountingId: doc.Id);
 
+        if (_postingOrchestrator != null)
+            await _postingOrchestrator.ValidatePostingPeriodAsync(doc.CompanyId, doc.PostingDate, "InvoiceDiscounting");
+
         doc.LoanStartDate = input.LoanStartDate;
         doc.LoanPeriodDays = input.LoanPeriodDays;
         doc.Submit();
 
+        var defaultCostCenterId = await ResolveDefaultCostCenterIdAsync(doc.CompanyId);
         var salesInvoices = await LoadSalesInvoicesAsync(doc.Invoices.Select(i => i.SalesInvoiceId));
         var fy = await ResolveFiscalYearAsync(doc.CompanyId, doc.PostingDate);
-        var je = new JournalEntry(GuidGenerator.Create(), doc.CompanyId, fy.Id, doc.PostingDate)
+        var je = new JournalEntry(GuidGenerator.Create(), doc.CompanyId, fy.Id, doc.PostingDate, doc.TenantId)
         {
             Narration = $"Invoice Discounting Sanction - {doc.Invoices.Count} invoice(s) pledged",
             ReferenceType = "InvoiceDiscounting",
@@ -216,17 +286,33 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
         foreach (var line in doc.Invoices)
         {
             var si = salesInvoices[line.SalesInvoiceId];
+            var cc = si.CostCenterId ?? defaultCostCenterId;
+
             je.AddLineWithParty(doc.AccountsReceivableCreditAccountId, line.OutstandingAmount, true,
                 line.CustomerId, "Customer", null, $"Pledged: {si.InvoiceNumber}");
+            je.Lines[^1].CostCenterId = cc;
+            je.Lines[^1].AgainstVoucherType = "SalesInvoice";
+            je.Lines[^1].AgainstVoucherId = si.Id;
+
             je.AddLineWithParty(si.DebitToAccountId, line.OutstandingAmount, false,
                 line.CustomerId, "Customer", null, $"Pledged: {si.InvoiceNumber}");
+            je.Lines[^1].CostCenterId = cc;
+            je.Lines[^1].AgainstVoucherType = "SalesInvoice";
+            je.Lines[^1].AgainstVoucherId = si.Id;
+
+            if (!si.IsDiscounted)
+            {
+                si.IsDiscounted = true;
+                await _salesInvoiceRepository.UpdateAsync(si);
+            }
         }
 
+        await ValidateDimensionsIfAvailableAsync(doc.CompanyId, je.Lines);
         je.Post();
-        await _journalEntryRepository.InsertAsync(je);
+        await _journalEntryRepository.InsertAsync(je, autoSave: true);
         doc.MarkSanctionPosted(je.Id);
 
-        await _repository.UpdateAsync(doc);
+        await _repository.UpdateAsync(doc, autoSave: true);
         return await ToDetailedDtoAsync(doc);
     }
 
@@ -234,9 +320,17 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
     public async Task<InvoiceDiscountingDto> DisburseAsync(Guid id, DisburseInvoiceDiscountingDto input)
     {
         var doc = await GetWithInvoicesAsync(id);
-        var fy = await ResolveFiscalYearAsync(doc.CompanyId, doc.PostingDate);
+        doc.ValidateBeforeDisburse(input.BankCharges);
 
-        var je = new JournalEntry(GuidGenerator.Create(), doc.CompanyId, fy.Id, doc.PostingDate)
+        var disburseDate = (input.DisbursementDate ?? doc.LoanStartDate ?? doc.PostingDate).Date;
+        if (_postingOrchestrator != null)
+            await _postingOrchestrator.ValidatePostingPeriodAsync(doc.CompanyId, disburseDate, "InvoiceDiscounting");
+
+        var defaultCostCenterId = await ResolveDefaultCostCenterIdAsync(doc.CompanyId);
+        var salesInvoices = await LoadSalesInvoicesAsync(doc.Invoices.Select(i => i.SalesInvoiceId));
+        var fy = await ResolveFiscalYearAsync(doc.CompanyId, disburseDate);
+
+        var je = new JournalEntry(GuidGenerator.Create(), doc.CompanyId, fy.Id, disburseDate, doc.TenantId)
         {
             Narration = "Invoice Discounting Disbursement - Loan Disbursed",
             ReferenceType = "InvoiceDiscounting",
@@ -245,26 +339,61 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
         };
 
         var netToBank = doc.TotalAmount - input.BankCharges;
-        je.AddLine(doc.BankAccountId, netToBank, true);
-        if (input.BankCharges > 0)
-            je.AddLine(doc.BankChargesAccountId, input.BankCharges, true);
-        je.AddLine(doc.ShortTermLoanAccountId, doc.TotalAmount, false);
+        if (netToBank > 0m)
+        {
+            je.AddLineWithDimensions(doc.BankAccountId, netToBank, true, defaultCostCenterId, null, null, "Loan Disbursement Proceeds");
+        }
+        if (input.BankCharges > 0m)
+        {
+            je.AddLineWithDimensions(doc.BankChargesAccountId, input.BankCharges, true, defaultCostCenterId, null, null, "Invoice Discounting Bank Charges");
+        }
+        je.AddLineWithDimensions(doc.ShortTermLoanAccountId, doc.TotalAmount, false, defaultCostCenterId, null, null, "Short-Term Loan Raised");
 
+        // Per ERPNext invoice_discounting.py (create_disbursement_entry): move each pledged invoice's
+        // receivable from AR Credit (holding) into AR Discounted.
+        foreach (var line in doc.Invoices)
+        {
+            var si = salesInvoices.GetValueOrDefault(line.SalesInvoiceId);
+            var cc = si?.CostCenterId ?? defaultCostCenterId;
+            var label = si != null ? $"Discounted: {si.InvoiceNumber}" : "Discounted Invoice";
+
+            je.AddLineWithParty(doc.AccountsReceivableDiscountedAccountId, line.OutstandingAmount, true,
+                line.CustomerId, "Customer", null, label);
+            je.Lines[^1].CostCenterId = cc;
+            je.Lines[^1].AgainstVoucherType = "SalesInvoice";
+            je.Lines[^1].AgainstVoucherId = line.SalesInvoiceId;
+
+            je.AddLineWithParty(doc.AccountsReceivableCreditAccountId, line.OutstandingAmount, false,
+                line.CustomerId, "Customer", null, label);
+            je.Lines[^1].CostCenterId = cc;
+            je.Lines[^1].AgainstVoucherType = "SalesInvoice";
+            je.Lines[^1].AgainstVoucherId = line.SalesInvoiceId;
+        }
+
+        await ValidateDimensionsIfAvailableAsync(doc.CompanyId, je.Lines);
         je.Post();
-        await _journalEntryRepository.InsertAsync(je);
+        await _journalEntryRepository.InsertAsync(je, autoSave: true);
 
         doc.MarkDisbursed(je.Id, input.BankCharges);
-        await _repository.UpdateAsync(doc);
+        await _repository.UpdateAsync(doc, autoSave: true);
         return await ToDetailedDtoAsync(doc);
     }
 
     [Authorize(MyERPPermissions.InvoiceDiscounting.Settle)]
-    public async Task<InvoiceDiscountingDto> SettleAsync(Guid id)
+    public async Task<InvoiceDiscountingDto> SettleAsync(Guid id, DateTime? settlementDate = null)
     {
         var doc = await GetWithInvoicesAsync(id);
-        var fy = await ResolveFiscalYearAsync(doc.CompanyId, doc.PostingDate);
+        doc.ValidateBeforeSettle();
 
-        var je = new JournalEntry(GuidGenerator.Create(), doc.CompanyId, fy.Id, DateTime.UtcNow.Date)
+        var settleDate = (settlementDate ?? DateTime.UtcNow).Date;
+        if (_postingOrchestrator != null)
+            await _postingOrchestrator.ValidatePostingPeriodAsync(doc.CompanyId, settleDate, "InvoiceDiscounting");
+
+        var defaultCostCenterId = await ResolveDefaultCostCenterIdAsync(doc.CompanyId);
+        var salesInvoices = await LoadSalesInvoicesAsync(doc.Invoices.Select(i => i.SalesInvoiceId));
+        var fy = await ResolveFiscalYearAsync(doc.CompanyId, settleDate);
+
+        var je = new JournalEntry(GuidGenerator.Create(), doc.CompanyId, fy.Id, settleDate, doc.TenantId)
         {
             Narration = "Invoice Discounting Settlement - Loan Repaid",
             ReferenceType = "InvoiceDiscounting",
@@ -272,14 +401,42 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
             VoucherType = JournalEntryVoucherType.JournalEntry,
         };
 
-        je.AddLine(doc.ShortTermLoanAccountId, doc.TotalAmount, true);
-        je.AddLine(doc.BankAccountId, doc.TotalAmount, false);
+        je.AddLineWithDimensions(doc.ShortTermLoanAccountId, doc.TotalAmount, true, defaultCostCenterId, null, null, "Short-Term Loan Repaid");
+        je.AddLineWithDimensions(doc.BankAccountId, doc.TotalAmount, false, defaultCostCenterId, null, null, "Bank Repayment");
 
+        // Per ERPNext invoice_discounting.py (close_loan): reclassify any remaining unpaid balance
+        // on pledged invoices from AR Discounted into AR Unpaid so later customer collections settle AR Unpaid.
+        foreach (var line in doc.Invoices)
+        {
+            if (!salesInvoices.TryGetValue(line.SalesInvoiceId, out var si))
+                continue;
+
+            var fx = si.ExchangeRate > 0m ? si.ExchangeRate : 1m;
+            var actualBaseOutstanding = Math.Round(Math.Max(0m, si.OutstandingAmount) * fx, 2, MidpointRounding.AwayFromZero);
+            var unpaidReclass = Math.Min(line.OutstandingAmount, actualBaseOutstanding);
+            if (unpaidReclass <= 0m)
+                continue;
+
+            var cc = si.CostCenterId ?? defaultCostCenterId;
+            je.AddLineWithParty(doc.AccountsReceivableUnpaidAccountId, unpaidReclass, true,
+                line.CustomerId, "Customer", null, $"Unpaid at settlement: {si.InvoiceNumber}");
+            je.Lines[^1].CostCenterId = cc;
+            je.Lines[^1].AgainstVoucherType = "SalesInvoice";
+            je.Lines[^1].AgainstVoucherId = si.Id;
+
+            je.AddLineWithParty(doc.AccountsReceivableDiscountedAccountId, unpaidReclass, false,
+                line.CustomerId, "Customer", null, $"Unpaid at settlement: {si.InvoiceNumber}");
+            je.Lines[^1].CostCenterId = cc;
+            je.Lines[^1].AgainstVoucherType = "SalesInvoice";
+            je.Lines[^1].AgainstVoucherId = si.Id;
+        }
+
+        await ValidateDimensionsIfAvailableAsync(doc.CompanyId, je.Lines);
         je.Post();
-        await _journalEntryRepository.InsertAsync(je);
+        await _journalEntryRepository.InsertAsync(je, autoSave: true);
 
         doc.MarkSettled(je.Id);
-        await _repository.UpdateAsync(doc);
+        await _repository.UpdateAsync(doc, autoSave: true);
         return await ToDetailedDtoAsync(doc);
     }
 
@@ -298,14 +455,59 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
         if (sanctionJeId.HasValue)
             await _postingOrchestrator.ReverseGlForJournalEntryAsync(sanctionJeId.Value);
 
-        await _repository.UpdateAsync(doc);
+        await _repository.UpdateAsync(doc, autoSave: true);
+
+        // Clear IsDiscounted on each pledged Sales Invoice unless another submitted discounting still holds it
+        if (doc.Invoices.Count > 0)
+        {
+            var pledgedIds = doc.Invoices.Select(i => i.SalesInvoiceId).Distinct().ToList();
+            var otherDiscounted = await GetSubmittedDiscountedInvoiceIdsAsync(pledgedIds, excludeId: doc.Id);
+            var salesInvoices = await LoadSalesInvoicesAsync(pledgedIds);
+            foreach (var si in salesInvoices.Values)
+            {
+                var shouldBeDiscounted = otherDiscounted.Contains(si.Id);
+                if (si.IsDiscounted != shouldBeDiscounted)
+                {
+                    si.IsDiscounted = shouldBeDiscounted;
+                    await _salesInvoiceRepository.UpdateAsync(si);
+                }
+            }
+        }
+
         return await ToDetailedDtoAsync(doc);
+    }
+
+    public async Task<Guid?> GetPartyAccountForSalesInvoiceAsync(Guid salesInvoiceId)
+    {
+        var query = await _repository.WithDetailsAsync(x => x.Invoices);
+        var latest = query
+            .Where(x => x.Status != InvoiceDiscountingStatus.Draft
+                && x.Status != InvoiceDiscountingStatus.Cancelled
+                && x.Invoices.Any(i => i.SalesInvoiceId == salesInvoiceId))
+            .OrderByDescending(x => x.CreationTime)
+            .FirstOrDefault();
+
+        return InvoiceDiscountingService.ResolvePartyAccountForDiscounting(latest);
     }
 
     private async Task<InvoiceDiscounting> GetWithInvoicesAsync(Guid id)
     {
         var query = await _repository.WithDetailsAsync(x => x.Invoices);
         return query.First(x => x.Id == id);
+    }
+
+    private async Task<HashSet<Guid>> GetSubmittedDiscountedInvoiceIdsAsync(IReadOnlyCollection<Guid> invoiceIds, Guid excludeId)
+    {
+        var query = await _repository.WithDetailsAsync(x => x.Invoices);
+        return query
+            .Where(x => x.Id != excludeId
+                && (x.Status == InvoiceDiscountingStatus.Sanctioned
+                    || x.Status == InvoiceDiscountingStatus.Disbursed
+                    || x.Status == InvoiceDiscountingStatus.Settled))
+            .SelectMany(x => x.Invoices)
+            .Where(i => invoiceIds.Contains(i.SalesInvoiceId))
+            .Select(i => i.SalesInvoiceId)
+            .ToHashSet();
     }
 
     private async Task<HashSet<Guid>> GetPledgedInvoiceIdsAsync(Guid? excludeInvoiceDiscountingId = null)
@@ -353,6 +555,7 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
     private async Task<Dictionary<Guid, SalesInvoice>> LoadSalesInvoicesAsync(IEnumerable<Guid> ids)
     {
         var idList = ids.Distinct().ToList();
+        if (idList.Count == 0) return new Dictionary<Guid, SalesInvoice>();
         var query = await _salesInvoiceRepository.GetQueryableAsync();
         return query.Where(si => idList.Contains(si.Id)).ToList().ToDictionary(si => si.Id);
     }
@@ -371,6 +574,24 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
                 .WithData("postingDate", date.ToString("yyyy-MM-dd"));
 
         return fy;
+    }
+
+    private async Task<Guid?> ResolveDefaultCostCenterIdAsync(Guid companyId)
+    {
+        if (LazyServiceProvider == null) return null;
+        var companyRepo = LazyServiceProvider.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
+        if (companyRepo == null) return null;
+        var company = await companyRepo.FindAsync(companyId);
+        return company?.DefaultCostCenterId;
+    }
+
+    private async Task ValidateDimensionsIfAvailableAsync(Guid companyId, IReadOnlyList<JournalEntryLine> lines)
+    {
+        var dimService = LazyServiceProvider?.LazyGetService<AccountingDimensionService>();
+        if (dimService != null)
+        {
+            await dimService.ValidateMandatoryDimensionsAsync(companyId, lines);
+        }
     }
 
     private static InvoiceDiscountingDto ToDto(InvoiceDiscounting entity) => new()
@@ -397,24 +618,65 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
 
     private async Task<InvoiceDiscountingDto> ToDetailedDtoAsync(InvoiceDiscounting entity)
     {
-        var dto = ToDto(entity);
-        if (entity.Invoices.Count == 0) return dto;
+        var list = await ToDetailedDtosAsync(new[] { entity });
+        return list[0];
+    }
 
-        var salesInvoices = await LoadSalesInvoicesAsync(entity.Invoices.Select(i => i.SalesInvoiceId));
-        var customerIds = entity.Invoices.Select(i => i.CustomerId).Distinct().ToList();
-        var customerQuery = await _customerRepository.GetQueryableAsync();
-        var customerNames = customerQuery.Where(c => customerIds.Contains(c.Id)).ToDictionary(c => c.Id, c => c.Name);
+    private async Task<List<InvoiceDiscountingDto>> ToDetailedDtosAsync(IReadOnlyList<InvoiceDiscounting> entities)
+    {
+        if (entities.Count == 0) return new List<InvoiceDiscountingDto>();
 
-        dto.Invoices = entity.Invoices.Select(i => new InvoiceDiscountingInvoiceDto
+        var allSiIds = entities.SelectMany(e => e.Invoices).Select(i => i.SalesInvoiceId).Distinct().ToList();
+        var allCustomerIds = entities.SelectMany(e => e.Invoices).Select(i => i.CustomerId).Distinct().ToList();
+        var allAccountIds = entities.SelectMany(e => new[]
         {
-            SalesInvoiceId = i.SalesInvoiceId,
-            InvoiceNumber = salesInvoices.TryGetValue(i.SalesInvoiceId, out var si) ? si.InvoiceNumber : null,
-            CustomerId = i.CustomerId,
-            CustomerName = customerNames.GetValueOrDefault(i.CustomerId, ""),
-            OutstandingAmount = i.OutstandingAmount,
-        }).ToList();
+            e.ShortTermLoanAccountId, e.BankAccountId, e.BankChargesAccountId,
+            e.AccountsReceivableCreditAccountId, e.AccountsReceivableDiscountedAccountId, e.AccountsReceivableUnpaidAccountId
+        }).Where(id => id != Guid.Empty).Distinct().ToList();
 
-        return dto;
+        var salesInvoices = await LoadSalesInvoicesAsync(allSiIds);
+        var customerNames = allCustomerIds.Count > 0
+            ? (await _customerRepository.GetQueryableAsync())
+                .Where(c => allCustomerIds.Contains(c.Id))
+                .ToDictionary(c => c.Id, c => c.Name)
+            : new Dictionary<Guid, string>();
+
+        var accountNames = new Dictionary<Guid, string>();
+        if (allAccountIds.Count > 0 && LazyServiceProvider != null)
+        {
+            var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Account, Guid>>();
+            if (accountRepo != null)
+            {
+                var q = await accountRepo.GetQueryableAsync();
+                if (q != null)
+                {
+                    accountNames = q.Where(a => allAccountIds.Contains(a.Id))
+                        .Select(a => new { a.Id, a.AccountCode, a.AccountName })
+                        .ToList()
+                        .ToDictionary(a => a.Id, a => string.IsNullOrEmpty(a.AccountCode) ? a.AccountName : $"{a.AccountCode} - {a.AccountName}");
+                }
+            }
+        }
+
+        return entities.Select(entity =>
+        {
+            var dto = ToDto(entity);
+            dto.ShortTermLoanAccountName = accountNames.GetValueOrDefault(entity.ShortTermLoanAccountId);
+            dto.BankAccountName = accountNames.GetValueOrDefault(entity.BankAccountId);
+            dto.BankChargesAccountName = accountNames.GetValueOrDefault(entity.BankChargesAccountId);
+            dto.AccountsReceivableCreditAccountName = accountNames.GetValueOrDefault(entity.AccountsReceivableCreditAccountId);
+            dto.AccountsReceivableDiscountedAccountName = accountNames.GetValueOrDefault(entity.AccountsReceivableDiscountedAccountId);
+            dto.AccountsReceivableUnpaidAccountName = accountNames.GetValueOrDefault(entity.AccountsReceivableUnpaidAccountId);
+            dto.Invoices = entity.Invoices.Select(i => new InvoiceDiscountingInvoiceDto
+            {
+                SalesInvoiceId = i.SalesInvoiceId,
+                InvoiceNumber = salesInvoices.TryGetValue(i.SalesInvoiceId, out var si) ? si.InvoiceNumber : null,
+                CustomerId = i.CustomerId,
+                CustomerName = customerNames.GetValueOrDefault(i.CustomerId, ""),
+                OutstandingAmount = i.OutstandingAmount,
+            }).ToList();
+            return dto;
+        }).ToList();
     }
 
     private async Task ValidateAccountsAsync(Guid companyId, params Guid[] accountIds)

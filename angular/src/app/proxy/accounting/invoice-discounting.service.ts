@@ -44,6 +44,14 @@ export class InvoiceDiscountingService {
   
 
   
+  delete = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, void>({
+      method: 'DELETE',
+      url: `/api/app/invoice-discounting/${id}`,
+    },
+      { apiName: this.apiName,...config });
+
+
   disburse = (id: string, input: DisburseInvoiceDiscountingDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, InvoiceDiscountingDto>({
       method: 'POST',
@@ -65,12 +73,29 @@ export class InvoiceDiscountingService {
   
 
   
-  getEligibleInvoices = (companyId: string, customerId?: string, config?: Partial<Rest.Config>) =>
+  getEligibleInvoices = (
+    companyId: string,
+    customerId?: string,
+    fromDate?: string,
+    toDate?: string,
+    minAmount?: number,
+    maxAmount?: number,
+    config?: Partial<Rest.Config>,
+  ) =>
     this.restService.request<any, InvoiceForDiscountingDto[]>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/invoice-discounting/eligible-invoices',
-      params: { companyId, customerId },
+      params: { companyId, customerId, fromDate, toDate, minAmount, maxAmount },
+    },
+      { apiName: this.apiName,...config });
+
+
+  getPartyAccountForSalesInvoice = (salesInvoiceId: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, string | null>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/invoice-discounting/party-account-for-sales-invoice/${salesInvoiceId}`,
     },
       { apiName: this.apiName,...config });
   
@@ -87,21 +112,31 @@ export class InvoiceDiscountingService {
   
 
   
-  settle = (id: string, config?: Partial<Rest.Config>) =>
+  settle = (id: string, settlementDate?: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, InvoiceDiscountingDto>({
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/invoice-discounting/${id}/settle`,
+      params: { settlementDate },
     },
       { apiName: this.apiName,...config });
-  
 
-  
+
   submit = (id: string, input: SubmitInvoiceDiscountingDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, InvoiceDiscountingDto>({
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/invoice-discounting/${id}/submit`,
+      body: input,
+    },
+      { apiName: this.apiName,...config });
+
+
+  update = (id: string, input: CreateInvoiceDiscountingDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, InvoiceDiscountingDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/invoice-discounting/${id}`,
       body: input,
     },
       { apiName: this.apiName,...config });

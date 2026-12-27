@@ -2165,6 +2165,30 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 var partyAccountId = customer.DefaultReceivableAccountId
                     ?? company.DefaultReceivableAccountId
                     ?? Guid.Empty;
+
+                // Per ERPNext invoice_discounting.py (get_party_account_based_on_invoice_discounting):
+                // Payments for a discounted Sales Invoice settle AR Discounted (Disbursed), AR Unpaid (Settled),
+                // or AR Credit (Sanctioned) rather than the normal receivable account.
+                if (si.IsDiscounted)
+                {
+                    var discRepo = LazyServiceProvider.LazyGetService<IRepository<InvoiceDiscounting, Guid>>();
+                    if (discRepo != null)
+                    {
+                        var discQuery = await discRepo.WithDetailsAsync(d => d.Invoices);
+                        var latestDisc = discQuery
+                            .Where(d => d.Status != InvoiceDiscountingStatus.Draft
+                                && d.Status != InvoiceDiscountingStatus.Cancelled
+                                && d.Invoices.Any(i => i.SalesInvoiceId == si.Id))
+                            .OrderByDescending(d => d.CreationTime)
+                            .FirstOrDefault();
+                        var discountedAccount = InvoiceDiscountingService.ResolvePartyAccountForDiscounting(latestDisc);
+                        if (discountedAccount.HasValue && discountedAccount.Value != Guid.Empty)
+                        {
+                            partyAccountId = discountedAccount.Value;
+                        }
+                    }
+                }
+
                 var bankAccountId = company.DefaultBankAccountId
                     ?? Guid.Empty;
 

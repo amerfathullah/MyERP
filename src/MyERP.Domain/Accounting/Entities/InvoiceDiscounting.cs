@@ -72,6 +72,28 @@ public class InvoiceDiscounting : FullAuditedAggregateRoot<Guid>, IMultiTenant
         TenantId = tenantId;
     }
 
+    /// <summary>Updates header dates and GL accounts while Draft.</summary>
+    public void UpdateDraftHeader(
+        DateTime postingDate,
+        Guid shortTermLoanAccountId,
+        Guid bankAccountId,
+        Guid bankChargesAccountId,
+        Guid accountsReceivableCreditAccountId,
+        Guid accountsReceivableDiscountedAccountId,
+        Guid accountsReceivableUnpaidAccountId)
+    {
+        if (Status != InvoiceDiscountingStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        PostingDate = postingDate;
+        ShortTermLoanAccountId = Check.NotDefaultOrNull<Guid>(shortTermLoanAccountId, nameof(shortTermLoanAccountId));
+        BankAccountId = Check.NotDefaultOrNull<Guid>(bankAccountId, nameof(bankAccountId));
+        BankChargesAccountId = Check.NotDefaultOrNull<Guid>(bankChargesAccountId, nameof(bankChargesAccountId));
+        AccountsReceivableCreditAccountId = Check.NotDefaultOrNull<Guid>(accountsReceivableCreditAccountId, nameof(accountsReceivableCreditAccountId));
+        AccountsReceivableDiscountedAccountId = Check.NotDefaultOrNull<Guid>(accountsReceivableDiscountedAccountId, nameof(accountsReceivableDiscountedAccountId));
+        AccountsReceivableUnpaidAccountId = Check.NotDefaultOrNull<Guid>(accountsReceivableUnpaidAccountId, nameof(accountsReceivableUnpaidAccountId));
+    }
+
     /// <summary>Replaces the invoice set. Only allowed while Draft — mirrors ERPNext's editable-grid-until-submit behavior.</summary>
     public void SetInvoices(IEnumerable<InvoiceDiscountingInvoice> invoices)
     {
@@ -109,22 +131,42 @@ public class InvoiceDiscounting : FullAuditedAggregateRoot<Guid>, IMultiTenant
         SanctionJournalEntryId = journalEntryId;
     }
 
-    /// <summary>Sanctioned -&gt; Disbursed: the bank has paid out the loan.</summary>
-    public void MarkDisbursed(Guid journalEntryId, decimal bankCharges)
+    /// <summary>Validates that this document can be disbursed with the given bank charges before posting GL.</summary>
+    public void ValidateBeforeDisburse(decimal bankCharges)
     {
         if (Status != InvoiceDiscountingStatus.Sanctioned)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        if (bankCharges < 0m)
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", "BankCharges");
+
+        if (bankCharges > TotalAmount)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Bank charges ({bankCharges:F2}) cannot exceed Total Amount ({TotalAmount:F2}).");
+    }
+
+    /// <summary>Sanctioned -&gt; Disbursed: the bank has paid out the loan.</summary>
+    public void MarkDisbursed(Guid journalEntryId, decimal bankCharges)
+    {
+        ValidateBeforeDisburse(bankCharges);
 
         BankCharges = bankCharges;
         DisbursementJournalEntryId = journalEntryId;
         Status = InvoiceDiscountingStatus.Disbursed;
     }
 
-    /// <summary>Disbursed -&gt; Settled: the loan has been repaid.</summary>
-    public void MarkSettled(Guid journalEntryId)
+    /// <summary>Validates that this document can be settled before posting GL.</summary>
+    public void ValidateBeforeSettle()
     {
         if (Status != InvoiceDiscountingStatus.Disbursed)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+    }
+
+    /// <summary>Disbursed -&gt; Settled: the loan has been repaid.</summary>
+    public void MarkSettled(Guid journalEntryId)
+    {
+        ValidateBeforeSettle();
 
         SettlementJournalEntryId = journalEntryId;
         Status = InvoiceDiscountingStatus.Settled;

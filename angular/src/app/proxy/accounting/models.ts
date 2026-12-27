@@ -1051,11 +1051,17 @@ export interface CreateInvoiceDiscountingDto {
   companyId?: string;
   postingDate?: string;
   shortTermLoanAccountId?: string;
+  shortTermLoanAccountName?: string | null;
   bankAccountId?: string;
+  bankAccountName?: string | null;
   bankChargesAccountId?: string;
+  bankChargesAccountName?: string | null;
   accountsReceivableCreditAccountId?: string;
+  accountsReceivableCreditAccountName?: string | null;
   accountsReceivableDiscountedAccountId?: string;
+  accountsReceivableDiscountedAccountName?: string | null;
   accountsReceivableUnpaidAccountId?: string;
+  accountsReceivableUnpaidAccountName?: string | null;
   invoices?: CreateInvoiceDiscountingInvoiceDto[];
 }
 
@@ -1620,6 +1626,7 @@ export interface DimensionWiseAccountsBalanceRequestDto {
 
 export interface DisburseInvoiceDiscountingDto {
   bankCharges?: number;
+  disbursementDate?: string | null;
 }
 
 export interface DiscountingCalculationResultDto {
@@ -2075,11 +2082,17 @@ export interface InvoiceDiscountingDto extends EntityDto<string> {
   totalAmount?: number;
   bankCharges?: number;
   shortTermLoanAccountId?: string;
+  shortTermLoanAccountName?: string | null;
   bankAccountId?: string;
+  bankAccountName?: string | null;
   bankChargesAccountId?: string;
+  bankChargesAccountName?: string | null;
   accountsReceivableCreditAccountId?: string;
+  accountsReceivableCreditAccountName?: string | null;
   accountsReceivableDiscountedAccountId?: string;
+  accountsReceivableDiscountedAccountName?: string | null;
   accountsReceivableUnpaidAccountId?: string;
+  accountsReceivableUnpaidAccountName?: string | null;
   sanctionJournalEntryId?: string | null;
   disbursementJournalEntryId?: string | null;
   settlementJournalEntryId?: string | null;

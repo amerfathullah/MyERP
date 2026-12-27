@@ -133,6 +133,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
     const canCreateDunning = this.permissionService.getGrantedPolicy('MyERP.Dunnings.Create');
     const canCreateMaintenanceSchedule = this.permissionService.getGrantedPolicy('MyERP.MaintenanceSchedules.Create');
     const canCreatePurchaseInvoice = this.permissionService.getGrantedPolicy('MyERP.PurchaseInvoices.Create');
+    const canCreateInvoiceDiscounting = this.permissionService.getGrantedPolicy('MyERP.InvoiceDiscounting.Create');
 
     switch (this.invoice.status) {
       case 'Draft':
@@ -174,6 +175,9 @@ export class SalesInvoiceDetailComponent implements OnInit {
         }
         if (outstanding > 0) {
           actions.push({ name: 'writeOff', label: '::WriteOff', icon: 'fa fa-eraser', btnClass: 'btn-outline-secondary' });
+          if (canCreateInvoiceDiscounting && !(this.invoice as any).isReturn && !this.invoice.isDiscounted) {
+            actions.push({ name: 'invoiceDiscounting', label: '::CreateInvoiceDiscounting', icon: 'fa fa-percent', btnClass: 'btn-outline-info' });
+          }
         }
         if (canCancelSI) {
           actions.push({ name: 'cancel', label: '::Cancel', icon: 'fa fa-ban', btnClass: 'btn-outline-danger' });
@@ -356,6 +360,11 @@ export class SalesInvoiceDetailComponent implements OnInit {
         break;
       case 'sendEmail':
         this.openSendEmailDialog();
+        break;
+      case 'invoiceDiscounting':
+        this.router.navigate(['/accounting/invoice-discounting'], {
+          queryParams: { salesInvoiceId: id },
+        });
         break;
       case 'setRecurring':
         this.router.navigate(['/settings/auto-repeat'], {

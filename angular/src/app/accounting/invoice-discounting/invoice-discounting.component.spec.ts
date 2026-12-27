@@ -1,5 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
-import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { ActivatedRoute } from '@angular/router';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { AccountService } from '../../proxy/accounting/account.service';
@@ -8,24 +9,31 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { InvoiceDiscountingComponent } from './invoice-discounting.component';
 
 describe('InvoiceDiscountingComponent', () => {
-  function createComponent() {
+  function createComponent(salesInvoiceId?: string | null) {
     const discountingService = {
       getList: vi.fn().mockReturnValue(of({ items: [] })),
       getEligibleInvoices: vi.fn().mockReturnValue(of([])),
+      create: vi.fn().mockReturnValue(of({ id: 'id-1' })),
+      update: vi.fn().mockReturnValue(of({ id: 'id-1' })),
+      delete: vi.fn().mockReturnValue(of(void 0)),
+      calculate: vi.fn().mockReturnValue(of({ discountCharge: 49.32, disbursementAmount: 950.68 })),
+      settle: vi.fn().mockReturnValue(of({ id: 'id-1', status: 3 })),
     };
     const accountService = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
     const toaster = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
+    const confirmation = { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) };
     const injector = Injector.create({
       providers: [
         { provide: InvoiceDiscountingService, useValue: discountingService },
         { provide: AccountService, useValue: accountService },
         { provide: ToasterService, useValue: toaster },
-        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: ConfirmationService, useValue: confirmation },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: (k: string) => k === 'salesInvoiceId' ? (salesInvoiceId ?? null) : null } } } },
       ],
     });
     const comp = runInInjectionContext(injector, () => new InvoiceDiscountingComponent());
-    return { comp, discountingService, accountService, toaster };
+    return { comp, discountingService, accountService, toaster, confirmation };
   }
 
   it('surfaces error toast and clears isLoading when loadData fails', () => {
@@ -75,5 +83,52 @@ describe('InvoiceDiscountingComponent', () => {
 
     expect(accountService.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     expect(comp.accounts.map((a: any) => a.id)).toEqual(['acc-c1-leaf']);
+  });
+
+  it('pre-opens create form and preselects invoice when salesInvoiceId query param is present', () => {
+    const { comp, discountingService } = createComponent('si-42');
+    discountingService.getEligibleInvoices.mockReturnValueOnce(of([
+      { invoiceId: 'si-42', invoiceNumber: 'SI-0042', customerName: 'Acme', outstandingAmount: 1000 },
+      { invoiceId: 'si-99', invoiceNumber: 'SI-0099', customerName: 'Beta', outstandingAmount: 500 },
+    ]));
+
+    comp.ngOnInit();
+
+    expect(comp.showCreateForm).toBe(true);
+    expect(comp.eligibleInvoices.find(r => r.invoiceId === 'si-42')?.selected).toBe(true);
+    expect(comp.eligibleInvoices.find(r => r.invoiceId === 'si-99')?.selected).toBe(false);
+  });
+
+  it('edits and deletes draft discounting and calculates disbursement charges', () => {
+    const { comp, discountingService, toaster } = createComponent();
+    const draftItem = {
+      id: 'id-1',
+      postingDate: '2026-06-01T00:00:00',
+      totalAmount: 1000,
+      loanPeriodDays: 90,
+      status: 0,
+      shortTermLoanAccountId: 'a1',
+      bankAccountId: 'a2',
+      bankChargesAccountId: 'a3',
+      accountsReceivableCreditAccountId: 'a4',
+      accountsReceivableDiscountedAccountId: 'a5',
+      accountsReceivableUnpaidAccountId: 'a6',
+      invoices: [{ salesInvoiceId: 'si-1', invoiceNumber: 'SI-1', customerName: 'Acme', outstandingAmount: 1000 }],
+    };
+
+    comp.openEditForm(draftItem);
+    expect(comp.editingId).toBe('id-1');
+    expect(comp.eligibleInvoices[0].selected).toBe(true);
+
+    comp.saveDraft();
+    expect(discountingService.update).toHaveBeenCalledWith('id-1', expect.objectContaining({ companyId: 'comp-1' }));
+    expect(toaster.success).toHaveBeenCalledWith('::SuccessfullyUpdated');
+
+    comp.deleteDraft(draftItem);
+    expect(discountingService.delete).toHaveBeenCalledWith('id-1');
+
+    comp.annualRateInput = 20;
+    comp.calculateCharges(draftItem);
+    expect(comp.disburseForm.bankCharges).toBe(49.32);
   });
 });

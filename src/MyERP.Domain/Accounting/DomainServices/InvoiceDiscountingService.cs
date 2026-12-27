@@ -92,6 +92,25 @@ public class InvoiceDiscountingService : DomainService
                 .WithData("detail", "Not permitted to create an Invoice Discounting document.");
         }
     }
+
+    /// <summary>
+    /// Resolves the party receivable account for a Sales Invoice based on its active/settled
+    /// Invoice Discounting status per ERPNext
+    /// <c>invoice_discounting.py: get_party_account_based_on_invoice_discounting</c>:
+    /// Sanctioned -> AccountsReceivableCredit, Disbursed -> AccountsReceivableDiscounted,
+    /// Settled -> AccountsReceivableUnpaid. Returns null for Draft or Cancelled.
+    /// </summary>
+    public static Guid? ResolvePartyAccountForDiscounting(Entities.InvoiceDiscounting? discounting)
+    {
+        if (discounting == null) return null;
+        return discounting.Status switch
+        {
+            InvoiceDiscountingStatus.Sanctioned => discounting.AccountsReceivableCreditAccountId,
+            InvoiceDiscountingStatus.Disbursed => discounting.AccountsReceivableDiscountedAccountId,
+            InvoiceDiscountingStatus.Settled => discounting.AccountsReceivableUnpaidAccountId,
+            _ => null,
+        };
+    }
 }
 
 /// <summary>Invoice details for discounting eligibility validation.</summary>

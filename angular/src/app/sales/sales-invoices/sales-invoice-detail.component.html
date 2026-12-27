@@ -1,6 +1,15 @@
 <abp-page [title]="invoice?.invoiceNumber ?? 'Invoice Detail'">
   @if (invoice) {
     <app-breadcrumb />
+    @if (invoice.isDiscounted) {
+      <div class="alert alert-info d-flex align-items-center justify-content-between mb-3">
+        <div>
+          <i class="fa fa-percent me-2"></i>
+          <strong>{{ '::Discounted' | abpLocalization }}</strong>
+        </div>
+        <a [routerLink]="['/accounting/invoice-discounting']" class="alert-link small">{{ '::InvoiceDiscounting' | abpLocalization }}</a>
+      </div>
+    }
     @if (invoice.consolidatedSalesInvoiceId) {
       <div class="alert alert-warning d-flex align-items-center mb-3">
         <i class="fa fa-exclamation-triangle fs-4 me-2"></i>

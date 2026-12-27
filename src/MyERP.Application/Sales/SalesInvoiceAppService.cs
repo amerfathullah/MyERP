@@ -2378,6 +2378,24 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             }
         }
 
+        // Guard: cannot cancel a Sales Invoice while actively pledged in a Sanctioned/Disbursed Invoice Discounting
+        if (invoice.IsDiscounted)
+        {
+            var discRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.InvoiceDiscounting, Guid>>();
+            if (discRepo != null)
+            {
+                var discQuery = await discRepo.WithDetailsAsync(d => d.Invoices);
+                var hasActiveDiscounting = discQuery.Any(d =>
+                    (d.Status == Accounting.InvoiceDiscountingStatus.Sanctioned || d.Status == Accounting.InvoiceDiscountingStatus.Disbursed)
+                    && d.Invoices.Any(i => i.SalesInvoiceId == invoice.Id));
+                if (hasActiveDiscounting)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Cannot cancel Sales Invoice {invoice.InvoiceNumber} while it is pledged in an active Invoice Discounting. Cancel or settle the Invoice Discounting first.");
+                }
+            }
+        }
+
         // Loyalty cancel guard: can't cancel if earned points have been redeemed
         var customer = await _customerRepository.GetAsync(invoice.CustomerId);
         if (invoice.IsReturn && invoice.ReturnAgainstId.HasValue && customer.RepresentsCompanyId.HasValue)

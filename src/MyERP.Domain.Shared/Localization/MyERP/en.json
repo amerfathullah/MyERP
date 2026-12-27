@@ -8078,6 +8078,16 @@
     "ValidityPeriod": "Validity Period",
     "SelectLoyaltyProgram": "Select Loyalty Program",
     "ConfirmDeleteLoyaltyProgram": "Are you sure you want to delete this loyalty program?",
-    "PointsAvailable": "Points Available"
+    "PointsAvailable": "Points Available",
+    "Discounted": "Discounted",
+    "CreateInvoiceDiscounting": "Invoice Discounting",
+    "EditInvoiceDiscounting": "Edit Invoice Discounting",
+    "AnnualDiscountRate": "Annual Discount Rate (%)",
+    "CalculateCharges": "Calculate Charges",
+    "NetDisbursement": "Net Disbursement",
+    "SettlementDate": "Settlement Date",
+    "SanctionEntry": "Sanction JE",
+    "DisbursementEntry": "Disbursement JE",
+    "SettlementEntry": "Settlement JE"
   }
 }
