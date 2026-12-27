@@ -1216,7 +1216,41 @@ export interface CreatePaymentRequestDto {
   emailTo?: string | null;
   subject?: string | null;
   bankAccountId?: string | null;
+  paymentGateway?: string | null;
+  paymentUrl?: string | null;
   message?: string | null;
+}
+
+export interface UpdatePaymentRequestDto {
+  grandTotal?: number;
+  currency?: string;
+  bankAccountId?: string | null;
+  paymentGateway?: string | null;
+  paymentUrl?: string | null;
+  emailTo?: string | null;
+  subject?: string | null;
+  message?: string | null;
+}
+
+export interface PaymentRequestReferenceDefaultsDto {
+  companyId?: string;
+  paymentRequestType?: string;
+  referenceDoctype?: string;
+  referenceId?: string;
+  referenceNumber?: string | null;
+  partyType?: string;
+  partyId?: string;
+  partyName?: string | null;
+  emailTo?: string | null;
+  currency?: string;
+  referenceGrandTotal?: number;
+  existingRequestedAmount?: number;
+  remainingRequestableAmount?: number;
+  defaultBankAccountId?: string | null;
+  isASubscription?: boolean;
+  subscriptionId?: string | null;
+  suggestedSubject?: string | null;
+  suggestedMessage?: string | null;
 }
 
 export interface CreatePaymentTermDto {
@@ -2679,14 +2713,19 @@ export interface PaymentRequestDto extends EntityDto<string> {
   partyType?: string;
   partyName?: string | null;
   emailTo?: string | null;
+  subject?: string | null;
+  message?: string | null;
   grandTotal?: number;
   outstandingAmount?: number;
   currency?: string;
   bankAccountId?: string | null;
+  paymentGateway?: string | null;
+  paymentUrl?: string | null;
   status?: number;
   isASubscription?: boolean;
   subscriptionId?: string | null;
   paymentEntryId?: string | null;
+  creationTime?: string;
 }
 
 export interface PaymentRequestSubscriptionPlanDto {
@@ -2714,8 +2753,13 @@ export interface PaymentRequestSummaryDto {
   paymentUrl?: string | null;
   paymentGateway?: string | null;
   paymentEntryId?: string | null;
+  canEdit?: boolean;
+  canDelete?: boolean;
+  canSubmit?: boolean;
   canPay?: boolean;
   canResendEmail?: boolean;
+  canMarkFailed?: boolean;
+  canRetry?: boolean;
   canCancel?: boolean;
 }
 

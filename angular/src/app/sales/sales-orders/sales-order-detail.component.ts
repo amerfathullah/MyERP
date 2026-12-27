@@ -230,6 +230,10 @@ export class SalesOrderDetailComponent implements OnInit {
     }
     if (s === 'ToDeliverAndBill' || s === 'ToDeliver' || s === 'ToBill') {
       actions.push({ name: 'payment', label: this.l.instant('::MakePayment'), icon: 'money-bill', color: 'info' });
+      const canCreatePr = this.permissionService?.getGrantedPolicy('MyERP.PaymentEntries.Create') ?? true;
+      if (canCreatePr) {
+        actions.push({ name: 'payment_request', label: this.l.instant('::CreatePaymentRequest'), icon: 'credit-card', color: 'primary' });
+      }
       actions.push({ name: 'pick_list', label: this.l.instant('::CreatePickList'), icon: 'clipboard-list', color: 'info' });
       actions.push({ name: 'work_order', label: this.l.instant('::MakeWorkOrder'), icon: 'industry', color: 'info' });
       actions.push({ name: 'batch_work_orders', label: this.l.instant('::CreateAllWorkOrders'), icon: 'gears', color: 'info' });
@@ -403,6 +407,11 @@ export class SalesOrderDetailComponent implements OnInit {
             againstOrderId: id,
             companyId: this.order!.companyId,
           }
+        });
+        break;
+      case 'payment_request':
+        this.router.navigate(['/accounting/payment-requests/new'], {
+          queryParams: { referenceDoctype: 'SalesOrder', referenceId: id },
         });
         break;
       case 'work_order':

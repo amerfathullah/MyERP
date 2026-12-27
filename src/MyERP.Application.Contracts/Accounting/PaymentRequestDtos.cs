@@ -14,14 +14,19 @@ public class PaymentRequestDto : EntityDto<Guid>
     public string PartyType { get; set; } = null!;
     public string? PartyName { get; set; }
     public string? EmailTo { get; set; }
+    public string? Subject { get; set; }
+    public string? Message { get; set; }
     public decimal GrandTotal { get; set; }
     public decimal OutstandingAmount { get; set; }
     public string Currency { get; set; } = null!;
     public Guid? BankAccountId { get; set; }
+    public string? PaymentGateway { get; set; }
+    public string? PaymentUrl { get; set; }
     public int Status { get; set; }
     public bool IsASubscription { get; set; }
     public Guid? SubscriptionId { get; set; }
     public Guid? PaymentEntryId { get; set; }
+    public DateTime CreationTime { get; set; }
 }
 
 public class CreatePaymentRequestDto
@@ -40,7 +45,43 @@ public class CreatePaymentRequestDto
     public string? EmailTo { get; set; }
     public string? Subject { get; set; }
     public Guid? BankAccountId { get; set; }
+    public string? PaymentGateway { get; set; }
+    public string? PaymentUrl { get; set; }
     public string? Message { get; set; }
+}
+
+public class UpdatePaymentRequestDto
+{
+    public decimal GrandTotal { get; set; }
+    public string Currency { get; set; } = "MYR";
+    public Guid? BankAccountId { get; set; }
+    public string? PaymentGateway { get; set; }
+    public string? PaymentUrl { get; set; }
+    public string? EmailTo { get; set; }
+    public string? Subject { get; set; }
+    public string? Message { get; set; }
+}
+
+public class PaymentRequestReferenceDefaultsDto
+{
+    public Guid CompanyId { get; set; }
+    public string PaymentRequestType { get; set; } = "Inward";
+    public string ReferenceDoctype { get; set; } = null!;
+    public Guid ReferenceId { get; set; }
+    public string? ReferenceNumber { get; set; }
+    public string PartyType { get; set; } = "Customer";
+    public Guid PartyId { get; set; }
+    public string? PartyName { get; set; }
+    public string? EmailTo { get; set; }
+    public string Currency { get; set; } = "MYR";
+    public decimal ReferenceGrandTotal { get; set; }
+    public decimal ExistingRequestedAmount { get; set; }
+    public decimal RemainingRequestableAmount { get; set; }
+    public Guid? DefaultBankAccountId { get; set; }
+    public bool IsASubscription { get; set; }
+    public Guid? SubscriptionId { get; set; }
+    public string? SuggestedSubject { get; set; }
+    public string? SuggestedMessage { get; set; }
 }
 
 public class ResendPaymentEmailResultDto
@@ -67,8 +108,13 @@ public class PaymentRequestSummaryDto
     public string? PaymentUrl { get; set; }
     public string? PaymentGateway { get; set; }
     public Guid? PaymentEntryId { get; set; }
+    public bool CanEdit { get; set; }
+    public bool CanDelete { get; set; }
+    public bool CanSubmit { get; set; }
     public bool CanPay { get; set; }
     public bool CanResendEmail { get; set; }
+    public bool CanMarkFailed { get; set; }
+    public bool CanRetry { get; set; }
     public bool CanCancel { get; set; }
 }
 

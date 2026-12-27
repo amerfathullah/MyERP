@@ -1681,6 +1681,18 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.PaymentEntries' },
   },
   {
+    path: 'accounting/payment-requests/new',
+    loadComponent: () => import('./accounting/payment-requests/payment-request-form.component').then(c => c.PaymentRequestFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    data: { requiredPolicy: 'MyERP.PaymentEntries.Create' },
+  },
+  {
+    path: 'accounting/payment-requests/:id/edit',
+    loadComponent: () => import('./accounting/payment-requests/payment-request-form.component').then(c => c.PaymentRequestFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    data: { requiredPolicy: 'MyERP.PaymentEntries.Edit' },
+  },
+  {
     path: 'accounting/payment-requests/:id',
     loadComponent: () => import('./accounting/payment-requests/payment-request-detail.component').then(c => c.PaymentRequestDetailComponent),
     canActivate: [authGuard, permissionGuard],

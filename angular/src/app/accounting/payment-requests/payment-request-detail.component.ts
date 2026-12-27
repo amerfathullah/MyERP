@@ -1,6 +1,6 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
@@ -61,12 +61,18 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
         <!-- Details Card -->
         <div class="card mb-3">
-          <div class="card-header d-flex justify-content-between align-items-center">
+          <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h6 class="mb-0"><i class="fas fa-credit-card me-2"></i>{{ '::PaymentRequestDetails' | abpLocalization }}</h6>
             <div class="btn-group btn-group-sm">
               @if (statusNum() === 0) {
+                <a class="btn btn-outline-primary" [routerLink]="['/accounting/payment-requests', pr.id, 'edit']">
+                  <i class="fas fa-pen me-1"></i>{{ '::Edit' | abpLocalization }}
+                </a>
                 <button class="btn btn-outline-success" (click)="submit()">
                   <i class="fas fa-paper-plane me-1"></i>{{ '::Submit' | abpLocalization }}
+                </button>
+                <button class="btn btn-outline-danger" (click)="deleteDraft()">
+                  <i class="fas fa-trash me-1"></i>{{ '::Delete' | abpLocalization }}
                 </button>
               }
               @if (statusNum() === 1) {
@@ -77,6 +83,17 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 <button class="btn btn-outline-secondary" (click)="resendEmail()" [disabled]="resendingEmail()">
                   @if (resendingEmail()) { <span class="spinner-border spinner-border-sm me-1"></span> }
                   <i class="fas fa-envelope me-1"></i>{{ '::ResendPaymentEmail' | abpLocalization }}
+                </button>
+                <button class="btn btn-outline-warning" (click)="markFailed()">
+                  <i class="fas fa-exclamation-triangle me-1"></i>{{ '::MarkFailed' | abpLocalization }}
+                </button>
+                <button class="btn btn-outline-danger" (click)="cancel()">
+                  <i class="fas fa-ban me-1"></i>{{ '::Cancel' | abpLocalization }}
+                </button>
+              }
+              @if (statusNum() === 4) {
+                <button class="btn btn-outline-primary" (click)="retry()">
+                  <i class="fas fa-redo me-1"></i>{{ '::Retry' | abpLocalization }}
                 </button>
                 <button class="btn btn-outline-danger" (click)="cancel()">
                   <i class="fas fa-ban me-1"></i>{{ '::Cancel' | abpLocalization }}
@@ -89,7 +106,14 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <div class="col-md-4">
                 <div class="text-muted small">{{ '::ReferenceNumber' | abpLocalization }}</div>
                 <div class="fw-semibold">
-                  {{ pr.referenceNumber || pr.referenceDoctype || '—' }}
+                  @if (referenceRoute(pr); as route) {
+                    <a [routerLink]="route" class="text-primary text-decoration-none">
+                      {{ pr.referenceNumber || pr.referenceDoctype || '—' }}
+                      <i class="fas fa-external-link-alt ms-1 small"></i>
+                    </a>
+                  } @else {
+                    {{ pr.referenceNumber || pr.referenceDoctype || '—' }}
+                  }
                   @if (pr.referenceNumber && pr.referenceDoctype) {
                     <span class="text-muted small ms-1">({{ pr.referenceDoctype }})</span>
                   }
@@ -103,22 +127,61 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 <div class="text-muted small">{{ '::Currency' | abpLocalization }}</div>
                 <div class="fw-semibold">{{ pr.currency || 'MYR' }}</div>
               </div>
+              @if (pr.paymentGateway) {
+                <div class="col-md-4">
+                  <div class="text-muted small">{{ '::PaymentGateway' | abpLocalization }}</div>
+                  <div class="fw-semibold">{{ pr.paymentGateway }}</div>
+                </div>
+              }
+              @if (pr.paymentUrl) {
+                <div class="col-md-8">
+                  <div class="text-muted small">{{ '::PaymentUrl' | abpLocalization }}</div>
+                  <div class="d-flex align-items-center gap-2">
+                    <a [href]="pr.paymentUrl" target="_blank" rel="noopener noreferrer" class="text-truncate fw-semibold">
+                      {{ pr.paymentUrl }}
+                    </a>
+                    <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" (click)="copyPaymentUrl(pr.paymentUrl)">
+                      <i class="fas fa-copy"></i>
+                    </button>
+                  </div>
+                </div>
+              }
+              @if (pr.emailTo) {
+                <div class="col-md-4">
+                  <div class="text-muted small">{{ '::Email' | abpLocalization }}</div>
+                  <div class="fw-semibold">{{ pr.emailTo }}</div>
+                </div>
+              }
+              @if (pr.subject) {
+                <div class="col-md-8">
+                  <div class="text-muted small">{{ '::Subject' | abpLocalization }}</div>
+                  <div class="fw-semibold">{{ pr.subject }}</div>
+                </div>
+              }
+              @if (pr.message) {
+                <div class="col-12">
+                  <div class="text-muted small">{{ '::Message' | abpLocalization }}</div>
+                  <div class="border rounded p-2 bg-light small" style="white-space: pre-wrap;">{{ pr.message }}</div>
+                </div>
+              }
+              @if (pr.subscriptionId) {
+                <div class="col-md-4">
+                  <div class="text-muted small">{{ '::Subscription' | abpLocalization }}</div>
+                  <a class="fw-semibold text-decoration-none" [routerLink]="['/sales/subscriptions', pr.subscriptionId]">
+                    {{ '::OpenDocument' | abpLocalization }} <i class="fas fa-external-link-alt ms-1 small"></i>
+                  </a>
+                </div>
+              }
+              @if (pr.paymentEntryId) {
+                <div class="col-md-4">
+                  <div class="text-muted small">{{ '::PaymentEntry' | abpLocalization }}</div>
+                  <a class="fw-semibold text-success text-decoration-none" [routerLink]="['/accounting/payments', pr.paymentEntryId]">
+                    <i class="fas fa-check-circle me-1"></i>{{ '::Paid' | abpLocalization }}
+                    <i class="fas fa-external-link-alt ms-1 small"></i>
+                  </a>
+                </div>
+              }
             </div>
-            @if (pr.emailTo) {
-              <div class="mt-3">
-                <div class="text-muted small">{{ '::Email' | abpLocalization }}</div>
-                <div class="fw-semibold">{{ pr.emailTo }}</div>
-              </div>
-            }
-            @if (pr.paymentEntryId) {
-              <div class="mt-3">
-                <div class="text-muted small">{{ '::PaymentEntry' | abpLocalization }}</div>
-                <a class="fw-semibold text-success text-decoration-none" [routerLink]="['/accounting/payments', pr.paymentEntryId]">
-                  <i class="fas fa-check-circle me-1"></i>{{ '::Paid' | abpLocalization }}
-                  <i class="fas fa-external-link-alt ms-1 small"></i>
-                </a>
-              </div>
-            }
           </div>
         </div>
 
@@ -167,6 +230,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 })
 export class PaymentRequestDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
+  private router = inject(Router, { optional: true });
   private service = inject(PaymentRequestService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
@@ -179,8 +243,25 @@ export class PaymentRequestDetailComponent implements OnInit {
   resendingEmail = signal(false);
 
   statusLabel(): string {
-    const labels: Record<number, string> = { 0: 'Draft', 1: 'Initiated', 2: 'Paid', 3: 'Cancelled' };
+    const labels: Record<number, string> = { 0: 'Draft', 1: 'Initiated', 2: 'Paid', 3: 'Cancelled', 4: 'Failed' };
     return labels[this.statusNum()] ?? 'Draft';
+  }
+
+  referenceRoute(pr: PaymentRequestDto): string[] | null {
+    if (!pr.referenceId || !pr.referenceDoctype) return null;
+    if (pr.referenceDoctype === 'SalesInvoice') return ['/sales/invoices', pr.referenceId];
+    if (pr.referenceDoctype === 'SalesOrder') return ['/sales/orders', pr.referenceId];
+    if (pr.referenceDoctype === 'PurchaseInvoice') return ['/purchasing/invoices', pr.referenceId];
+    if (pr.referenceDoctype === 'PurchaseOrder') return ['/purchasing/orders', pr.referenceId];
+    if (pr.referenceDoctype === 'Subscription') return ['/sales/subscriptions', pr.referenceId];
+    return null;
+  }
+
+  copyPaymentUrl(url: string): void {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(url);
+      this.toaster.success(this.l.instant('::LinkCopied'));
+    }
   }
 
   ngOnInit(): void {
@@ -210,6 +291,19 @@ export class PaymentRequestDetailComponent implements OnInit {
         this.reload();
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
+  }
+
+  deleteDraft(): void {
+    this.confirmation.warn('::DeleteConfirmation', '::AreYouSure').subscribe(status => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.service.delete(this.entity()!.id!).subscribe({
+        next: () => {
+          this.toaster.success(this.l.instant('::SuccessfullyDeleted'));
+          this.router?.navigate(['/accounting/payment-requests']);
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+      });
     });
   }
 
@@ -243,6 +337,29 @@ export class PaymentRequestDetailComponent implements OnInit {
         this.resendingEmail.set(false);
         this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
+    });
+  }
+
+  markFailed(): void {
+    this.confirmation.warn('::MarkFailedConfirmation', '::AreYouSure').subscribe(status => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.service.markFailed(this.entity()!.id!).subscribe({
+        next: () => {
+          this.toaster.success(this.l.instant('::SuccessfullyUpdated'));
+          this.reload();
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+      });
+    });
+  }
+
+  retry(): void {
+    this.service.retry(this.entity()!.id!).subscribe({
+      next: () => {
+        this.toaster.success(this.l.instant('::SuccessfullyUpdated'));
+        this.reload();
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 

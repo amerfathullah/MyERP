@@ -134,6 +134,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
     const canCreateMaintenanceSchedule = this.permissionService.getGrantedPolicy('MyERP.MaintenanceSchedules.Create');
     const canCreatePurchaseInvoice = this.permissionService.getGrantedPolicy('MyERP.PurchaseInvoices.Create');
     const canCreateInvoiceDiscounting = this.permissionService.getGrantedPolicy('MyERP.InvoiceDiscounting.Create');
+    const canCreatePaymentRequest = this.permissionService.getGrantedPolicy('MyERP.PaymentEntries.Create');
 
     switch (this.invoice.status) {
       case 'Draft':
@@ -174,6 +175,9 @@ export class SalesInvoiceDetailComponent implements OnInit {
           actions.push({ name: 'createPurchaseInvoice', label: '::MakePurchaseInvoice', icon: 'fa fa-file-invoice', btnClass: 'btn-outline-info' });
         }
         if (outstanding > 0) {
+          if (canCreatePaymentRequest && !(this.invoice as any).isReturn) {
+            actions.push({ name: 'paymentRequest', label: '::CreatePaymentRequest', icon: 'fa fa-credit-card', btnClass: 'btn-outline-primary' });
+          }
           actions.push({ name: 'writeOff', label: '::WriteOff', icon: 'fa fa-eraser', btnClass: 'btn-outline-secondary' });
           if (canCreateInvoiceDiscounting && !(this.invoice as any).isReturn && !this.invoice.isDiscounted) {
             actions.push({ name: 'invoiceDiscounting', label: '::CreateInvoiceDiscounting', icon: 'fa fa-percent', btnClass: 'btn-outline-info' });
@@ -303,6 +307,11 @@ export class SalesInvoiceDetailComponent implements OnInit {
         break;
       case 'checkCustomerTin':
         this.checkCustomerTin();
+        break;
+      case 'paymentRequest':
+        this.router.navigate(['/accounting/payment-requests/new'], {
+          queryParams: { referenceDoctype: 'SalesInvoice', referenceId: id },
+        });
         break;
       case 'writeOff':
         this.confirmation.warn('::WriteOffConfirmation', '::AreYouSure').subscribe((status) => {

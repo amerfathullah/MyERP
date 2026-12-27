@@ -1,4 +1,4 @@
-import type { CreatePaymentRequestDto, PaymentRequestDto, PaymentRequestSubscriptionPlanDto, PaymentRequestSummaryDto, ResendPaymentEmailResultDto } from './models';
+import type { CreatePaymentRequestDto, PaymentRequestDto, PaymentRequestReferenceDefaultsDto, PaymentRequestSubscriptionPlanDto, PaymentRequestSummaryDto, ResendPaymentEmailResultDto, UpdatePaymentRequestDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -29,6 +29,48 @@ export class PaymentRequestService {
       headers: { Accept: 'application/json' },
       url: '/api/app/payment-request',
       body: input,
+    },
+      { apiName: this.apiName,...config });
+
+  update = (id: string, input: UpdatePaymentRequestDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, PaymentRequestDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/payment-request/${id}`,
+      body: input,
+    },
+      { apiName: this.apiName,...config });
+
+  delete = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, void>({
+      method: 'DELETE',
+      url: `/api/app/payment-request/${id}`,
+    },
+      { apiName: this.apiName,...config });
+
+  markFailed = (id: string, reason?: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, PaymentRequestDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/payment-request/${id}/mark-failed`,
+      params: reason ? { reason } : undefined,
+    },
+      { apiName: this.apiName,...config });
+
+  retry = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, PaymentRequestDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/payment-request/${id}/retry`,
+    },
+      { apiName: this.apiName,...config });
+
+  getReferenceDefaults = (referenceDoctype: string, referenceId: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, PaymentRequestReferenceDefaultsDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/payment-request/reference-defaults/${referenceId}`,
+      params: { referenceDoctype },
     },
       { apiName: this.apiName,...config });
   

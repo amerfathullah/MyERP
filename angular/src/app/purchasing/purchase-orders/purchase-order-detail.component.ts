@@ -101,6 +101,10 @@ export class PurchaseOrderDetailComponent implements OnInit {
     }
     if (s === 'ToDeliverAndBill' || s === 'ToDeliver' || s === 'ToBill') {
       actions.push({ name: 'payment', label: this.l.instant('::MakePayment'), icon: 'money-bill', color: 'info' });
+      const canCreatePr = this.permissionService?.getGrantedPolicy('MyERP.PaymentEntries.Create') ?? true;
+      if (canCreatePr) {
+        actions.push({ name: 'payment_request', label: this.l.instant('::CreatePaymentRequest'), icon: 'credit-card', color: 'primary' });
+      }
       const canCreateSo = this.permissionService?.getGrantedPolicy('MyERP.SalesOrders.Create') ?? true;
       if (this.order.canCreateInterCompanySalesOrder && canCreateSo) {
         actions.push({ name: 'inter_company_so', label: this.l.instant('::InterCompanySalesOrder'), icon: 'building', color: 'info' });
@@ -217,6 +221,11 @@ export class PurchaseOrderDetailComponent implements OnInit {
             againstOrderId: id,
             companyId: this.order!.companyId,
           }
+        });
+        break;
+      case 'payment_request':
+        this.router.navigate(['/accounting/payment-requests/new'], {
+          queryParams: { referenceDoctype: 'PurchaseOrder', referenceId: id },
         });
         break;
       case 'close':

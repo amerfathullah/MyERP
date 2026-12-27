@@ -87,7 +87,57 @@ public class PaymentRequestWorkflowTests
         Assert.Equal("Stripe", summary.PaymentGateway);
         Assert.True(summary.CanPay);
         Assert.True(summary.CanResendEmail);
+        Assert.True(summary.CanMarkFailed);
+        Assert.False(summary.CanRetry);
+        Assert.False(summary.CanEdit);
+        Assert.False(summary.CanDelete);
+        Assert.False(summary.CanSubmit);
         Assert.True(summary.CanCancel);
+    }
+
+    [Fact]
+    public void ValidateReferenceDoctype_And_PaymentRoute_EnforceErpNextGuards()
+    {
+        PaymentRequest.ValidateReferenceDoctype("SalesInvoice");
+        PaymentRequest.ValidateReferenceDoctype("PurchaseOrder");
+        PaymentRequest.ValidateReferenceDoctype("Subscription");
+
+        var exInvalid = Assert.Throws<BusinessException>(() => PaymentRequest.ValidateReferenceDoctype("UnsupportedDoc"));
+        Assert.Equal(MyERPDomainErrorCodes.ValidationFailed, exInvalid.Code);
+
+        var exBothRoutes = Assert.Throws<BusinessException>(() =>
+            PaymentRequest.ValidatePaymentRoute("Inward", Guid.NewGuid(), "Stripe"));
+        Assert.Equal(MyERPDomainErrorCodes.ValidationFailed, exBothRoutes.Code);
+
+        // Outward ignores payment gateway
+        PaymentRequest.ValidatePaymentRoute("Outward", Guid.NewGuid(), "Stripe");
+    }
+
+    [Fact]
+    public void UpdateDraft_MarkFailed_And_Retry_EnforceStatusTransitions()
+    {
+        var pr = new PaymentRequest(Guid.NewGuid(), _companyId, "SalesInvoice", _referenceId, _partyId, "Customer", 500m);
+
+        pr.UpdateDraft(450m, "USD", null, "Stripe", "https://pay.test/1", "a@b.com", "Pay now", "Hello");
+        Assert.Equal(450m, pr.GrandTotal);
+        Assert.Equal(450m, pr.OutstandingAmount);
+        Assert.Equal("USD", pr.Currency);
+        Assert.Equal("Stripe", pr.PaymentGateway);
+        Assert.Equal("https://pay.test/1", pr.PaymentUrl);
+
+        pr.Submit();
+        Assert.Equal(PaymentRequestStatus.Initiated, pr.Status);
+
+        // Draft-only edit guard
+        Assert.Throws<BusinessException>(() =>
+            pr.UpdateDraft(300m, "USD", null, null, null, null, null, null));
+
+        pr.MarkFailed();
+        Assert.Equal(PaymentRequestStatus.Failed, pr.Status);
+
+        pr.Retry();
+        Assert.Equal(PaymentRequestStatus.Initiated, pr.Status);
+        Assert.Equal(450m, pr.OutstandingAmount);
     }
 
     [Fact]

@@ -108,4 +108,38 @@ describe('PaymentRequestDetailComponent Subscription Details', () => {
     expect(comp.resendingEmail()).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Email recipient missing');
   });
+
+  it('resolves reference routes and handles markFailed, retry, and deleteDraft transitions', () => {
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const prServiceMock = {
+      get: vi.fn().mockReturnValue(of({ id: 'pr-1', status: 4, isASubscription: false })),
+      markFailed: vi.fn().mockReturnValue(of({ id: 'pr-1', status: 4 })),
+      retry: vi.fn().mockReturnValue(of({ id: 'pr-1', status: 1 })),
+      delete: vi.fn().mockReturnValue(of(void 0)),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pr-1' } } } },
+        { provide: PaymentRequestService, useValue: prServiceMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new PaymentRequestDetailComponent());
+    comp.ngOnInit();
+
+    expect(comp.statusLabel()).toBe('Failed');
+    expect(comp.referenceRoute({ referenceDoctype: 'SalesInvoice', referenceId: 'si-1' })).toEqual(['/sales/invoices', 'si-1']);
+    expect(comp.referenceRoute({ referenceDoctype: 'PurchaseOrder', referenceId: 'po-1' })).toEqual(['/purchasing/orders', 'po-1']);
+
+    comp.markFailed();
+    expect(prServiceMock.markFailed).toHaveBeenCalledWith('pr-1');
+
+    comp.retry();
+    expect(prServiceMock.retry).toHaveBeenCalledWith('pr-1');
+
+    comp.deleteDraft();
+    expect(prServiceMock.delete).toHaveBeenCalledWith('pr-1');
+  });
 });

@@ -79,10 +79,115 @@ public class PaymentRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
         TenantId = tenantId;
     }
 
+    public static readonly IReadOnlySet<string> AllowedReferenceDoctypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "SalesInvoice",
+        "PurchaseInvoice",
+        "SalesOrder",
+        "PurchaseOrder",
+        "PosInvoice",
+        "Fees",
+        "Subscription",
+    };
+
+    public static void ValidateReferenceDoctype(string? referenceDoctype)
+    {
+        if (string.IsNullOrWhiteSpace(referenceDoctype) || !AllowedReferenceDoctypes.Contains(referenceDoctype.Trim()))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("referenceDoctype", referenceDoctype ?? string.Empty)
+                .WithData("detail", $"Payment Requests cannot be created against '{referenceDoctype}'.");
+        }
+    }
+
+    /// <summary>
+    /// Enforces ERPNext <c>validate_payment_route</c>:
+    /// Inward requests cannot configure both a Bank Account and a Payment Gateway simultaneously.
+    /// Outward requests never use a payment gateway.
+    /// </summary>
+    public static void ValidatePaymentRoute(string? paymentRequestType, Guid? bankAccountId, string? paymentGateway)
+    {
+        if (string.Equals(paymentRequestType, "Outward", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (bankAccountId.HasValue && !string.IsNullOrWhiteSpace(paymentGateway))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Select either a Bank Account or a Payment Gateway, not both.");
+        }
+    }
+
+    public void UpdateDraft(
+        decimal grandTotal,
+        string? currency,
+        Guid? bankAccountId,
+        string? paymentGateway,
+        string? paymentUrl,
+        string? emailTo,
+        string? subject,
+        string? message)
+    {
+        if (Status != PaymentRequestStatus.Draft)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only Draft Payment Requests can be updated.");
+        }
+
+        if (grandTotal <= 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", "GrandTotal");
+        }
+
+        var normalizedGateway = string.Equals(PaymentRequestType, "Outward", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : string.IsNullOrWhiteSpace(paymentGateway) ? null : paymentGateway.Trim();
+        var normalizedUrl = string.Equals(PaymentRequestType, "Outward", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : string.IsNullOrWhiteSpace(paymentUrl) ? null : paymentUrl.Trim();
+
+        ValidatePaymentRoute(PaymentRequestType, bankAccountId, normalizedGateway);
+
+        GrandTotal = grandTotal;
+        OutstandingAmount = grandTotal;
+        if (!string.IsNullOrWhiteSpace(currency))
+        {
+            Currency = currency.Trim();
+        }
+        BankAccountId = bankAccountId;
+        PaymentGateway = normalizedGateway;
+        PaymentUrl = normalizedUrl;
+        EmailTo = string.IsNullOrWhiteSpace(emailTo) ? null : emailTo.Trim();
+        Subject = string.IsNullOrWhiteSpace(subject) ? null : subject.Trim();
+        Message = string.IsNullOrWhiteSpace(message) ? null : message.Trim();
+    }
+
     public void Submit()
     {
         if (Status != PaymentRequestStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+        Status = PaymentRequestStatus.Initiated;
+    }
+
+    public void MarkFailed()
+    {
+        if (Status != PaymentRequestStatus.Initiated)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only an Initiated Payment Request can be marked Failed.");
+        Status = PaymentRequestStatus.Failed;
+    }
+
+    public void Retry()
+    {
+        if (Status != PaymentRequestStatus.Failed)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only a Failed Payment Request can be retried.");
+        if (OutstandingAmount <= 0m)
+        {
+            OutstandingAmount = GrandTotal;
+        }
         Status = PaymentRequestStatus.Initiated;
     }
 

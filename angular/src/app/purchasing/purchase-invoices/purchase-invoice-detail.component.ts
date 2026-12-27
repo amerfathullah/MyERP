@@ -101,6 +101,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
     const canCreateSalesInvoice = this.permissionService.getGrantedPolicy('MyERP.SalesInvoices.Create');
     const canCreatePurchaseReceipt = this.permissionService.getGrantedPolicy('MyERP.PurchaseReceipts.Create');
     const canCreateLCV = this.permissionService.getGrantedPolicy('MyERP.LandedCostVouchers.Create');
+    const canCreatePaymentRequest = this.permissionService.getGrantedPolicy('MyERP.PaymentEntries.Create');
 
     if (this.invoice.status === 'Draft') {
       if (canSubmitPI) {
@@ -122,6 +123,9 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
         actions.push({ name: 'debitNote', label: '::MakeDebitNote', icon: 'file-circle-plus', color: 'info' });
       }
       if (outstanding > 0) {
+        if (canCreatePaymentRequest && !this.invoice.isReturn) {
+          actions.push({ name: 'paymentRequest', label: '::CreatePaymentRequest', icon: 'credit-card', color: 'primary' });
+        }
         actions.push({ name: 'writeOff', label: '::WriteOff', icon: 'eraser', color: 'secondary' });
       }
       // Per ERPNext #59367: Hold / Release Date requires write/edit permission and outstanding != 0
@@ -265,6 +269,11 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
         break;
       case 'payment':
         this.openQuickPayment();
+        break;
+      case 'paymentRequest':
+        this.router.navigate(['/accounting/payment-requests/new'], {
+          queryParams: { referenceDoctype: 'PurchaseInvoice', referenceId: id },
+        });
         break;
       case 'return':
         this.confirmation.warn('::ReturnConfirmation', '::AreYouSure').subscribe((status) => {

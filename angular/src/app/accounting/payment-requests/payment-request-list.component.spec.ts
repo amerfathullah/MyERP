@@ -89,4 +89,27 @@ describe('PaymentRequestListComponent', () => {
       maxResultCount: 20,
     }));
   });
+
+  it('maps Failed status label/class and deletes draft after confirmation', () => {
+    const service = {
+      getList: vi.fn().mockReturnValue(of({ items: [{ id: 'pr-1', status: 0 }], totalCount: 1 })),
+      delete: vi.fn().mockReturnValue(of(void 0)),
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: PaymentRequestService, useValue: service },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PaymentRequestListComponent());
+    expect(comp.getStatusLabel(4)).toBe('Failed');
+    expect(comp.getStatusClass(4)).toContain('bg-warning');
+
+    comp.deleteDraft({ id: 'pr-1', status: 0 });
+    expect(service.delete).toHaveBeenCalledWith('pr-1');
+    expect(toaster.success).toHaveBeenCalled();
+  });
 });
