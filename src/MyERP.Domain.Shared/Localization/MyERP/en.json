@@ -8119,6 +8119,13 @@
     "NoLinkedOrdersYet": "No linked orders yet",
     "PartyItemCode": "Party Item Code",
     "ConfirmDeleteBlanketOrder": "Are you sure you want to delete this blanket order?",
-    "SalesOrderCreated": "Sales Order created successfully"
+    "SalesOrderCreated": "Sales Order created successfully",
+    "EditCoupon": "Edit Coupon",
+    "MaxUsePerCustomer": "Max Use / Customer",
+    "CustomCodeOptional": "Code (optional)",
+    "Promotional": "Promotional",
+    "GiftCard": "Gift Card",
+    "ValidateOnly": "Check Validity",
+    "CouponValid": "Coupon is valid"
   }
 }

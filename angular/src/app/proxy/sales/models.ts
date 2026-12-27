@@ -124,13 +124,45 @@ export interface CouponCodeDto extends EntityDto<string> {
   couponName?: string;
   couponType?: CouponType;
   pricingRuleId?: string;
+  pricingRuleTitle?: string | null;
+  companyId?: string | null;
   maximumUse?: number;
+  maximumUsePerCustomer?: number;
   used?: number;
   isEnabled?: boolean;
   validFrom?: string | null;
   validUpto?: string | null;
   customerId?: string | null;
+  customerName?: string | null;
   description?: string | null;
+}
+
+export interface GetCouponCodeListDto extends PagedAndSortedResultRequestDto {
+  companyId?: string | null;
+  filter?: string | null;
+  couponType?: CouponType | null;
+  isEnabled?: boolean | null;
+}
+
+export interface UpdateCouponCodeDto {
+  couponName?: string;
+  pricingRuleId?: string;
+  maximumUse?: number;
+  maximumUsePerCustomer?: number;
+  validFrom?: string | null;
+  validUpto?: string | null;
+  customerId?: string | null;
+  description?: string | null;
+}
+
+export interface CouponValidationResultDto {
+  isValid?: boolean;
+  couponCode?: string;
+  pricingRuleId?: string | null;
+  pricingRuleTitle?: string | null;
+  discountPercentage?: number;
+  discountAmount?: number;
+  reason?: string | null;
 }
 
 export interface CreateBlanketOrderDto {

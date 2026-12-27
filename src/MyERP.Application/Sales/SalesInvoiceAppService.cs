@@ -1193,11 +1193,24 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 var couponService = LazyServiceProvider.LazyGetRequiredService<CouponCodeAppService>();
                 var pricingRuleId = await couponService.ValidateAndApplyAsync(
                     input.CouponCode, input.CustomerId, input.IssueDate);
+                var pricingRuleRepo = LazyServiceProvider.LazyGetService<IRepository<PricingRule, Guid>>();
+                var couponRule = pricingRuleRepo != null ? await pricingRuleRepo.FindAsync(pricingRuleId) : null;
+                if (couponRule != null && invoice.Items.Count > 0)
+                {
+                    var updatedPrices = CouponCode.CalculateDiscountedUnitPrices(
+                        couponRule,
+                        invoice.Items.Select(i => (i.ItemId, i.Quantity, i.UnitPrice)).ToList());
+                    for (int idx = 0; idx < invoice.Items.Count; idx++)
+                    {
+                        invoice.Items[idx].UnitPrice = updatedPrices[idx];
+                    }
+                    invoice.RecalculateTotals();
+                }
             }
-            invoice.CouponCode = input.CouponCode;
+            invoice.CouponCode = input.CouponCode.Trim().ToUpperInvariant();
             invoice.Notes = string.IsNullOrEmpty(invoice.Notes)
-                ? $"Coupon: {input.CouponCode}"
-                : $"{invoice.Notes} | Coupon: {input.CouponCode}";
+                ? $"Coupon: {invoice.CouponCode}"
+                : $"{invoice.Notes} | Coupon: {invoice.CouponCode}";
         }
 
         // Apply loyalty points redemption if requested

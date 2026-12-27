@@ -323,7 +323,11 @@ public partial class PromotionalSchemeMapper : MapperBase<Sales.Entities.Promoti
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class CouponCodeMapper : MapperBase<Sales.Entities.CouponCode, Sales.CouponCodeDto>
 {
+    [MapperIgnoreTarget(nameof(Sales.CouponCodeDto.PricingRuleTitle))]
+    [MapperIgnoreTarget(nameof(Sales.CouponCodeDto.CustomerName))]
     public override partial Sales.CouponCodeDto Map(Sales.Entities.CouponCode source);
+    [MapperIgnoreTarget(nameof(Sales.CouponCodeDto.PricingRuleTitle))]
+    [MapperIgnoreTarget(nameof(Sales.CouponCodeDto.CustomerName))]
     public override partial void Map(Sales.Entities.CouponCode source, Sales.CouponCodeDto destination);
 }
 

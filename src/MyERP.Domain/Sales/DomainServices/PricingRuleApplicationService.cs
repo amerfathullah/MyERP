@@ -53,6 +53,23 @@ public class PricingRuleApplicationService : DomainService
         var allRules = rulesQuery.ToList();
         if (!allRules.Any()) return new List<AppliedPricingRule>();
 
+        // Per ERPNext pricing_rule.py (coupon_code_based): rules linked to a CouponCode must NOT
+        // auto-apply during regular pricing rule evaluation — they only fire when the coupon is redeemed.
+        var couponRepo = LazyServiceProvider?.LazyGetService<IRepository<CouponCode, Guid>>();
+        if (couponRepo != null)
+        {
+            var couponQuery = await couponRepo.GetQueryableAsync();
+            if (couponQuery != null)
+            {
+                var couponRuleIds = couponQuery.Select(c => c.PricingRuleId).Distinct().ToHashSet();
+                if (couponRuleIds.Count > 0)
+                {
+                    allRules = allRules.Where(r => !couponRuleIds.Contains(r.Id)).ToList();
+                    if (!allRules.Any()) return new List<AppliedPricingRule>();
+                }
+            }
+        }
+
         var applied = new List<AppliedPricingRule>();
 
         foreach (var item in items)

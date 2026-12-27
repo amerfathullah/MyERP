@@ -570,13 +570,19 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
                 order.CustomerId, order.CompanyId);
 
             // Update item rates with discounted rates where applicable
+            var anyPricingRuleUpdated = false;
             for (int idx = 0; idx < order.Items.Count; idx++)
             {
                 var ctx = pricingContexts[idx];
                 if (ctx.DiscountedRate > 0 && ctx.DiscountedRate != ctx.Rate)
                 {
                     order.Items[idx].UnitPrice = ctx.DiscountedRate;
+                    anyPricingRuleUpdated = true;
                 }
+            }
+            if (anyPricingRuleUpdated)
+            {
+                order.RecalculateTotals();
             }
         }
 
@@ -659,10 +665,23 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
             var couponService = LazyServiceProvider.LazyGetRequiredService<CouponCodeAppService>();
             var pricingRuleId = await couponService.ValidateAndApplyAsync(
                 input.CouponCode, input.CustomerId, input.OrderDate);
-            order.CouponCode = input.CouponCode;
+            var pricingRuleRepo = LazyServiceProvider.LazyGetService<IRepository<PricingRule, Guid>>();
+            var couponRule = pricingRuleRepo != null ? await pricingRuleRepo.FindAsync(pricingRuleId) : null;
+            if (couponRule != null && order.Items.Count > 0)
+            {
+                var updatedPrices = CouponCode.CalculateDiscountedUnitPrices(
+                    couponRule,
+                    order.Items.Select(i => (i.ItemId, i.Quantity, i.UnitPrice)).ToList());
+                for (int idx = 0; idx < order.Items.Count; idx++)
+                {
+                    order.Items[idx].UnitPrice = updatedPrices[idx];
+                }
+                order.RecalculateTotals();
+            }
+            order.CouponCode = input.CouponCode.Trim().ToUpperInvariant();
             order.Notes = string.IsNullOrEmpty(order.Notes)
-                ? $"Coupon: {input.CouponCode}"
-                : $"{order.Notes} | Coupon: {input.CouponCode}";
+                ? $"Coupon: {order.CouponCode}"
+                : $"{order.Notes} | Coupon: {order.CouponCode}";
         }
 
         await _repository.InsertAsync(order, autoSave: true);

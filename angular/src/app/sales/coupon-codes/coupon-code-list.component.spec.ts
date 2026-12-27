@@ -6,6 +6,7 @@ import { CouponCodeListComponent } from './coupon-code-list.component';
 import { CouponCodeService } from '../../proxy/sales/coupon-code.service';
 import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('CouponCodeListComponent', () => {
   let couponMock: any;
@@ -17,6 +18,7 @@ describe('CouponCodeListComponent', () => {
         { provide: CouponCodeService, useValue: couponMock },
         { provide: PricingRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         { provide: ToasterService, useValue: toasterMock },
         { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
       ],
@@ -29,33 +31,62 @@ describe('CouponCodeListComponent', () => {
       getList: vi.fn().mockReturnValue(of({ items: [{ id: 'cp-1', code: 'SAVE10', used: 2 }], totalCount: 1 })),
       reverseUsage: vi.fn().mockReturnValue(of(void 0)),
       validateAndApply: vi.fn().mockReturnValue(of('"pr-rule-1"')),
+      validatePreview: vi.fn().mockReturnValue(of({ isValid: true, couponCode: 'SAVE10', pricingRuleTitle: '10% Off', discountPercentage: 10 })),
       create: vi.fn().mockReturnValue(of({ id: 'cp-2' })),
+      update: vi.fn().mockReturnValue(of({ id: 'cp-1' })),
       toggle: vi.fn().mockReturnValue(of(void 0)),
       delete: vi.fn().mockReturnValue(of(void 0)),
     };
     toasterMock = { success: vi.fn(), error: vi.fn() };
   });
 
-  it('reverses coupon usage and reloads list', () => {
+  it('reverses coupon usage by coupon code (not id) and reloads list with 0-based pagination', () => {
     const comp = createComponent();
     comp.reverseUsage({ id: 'cp-1', code: 'SAVE10', used: 2 });
 
-    expect(couponMock.reverseUsage).toHaveBeenCalledWith('cp-1');
+    expect(couponMock.reverseUsage).toHaveBeenCalledWith('SAVE10');
     expect(toasterMock.success).toHaveBeenCalledWith('::SuccessfullyUpdated');
-    expect(couponMock.getList).toHaveBeenCalledTimes(1);
+    expect(couponMock.getList).toHaveBeenCalledWith(expect.objectContaining({ skipCount: 0, companyId: 'comp-1' }));
   });
 
-  it('validates and applies coupon for customer/date and captures pricingRuleId', () => {
+  it('validates preview without mutating and applies coupon for customer/date', () => {
     const comp = createComponent();
     comp.testCouponCode = ' SAVE10 ';
     comp.testCustomerId = 'cust-1';
     comp.testDate = '2026-11-16';
 
-    comp.validateAndApply();
+    comp.validatePreview();
+    expect(couponMock.validatePreview).toHaveBeenCalledWith('SAVE10', 'cust-1', '2026-11-16');
+    expect(comp.previewResult()?.isValid).toBe(true);
 
+    comp.validateAndApply();
     expect(couponMock.validateAndApply).toHaveBeenCalledWith('SAVE10', 'cust-1', '2026-11-16');
     expect(comp.appliedPricingRuleId()).toBe('pr-rule-1');
     expect(comp.validatingCoupon()).toBe(false);
+    expect(toasterMock.success).toHaveBeenCalledWith('::SuccessfullyUpdated');
+  });
+
+  it('supports inline editing and updates existing coupon via UpdateCouponCodeDto', () => {
+    const comp = createComponent();
+    comp.startEdit({
+      id: 'cp-1',
+      code: 'SAVE10',
+      couponName: 'Save 10',
+      couponType: 0,
+      pricingRuleId: 'pr-1',
+      maximumUse: 50,
+      maximumUsePerCustomer: 2,
+    });
+    expect(comp.editingId).toBe('cp-1');
+    comp.form.maximumUsePerCustomer = 3;
+    comp.saveForm();
+
+    expect(couponMock.update).toHaveBeenCalledWith('cp-1', expect.objectContaining({
+      couponName: 'Save 10',
+      pricingRuleId: 'pr-1',
+      maximumUse: 50,
+      maximumUsePerCustomer: 3,
+    }));
     expect(toasterMock.success).toHaveBeenCalledWith('::SuccessfullyUpdated');
   });
 

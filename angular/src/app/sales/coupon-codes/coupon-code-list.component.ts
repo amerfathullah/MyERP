@@ -6,25 +6,17 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { CouponCodeService } from '../../proxy/sales/coupon-code.service';
 import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
+import type {
+  CouponCodeDto,
+  CouponValidationResultDto,
+  GetCouponCodeListDto,
+  UpdateCouponCodeDto,
+} from '../../proxy/sales/models';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
+import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
-
-interface CouponCodeDto {
-  id?: string;
-  code?: string;
-  couponName?: string;
-  couponType?: number;
-  pricingRuleId?: string;
-  maximumUse?: number;
-  used?: number;
-  isEnabled?: boolean;
-  validFrom?: string;
-  validUpto?: string;
-  customerId?: string;
-  description?: string;
-}
 
 @Component({
   selector: 'app-coupon-code-list',
@@ -34,31 +26,52 @@ interface CouponCodeDto {
   template: `
     <div class="container-fluid">
       <div class="card">
-        <div class="card-header d-flex justify-content-between align-items-center">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
           <h5 class="mb-0">{{ '::CouponCodes' | abpLocalization }}</h5>
-          <button class="btn btn-primary btn-sm" (click)="showCreateForm = !showCreateForm">
-            <i class="fa fa-plus me-1"></i>{{ '::NewCoupon' | abpLocalization }}
-          </button>
+          <div class="d-flex gap-2 flex-wrap">
+            <input type="text" class="form-control form-control-sm" style="width:200px"
+              [(ngModel)]="searchTerm" (keyup.enter)="onFilterChange()" [placeholder]="'::Placeholder:Search' | abpLocalization" />
+            <select class="form-select form-select-sm" style="width:140px" [(ngModel)]="typeFilter" (ngModelChange)="onFilterChange()">
+              <option value="">{{ '::AllTypes' | abpLocalization }}</option>
+              <option value="0">{{ '::Promotional' | abpLocalization }}</option>
+              <option value="1">{{ '::GiftCard' | abpLocalization }}</option>
+            </select>
+            <select class="form-select form-select-sm" style="width:130px" [(ngModel)]="statusFilter" (ngModelChange)="onFilterChange()">
+              <option value="">{{ '::AllStatuses' | abpLocalization }}</option>
+              <option value="true">{{ '::Active' | abpLocalization }}</option>
+              <option value="false">{{ '::Disabled' | abpLocalization }}</option>
+            </select>
+            <button class="btn btn-primary btn-sm" (click)="openCreateForm()">
+              <i class="fa fa-plus me-1"></i>{{ '::NewCoupon' | abpLocalization }}
+            </button>
+          </div>
         </div>
 
-        @if (showCreateForm) {
+        @if (showForm) {
           <div class="card-body border-bottom bg-light">
-            <div class="row g-3">
+            <h6 class="mb-2">{{ (editingId ? '::EditCoupon' : '::NewCoupon') | abpLocalization }}</h6>
+            <div class="row g-2">
+              @if (!editingId) {
+                <div class="col-md-2">
+                  <label class="form-label small">{{ '::CustomCodeOptional' | abpLocalization }}</label>
+                  <input type="text" class="form-control form-control-sm" [(ngModel)]="form.code" maxlength="50" />
+                </div>
+              }
               <div class="col-md-2">
-                <label class="form-label">{{ '::CouponName' | abpLocalization }}</label>
-                <input type="text" class="form-control form-control-sm" [(ngModel)]="newCoupon.couponName" />
+                <label class="form-label small">{{ '::CouponName' | abpLocalization }} *</label>
+                <input type="text" class="form-control form-control-sm" [(ngModel)]="form.couponName" />
               </div>
               <div class="col-md-2">
-                <label class="form-label">{{ '::CouponType' | abpLocalization }}</label>
-                <select class="form-select form-select-sm" [(ngModel)]="newCoupon.couponType" (ngModelChange)="onCouponTypeChange($event)">
-                  <option [ngValue]="0">Promotional</option>
-                  <option [ngValue]="1">Gift Card</option>
+                <label class="form-label small">{{ '::CouponType' | abpLocalization }}</label>
+                <select class="form-select form-select-sm" [(ngModel)]="form.couponType" (ngModelChange)="onCouponTypeChange($event)" [disabled]="!!editingId">
+                  <option [ngValue]="0">{{ '::Promotional' | abpLocalization }}</option>
+                  <option [ngValue]="1">{{ '::GiftCard' | abpLocalization }}</option>
                 </select>
               </div>
-              @if (newCoupon.couponType === 1) {
+              @if (form.couponType === 1) {
                 <div class="col-md-2">
-                  <label class="form-label">{{ '::Customer' | abpLocalization }} *</label>
-                  <select class="form-select form-select-sm" [(ngModel)]="newCoupon.customerId">
+                  <label class="form-label small">{{ '::Customer' | abpLocalization }} *</label>
+                  <select class="form-select form-select-sm" [(ngModel)]="form.customerId">
                     <option value="">{{ '::SelectCustomer' | abpLocalization }}</option>
                     @for (c of customers(); track c.id) {
                       <option [value]="c.id">{{ c.name }}</option>
@@ -67,8 +80,8 @@ interface CouponCodeDto {
                 </div>
               }
               <div class="col-md-2">
-                <label class="form-label">{{ '::PricingRule' | abpLocalization }}</label>
-                <select class="form-select form-select-sm" [(ngModel)]="newCoupon.pricingRuleId">
+                <label class="form-label small">{{ '::PricingRule' | abpLocalization }} *</label>
+                <select class="form-select form-select-sm" [(ngModel)]="form.pricingRuleId">
                   <option value="">—</option>
                   @for (rule of pricingRules(); track rule.id) {
                     <option [value]="rule.id">{{ rule.title || rule.id }}</option>
@@ -76,20 +89,32 @@ interface CouponCodeDto {
                 </select>
               </div>
               <div class="col-md-1">
-                <label class="form-label">{{ '::MaxUses' | abpLocalization }}</label>
-                <input type="number" class="form-control form-control-sm" [(ngModel)]="newCoupon.maximumUse" [disabled]="newCoupon.couponType === 1" />
+                <label class="form-label small">{{ '::MaxUses' | abpLocalization }}</label>
+                <input type="number" class="form-control form-control-sm" min="0" [(ngModel)]="form.maximumUse" [disabled]="form.couponType === 1" />
+              </div>
+              <div class="col-md-1">
+                <label class="form-label small">{{ '::MaxUsePerCustomer' | abpLocalization }}</label>
+                <input type="number" class="form-control form-control-sm" min="0" [(ngModel)]="form.maximumUsePerCustomer" />
               </div>
               <div class="col-md-2">
-                <label class="form-label">{{ '::ValidFrom' | abpLocalization }}</label>
-                <input type="date" class="form-control form-control-sm" [(ngModel)]="newCoupon.validFrom" />
+                <label class="form-label small">{{ '::ValidFrom' | abpLocalization }}</label>
+                <input type="date" class="form-control form-control-sm" [(ngModel)]="form.validFrom" />
               </div>
               <div class="col-md-2">
-                <label class="form-label">{{ '::ValidUpto' | abpLocalization }}</label>
-                <input type="date" class="form-control form-control-sm" [(ngModel)]="newCoupon.validUpto" />
+                <label class="form-label small">{{ '::ValidUpto' | abpLocalization }}</label>
+                <input type="date" class="form-control form-control-sm" [(ngModel)]="form.validUpto" />
               </div>
-              <div class="col-md-1 d-flex align-items-end">
-                <button class="btn btn-success btn-sm w-100" (click)="create()" [disabled]="!newCoupon.couponName || (newCoupon.couponType === 1 && !newCoupon.customerId)">
-                  <i class="fa fa-check"></i>
+              <div class="col-md-4">
+                <label class="form-label small">{{ '::Description' | abpLocalization }}</label>
+                <input type="text" class="form-control form-control-sm" [(ngModel)]="form.description" />
+              </div>
+              <div class="col-md-2 d-flex align-items-end gap-1">
+                <button class="btn btn-success btn-sm" (click)="saveForm()"
+                  [disabled]="!form.couponName || !form.pricingRuleId || (form.couponType === 1 && !form.customerId)">
+                  <i class="fa fa-check me-1"></i>{{ '::Save' | abpLocalization }}
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" (click)="cancelForm()">
+                  {{ '::Cancel' | abpLocalization }}
                 </button>
               </div>
             </div>
@@ -101,37 +126,44 @@ interface CouponCodeDto {
             <div class="text-center py-5">
               <i class="fa fa-ticket fa-3x text-muted mb-3"></i>
               <p class="text-muted mb-3">{{ '::NoCouponCodesYet' | abpLocalization }}</p>
-              <button class="btn btn-outline-primary btn-sm" (click)="showCreateForm = true">
+              <button class="btn btn-outline-primary btn-sm" (click)="openCreateForm()">
                 <i class="fa fa-plus me-1"></i>{{ '::NewCoupon' | abpLocalization }}
               </button>
             </div>
           } @else {
-            <table class="table table-hover mb-0">
+            <table class="table table-hover align-middle mb-0">
               <thead>
                 <tr>
                   <th>{{ '::Code' | abpLocalization }}</th>
                   <th>{{ '::CouponName' | abpLocalization }}</th>
                   <th>{{ '::CouponType' | abpLocalization }}</th>
+                  <th>{{ '::PricingRule' | abpLocalization }}</th>
+                  <th>{{ '::Customer' | abpLocalization }}</th>
                   <th>{{ '::Usage' | abpLocalization }}</th>
                   <th>{{ '::Validity' | abpLocalization }}</th>
                   <th>{{ '::Status' | abpLocalization }}</th>
-                  <th></th>
+                  <th class="text-end">{{ '::Actions' | abpLocalization }}</th>
                 </tr>
               </thead>
               <tbody>
                 @for (coupon of coupons(); track coupon.id) {
                   <tr>
-                    <td><code class="text-primary">{{ coupon.code }}</code></td>
+                    <td><code class="text-primary fw-semibold">{{ coupon.code }}</code></td>
                     <td>{{ coupon.couponName }}</td>
                     <td>
-                      <span class="badge" [class.bg-info]="coupon.couponType === 0" [class.bg-warning]="coupon.couponType === 1">
-                        {{ coupon.couponType === 0 ? 'Promotional' : 'Gift Card' }}
+                      <span class="badge" [ngClass]="coupon.couponType === 0 ? 'bg-info text-dark' : 'bg-warning text-dark'">
+                        {{ (coupon.couponType === 0 ? '::Promotional' : '::GiftCard') | abpLocalization }}
                       </span>
                     </td>
+                    <td class="small">{{ coupon.pricingRuleTitle || coupon.pricingRuleId }}</td>
+                    <td class="small text-muted">{{ coupon.customerName || '—' }}</td>
                     <td>
                       <span [class.text-danger]="(coupon.used ?? 0) >= (coupon.maximumUse ?? 0) && (coupon.maximumUse ?? 0) > 0">
                         {{ coupon.used ?? 0 }} / {{ coupon.maximumUse || '∞' }}
                       </span>
+                      @if ((coupon.maximumUsePerCustomer ?? 0) > 0) {
+                        <div class="small text-muted">{{ coupon.maximumUsePerCustomer }}/cust</div>
+                      }
                     </td>
                     <td>
                       @if (coupon.validFrom || coupon.validUpto) {
@@ -149,8 +181,11 @@ interface CouponCodeDto {
                         <span class="badge bg-secondary">{{ '::Disabled' | abpLocalization }}</span>
                       }
                     </td>
-                    <td>
+                    <td class="text-end text-nowrap">
                       <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-primary" (click)="startEdit(coupon)" [title]="'::Edit' | abpLocalization">
+                          <i class="fa fa-edit"></i>
+                        </button>
                         @if ((coupon.used ?? 0) > 0) {
                           <button class="btn btn-outline-warning" (click)="reverseUsage(coupon)" [title]="'::ReverseUsage' | abpLocalization">
                             <i class="fa fa-undo"></i>
@@ -159,9 +194,11 @@ interface CouponCodeDto {
                         <button class="btn btn-outline-secondary" (click)="toggle(coupon)" [title]="coupon.isEnabled ? 'Disable' : 'Enable'">
                           <i class="fa" [class.fa-toggle-on]="coupon.isEnabled" [class.fa-toggle-off]="!coupon.isEnabled"></i>
                         </button>
-                        <button class="btn btn-outline-danger" (click)="remove(coupon)">
-                          <i class="fa fa-trash"></i>
-                        </button>
+                        @if ((coupon.used ?? 0) === 0) {
+                          <button class="btn btn-outline-danger" (click)="remove(coupon)" [title]="'::Delete' | abpLocalization">
+                            <i class="fa fa-trash"></i>
+                          </button>
+                        }
                       </div>
                     </td>
                   </tr>
@@ -171,9 +208,9 @@ interface CouponCodeDto {
           }
         </div>
 
-        @if (totalCount() > 10) {
+        @if (totalCount() > pageSize) {
           <div class="card-footer">
-            <app-pagination [totalCount]="totalCount()" [pageSize]="10" [currentPage]="currentPage()" (pageChange)="onPageChange($event)" />
+            <app-pagination [totalCount]="totalCount()" [pageSize]="pageSize" [currentPage]="currentPage()" (pageChange)="onPageChange($event)" />
           </div>
         }
       </div>
@@ -184,12 +221,12 @@ interface CouponCodeDto {
         </div>
         <div class="card-body">
           <div class="row g-2 align-items-end">
-            <div class="col-md-4">
-              <label class="form-label">{{ '::Code' | abpLocalization }}</label>
+            <div class="col-md-3">
+              <label class="form-label small">{{ '::Code' | abpLocalization }}</label>
               <input type="text" class="form-control form-control-sm" [(ngModel)]="testCouponCode" />
             </div>
-            <div class="col-md-4">
-              <label class="form-label">{{ '::Customer' | abpLocalization }}</label>
+            <div class="col-md-3">
+              <label class="form-label small">{{ '::Customer' | abpLocalization }}</label>
               <select class="form-select form-select-sm" [(ngModel)]="testCustomerId">
                 <option value="">{{ '::SelectCustomer' | abpLocalization }}</option>
                 @for (c of customers(); track c.id) {
@@ -198,17 +235,37 @@ interface CouponCodeDto {
               </select>
             </div>
             <div class="col-md-2">
-              <label class="form-label">{{ '::Date' | abpLocalization }}</label>
+              <label class="form-label small">{{ '::Date' | abpLocalization }}</label>
               <input type="date" class="form-control form-control-sm" [(ngModel)]="testDate" />
             </div>
-            <div class="col-md-2">
-              <button class="btn btn-primary btn-sm w-100"
+            <div class="col-md-4 d-flex gap-2">
+              <button class="btn btn-outline-primary btn-sm"
+                [disabled]="validatingCoupon() || !testCouponCode.trim()"
+                (click)="validatePreview()">
+                <i class="fa fa-search me-1"></i>{{ '::ValidateOnly' | abpLocalization }}
+              </button>
+              <button class="btn btn-primary btn-sm"
                 [disabled]="validatingCoupon() || !testCouponCode.trim() || !testCustomerId"
                 (click)="validateAndApply()">
                 <i class="fa fa-check me-1"></i>{{ '::ApplyCoupon' | abpLocalization }}
               </button>
             </div>
           </div>
+          @if (previewResult()) {
+            <div class="alert mt-2 mb-0 py-2 small" [ngClass]="previewResult()!.isValid ? 'alert-success' : 'alert-warning'">
+              @if (previewResult()!.isValid) {
+                <strong>{{ '::CouponValid' | abpLocalization }}:</strong>
+                {{ previewResult()!.pricingRuleTitle }}
+                @if ((previewResult()!.discountPercentage ?? 0) > 0) {
+                  ({{ previewResult()!.discountPercentage }}%)
+                } @else if ((previewResult()!.discountAmount ?? 0) > 0) {
+                  ({{ previewResult()!.discountAmount | number:'1.2-2' }})
+                }
+              } @else {
+                {{ previewResult()!.reason }}
+              }
+            </div>
+          }
           @if (appliedPricingRuleId()) {
             <div class="alert alert-success mt-2 mb-0 py-2 small">
               {{ '::PricingRule' | abpLocalization }}: <code>{{ appliedPricingRuleId() }}</code>
@@ -223,6 +280,7 @@ export class CouponCodeListComponent implements OnInit {
   private couponCodeService = inject(CouponCodeService);
   private pricingRuleService = inject(PricingRuleService);
   private customerService = inject(CustomerService);
+  private companyContext = inject(CompanyContextService, { optional: true });
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
 
@@ -230,14 +288,38 @@ export class CouponCodeListComponent implements OnInit {
   pricingRules = signal<any[]>([]);
   customers = signal<{ id: string; name: string }[]>([]);
   totalCount = signal(0);
-  currentPage = signal(1);
-  showCreateForm = false;
-  newCoupon: any = { couponName: '', couponType: 0, maximumUse: 0, validFrom: '', validUpto: '', pricingRuleId: '', customerId: '' };
+  currentPage = signal(0);
+  pageSize = 10;
+
+  searchTerm = '';
+  typeFilter = '';
+  statusFilter = '';
+
+  showForm = false;
+  editingId: string | null = null;
+  form: any = this.emptyForm();
+
   testCouponCode = '';
   testCustomerId = '';
   testDate = todayLocalDate();
   validatingCoupon = signal(false);
   appliedPricingRuleId = signal<string | null>(null);
+  previewResult = signal<CouponValidationResultDto | null>(null);
+
+  private emptyForm() {
+    return {
+      code: '',
+      couponName: '',
+      couponType: 0,
+      maximumUse: 0,
+      maximumUsePerCustomer: 0,
+      validFrom: '',
+      validUpto: '',
+      pricingRuleId: '',
+      customerId: '',
+      description: '',
+    };
+  }
 
   ngOnInit() {
     this.loadData();
@@ -251,17 +333,61 @@ export class CouponCodeListComponent implements OnInit {
     });
   }
 
+  onFilterChange() {
+    this.currentPage.set(0);
+    this.loadData();
+  }
+
+  openCreateForm() {
+    this.editingId = null;
+    this.form = this.emptyForm();
+    this.showForm = !this.showForm;
+  }
+
+  startEdit(coupon: CouponCodeDto) {
+    this.editingId = coupon.id ?? null;
+    this.form = {
+      code: coupon.code ?? '',
+      couponName: coupon.couponName ?? '',
+      couponType: coupon.couponType ?? 0,
+      maximumUse: coupon.maximumUse ?? 0,
+      maximumUsePerCustomer: coupon.maximumUsePerCustomer ?? 0,
+      validFrom: coupon.validFrom ? coupon.validFrom.substring(0, 10) : '',
+      validUpto: coupon.validUpto ? coupon.validUpto.substring(0, 10) : '',
+      pricingRuleId: coupon.pricingRuleId ?? '',
+      customerId: coupon.customerId ?? '',
+      description: coupon.description ?? '',
+    };
+    this.showForm = true;
+  }
+
+  cancelForm() {
+    this.showForm = false;
+    this.editingId = null;
+    this.form = this.emptyForm();
+  }
+
   onCouponTypeChange(type: number) {
     if (type === 1) {
-      this.newCoupon.maximumUse = 1;
+      this.form.maximumUse = 1;
     } else {
-      this.newCoupon.customerId = '';
+      this.form.customerId = '';
     }
   }
 
   loadData() {
-    const skip = (this.currentPage() - 1) * 10;
-    this.couponCodeService.getList({ skipCount: skip, maxResultCount: 10, sorting: '' } as any).subscribe({
+    const params: GetCouponCodeListDto = {
+      skipCount: this.currentPage() * this.pageSize,
+      maxResultCount: this.pageSize,
+      sorting: '',
+    };
+    const companyId = this.companyContext?.currentCompanyId();
+    if (companyId) params.companyId = companyId;
+    if (this.searchTerm) params.filter = this.searchTerm;
+    if (this.typeFilter !== '') params.couponType = Number(this.typeFilter);
+    if (this.statusFilter !== '') params.isEnabled = this.statusFilter === 'true';
+
+    this.couponCodeService.getList(params).subscribe({
       next: (res) => {
         this.coupons.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
@@ -270,21 +396,51 @@ export class CouponCodeListComponent implements OnInit {
     });
   }
 
+  saveForm() {
+    if (this.editingId) {
+      const dto: UpdateCouponCodeDto = {
+        couponName: this.form.couponName,
+        pricingRuleId: this.form.pricingRuleId,
+        maximumUse: this.form.couponType === 1 ? 1 : (Number(this.form.maximumUse) || 0),
+        maximumUsePerCustomer: Number(this.form.maximumUsePerCustomer) || 0,
+        customerId: this.form.couponType === 1 ? (this.form.customerId || null) : null,
+        validFrom: this.form.validFrom || null,
+        validUpto: this.form.validUpto || null,
+        description: this.form.description || null,
+      };
+      this.couponCodeService.update(this.editingId, dto).subscribe({
+        next: () => {
+          this.toaster.success('::SuccessfullyUpdated');
+          this.cancelForm();
+          this.loadData();
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+      });
+      return;
+    }
+
+    this.create();
+  }
+
   create() {
+    const companyId = this.companyContext?.currentCompanyId() || undefined;
     const dto: any = {
-      couponName: this.newCoupon.couponName,
-      couponType: +this.newCoupon.couponType,
-      maximumUse: this.newCoupon.couponType === 1 ? 1 : (this.newCoupon.maximumUse || 0),
-      pricingRuleId: this.newCoupon.pricingRuleId || undefined,
-      customerId: this.newCoupon.couponType === 1 ? (this.newCoupon.customerId || undefined) : undefined,
-      validFrom: this.newCoupon.validFrom || undefined,
-      validUpto: this.newCoupon.validUpto || undefined,
+      code: this.form.code?.trim() || undefined,
+      couponName: this.form.couponName,
+      couponType: +this.form.couponType,
+      companyId,
+      maximumUse: this.form.couponType === 1 ? 1 : (Number(this.form.maximumUse) || 0),
+      maximumUsePerCustomer: Number(this.form.maximumUsePerCustomer) || 0,
+      pricingRuleId: this.form.pricingRuleId || undefined,
+      customerId: this.form.couponType === 1 ? (this.form.customerId || undefined) : undefined,
+      validFrom: this.form.validFrom || undefined,
+      validUpto: this.form.validUpto || undefined,
+      description: this.form.description || undefined,
     };
     this.couponCodeService.create(dto as any).subscribe({
       next: () => {
         this.toaster.success('::SuccessfullyCreated');
-        this.showCreateForm = false;
-        this.newCoupon = { couponName: '', couponType: 0, maximumUse: 0, validFrom: '', validUpto: '', pricingRuleId: '', customerId: '' };
+        this.cancelForm();
         this.loadData();
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
@@ -292,6 +448,7 @@ export class CouponCodeListComponent implements OnInit {
   }
 
   toggle(coupon: CouponCodeDto) {
+    if (!coupon.id) return;
     this.couponCodeService.toggle(coupon.id).subscribe({
       next: () => { this.toaster.success(coupon.isEnabled ? '::Disabled' : '::Enabled'); this.loadData(); },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
@@ -299,13 +456,30 @@ export class CouponCodeListComponent implements OnInit {
   }
 
   reverseUsage(coupon: CouponCodeDto) {
-    if (!coupon.id) return;
-    this.couponCodeService.reverseUsage(coupon.id).subscribe({
+    if (!coupon.code) return;
+    this.couponCodeService.reverseUsage(coupon.code).subscribe({
       next: () => {
         this.toaster.success('::SuccessfullyUpdated');
         this.loadData();
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
+  }
+
+  validatePreview() {
+    const code = this.testCouponCode.trim();
+    if (!code) return;
+    this.validatingCoupon.set(true);
+    this.previewResult.set(null);
+    this.couponCodeService.validatePreview(code, this.testCustomerId || undefined, this.testDate).subscribe({
+      next: (res) => {
+        this.validatingCoupon.set(false);
+        this.previewResult.set(res);
+      },
+      error: (err: any) => {
+        this.validatingCoupon.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+      },
     });
   }
 
@@ -329,16 +503,17 @@ export class CouponCodeListComponent implements OnInit {
   }
 
   remove(coupon: CouponCodeDto) {
+    if (!coupon.id) return;
     this.confirmation.warn('::DeleteConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.couponCodeService.delete(coupon.id).subscribe({
+      this.couponCodeService.delete(coupon.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     });
   }
 
-  onPageChange(event: any) {
+  onPageChange(event: PageEvent) {
     this.currentPage.set(event.pageIndex);
     this.loadData();
   }

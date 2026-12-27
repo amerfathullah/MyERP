@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
@@ -122,5 +124,127 @@ public class CouponCode : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (MaximumUse > 0 && Used >= MaximumUse) return false;
         if (CouponType == CouponType.GiftCard && customerId != CustomerId) return false;
         return true;
+    }
+
+    /// <summary>Check if coupon is valid including per-customer usage cap.</summary>
+    public bool IsValidForCustomer(DateTime asOfDate, Guid? customerId, int customerUsedCount)
+    {
+        if (!IsValid(asOfDate, customerId)) return false;
+        if (MaximumUsePerCustomer > 0 && customerId.HasValue && customerUsedCount >= MaximumUsePerCustomer)
+            return false;
+        return true;
+    }
+
+    public void UpdateDetails(
+        string couponName,
+        Guid pricingRuleId,
+        int maximumUse,
+        int maximumUsePerCustomer,
+        DateTime? validFrom,
+        DateTime? validUpto,
+        Guid? customerId,
+        string? description)
+    {
+        CouponName = Check.NotNullOrWhiteSpace(couponName, nameof(couponName), 200);
+        PricingRuleId = Check.NotDefaultOrNull<Guid>(pricingRuleId, nameof(pricingRuleId));
+
+        if (validFrom.HasValue && validUpto.HasValue && validUpto.Value < validFrom.Value)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
+
+        if (maximumUse < 0 || maximumUsePerCustomer < 0)
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", "MaximumUse/MaximumUsePerCustomer");
+
+        if (CouponType == CouponType.GiftCard && !customerId.HasValue)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Please select the customer for Gift Card coupon.");
+
+        var effectiveMaxUse = CouponType == CouponType.GiftCard ? 1 : maximumUse;
+        if (effectiveMaxUse > 0 && effectiveMaxUse < Used)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Maximum Use ({effectiveMaxUse}) cannot be less than current Used count ({Used}).");
+
+        MaximumUse = effectiveMaxUse;
+        MaximumUsePerCustomer = maximumUsePerCustomer;
+        ValidFrom = validFrom;
+        ValidUpto = validUpto;
+        CustomerId = customerId;
+        Description = description;
+    }
+
+    public void EnsureCanDelete()
+    {
+        if (Used > 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Cannot delete Coupon Code '{Code}' because it has been used {Used} time(s). Disable it instead.");
+        }
+    }
+
+    /// <summary>
+    /// Computes discounted unit prices for transaction rows given a coupon's linked Pricing Rule.
+    /// Supports DiscountPercentage, flat DiscountAmount (prorated across matching rows), and fixed Rate.
+    /// </summary>
+    public static decimal[] CalculateDiscountedUnitPrices(
+        PricingRule rule,
+        IReadOnlyList<(Guid ItemId, decimal Qty, decimal UnitPrice)> rows)
+    {
+        var result = rows.Select(r => r.UnitPrice).ToArray();
+        if (rule == null || rows.Count == 0 || rule.IsDisabled)
+            return result;
+
+        var matchingIndices = new List<int>();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var matches = rule.ApplyOn switch
+            {
+                PricingRuleApplyOn.TransactionTotal => true,
+                PricingRuleApplyOn.ItemCode => rule.ApplyOnId.HasValue && rows[i].ItemId == rule.ApplyOnId.Value,
+                _ => true,
+            };
+            if (matches && rows[i].Qty > 0m && rows[i].UnitPrice > 0m)
+                matchingIndices.Add(i);
+        }
+
+        if (matchingIndices.Count == 0)
+            return result;
+
+        var matchingSubtotal = matchingIndices.Sum(i => rows[i].Qty * rows[i].UnitPrice);
+        if (rule.MinAmount > 0m && matchingSubtotal < rule.MinAmount)
+            return result;
+        if (rule.MaxAmount > 0m && matchingSubtotal > rule.MaxAmount)
+            return result;
+
+        if (rule.RuleType == PricingRuleType.Rate && rule.Rate > 0m)
+        {
+            foreach (var idx in matchingIndices)
+                result[idx] = rule.Rate;
+            return result;
+        }
+
+        if (rule.RuleType == PricingRuleType.Discount)
+        {
+            if (rule.DiscountPercentage > 0m)
+            {
+                var pct = Math.Min(100m, rule.DiscountPercentage);
+                foreach (var idx in matchingIndices)
+                {
+                    result[idx] = Math.Max(0m, Math.Round(rows[idx].UnitPrice * (1m - pct / 100m), 2, MidpointRounding.AwayFromZero));
+                }
+            }
+            else if (rule.DiscountAmount > 0m && matchingSubtotal > 0m)
+            {
+                var totalDiscount = Math.Min(matchingSubtotal, rule.DiscountAmount);
+                foreach (var idx in matchingIndices)
+                {
+                    var lineTotal = rows[idx].Qty * rows[idx].UnitPrice;
+                    var lineShare = totalDiscount * (lineTotal / matchingSubtotal);
+                    var perUnitDiscount = lineShare / rows[idx].Qty;
+                    result[idx] = Math.Max(0m, Math.Round(rows[idx].UnitPrice - perUnitDiscount, 2, MidpointRounding.AwayFromZero));
+                }
+            }
+        }
+
+        return result;
     }
 }
