@@ -15,7 +15,9 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 interface OutstandingInvoice {
   id: string;
   invoiceNumber: string;
+  partyId: string;
   partyName: string;
+  currencyCode?: string;
   issueDate: string;
   dueDate: string;
   grandTotal: number;
@@ -55,6 +57,7 @@ export class OutstandingInvoicesComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.companyContext.load?.();
     this.loadData();
   }
 
@@ -82,7 +85,9 @@ export class OutstandingInvoicesComponent implements OnInit {
             return {
               id: i.id,
               invoiceNumber: i.invoiceNumber,
+              partyId: i.customerId ?? i.supplierId ?? '',
               partyName: i.customerName ?? i.supplierName ?? '—',
+              currencyCode: i.currencyCode,
               issueDate: i.issueDate,
               dueDate: i.dueDate ?? i.issueDate,
               grandTotal: i.grandTotal,
@@ -114,6 +119,8 @@ export class OutstandingInvoicesComponent implements OnInit {
     this.router.navigate(['/accounting/payments/new'], {
       queryParams: {
         partyType,
+        partyId: inv.partyId || undefined,
+        currency: inv.currencyCode || undefined,
         againstInvoiceType: invoiceType,
         againstInvoiceId: inv.id,
         amount: inv.outstandingAmount,
@@ -157,12 +164,20 @@ export class OutstandingInvoicesComponent implements OnInit {
     const ids = this.selectedIds();
     if (ids.size === 0) return;
     const selected = this.invoices().filter(i => ids.has(i.id));
+    const distinctParties = Array.from(new Set(selected.map(i => i.partyId).filter(Boolean)));
+    if (distinctParties.length > 1) {
+      this.toaster.warn('::SelectInvoicesForSameParty');
+      return;
+    }
     const totalAmount = selected.reduce((s, i) => s + i.outstandingAmount, 0);
     const invoiceType = this.partyType === 'Customer' ? 'SalesInvoice' : 'PurchaseInvoice';
+    const distinctCurrencies = Array.from(new Set(selected.map(i => i.currencyCode).filter(Boolean)));
 
     this.router.navigate(['/accounting/payments/new'], {
       queryParams: {
         partyType: this.partyType,
+        partyId: distinctParties[0] || undefined,
+        currency: distinctCurrencies.length === 1 ? distinctCurrencies[0] : undefined,
         amount: totalAmount,
         companyId: this.companyContext.currentCompanyId(),
         batchInvoiceIds: selected.map(i => i.id).join(','),

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { of } from 'rxjs';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder, FormArray, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -473,6 +474,62 @@ describe('PaymentEntry form validation', () => {
       // Internal Transfer -> returns false
       comp.form.patchValue({ paymentType: 'InternalTransfer' });
       expect(comp.applyCompanyBankAccountSelection('ba-1')).toBe(false);
+    });
+
+    it('auto-allocates all matching invoices when navigated with batchInvoiceIds queryParam', () => {
+      const paymentServiceMock = {
+        getPartyOutstanding: vi.fn().mockReturnValue(of({
+          invoices: [
+            { invoiceId: 'si-1', invoiceNumber: 'SI-001', invoiceType: 'SalesInvoice', outstanding: 100 },
+            { invoiceId: 'si-2', invoiceNumber: 'SI-002', invoiceType: 'SalesInvoice', outstanding: 250 },
+            { invoiceId: 'si-3', invoiceNumber: 'SI-003', invoiceType: 'SalesInvoice', outstanding: 90 },
+          ],
+          orders: [],
+          totalInvoiceOutstanding: 440,
+          totalOrderPending: 0,
+        })),
+      };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          {
+            provide: ActivatedRoute,
+            useValue: {
+              snapshot: {
+                paramMap: { get: () => null },
+                queryParams: {
+                  partyType: 'Customer',
+                  partyId: 'cust-1',
+                  companyId: 'comp-1',
+                  batchInvoiceIds: 'si-1,si-2',
+                  batchInvoiceType: 'SalesInvoice',
+                },
+              },
+            },
+          },
+          { provide: PaymentEntryService, useValue: paymentServiceMock },
+          { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+          { provide: CurrencyExchangeService, useValue: { getRate: vi.fn().mockReturnValue(of({ rate: 1 })) } },
+          { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CostCenterService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: BankAccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PaymentEntryFormComponent());
+      comp.ngOnInit();
+
+      expect(paymentServiceMock.getPartyOutstanding).toHaveBeenCalledWith('Customer', 'cust-1', 'comp-1');
+      expect(comp.allocations().get('si-1')).toBe(100);
+      expect(comp.allocations().get('si-2')).toBe(250);
+      expect(comp.allocations().has('si-3')).toBe(false);
+      expect(comp.form.get('amount')?.value).toBe(350);
     });
   });
 });

@@ -403,6 +403,9 @@ public abstract class UpstreamBatch19IntegrationTests<TStartupModule> : MyERPApp
             capturedXml.ShouldContain("<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>00042</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>");
             capturedXml.ShouldContain("<cac:PaymentTerms><cbc:Note>Payment within 30 days</cbc:Note></cac:PaymentTerms>");
             capturedXml.ShouldContain("<cac:PrepaidPayment><cbc:PaidAmount currencyID=\"MYR\">100.00</cbc:PaidAmount>");
+            capturedXml.ShouldContain("<cac:PaymentMeans><cbc:PaymentMeansCode>03</cbc:PaymentMeansCode></cac:PaymentMeans>");
+            capturedXml.ShouldContain("<cac:Delivery>");
+            capturedXml.ShouldContain("<cbc:RegistrationName>SelfBilled Co</cbc:RegistrationName>");
         });
     }
 }

@@ -315,6 +315,34 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
         var prepaidTotal = Math.Max(0m, invoice.TotalAdvance) + Math.Max(0m, invoice.AmountPaid);
 
+        var buyerParty = invoice.IsConsolidated
+            ? new EInvoicePartyData
+            {
+                Name = "Consolidated - General Public",
+                Tin = EInvoiceConsts.GenericBuyerTin,
+                IdType = "BRN",
+                IdValue = "NA",
+                SstRegistration = "NA",
+                TourismTaxNumber = "NA",
+                Address = "NA",
+                CountryCode = "MYS",
+            }
+            : new EInvoicePartyData
+            {
+                Name = customer.Name,
+                Tin = buyerTin,
+                IdType = customer.IdType ?? (isForeignCustomer ? "PASSPORT" : "BRN"),
+                IdValue = customer.IdValue ?? customer.RegistrationNumber ?? (isForeignCustomer ? "NA" : ""),
+                SstRegistration = customer.SstRegistrationNumber,
+                Address = customer.Address,
+                City = customer.City,
+                State = buyerStateCode,
+                PostalCode = customer.PostalCode,
+                CountryCode = buyerCountryCode,
+                Phone = customer.Phone,
+                Email = customer.Email,
+            };
+
         return new EInvoiceDocumentData
         {
             InvoiceNumber = invoice.InvoiceNumber,
@@ -337,34 +365,24 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     PaidDate = invoice.IssueDate,
                 }
                 : null,
+            Payment = new EInvoicePaymentData
+            {
+                PaymentModeCode = invoice.IsPos ? "01" : "03",
+            },
+            Delivery = new EInvoiceDeliveryData
+            {
+                RecipientName = invoice.IsConsolidated ? "Consolidated Buyers" : buyerParty.Name,
+                Tin = buyerParty.Tin,
+                IdType = buyerParty.IdType,
+                IdValue = buyerParty.IdValue,
+                Address = buyerParty.Address,
+                City = buyerParty.City,
+                State = buyerParty.State,
+                PostalCode = buyerParty.PostalCode,
+                CountryCode = buyerParty.CountryCode,
+            },
             Supplier = supplier,
-            Buyer = invoice.IsConsolidated
-                ? new EInvoicePartyData
-                {
-                    Name = "Consolidated - General Public",
-                    Tin = EInvoiceConsts.GenericBuyerTin,
-                    IdType = "BRN",
-                    IdValue = "NA",
-                    SstRegistration = "NA",
-                    TourismTaxNumber = "NA",
-                    Address = "NA",
-                    CountryCode = "MYS",
-                }
-                : new EInvoicePartyData
-                {
-                    Name = customer.Name,
-                    Tin = buyerTin,
-                    IdType = customer.IdType ?? (isForeignCustomer ? "PASSPORT" : "BRN"),
-                    IdValue = customer.IdValue ?? customer.RegistrationNumber ?? (isForeignCustomer ? "NA" : ""),
-                    SstRegistration = customer.SstRegistrationNumber,
-                    Address = customer.Address,
-                    City = customer.City,
-                    State = buyerStateCode,
-                    PostalCode = customer.PostalCode,
-                    CountryCode = buyerCountryCode,
-                    Phone = customer.Phone,
-                    Email = customer.Email,
-                },
+            Buyer = buyerParty,
             NetTotal = invoice.NetTotal,
             TaxAmount = invoice.TaxAmount,
             GrandTotal = invoice.GrandTotal,
@@ -451,6 +469,22 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     PaidDate = invoice.IssueDate,
                 }
                 : null,
+            Payment = new EInvoicePaymentData
+            {
+                PaymentModeCode = "03",
+            },
+            Delivery = new EInvoiceDeliveryData
+            {
+                RecipientName = buyer.Name,
+                Tin = buyer.Tin,
+                IdType = buyer.IdType,
+                IdValue = buyer.IdValue,
+                Address = buyer.Address,
+                City = buyer.City,
+                State = buyer.State,
+                PostalCode = buyer.PostalCode,
+                CountryCode = buyer.CountryCode,
+            },
             Supplier = new EInvoicePartyData
             {
                 Name = supplier.Name,
@@ -995,6 +1029,20 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             CurrencyCode = invoice.CurrencyCode,
             ExchangeRate = invoice.ExchangeRate,
             IsConsolidated = true,
+            EmitIcvBillingReference = true,
+            Payment = new EInvoicePaymentData
+            {
+                PaymentModeCode = "01",
+            },
+            Delivery = new EInvoiceDeliveryData
+            {
+                RecipientName = "Consolidated Buyers",
+                Tin = EInvoiceConsts.GenericBuyerTin,
+                IdType = "BRN",
+                IdValue = "NA",
+                Address = "NA",
+                CountryCode = "MYS",
+            },
             Supplier = supplier,
             Buyer = buyer,
             NetTotal = invoice.NetTotal,

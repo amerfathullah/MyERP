@@ -386,6 +386,15 @@ export class PaymentEntryFormComponent implements OnInit {
       this.form.patchValue({ againstInvoiceId: params['againstInvoiceId'] });
       this.linkedDocLabel.set(`Against ${params['againstInvoiceType'] ?? 'Invoice'}: ${params['againstInvoiceId']?.substring(0, 8)}...`);
     }
+    if (params['batchInvoiceIds']) {
+      this.pendingBatchInvoiceIds = String(params['batchInvoiceIds'])
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+      if (this.pendingBatchInvoiceIds.length > 0) {
+        this.linkedDocLabel.set(`Batch ${params['batchInvoiceType'] ?? 'Invoices'} (${this.pendingBatchInvoiceIds.length})`);
+      }
+    }
     if (params['againstOrderId']) {
       this.form.patchValue({
         againstOrderId: params['againstOrderId'],
@@ -401,15 +410,39 @@ export class PaymentEntryFormComponent implements OnInit {
     }
   }
 
+  private pendingBatchInvoiceIds: string[] = [];
+
   /**
-   * After outstanding invoices load, auto-select the specific invoice if navigated from "Make Payment" button.
-   * Sets allocation to the invoice's outstanding amount and auto-fills the payment amount.
+   * After outstanding invoices load, auto-select the specific invoice (or batch of invoices)
+   * if navigated from "Make Payment" or "Batch Payment" button.
+   * Sets allocation to each invoice's outstanding amount and auto-fills the payment amount.
    */
   private autoSelectInvoiceFromParams(): void {
+    const invoices = this.outstandingInvoices();
+    if (this.pendingBatchInvoiceIds.length > 0) {
+      const batchSet = new Set(this.pendingBatchInvoiceIds);
+      const newMap = new Map<string, number>();
+      let matchedTotal = 0;
+      for (const inv of invoices) {
+        if (batchSet.has(inv.invoiceId)) {
+          newMap.set(inv.invoiceId, inv.outstanding);
+          matchedTotal += inv.outstanding;
+        }
+      }
+      if (newMap.size > 0) {
+        this.allocations.set(newMap);
+        const currentAmount = this.form.get('amount')?.value ?? 0;
+        if (currentAmount <= 0) {
+          this.form.patchValue({ amount: Math.round(matchedTotal * 100) / 100 });
+        }
+        this.linkedDocLabel.set(`Batch Payment: ${newMap.size} invoice(s)`);
+      }
+      return;
+    }
+
     const invoiceId = this.form.get('againstInvoiceId')?.value;
     if (!invoiceId) return;
 
-    const invoices = this.outstandingInvoices();
     const match = invoices.find((inv: any) => inv.invoiceId === invoiceId);
     if (match) {
       const newMap = new Map<string, number>();

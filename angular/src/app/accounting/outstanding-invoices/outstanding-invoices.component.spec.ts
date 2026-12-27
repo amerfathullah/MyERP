@@ -11,19 +11,20 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 
 describe('OutstandingInvoicesComponent', () => {
   function createComponent(salesList$: any) {
-    const toaster = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
+    const toaster = { success: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() };
+    const router = { navigate: vi.fn() };
     const injector = Injector.create({
       providers: [
         { provide: SalesInvoiceService, useValue: { getList: vi.fn().mockReturnValue(salesList$) } },
         { provide: PurchaseInvoiceService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
-        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => 'co-1' } },
+        { provide: Router, useValue: router },
         { provide: ToasterService, useValue: toaster },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
       ],
     });
     const comp = runInInjectionContext(injector, () => new OutstandingInvoicesComponent());
-    return { comp, toaster };
+    return { comp, toaster, router };
   }
 
   it('deducts write-offs and advances, excludes returns, and accepts numeric Posted status', () => {
@@ -72,5 +73,48 @@ describe('OutstandingInvoicesComponent', () => {
 
     expect(comp.isLoading()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Invoices load failed');
+  });
+
+  it('passes partyId and currency on makePayment and enforces same-party batch payments', () => {
+    const { comp, toaster, router } = createComponent(of({
+      items: [
+        { id: 'si-1', invoiceNumber: 'SI-001', customerId: 'cust-1', customerName: 'Acme', currencyCode: 'USD', status: 3, isReturn: false, issueDate: '2026-01-01', grandTotal: 100, amountPaid: 0 },
+        { id: 'si-2', invoiceNumber: 'SI-002', customerId: 'cust-1', customerName: 'Acme', currencyCode: 'USD', status: 3, isReturn: false, issueDate: '2026-01-02', grandTotal: 200, amountPaid: 0 },
+        { id: 'si-3', invoiceNumber: 'SI-003', customerId: 'cust-2', customerName: 'Beta', currencyCode: 'MYR', status: 3, isReturn: false, issueDate: '2026-01-03', grandTotal: 50, amountPaid: 0 },
+      ],
+    }));
+
+    comp.loadData();
+
+    // Single payment passes partyId + currency
+    comp.makePayment(comp.invoices()[0]);
+    expect(router.navigate).toHaveBeenCalledWith(['/accounting/payments/new'], {
+      queryParams: expect.objectContaining({
+        partyType: 'Customer',
+        partyId: 'cust-1',
+        currency: 'USD',
+        againstInvoiceId: 'si-1',
+      }),
+    });
+
+    // Mixed-party selection warns and does not navigate
+    router.navigate.mockClear();
+    comp.selectedIds.set(new Set(['si-1', 'si-3']));
+    comp.createBatchPayment();
+    expect(toaster.warn).toHaveBeenCalledWith('::SelectInvoicesForSameParty');
+    expect(router.navigate).not.toHaveBeenCalled();
+
+    // Same-party selection passes partyId, currency, and batchInvoiceIds
+    comp.selectedIds.set(new Set(['si-1', 'si-2']));
+    comp.createBatchPayment();
+    expect(router.navigate).toHaveBeenCalledWith(['/accounting/payments/new'], {
+      queryParams: expect.objectContaining({
+        partyType: 'Customer',
+        partyId: 'cust-1',
+        currency: 'USD',
+        amount: 300,
+        batchInvoiceIds: 'si-1,si-2',
+      }),
+    });
   });
 });

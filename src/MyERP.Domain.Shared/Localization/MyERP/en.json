@@ -8042,7 +8042,8 @@
     "FilterBOMs": "Filter BOMs...",
     "EInvoiceDocumentVersion": "Document Version",
     "EInvoiceVersion10": "1.0 (Unsigned)",
-    "EInvoiceVersion11": "1.1 (Signed XAdES)"
+    "EInvoiceVersion11": "1.1 (Signed XAdES)",
+    "SelectInvoicesForSameParty": "Please select invoices belonging to the same party for a batch payment."
   }
 }
 
