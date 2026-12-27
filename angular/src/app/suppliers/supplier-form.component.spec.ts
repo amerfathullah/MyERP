@@ -202,5 +202,42 @@ describe('Supplier form logic', () => {
       comp.form.patchValue({ companyId: 'comp-2' });
       expect(accountMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
     });
+
+    it('allows TIN lookup by supplier name alone when idType/idValue are empty', () => {
+      const einvoiceMock = {
+        searchTaxpayer: vi.fn().mockReturnValue(of({ isSuccess: true, tin: 'C1112223330', name: 'VENDOR SDN BHD', isPersisted: false })),
+      };
+      const toasterMock = { success: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
+          { provide: SupplierService, useValue: {} },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: PaymentReconciliationService, useValue: { getOutstandingInvoices: vi.fn().mockReturnValue(of([])) } },
+          { provide: HierarchyMasterDataService, useValue: { getSupplierGroups: vi.fn().mockReturnValue(of([])) } },
+          { provide: MasterDataService, useValue: { getPaymentTerms: vi.fn().mockReturnValue(of([])) } },
+          { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: EInvoiceService, useValue: einvoiceMock },
+          { provide: TaxWithholdingCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ToasterService, useValue: toasterMock },
+          { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new SupplierFormComponent());
+      comp.form.patchValue({ name: 'VENDOR SDN BHD', idType: '', idValue: '' });
+      comp.verifyTaxpayer();
+
+      expect(einvoiceMock.searchTaxpayer).toHaveBeenCalledWith({
+        idType: undefined,
+        idValue: undefined,
+        taxpayerName: 'VENDOR SDN BHD',
+        supplierId: undefined,
+      });
+      expect(comp.form.get('tin')?.value).toBe('C1112223330');
+    });
   });
 });

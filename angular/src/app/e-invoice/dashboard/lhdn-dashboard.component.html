@@ -82,18 +82,23 @@
 
       <div class="col-12 col-md-6">
         <div class="card">
-          <div class="card-header"><h5 class="card-title mb-0">{{ '::PurchaseSubmissions' | abpLocalization }}</h5></div>
+          <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="card-title mb-0">{{ '::PurchaseSubmissions' | abpLocalization }}</h5>
+            <button type="button" class="btn btn-sm btn-outline-primary" (click)="openStatusReport('', 'purchase')">
+              {{ '::ViewReport' | abpLocalization }}
+            </button>
+          </div>
           <div class="card-body pt-3">
             <div class="d-flex flex-column gap-2">
               <div class="d-flex justify-content-between align-items-center">
                 <span class="small text-muted">{{ '::TotalSubmissions' | abpLocalization }}</span>
                 <span class="fw-semibold">{{ store.totalPurchaseSubmissions() }}</span>
               </div>
-              <div class="d-flex justify-content-between align-items-center">
+              <div class="d-flex justify-content-between align-items-center" role="button" (click)="openStatusReport('Valid', 'purchase')">
                 <span class="small text-muted">{{ '::Valid' | abpLocalization }}</span>
                 <span class="fw-semibold text-success">{{ store.purchaseStats().valid }}</span>
               </div>
-              <div class="d-flex justify-content-between align-items-center">
+              <div class="d-flex justify-content-between align-items-center" role="button" (click)="openStatusReport('Pending', 'purchase')">
                 <span class="small text-muted">{{ '::Pending' | abpLocalization }}</span>
                 <span class="fw-semibold text-primary">{{ store.purchaseStats().submitted }}</span>
               </div>

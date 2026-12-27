@@ -8045,7 +8045,8 @@
     "EInvoiceVersion11": "1.1 (Signed XAdES)",
     "SelectInvoicesForSameParty": "Please select invoices belonging to the same party for a batch payment.",
     "EnableLhdnInvoice": "Enable LHDN e-Invoice",
-    "AllowCreditNoteWithoutOriginalInvoice": "Allow LHDN Credit/Debit Note without original invoice"
+    "AllowCreditNoteWithoutOriginalInvoice": "Allow LHDN Credit/Debit Note without original invoice",
+    "ViewReport": "View Report"
   }
 }
 

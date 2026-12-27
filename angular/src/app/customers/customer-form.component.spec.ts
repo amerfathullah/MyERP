@@ -258,5 +258,41 @@ describe('Customer form logic', () => {
       comp.form.patchValue({ companyId: 'comp-2' });
       expect(accountMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
     });
+
+    it('allows TIN lookup by customer name alone when idType/idValue are empty', () => {
+      const einvoiceMock = {
+        searchTaxpayer: vi.fn().mockReturnValue(of({ isSuccess: true, tin: 'C9998887770', name: 'ACME SDN BHD', isPersisted: false })),
+      };
+      const toasterMock = { success: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: PaymentReconciliationService, useValue: { getOutstandingInvoices: vi.fn().mockReturnValue(of([])) } },
+          { provide: HierarchyMasterDataService, useValue: { getCustomerGroups: vi.fn().mockReturnValue(of([])), getTerritories: vi.fn().mockReturnValue(of([])) } },
+          { provide: MasterDataService, useValue: { getPaymentTerms: vi.fn().mockReturnValue(of([])) } },
+          { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: EInvoiceService, useValue: einvoiceMock },
+          { provide: CustomerService, useValue: {} },
+          { provide: ToasterService, useValue: toasterMock },
+          { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new CustomerFormComponent());
+      comp.form.patchValue({ name: 'ACME SDN BHD', idType: '', idValue: '' });
+      comp.verifyTaxpayer();
+
+      expect(einvoiceMock.searchTaxpayer).toHaveBeenCalledWith({
+        idType: undefined,
+        idValue: undefined,
+        taxpayerName: 'ACME SDN BHD',
+        customerId: undefined,
+      });
+      expect(comp.form.get('tin')?.value).toBe('C9998887770');
+    });
   });
 });

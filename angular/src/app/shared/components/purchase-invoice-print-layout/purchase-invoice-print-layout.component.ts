@@ -50,6 +50,12 @@ import { LocalizationPipe } from '@abp/ng.core';
     .payment-info { margin-bottom: 16px; padding: 10px 14px; background: #f5f5f5; border-radius: 4px; }
     .payment-info h4 { font-size: 9pt; text-transform: uppercase; color: #888; margin: 0 0 6px; }
     .payment-info p { margin: 2px 0; font-size: 9.5pt; }
+    .einvoice-section { display: flex; align-items: center; gap: 16px; border: 1px solid #c8e6c9; background: #f1f8e9; border-radius: 4px; padding: 10px 14px; margin-bottom: 16px; }
+    .einvoice-qr .qr-image { width: 80px; height: 80px; display: block; }
+    .einvoice-info p { margin: 2px 0; font-size: 8.5pt; }
+    .einvoice-label { font-weight: 700; color: #2e7d32; text-transform: uppercase; }
+    .einvoice-uuid { font-family: monospace; font-size: 8pt; color: #444; }
+    .einvoice-link a { color: #1976d2; text-decoration: none; }
     .footer { border-top: 1px solid #ddd; padding-top: 12px; font-size: 8.5pt; color: #666; }
     .footer .notes { margin-bottom: 8px; }
     .approval-box { margin-top: 24px; display: flex; justify-content: space-between; }
@@ -210,6 +216,26 @@ import { LocalizationPipe } from '@abp/ng.core';
             <p>{{ invoice.paymentTerms }}</p>
           </div>
         }
+        <!-- LHDN Self-Billed e-Invoice QR Code Section (MyInvois Malaysia PI Format) -->
+        @if (invoice.lhdnLongId || invoice.qrCodeUrl) {
+          <div class="einvoice-section">
+            <div class="einvoice-qr">
+              <img [src]="getQrCodeUrl()" alt="LHDN e-Invoice QR" class="qr-image" />
+            </div>
+            <div class="einvoice-info">
+              <p class="einvoice-label">{{ '::PrintLayout:LhdnVerification' | abpLocalization }}</p>
+              @if (invoice.lhdnUuid) {
+                <p class="einvoice-uuid">UUID: {{ invoice.lhdnUuid }}</p>
+              }
+              @if (invoice.eInvoiceStatus) {
+                <p class="einvoice-uuid">{{ '::Status' | abpLocalization }}: {{ invoice.eInvoiceStatus }}</p>
+              }
+              <p class="einvoice-link">
+                <a [href]="getLhdnVerificationUrl()" target="_blank">{{ '::PrintLayout:VerifyOnLhdn' | abpLocalization }}</a>
+              </p>
+            </div>
+          </div>
+        }
         <!-- Footer with approval signature lines -->
         <div class="footer">
           @if (invoice.notes) {
@@ -230,6 +256,30 @@ import { LocalizationPipe } from '@abp/ng.core';
 export class PurchaseInvoicePrintLayoutComponent {
   @Input() invoice: any;
   @Input() company: any;
+
+  getQrCodeUrl(): string {
+    const qr = this.invoice?.qrCodeUrl;
+    if (qr && (qr.startsWith('data:image/') || qr.includes('api.qrserver.com'))) {
+      return qr;
+    }
+    const verifyUrl = this.getLhdnVerificationUrl();
+    if (!verifyUrl) return '';
+    return `https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=${encodeURIComponent(verifyUrl)}`;
+  }
+
+  getLhdnVerificationUrl(): string {
+    const qr = this.invoice?.qrCodeUrl;
+    if (qr && /^https?:\/\//i.test(qr) && !qr.includes('api.qrserver.com')) {
+      return qr;
+    }
+    if (this.invoice?.lhdnUuid && this.invoice?.lhdnLongId) {
+      return `https://myinvois.hasil.gov.my/${this.invoice.lhdnUuid}/share/${this.invoice.lhdnLongId}`;
+    }
+    if (this.invoice?.lhdnLongId) {
+      return `https://myinvois.hasil.gov.my/${this.invoice.lhdnLongId}/share`;
+    }
+    return '';
+  }
 
   formatCurrency(value: number | null | undefined): string {
     if (value == null) return '0.00';

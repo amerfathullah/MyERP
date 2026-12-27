@@ -54,10 +54,12 @@ export class LhdnDashboardComponent implements OnInit, AfterViewInit {
       { labelKey: '::NotSubmitted', count: stats.notSubmitted, textClass: 'text-muted', icon: 'fa-file', statusFilter: 'NotSubmitted' }];
   }
 
-  openStatusReport(statusFilter: string): void {
-    this.router.navigate(['/e-invoice/reports'], {
-      queryParams: { status: statusFilter },
-    });
+  openStatusReport(statusFilter: string, reportType: 'sales' | 'purchase' = 'sales'): void {
+    const queryParams: Record<string, string> = { status: statusFilter };
+    if (reportType === 'purchase') {
+      queryParams['reportType'] = 'purchase';
+    }
+    this.router.navigate(['/e-invoice/reports'], { queryParams });
   }
 
   constructor() {

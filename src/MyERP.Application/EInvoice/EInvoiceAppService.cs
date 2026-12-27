@@ -1663,8 +1663,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     [Authorize(MyERPPermissions.EInvoice.Default)]
     public async Task<LhdnDashboardStatsDto> GetDashboardStatsAsync(Guid? companyId)
     {
-        var salesQuery = await _salesInvoiceRepository.WithDetailsAsync(si => si.Items);
-        var purchaseQuery = await _purchaseInvoiceRepository.WithDetailsAsync(pi => pi.Items);
+        var salesQuery = await _salesInvoiceRepository.GetQueryableAsync();
+        var purchaseQuery = await _purchaseInvoiceRepository.GetQueryableAsync();
 
         if (companyId.HasValue)
         {
@@ -1696,10 +1696,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     public async Task<List<LhdnMonthlyTrendDto>> GetMonthlyTrendAsync(Guid? companyId)
     {
         var salesQuery = await _salesInvoiceRepository.GetQueryableAsync();
+        var purchaseQuery = await _purchaseInvoiceRepository.GetQueryableAsync();
 
         if (companyId.HasValue)
         {
             salesQuery = salesQuery.Where(x => x.CompanyId == companyId.Value);
+            purchaseQuery = purchaseQuery.Where(x => x.CompanyId == companyId.Value);
         }
 
         var trend = new List<LhdnMonthlyTrendDto>();
@@ -1709,14 +1711,18 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         {
             var periodStart = monthStart.AddMonths(-i);
             var periodEnd = periodStart.AddMonths(1);
-            var periodQuery = salesQuery.Where(x => x.IssueDate >= periodStart && x.IssueDate < periodEnd);
+            var periodSales = salesQuery.Where(x => x.IssueDate >= periodStart && x.IssueDate < periodEnd);
+            var periodPurchases = purchaseQuery.Where(x => x.IssueDate >= periodStart && x.IssueDate < periodEnd);
 
             trend.Add(new LhdnMonthlyTrendDto
             {
                 Month = periodStart.ToString("MMM yyyy"),
-                Valid = await AsyncExecuter.CountAsync(periodQuery.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.Valid)),
-                Invalid = await AsyncExecuter.CountAsync(periodQuery.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.Invalid)),
-                Submitted = await AsyncExecuter.CountAsync(periodQuery.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.Pending)),
+                Valid = await AsyncExecuter.CountAsync(periodSales.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.Valid))
+                    + await AsyncExecuter.CountAsync(periodPurchases.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.Valid)),
+                Invalid = await AsyncExecuter.CountAsync(periodSales.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.Invalid))
+                    + await AsyncExecuter.CountAsync(periodPurchases.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.Invalid)),
+                Submitted = await AsyncExecuter.CountAsync(periodSales.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.Pending))
+                    + await AsyncExecuter.CountAsync(periodPurchases.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.Pending)),
             });
         }
 

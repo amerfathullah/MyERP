@@ -541,7 +541,8 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
 
     public void Cancel()
     {
-        if (Status != DocumentStatus.Posted)
+        var isLhdnConsolidationWrapper = IsConsolidated && !IsPos;
+        if (Status != DocumentStatus.Posted && !(isLhdnConsolidationWrapper && Status == DocumentStatus.Submitted))
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
         Status = DocumentStatus.Cancelled;

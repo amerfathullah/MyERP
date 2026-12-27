@@ -66,6 +66,11 @@ describe('LhdnDashboardComponent', () => {
     expect(routerMock.navigate).toHaveBeenCalledWith(['/e-invoice/reports'], {
       queryParams: { status: 'Valid' },
     });
+
+    comp.openStatusReport('Valid', 'purchase');
+    expect(routerMock.navigate).toHaveBeenLastCalledWith(['/e-invoice/reports'], {
+      queryParams: { status: 'Valid', reportType: 'purchase' },
+    });
   });
 
   it('passes active companyId to store on ngOnInit', () => {

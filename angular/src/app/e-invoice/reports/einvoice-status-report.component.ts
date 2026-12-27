@@ -54,8 +54,14 @@ export class EinvoiceStatusReportComponent implements OnInit {
     this.companyContext?.load?.();
     this.initialized = true;
     const status = this.route.snapshot.queryParamMap.get('status');
-    if (status) {
-      this.filters.patchValue({ status });
+    const reportType = this.route.snapshot.queryParamMap.get('reportType');
+    const patch: Record<string, string> = {};
+    if (status) patch['status'] = status;
+    if (reportType === 'sales' || reportType === 'purchase' || reportType === 'vat') {
+      patch['reportType'] = reportType;
+    }
+    if (Object.keys(patch).length > 0) {
+      this.filters.patchValue(patch);
     }
     this.generate();
   }

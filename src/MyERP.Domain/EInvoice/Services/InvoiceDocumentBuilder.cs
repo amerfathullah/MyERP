@@ -451,46 +451,9 @@ public class InvoiceDocumentBuilder : ITransientDependency
 
     private XElement BuildSupplierParty(EInvoicePartyData supplier, bool isSelfBilled = false)
     {
-        var party = new XElement(Cac + "AccountingSupplierParty",
-            new XElement(Cac + "Party",
-                new XElement(Cac + "PartyIdentification",
-                    new XElement(Cbc + "ID",
-                        new XAttribute("schemeID", "TIN"), supplier.Tin)),
-                new XElement(Cac + "PartyIdentification",
-                    new XElement(Cbc + "ID",
-                        new XAttribute("schemeID", supplier.IdType ?? "BRN"), supplier.IdValue ?? "")),
-                new XElement(Cac + "PostalAddress",
-                    new XElement(Cac + "AddressLine",
-                        new XElement(Cbc + "Line", supplier.Address ?? "")),
-                    new XElement(Cbc + "CityName", supplier.City ?? ""),
-                    new XElement(Cbc + "PostalZone", supplier.PostalCode ?? ""),
-                    new XElement(Cbc + "CountrySubentityCode", NormalizeStateCode(supplier.State, supplier.CountryCode)),
-                    new XElement(Cac + "Country",
-                        new XElement(Cbc + "IdentificationCode",
-                            new XAttribute("listID", "ISO3166-1"),
-                            new XAttribute("listAgencyID", "6"),
-                            NormalizeCountryCode(supplier.CountryCode)))),
-                new XElement(Cac + "PartyLegalEntity",
-                    new XElement(Cbc + "RegistrationName", supplier.Name))));
+        var partyElem = new XElement(Cac + "Party");
 
-        if (!string.IsNullOrEmpty(supplier.SstRegistration))
-        {
-            party.Element(Cac + "Party")!.Add(
-                new XElement(Cac + "PartyIdentification",
-                    new XElement(Cbc + "ID",
-                        new XAttribute("schemeID", "SST"), supplier.SstRegistration)));
-        }
-
-        if (!string.IsNullOrEmpty(supplier.TourismTaxNumber))
-        {
-            party.Element(Cac + "Party")!.Add(
-                new XElement(Cac + "PartyIdentification",
-                    new XElement(Cbc + "ID",
-                        new XAttribute("schemeID", "TTX"), supplier.TourismTaxNumber)));
-        }
-
-        // MSIC business activity code (per LHDN mandatory for supplier; supports "CODE: Description" format from MyInvois;
-        // self-billed invoices fallback to "00000" / "NOT APPLICABLE" when foreign/individual supplier has no MSIC)
+        // Per UBL 2.1 XSD & myinvois createxml.py: IndustryClassificationCode comes first in cac:Party
         var (msicCode, msicDesc) = ParseMsicCodeAndDescription(supplier.MsicCode, supplier.MsicDescription);
         if (string.IsNullOrEmpty(msicCode) && isSelfBilled)
         {
@@ -499,11 +462,52 @@ public class InvoiceDocumentBuilder : ITransientDependency
         }
         if (!string.IsNullOrEmpty(msicCode))
         {
-            party.Element(Cac + "Party")!.Add(
+            partyElem.Add(
                 new XElement(Cbc + "IndustryClassificationCode",
                     new XAttribute("name", msicDesc),
                     msicCode));
         }
+
+        // All PartyIdentification elements precede PostalAddress per UBL 2.1 XSD
+        partyElem.Add(
+            new XElement(Cac + "PartyIdentification",
+                new XElement(Cbc + "ID",
+                    new XAttribute("schemeID", "TIN"), supplier.Tin)),
+            new XElement(Cac + "PartyIdentification",
+                new XElement(Cbc + "ID",
+                    new XAttribute("schemeID", supplier.IdType ?? "BRN"), supplier.IdValue ?? "")));
+
+        if (!string.IsNullOrEmpty(supplier.SstRegistration))
+        {
+            partyElem.Add(
+                new XElement(Cac + "PartyIdentification",
+                    new XElement(Cbc + "ID",
+                        new XAttribute("schemeID", "SST"), supplier.SstRegistration)));
+        }
+
+        if (!string.IsNullOrEmpty(supplier.TourismTaxNumber))
+        {
+            partyElem.Add(
+                new XElement(Cac + "PartyIdentification",
+                    new XElement(Cbc + "ID",
+                        new XAttribute("schemeID", "TTX"), supplier.TourismTaxNumber)));
+        }
+
+        // PostalAddress UBL 2.1 order: CityName, PostalZone, CountrySubentityCode, AddressLine, Country
+        partyElem.Add(
+            new XElement(Cac + "PostalAddress",
+                new XElement(Cbc + "CityName", supplier.City ?? ""),
+                new XElement(Cbc + "PostalZone", supplier.PostalCode ?? ""),
+                new XElement(Cbc + "CountrySubentityCode", NormalizeStateCode(supplier.State, supplier.CountryCode)),
+                new XElement(Cac + "AddressLine",
+                    new XElement(Cbc + "Line", supplier.Address ?? "")),
+                new XElement(Cac + "Country",
+                    new XElement(Cbc + "IdentificationCode",
+                        new XAttribute("listID", "ISO3166-1"),
+                        new XAttribute("listAgencyID", "6"),
+                        NormalizeCountryCode(supplier.CountryCode)))),
+            new XElement(Cac + "PartyLegalEntity",
+                new XElement(Cbc + "RegistrationName", supplier.Name)));
 
         // Contact info:
         // - Self-billed purchase invoices (11/12/13/14) fallback to LHDN default contact values when NA/invalid
@@ -515,7 +519,7 @@ public class InvoiceDocumentBuilder : ITransientDependency
         {
             var resolvedPhone = hasValidPhone ? supplier.Phone!.Trim() : "60100000000";
             var resolvedEmail = hasValidEmail ? supplier.Email!.Trim() : "noemail@noemail.com";
-            party.Element(Cac + "Party")!.Add(
+            partyElem.Add(
                 new XElement(Cac + "Contact",
                     new XElement(Cbc + "Telephone", resolvedPhone),
                     new XElement(Cbc + "ElectronicMail", resolvedEmail)));
@@ -527,10 +531,10 @@ public class InvoiceDocumentBuilder : ITransientDependency
                 contact.Add(new XElement(Cbc + "Telephone", supplier.Phone!.Trim()));
             if (hasValidEmail)
                 contact.Add(new XElement(Cbc + "ElectronicMail", supplier.Email!.Trim()));
-            party.Element(Cac + "Party")!.Add(contact);
+            partyElem.Add(contact);
         }
 
-        return party;
+        return new XElement(Cac + "AccountingSupplierParty", partyElem);
     }
 
     private XElement BuildCustomerParty(EInvoicePartyData buyer, bool isConsolidated = false)
@@ -560,11 +564,11 @@ public class InvoiceDocumentBuilder : ITransientDependency
                     new XElement(Cac + "PartyIdentification",
                         new XElement(Cbc + "ID", new XAttribute("schemeID", "TTX"), consTtx)),
                     new XElement(Cac + "PostalAddress",
-                        new XElement(Cac + "AddressLine",
-                            new XElement(Cbc + "Line", consAddress)),
                         new XElement(Cbc + "CityName", buyer.City ?? ""),
                         new XElement(Cbc + "PostalZone", buyer.PostalCode ?? ""),
                         new XElement(Cbc + "CountrySubentityCode", NormalizeStateCode(buyer.State, "MYS")),
+                        new XElement(Cac + "AddressLine",
+                            new XElement(Cbc + "Line", consAddress)),
                         new XElement(Cac + "Country",
                             new XElement(Cbc + "IdentificationCode",
                                 new XAttribute("listID", "ISO3166-1"),
@@ -579,31 +583,17 @@ public class InvoiceDocumentBuilder : ITransientDependency
 
         var (resolvedTin, resolvedState, resolvedCountry) = ResolveBuyerTinAndStateForCountry(
             buyer.Tin, buyer.State, buyer.CountryCode);
-        var party = new XElement(Cac + "AccountingCustomerParty",
-            new XElement(Cac + "Party",
-                new XElement(Cac + "PartyIdentification",
-                    new XElement(Cbc + "ID",
-                        new XAttribute("schemeID", "TIN"), resolvedTin)),
-                new XElement(Cac + "PartyIdentification",
-                    new XElement(Cbc + "ID",
-                        new XAttribute("schemeID", buyer.IdType ?? "BRN"), buyer.IdValue ?? "")),
-                new XElement(Cac + "PostalAddress",
-                    new XElement(Cac + "AddressLine",
-                        new XElement(Cbc + "Line", buyer.Address ?? "")),
-                    new XElement(Cbc + "CityName", buyer.City ?? ""),
-                    new XElement(Cbc + "PostalZone", buyer.PostalCode ?? ""),
-                    new XElement(Cbc + "CountrySubentityCode", resolvedState),
-                    new XElement(Cac + "Country",
-                        new XElement(Cbc + "IdentificationCode",
-                            new XAttribute("listID", "ISO3166-1"),
-                            new XAttribute("listAgencyID", "6"),
-                            resolvedCountry))),
-                new XElement(Cac + "PartyLegalEntity",
-                    new XElement(Cbc + "RegistrationName", buyer.Name))));
+        var partyElem = new XElement(Cac + "Party",
+            new XElement(Cac + "PartyIdentification",
+                new XElement(Cbc + "ID",
+                    new XAttribute("schemeID", "TIN"), resolvedTin)),
+            new XElement(Cac + "PartyIdentification",
+                new XElement(Cbc + "ID",
+                    new XAttribute("schemeID", buyer.IdType ?? "BRN"), buyer.IdValue ?? "")));
 
         if (!string.IsNullOrEmpty(buyer.SstRegistration))
         {
-            party.Element(Cac + "Party")!.Add(
+            partyElem.Add(
                 new XElement(Cac + "PartyIdentification",
                     new XElement(Cbc + "ID",
                         new XAttribute("schemeID", "SST"), buyer.SstRegistration)));
@@ -611,11 +601,26 @@ public class InvoiceDocumentBuilder : ITransientDependency
 
         if (!string.IsNullOrEmpty(buyer.TourismTaxNumber))
         {
-            party.Element(Cac + "Party")!.Add(
+            partyElem.Add(
                 new XElement(Cac + "PartyIdentification",
                     new XElement(Cbc + "ID",
                         new XAttribute("schemeID", "TTX"), buyer.TourismTaxNumber)));
         }
+
+        partyElem.Add(
+            new XElement(Cac + "PostalAddress",
+                new XElement(Cbc + "CityName", buyer.City ?? ""),
+                new XElement(Cbc + "PostalZone", buyer.PostalCode ?? ""),
+                new XElement(Cbc + "CountrySubentityCode", resolvedState),
+                new XElement(Cac + "AddressLine",
+                    new XElement(Cbc + "Line", buyer.Address ?? "")),
+                new XElement(Cac + "Country",
+                    new XElement(Cbc + "IdentificationCode",
+                        new XAttribute("listID", "ISO3166-1"),
+                        new XAttribute("listAgencyID", "6"),
+                        resolvedCountry))),
+            new XElement(Cac + "PartyLegalEntity",
+                new XElement(Cbc + "RegistrationName", buyer.Name)));
 
         // Contact info (per LHDN spec & myinvois createxml.py — omit NA/invalid email for non-consolidated buyer)
         var hasValidBuyerPhone = !IsNotApplicable(buyer.Phone);
@@ -627,10 +632,10 @@ public class InvoiceDocumentBuilder : ITransientDependency
                 contact.Add(new XElement(Cbc + "Telephone", buyer.Phone!.Trim()));
             if (hasValidBuyerEmail)
                 contact.Add(new XElement(Cbc + "ElectronicMail", buyer.Email!.Trim()));
-            party.Element(Cac + "Party")!.Add(contact);
+            partyElem.Add(contact);
         }
 
-        return party;
+        return new XElement(Cac + "AccountingCustomerParty", partyElem);
     }
 
     private XElement BuildTaxTotal(decimal taxAmount, string currency, List<EInvoiceTaxBreakdown>? breakdowns)
@@ -676,13 +681,23 @@ public class InvoiceDocumentBuilder : ITransientDependency
 
     private XElement BuildLegalMonetaryTotal(EInvoiceDocumentData data)
     {
+        var absNetTotal = Math.Abs(data.NetTotal);
+        var grossLineSum = data.Lines != null && data.Lines.Count > 0
+            ? Math.Abs(data.Lines.Sum(l => l.LineTotal))
+            : absNetTotal;
+        // Per LHDN & myinvois createxml.py: LineExtensionAmount = sum of lines (pre-discount),
+        // TaxExclusiveAmount = LineExtensionAmount - AllowanceTotalAmount.
+        var lineExtensionAmount = data.DiscountAmount != 0m && grossLineSum > absNetTotal
+            ? grossLineSum
+            : absNetTotal;
+
         var elem = new XElement(Cac + "LegalMonetaryTotal",
             new XElement(Cbc + "LineExtensionAmount",
                 new XAttribute("currencyID", data.CurrencyCode),
-                Math.Abs(data.NetTotal).ToString("F2", CultureInfo.InvariantCulture)),
+                lineExtensionAmount.ToString("F2", CultureInfo.InvariantCulture)),
             new XElement(Cbc + "TaxExclusiveAmount",
                 new XAttribute("currencyID", data.CurrencyCode),
-                Math.Abs(data.NetTotal).ToString("F2", CultureInfo.InvariantCulture)),
+                absNetTotal.ToString("F2", CultureInfo.InvariantCulture)),
             new XElement(Cbc + "TaxInclusiveAmount",
                 new XAttribute("currencyID", data.CurrencyCode),
                 Math.Abs(data.GrandTotal).ToString("F2", CultureInfo.InvariantCulture)));
@@ -855,11 +870,11 @@ public class InvoiceDocumentBuilder : ITransientDependency
 
         return new XElement(Cac + "Delivery",
             new XElement(Cac + "DeliveryAddress",
-                new XElement(Cac + "AddressLine",
-                    new XElement(Cbc + "Line", delivery.Address ?? "")),
                 new XElement(Cbc + "CityName", delivery.City ?? ""),
                 new XElement(Cbc + "PostalZone", delivery.PostalCode ?? ""),
                 new XElement(Cbc + "CountrySubentityCode", NormalizeStateCode(delivery.State, delivery.CountryCode)),
+                new XElement(Cac + "AddressLine",
+                    new XElement(Cbc + "Line", delivery.Address ?? "")),
                 new XElement(Cac + "Country",
                     new XElement(Cbc + "IdentificationCode",
                         new XAttribute("listID", "ISO3166-1"),

@@ -2240,8 +2240,13 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         var invoice = await _repository.GetAsync(id);
         invoice.Post();
 
-        var glService = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.GlRepostService>();
-        await glService.RebuildSalesInvoiceGlAsync(invoice);
+        // Per myinvois consolidate_invoice.py: non-POS consolidated LHDN wrapper invoices
+        // aggregate already-booked B2C invoices solely for LHDN submission and must never post duplicate GL.
+        if (!(EInvoice.Services.EInvoiceConsolidationService.ShouldSkipGlPostingForConsolidatedInvoice(invoice) && !invoice.IsPos))
+        {
+            var glService = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.GlRepostService>();
+            await glService.RebuildSalesInvoiceGlAsync(invoice);
+        }
 
         await _repository.UpdateAsync(invoice, autoSave: true);
 
@@ -2256,9 +2261,11 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
     public async Task<SalesInvoiceDto> CancelAsync(Guid id)
     {
         var invoice = await _repository.GetAsync(id);
+        var isLhdnConsolidationWrapper =
+            EInvoice.Services.EInvoiceConsolidationService.ShouldSkipGlPostingForConsolidatedInvoice(invoice) && !invoice.IsPos;
 
-        // Guard: cannot cancel invoices with payments applied
-        if (invoice.AmountPaid > 0)
+        // Guard: cannot cancel invoices with payments applied (non-POS LHDN consolidation wrappers use synthetic AmountPaid)
+        if (invoice.AmountPaid > 0 && !isLhdnConsolidationWrapper)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CannotCancelWithPayments)
                 .WithData("documentType", "Sales Invoice")
@@ -2356,14 +2363,21 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             await jeRepo.UpdateAsync(je, autoSave: true);
         }
 
-        // Reverse PLE entries + reverse the posted GL Journal Entry
-        await _postingOrchestrator.ReversePleForDocumentAsync("SalesInvoice", invoice.Id);
-        await _postingOrchestrator.ReverseGlForDocumentAsync("SalesInvoice", invoice.Id);
-        await _postingOrchestrator.ReverseExchangeGainLossJournalEntriesAsync("SalesInvoice", invoice.Id);
-        // Recognition already booked for this invoice's deferred rows goes with it (in ERPNext those
-        // are GL entries of the invoice itself and are cancelled by the same reversal).
-        await deferredAccounting.ReverseRecognitionAsync(
-            Accounting.DomainServices.DeferredAccountingService.RevenueReferenceType, invoice.Id);
+        // Reverse PLE entries + reverse the posted GL Journal Entry (skip for non-POS LHDN consolidation wrappers that had no GL)
+        if (!isLhdnConsolidationWrapper)
+        {
+            await _postingOrchestrator.ReversePleForDocumentAsync("SalesInvoice", invoice.Id);
+            await _postingOrchestrator.ReverseGlForDocumentAsync("SalesInvoice", invoice.Id);
+            await _postingOrchestrator.ReverseExchangeGainLossJournalEntriesAsync("SalesInvoice", invoice.Id);
+            // Recognition already booked for this invoice's deferred rows goes with it (in ERPNext those
+            // are GL entries of the invoice itself and are cancelled by the same reversal).
+            await deferredAccounting.ReverseRecognitionAsync(
+                Accounting.DomainServices.DeferredAccountingService.RevenueReferenceType, invoice.Id);
+        }
+        else
+        {
+            invoice.AmountPaid = 0m;
+        }
 
         // Reverse stock if UpdateStock was used (in stock UOM)
         if (invoice.UpdateStock && invoice.WarehouseId.HasValue)

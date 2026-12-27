@@ -682,4 +682,184 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             amendedSo.Items.First().ProjectId.ShouldBe(projId);
         });
     }
+
+    [Fact]
+    public void InvoiceDocumentBuilder_FollowsUbl21XsdOrder_AndDiscountMonetaryTotals()
+    {
+        var builder = new InvoiceDocumentBuilder();
+        var xml = builder.Build(new EInvoiceDocumentData
+        {
+            InvoiceNumber = "SINV-UBL-001",
+            IssueDate = new DateTime(2026, 6, 20, 9, 0, 0, DateTimeKind.Utc),
+            DocumentTypeCode = "01",
+            DocumentVersion = "1.0",
+            CurrencyCode = "MYR",
+            Supplier = new EInvoicePartyData
+            {
+                Name = "Seller Sdn Bhd",
+                Tin = "C11111111110",
+                IdType = "BRN",
+                IdValue = "202001000001",
+                SstRegistration = "W10-2001-00000001",
+                TourismTaxNumber = "TTX-001",
+                MsicCode = "46900",
+                MsicDescription = "Wholesale trade",
+                CountryCode = "MYS",
+                State = "14",
+                City = "Kuala Lumpur",
+                PostalCode = "50000",
+                Address = "10 Jalan Ampang",
+                Phone = "+60312345678",
+                Email = "billing@seller.my",
+            },
+            Buyer = new EInvoicePartyData
+            {
+                Name = "Buyer Sdn Bhd",
+                Tin = "C22222222220",
+                IdType = "BRN",
+                IdValue = "202101000002",
+                SstRegistration = "W10-2002-00000002",
+                CountryCode = "MYS",
+                State = "10",
+                City = "Petaling Jaya",
+                PostalCode = "46000",
+                Address = "5 Jalan SS2",
+                Phone = "+60387654321",
+                Email = "ap@buyer.my",
+            },
+            Lines = new List<EInvoiceLineData>
+            {
+                new()
+                {
+                    Description = "Software License",
+                    Quantity = 2m,
+                    UnitPrice = 500m,
+                    TaxAmount = 54m,
+                    TaxRate = 6m,
+                    TaxCategoryCode = "02",
+                    ClassificationCode = "022",
+                }
+            },
+            DiscountAmount = 100m,
+            NetTotal = 900m,
+            TaxAmount = 54m,
+            GrandTotal = 954m,
+        });
+
+        var doc = XDocument.Parse(xml);
+        XNamespace cac = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
+        XNamespace cbc = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
+
+        var supplierParty = doc.Root!.Element(cac + "AccountingSupplierParty")!.Element(cac + "Party")!;
+        var supplierChildNames = supplierParty.Elements().Select(e => e.Name.LocalName).ToList();
+        supplierChildNames.ShouldBe(new[]
+        {
+            "IndustryClassificationCode",
+            "PartyIdentification",
+            "PartyIdentification",
+            "PartyIdentification",
+            "PartyIdentification",
+            "PostalAddress",
+            "PartyLegalEntity",
+            "Contact",
+        });
+
+        var supplierAddrNames = supplierParty.Element(cac + "PostalAddress")!.Elements().Select(e => e.Name.LocalName).ToList();
+        supplierAddrNames.ShouldBe(new[] { "CityName", "PostalZone", "CountrySubentityCode", "AddressLine", "Country" });
+
+        var buyerParty = doc.Root!.Element(cac + "AccountingCustomerParty")!.Element(cac + "Party")!;
+        var buyerChildNames = buyerParty.Elements().Select(e => e.Name.LocalName).ToList();
+        buyerChildNames.ShouldBe(new[]
+        {
+            "PartyIdentification",
+            "PartyIdentification",
+            "PartyIdentification",
+            "PostalAddress",
+            "PartyLegalEntity",
+            "Contact",
+        });
+
+        var lmt = doc.Root!.Element(cac + "LegalMonetaryTotal")!;
+        lmt.Element(cbc + "LineExtensionAmount")!.Value.ShouldBe("1000.00");
+        lmt.Element(cbc + "TaxExclusiveAmount")!.Value.ShouldBe("900.00");
+        lmt.Element(cbc + "AllowanceTotalAmount")!.Value.ShouldBe("100.00");
+        lmt.Element(cbc + "TaxInclusiveAmount")!.Value.ShouldBe("954.00");
+    }
+
+    [Fact]
+    public async Task ConsolidatedLhdnWrapper_SkipsDuplicateGlOnPost_AllowsCancel_AndMonthlyTrendIncludesPurchases()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var customerRepo = GetRequiredService<IRepository<Customer, Guid>>();
+            var supplierRepo = GetRequiredService<IRepository<Supplier, Guid>>();
+            var siRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
+            var piRepo = GetRequiredService<IRepository<PurchaseInvoice, Guid>>();
+            var glRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.JournalEntry, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var subRepo = GetRequiredService<IRepository<MyERP.EInvoice.Entities.EInvoiceSubmission, Guid>>();
+            var consRepo = GetRequiredService<IRepository<MyERP.EInvoice.Entities.EInvoiceConsolidation, Guid>>();
+            var logRepo = GetRequiredService<IRepository<MyERP.EInvoice.Entities.LhdnSuccessLog, Guid>>();
+            var consService = GetRequiredService<EInvoiceConsolidationService>();
+            var siService = GetRequiredService<ISalesInvoiceAppService>();
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Cons Cancel Co") { EnableLhdnInvoice = true }, autoSave: true);
+            var customer = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), company.Id, "Walk-In"), autoSave: true);
+            var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "Vendor"), autoSave: true);
+
+            var childSi1 = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "SINV-CHILD-1", DateTime.UtcNow.Date);
+            childSi1.AddItem(Guid.NewGuid(), "Item 1", 1m, 100m, 0m);
+            childSi1.Submit();
+            childSi1.Post();
+            await siRepo.InsertAsync(childSi1, autoSave: true);
+
+            var childSi2 = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "SINV-CHILD-2", DateTime.UtcNow.Date);
+            childSi2.AddItem(Guid.NewGuid(), "Item 2", 1m, 150m, 0m);
+            childSi2.Submit();
+            childSi2.Post();
+            await siRepo.InsertAsync(childSi2, autoSave: true);
+
+            var createdIds = await consService.ConsolidateInvoicesAsync(new List<Guid> { childSi1.Id, childSi2.Id }, company.Id);
+            await GetRequiredService<Volo.Abp.Uow.IUnitOfWorkManager>().Current!.SaveChangesAsync();
+            var wrapperId = createdIds.Single();
+
+            // PostAsync on non-POS LHDN consolidated wrapper must NOT create GL Journal Entries
+            await siService.PostAsync(wrapperId);
+            var wrapperJes = await glRepo.GetListAsync(j => j.ReferenceType == "SalesInvoice" && j.ReferenceId == wrapperId);
+            wrapperJes.ShouldBeEmpty();
+
+            // CancelAsync on wrapper must succeed despite synthetic AmountPaid > 0
+            var cancelled = await siService.CancelAsync(wrapperId);
+            cancelled.Status.ShouldBe(DocumentStatus.Cancelled.ToString());
+            cancelled.AmountPaid.ShouldBe(0m);
+
+            // Monthly trend must include Purchase Invoices too
+            var pi = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PINV-TREND-1", DateTime.UtcNow.Date)
+            {
+                EInvoiceStatus = EInvoiceStatus.Valid,
+            };
+            pi.AddItem(Guid.NewGuid(), "Import", 1m, 500m, 0m);
+            pi.Submit();
+            pi.Post();
+            await piRepo.InsertAsync(pi, autoSave: true);
+
+            var mockLhdn = NSubstitute.Substitute.For<ILhdnApiClient>();
+            var mockSettings = NSubstitute.Substitute.For<ISettingProvider>();
+            var eInvoiceService = new EInvoiceAppService(
+                new EInvoiceService(mockLhdn, subRepo, logRepo),
+                new InvoiceDocumentBuilder(),
+                new InvoiceDocumentSigner(),
+                new EInvoiceValidationService(companyRepo, customerRepo, supplierRepo, siRepo, piRepo, consRepo),
+                consService,
+                new TaxpayerValidationService(mockLhdn, mockSettings),
+                subRepo, consRepo, logRepo, siRepo, piRepo, customerRepo, supplierRepo, companyRepo, mockSettings, itemRepo)
+            {
+                LazyServiceProvider = GetRequiredService<Volo.Abp.DependencyInjection.IAbpLazyServiceProvider>(),
+            };
+
+            var trend = await eInvoiceService.GetMonthlyTrendAsync(company.Id);
+            trend.Last().Valid.ShouldBeGreaterThanOrEqualTo(1);
+        });
+    }
 }

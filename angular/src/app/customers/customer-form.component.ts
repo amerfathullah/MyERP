@@ -217,15 +217,22 @@ export class CustomerFormComponent implements OnInit {
   }
 
   verifyTaxpayer(): void {
-    const idType = this.form.get('idType')?.value;
-    const idValue = this.form.get('idValue')?.value;
-    if (!idType || !idValue) {
+    const idType = (this.form.get('idType')?.value || '').trim();
+    const idValue = (this.form.get('idValue')?.value || '').trim();
+    const taxpayerName = (this.form.get('name')?.value || '').trim();
+    const hasIdPair = !!idType && !!idValue;
+    if (!hasIdPair && !taxpayerName) {
       this.toaster.warn('::EnterIdTypeAndValueFirst');
       return;
     }
     this.searchingTaxpayer.set(true);
     const customerId = this.isEditMode && this.entityId ? this.entityId : undefined;
-    this.einvoiceService.searchTaxpayer({ idType, idValue, customerId }).subscribe({
+    this.einvoiceService.searchTaxpayer({
+      idType: hasIdPair ? idType : undefined,
+      idValue: hasIdPair ? idValue : undefined,
+      taxpayerName: taxpayerName || undefined,
+      customerId,
+    }).subscribe({
       next: (res) => {
         this.searchingTaxpayer.set(false);
         if (res.isSuccess && res.tin) {

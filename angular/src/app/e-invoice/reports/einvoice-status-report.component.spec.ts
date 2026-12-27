@@ -99,4 +99,38 @@ describe('EinvoiceStatusReportComponent', () => {
       expect.objectContaining({ companyId: 'comp-42' })
     );
   });
+
+  it('applies reportType=purchase and status query params on init', () => {
+    const einvoiceServiceMock = {
+      getSalesStatusReport: vi.fn().mockReturnValue(of([])),
+      getPurchaseStatusReport: vi.fn().mockReturnValue(of([])),
+      getVatReport: vi.fn().mockReturnValue(of({})),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: einvoiceServiceMock },
+        { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => 'comp-42', currentCurrency: () => 'MYR' } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: {
+              queryParamMap: {
+                get: (k: string) => (k === 'reportType' ? 'purchase' : k === 'status' ? 'Valid' : null),
+              },
+            },
+          },
+        },
+        { provide: ToasterService, useValue: { error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EinvoiceStatusReportComponent());
+    comp.ngOnInit();
+
+    expect(comp.filters.get('reportType')?.value).toBe('purchase');
+    expect(comp.filters.get('status')?.value).toBe('Valid');
+    expect(einvoiceServiceMock.getPurchaseStatusReport).toHaveBeenCalledWith(
+      expect.objectContaining({ companyId: 'comp-42', status: 'Valid' })
+    );
+  });
 });
