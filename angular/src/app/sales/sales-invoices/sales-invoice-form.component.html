@@ -79,6 +79,7 @@
             <select class="form-select" formControlName="eInvoiceDocType">
               @if (form.get('returnAgainstId')?.value) {
                 <option [ngValue]="2">{{ '::EInvoiceTypeCreditNote' | abpLocalization }} (02)</option>
+                <option [ngValue]="3">{{ '::EInvoiceTypeDebitNote' | abpLocalization }} (03)</option>
                 <option [ngValue]="4">{{ '::EInvoiceTypeRefundNote' | abpLocalization }} (04)</option>
               } @else {
                 <option [ngValue]="1">{{ '::EInvoiceTypeInvoice' | abpLocalization }} (01)</option>

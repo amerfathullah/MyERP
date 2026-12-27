@@ -1,5 +1,5 @@
 import { CompanyCurrencyPipe } from '../../shared/pipes/company-currency.pipe';
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, effect, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
@@ -12,6 +12,8 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { AccountService } from '../../proxy/accounting/account.service';
+import { BankAccountService } from '../../proxy/accounting/bank-account.service';
+import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
 import { JournalEntryVoucherType, journalEntryVoucherTypeOptions } from '../../proxy/accounting/journal-entry-voucher-type.enum';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
@@ -30,6 +32,9 @@ export class BankReconciliationComponent implements OnInit {
   private toaster = inject(ToasterService);
   companyContext = inject(CompanyContextService);
   private accountService = inject(AccountService);
+  private bankAccountService = inject(BankAccountService);
+  private initialized = false;
+  private lastLoadedCompanyId = '';
 
   transactions = signal<BankTransactionDto[]>([]);
   summary = signal<BankReconciliationSummaryDto>({});
@@ -59,25 +64,43 @@ export class BankReconciliationComponent implements OnInit {
   fromDate = '';
   toDate = '';
 
+  constructor() {
+    effect(() => {
+      const cid = this.companyContext.currentCompanyId() ?? '';
+      if (this.initialized && cid && cid !== this.lastLoadedCompanyId) {
+        this.lastLoadedCompanyId = cid;
+        this.bankAccountId = '';
+        this.loadBankAccounts();
+        this.loadPartyAccounts();
+      }
+    });
+  }
+
   ngOnInit(): void {
+    this.initialized = true;
     this.companyContext.load();
+    this.lastLoadedCompanyId = this.companyContext.currentCompanyId() ?? '';
     this.loadBankAccounts();
     this.loadPartyAccounts();
   }
 
   loadBankAccounts(): void {
     const companyId = this.companyContext.currentCompanyId() || '';
-    this.accountService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+    this.bankAccountService.getList({
+      companyId: companyId || undefined,
+      isCompanyAccount: true,
+      skipCount: 0,
+      maxResultCount: 200,
+      sorting: 'accountName asc',
+    }).subscribe({
       next: (res) => {
         const bankAccts = (res.items ?? []).filter((a: any) =>
-          !a.isGroup
-          && (!companyId || !a.companyId || a.companyId === companyId)
-          && (a.accountType === 'Bank' || a.accountSubType === 5 /* Bank */)
+          !a.isDisabled && (!companyId || !a.companyId || a.companyId === companyId)
         );
         this.bankAccounts.set(bankAccts);
         // Auto-select if only one bank account
         if (bankAccts.length === 1 && !this.bankAccountId) {
-          this.bankAccountId = bankAccts[0].id;
+          this.bankAccountId = bankAccts[0].id ?? '';
           this.onBankAccountChanged();
         }
       },
@@ -93,7 +116,8 @@ export class BankReconciliationComponent implements OnInit {
           (a: any) => !a.isGroup && (!companyId || !a.companyId || a.companyId === companyId)
         );
         const partyAccts = items.filter((a: any) =>
-          a.accountSubType === 1 /* Receivable */ || a.accountSubType === 2 /* Payable */
+          a.accountSubType === AccountSubType.AccountsReceivable
+          || a.accountSubType === AccountSubType.AccountsPayable
         );
         this.partyAccounts.set(partyAccts);
         this.allPostingAccounts.set(items);

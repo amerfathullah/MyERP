@@ -553,16 +553,20 @@ export class SubcontractingDetailComponent implements OnInit {
 
   onAction(name: string): void {
     const id = this.order()!.id!;
-    const reload = () => this.service.getOrder(id).subscribe(o => this.order.set(o));
+    const reload = () => this.service.getOrder(id).subscribe({
+      next: o => this.order.set(o),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad')),
+    });
+    const onErr = (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
     switch (name) {
-      case 'submit': this.service.submitOrder(id).subscribe(reload); break;
+      case 'submit': this.service.submitOrder(id).subscribe({ next: reload, error: onErr }); break;
       case 'transferMaterials': this.createRmTransfer(id); break;
       case 'receiveFinishedGoods': this.openReceiptDialog(); break;
       case 'unreserveStock': this.openUnreserveModal(); break;
-      case 'close': this.service.closeOrder(id).subscribe(reload); break;
-      case 'reopen': this.service.reopenOrder(id).subscribe(reload); break;
+      case 'close': this.service.closeOrder(id).subscribe({ next: reload, error: onErr }); break;
+      case 'reopen': this.service.reopenOrder(id).subscribe({ next: reload, error: onErr }); break;
       case 'cancel': this.confirmation.warn('::CancelConfirmationMessage', '::Confirm').subscribe(s => {
-        if (s === Confirmation.Status.confirm) this.service.cancelOrder(id).subscribe(reload);
+        if (s === Confirmation.Status.confirm) this.service.cancelOrder(id).subscribe({ next: reload, error: onErr });
       }); break;
     }
   }

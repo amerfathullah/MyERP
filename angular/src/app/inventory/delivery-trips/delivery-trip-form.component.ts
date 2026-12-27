@@ -366,7 +366,7 @@ export class DeliveryTripFormComponent implements OnInit {
       next: () => {
         this.isSaving = false;
         this.toaster.success('MyERP::SuccessfullySaved');
-        this.router.navigate(['..'], { relativeTo: this.route });
+        this.router.navigate(['/inventory/delivery-trips']);
       },
       error: (err) => {
         this.isSaving = false;

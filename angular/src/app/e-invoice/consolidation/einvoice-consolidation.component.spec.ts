@@ -1,4 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('@angular/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular/core')>();
+  return { ...actual, effect: vi.fn() };
+});
+
 import { Injector, runInInjectionContext } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
@@ -166,5 +172,40 @@ describe('E-Invoice B2C Consolidation Logic', () => {
       'Merge 2 B2C invoices totaling SGD 150.00 into a consolidated e-Invoice?',
       'Confirm B2C Consolidation'
     );
+  });
+
+  it('refreshes and cancels consolidated LHDN submissions using lhdnSubmissionId', () => {
+    const eInvoiceMock = {
+      refreshStatus: vi.fn().mockReturnValue(of({ status: 'Valid' })),
+      cancel: vi.fn().mockReturnValue(of({ status: 'Cancelled' })),
+      getConsolidations: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+    };
+    const toasterMock = { error: vi.fn(), success: vi.fn(), warn: vi.fn() };
+    const confirmationMock = { info: vi.fn(), warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: eInvoiceMock },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: confirmationMock },
+        { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new EinvoiceConsolidationComponent());
+    const consol: EInvoiceConsolidationDto = {
+      id: 'consol-1',
+      companyId: 'comp-1',
+      consolidatedInvoiceId: 'cinv-1',
+      consolidatedInvoiceNumber: 'CONSOL-002',
+      lhdnSubmissionId: 'sub-99',
+      eInvoiceStatus: 'Valid',
+      originalInvoices: [],
+    };
+
+    comp.refreshConsolidationStatus(consol);
+    expect(eInvoiceMock.refreshStatus).toHaveBeenCalledWith('sub-99');
+    expect(toasterMock.success).toHaveBeenCalledWith('::LhdnSubmissionStatusValue', undefined, { messageLocalizationParams: ['Valid'] });
+
+    comp.cancelConsolidatedLhdn(consol);
+    expect(eInvoiceMock.cancel).toHaveBeenCalledWith({ submissionId: 'sub-99', reason: 'Cancelled by user' });
   });
 });

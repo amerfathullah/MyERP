@@ -276,11 +276,15 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
         ResolutionDate = now;
         Resolution = resolution;
 
-        // Check SLA breach: actual response or resolution time > target or past deadline (PR #61495)
-        if ((ResolutionTime.HasValue && ActualResolutionTimeHours > ResolutionTime.Value)
-            || (ResolutionByDate.HasValue && ResolutionDate.Value > ResolutionByDate.Value)
-            || (FirstResponseTime.HasValue && ActualFirstResponseTimeHours > FirstResponseTime.Value)
-            || (FirstRespondedOn.HasValue && ResponseByDate.HasValue && FirstRespondedOn.Value > ResponseByDate.Value))
+        // Check SLA breach: honor working-hours/holiday deadlines when computed; fall back to wall-clock
+        // hours only when no ResponseByDate/ResolutionByDate deadline exists (ERPNext SLA parity).
+        var resolutionBreached = ResolutionByDate.HasValue
+            ? ResolutionDate.Value > ResolutionByDate.Value
+            : (ResolutionTime.HasValue && ActualResolutionTimeHours > ResolutionTime.Value);
+        var responseBreached = ResponseByDate.HasValue
+            ? (FirstRespondedOn.HasValue && FirstRespondedOn.Value > ResponseByDate.Value)
+            : (FirstResponseTime.HasValue && ActualFirstResponseTimeHours > FirstResponseTime.Value);
+        if (resolutionBreached || responseBreached)
         {
             IsSlaBreach = true;
         }
@@ -308,10 +312,11 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
         }
 
         var now = asOfUtc ?? DateTime.UtcNow;
-        if ((FirstRespondedOn.HasValue && ResponseByDate.HasValue && FirstRespondedOn.Value > ResponseByDate.Value)
-            || (FirstResponseTime.HasValue && ActualFirstResponseTimeHours > FirstResponseTime.Value)
-            || (!FirstRespondedOn.HasValue && ResponseByDate.HasValue && now > ResponseByDate.Value)
-            || (!ResolutionDate.HasValue && ResolutionByDate.HasValue && now > ResolutionByDate.Value))
+        var responseBreached = ResponseByDate.HasValue
+            ? ((FirstRespondedOn ?? now) > ResponseByDate.Value)
+            : (FirstResponseTime.HasValue && ActualFirstResponseTimeHours > FirstResponseTime.Value);
+        var resolutionBreached = ResolutionByDate.HasValue && !ResolutionDate.HasValue && now > ResolutionByDate.Value;
+        if (responseBreached || resolutionBreached)
         {
             IsSlaBreach = true;
             AgreementStatus = AgreementStatus.Failed;

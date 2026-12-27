@@ -2,7 +2,7 @@ import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { LocalizationPipe } from '@abp/ng.core';
 
-export type DocumentStatus = 'Draft' | 'Submitted' | 'Approved' | 'Posted' | 'Cancelled' | 'Rejected' | 'Overdue' | 'Paid' | 'PartiallyPaid' | 'Active' | 'Inactive' | 'Pending' | 'ToDeliverAndBill' | 'ToDeliver' | 'ToBill' | 'Completed' | 'Closed' | 'NotApplicable' | 'Unfulfilled' | 'PartiallyFulfilled' | 'Fulfilled' | 'Lapsed' | 'Return' | 'ReturnIssued' | 'PartiallyBilled' | 'Ordered' | 'PartiallyOrdered' | 'PartiallyReceived' | 'Partial' | 'Open' | 'Lost' | 'Converted' | 'Quotation' | 'ToPay' | 'NotStarted' | 'InProcess' | 'Stopped' | 'StockReserved' | 'StockPartiallyReserved';
+export type DocumentStatus = 'Draft' | 'Submitted' | 'Approved' | 'Posted' | 'Cancelled' | 'Rejected' | 'Overdue' | 'Paid' | 'PartiallyPaid' | 'Active' | 'Inactive' | 'Pending' | 'ToDeliverAndBill' | 'ToDeliver' | 'ToBill' | 'Completed' | 'Closed' | 'NotApplicable' | 'Unfulfilled' | 'PartiallyFulfilled' | 'Fulfilled' | 'Lapsed' | 'Return' | 'ReturnIssued' | 'PartiallyBilled' | 'Ordered' | 'PartiallyOrdered' | 'PartiallyReceived' | 'Partial' | 'Open' | 'Lost' | 'Converted' | 'Quotation' | 'ToPay' | 'NotStarted' | 'InProcess' | 'Stopped' | 'StockReserved' | 'StockPartiallyReserved' | 'PartiallyDepreciated' | 'FullyDepreciated' | 'Sold' | 'Scrapped' | 'InMaintenance' | 'Capitalized' | 'WorkInProgress' | 'OutOfOrder' | 'Planned';
 
 interface StatusConfig {
   icon: string;
@@ -49,6 +49,15 @@ const STATUS_MAP: Record<DocumentStatus, StatusConfig> = {
   Stopped: { icon: 'fa fa-pause-circle', badgeClass: 'bg-warning text-dark' },
   StockReserved: { icon: 'fa fa-box-check', badgeClass: 'bg-info' },
   StockPartiallyReserved: { icon: 'fa fa-boxes-stacked', badgeClass: 'bg-warning text-dark' },
+  PartiallyDepreciated: { icon: 'fa fa-chart-line', badgeClass: 'bg-info' },
+  FullyDepreciated: { icon: 'fa fa-check-double', badgeClass: 'bg-secondary' },
+  Sold: { icon: 'fa fa-hand-holding-dollar', badgeClass: 'bg-success' },
+  Scrapped: { icon: 'fa fa-trash-can', badgeClass: 'bg-dark' },
+  InMaintenance: { icon: 'fa fa-wrench', badgeClass: 'bg-warning text-dark' },
+  Capitalized: { icon: 'fa fa-building-columns', badgeClass: 'bg-primary' },
+  WorkInProgress: { icon: 'fa fa-spinner', badgeClass: 'bg-info' },
+  OutOfOrder: { icon: 'fa fa-triangle-exclamation', badgeClass: 'bg-danger' },
+  Planned: { icon: 'fa fa-calendar-check', badgeClass: 'bg-info' },
 };
 
 const NUMERIC_DOCUMENT_STATUS_LABELS: Record<number, string> = {

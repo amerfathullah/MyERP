@@ -247,8 +247,9 @@ export class PosClosingFormComponent implements OnInit {
     const group = this.paymentsArray.at(index);
     const expected = group.get('expectedAmount')!.value || 0;
     let closing = group.get('closingAmount')!.value;
-    // Per ERPNext PR #59426 (commit ec775eb782): default closing amount for payment modes not in POS opening entry
-    if ((closing === null || closing === undefined || closing === 0) && expected > 0) {
+    // Per ERPNext PR #59426 (commit ec775eb782): default closing amount when blank,
+    // without overwriting an explicit 0 entered by the cashier (e.g. full cash shortage).
+    if ((closing === null || closing === undefined || closing === '') && expected > 0) {
       group.get('closingAmount')!.setValue(expected);
       closing = expected;
     }

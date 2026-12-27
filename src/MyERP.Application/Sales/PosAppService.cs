@@ -301,13 +301,15 @@ public class PosAppService : ApplicationService, IPosAppService
             {
                 if (!stockItemIds.Contains(item.ItemId)) continue;
 
-                await _stockValuationService.CreateLedgerEntryAsync(
+                var sle = await _stockValuationService.CreateLedgerEntryAsync(
                     input.CompanyId, item.ItemId, effectiveWarehouseId,
                     invoice.IssueDate, -item.Quantity, GetDiscountedRate(item),
                     "SalesInvoice", invoice.Id, CurrentTenant.Id);
 
+                // Use SLE valuation cost (not selling price) to update Bin.StockValue
+                var stockValueDelta = sle.StockValueDifference != 0 ? sle.StockValueDifference : sle.StockValue;
                 await _binService.ApplyStockMovementAsync(
-                    item.ItemId, effectiveWarehouseId, -item.Quantity, -(item.Quantity * GetDiscountedRate(item)));
+                    item.ItemId, effectiveWarehouseId, -item.Quantity, stockValueDelta);
             }
         }
 

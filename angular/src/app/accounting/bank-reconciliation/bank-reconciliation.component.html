@@ -6,7 +6,7 @@
       <select class="form-select" [(ngModel)]="bankAccountId" (change)="onBankAccountChanged()">
         <option value="">{{ '::SelectBankAccount' | abpLocalization }}</option>
         @for (acct of bankAccounts(); track acct.id) {
-          <option [value]="acct.id">{{ acct.accountCode }} — {{ acct.accountName }}</option>
+          <option [value]="acct.id">{{ acct.accountName }}@if (acct.bankName) { — {{ acct.bankName }} }</option>
         }
       </select>
     </div>
@@ -324,7 +324,7 @@
               <select class="form-select" [ngModel]="peBankAccountId()" (ngModelChange)="peBankAccountId.set($event)">
                 <option value="">{{ '::SelectBankAccount' | abpLocalization }}</option>
                 @for (a of bankAccounts(); track a.id) {
-                  <option [value]="a.id">{{ a.accountCode }} — {{ a.accountName }}</option>
+                  <option [value]="a.id">{{ a.accountName }}@if (a.bankName) { — {{ a.bankName }} }</option>
                 }
               </select>
             </div>

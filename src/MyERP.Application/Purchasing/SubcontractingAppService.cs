@@ -380,6 +380,10 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
     {
         var sco = await _scoRepository.GetAsync(id, includeDetails: true);
         sco.Close();
+        // Clear the local close event because CloseOrderAsync releases pending Bin reservations directly
+        // below (immediate visibility within the UoW) — prevents SubcontractingOrderClosedEventHandler
+        // from decrementing ReservedQtyForSubContract a second time at UoW completion.
+        sco.ClearLocalEvents();
 
         // Release RM reservation for unreceived supplied items (commit 42258d5660: deduct max(TransferredQty, ConsumedQty))
         foreach (var item in sco.SuppliedItems)
@@ -967,7 +971,9 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         // revalues all consumed raw materials prior to the finished goods made from them.
         foreach (var rm in rmConsumptions)
         {
-            if (rm.ConsumedQty == 0 || !rm.WarehouseId.HasValue) continue;
+            // Per ERPNext subcontracting_controller.py: RM consumption occurs at Supplier Warehouse.
+            var consumptionWarehouseId = scr.SupplierWarehouseId ?? sco.SupplierWarehouseId ?? rm.WarehouseId;
+            if (rm.ConsumedQty == 0 || !consumptionWarehouseId.HasValue) continue;
 
             // Update SCO supplied item consumed qty
             var suppliedItem = sco.SuppliedItems.FirstOrDefault(si => si.ItemId == rm.ItemId);
@@ -982,7 +988,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                 if (sreManager != null)
                 {
                     await sreManager.ApplySubcontractingConsumptionAsync(
-                        sco.Id, rm.ItemId, scr.SupplierWarehouseId ?? rm.WarehouseId.Value, rm.ConsumedQty, rm.BatchId, suppliedItem?.Id);
+                        sco.Id, rm.ItemId, consumptionWarehouseId.Value, rm.ConsumedQty, rm.BatchId, suppliedItem?.Id);
                 }
             }
 
@@ -1019,7 +1025,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
 
             var qtyChange = -rm.ConsumedQty;
             var sle = await _stockValuationService.CreateLedgerEntryAsync(
-                scr.CompanyId, rm.ItemId, rm.WarehouseId.Value, scr.PostingDate,
+                scr.CompanyId, rm.ItemId, consumptionWarehouseId.Value, scr.PostingDate,
                 qtyChange, returnIncomingRate, "SubcontractingReceipt", scr.Id, scr.TenantId,
                 voucherDetailNo: suppliedItem?.Id,
                 dependantSleVoucherDetailNo: dependantDetailNo,
@@ -1029,7 +1035,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                 ? qtyChange * returnIncomingRate
                 : (sle.StockValueDifference != 0 ? sle.StockValueDifference : 0m);
 
-            await _binService.ApplyStockMovementAsync(rm.ItemId, rm.WarehouseId.Value, qtyChange, stockValueChange);
+            await _binService.ApplyStockMovementAsync(rm.ItemId, consumptionWarehouseId.Value, qtyChange, stockValueChange);
         }
 
         // Stock-in for received finished goods (posted AFTER supplied item SLEs per ERPNext PR #64070)
@@ -1141,7 +1147,8 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
 
         foreach (var rm in rmConsumptions)
         {
-            if (rm.ConsumedQty == 0 || !rm.WarehouseId.HasValue) continue;
+            var consumptionWarehouseId = scr.SupplierWarehouseId ?? sco.SupplierWarehouseId ?? rm.WarehouseId;
+            if (rm.ConsumedQty == 0 || !consumptionWarehouseId.HasValue) continue;
 
             var suppliedItem = sco.SuppliedItems.FirstOrDefault(si => si.ItemId == rm.ItemId);
             if (suppliedItem != null)
@@ -1155,17 +1162,19 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                 if (sreManager != null)
                 {
                     await sreManager.RevertSubcontractingConsumptionAsync(
-                        sco.Id, rm.ItemId, scr.SupplierWarehouseId ?? rm.WarehouseId.Value, rm.ConsumedQty, rm.BatchId, suppliedItem?.Id);
+                        sco.Id, rm.ItemId, consumptionWarehouseId.Value, rm.ConsumedQty, rm.BatchId, suppliedItem?.Id);
                 }
             }
 
-            // Reverse SLE for RM consumption (stock back in / out)
-            await _stockValuationService.CreateLedgerEntryAsync(
-                scr.CompanyId, rm.ItemId, rm.WarehouseId.Value, scr.PostingDate,
+            // Reverse SLE for RM consumption (stock back in / out at Supplier Warehouse)
+            var revSle = await _stockValuationService.CreateLedgerEntryAsync(
+                scr.CompanyId, rm.ItemId, consumptionWarehouseId.Value, scr.PostingDate,
                 rm.ConsumedQty, 0, "SubcontractingReceipt", scr.Id, scr.TenantId,
                 batchId: rm.BatchId);
 
-            await _binService.ApplyStockMovementAsync(rm.ItemId, rm.WarehouseId.Value, rm.ConsumedQty, 0);
+            await _binService.ApplyStockMovementAsync(
+                rm.ItemId, consumptionWarehouseId.Value, rm.ConsumedQty,
+                revSle.StockValueDifference != 0 ? revSle.StockValueDifference : 0m);
         }
 
         await _scoRepository.UpdateAsync(sco);

@@ -69,6 +69,8 @@ export interface EInvoiceConsolidationDto extends EntityDto<string> {
   consolidatedIssueDate?: string;
   consolidatedGrandTotal?: number;
   lhdnUuid?: string | null;
+  lhdnSubmissionId?: string | null;
+  lhdnSubmittedAt?: string | null;
   eInvoiceStatus?: string | null;
   qrCodeUrl?: string | null;
   originalInvoices?: ConsolidationCandidateDto[];

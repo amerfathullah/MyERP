@@ -269,6 +269,9 @@ describe('AssetDetailComponent Logic', () => {
 
       expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
       expect(comp.accounts.map(a => a.id)).toEqual(['acc-c1-leaf']);
+      expect(comp.getAssetStatusLabel(4)).toBe('Sold');
+      expect(comp.getAssetStatusLabel(2)).toBe('PartiallyDepreciated');
+      expect(comp.getMaintenanceStatusLabel(3)).toBe('Overdue');
     });
   });
 });

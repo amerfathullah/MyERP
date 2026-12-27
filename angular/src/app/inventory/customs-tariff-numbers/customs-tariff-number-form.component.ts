@@ -103,7 +103,7 @@ export class CustomsTariffNumberFormComponent implements OnInit {
       next: () => {
         this.isSaving = false;
         this.toaster.success('MyERP::SuccessfullySaved');
-        this.router.navigate(['..'], { relativeTo: this.route });
+        this.router.navigate(['/inventory/customs-tariff-numbers']);
       },
       error: (err) => {
         this.isSaving = false;

@@ -141,7 +141,7 @@ export class ItemAlternativeFormComponent implements OnInit {
       next: () => {
         this.isSaving = false;
         this.toaster.success('MyERP::SuccessfullySaved');
-        this.router.navigate(['..'], { relativeTo: this.route });
+        this.router.navigate(['/inventory/item-alternatives']);
       },
       error: (err) => {
         this.isSaving = false;

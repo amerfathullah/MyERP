@@ -194,10 +194,14 @@ public class LoyaltyPointService : DomainService
 
         var totalEarned = earnQuery.Sum(e => e.Points);
 
+        // Per ERPNext loyalty_program.py (get_loyalty_details): apply posting_date & expiry_date filters
+        // uniformly to both earn and redemption entries so expired earn+redemption pairs drop out together.
         var totalRedeemed = query
             .Where(e => e.CustomerId == customerId
                 && e.LoyaltyProgramId == loyaltyProgramId
-                && e.Points < 0)
+                && e.Points < 0
+                && e.PostingDate < asOfNextDay
+                && (!e.ExpiryDate.HasValue || e.ExpiryDate.Value >= asOfDay))
             .Sum(e => Math.Abs(e.Points));
 
         return Math.Max(0, totalEarned - totalRedeemed);

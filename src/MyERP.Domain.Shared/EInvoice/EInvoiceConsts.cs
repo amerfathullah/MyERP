@@ -19,6 +19,12 @@ public static class EInvoiceConsts
     /// <summary>Generic buyer TIN for Malaysian general public / walk-in consumers without individual TIN.</summary>
     public const string GenericBuyerTin = "EI00000000020";
 
+    /// <summary>Official LHDN MyInvois buyer TIN for Consolidated B2C e-Invoices (General Public).</summary>
+    public const string ConsolidatedBuyerTin = "EI00000000010";
+
+    /// <summary>Official LHDN MyInvois RegistrationName for Consolidated B2C e-Invoices.</summary>
+    public const string ConsolidatedBuyerName = "Consolidated Buyers";
+
     /// <summary>Generic TIN for foreign buyers and foreign suppliers (non-Malaysian) without Malaysian TIN.</summary>
     public const string ForeignPartyTin = "EI00000000030";
 

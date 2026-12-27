@@ -318,8 +318,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         var buyerParty = invoice.IsConsolidated
             ? new EInvoicePartyData
             {
-                Name = "Consolidated - General Public",
-                Tin = EInvoiceConsts.GenericBuyerTin,
+                Name = EInvoiceConsts.ConsolidatedBuyerName,
+                Tin = EInvoiceConsts.ConsolidatedBuyerTin,
                 IdType = "BRN",
                 IdValue = "NA",
                 SstRegistration = "NA",
@@ -977,11 +977,12 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             MsicCode = company.MsicCode,
         };
 
-        // Per myinvois consolidate_invoice.py: consolidated invoices use generic buyer "General Public" with "NA" identifiers
+        // Per LHDN MyInvois & myinvois consolidate_invoice.py: consolidated invoices use
+        // TIN EI00000000010, RegistrationName "Consolidated Buyers", and "NA" identifiers.
         var buyer = new EInvoicePartyData
         {
-            Name = "Consolidated - General Public",
-            Tin = EInvoiceConsts.GenericBuyerTin, // LHDN generic TIN for walk-in customers
+            Name = EInvoiceConsts.ConsolidatedBuyerName,
+            Tin = EInvoiceConsts.ConsolidatedBuyerTin,
             IdType = "BRN",
             IdValue = "NA",
             SstRegistration = "NA",
@@ -1036,8 +1037,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             },
             Delivery = new EInvoiceDeliveryData
             {
-                RecipientName = "Consolidated Buyers",
-                Tin = EInvoiceConsts.GenericBuyerTin,
+                RecipientName = EInvoiceConsts.ConsolidatedBuyerName,
+                Tin = EInvoiceConsts.ConsolidatedBuyerTin,
                 IdType = "BRN",
                 IdValue = "NA",
                 Address = "NA",
@@ -1919,6 +1920,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 ConsolidatedIssueDate = cInv.IssueDate,
                 ConsolidatedGrandTotal = cInv.GrandTotal,
                 LhdnUuid = cInv.LhdnUuid,
+                LhdnSubmissionId = cInv.LhdnSubmissionId,
+                LhdnSubmittedAt = cInv.LhdnSubmittedAt,
                 EInvoiceStatus = cInv.EInvoiceStatus.ToString(),
                 QrCodeUrl = cInv.QrCodeUrl,
                 OriginalInvoices = origList,

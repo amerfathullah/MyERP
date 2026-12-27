@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormArray, Validators } from '@angular/forms';
 import { ItemTaxTemplateService } from '../../proxy/tax/item-tax-template.service';
 import { AccountService } from '../../proxy/accounting/account.service';
+import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
@@ -207,7 +208,11 @@ export class ItemTaxTemplateListComponent implements OnInit {
     this.accountService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set(
         (res.items ?? []).filter(
-          (a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid) && (a.accountSubType === 5 || a.accountSubType === 6)
+          (a: any) => !a.isGroup
+            && (!cid || !a.companyId || a.companyId === cid)
+            && (a.accountSubType === AccountSubType.TaxPayable
+              || a.accountSubType === AccountSubType.CurrentLiability
+              || a.accountSubType === AccountSubType.TaxExpense)
         )
       ), // Tax accounts
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),

@@ -138,6 +138,25 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
     public async Task<QualityInspectionDto> CancelAsync(Guid id)
     {
         var qi = await _repository.GetAsync(id);
+
+        // Per ERPNext quality_inspection.py (validate_not_used_by_submitted_document):
+        // Block cancelling a QI linked to a submitted document unless post-submission QI is enabled.
+        if (!string.IsNullOrWhiteSpace(qi.ReferenceType) && qi.ReferenceId.HasValue)
+        {
+            var allowAfterSubmission = await SettingProvider.IsTrueAsync(
+                MyERPSettings.Stock.AllowToMakeQualityInspectionAfterPurchaseOrDelivery);
+            if (!allowAfterSubmission)
+            {
+                var (isSubmitted, docNumber) = await IsReferenceDocumentSubmittedAsync(qi.ReferenceType, qi.ReferenceId.Value);
+                if (isSubmitted)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.QualityInspectionNotAllowedAfterSubmission)
+                        .WithData("documentType", qi.ReferenceType)
+                        .WithData("documentNumber", docNumber);
+                }
+            }
+        }
+
         qi.Cancel();
         await _repository.UpdateAsync(qi);
 
@@ -148,6 +167,56 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
             CurrentUser.Id, tenantId: qi.TenantId));
 
         return ObjectMapper.Map<QualityInspection, QualityInspectionDto>(qi);
+    }
+
+    private async Task<(bool IsSubmitted, string DocNumber)> IsReferenceDocumentSubmittedAsync(
+        string referenceType, Guid referenceId)
+    {
+        switch (referenceType)
+        {
+            case "PurchaseReceipt":
+            {
+                var repo = LazyServiceProvider?.LazyGetService<IRepository<Purchasing.Entities.PurchaseReceipt, Guid>>();
+                var doc = repo != null ? await repo.FindAsync(referenceId) : null;
+                return doc != null && (doc.Status == Core.DocumentStatus.Submitted || doc.Status == Core.DocumentStatus.Posted)
+                    ? (true, doc.ReceiptNumber)
+                    : (false, string.Empty);
+            }
+            case "PurchaseInvoice":
+            {
+                var repo = LazyServiceProvider?.LazyGetService<IRepository<Purchasing.Entities.PurchaseInvoice, Guid>>();
+                var doc = repo != null ? await repo.FindAsync(referenceId) : null;
+                return doc != null && (doc.Status == Core.DocumentStatus.Submitted || doc.Status == Core.DocumentStatus.Posted)
+                    ? (true, doc.InvoiceNumber)
+                    : (false, string.Empty);
+            }
+            case "DeliveryNote":
+            {
+                var repo = LazyServiceProvider?.LazyGetService<IRepository<Sales.Entities.DeliveryNote, Guid>>();
+                var doc = repo != null ? await repo.FindAsync(referenceId) : null;
+                return doc != null && (doc.Status == Core.DocumentStatus.Submitted || doc.Status == Core.DocumentStatus.Posted)
+                    ? (true, doc.DeliveryNumber)
+                    : (false, string.Empty);
+            }
+            case "SalesInvoice":
+            {
+                var repo = LazyServiceProvider?.LazyGetService<IRepository<Sales.Entities.SalesInvoice, Guid>>();
+                var doc = repo != null ? await repo.FindAsync(referenceId) : null;
+                return doc != null && (doc.Status == Core.DocumentStatus.Submitted || doc.Status == Core.DocumentStatus.Posted)
+                    ? (true, doc.InvoiceNumber)
+                    : (false, string.Empty);
+            }
+            case "StockEntry":
+            {
+                var repo = LazyServiceProvider?.LazyGetService<IRepository<Inventory.Entities.StockEntry, Guid>>();
+                var doc = repo != null ? await repo.FindAsync(referenceId) : null;
+                return doc != null && (doc.Status == Core.DocumentStatus.Submitted || doc.Status == Core.DocumentStatus.Posted)
+                    ? (true, doc.EntryNumber ?? string.Empty)
+                    : (false, string.Empty);
+            }
+            default:
+                return (false, string.Empty);
+        }
     }
 
     private async Task ValidateReferenceDocumentCompanyAndStatusAsync(

@@ -191,6 +191,8 @@ public class EInvoiceConsolidationDto : EntityDto<Guid>
     public DateTime ConsolidatedIssueDate { get; set; }
     public decimal ConsolidatedGrandTotal { get; set; }
     public string? LhdnUuid { get; set; }
+    public Guid? LhdnSubmissionId { get; set; }
+    public DateTime? LhdnSubmittedAt { get; set; }
     public string? EInvoiceStatus { get; set; }
     public string? QrCodeUrl { get; set; }
     public List<ConsolidationCandidateDto> OriginalInvoices { get; set; } = new();

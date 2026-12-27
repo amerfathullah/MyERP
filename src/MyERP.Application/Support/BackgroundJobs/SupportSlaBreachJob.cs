@@ -56,8 +56,16 @@ public class SupportSlaBreachJob : AsyncBackgroundJob<SupportSlaBreachJobArgs>, 
         {
             var isBreached = false;
 
-            // 1. Check First Response SLA (both unresponded past target and responded late)
-            if (issue.FirstResponseTime.HasValue)
+            // 1. Check First Response SLA — honor working-hours/holiday ResponseByDate when present
+            if (issue.ResponseByDate.HasValue)
+            {
+                var responseAnchor = issue.FirstRespondedOn ?? now;
+                if (responseAnchor > issue.ResponseByDate.Value)
+                {
+                    isBreached = true;
+                }
+            }
+            else if (issue.FirstResponseTime.HasValue)
             {
                 var responseAnchor = issue.FirstRespondedOn ?? now;
                 var elapsedHours = (decimal)(responseAnchor - issue.OpeningDate).TotalHours;
@@ -67,8 +75,15 @@ public class SupportSlaBreachJob : AsyncBackgroundJob<SupportSlaBreachJobArgs>, 
                 }
             }
 
-            // 2. Check Resolution SLA
-            if (issue.ResolutionTime.HasValue)
+            // 2. Check Resolution SLA — honor working-hours/holiday ResolutionByDate when present
+            if (issue.ResolutionByDate.HasValue)
+            {
+                if (now > issue.ResolutionByDate.Value)
+                {
+                    isBreached = true;
+                }
+            }
+            else if (issue.ResolutionTime.HasValue)
             {
                 var elapsedHours = (decimal)(now - issue.OpeningDate).TotalHours - issue.TotalHoldTime;
                 if (elapsedHours > issue.ResolutionTime.Value)

@@ -198,7 +198,7 @@ public class PosShiftClosingService : DomainService
             var tenders = await ResolveTendersAsync(entry, opening, sources);
 
             var settlements = new List<Settlement>();
-            foreach (var invoice in sources.Where(i => alreadyPosted.Contains(i.Id) && !i.IsReturn))
+            foreach (var invoice in sources.Where(i => alreadyPosted.Contains(i.Id)))
             {
                 settlements.Add(new Settlement(
                     invoice, ResolveReceivableAccount(invoice, company), await GetUnbookedPaymentAsync(invoice), new[] { invoice.Id }));
@@ -207,7 +207,7 @@ public class PosShiftClosingService : DomainService
             settlements.AddRange(await ConsolidateAsync(
                 entry, sources.Where(i => !alreadyPosted.Contains(i.Id)).ToList(), company));
 
-            await BookCollectedPaymentsAsync(entry, settlements.Where(s => s.Amount > 0m).ToList(), tenders);
+            await BookCollectedPaymentsAsync(entry, settlements.Where(s => s.Amount != 0m).ToList(), tenders);
 
             entry.NetTotal = sources.Sum(i => i.NetTotal);
             entry.TotalTaxes = sources.Sum(i => i.TaxAmount);
@@ -367,6 +367,10 @@ public class PosShiftClosingService : DomainService
     {
         var outstanding = await _paymentLedgerService.GetOutstandingAsync(InvoiceVoucher, invoice.Id);
         var settled = invoice.GrandTotal - outstanding;
+        if (invoice.IsReturn && invoice.AmountPaid < 0m)
+        {
+            return Math.Clamp(invoice.AmountPaid - settled, Math.Min(outstanding, 0m), 0m);
+        }
         return Math.Clamp(invoice.AmountPaid - settled, 0m, Math.Max(outstanding, 0m));
     }
 
@@ -477,7 +481,7 @@ public class PosShiftClosingService : DomainService
             .ToLookup(p => p.SalesInvoiceId);
 
         var tendersByInvoice = sources
-            .Where(i => i.AmountPaid > 0m)
+            .Where(i => i.AmountPaid != 0m)
             .ToDictionary(i => i.Id, i => GetNetTenders(i, payments[i.Id], opening.Payments));
 
         var profile = (await _profileRepository.WithDetailsAsync(p => p.PaymentMethods))
@@ -531,13 +535,14 @@ public class PosShiftClosingService : DomainService
         {
             var invoice = settlement.Invoice;
             var baseAmount = Math.Round(settlement.Amount * invoice.ExchangeRate, 2, MidpointRounding.AwayFromZero);
-            if (baseAmount <= 0m)
+            if (baseAmount == 0m)
                 continue;
 
+            var isRefund = baseAmount < 0m;
             AllocateToAccounts(settlement, baseAmount, plan, debits);
             journal.AddLineWithParty(
-                settlement.ReceivableAccountId, baseAmount, false, invoice.CustomerId, "Customer", null,
-                $"POS Payment - {invoice.InvoiceNumber}");
+                settlement.ReceivableAccountId, Math.Abs(baseAmount), isDebit: isRefund, invoice.CustomerId, "Customer", null,
+                isRefund ? $"POS Refund - {invoice.InvoiceNumber}" : $"POS Payment - {invoice.InvoiceNumber}");
 
             await _paymentLedgerService.ReconcileAsync(
                 entry.CompanyId, entry.PostingDate, settlement.ReceivableAccountId,
@@ -576,6 +581,8 @@ public class PosShiftClosingService : DomainService
             .Select(g => (AccountId: g.Key, Amount: g.Sum(t => t.Amount)))
             .ToList();
         var total = tenders.Sum(t => t.Amount);
+        if (tenders.Count == 0 || total == 0m)
+            return;
 
         var remaining = baseAmount;
         for (var i = 0; i < tenders.Count; i++)

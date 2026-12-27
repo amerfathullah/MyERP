@@ -232,15 +232,17 @@ public class PaymentLedgerService : DomainService
 
         // Per ERPNext commit 7623dae273: determine Receivable vs Payable direction from the selected
         // party Account rather than party_type (e.g. Employee on Receivable vs Payable account).
+        // Negative allocatedAmount represents a refund settling a credit/debit note (opposite PLE sign).
         var sign = await ResolveReconciliationSignAsync(accountId, partyType, currentOutstanding);
+        var effectiveSign = allocatedAmount < 0m ? -sign : sign;
 
         var ple = new PaymentLedgerEntry(
             GuidGenerator.Create(), companyId, postingDate,
             accountId, partyType, partyId,
             paymentVoucherType, paymentVoucherId,
             invoiceVoucherType, invoiceVoucherId,
-            sign * Math.Abs(allocatedAmount),
-            sign * Math.Abs(allocatedAmountInAccountCurrency),
+            effectiveSign * Math.Abs(allocatedAmount),
+            effectiveSign * Math.Abs(allocatedAmountInAccountCurrency),
             accountCurrency, tenantId);
 
         await _pleRepository.InsertAsync(ple);

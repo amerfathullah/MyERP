@@ -157,9 +157,30 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
         var pcvPostingService = LazyServiceProvider.LazyGetRequiredService<PeriodClosingPostingService>();
         await pcvPostingService.ValidateForSubmitAsync(pcv, input?.StockValueDifference);
 
+        // Resolve period_start_date per ERPNext period_closing_voucher.py:
+        // day after previous submitted PCV's PostingDate, or FiscalYear.StartDate if none.
+        DateTime? periodStartDate = null;
+        var priorPcvs = await _repository.GetListAsync(p =>
+            p.CompanyId == pcv.CompanyId &&
+            p.Status == DocumentStatus.Submitted &&
+            p.PostingDate < pcv.PostingDate);
+        if (priorPcvs.Any())
+        {
+            periodStartDate = priorPcvs.Max(p => p.PostingDate).Date.AddDays(1);
+        }
+        else if (pcv.FiscalYearId != Guid.Empty)
+        {
+            var fyRepo = LazyServiceProvider?.LazyGetService<IRepository<FiscalYear, Guid>>();
+            var fy = fyRepo != null ? await fyRepo.FindAsync(pcv.FiscalYearId) : null;
+            if (fy != null)
+            {
+                periodStartDate = fy.StartDate.Date;
+            }
+        }
+
         // Calculate P&L closing entries via domain service (per-account per-CC aggregation)
         var result = await pcvPostingService.CalculateClosingEntriesAsync(
-            pcv.CompanyId, pcv.PostingDate, CurrentTenant.Id);
+            pcv.CompanyId, pcv.PostingDate, CurrentTenant.Id, periodStartDate);
 
         if (!result.Balances.Any())
         {

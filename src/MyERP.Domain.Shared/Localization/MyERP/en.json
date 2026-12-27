@@ -8046,7 +8046,8 @@
     "SelectInvoicesForSameParty": "Please select invoices belonging to the same party for a batch payment.",
     "EnableLhdnInvoice": "Enable LHDN e-Invoice",
     "AllowCreditNoteWithoutOriginalInvoice": "Allow LHDN Credit/Debit Note without original invoice",
-    "ViewReport": "View Report"
+    "ViewReport": "View Report",
+    "Capitalized": "Capitalized"
   }
 }
 

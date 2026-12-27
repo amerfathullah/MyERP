@@ -165,18 +165,30 @@ public class QualityInspectionEnforcementService : DomainService
 
         if (!requiresQi.Any()) return;
 
-        // Check for submitted+accepted QIs for this document
+        // Separate submitted Accepted vs Rejected QIs so submitted-but-Rejected QIs are governed by
+        // ActionIfQualityInspectionRejected rather than misclassified as missing/unsubmitted.
         var qiQueryable = await _qiRepository.GetQueryableAsync();
-        var existingQis = qiQueryable
+        var submittedQis = qiQueryable
             .Where(qi => qi.ReferenceType == referenceType
                       && qi.ReferenceId == referenceId
-                      && qi.DocStatus == Core.DocumentStatus.Submitted
-                      && qi.Status == InspectionStatus.Accepted)
+                      && qi.DocStatus == Core.DocumentStatus.Submitted)
+            .Select(qi => new { qi.ItemId, qi.Status })
+            .ToList();
+
+        var acceptedQis = submittedQis
+            .Where(qi => qi.Status == InspectionStatus.Accepted)
             .Select(qi => qi.ItemId)
             .ToHashSet();
 
-        // Find items that require QI but don't have one
-        var missingQi = requiresQi.Where(item => !existingQis.Contains(item.Id)).ToList();
+        var rejectedQis = submittedQis
+            .Where(qi => qi.Status == InspectionStatus.Rejected)
+            .Select(qi => qi.ItemId)
+            .ToHashSet();
+
+        // Find items that require QI but have no submitted QI at all
+        var missingQi = requiresQi
+            .Where(item => !acceptedQis.Contains(item.Id) && !rejectedQis.Contains(item.Id))
+            .ToList();
 
         if (missingQi.Any())
         {
@@ -193,16 +205,10 @@ public class QualityInspectionEnforcementService : DomainService
             }
         }
 
-        // Also check for any rejected QIs (hard block)
-        var rejectedQis = qiQueryable
-            .Where(qi => qi.ReferenceType == referenceType
-                      && qi.ReferenceId == referenceId
-                      && qi.DocStatus == Core.DocumentStatus.Submitted
-                      && qi.Status == InspectionStatus.Rejected)
-            .Select(qi => qi.ItemId)
-            .ToHashSet();
-
-        var rejectedItems = requiresQi.Where(item => rejectedQis.Contains(item.Id)).ToList();
+        // Check items whose submitted QI was Rejected (governed by ActionIfQualityInspectionRejected)
+        var rejectedItems = requiresQi
+            .Where(item => rejectedQis.Contains(item.Id) && !acceptedQis.Contains(item.Id))
+            .ToList();
         if (rejectedItems.Any())
         {
             var itemNames = string.Join(", ", rejectedItems.Select(i => i.ItemName));

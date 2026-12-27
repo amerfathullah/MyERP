@@ -55,5 +55,11 @@ describe('PosClosingFormComponent error surfacing', () => {
     comp.save();
     expect(toaster.error).toHaveBeenCalledWith('Cash drawer variance exceeds limit');
     expect(comp.saving()).toBe(false);
+
+    // Explicit 0 closing amount must be preserved (not snapped back to expectedAmount)
+    comp.paymentsArray.at(0).patchValue({ expectedAmount: 250, closingAmount: 0 });
+    comp.updateDifference(0);
+    expect(comp.paymentsArray.at(0).get('closingAmount')?.value).toBe(0);
+    expect(comp.paymentsArray.at(0).get('difference')?.value).toBe(-250);
   });
 });

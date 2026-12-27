@@ -220,15 +220,13 @@ public class SubcontractingManager : DomainService
 
             sco.PerReceived = Math.Round(minPercentReceived, 1);
 
-            // Status transition
-            if (sco.PerReceived >= 100)
+            // Status transition — per ERPNext subcontracting_order.py:
+            // 100% received sets Completed (not Closed), and cancel reverses status via UpdateStatus().
+            if (reverse && sco.Status == SubcontractingOrderStatus.Closed)
             {
-                sco.Close();
+                sco.Reopen();
             }
-            else if (sco.PerReceived > 0 && sco.Status == SubcontractingOrderStatus.Open)
-            {
-                sco.MarkPartiallyReceived();
-            }
+            sco.UpdateStatus();
         }
 
         await _scoRepository.UpdateAsync(sco);

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { AccountService } from '../../proxy/accounting/account.service';
+import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
 import { BankClearanceService } from '../../proxy/accounting/bank-clearance.service';
 import type { BankClearanceEntryDto } from '../../proxy/accounting/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
@@ -160,16 +161,21 @@ export class BankClearanceComponent implements OnInit {
   private toaster = inject(ToasterService);
 
   ngOnInit(): void {
+    this.companyContext.load?.();
     this.loadBankAccounts();
   }
 
   private loadBankAccounts(): void {
     const cid = this.companyContext.currentCompanyId() || '';
-    this.accountService.getList({ companyId: cid || undefined, maxResultCount: 200, skipCount: 0, sorting: '', accountType: 'Bank' } as any).subscribe({
+    this.accountService.getList({ companyId: cid || undefined, maxResultCount: 500, skipCount: 0, sorting: 'accountCode asc' } as any).subscribe({
       next: (res) => {
         this.bankAccounts.set(
           (res.items || [])
-            .filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+            .filter((a: any) =>
+              !a.isGroup
+              && (!cid || !a.companyId || a.companyId === cid)
+              && (a.accountSubType === AccountSubType.BankAccount || a.accountSubType === AccountSubType.CashAccount)
+            )
             .map((a: any) => ({
               id: a.id, accountCode: a.accountCode, accountName: a.accountName,
             }))

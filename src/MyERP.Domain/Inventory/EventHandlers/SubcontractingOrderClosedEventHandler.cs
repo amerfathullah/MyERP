@@ -34,14 +34,15 @@ public class SubcontractingOrderClosedEventHandler : ILocalEventHandler<Subcontr
         {
             if (suppliedItem.ReserveWarehouseId.HasValue)
             {
-                var remainingToTransfer = System.Math.Max(0, suppliedItem.RequiredQty - suppliedItem.TransferredQty);
+                var remainingToTransfer = MyERP.Purchasing.Entities.SubcontractingOrder.CalculatePendingRawMaterialReserveQty(
+                    suppliedItem.RequiredQty, suppliedItem.TransferredQty, suppliedItem.ConsumedQty);
                 if (remainingToTransfer > 0)
                 {
                     // Negative qty change to release the reservation
                     await _binService.UpdateReservedQtyForSubContractAsync(
-                        suppliedItem.ItemId, 
-                        suppliedItem.ReserveWarehouseId.Value, 
-                        -remainingToTransfer, 
+                        suppliedItem.ItemId,
+                        suppliedItem.ReserveWarehouseId.Value,
+                        -remainingToTransfer,
                         eventData.TenantId);
                 }
             }

@@ -145,6 +145,16 @@
                             <i class="fa fa-cloud-arrow-up me-1"></i>{{ '::Submit' | abpLocalization }}
                           </button>
                         }
+                        @if (c.lhdnSubmissionId && (c.eInvoiceStatus === 'Pending' || c.eInvoiceStatus === 'Submitted' || c.eInvoiceStatus === 'Valid')) {
+                          <button class="btn btn-outline-secondary" (click)="refreshConsolidationStatus(c)" [title]="'::RefreshStatus' | abpLocalization">
+                            <i class="fa fa-rotate"></i>
+                          </button>
+                        }
+                        @if (c.lhdnSubmissionId && (c.eInvoiceStatus === 'Valid' || c.eInvoiceStatus === 'Submitted' || c.eInvoiceStatus === 'Pending')) {
+                          <button class="btn btn-outline-danger" (click)="cancelConsolidatedLhdn(c)" [title]="'::CancelEInvoice' | abpLocalization">
+                            <i class="fa fa-ban"></i>
+                          </button>
+                        }
                         @if (c.qrCodeUrl) {
                           <a [href]="c.qrCodeUrl" target="_blank" rel="noopener noreferrer" class="btn btn-outline-info" [title]="'::VerifyOnLhdn' | abpLocalization">
                             <i class="fa fa-qrcode"></i>

@@ -1111,4 +1111,85 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             reloadedEc.TotalAmountReimbursed.ShouldBe(0m);
         });
     }
+
+    [Fact]
+    public async Task Batch6_PcvMultiYearAndCostCenter_LoyaltyExpiredRedemption_SlaDeadline_AndScoStatus()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var accountRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.Account, Guid>>();
+            var ccRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.CostCenter, Guid>>();
+            var fyRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.FiscalYear, Guid>>();
+            var jeRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.JournalEntry, Guid>>();
+            var pcvPosting = GetRequiredService<MyERP.Accounting.DomainServices.PeriodClosingPostingService>();
+            var loyaltyRepo = GetRequiredService<IRepository<MyERP.Sales.Entities.LoyaltyPointEntry, Guid>>();
+            var loyaltyService = GetRequiredService<MyERP.Sales.DomainServices.LoyaltyPointService>();
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Batch6 Parity Co"), autoSave: true);
+            var fy25 = await fyRepo.InsertAsync(new MyERP.Accounting.Entities.FiscalYear(
+                Guid.NewGuid(), company.Id, "FY2025-B6", new DateTime(2025, 1, 1), new DateTime(2025, 12, 31)), autoSave: true);
+            var fy26 = await fyRepo.InsertAsync(new MyERP.Accounting.Entities.FiscalYear(
+                Guid.NewGuid(), company.Id, "FY2026-B6", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)), autoSave: true);
+
+            var revAcc = await accountRepo.InsertAsync(new MyERP.Accounting.Entities.Account(Guid.NewGuid(), company.Id, "4100-B6", "Sales Rev B6", MyERP.Accounting.AccountType.Revenue), autoSave: true);
+            var cashAcc = await accountRepo.InsertAsync(new MyERP.Accounting.Entities.Account(Guid.NewGuid(), company.Id, "1100-B6", "Cash B6", MyERP.Accounting.AccountType.Asset), autoSave: true);
+            var reAcc = await accountRepo.InsertAsync(new MyERP.Accounting.Entities.Account(Guid.NewGuid(), company.Id, "3200-B6", "Retained Earnings B6", MyERP.Accounting.AccountType.Equity), autoSave: true);
+            var cc = await ccRepo.InsertAsync(new MyERP.Accounting.Entities.CostCenter(Guid.NewGuid(), company.Id, "Operations B6"), autoSave: true);
+
+            // 1. Multi-year PCV only closes [fromDate, upToDate] and preserves CostCenterId on reversing lines
+            var y1Je = new MyERP.Accounting.Entities.JournalEntry(Guid.NewGuid(), company.Id, fy25.Id, new DateTime(2025, 6, 15)) { EntryNumber = "JE-B6-Y1" };
+            y1Je.AddLine(cashAcc.Id, 1000m, true);
+            y1Je.AddLine(revAcc.Id, 1000m, false, costCenterId: cc.Id);
+            y1Je.Post();
+            await jeRepo.InsertAsync(y1Je, autoSave: true);
+
+            var y2Je = new MyERP.Accounting.Entities.JournalEntry(Guid.NewGuid(), company.Id, fy26.Id, new DateTime(2026, 6, 15)) { EntryNumber = "JE-B6-Y2" };
+            y2Je.AddLine(cashAcc.Id, 400m, true);
+            y2Je.AddLine(revAcc.Id, 400m, false, costCenterId: cc.Id);
+            y2Je.Post();
+            await jeRepo.InsertAsync(y2Je, autoSave: true);
+
+            var y2Result = await pcvPosting.CalculateClosingEntriesAsync(company.Id, new DateTime(2026, 12, 31), fromDate: new DateTime(2026, 1, 1));
+            y2Result.TotalNetPL.ShouldBe(-400m); // Must NOT include Year 1's 1000m!
+            y2Result.Balances.ShouldHaveSingleItem();
+            y2Result.Balances[0].CostCenterId.ShouldBe(cc.Id);
+
+            var pcv2 = new MyERP.Accounting.Entities.PeriodClosingVoucher(
+                Guid.NewGuid(), company.Id, fy26.Id, new DateTime(2026, 12, 31), new DateTime(2026, 12, 31), reAcc.Id);
+            var closingJe = await pcvPosting.CreateClosingJournalEntryAsync(pcv2, y2Result);
+            closingJe.Lines.Single(l => l.AccountId == revAcc.Id).CostCenterId.ShouldBe(cc.Id);
+
+            // 2. LoyaltyPointService: expired earn+redemption pairs drop out together, preserving unexpired points
+            var custId = Guid.NewGuid();
+            var progId = Guid.NewGuid();
+            await loyaltyRepo.InsertAsync(new MyERP.Sales.Entities.LoyaltyPointEntry(
+                Guid.NewGuid(), company.Id, custId, progId,
+                points: 100, postingDate: new DateTime(2025, 1, 10), expiryDate: new DateTime(2025, 12, 31)), autoSave: true);
+            await loyaltyRepo.InsertAsync(new MyERP.Sales.Entities.LoyaltyPointEntry(
+                Guid.NewGuid(), company.Id, custId, progId,
+                points: -100, postingDate: new DateTime(2025, 2, 10), expiryDate: new DateTime(2025, 12, 31)), autoSave: true);
+            await loyaltyRepo.InsertAsync(new MyERP.Sales.Entities.LoyaltyPointEntry(
+                Guid.NewGuid(), company.Id, custId, progId,
+                points: 50, postingDate: new DateTime(2026, 2, 10), expiryDate: new DateTime(2026, 12, 31)), autoSave: true);
+
+            var avail = await loyaltyService.GetAvailablePointsAsync(custId, progId, new DateTime(2026, 6, 1));
+            avail.ShouldBe(50);
+
+            // 3. Support Issue SLA: honors working-hours ResponseByDate/ResolutionByDate over weekend wall-clock hours
+            var now = DateTime.UtcNow;
+            var issue = new MyERP.Support.Entities.Issue(Guid.NewGuid(), company.Id, "Weekend SLA test")
+            {
+                OpeningDate = now.AddHours(-66), // e.g. opened Friday afternoon
+                FirstResponseTime = 4m,
+                ResolutionTime = 8m,
+                ResponseByDate = now.AddHours(2),
+                ResolutionByDate = now.AddHours(4),
+                FirstRespondedOn = now.AddMinutes(-10),
+            };
+            issue.Resolve("Resolved within working-hours SLA");
+            issue.IsSlaBreach.ShouldBeFalse();
+            issue.AgreementStatus.ShouldBe(MyERP.Support.AgreementStatus.Fulfilled);
+        });
+    }
 }

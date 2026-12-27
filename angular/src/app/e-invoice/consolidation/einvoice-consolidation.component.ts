@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, computed, effect, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
@@ -63,11 +63,30 @@ export class EinvoiceConsolidationComponent implements OnInit {
       .reduce((sum, c) => sum + (c.grandTotal || 0), 0);
   });
 
+  private initialized = false;
+  private lastLoadedCompanyId = '';
+
+  constructor() {
+    effect(() => {
+      const cid = this.companyContext.currentCompanyId() ?? '';
+      if (this.initialized && cid && cid !== this.lastLoadedCompanyId) {
+        this.lastLoadedCompanyId = cid;
+        this.loadCandidates();
+        this.loadHistory();
+      }
+    });
+  }
+
   ngOnInit(): void {
-    this.companyContext.load();
+    this.initialized = true;
     this.setDefaultDates();
-    this.loadCandidates();
-    this.loadHistory();
+    this.companyContext.load();
+    const cid = this.companyContext.currentCompanyId() ?? '';
+    if (cid) {
+      this.lastLoadedCompanyId = cid;
+      this.loadCandidates();
+      this.loadHistory();
+    }
   }
 
   private setDefaultDates(): void {
@@ -230,6 +249,41 @@ export class EinvoiceConsolidationComponent implements OnInit {
         },
         error: (err: any) => {
           this.toaster.error(extractAbpErrorMessage(err, '::SubmissionFailed'));
+        }
+      });
+    });
+  }
+
+  refreshConsolidationStatus(consol: EInvoiceConsolidationDto): void {
+    if (!consol.lhdnSubmissionId) return;
+    this.eInvoiceService.refreshStatus(consol.lhdnSubmissionId).subscribe({
+      next: (res) => {
+        this.toaster.success('::LhdnSubmissionStatusValue', undefined, { messageLocalizationParams: [String(res.status ?? '')] });
+        this.loadHistory(this.historyPage());
+      },
+      error: (err: any) => {
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+      }
+    });
+  }
+
+  cancelConsolidatedLhdn(consol: EInvoiceConsolidationDto): void {
+    if (!consol.lhdnSubmissionId) return;
+    this.confirmation.warn(
+      `Cancel consolidated LHDN e-Invoice ${consol.consolidatedInvoiceNumber}?`,
+      '::CancelEInvoice'
+    ).subscribe((status: Confirmation.Status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.eInvoiceService.cancel({
+        submissionId: consol.lhdnSubmissionId!,
+        reason: 'Cancelled by user'
+      }).subscribe({
+        next: () => {
+          this.toaster.success('::SuccessfullySaved');
+          this.loadHistory(this.historyPage());
+        },
+        error: (err: any) => {
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
         }
       });
     });

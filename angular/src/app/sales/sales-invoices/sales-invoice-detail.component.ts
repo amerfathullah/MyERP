@@ -715,7 +715,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
   // Inline Sales Team editor state (ERPNext post-submit commission adjustment)
   editingSalesTeam = signal(false);
   savingSalesTeam = signal(false);
-  salesPersons = signal<Array<{ id?: string; salesPersonName?: string }>>([]);
+  salesPersons = signal<Array<{ id?: string; name?: string }>>([]);
   salesTeamDraft = signal<Array<{ salesPersonId: string; allocatedPercentage: number; commissionRate: number | null }>>([]);
 
   openEditSalesTeam(): void {

@@ -14,6 +14,8 @@ import { AssetActivityService } from '../../proxy/assets/asset-activity.service'
 import { AssetMaintenanceService } from '../../proxy/assets/asset-maintenance.service';
 import { AssetMaintenanceLogService } from '../../proxy/assets/asset-maintenance-log.service';
 import { AssetActivityType, assetActivityTypeOptions } from '../../proxy/assets/asset-activity-type.enum';
+import { AssetStatus } from '../../proxy/assets/asset-status.enum';
+import { AssetMaintenanceStatus } from '../../proxy/maintenance/asset-maintenance-status.enum';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { AccountService } from '../../proxy/accounting/account.service';
 import type { AccountDto } from '../../proxy/accounting/models';
@@ -37,7 +39,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <div class="card mb-3">
               <div class="card-header d-flex justify-content-between align-items-center">
                 <h5 class="mb-0">{{ asset()!.assetName }}</h5>
-                <app-status-badge [status]="asset()!.status + ''" />
+                <app-status-badge [status]="getAssetStatusLabel(asset()!.status)" />
               </div>
               <div class="card-body">
                 <div class="row g-3">
@@ -280,7 +282,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                         <td>{{ log.maintenanceTask || '—' }}</td>
                         <td>{{ log.dueDate ? (log.dueDate | date:'dd/MM/yyyy') : '—' }}</td>
                         <td>{{ log.completionDate ? (log.completionDate | date:'dd/MM/yyyy') : '—' }}</td>
-                        <td><app-status-badge [status]="'' + (log.status ?? 0)" /></td>
+                        <td><app-status-badge [status]="getMaintenanceStatusLabel(log.status)" /></td>
                       </tr>
                     }
                   </tbody>
@@ -296,6 +298,14 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
   `,
 })
 export class AssetDetailComponent implements OnInit {
+  getAssetStatusLabel(status?: AssetStatus | number | null): string {
+    return AssetStatus[status ?? AssetStatus.Draft] ?? 'Draft';
+  }
+
+  getMaintenanceStatusLabel(status?: AssetMaintenanceStatus | number | null): string {
+    return AssetMaintenanceStatus[status ?? AssetMaintenanceStatus.Planned] ?? 'Planned';
+  }
+
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private service = inject(AssetService);

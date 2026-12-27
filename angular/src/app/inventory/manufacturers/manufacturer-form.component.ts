@@ -132,7 +132,7 @@ export class ManufacturerFormComponent implements OnInit {
       next: () => {
         this.isSaving = false;
         this.toaster.success('MyERP::SuccessfullySaved');
-        this.router.navigate(['..'], { relativeTo: this.route });
+        this.router.navigate(['/inventory/manufacturers']);
       },
       error: (err) => {
         this.isSaving = false;

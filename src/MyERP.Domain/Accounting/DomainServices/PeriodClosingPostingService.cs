@@ -259,15 +259,17 @@ public class PeriodClosingPostingService : DomainService
     /// Per ERPNext: each dimension combination gets its own entry.
     /// </summary>
     public async Task<PcvClosingResult> CalculateClosingEntriesAsync(
-        Guid companyId, DateTime upToDate, Guid? tenantId = null)
+        Guid companyId, DateTime upToDate, Guid? tenantId = null, DateTime? fromDate = null)
     {
         var upToDateExclusive = GetNextDayExclusive(upToDate);
-        // Get all posted journal entries for the company up to the transaction date,
+        var fromDateStart = fromDate?.Date;
+        // Get posted journal entries for the company within [fromDate, upToDate],
         // excluding prior Period Closing Voucher entries per ERPNext PR #62468 (process_date_range).
         var journals = await _journalRepository.GetListAsync(je =>
             je.CompanyId == companyId &&
             je.Status == DocumentStatus.Posted &&
             je.ReferenceType != "PeriodClosingVoucher" &&
+            (!fromDateStart.HasValue || je.PostingDate >= fromDateStart.Value) &&
             je.PostingDate < upToDateExclusive);
 
         if (!journals.Any())
@@ -339,14 +341,14 @@ public class PeriodClosingPostingService : DomainService
         {
             if (balance.NetBalance > 0)
             {
-                // Debit balance (expense) → credit to zero it
-                je.AddLine(balance.AccountId, balance.NetBalance, false);
+                // Debit balance (expense) → credit to zero it (preserve cost center dimension)
+                je.AddLine(balance.AccountId, balance.NetBalance, false, costCenterId: balance.CostCenterId);
                 totalClosingDebit += balance.NetBalance;
             }
             else
             {
-                // Credit balance (income) → debit to zero it
-                je.AddLine(balance.AccountId, Math.Abs(balance.NetBalance), true);
+                // Credit balance (income) → debit to zero it (preserve cost center dimension)
+                je.AddLine(balance.AccountId, Math.Abs(balance.NetBalance), true, costCenterId: balance.CostCenterId);
                 totalClosingCredit += Math.Abs(balance.NetBalance);
             }
         }

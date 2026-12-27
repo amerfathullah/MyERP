@@ -9,6 +9,11 @@
       (actionTriggered)="onWorkflowAction($event)" />
 
     <div class="d-flex justify-content-end mt-2 mb-2 gap-2">
+      @if (invoice.status === 'Draft' && canEdit()) {
+        <a class="btn btn-outline-primary btn-sm" [routerLink]="['/purchasing/invoices', invoice.id, 'edit']">
+          <i class="fa fa-edit me-1"></i>{{ '::Edit' | abpLocalization }}
+        </a>
+      }
       @if (invoice.status === 'Draft' && canDelete()) {
         <button class="btn btn-outline-danger btn-sm" (click)="deleteInvoice()">
           <i class="fa fa-trash me-1"></i>{{ '::Delete' | abpLocalization }}

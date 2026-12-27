@@ -1,12 +1,20 @@
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('@angular/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular/core')>();
+  return { ...actual, effect: vi.fn() };
+});
+
 import { Injector, runInInjectionContext } from '@angular/core';
 import { Router } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
-import { describe, it, expect, vi } from 'vitest';
 import { BankReconciliationComponent } from './bank-reconciliation.component';
 import { BankReconciliationService } from '../../proxy/accounting/bank-reconciliation.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { AccountService } from '../../proxy/accounting/account.service';
+import { BankAccountService } from '../../proxy/accounting/bank-account.service';
+import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 
@@ -19,7 +27,21 @@ describe('BankReconciliationComponent Opening Balance', () => {
       searchForMirrorTransaction: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Mirror lookup failed' } } }))),
     };
     const accountServiceMock = {
-      getList: vi.fn().mockReturnValue(of({ items: [] })),
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'ar-1', companyId: 'comp-1', isGroup: false, accountSubType: AccountSubType.AccountsReceivable, accountCode: '1200', accountName: 'AR' },
+          { id: 'ap-1', companyId: 'comp-1', isGroup: false, accountSubType: AccountSubType.AccountsPayable, accountCode: '2100', accountName: 'AP' },
+          { id: 'exp-1', companyId: 'comp-1', isGroup: false, accountSubType: AccountSubType.OperatingExpense, accountCode: '5100', accountName: 'Rent' },
+        ],
+      })),
+    };
+    const bankAccountServiceMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'ba-1', companyId: 'comp-1', accountName: 'Maybank Main', bankName: 'Maybank', isDisabled: false },
+          { id: 'ba-2', companyId: 'comp-1', accountName: 'CIMB Ops', bankName: 'CIMB', isDisabled: false },
+        ],
+      })),
     };
     const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
 
@@ -29,6 +51,7 @@ describe('BankReconciliationComponent Opening Balance', () => {
         { provide: ToasterService, useValue: toasterMock },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', load: vi.fn() } },
         { provide: AccountService, useValue: accountServiceMock },
+        { provide: BankAccountService, useValue: bankAccountServiceMock },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
@@ -36,7 +59,7 @@ describe('BankReconciliationComponent Opening Balance', () => {
     });
 
     const comp = runInInjectionContext(injector, () => new BankReconciliationComponent());
-    return { comp, recServiceMock, toasterMock };
+    return { comp, recServiceMock, bankAccountServiceMock, toasterMock };
   }
 
   it('fetches account opening balance for selected bank account and tillDate', () => {
@@ -123,5 +146,19 @@ describe('BankReconciliationComponent Opening Balance', () => {
     // Closing modal invalidates in-flight lookup epoch
     comp.closeCreatePePanel();
     expect(comp.applyPartyLookupDefaultAccount('Supplier', 'sup-42', 'user-picked-acct', 'ap-acct-3', epoch2)).toBe(false);
+  });
+
+  it('loads BankAccount master rows and Receivable/Payable party accounts using AccountSubType enum values', () => {
+    const { comp, bankAccountServiceMock } = createComponent();
+
+    comp.loadBankAccounts();
+    comp.loadPartyAccounts();
+
+    expect(bankAccountServiceMock.getList).toHaveBeenCalledWith(expect.objectContaining({
+      companyId: 'comp-1',
+      isCompanyAccount: true,
+    }));
+    expect(comp.bankAccounts().map((b: any) => b.id)).toEqual(['ba-1', 'ba-2']);
+    expect(comp.partyAccounts().map((a: any) => a.id)).toEqual(['ar-1', 'ap-1']);
   });
 });

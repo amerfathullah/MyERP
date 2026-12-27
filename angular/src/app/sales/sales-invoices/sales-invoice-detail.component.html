@@ -190,7 +190,7 @@
                 <th style="min-width: 150px;">{{ '::Item' | abpLocalization }}</th>
                 <th class="text-end" style="width: 80px;">{{ '::Qty' | abpLocalization }}</th>
                 <th class="text-end" style="width: 110px;">{{ '::Rate' | abpLocalization }}</th>
-                <th class="text-end" style="width: 80px;">{{ '::DiscountPercent' | abpLocalization }}</th>
+                <th class="text-end" style="width: 100px;">{{ '::Tax' | abpLocalization }}</th>
                 <th class="text-end" style="width: 120px;">{{ '::Amount' | abpLocalization }}</th>
                 @if (invoice.status === 'Posted' && hasGrossProfitData()) {
                   <th class="text-end" style="width: 100px;">{{ '::Margin' | abpLocalization }}</th>
@@ -203,7 +203,7 @@
                   <td>{{ item.description }}</td>
                   <td class="text-end">{{ item.quantity }}</td>
                   <td class="text-end font-monospace">{{ item.unitPrice | number:'1.2-2' }}</td>
-                  <td class="text-end">{{ item.taxAmount }}%</td>
+                  <td class="text-end font-monospace">{{ item.taxAmount | number:'1.2-2' }}</td>
                   <td class="text-end font-monospace fw-semibold">{{ item.lineTotal | number:'1.2-2' }}</td>
                   @if (invoice.status === 'Posted' && hasGrossProfitData()) {
                     <td class="text-end">
@@ -261,7 +261,7 @@
                         <select class="form-select form-select-sm" [(ngModel)]="row.salesPersonId">
                           <option value="">--</option>
                           @for (sp of salesPersons(); track sp.id) {
-                            <option [value]="sp.id">{{ sp.salesPersonName }}</option>
+                            <option [value]="sp.id">{{ sp.name }}</option>
                           }
                         </select>
                       </td>

@@ -9,13 +9,15 @@ import type { SalarySlipDto } from '../../proxy/human-resources/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 
 @Component({
   selector: 'app-salary-slip-detail',
   standalone: true,
-  imports: [BreadcrumbComponent, CommonModule, RouterModule, PageModule, LocalizationPipe],
+  imports: [BreadcrumbComponent, StatusBadgeComponent, CommonModule, RouterModule, PageModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
+    <app-breadcrumb />
     <abp-page [title]="'::SalarySlip' | abpLocalization">
       @if (slip(); as s) {
         <div class="d-flex justify-content-end gap-2 mb-3">
@@ -53,9 +55,7 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
               </div>
               <div class="col-md-3 mb-2">
                 <small class="text-muted d-block">{{ '::Status' | abpLocalization }}</small>
-                <span class="badge" [ngClass]="s.status === 1 ? 'bg-success' : 'bg-secondary'">
-                  {{ s.status === 1 ? 'Submitted' : 'Draft' }}
-                </span>
+                <app-status-badge [status]="s.status" />
               </div>
             </div>
           </div>
@@ -102,7 +102,6 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
           </div>
         }
       } @else {
-    <app-breadcrumb />
         <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
       }
     </abp-page>

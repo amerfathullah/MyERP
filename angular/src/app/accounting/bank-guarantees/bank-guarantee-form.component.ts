@@ -212,7 +212,7 @@ export class BankGuaranteeFormComponent implements OnInit {
       next: () => {
         this.isSaving = false;
         this.toaster.success('MyERP::SuccessfullySaved');
-        this.router.navigate(['..'], { relativeTo: this.route });
+        this.router.navigate(['/accounting/bank-guarantees']);
       },
       error: (err: any) => {
         this.isSaving = false;
