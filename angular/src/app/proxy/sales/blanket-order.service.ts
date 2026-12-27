@@ -1,4 +1,11 @@
-import type { BlanketOrderDto, CreateBlanketOrderDto, GetActiveBlanketOrdersInput } from './models';
+import type {
+  BlanketOrderDto,
+  BlanketOrderLinkedOrderDto,
+  CreateBlanketOrderDto,
+  CreatedBlanketChildOrderDto,
+  GetActiveBlanketOrdersInput,
+  UpdateBlanketOrderDto,
+} from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -54,6 +61,37 @@ export class BlanketOrderService {
   
 
   
+  createPurchaseOrder = (id: string, orderDate?: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, CreatedBlanketChildOrderDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/blanket-order/${id}/purchase-order`,
+      params: { orderDate },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  createSalesOrder = (id: string, orderDate?: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, CreatedBlanketChildOrderDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/blanket-order/${id}/sales-order`,
+      params: { orderDate },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  delete = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, void>({
+      method: 'DELETE',
+      url: `/api/app/blanket-order/${id}`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   get = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, BlanketOrderDto>({
       method: 'GET',
@@ -70,6 +108,16 @@ export class BlanketOrderService {
       headers: { Accept: 'application/json' },
       url: '/api/app/blanket-order/active-for-party',
       params: { companyId: input.companyId, orderType: input.orderType, partyId: input.partyId, leadId: input.leadId, prospectId: input.prospectId, itemId: input.itemId, transactionDate: input.transactionDate, currency: input.currency, filter: input.filter, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  getLinkedOrders = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, BlanketOrderLinkedOrderDto[]>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/blanket-order/${id}/linked-orders`,
     },
       { apiName: this.apiName,...config });
   
@@ -111,6 +159,17 @@ export class BlanketOrderService {
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/blanket-order/${id}/submit`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  update = (id: string, input: UpdateBlanketOrderDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, BlanketOrderDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/blanket-order/${id}`,
+      body: input,
     },
       { apiName: this.apiName,...config });
 }

@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -18,7 +18,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
   imports: [CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
-    <abp-page [title]="'::NewBlanketOrder' | abpLocalization">
+    <abp-page [title]="(isEditMode ? '::EditBlanketOrder' : '::NewBlanketOrder') | abpLocalization">
       <div class="card"><div class="card-body">
         <div class="row g-3 mb-3">
           <div class="col-md-3">
@@ -30,7 +30,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
           <div class="col-md-3">
             <label class="form-label">{{ '::Party' | abpLocalization }}</label>
-            <select class="form-select" (ngModelChange)="isDirty=true" [(ngModel)]="form.partyId">
+            <select class="form-select" (ngModelChange)="onPartyChange()" [(ngModel)]="form.partyId">
               <option value="">-- {{ '::Select' | abpLocalization }} --</option>
               @for (p of parties(); track p.id) {
                 <option [value]="p.id">{{ p.name }}</option>
@@ -82,7 +82,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
         </button>
 
         <div class="d-flex justify-content-end gap-2">
-          <button class="btn btn-secondary" routerLink="/sales/blanket-orders">{{ '::Cancel' | abpLocalization }}</button>
+          <a class="btn btn-secondary" [routerLink]="isEditMode ? ['/sales/blanket-orders', editId] : ['/sales/blanket-orders']">{{ '::Cancel' | abpLocalization }}</a>
           <button class="btn btn-primary" (click)="save()" [disabled]="saving"><i class="fa fa-save me-1"></i>{{ '::Save' | abpLocalization }}</button>
         </div>
       </div></div>
@@ -92,22 +92,25 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 export class BlanketOrderFormComponent implements OnInit {
   private service = inject(BlanketOrderService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute, { optional: true });
   private companyContext = inject(CompanyContextService);
   private customerService = inject(CustomerService);
   private supplierService = inject(SupplierService);
   private itemService = inject(ItemService);
   private toaster = inject(ToasterService);
 
+  editId: string | null = null;
+  isEditMode = false;
   saving = false;
   isDirty = false;
   parties = signal<{ id: string; name: string }[]>([]);
   availableItems = signal<{ id: string; itemCode: string; itemName: string; stockUom?: string }[]>([]);
 
   form: any = {
-    orderType: 'Selling', fromDate: '', toDate: '', partyId: '',
+    orderType: 'Selling', fromDate: '', toDate: '', partyId: '', partyName: '',
     currency: this.companyContext.currentCurrency() || 'MYR',
     exchangeRate: 1,
-    items: [{ itemId: '', qty: 1, rate: 0, stockUom: '' }]
+    items: [{ itemId: '', itemName: '', qty: 1, rate: 0, stockUom: '' }]
   };
 
   onCurrencyChange(value: string): void {
@@ -121,21 +124,63 @@ export class BlanketOrderFormComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.loadParties();
+    this.editId = this.route?.snapshot?.paramMap?.get('id') ?? null;
+    this.isEditMode = !!this.editId;
+    if (this.editId) {
+      this.loadExisting(this.editId);
+    } else {
+      this.loadParties();
+    }
     this.loadItems();
   }
 
-  onTypeChange(): void { this.form.partyId = ''; this.loadParties(); }
+  private loadExisting(id: string): void {
+    this.service.get(id).subscribe({
+      next: bo => {
+        this.form = {
+          orderType: bo.orderType || 'Selling',
+          partyId: bo.partyId || '',
+          partyName: bo.partyName || '',
+          fromDate: bo.fromDate ? bo.fromDate.substring(0, 10) : '',
+          toDate: bo.toDate ? bo.toDate.substring(0, 10) : '',
+          currency: bo.currency || this.companyContext.currentCurrency() || 'MYR',
+          exchangeRate: bo.exchangeRate ?? 1,
+          items: (bo.items ?? []).map(i => ({
+            itemId: i.itemId ?? '',
+            itemName: i.itemName ?? '',
+            qty: i.qty ?? 1,
+            rate: i.rate ?? 0,
+            stockUom: i.stockUom ?? '',
+          })),
+        };
+        if (this.form.items.length === 0) {
+          this.form.items.push({ itemId: '', itemName: '', qty: 1, rate: 0, stockUom: '' });
+        }
+        this.loadParties();
+        this.isDirty = false;
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
+    });
+  }
+
+  onTypeChange(): void { this.form.partyId = ''; this.form.partyName = ''; this.loadParties(); }
+
+  onPartyChange(): void {
+    this.isDirty = true;
+    const match = this.parties().find(p => p.id === this.form.partyId);
+    this.form.partyName = match?.name ?? '';
+  }
 
   onItemSelect(item: any): void {
     const selected = this.availableItems().find(x => x.id === item.itemId);
     if (selected) {
+      item.itemName = selected.itemName ?? '';
       item.stockUom = selected.stockUom ?? '';
     }
     this.isDirty = true;
   }
 
-  addItem(): void { this.form.items.push({ itemId: '', qty: 1, rate: 0, stockUom: '' }); this.isDirty = true; }
+  addItem(): void { this.form.items.push({ itemId: '', itemName: '', qty: 1, rate: 0, stockUom: '' }); this.isDirty = true; }
 
   save(): void {
     if (this.form.fromDate && this.form.toDate && this.form.toDate < this.form.fromDate) {
@@ -145,17 +190,56 @@ export class BlanketOrderFormComponent implements OnInit {
 
     this.saving = true;
     const companyId = this.companyContext.currentCompanyId();
+    const selectedParty = this.parties().find(p => p.id === this.form.partyId);
+    const partyName = this.form.partyName || selectedParty?.name || undefined;
+    const mappedItems = this.form.items
+      .filter((i: any) => i.itemId)
+      .map((i: any) => {
+        const matchedItem = this.availableItems().find(x => x.id === i.itemId);
+        return {
+          itemId: i.itemId,
+          itemName: i.itemName || matchedItem?.itemName || undefined,
+          qty: i.qty || 0,
+          rate: i.rate || 0,
+          stockUom: i.stockUom || undefined,
+        };
+      });
+
+    if (this.isEditMode && this.editId) {
+      const updateDto = {
+        orderType: this.form.orderType,
+        partyId: this.form.partyId || undefined,
+        partyName,
+        fromDate: this.form.fromDate,
+        toDate: this.form.toDate,
+        currency: (this.form.currency || this.companyContext.currentCurrency() || 'MYR').trim().toUpperCase(),
+        exchangeRate: this.form.exchangeRate > 0 ? Number(this.form.exchangeRate) : 1,
+        items: mappedItems,
+      };
+      this.service.update(this.editId, updateDto).subscribe({
+        next: () => {
+          this.isDirty = false;
+          this.toaster.success('::SuccessfullyUpdated');
+          this.router.navigate(['/sales/blanket-orders', this.editId]);
+        },
+        error: (err) => {
+          this.saving = false;
+          this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveBlanketOrder'));
+        }
+      });
+      return;
+    }
+
     const dto = {
       companyId,
       orderType: this.form.orderType,
       partyId: this.form.partyId || undefined,
+      partyName,
       fromDate: this.form.fromDate,
       toDate: this.form.toDate,
       currency: (this.form.currency || this.companyContext.currentCurrency() || 'MYR').trim().toUpperCase(),
       exchangeRate: this.form.exchangeRate > 0 ? Number(this.form.exchangeRate) : 1,
-      items: this.form.items
-        .filter((i: any) => i.itemId)
-        .map((i: any) => ({ itemId: i.itemId, qty: i.qty || 0, rate: i.rate || 0, stockUom: i.stockUom || undefined }))
+      items: mappedItems,
     };
     this.service.create(dto).subscribe({
       next: () => { this.isDirty = false; this.router.navigate(['/sales/blanket-orders']); },

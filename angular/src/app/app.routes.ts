@@ -3703,6 +3703,13 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.SalesOrders.Create' },
   },
   {
+    path: 'sales/blanket-orders/:id/edit',
+    loadComponent: () => import('./sales/blanket-orders/blanket-order-form.component').then(c => c.BlanketOrderFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.SalesOrders.Edit' },
+  },
+  {
     path: 'purchasing/supplier-quotations/new',
     loadComponent: () => import('./purchasing/supplier-quotations/supplier-quotation-form.component').then(c => c.SupplierQuotationFormComponent),
     canActivate: [authGuard, permissionGuard],

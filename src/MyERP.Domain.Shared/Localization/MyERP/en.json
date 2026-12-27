@@ -8113,6 +8113,12 @@
     "CountryCode": "Country Code",
     "CalculatedCharge": "Calculated Charge",
     "ConfirmDeleteShippingRule": "Are you sure you want to delete this shipping rule?",
-    "ShippingRuleCalculator": "Shipping Rule Calculator"
+    "ShippingRuleCalculator": "Shipping Rule Calculator",
+    "EditBlanketOrder": "Edit Blanket Order",
+    "LinkedOrders": "Linked Orders",
+    "NoLinkedOrdersYet": "No linked orders yet",
+    "PartyItemCode": "Party Item Code",
+    "ConfirmDeleteBlanketOrder": "Are you sure you want to delete this blanket order?",
+    "SalesOrderCreated": "Sales Order created successfully"
   }
 }

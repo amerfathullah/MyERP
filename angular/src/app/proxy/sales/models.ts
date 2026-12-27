@@ -91,6 +91,7 @@ export interface BlanketOrderItemDto {
   id?: string;
   itemId?: string;
   itemName?: string | null;
+  partyItemCode?: string | null;
   stockUom?: string | null;
   isClosed?: boolean;
   qty?: number;
@@ -98,6 +99,24 @@ export interface BlanketOrderItemDto {
   baseRate?: number;
   orderedQty?: number;
   remainingQty?: number;
+}
+
+export interface BlanketOrderLinkedOrderDto {
+  id?: string;
+  orderNumber?: string;
+  orderType?: string;
+  orderDate?: string;
+  grandTotal?: number;
+  status?: number;
+  blanketQty?: number;
+}
+
+export interface CreatedBlanketChildOrderDto {
+  orderId?: string;
+  orderNumber?: string;
+  orderType?: string;
+  itemCount?: number;
+  grandTotal?: number;
 }
 
 export interface CouponCodeDto extends EntityDto<string> {
@@ -116,6 +135,17 @@ export interface CouponCodeDto extends EntityDto<string> {
 
 export interface CreateBlanketOrderDto {
   companyId?: string;
+  orderType?: string;
+  partyId?: string;
+  partyName?: string | null;
+  fromDate?: string;
+  toDate?: string;
+  currency?: string | null;
+  exchangeRate?: number;
+  items?: CreateBlanketOrderItemDto[];
+}
+
+export interface UpdateBlanketOrderDto {
   orderType?: string;
   partyId?: string;
   partyName?: string | null;

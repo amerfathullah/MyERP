@@ -84,6 +84,43 @@ public class BlanketOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
         _items.Add(item);
     }
 
+    public void UpdateDetails(
+        string orderType,
+        Guid partyId,
+        string? partyName,
+        DateTime fromDate,
+        DateTime toDate,
+        string currency,
+        decimal exchangeRate)
+    {
+        if (Status != DocumentStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+        if (toDate.Date < fromDate.Date)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "To Date cannot be before From Date.");
+
+        OrderType = orderType;
+        PartyId = partyId;
+        PartyName = partyName;
+        FromDate = fromDate;
+        ToDate = toDate;
+        Currency = currency;
+        ExchangeRate = exchangeRate > 0m ? exchangeRate : 1m;
+    }
+
+    public void ReplaceItems(
+        IEnumerable<(Guid ItemId, decimal Qty, decimal Rate, string? ItemName, string? PartyItemCode, string? StockUom)> items)
+    {
+        if (Status != DocumentStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        _items.Clear();
+        foreach (var item in items)
+        {
+            AddItem(item.ItemId, item.Qty, item.Rate, item.ItemName, item.PartyItemCode, item.StockUom);
+        }
+    }
+
     public void Submit()
     {
         if (Status != DocumentStatus.Draft)
