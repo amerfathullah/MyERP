@@ -35,20 +35,39 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <th>{{ '::Name' | abpLocalization }}</th>
               <th>{{ '::ConversionFactor' | abpLocalization }}</th>
               <th>{{ '::ExpiryDays' | abpLocalization }}</th>
+              <th>{{ '::ValidityPeriod' | abpLocalization }}</th>
               <th>{{ '::Tiers' | abpLocalization }}</th>
               <th>{{ '::Status' | abpLocalization }}</th>
+              <th></th>
             </tr></thead>
             <tbody>
               @for (p of programs; track p.id) {
                 <tr>
-                  <td><a [routerLink]="['/sales/loyalty-programs', p.id]">{{ p.name }}</a></td>
+                  <td>
+                    <a [routerLink]="['/sales/loyalty-programs', p.id]">{{ p.name }}</a>
+                    @if (p.autoOptIn) {
+                      <span class="badge bg-info ms-2">{{ '::AutoOptIn' | abpLocalization }}</span>
+                    }
+                  </td>
                   <td>{{ p.conversionFactor }}</td>
                   <td>{{ p.expiryDurationDays > 0 ? p.expiryDurationDays + ' days' : 'Never' }}</td>
+                  <td>
+                    @if (p.fromDate || p.toDate) {
+                      {{ p.fromDate ? (p.fromDate | date:'dd/MM/yyyy') : '—' }} – {{ p.toDate ? (p.toDate | date:'dd/MM/yyyy') : '∞' }}
+                    } @else {
+                      <span class="text-muted">—</span>
+                    }
+                  </td>
                   <td>{{ p.tiers?.length ?? 0 }}</td>
                   <td>
                     <span class="badge" [class]="p.isEnabled ? 'bg-success' : 'bg-secondary'">
-                      {{ p.isEnabled ? 'Active' : 'Disabled' }}
+                      {{ (p.isEnabled ? '::Active' : '::Disabled') | abpLocalization }}
                     </span>
+                  </td>
+                  <td class="text-end">
+                    <a class="btn btn-sm btn-outline-secondary" [routerLink]="['/sales/loyalty-programs', p.id, 'edit']">
+                      <i class="fa fa-edit me-1"></i>{{ '::Edit' | abpLocalization }}
+                    </a>
                   </td>
                 </tr>
               }

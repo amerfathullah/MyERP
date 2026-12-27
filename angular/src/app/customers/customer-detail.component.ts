@@ -726,6 +726,9 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                   <div class="col-sm-6">
                     <div class="fs-5 fw-bold text-warning">{{ dash.loyaltyPoints | number:'1.0-0' }}</div>
                     <div class="text-muted small">{{ '::AvailablePoints' | abpLocalization }}</div>
+                    @if (customer?.loyaltyProgramTier) {
+                      <span class="badge bg-warning-subtle text-warning border border-warning-subtle mt-1">{{ customer?.loyaltyProgramTier }}</span>
+                    }
                   </div>
                 </div>
                 <div class="text-center">

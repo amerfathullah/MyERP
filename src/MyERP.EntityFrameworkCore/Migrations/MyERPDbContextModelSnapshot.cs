@@ -27204,6 +27204,10 @@ namespace MyERP.Migrations
                     b.Property<Guid?>("LoyaltyProgramId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("LoyaltyProgramTier")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -28153,6 +28157,9 @@ namespace MyERP.Migrations
                     b.Property<DateTime>("PostingDate")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<decimal>("PurchaseAmount")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<Guid?>("RedeemAgainstId")
                         .HasColumnType("uuid");
 
@@ -28182,6 +28189,11 @@ namespace MyERP.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AutoOptIn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid");
 
@@ -28206,6 +28218,12 @@ namespace MyERP.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("CreatorId");
 
+                    b.Property<Guid?>("CustomerGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CustomerTerritoryId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("DeleterId")
                         .HasColumnType("uuid")
                         .HasColumnName("DeleterId");
@@ -28224,6 +28242,9 @@ namespace MyERP.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("ExtraProperties");
+
+                    b.Property<DateTime?>("FromDate")
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
@@ -28250,6 +28271,9 @@ namespace MyERP.Migrations
                     b.Property<Guid?>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("TenantId");
+
+                    b.Property<DateTime?>("ToDate")
+                        .HasColumnType("timestamp without time zone");
 
                     b.HasKey("Id");
 

@@ -367,6 +367,18 @@
               <span class="font-monospace text-muted small">{{ invoice.baseGrandTotal | number:'1.2-2' }} @ {{ invoice.exchangeRate | number:'1.4-4' }}</span>
             </div>
           }
+          @if ((invoice.loyaltyRedemptionAmount ?? 0) > 0) {
+            <div class="d-flex justify-content-between mb-1 mt-1 text-success">
+              <span class="small">{{ '::LoyaltyRedemption' | abpLocalization }} ({{ invoice.loyaltyPointsRedeemed }} pts)</span>
+              <span class="font-monospace small">-{{ invoice.loyaltyRedemptionAmount | number:'1.2-2' }}</span>
+            </div>
+          }
+          @if ((invoice.loyaltyPointsEarned ?? 0) > 0) {
+            <div class="d-flex justify-content-between mb-1 text-info">
+              <span class="small">{{ '::LoyaltyPointsEarned' | abpLocalization }}</span>
+              <span class="font-monospace small">+{{ invoice.loyaltyPointsEarned }} pts</span>
+            </div>
+          }
           @if (invoice.status === 'Posted') {
             <hr class="my-2" />
             <div class="d-flex justify-content-between mb-1">

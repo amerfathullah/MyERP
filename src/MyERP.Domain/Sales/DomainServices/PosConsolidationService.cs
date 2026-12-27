@@ -182,6 +182,9 @@ public class PosConsolidationService : DomainService
         var netTotal = orderedInvoices.Sum(i => i.NetTotal);
         var taxAmount = orderedInvoices.Sum(i => i.TaxAmount);
         var writeOffAmount = orderedInvoices.Sum(i => i.WriteOffAmount);
+        var loyaltyPointsRedeemed = orderedInvoices.Sum(i => i.LoyaltyPointsRedeemed);
+        var loyaltyRedemptionAmount = orderedInvoices.Sum(i => i.LoyaltyRedemptionAmount);
+        var loyaltyProgramId = orderedInvoices.FirstOrDefault(i => i.LoyaltyProgramId.HasValue)?.LoyaltyProgramId;
 
         var isReturn = orderedInvoices.All(i => i.IsReturn);
         var returnAgainstId = orderedInvoices.FirstOrDefault(i => i.ReturnAgainstId.HasValue)?.ReturnAgainstId;
@@ -202,6 +205,9 @@ public class PosConsolidationService : DomainService
             TaxAmount = taxAmount,
             WriteOffAmount = writeOffAmount,
             AmountPaid = orderedInvoices.Sum(i => i.AmountPaid),
+            LoyaltyPointsRedeemed = loyaltyPointsRedeemed,
+            LoyaltyRedemptionAmount = loyaltyRedemptionAmount,
+            LoyaltyProgramId = loyaltyProgramId,
             IsReportedToLhdn = IsReportedToLhdn(firstInvoice),
             // Per ERPNext PR #70419: per-invoice write-offs are summed above; leaving automatic
             // write-off enabled from the last merged invoice would wipe out all unpaid balances.
@@ -740,6 +746,9 @@ public class ConsolidationResult
     public decimal TaxAmount { get; set; }
     public decimal WriteOffAmount { get; set; }
     public decimal AmountPaid { get; set; }
+    public int LoyaltyPointsRedeemed { get; set; }
+    public decimal LoyaltyRedemptionAmount { get; set; }
+    public Guid? LoyaltyProgramId { get; set; }
     /// <summary>Source sales already went to LHDN individually; the consolidated invoice must not be submitted.</summary>
     public bool IsReportedToLhdn { get; set; }
     /// <summary>Always false on consolidated POS invoices per ERPNext PR #70419.</summary>

@@ -801,7 +801,16 @@ public partial class InstallationNoteMapper : MapperBase<Sales.Entities.Installa
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class LoyaltyProgramMapper : MapperBase<Sales.Entities.LoyaltyProgram, Sales.LoyaltyProgramDto>
 {
+    [MapperIgnoreTarget(nameof(Sales.LoyaltyProgramDto.CustomerGroupName))]
+    [MapperIgnoreTarget(nameof(Sales.LoyaltyProgramDto.CustomerTerritoryName))]
+    [MapperIgnoreTarget(nameof(Sales.LoyaltyProgramDto.ExpenseAccountName))]
+    [MapperIgnoreTarget(nameof(Sales.LoyaltyProgramDto.CostCenterName))]
     public override partial Sales.LoyaltyProgramDto Map(Sales.Entities.LoyaltyProgram source);
+
+    [MapperIgnoreTarget(nameof(Sales.LoyaltyProgramDto.CustomerGroupName))]
+    [MapperIgnoreTarget(nameof(Sales.LoyaltyProgramDto.CustomerTerritoryName))]
+    [MapperIgnoreTarget(nameof(Sales.LoyaltyProgramDto.ExpenseAccountName))]
+    [MapperIgnoreTarget(nameof(Sales.LoyaltyProgramDto.CostCenterName))]
     public override partial void Map(Sales.Entities.LoyaltyProgram source, Sales.LoyaltyProgramDto destination);
     private partial Sales.LoyaltyProgramTierDto MapChild(Sales.Entities.LoyaltyProgramTier source);
 }

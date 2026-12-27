@@ -3619,6 +3619,13 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.LoyaltyPrograms.Create' },
   },
   {
+    path: 'sales/loyalty-programs/:id/edit',
+    loadComponent: () => import('./sales/loyalty-programs/loyalty-program-form.component').then(c => c.LoyaltyProgramFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.LoyaltyPrograms.Edit' },
+  },
+  {
     path: 'sales/shipping-rules/new',
     loadComponent: () => import('./sales/shipping-rules/shipping-rule-form.component').then(c => c.ShippingRuleFormComponent),
     canActivate: [authGuard, permissionGuard],

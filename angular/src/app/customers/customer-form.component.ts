@@ -12,6 +12,8 @@ import { MasterDataService } from '../proxy/core/master-data.service';
 import { AccountService } from '../proxy/accounting/account.service';
 import { EInvoiceService } from '../proxy/einvoice/einvoice.service';
 import { PriceListService } from '../proxy/inventory/price-list.service';
+import { LoyaltyProgramService } from '../proxy/sales/loyalty-program.service';
+import type { LoyaltyProgramDto } from '../proxy/sales/models';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../shared/services/company-context.service';
 import type { HierarchyNodeDto, PaymentTermsLookupDto } from '../proxy/core/models';
@@ -44,6 +46,7 @@ export class CustomerFormComponent implements OnInit {
   private service = inject(CustomerService);
   private toaster = inject(ToasterService);
   private priceListService = inject(PriceListService);
+  private loyaltyProgramService = inject(LoyaltyProgramService, { optional: true });
   private companyContext = inject(CompanyContextService, { optional: true });
 
   outstandingInvoices = signal<any[]>([]);
@@ -54,7 +57,15 @@ export class CustomerFormComponent implements OnInit {
   paymentTerms = signal<PaymentTermsLookupDto[]>([]);
   accounts = signal<AccountDto[]>([]);
   priceLists = signal<any[]>([]);
+  loyaltyPrograms = signal<LoyaltyProgramDto[]>([]);
   searchingTaxpayer = signal(false);
+
+  filteredLoyaltyPrograms = computed(() => {
+    const companyId = this.form.get('companyId')?.value;
+    return this.loyaltyPrograms().filter(p =>
+      p.isEnabled !== false && (!companyId || !p.companyId || p.companyId === companyId)
+    );
+  });
 
   filteredAccounts = computed(() => {
     const companyId = this.form.get('companyId')?.value;
@@ -80,6 +91,7 @@ export class CustomerFormComponent implements OnInit {
     customerCode: [''],
     customerGroupId: [null as string | null],
     territoryId: [null as string | null],
+    loyaltyProgramId: [null as string | null],
     representsCompanyId: [null as string | null],
     creditLimit: [0, [Validators.min(0)]],
     defaultPaymentTermsTemplateId: [null as string | null],
@@ -165,6 +177,9 @@ export class CustomerFormComponent implements OnInit {
 
     this.priceListService.getList({ skipCount: 0, maxResultCount: 100, sorting: 'name asc' })
       .subscribe({ next: res => this.priceLists.set((res.items ?? []).filter((p: any) => p.isSelling && p.isActive)), error: onLookupError });
+
+    this.loyaltyProgramService?.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
+      .subscribe({ next: res => this.loyaltyPrograms.set(res.items ?? []), error: () => {} });
 
     if (this.isEditMode) {
       this.service.get(this.entityId!).subscribe({

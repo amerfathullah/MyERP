@@ -864,6 +864,7 @@ public class MyERPDbContext :
             b.Property(x => x.DefaultCurrency).HasMaxLength(CustomerConsts.MaxCurrencyLength);
             b.Property(x => x.OnHold).HasDefaultValue(false);
             b.Property(x => x.ReleaseDate);
+            b.Property(x => x.LoyaltyProgramTier).HasMaxLength(100);
             b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).IsRequired();
             b.HasIndex(x => new { x.TenantId, x.CompanyId, x.CustomerCode }).IsUnique().HasFilter("\"CustomerCode\" IS NOT NULL");
         });
@@ -4451,6 +4452,7 @@ public class MyERPDbContext :
             b.ConfigureByConvention();
             b.Property(x => x.Name).IsRequired().HasMaxLength(200);
             b.Property(x => x.ConversionFactor).HasColumnType("decimal(18,4)");
+            b.Property(x => x.AutoOptIn).HasDefaultValue(false);
             b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).IsRequired();
             b.HasMany(x => x.Tiers).WithOne().HasForeignKey(x => x.LoyaltyProgramId).IsRequired();
             b.Navigation(x => x.Tiers).AutoInclude();
@@ -4473,6 +4475,7 @@ public class MyERPDbContext :
             b.ConfigureByConvention();
             b.Property(x => x.InvoiceType).HasMaxLength(50);
             b.Property(x => x.TierName).HasMaxLength(100);
+            b.Property(x => x.PurchaseAmount).HasColumnType("decimal(18,2)");
             b.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).IsRequired();
             b.HasOne<LoyaltyProgram>().WithMany().HasForeignKey(x => x.LoyaltyProgramId).IsRequired();
             b.HasIndex(x => new { x.TenantId, x.CustomerId, x.LoyaltyProgramId, x.PostingDate });

@@ -56,10 +56,10 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     public decimal ChangeAmount { get; set; }
     public decimal BaseChangeAmount { get; set; }
     /// <summary>
-    /// Outstanding amount = GrandTotal - AmountPaid - WriteOffAmount - TotalAdvance.
-    /// Per ERPNext: outstanding_amount considers advances and write-offs.
+    /// Outstanding amount = GrandTotal - AmountPaid - WriteOffAmount - TotalAdvance - LoyaltyRedemptionAmount.
+    /// Per ERPNext: outstanding_amount considers advances, write-offs, and redeemed loyalty amount.
     /// </summary>
-    public decimal OutstandingAmount => GrandTotal - AmountPaid - WriteOffAmount - TotalAdvance;
+    public decimal OutstandingAmount => GrandTotal - AmountPaid - WriteOffAmount - TotalAdvance - LoyaltyRedemptionAmount;
 
     // Discount on grand total
     /// <summary>Additional discount percentage applied on net total.</summary>
@@ -71,7 +71,7 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     public decimal BaseNetTotal { get; set; }
     public decimal BaseTaxAmount { get; set; }
     public decimal BaseGrandTotal { get; set; }
-    public decimal BaseOutstandingAmount => BaseGrandTotal - ((AmountPaid + WriteOffAmount + TotalAdvance) * ExchangeRate);
+    public decimal BaseOutstandingAmount => BaseGrandTotal - ((AmountPaid + WriteOffAmount + TotalAdvance + LoyaltyRedemptionAmount) * ExchangeRate);
 
     /// <summary>If true, this is an opening balance entry (for go-live migration). Bypasses payment terms.</summary>
     public bool IsOpening { get; set; }

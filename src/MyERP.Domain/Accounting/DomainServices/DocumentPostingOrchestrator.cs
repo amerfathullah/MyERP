@@ -87,6 +87,10 @@ public class DocumentPostingOrchestrator : DomainService
     /// <summary>
     /// Post a Sales Invoice: creates GL entries + PLE (DR outstanding).
     /// Supports multi-currency: amountInAccountCurrency is in transaction currency.
+    /// When <paramref name="loyaltyRedemption"/> is provided, appends DR Loyalty Expense / CR Receivable
+    /// lines to the invoice journal and posts a matching credit PLE entry against the invoice so
+    /// receivable GL and PLE outstanding match <c>GrandTotal - LoyaltyRedemptionAmount</c>
+    /// (per ERPNext SalesInvoiceGLComposer.make_loyalty_point_redemption_gle).
     /// </summary>
     public async Task<JournalEntry> PostSalesInvoiceAsync(
         IAccountableDocument invoice,
@@ -94,20 +98,69 @@ public class DocumentPostingOrchestrator : DomainService
         DateTime? dueDate = null,
         string accountCurrency = "MYR",
         decimal exchangeRate = 1m,
-        IReadOnlyList<DeferredCarveOutLine>? deferredCarveOuts = null)
+        IReadOnlyList<DeferredCarveOutLine>? deferredCarveOuts = null,
+        LoyaltyRedemptionGlSpec? loyaltyRedemption = null)
     {
         await ValidatePostingPeriodAsync(invoice.CompanyId, invoice.PostingDate, invoice.DocumentType);
 
         // Step 1: Create GL entries via rule engine (deferred rows credit their deferred account)
-        var journal = await _ruleEngine.PostDocumentAsync(
-            invoice, warehouseStockAccountOverride: null, warehouseStockSplit: null, deferredCarveOuts);
+        JournalEntry journal;
+        var hasLoyaltyRedemption = loyaltyRedemption != null && loyaltyRedemption.AmountInTransactionCurrency > 0m;
+        if (hasLoyaltyRedemption)
+        {
+            journal = await _ruleEngine.BuildDocumentJournalAsync(
+                invoice, warehouseStockAccountOverride: null, warehouseStockSplit: null, deferredCarveOuts);
+
+            var fx = exchangeRate > 0m ? exchangeRate : 1m;
+            var isMultiCurrency = fx != 1m;
+            var loyaltyTxnAmount = loyaltyRedemption!.AmountInTransactionCurrency;
+            var loyaltyBaseAmount = isMultiCurrency
+                ? Math.Round(loyaltyTxnAmount * fx, 4, MidpointRounding.AwayFromZero)
+                : loyaltyTxnAmount;
+
+            journal.AddLineWithDimensions(
+                loyaltyRedemption.ExpenseAccountId,
+                loyaltyBaseAmount,
+                isDebit: true,
+                costCenterId: loyaltyRedemption.CostCenterId ?? invoice.CostCenterId,
+                projectId: null,
+                financeBook: invoice.FinanceBook);
+            if (isMultiCurrency)
+            {
+                journal.Lines[^1].AccountCurrency = accountCurrency;
+                journal.Lines[^1].AmountInAccountCurrency = loyaltyTxnAmount;
+                journal.Lines[^1].ExchangeRate = fx;
+            }
+
+            journal.AddLineWithDimensions(
+                receivableAccountId,
+                loyaltyBaseAmount,
+                isDebit: false,
+                costCenterId: invoice.CostCenterId,
+                projectId: null,
+                financeBook: invoice.FinanceBook);
+            if (isMultiCurrency)
+            {
+                journal.Lines[^1].AccountCurrency = accountCurrency;
+                journal.Lines[^1].AmountInAccountCurrency = loyaltyTxnAmount;
+                journal.Lines[^1].ExchangeRate = fx;
+            }
+
+            journal.Validate();
+            journal.Post();
+        }
+        else
+        {
+            journal = await _ruleEngine.PostDocumentAsync(
+                invoice, warehouseStockAccountOverride: null, warehouseStockSplit: null, deferredCarveOuts);
+        }
 
         // Step 2: Validate mandatory accounting dimensions on GL lines
         await _dimensionService.ValidateMandatoryDimensionsAsync(invoice.CompanyId, journal.Lines);
 
         await _journalRepository.InsertAsync(journal);
 
-        // Step 2: Create PLE entry — DR (increases outstanding for customer)
+        // Step 3: Create PLE entry — DR (increases outstanding for customer)
         if (invoice.CustomerId.HasValue)
         {
             var baseAmount = Math.Round(invoice.GrandTotal * exchangeRate, 2);
@@ -125,6 +178,27 @@ public class DocumentPostingOrchestrator : DomainService
                 amountInAccountCurrency: invoice.GrandTotal,
                 accountCurrency: accountCurrency,
                 dueDate: dueDate);
+
+            // Credit PLE for loyalty redemption so real-time PLE outstanding matches invoice.OutstandingAmount
+            if (hasLoyaltyRedemption)
+            {
+                var loyaltyTxnAmount = loyaltyRedemption!.AmountInTransactionCurrency;
+                var loyaltyBaseAmount = Math.Round(loyaltyTxnAmount * exchangeRate, 2, MidpointRounding.AwayFromZero);
+                await _pleService.CreateEntryAsync(
+                    companyId: invoice.CompanyId,
+                    postingDate: invoice.PostingDate,
+                    accountId: receivableAccountId,
+                    partyType: "Customer",
+                    partyId: invoice.CustomerId.Value,
+                    voucherType: "SalesInvoice",
+                    voucherId: invoice.Id,
+                    againstVoucherType: "SalesInvoice",
+                    againstVoucherId: invoice.Id,
+                    amount: -loyaltyBaseAmount,
+                    amountInAccountCurrency: -loyaltyTxnAmount,
+                    accountCurrency: accountCurrency,
+                    dueDate: dueDate);
+            }
         }
 
         return journal;
@@ -1105,3 +1179,12 @@ public class PaymentAllocation
     public Guid VoucherId { get; set; }
     public decimal AllocatedAmount { get; set; }
 }
+
+/// <summary>
+/// Loyalty redemption GL/PLE posting spec for a Sales Invoice:
+/// DR ExpenseAccountId / CR ReceivableAccountId for AmountInTransactionCurrency.
+/// </summary>
+public sealed record LoyaltyRedemptionGlSpec(
+    Guid ExpenseAccountId,
+    decimal AmountInTransactionCurrency,
+    Guid? CostCenterId = null);

@@ -154,6 +154,7 @@ public class GlRepostService : DomainService
         // Deferred rows credit their deferred revenue account instead of income (and a credit note
         // row reverses it only while the original row's recognition has not started).
         var deferredCarveOuts = await DeferredAccounting.ResolveRevenueCarveOutsAsync(invoice);
+        var loyaltyRedemption = await ResolveLoyaltyRedemptionGlSpecAsync(invoice, company);
 
         var journal = await _postingOrchestrator.PostSalesInvoiceAsync(
             invoice,
@@ -161,7 +162,8 @@ public class GlRepostService : DomainService
             dueDate: invoice.DueDate,
             accountCurrency: invoice.CurrencyCode,
             exchangeRate: invoice.ExchangeRate,
-            deferredCarveOuts: deferredCarveOuts);
+            deferredCarveOuts: deferredCarveOuts,
+            loyaltyRedemption: loyaltyRedemption);
 
         var reconciliation = await _commonPartyService.ReconcileAsync(new CommonPartyReconciliationContext
         {
@@ -421,6 +423,43 @@ public class GlRepostService : DomainService
         return entries
             .Where(e => !isCancelledSelector(e) && postingDateSelector(e).Date >= cutoff)
             .ToList();
+    }
+
+    private async Task<LoyaltyRedemptionGlSpec?> ResolveLoyaltyRedemptionGlSpecAsync(
+        SalesInvoice invoice,
+        Company company)
+    {
+        if (invoice.IsReturn || invoice.LoyaltyRedemptionAmount <= 0m)
+            return null;
+
+        Guid? expenseAccountId = null;
+        Guid? costCenterId = null;
+
+        if (invoice.LoyaltyProgramId.HasValue && LazyServiceProvider != null)
+        {
+            var programRepo = LazyServiceProvider.LazyGetService<IRepository<LoyaltyProgram, Guid>>();
+            if (programRepo != null)
+            {
+                var program = await programRepo.FindAsync(invoice.LoyaltyProgramId.Value);
+                if (program != null)
+                {
+                    expenseAccountId = program.ExpenseAccountId;
+                    costCenterId = program.CostCenterId;
+                }
+            }
+        }
+
+        expenseAccountId ??= company.DefaultExpenseAccountId;
+        if (!expenseAccountId.HasValue || expenseAccountId.Value == Guid.Empty)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
+                .WithData("reason", "No loyalty expense account configured. Set Expense Account on the Loyalty Program or Default Expense Account in Company settings.");
+        }
+
+        return new LoyaltyRedemptionGlSpec(
+            expenseAccountId.Value,
+            invoice.LoyaltyRedemptionAmount,
+            invoice.CostCenterId ?? costCenterId);
     }
 }
 

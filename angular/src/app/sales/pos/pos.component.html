@@ -47,7 +47,7 @@
           [getByIdFn]="customerGetByIdFn"
           [displayFn]="customerDisplayFn"
           [placeholder]="selectedProfile()?.defaultCustomerName || ('::SelectCustomer' | abpLocalization)"
-          (linkSelected)="customerName = $event?.name ?? ''" />
+          (linkSelected)="onCustomerSelected($event)" />
       </div>
     </div>
 
@@ -204,8 +204,26 @@
           <span class="text-muted">Tax ({{ defaultTaxRate }}%)</span>
           <span class="font-monospace">{{ taxTotal | number:'1.2-2' }}</span>
         </div>
+        @if (customerLoyalty(); as lp) {
+          <div class="mb-2 p-2 bg-light rounded border small">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <span class="fw-medium">{{ lp.programName }}@if (lp.currentTier) { ({{ lp.currentTier }}) }</span>
+              <span class="badge bg-warning-subtle text-warning border">{{ lp.availablePoints }} pts</span>
+            </div>
+            @if ((lp.availablePoints ?? 0) > 0) {
+              <div class="input-group input-group-sm">
+                <span class="input-group-text">{{ '::RedeemPoints' | abpLocalization }}</span>
+                <input type="number" class="form-control" min="0" [max]="lp.availablePoints ?? 0"
+                  [ngModel]="loyaltyPointsToRedeem" (ngModelChange)="onLoyaltyPointsChange($event)" />
+                @if (loyaltyRedemptionAmount > 0) {
+                  <span class="input-group-text text-success">-{{ loyaltyRedemptionAmount | number:'1.2-2' }}</span>
+                }
+              </div>
+            }
+          </div>
+        }
         <div class="d-flex justify-content-between fs-5 fw-bold mb-3 pt-1 border-top">
-          <span>{{ '::Total' | abpLocalization }}</span><span class="font-monospace">{{ "" | companyCurrency }} {{ grandTotal | number:'1.2-2' }}</span>
+          <span>{{ '::Total' | abpLocalization }}</span><span class="font-monospace">{{ "" | companyCurrency }} {{ payableAfterLoyalty | number:'1.2-2' }}</span>
         </div>
 
         <!-- Multi-payment -->

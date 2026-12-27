@@ -1728,7 +1728,6 @@
     "MyERP:02096": "Exchange rate from {fromCurrency} to {toCurrency} on {date} not found. Create a Currency Exchange record and run again.",
     "MyERP:02097": "Cannot merge accounts: {reason}",
     "BudgetExceededMessage": "Budget exceeded for account '{account}': budget {budget}, spent {spent}, requested {requested}.",
-
     "MyERP:08001": "Return items must have negative quantity. Item '{item}' has positive qty.",
     "MyERP:08002": "Return document must reference the original invoice.",
     "MyERP:08003": "Return exchange rate ({actual}) must match original document rate ({expected}).",
@@ -8067,9 +8066,18 @@
     "EnableLhdnInvoice": "Enable LHDN e-Invoice",
     "AllowCreditNoteWithoutOriginalInvoice": "Allow LHDN Credit/Debit Note without original invoice",
     "ViewReport": "View Report",
-    "Capitalized": "Capitalized"
+    "Capitalized": "Capitalized",
+    "EditLoyaltyProgram": "Edit Loyalty Program",
+    "AutoOptIn": "Auto Opt-In",
+    "AutoOptInHint": "Automatically enroll eligible customers when they make a purchase.",
+    "LoyaltyProgramTier": "Loyalty Tier",
+    "LoyaltyPointsEarned": "Loyalty Points Earned",
+    "LoyaltyPointsRedeemed": "Loyalty Points Redeemed",
+    "LoyaltyRedemption": "Loyalty Redemption",
+    "TotalSpent": "Total Spent",
+    "ValidityPeriod": "Validity Period",
+    "SelectLoyaltyProgram": "Select Loyalty Program",
+    "ConfirmDeleteLoyaltyProgram": "Are you sure you want to delete this loyalty program?",
+    "PointsAvailable": "Points Available"
   }
 }
-
-
-

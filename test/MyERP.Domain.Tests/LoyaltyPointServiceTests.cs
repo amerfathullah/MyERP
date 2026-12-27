@@ -136,7 +136,7 @@ public class LoyaltyPointServiceTests
         programRepo.GetAsync(programId).Returns(System.Threading.Tasks.Task.FromResult(program));
         var entryRepo = Substitute.For<IRepository<LoyaltyPointEntry, Guid>>();
         entryRepo.GetQueryableAsync().Returns(System.Threading.Tasks.Task.FromResult(entryList.AsQueryable()));
-        entryRepo.InsertAsync(Arg.Do<LoyaltyPointEntry>(e => entryList.Add(e))).Returns(System.Threading.Tasks.Task.FromResult(earnA));
+        entryRepo.InsertAsync(Arg.Do<LoyaltyPointEntry>(e => entryList.Add(e)), Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>()).Returns(System.Threading.Tasks.Task.FromResult(earnA));
 
         var service = new LoyaltyPointService(programRepo, entryRepo);
 

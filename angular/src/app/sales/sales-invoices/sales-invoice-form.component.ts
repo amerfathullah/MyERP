@@ -21,7 +21,8 @@ import { PartyDetailsService } from '../../proxy/core/party-details.service';
 import { TaxCategoryService } from '../../proxy/tax/tax-category.service';
 import { TaxRuleService } from '../../proxy/tax/tax-rule.service';
 import { PriceListService } from '../../proxy/inventory/price-list.service';
-import type { CreateSalesInvoiceDto, SalesInvoiceItemDto, SalesOrderDto, SalesTeamAllocationInputDto } from '../../proxy/sales/models';
+import { LoyaltyProgramService } from '../../proxy/sales/loyalty-program.service';
+import type { CreateSalesInvoiceDto, CustomerLoyaltyDetailsDto, SalesInvoiceItemDto, SalesOrderDto, SalesTeamAllocationInputDto } from '../../proxy/sales/models';
 import type { TaxRuleDto as TaxRuleModel } from '../../proxy/tax/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { formatLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
@@ -94,6 +95,7 @@ export class SalesInvoiceFormComponent implements OnInit {
   private taxRuleService = inject(TaxRuleService);
   private taxTemplateService = inject(TaxChargesTemplateService);
   private priceListService = inject(PriceListService);
+  private loyaltyProgramService = inject(LoyaltyProgramService, { optional: true });
   private toaster = inject(ToasterService);
   private l = inject(LocalizationService);
 
@@ -108,6 +110,15 @@ export class SalesInvoiceFormComponent implements OnInit {
   billingAddress = signal<string>('');
   partyTin = signal<string>('');
   customerOutstanding = signal<number>(0);
+  customerLoyalty = signal<CustomerLoyaltyDetailsDto | null>(null);
+
+  get loyaltyRedemptionPreview(): number {
+    const pts = Number(this.form.get('loyaltyPointsToRedeem')?.value ?? 0);
+    const factor = this.customerLoyalty()?.redemptionFactor ?? 0;
+    const fx = Number(this.form.get('exchangeRate')?.value ?? 1) || 1;
+    if (pts <= 0 || factor <= 0) return 0;
+    return Math.round(((pts * factor) / fx) * 100) / 100;
+  }
   customerCreditLimit = signal<number>(0);
   creditUtilizationPct = computed(() => {
     const limit = this.customerCreditLimit();
@@ -269,7 +280,11 @@ export class SalesInvoiceFormComponent implements OnInit {
 
     // Listen for customer changes to auto-fill party details
     this.form.get('customerId')?.valueChanges.subscribe(customerId => {
-      if (customerId) this.resolveCustomerDetails(customerId);
+      if (customerId) {
+        this.resolveCustomerDetails(customerId);
+      } else {
+        this.customerLoyalty.set(null);
+      }
     });
 
     if (this.isEditMode) {
@@ -666,6 +681,12 @@ export class SalesInvoiceFormComponent implements OnInit {
         }
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
+    });
+
+    const issueDate = this.form.get('issueDate')?.value || undefined;
+    this.loyaltyProgramService?.getCustomerProgramDetails(customerId, companyId, issueDate).subscribe({
+      next: details => this.customerLoyalty.set(details?.isEnrolled ? details : null),
+      error: () => this.customerLoyalty.set(null),
     });
   }
 

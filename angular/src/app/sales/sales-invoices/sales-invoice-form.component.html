@@ -206,7 +206,17 @@
           </div>
           <div class="col-12 col-md-4">
             <label class="form-label">{{ '::LoyaltyPointsToRedeem' | abpLocalization }}</label>
-            <input type="number" class="form-control" formControlName="loyaltyPointsToRedeem" min="0">
+            <input type="number" class="form-control" formControlName="loyaltyPointsToRedeem" min="0"
+                   [attr.max]="customerLoyalty()?.availablePoints ?? null">
+            @if (customerLoyalty(); as lp) {
+              <small class="text-muted d-block mt-1">
+                {{ lp.programName }}@if (lp.currentTier) { ({{ lp.currentTier }}) } ·
+                {{ '::PointsAvailable' | abpLocalization }}: <strong>{{ lp.availablePoints }}</strong>
+                @if (loyaltyRedemptionPreview > 0) {
+                  · <span class="text-success">-{{ loyaltyRedemptionPreview | number:'1.2-2' }}</span>
+                }
+              </small>
+            }
           </div>
         </div>
       </div>

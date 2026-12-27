@@ -413,16 +413,45 @@ public class PosShiftClosingService : DomainService
                 consolidated.AddItem(item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom);
 
             consolidated.AmountPaid = merged.AmountPaid;
+            consolidated.LoyaltyPointsRedeemed = merged.LoyaltyPointsRedeemed;
+            consolidated.LoyaltyRedemptionAmount = merged.LoyaltyRedemptionAmount;
+            consolidated.LoyaltyProgramId = merged.LoyaltyProgramId;
             consolidated.Submit();
             consolidated.Post();
             await _invoiceRepository.InsertAsync(consolidated, autoSave: true);
+
+            LoyaltyRedemptionGlSpec? loyaltyRedemption = null;
+            if (!consolidated.IsReturn && consolidated.LoyaltyRedemptionAmount > 0m)
+            {
+                Guid? expenseAccountId = null;
+                Guid? costCenterId = null;
+                if (consolidated.LoyaltyProgramId.HasValue && LazyServiceProvider != null)
+                {
+                    var programRepo = LazyServiceProvider.LazyGetService<IRepository<LoyaltyProgram, Guid>>();
+                    if (programRepo != null)
+                    {
+                        var program = await programRepo.FindAsync(consolidated.LoyaltyProgramId.Value);
+                        expenseAccountId = program?.ExpenseAccountId;
+                        costCenterId = program?.CostCenterId;
+                    }
+                }
+                expenseAccountId ??= company.DefaultExpenseAccountId;
+                if (expenseAccountId.HasValue && expenseAccountId.Value != Guid.Empty)
+                {
+                    loyaltyRedemption = new LoyaltyRedemptionGlSpec(
+                        expenseAccountId.Value,
+                        consolidated.LoyaltyRedemptionAmount,
+                        consolidated.CostCenterId ?? costCenterId);
+                }
+            }
 
             await _postingOrchestrator.PostSalesInvoiceAsync(
                 consolidated,
                 consolidated.DebitToAccountId,
                 dueDate: consolidated.DueDate,
                 accountCurrency: consolidated.CurrencyCode,
-                exchangeRate: consolidated.ExchangeRate);
+                exchangeRate: consolidated.ExchangeRate,
+                loyaltyRedemption: loyaltyRedemption);
 
             foreach (var sourceId in merged.SourceInvoiceIds)
             {

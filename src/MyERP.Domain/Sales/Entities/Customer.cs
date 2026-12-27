@@ -76,6 +76,9 @@ public class Customer : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Loyalty program for automatic point earning on invoices.</summary>
     public Guid? LoyaltyProgramId { get; set; }
 
+    /// <summary>Customer's current loyalty tier (updated on earn, return, and cancel per ERPNext).</summary>
+    public string? LoyaltyProgramTier { get; set; }
+
     /// <summary>Default payment terms template (auto-applied to invoices for this customer).</summary>
     public Guid? DefaultPaymentTermsTemplateId { get; set; }
 

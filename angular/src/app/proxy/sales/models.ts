@@ -264,6 +264,11 @@ export interface CreateLoyaltyProgramDto {
   name?: string;
   conversionFactor?: number;
   expiryDurationDays?: number;
+  fromDate?: string | null;
+  toDate?: string | null;
+  autoOptIn?: boolean;
+  customerGroupId?: string | null;
+  customerTerritoryId?: string | null;
   expenseAccountId?: string | null;
   costCenterId?: string | null;
   tiers?: LoyaltyProgramTierDto[];
@@ -321,6 +326,7 @@ export interface CreatePosInvoiceDto {
   paymentMethod?: string;
   payments?: PosTenderDto[];
   amountReceived?: number;
+  loyaltyPointsToRedeem?: number;
   currencyCode?: string | null;
   exchangeRate?: number | null;
   postingDate?: string | null;
@@ -626,6 +632,7 @@ export interface CreateUpdateCustomerDto {
   customerGroupId?: string | null;
   territoryId?: string | null;
   loyaltyProgramId?: string | null;
+  loyaltyProgramTier?: string | null;
   defaultPaymentTermsTemplateId?: string | null;
   defaultPriceListId?: string | null;
   restrictToCompanies?: boolean;
@@ -811,6 +818,7 @@ export interface CustomerDto extends FullAuditedEntityDto<string> {
   customerGroupId?: string | null;
   territoryId?: string | null;
   loyaltyProgramId?: string | null;
+  loyaltyProgramTier?: string | null;
   defaultPaymentTermsTemplateId?: string | null;
   defaultPriceListId?: string | null;
   restrictToCompanies?: boolean;
@@ -1715,22 +1723,40 @@ export interface LostQuotationsSummaryDto {
   currency?: string;
 }
 
+export interface CustomerLoyaltyDetailsDto {
+  isEnrolled?: boolean;
+  customerId?: string;
+  programId?: string | null;
+  programName?: string | null;
+  currentTier?: string | null;
+  availablePoints?: number;
+  totalSpent?: number;
+  conversionFactor?: number;
+  redemptionFactor?: number;
+  redemptionValue?: number;
+  wasAutoMatched?: boolean;
+}
+
 export interface LoyaltyBalanceDto {
   customerId?: string;
   programId?: string;
   programName?: string;
   availablePoints?: number;
+  totalSpent?: number;
   currentTier?: string | null;
+  redemptionFactor?: number;
   redemptionValue?: number;
 }
 
 export interface LoyaltyPointEntryDto {
   id?: string;
   points?: number;
+  purchaseAmount?: number;
   postingDate?: string;
   expiryDate?: string | null;
   invoiceType?: string | null;
   invoiceId?: string | null;
+  redeemAgainstId?: string | null;
   tierName?: string | null;
   isExpired?: boolean;
   isEarning?: boolean;
@@ -1742,8 +1768,17 @@ export interface LoyaltyProgramDto extends EntityDto<string> {
   conversionFactor?: number;
   expiryDurationDays?: number;
   isEnabled?: boolean;
+  fromDate?: string | null;
+  toDate?: string | null;
+  autoOptIn?: boolean;
+  customerGroupId?: string | null;
+  customerGroupName?: string | null;
+  customerTerritoryId?: string | null;
+  customerTerritoryName?: string | null;
   expenseAccountId?: string | null;
+  expenseAccountName?: string | null;
   costCenterId?: string | null;
+  costCenterName?: string | null;
   tiers?: LoyaltyProgramTierDto[];
 }
 
@@ -2011,6 +2046,9 @@ export interface PosInvoiceDto extends EntityDto<string> {
   taxAmount?: number;
   grandTotal?: number;
   amountReceived?: number;
+  loyaltyPointsRedeemed?: number;
+  loyaltyRedemptionAmount?: number;
+  loyaltyPointsEarned?: number;
   change?: number;
   baseChange?: number;
   status?: string;
@@ -2531,6 +2569,10 @@ export interface SalesInvoiceDto extends FullAuditedEntityDto<string> {
   amountPaid?: number;
   writeOffAmount?: number;
   totalAdvance?: number;
+  loyaltyPointsRedeemed?: number;
+  loyaltyRedemptionAmount?: number;
+  loyaltyPointsEarned?: number;
+  loyaltyProgramId?: string | null;
   outstandingAmount?: number;
   baseNetTotal?: number;
   baseTaxAmount?: number;
@@ -3325,8 +3367,14 @@ export interface UpdateLoyaltyProgramDto {
   conversionFactor?: number;
   expiryDurationDays?: number;
   isEnabled?: boolean;
+  fromDate?: string | null;
+  toDate?: string | null;
+  autoOptIn?: boolean;
+  customerGroupId?: string | null;
+  customerTerritoryId?: string | null;
   expenseAccountId?: string | null;
   costCenterId?: string | null;
+  tiers?: LoyaltyProgramTierDto[] | null;
 }
 
 export interface UpdateSalesPersonDto {

@@ -79,6 +79,10 @@ public class SalesInvoiceDto : FullAuditedEntityDto<Guid>
     public decimal AmountPaid { get; set; }
     public decimal WriteOffAmount { get; set; }
     public decimal TotalAdvance { get; set; }
+    public int LoyaltyPointsRedeemed { get; set; }
+    public decimal LoyaltyRedemptionAmount { get; set; }
+    public int LoyaltyPointsEarned { get; set; }
+    public Guid? LoyaltyProgramId { get; set; }
     public decimal OutstandingAmount { get; set; }
     public decimal BaseNetTotal { get; set; }
     public decimal BaseTaxAmount { get; set; }

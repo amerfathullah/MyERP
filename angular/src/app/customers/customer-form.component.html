@@ -109,6 +109,16 @@
           </div>
 
           <div class="col-12 col-md-6 mb-3">
+            <label class="form-label" for="loyaltyProgramId">{{ '::LoyaltyProgram' | abpLocalization }}</label>
+            <select id="loyaltyProgramId" class="form-select" formControlName="loyaltyProgramId">
+              <option [ngValue]="null">— {{ '::SelectLoyaltyProgram' | abpLocalization }} —</option>
+              @for (lp of filteredLoyaltyPrograms(); track lp.id) {
+                <option [value]="lp.id">{{ lp.name }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="col-12 col-md-6 mb-3">
             <label class="form-label" for="representsCompanyId">{{ '::RepresentsCompany' | abpLocalization }}</label>
             <select id="representsCompanyId" class="form-select" formControlName="representsCompanyId">
               <option [ngValue]="null">— {{ '::None' | abpLocalization }} —</option>

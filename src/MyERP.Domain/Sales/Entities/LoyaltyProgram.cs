@@ -44,6 +44,21 @@ public class LoyaltyProgram : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Whether this program is active.</summary>
     public bool IsEnabled { get; set; } = true;
 
+    /// <summary>Date from which this program is valid for earning points (null = always started).</summary>
+    public DateTime? FromDate { get; set; }
+
+    /// <summary>Date until which this program is valid for earning points (null = no end date).</summary>
+    public DateTime? ToDate { get; set; }
+
+    /// <summary>Auto opt-in eligible customers (per ERPNext auto_opt_in).</summary>
+    public bool AutoOptIn { get; set; }
+
+    /// <summary>Optional customer group eligibility filter.</summary>
+    public Guid? CustomerGroupId { get; set; }
+
+    /// <summary>Optional customer territory eligibility filter.</summary>
+    public Guid? CustomerTerritoryId { get; set; }
+
     /// <summary>Tiers within this program (higher spend = better rates).</summary>
     public ICollection<LoyaltyProgramTier> Tiers { get; private set; }
         = new List<LoyaltyProgramTier>();
@@ -124,13 +139,75 @@ public class LoyaltyProgram : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
+    /// Replace all tiers on this program (used when editing an existing program).
+    /// </summary>
+    public void ReplaceTiers(
+        IEnumerable<(string TierName, decimal? MinSpent, decimal CollectionFactor, decimal RedemptionFactor)> tiers)
+    {
+        Tiers.Clear();
+        foreach (var tier in tiers)
+        {
+            AddTier(tier.TierName, tier.MinSpent, tier.CollectionFactor, tier.RedemptionFactor);
+        }
+    }
+
+    /// <summary>
+    /// Whether this program is enabled and active on the given posting date
+    /// (per ERPNext sales_invoice/services/loyalty.py: from_date &lt;= posting_date &lt;= to_date).
+    /// </summary>
+    public bool IsActiveOn(DateTime postingDate)
+    {
+        if (!IsEnabled) return false;
+        var day = postingDate.Date;
+        if (FromDate.HasValue && day < FromDate.Value.Date) return false;
+        if (ToDate.HasValue && day > ToDate.Value.Date) return false;
+        return true;
+    }
+
+    /// <summary>
     /// Validate the program configuration.
     /// </summary>
     public void Validate()
     {
+        if (FromDate.HasValue && ToDate.HasValue && FromDate.Value.Date > ToDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "From Date cannot be greater than To Date.");
+        }
+
         if (!Tiers.Any())
             throw new BusinessException("MyERP:03009")
                 .WithData("program", Name);
+
+        var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tier in Tiers)
+        {
+            if (string.IsNullOrWhiteSpace(tier.TierName))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Tier name is required.");
+            }
+            if (!seenNames.Add(tier.TierName.Trim()))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Duplicate tier name '{tier.TierName}'.");
+            }
+            if (tier.MinSpent < 0m)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Tier '{tier.TierName}' minimum spend cannot be negative.");
+            }
+            if (tier.CollectionFactor <= 0m)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Tier '{tier.TierName}' collection factor must be greater than zero.");
+            }
+            if (tier.RedemptionFactor < 0m)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Tier '{tier.TierName}' redemption factor cannot be negative.");
+            }
+        }
 
         // Lowest tier must have min_spent = 0
         var lowestTier = Tiers.OrderBy(t => t.MinSpent).First();
@@ -203,6 +280,9 @@ public class LoyaltyPointEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     /// <summary>Tier at the time of earning.</summary>
     public string? TierName { get; set; }
+
+    /// <summary>Eligible purchase amount in company base currency (per ERPNext loyalty_point_entry.purchase_amount).</summary>
+    public decimal PurchaseAmount { get; set; }
 
     protected LoyaltyPointEntry() { }
 

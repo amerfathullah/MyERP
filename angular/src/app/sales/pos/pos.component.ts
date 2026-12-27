@@ -10,7 +10,8 @@ import { PosService } from '../../proxy/sales/pos.service';
 import { PosOpeningService } from '../../proxy/sales/pos-opening.service';
 import { PosProfileService } from '../../proxy/sales/pos-profile.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
-import type { CustomerDto, PosItemDto, ParentItemGroupDto, PosOpeningDto, PosProfileDto, PosReceiptEmailContentDto } from '../../proxy/sales/models';
+import { LoyaltyProgramService } from '../../proxy/sales/loyalty-program.service';
+import type { CustomerDto, CustomerLoyaltyDetailsDto, PosItemDto, ParentItemGroupDto, PosOpeningDto, PosProfileDto, PosReceiptEmailContentDto } from '../../proxy/sales/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { LinkPickerComponent } from '../../shared/components/link-picker/link-picker.component';
 import { debounceTime, map, Observable, of, Subject } from 'rxjs';
@@ -58,6 +59,7 @@ export class PosComponent implements OnInit, OnDestroy {
   private posOpeningService = inject(PosOpeningService);
   private posProfileService = inject(PosProfileService);
   private customerService = inject(CustomerService, { optional: true });
+  private loyaltyProgramService = inject(LoyaltyProgramService, { optional: true });
   private configState = inject(ConfigStateService);
   private companyContext = inject(CompanyContextService);
   private route = inject(ActivatedRoute);
@@ -97,9 +99,11 @@ export class PosComponent implements OnInit, OnDestroy {
   selectedPaymentMode = signal<string>('');
   totalPaid = computed(() => this.payments.reduce((s, p) => s + (p.amount || 0), 0));
 
-  // Customer
+  // Customer & Loyalty
   customerId: string | null = null;
   customerName = '';
+  customerLoyalty = signal<CustomerLoyaltyDetailsDto | null>(null);
+  loyaltyPointsToRedeem = 0;
   customerSearchFn = (filter: string): Observable<CustomerDto[]> =>
     this.customerService?.getList({ filter, companyId: this.companyId || undefined, skipCount: 0, maxResultCount: 20, sorting: '' } as any)
       .pipe(map(res => res.items ?? [])) ?? of([]);
@@ -390,10 +394,46 @@ export class PosComponent implements OnInit, OnDestroy {
     this.discountTotal = round2(this.cart.reduce((s, c) => s + (c.qty * c.rate - c.amount), 0));
     this.grandTotal = round2(this.netTotal + this.taxTotal);
 
-    // Keep a single payment row on the grand total until the cashier types another amount
+    // Keep a single payment row on the net payable total until the cashier types another amount
+    const payable = this.payableAfterLoyalty;
     if (this.payments.length === 1 && (this.payments[0].amount === 0 || this.payments[0].amount === previousTotal)) {
-      this.payments[0].amount = this.grandTotal;
+      this.payments[0].amount = payable;
     }
+  }
+
+  onCustomerSelected(customer: CustomerDto | null): void {
+    this.customerName = customer?.name ?? '';
+    this.loyaltyPointsToRedeem = 0;
+    const custId = customer?.id ?? this.customerId;
+    if (!custId) {
+      this.customerLoyalty.set(null);
+      return;
+    }
+    this.loyaltyProgramService?.getCustomerProgramDetails(custId, this.companyId || undefined).subscribe({
+      next: details => this.customerLoyalty.set(details?.isEnrolled ? details : null),
+      error: () => this.customerLoyalty.set(null),
+    });
+  }
+
+  onLoyaltyPointsChange(points: number): void {
+    const maxPts = this.customerLoyalty()?.availablePoints ?? 0;
+    const clamped = Math.max(0, Math.min(Math.floor(Number(points) || 0), maxPts));
+    this.loyaltyPointsToRedeem = clamped;
+    if (this.payments.length === 1) {
+      this.payments[0].amount = this.payableAfterLoyalty;
+    }
+  }
+
+  get loyaltyRedemptionAmount(): number {
+    const pts = this.loyaltyPointsToRedeem || 0;
+    const factor = this.customerLoyalty()?.redemptionFactor ?? 0;
+    if (pts <= 0 || factor <= 0) return 0;
+    return Math.min(this.round2(this.grandTotal), this.round2(pts * factor));
+  }
+
+  get payableAfterLoyalty(): number {
+    const remaining = this.round2(this.grandTotal - this.loyaltyRedemptionAmount);
+    return remaining > 0 ? remaining : 0;
   }
 
   // Payment methods
@@ -417,25 +457,25 @@ export class PosComponent implements OnInit, OnDestroy {
     return Math.round((value + Number.EPSILON) * 100) / 100;
   }
 
-  /** Per ERPNext commits 4daded7285, 8ded1a28a7, f5535ffbdc: change exists only when paid + write-off strictly exceeds grand total. */
+  /** Per ERPNext commits 4daded7285, 8ded1a28a7, f5535ffbdc: change exists only when paid + write-off strictly exceeds payable total. */
   get hasChange(): boolean {
     const paid = this.round2(this.payments.reduce((s, p) => s + (p.amount || 0), 0));
-    const total = this.round2(this.grandTotal);
+    const total = this.payableAfterLoyalty;
     return this.round2(paid + (this.writeOffAmount || 0)) > total;
   }
 
-  /** Per ERPNext commits 0548448122, 7b255d1b94, 4daded7285: compare rounded split payment + write-off against grand total and deduct change adjustment. */
+  /** Per ERPNext commits 0548448122, 7b255d1b94, 4daded7285: compare rounded split payment + write-off against payable total and deduct change adjustment. */
   get changeAmount(): number {
     if (!this.hasChange) return 0;
     const paid = this.round2(this.payments.reduce((s, p) => s + (p.amount || 0), 0));
-    const total = this.round2(this.grandTotal);
+    const total = this.payableAfterLoyalty;
     return this.round2(paid + (this.writeOffAmount || 0) - total - (this.changeAdjustment || 0));
   }
 
   get outstandingAmount(): number {
     if (this.hasChange) return 0;
     const paid = this.round2(this.payments.reduce((s, p) => s + (p.amount || 0), 0));
-    const total = this.round2(this.grandTotal);
+    const total = this.payableAfterLoyalty;
     const remaining = this.round2(total - paid - (this.writeOffAmount || 0));
     return remaining > 0 ? remaining : 0;
   }
@@ -516,6 +556,8 @@ export class PosComponent implements OnInit, OnDestroy {
     this.selectedPaymentMode.set('');
     this.customerId = null;
     this.customerName = '';
+    this.customerLoyalty.set(null);
+    this.loyaltyPointsToRedeem = 0;
     this.netTotal = 0;
     this.taxTotal = 0;
     this.discountTotal = 0;
@@ -602,6 +644,7 @@ export class PosComponent implements OnInit, OnDestroy {
         .map(p => ({ modeName: p.mode, amount: p.amount })),
       paymentMethod: this.payments[0]?.mode ?? 'Cash',
       amountReceived: this.payments.reduce((s, p) => s + (p.amount || 0), 0),
+      loyaltyPointsToRedeem: this.loyaltyPointsToRedeem > 0 ? this.loyaltyPointsToRedeem : 0,
     }).subscribe({
       next: (result) => {
         this.isProcessing = false;

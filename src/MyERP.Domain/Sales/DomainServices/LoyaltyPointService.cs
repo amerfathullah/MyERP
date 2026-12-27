@@ -49,7 +49,9 @@ public class LoyaltyPointService : DomainService
         Guid? tenantId = null)
     {
         var program = await _programRepository.GetAsync(loyaltyProgramId);
-        if (!program.IsEnabled) return null;
+        if (!program.IsActiveOn(postingDate)) return null;
+        if (companyId != Guid.Empty && program.CompanyId != Guid.Empty && program.CompanyId != companyId)
+            return null;
 
         var tier = program.DetermineTier(totalSpent, eligibleAmount);
         var points = program.CalculatePointsEarned(eligibleAmount, tier);
@@ -66,10 +68,11 @@ public class LoyaltyPointService : DomainService
         {
             InvoiceType = invoiceType,
             InvoiceId = invoiceId,
-            TierName = tier.TierName
+            TierName = tier.TierName,
+            PurchaseAmount = eligibleAmount
         };
 
-        await _entryRepository.InsertAsync(entry);
+        await _entryRepository.InsertAsync(entry, autoSave: true);
         return entry;
     }
 
@@ -100,6 +103,18 @@ public class LoyaltyPointService : DomainService
         }
 
         var program = await _programRepository.GetAsync(loyaltyProgramId);
+        if (!program.IsEnabled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Loyalty Program '{program.Name}' is disabled.");
+        }
+        if (companyId != Guid.Empty && program.CompanyId != Guid.Empty && program.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("programCompany", program.CompanyId)
+                .WithData("transactionCompany", companyId)
+                .WithData("detail", "The Loyalty Program isn't valid for the selected company.");
+        }
         // Per ERPNext PR #62208 / commit 25d099ca26: cross-doctype redemption allowed, but skip points earned by current invoice
         var availablePoints = await GetAvailablePointsAsync(customerId, loyaltyProgramId, postingDate, invoiceId);
 
@@ -117,13 +132,15 @@ public class LoyaltyPointService : DomainService
         var postingDay = postingDate.Date;
         var postingNextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var query = await _entryRepository.GetQueryableAsync();
+        // Per ERPNext get_loyalty_point_entries: consume soonest-expiring points first, breaking ties by posting_date.
         var earnEntries = query
             .Where(e => e.CustomerId == customerId
                 && e.LoyaltyProgramId == loyaltyProgramId
                 && e.Points > 0
                 && e.PostingDate < postingNextDay
                 && (!e.ExpiryDate.HasValue || e.ExpiryDate.Value >= postingDay))
-            .OrderBy(e => e.PostingDate)
+            .OrderBy(e => e.ExpiryDate ?? DateTime.MaxValue)
+            .ThenBy(e => e.PostingDate)
             .ToList();
 
         var remaining = pointsToRedeem;
@@ -155,7 +172,7 @@ public class LoyaltyPointService : DomainService
                 RedeemAgainstId = earnEntry.Id
             };
 
-            await _entryRepository.InsertAsync(redemptionEntry);
+            await _entryRepository.InsertAsync(redemptionEntry, autoSave: true);
             lastEntryId = redemptionEntry.Id;
             remaining -= redeemFromEntry;
         }
@@ -252,7 +269,7 @@ public class LoyaltyPointService : DomainService
 
         foreach (var entry in entries)
         {
-            await _entryRepository.DeleteAsync(entry);
+            await _entryRepository.DeleteAsync(entry, autoSave: true);
         }
 
         return entries.Count;
@@ -271,17 +288,74 @@ public class LoyaltyPointService : DomainService
 
     public virtual async Task<decimal> GetTotalSpentAsync(Guid customerId, Guid loyaltyProgramId)
     {
-        // Total spent is approximated by sum of earned points × conversion factor
-        // In production, this would query actual invoice totals
+        // Per ERPNext get_loyalty_details (include_expired_entry=True): sum actual purchase_amount
+        // across all earning entries (including expired entries) for cumulative tier spend.
+        // Legacy rows without PurchaseAmount fall back to Points * ConversionFactor.
         var query = await _entryRepository.GetQueryableAsync();
-        var totalPoints = query
+        var earnRows = query
             .Where(e => e.CustomerId == customerId
                 && e.LoyaltyProgramId == loyaltyProgramId
                 && e.Points > 0)
-            .Sum(e => e.Points);
+            .Select(e => new { e.Points, e.PurchaseAmount })
+            .ToList();
 
-        var program = await _programRepository.GetAsync(loyaltyProgramId);
-        return totalPoints * program.ConversionFactor;
+        if (earnRows.Count == 0) return 0m;
+
+        var needsFallback = earnRows.Any(r => r.PurchaseAmount <= 0m);
+        var conversionFactor = needsFallback
+            ? (await _programRepository.GetAsync(loyaltyProgramId)).ConversionFactor
+            : 0m;
+
+        return earnRows.Sum(r => r.PurchaseAmount > 0m ? r.PurchaseAmount : r.Points * conversionFactor);
+    }
+
+    /// <summary>
+    /// Resolves the active Loyalty Program for a customer on <paramref name="postingDate"/>.
+    /// Uses <see cref="Customer.LoyaltyProgramId"/> when set; otherwise checks active <c>AutoOptIn</c>
+    /// programs matching company, date range, and optional customer group/territory, returning the
+    /// program only when exactly one matches (per ERPNext <c>get_loyalty_programs</c>).
+    /// </summary>
+    public virtual async Task<(LoyaltyProgram? Program, bool WasAutoMatched)> ResolveProgramForCustomerAsync(
+        Customer customer,
+        Guid companyId,
+        DateTime postingDate)
+    {
+        if (customer.LoyaltyProgramId.HasValue)
+        {
+            var enrolled = await _programRepository.FindAsync(customer.LoyaltyProgramId.Value);
+            return (enrolled, false);
+        }
+
+        var query = await _programRepository.GetQueryableAsync();
+        var candidates = query
+            .Where(p => p.CompanyId == companyId && p.IsEnabled && p.AutoOptIn)
+            .ToList()
+            .Where(p => p.IsActiveOn(postingDate)
+                && (!p.CustomerGroupId.HasValue || p.CustomerGroupId == customer.CustomerGroupId)
+                && (!p.CustomerTerritoryId.HasValue || p.CustomerTerritoryId == customer.TerritoryId))
+            .ToList();
+
+        if (candidates.Count == 1)
+        {
+            return (candidates[0], true);
+        }
+
+        return (null, false);
+    }
+
+    /// <summary>
+    /// Recalculates and returns the customer's current loyalty tier name based on cumulative spend
+    /// (supports both tier promotion on earn and demotion on cancel/return per ERPNext
+    /// <c>_set_loyalty_program_tier</c>).
+    /// </summary>
+    public virtual async Task<string?> RecalculateCustomerTierAsync(Guid customerId, Guid loyaltyProgramId)
+    {
+        var program = await _programRepository.FindAsync(loyaltyProgramId);
+        if (program == null || !program.Tiers.Any())
+            return null;
+
+        var totalSpent = await GetTotalSpentAsync(customerId, loyaltyProgramId);
+        return program.DetermineTier(totalSpent, 0m).TierName;
     }
 
     /// <summary>

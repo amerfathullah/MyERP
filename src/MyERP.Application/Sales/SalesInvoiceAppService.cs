@@ -477,7 +477,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 i.IssueDate,
                 i.DueDate,
                 i.ExchangeRate,
-                Outstanding = i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance,
+                Outstanding = i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance - i.LoyaltyRedemptionAmount,
             })
             .ToList();
 
@@ -1201,41 +1201,93 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         }
 
         // Apply loyalty points redemption if requested
+        if (input.LoyaltyPointsToRedeem < 0)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("requested", input.LoyaltyPointsToRedeem)
+                .WithData("detail", "Loyalty Points to redeem must be greater than 0.");
+        }
+
         if (input.LoyaltyPointsToRedeem > 0 && !input.IsReturn)
         {
             var customer = await _customerRepository.GetAsync(input.CustomerId);
+            var loyaltyService = LazyServiceProvider.LazyGetService<LoyaltyPointService>();
+            Sales.Entities.LoyaltyProgram? program = null;
+
             if (customer.LoyaltyProgramId.HasValue)
             {
                 var programRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.LoyaltyProgram, Guid>>();
-                var program = await programRepo.GetAsync(customer.LoyaltyProgramId.Value);
+                program = await programRepo.GetAsync(customer.LoyaltyProgramId.Value);
+            }
+            else if (loyaltyService != null)
+            {
+                var resolved = await loyaltyService.ResolveProgramForCustomerAsync(customer, invoice.CompanyId, invoice.IssueDate);
+                program = resolved.Program;
+            }
 
-                // Determine customer's actual tier from cumulative spend (matching RedeemPointsAsync)
-                var loyaltyService = LazyServiceProvider.LazyGetService<LoyaltyPointService>();
-                Sales.Entities.LoyaltyProgramTier? tier = null;
-                if (program.Tiers.Any())
+            if (program == null)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Customer isn't enrolled in any Loyalty Program.");
+            }
+
+            if (!program.IsEnabled)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Loyalty Program '{program.Name}' is disabled.");
+            }
+
+            if (invoice.CompanyId != Guid.Empty && program.CompanyId != Guid.Empty && program.CompanyId != invoice.CompanyId)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("programCompany", program.CompanyId)
+                    .WithData("transactionCompany", invoice.CompanyId)
+                    .WithData("detail", "The Loyalty Program isn't valid for the selected company.");
+            }
+
+            if (loyaltyService != null)
+            {
+                var availablePoints = await loyaltyService.GetAvailablePointsAsync(customer.Id, program.Id, invoice.IssueDate);
+                if (input.LoyaltyPointsToRedeem > availablePoints)
                 {
-                    var totalSpent = loyaltyService != null
-                        ? await loyaltyService.GetTotalSpentAsync(customer.Id, customer.LoyaltyProgramId.Value)
-                        : 0m;
-                    tier = program.DetermineTier(totalSpent, 0m);
+                    throw new Volo.Abp.BusinessException("MyERP:03011")
+                        .WithData("requested", input.LoyaltyPointsToRedeem)
+                        .WithData("available", availablePoints);
+                }
+            }
+
+            // Determine customer's actual tier from cumulative spend (matching RedeemPointsAsync)
+            Sales.Entities.LoyaltyProgramTier? tier = null;
+            if (program.Tiers.Any())
+            {
+                var totalSpent = loyaltyService != null
+                    ? await loyaltyService.GetTotalSpentAsync(customer.Id, program.Id)
+                    : 0m;
+                tier = program.DetermineTier(totalSpent, 0m);
+            }
+
+            if (tier != null)
+            {
+                // CalculateRedemptionValue is in company currency; convert to invoice currency before validating
+                var baseRedemptionValue = program.CalculateRedemptionValue(input.LoyaltyPointsToRedeem, tier);
+                var invoiceFx = invoice.ExchangeRate > 0m ? invoice.ExchangeRate : 1m;
+                var redemptionValue = Math.Round(baseRedemptionValue / invoiceFx, 2, MidpointRounding.AwayFromZero);
+
+                // Per ERPNext validate_loyalty_points: loyalty amount cannot exceed invoice total
+                var effectiveTotal = (!invoice.DisableRoundedTotal && invoice.RoundedTotal != 0m)
+                    ? invoice.RoundedTotal
+                    : invoice.GrandTotal;
+                if (redemptionValue > effectiveTotal)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("redemptionValue", redemptionValue)
+                        .WithData("invoiceTotal", effectiveTotal)
+                        .WithData("detail", "You can't redeem Loyalty Points having more value than the Total Amount.");
                 }
 
-                if (tier != null)
-                {
-                    // CalculateRedemptionValue is in company currency; convert to invoice currency before capping
-                    var baseRedemptionValue = program.CalculateRedemptionValue(input.LoyaltyPointsToRedeem, tier);
-                    var invoiceFx = invoice.ExchangeRate > 0m ? invoice.ExchangeRate : 1m;
-                    var redemptionValue = Math.Round(baseRedemptionValue / invoiceFx, 2, MidpointRounding.AwayFromZero);
-
-                    // Cap at grand_total to avoid negative payable (per gotcha #109)
-                    var maxRedeemable = invoice.GrandTotal;
-                    if (redemptionValue > maxRedeemable)
-                        redemptionValue = maxRedeemable;
-
-                    invoice.LoyaltyPointsRedeemed = input.LoyaltyPointsToRedeem;
-                    invoice.LoyaltyRedemptionAmount = redemptionValue;
-                    invoice.LoyaltyProgramId = customer.LoyaltyProgramId;
-                }
+                invoice.LoyaltyPointsRedeemed = input.LoyaltyPointsToRedeem;
+                invoice.LoyaltyRedemptionAmount = redemptionValue;
+                invoice.LoyaltyProgramId = program.Id;
             }
         }
 
@@ -2118,7 +2170,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         await _repository.UpdateAsync(invoice, autoSave: true);
 
         // Loyalty Points: redeem points if specified on invoice (deduct from customer balance)
-        if (invoice.LoyaltyPointsRedeemed > 0 && invoice.LoyaltyProgramId.HasValue && !invoice.IsReturn)
+        if (invoice.LoyaltyPointsRedeemed > 0 && invoice.LoyaltyProgramId.HasValue && !invoice.IsReturn && !invoice.IsConsolidated)
         {
             var loyaltyService = LazyServiceProvider.LazyGetRequiredService<LoyaltyPointService>();
             await loyaltyService.RedeemPointsAsync(
@@ -2128,37 +2180,51 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 invoiceType: "SalesInvoice", invoiceId: invoice.Id, tenantId: invoice.TenantId);
         }
 
-        // Loyalty Points: earn points on non-return, non-consolidated invoices
-        if (!invoice.IsReturn)
+        // Loyalty Points: earn points on non-return, non-consolidated, non-intercompany invoices
+        if (!invoice.IsReturn && !invoice.IsConsolidated)
         {
             var customer = await _customerRepository.GetAsync(invoice.CustomerId);
-            if (customer.LoyaltyProgramId.HasValue)
+            if (!customer.RepresentsCompanyId.HasValue)
             {
                 var loyaltyService = LazyServiceProvider.LazyGetRequiredService<LoyaltyPointService>();
+                var (program, wasAutoMatched) = await loyaltyService.ResolveProgramForCustomerAsync(
+                    customer, invoice.CompanyId, invoice.IssueDate);
 
-                // Eligible amount = (grand_total - loyalty_amount) - returned_amount in company currency
-                // (per ERPNext sales_invoice/services/loyalty.py make_loyalty_point_entry):
-                // subtract redeemed loyalty discount so points are never earned on redeemed amounts,
-                // and subtract submitted return invoices referencing this one.
-                var invoiceQuery = await _repository.GetQueryableAsync();
-                var returnedAmount = -invoiceQuery
-                    .Where(i => i.ReturnAgainstId == invoice.Id
-                        && i.IsReturn
-                        && i.Status == Core.DocumentStatus.Posted)
-                    .Select(i => new { i.GrandTotal, i.ExchangeRate })
-                    .ToList()
-                    .Sum(i => i.GrandTotal * (i.ExchangeRate > 0m ? i.ExchangeRate : 1m));
-                var eligibleAmount = CalculateLoyaltyEligibleBaseAmount(
-                    invoice.GrandTotal,
-                    invoice.LoyaltyRedemptionAmount,
-                    invoice.ExchangeRate,
-                    returnedAmount);
-                var totalSpent = await loyaltyService.GetTotalSpentAsync(customer.Id, customer.LoyaltyProgramId.Value);
+                if (program != null)
+                {
+                    // Per ERPNext get_loyalty_programs / set_loyalty_program: permanently opt-in customer on single auto-match
+                    if (wasAutoMatched && !customer.LoyaltyProgramId.HasValue)
+                    {
+                        customer.LoyaltyProgramId = program.Id;
+                    }
 
-                await loyaltyService.EarnPointsAsync(
-                    customer.LoyaltyProgramId.Value, customer.Id, invoice.CompanyId,
-                    eligibleAmount, totalSpent, invoice.IssueDate,
-                    invoiceType: "SalesInvoice", invoiceId: invoice.Id, tenantId: invoice.TenantId);
+                    var returnedAmount = await GetSubmittedReturnBaseAmountAsync(invoice.Id);
+                    var eligibleAmount = CalculateLoyaltyEligibleBaseAmount(
+                        invoice.GrandTotal,
+                        invoice.LoyaltyRedemptionAmount,
+                        invoice.ExchangeRate,
+                        returnedAmount);
+                    var totalSpent = await loyaltyService.GetTotalSpentAsync(customer.Id, program.Id);
+
+                    var earnedEntry = await loyaltyService.EarnPointsAsync(
+                        program.Id, customer.Id, invoice.CompanyId,
+                        eligibleAmount, totalSpent, invoice.IssueDate,
+                        invoiceType: "SalesInvoice", invoiceId: invoice.Id, tenantId: invoice.TenantId);
+
+                    if (earnedEntry != null)
+                    {
+                        invoice.LoyaltyProgramId ??= program.Id;
+                        invoice.LoyaltyPointsEarned = earnedEntry.Points;
+                        await _repository.UpdateAsync(invoice, autoSave: true);
+
+                        customer.LoyaltyProgramTier = earnedEntry.TierName;
+                        await _customerRepository.UpdateAsync(customer, autoSave: true);
+                    }
+                    else if (wasAutoMatched && customer.LoyaltyProgramId == program.Id)
+                    {
+                        await _customerRepository.UpdateAsync(customer, autoSave: true);
+                    }
+                }
             }
 
             // Inter-Company: create corresponding PI in target company if customer represents another company
@@ -2168,6 +2234,12 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 await interCompanyService.CreatePurchaseInvoiceFromSalesInvoiceAsync(
                     invoice.Id, customer.RepresentsCompanyId.Value, invoice.TenantId);
             }
+        }
+        else if (invoice.IsReturn && invoice.ReturnAgainstId.HasValue && !invoice.IsConsolidated)
+        {
+            // Per ERPNext sales_invoice.py: on return submit, recompute original invoice's earned loyalty points
+            // net of all active returns (blocks if original earned points were already redeemed).
+            await RecomputeOriginalInvoiceLoyaltyAsync(invoice.ReturnAgainstId.Value);
         }
 
         // Auto-insert Item Prices from transaction rates
@@ -2321,7 +2393,8 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                     excludeSalesInvoiceId: invoice.Id);
             }
         }
-        if (customer.LoyaltyProgramId.HasValue)
+        var loyaltyProgramIdForCancel = invoice.LoyaltyProgramId ?? customer.LoyaltyProgramId;
+        if (loyaltyProgramIdForCancel.HasValue)
         {
             var loyaltyService = LazyServiceProvider.LazyGetRequiredService<LoyaltyPointService>();
             if (await loyaltyService.HasPointsBeenRedeemedAsync(invoice.Id, "SalesInvoice"))
@@ -2339,10 +2412,25 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         invoice.Cancel();
 
         // Remove earned and redeemed loyalty point entries for this invoice (ERPNext delete_loyalty_point_entry)
-        if (customer.LoyaltyProgramId.HasValue || invoice.LoyaltyProgramId.HasValue || invoice.LoyaltyPointsRedeemed > 0)
+        // and recalculate customer tier (supports tier demotion).
+        if (loyaltyProgramIdForCancel.HasValue || invoice.LoyaltyPointsRedeemed > 0 || invoice.LoyaltyPointsEarned > 0)
         {
             var loyaltyService = LazyServiceProvider.LazyGetRequiredService<LoyaltyPointService>();
             await loyaltyService.DeleteEntriesForInvoiceAsync(invoice.Id, "SalesInvoice", invoice.InvoiceNumber);
+            invoice.LoyaltyPointsEarned = 0;
+
+            if (loyaltyProgramIdForCancel.HasValue)
+            {
+                customer.LoyaltyProgramTier = await loyaltyService.RecalculateCustomerTierAsync(
+                    customer.Id, loyaltyProgramIdForCancel.Value);
+                await _customerRepository.UpdateAsync(customer, autoSave: true);
+            }
+        }
+
+        // Per ERPNext sales_invoice.py: on return cancel, restore original invoice's earned loyalty points
+        if (invoice.IsReturn && invoice.ReturnAgainstId.HasValue && !invoice.IsConsolidated)
+        {
+            await RecomputeOriginalInvoiceLoyaltyAsync(invoice.ReturnAgainstId.Value, excludeReturnInvoiceId: invoice.Id);
         }
 
         // Reverse credit note reduction on original invoice outstanding
@@ -3315,12 +3403,89 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         decimal invoiceGrandTotal,
         decimal loyaltyRedemptionAmount,
         decimal invoiceExchangeRate,
-        decimal returnedBaseAmount)
+        decimal returnedBaseAmount = 0m)
     {
         var fx = invoiceExchangeRate > 0m ? invoiceExchangeRate : 1m;
         var baseGrandTotal = invoiceGrandTotal * fx;
         var baseLoyaltyRedeemed = loyaltyRedemptionAmount * fx;
         return Math.Max(0m, Math.Round(baseGrandTotal - baseLoyaltyRedeemed - returnedBaseAmount, 2, MidpointRounding.AwayFromZero));
+    }
+
+    private async Task<decimal> GetSubmittedReturnBaseAmountAsync(Guid originalInvoiceId, Guid? excludeReturnInvoiceId = null)
+    {
+        var invoiceQuery = await _repository.GetQueryableAsync();
+        var returns = invoiceQuery
+            .Where(i => i.ReturnAgainstId == originalInvoiceId
+                && i.IsReturn
+                && (i.Status == Core.DocumentStatus.Submitted || i.Status == Core.DocumentStatus.Posted))
+            .Select(i => new { i.Id, i.GrandTotal, i.ExchangeRate })
+            .ToList();
+
+        if (excludeReturnInvoiceId.HasValue)
+        {
+            returns = returns.Where(r => r.Id != excludeReturnInvoiceId.Value).ToList();
+        }
+
+        return returns.Sum(i => Math.Abs(i.GrandTotal) * (i.ExchangeRate > 0m ? i.ExchangeRate : 1m));
+    }
+
+    /// <summary>
+    /// Recomputes earned loyalty points on the original Sales Invoice when a Return / Credit Note
+    /// is submitted or cancelled (per ERPNext sales_invoice.py: delete_loyalty_point_entry + make_loyalty_point_entry).
+    /// </summary>
+    private async Task RecomputeOriginalInvoiceLoyaltyAsync(Guid originalInvoiceId, Guid? excludeReturnInvoiceId = null)
+    {
+        var original = await _repository.FindAsync(originalInvoiceId);
+        if (original == null || original.IsReturn || original.IsConsolidated)
+            return;
+
+        var origCustomer = await _customerRepository.FindAsync(original.CustomerId);
+        var programId = original.LoyaltyProgramId ?? origCustomer?.LoyaltyProgramId;
+        if (origCustomer == null || !programId.HasValue || origCustomer.RepresentsCompanyId.HasValue)
+            return;
+
+        var loyaltyService = LazyServiceProvider.LazyGetService<LoyaltyPointService>();
+        if (loyaltyService == null)
+            return;
+
+        var entryRepo = LazyServiceProvider.LazyGetService<IRepository<LoyaltyPointEntry, Guid>>();
+        if (entryRepo == null)
+            return;
+
+        if (await loyaltyService.HasPointsBeenRedeemedAsync(original.Id, "SalesInvoice"))
+        {
+            throw new Volo.Abp.BusinessException("MyERP:03014")
+                .WithData("invoiceNumber", original.InvoiceNumber);
+        }
+
+        var entryQuery = await entryRepo.GetQueryableAsync();
+        var oldEarnEntries = entryQuery
+            .Where(e => e.InvoiceId == original.Id && e.InvoiceType == "SalesInvoice" && e.Points > 0)
+            .ToList();
+        foreach (var oldEntry in oldEarnEntries)
+        {
+            await entryRepo.DeleteAsync(oldEntry, autoSave: true);
+        }
+
+        var returnedBase = await GetSubmittedReturnBaseAmountAsync(original.Id, excludeReturnInvoiceId);
+        var eligibleAmount = CalculateLoyaltyEligibleBaseAmount(
+            original.GrandTotal,
+            original.LoyaltyRedemptionAmount,
+            original.ExchangeRate,
+            returnedBase);
+
+        var totalSpent = await loyaltyService.GetTotalSpentAsync(origCustomer.Id, programId.Value);
+        var newEntry = await loyaltyService.EarnPointsAsync(
+            programId.Value, origCustomer.Id, original.CompanyId,
+            eligibleAmount, totalSpent, original.IssueDate,
+            invoiceType: "SalesInvoice", invoiceId: original.Id, tenantId: original.TenantId);
+
+        original.LoyaltyPointsEarned = newEntry?.Points ?? 0;
+        await _repository.UpdateAsync(original, autoSave: true);
+
+        origCustomer.LoyaltyProgramTier = newEntry?.TierName
+            ?? await loyaltyService.RecalculateCustomerTierAsync(origCustomer.Id, programId.Value);
+        await _customerRepository.UpdateAsync(origCustomer, autoSave: true);
     }
 }
 

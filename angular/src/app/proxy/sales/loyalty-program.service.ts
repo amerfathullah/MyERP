@@ -1,4 +1,4 @@
-import type { CreateLoyaltyProgramDto, LoyaltyBalanceDto, LoyaltyPointEntryDto, LoyaltyProgramDto, UpdateLoyaltyProgramDto } from './models';
+import type { CreateLoyaltyProgramDto, CustomerLoyaltyDetailsDto, LoyaltyBalanceDto, LoyaltyPointEntryDto, LoyaltyProgramDto, UpdateLoyaltyProgramDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedAndSortedResultRequestDto, PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -48,6 +48,16 @@ export class LoyaltyProgramService {
       headers: { Accept: 'application/json' },
       url: '/api/app/loyalty-program/customer-balance',
       params: { customerId, programId },
+    },
+      { apiName: this.apiName,...config });
+
+
+  getCustomerProgramDetails = (customerId: string, companyId?: string, asOfDate?: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, CustomerLoyaltyDetailsDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/loyalty-program/customer-program-details',
+      params: { customerId, companyId, asOfDate },
     },
       { apiName: this.apiName,...config });
   

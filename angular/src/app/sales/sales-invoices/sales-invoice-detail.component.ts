@@ -572,14 +572,19 @@ export class SalesInvoiceDetailComponent implements OnInit {
   getOutstandingAmount(): number {
     if (!this.invoice) return 0;
     const inv = this.invoice as any;
-    const outstanding = (inv.grandTotal ?? 0) - (inv.amountPaid ?? 0) - (inv.writeOffAmount ?? 0) - (inv.totalAdvance ?? 0);
+    const outstanding = (inv.grandTotal ?? 0)
+      - (inv.amountPaid ?? 0)
+      - (inv.writeOffAmount ?? 0)
+      - (inv.totalAdvance ?? 0)
+      - (inv.loyaltyRedemptionAmount ?? 0);
     return Math.max(0, outstanding);
   }
 
   getPaymentPercent(): number {
     if (!this.invoice || !this.invoice.grandTotal || this.invoice.grandTotal <= 0) return 0;
-    const paid = (this.invoice as any).amountPaid ?? 0;
-    return Math.min(100, (paid / this.invoice.grandTotal) * 100);
+    const inv = this.invoice as any;
+    const settled = (inv.amountPaid ?? 0) + (inv.writeOffAmount ?? 0) + (inv.totalAdvance ?? 0) + (inv.loyaltyRedemptionAmount ?? 0);
+    return Math.min(100, (settled / this.invoice.grandTotal) * 100);
   }
 
   /** LHDN QR code image URL generated from verification portal URL (per myinvois createxml.py) */

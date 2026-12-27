@@ -48,6 +48,8 @@ public class CreatePosInvoiceDto
     public List<PosTenderDto> Payments { get; set; } = new();
 
     public decimal AmountReceived { get; set; }
+    /// <summary>Optional loyalty points to redeem at POS checkout.</summary>
+    public int LoyaltyPointsToRedeem { get; set; }
     [StringLength(SalesInvoiceConsts.MaxCurrencyCodeLength)]
     public string? CurrencyCode { get; set; }
     public decimal? ExchangeRate { get; set; }
@@ -90,6 +92,9 @@ public class PosInvoiceDto : EntityDto<Guid>
     public decimal TaxAmount { get; set; }
     public decimal GrandTotal { get; set; }
     public decimal AmountReceived { get; set; }
+    public int LoyaltyPointsRedeemed { get; set; }
+    public decimal LoyaltyRedemptionAmount { get; set; }
+    public int LoyaltyPointsEarned { get; set; }
     public decimal Change { get; set; }
     public decimal BaseChange { get; set; }
     public string Status { get; set; } = null!;

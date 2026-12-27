@@ -30,6 +30,7 @@ public class CustomerDto : FullAuditedEntityDto<Guid>
     public Guid? CustomerGroupId { get; set; }
     public Guid? TerritoryId { get; set; }
     public Guid? LoyaltyProgramId { get; set; }
+    public string? LoyaltyProgramTier { get; set; }
     public Guid? DefaultPaymentTermsTemplateId { get; set; }
     public Guid? DefaultPriceListId { get; set; }
     public bool RestrictToCompanies { get; set; }

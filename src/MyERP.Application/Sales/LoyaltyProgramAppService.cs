@@ -32,7 +32,9 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
     public async Task<LoyaltyProgramDto> GetAsync(Guid id)
     {
         var program = await _repository.GetAsync(id);
-        return ObjectMapper.Map<LoyaltyProgram, LoyaltyProgramDto>(program);
+        var dto = ObjectMapper.Map<LoyaltyProgram, LoyaltyProgramDto>(program);
+        await EnrichProgramDtosAsync(new[] { dto });
+        return dto;
     }
 
     public async Task<PagedResultDto<LoyaltyProgramDto>> GetListAsync(PagedAndSortedResultRequestDto input)
@@ -42,7 +44,9 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
         var list = query.OrderBy(x => x.Name)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
 
-        return new PagedResultDto<LoyaltyProgramDto>(count, list.Select(x => ObjectMapper.Map<LoyaltyProgram, LoyaltyProgramDto>(x)).ToList());
+        var dtos = list.Select(x => ObjectMapper.Map<LoyaltyProgram, LoyaltyProgramDto>(x)).ToList();
+        await EnrichProgramDtosAsync(dtos);
+        return new PagedResultDto<LoyaltyProgramDto>(count, dtos);
     }
 
     [Authorize(MyERPPermissions.LoyaltyPrograms.Create)]
@@ -71,10 +75,17 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
             input.Name,
             input.ConversionFactor,
             input.ExpiryDurationDays,
-            CurrentTenant.Id);
+            CurrentTenant.Id)
+        {
+            FromDate = input.FromDate,
+            ToDate = input.ToDate,
+            AutoOptIn = input.AutoOptIn,
+            CustomerGroupId = input.CustomerGroupId,
+            CustomerTerritoryId = input.CustomerTerritoryId,
+            ExpenseAccountId = input.ExpenseAccountId,
+            CostCenterId = input.CostCenterId,
+        };
 
-        program.ExpenseAccountId = input.ExpenseAccountId;
-        program.CostCenterId = input.CostCenterId;
         await ValidateExpenseAccountAsync(program.CompanyId, program.ExpenseAccountId);
         await ValidateCostCenterAsync(program.CompanyId, program.CostCenterId);
 
@@ -94,7 +105,9 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
             CurrentUser.Id,
             $"Loyalty program '{program.Name}' created with {program.Tiers.Count} tiers", CurrentTenant.Id));
 
-        return ObjectMapper.Map<LoyaltyProgram, LoyaltyProgramDto>(program);
+        var dto = ObjectMapper.Map<LoyaltyProgram, LoyaltyProgramDto>(program);
+        await EnrichProgramDtosAsync(new[] { dto });
+        return dto;
     }
 
     [Authorize(MyERPPermissions.LoyaltyPrograms.Edit)]
@@ -117,8 +130,37 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
         program.ConversionFactor = input.ConversionFactor;
         program.ExpiryDurationDays = input.ExpiryDurationDays;
         program.IsEnabled = input.IsEnabled;
+        program.FromDate = input.FromDate;
+        program.ToDate = input.ToDate;
+        program.AutoOptIn = input.AutoOptIn;
+        program.CustomerGroupId = input.CustomerGroupId;
+        program.CustomerTerritoryId = input.CustomerTerritoryId;
         program.ExpenseAccountId = input.ExpenseAccountId;
         program.CostCenterId = input.CostCenterId;
+
+        if (input.Tiers != null)
+        {
+            if (input.Tiers.Count == 0)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems);
+            }
+
+            program.ReplaceTiers(input.Tiers.Select(t => (t.TierName, (decimal?)t.MinSpent, t.CollectionFactor, t.RedemptionFactor)));
+        }
+
+        if (program.Tiers.Count > 0 || (program.FromDate.HasValue && program.ToDate.HasValue))
+        {
+            if (program.FromDate.HasValue && program.ToDate.HasValue && program.FromDate.Value.Date > program.ToDate.Value.Date)
+            {
+                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "From Date cannot be greater than To Date.");
+            }
+            if (program.Tiers.Count > 0)
+            {
+                program.Validate();
+            }
+        }
+
         await ValidateExpenseAccountAsync(program.CompanyId, program.ExpenseAccountId);
         await ValidateCostCenterAsync(program.CompanyId, program.CostCenterId);
         await _repository.UpdateAsync(program);
@@ -127,16 +169,39 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "LoyaltyProgram", program.Id,
             "Updated", program.CompanyId,
-            program.Name, "Active", "Active",
+            program.Name, "Active", program.IsEnabled ? "Active" : "Disabled",
             CurrentUser.Id,
             $"Loyalty program '{program.Name}' updated", CurrentTenant.Id));
 
-        return ObjectMapper.Map<LoyaltyProgram, LoyaltyProgramDto>(program);
+        var dto = ObjectMapper.Map<LoyaltyProgram, LoyaltyProgramDto>(program);
+        await EnrichProgramDtosAsync(new[] { dto });
+        return dto;
     }
 
     [Authorize(MyERPPermissions.LoyaltyPrograms.Delete)]
     public async Task DeleteAsync(Guid id)
     {
+        var entryQuery = await _entryRepository.GetQueryableAsync();
+        if (entryQuery.Any(e => e.LoyaltyProgramId == id))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Cannot delete Loyalty Program because loyalty point entries already exist for it. Disable it instead.");
+        }
+
+        if (LazyServiceProvider != null)
+        {
+            var customerRepo = LazyServiceProvider.LazyGetService<IRepository<Customer, Guid>>();
+            if (customerRepo != null)
+            {
+                var custQuery = await customerRepo.GetQueryableAsync();
+                if (custQuery != null && custQuery.Any(c => c.LoyaltyProgramId == id))
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", "Cannot delete Loyalty Program while customers are enrolled in it. Unlink customers or disable the program instead.");
+                }
+            }
+        }
+
         await _repository.DeleteAsync(id);
     }
 
@@ -146,11 +211,9 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
     public async Task<LoyaltyBalanceDto> GetCustomerBalanceAsync(Guid customerId, Guid programId)
     {
         var available = await _loyaltyPointService.GetAvailablePointsAsync(customerId, programId, DateTime.UtcNow);
+        var totalSpent = await _loyaltyPointService.GetTotalSpentAsync(customerId, programId);
         var program = await _repository.GetAsync(programId);
-        var tierName = await _loyaltyPointService.GetCurrentTierAsync(customerId, programId);
-
-        // Find tier object for redemption value calculation
-        var tier = program.Tiers.FirstOrDefault(t => t.TierName == tierName);
+        var tier = program.Tiers.Any() ? program.DetermineTier(totalSpent, 0m) : null;
 
         return new LoyaltyBalanceDto
         {
@@ -158,8 +221,63 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
             ProgramId = programId,
             ProgramName = program.Name,
             AvailablePoints = available,
-            CurrentTier = tierName,
-            RedemptionValue = tier != null ? program.CalculateRedemptionValue(available, tier) : 0
+            TotalSpent = totalSpent,
+            CurrentTier = tier?.TierName,
+            RedemptionFactor = tier?.RedemptionFactor ?? 0m,
+            RedemptionValue = tier != null ? program.CalculateRedemptionValue(available, tier) : 0m
+        };
+    }
+
+    /// <summary>
+    /// Resolves the active Loyalty Program (enrolled or single AutoOptIn match), available points,
+    /// current tier, and per-point redemption rate for a customer (per ERPNext
+    /// <c>get_loyalty_program_details_with_points</c>). Used by Sales Invoice, POS, and Customer forms.
+    /// </summary>
+    public async Task<CustomerLoyaltyDetailsDto> GetCustomerProgramDetailsAsync(
+        Guid customerId,
+        Guid? companyId = null,
+        DateTime? asOfDate = null)
+    {
+        var empty = new CustomerLoyaltyDetailsDto { CustomerId = customerId, IsEnrolled = false };
+        if (LazyServiceProvider == null)
+            return empty;
+
+        var customerRepo = LazyServiceProvider.LazyGetService<IRepository<Customer, Guid>>();
+        if (customerRepo == null)
+            return empty;
+
+        var customer = await customerRepo.FindAsync(customerId);
+        if (customer == null)
+            return empty;
+
+        var effectiveCompanyId = companyId ?? customer.CompanyId;
+        var effectiveDate = asOfDate ?? DateTime.UtcNow;
+
+        var (program, wasAutoMatched) = await _loyaltyPointService.ResolveProgramForCustomerAsync(
+            customer, effectiveCompanyId, effectiveDate);
+        if (program == null || !program.IsEnabled)
+            return empty;
+
+        if (effectiveCompanyId != Guid.Empty && program.CompanyId != Guid.Empty && program.CompanyId != effectiveCompanyId)
+            return empty;
+
+        var available = await _loyaltyPointService.GetAvailablePointsAsync(customerId, program.Id, effectiveDate);
+        var totalSpent = await _loyaltyPointService.GetTotalSpentAsync(customerId, program.Id);
+        var tier = program.Tiers.Any() ? program.DetermineTier(totalSpent, 0m) : null;
+
+        return new CustomerLoyaltyDetailsDto
+        {
+            IsEnrolled = true,
+            CustomerId = customerId,
+            ProgramId = program.Id,
+            ProgramName = program.Name,
+            CurrentTier = tier?.TierName ?? customer.LoyaltyProgramTier,
+            AvailablePoints = available,
+            TotalSpent = totalSpent,
+            ConversionFactor = program.ConversionFactor,
+            RedemptionFactor = tier?.RedemptionFactor ?? 0m,
+            RedemptionValue = tier != null ? program.CalculateRedemptionValue(available, tier) : 0m,
+            WasAutoMatched = wasAutoMatched,
         };
     }
 
@@ -179,14 +297,101 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
         {
             Id = e.Id,
             Points = e.Points,
+            PurchaseAmount = e.PurchaseAmount,
             PostingDate = e.PostingDate,
             ExpiryDate = e.ExpiryDate,
             InvoiceType = e.InvoiceType,
             InvoiceId = e.InvoiceId,
+            RedeemAgainstId = e.RedeemAgainstId,
             TierName = e.TierName,
             IsExpired = e.IsExpired,
             IsEarning = e.IsEarning
         }).ToList();
+    }
+
+    private async Task EnrichProgramDtosAsync(IReadOnlyList<LoyaltyProgramDto> dtos)
+    {
+        if (dtos.Count == 0 || LazyServiceProvider == null)
+            return;
+
+        var accountIds = dtos.Where(d => d.ExpenseAccountId.HasValue).Select(d => d.ExpenseAccountId!.Value).Distinct().ToList();
+        if (accountIds.Count > 0)
+        {
+            var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>();
+            if (accountRepo != null)
+            {
+                var q = await accountRepo.GetQueryableAsync();
+                if (q != null)
+                {
+                    var map = q.Where(a => accountIds.Contains(a.Id))
+                        .Select(a => new { a.Id, a.AccountCode, a.AccountName })
+                        .ToList()
+                        .ToDictionary(a => a.Id, a => string.IsNullOrEmpty(a.AccountCode) ? a.AccountName : $"{a.AccountCode} - {a.AccountName}");
+                    foreach (var d in dtos)
+                    {
+                        if (d.ExpenseAccountId.HasValue && map.TryGetValue(d.ExpenseAccountId.Value, out var name))
+                            d.ExpenseAccountName = name;
+                    }
+                }
+            }
+        }
+
+        var ccIds = dtos.Where(d => d.CostCenterId.HasValue).Select(d => d.CostCenterId!.Value).Distinct().ToList();
+        if (ccIds.Count > 0)
+        {
+            var ccRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.CostCenter, Guid>>();
+            if (ccRepo != null)
+            {
+                var q = await ccRepo.GetQueryableAsync();
+                if (q != null)
+                {
+                    var map = q.Where(c => ccIds.Contains(c.Id)).Select(c => new { c.Id, c.Name }).ToList().ToDictionary(c => c.Id, c => c.Name);
+                    foreach (var d in dtos)
+                    {
+                        if (d.CostCenterId.HasValue && map.TryGetValue(d.CostCenterId.Value, out var name))
+                            d.CostCenterName = name;
+                    }
+                }
+            }
+        }
+
+        var groupIds = dtos.Where(d => d.CustomerGroupId.HasValue).Select(d => d.CustomerGroupId!.Value).Distinct().ToList();
+        if (groupIds.Count > 0)
+        {
+            var groupRepo = LazyServiceProvider.LazyGetService<IRepository<Core.Entities.CustomerGroup, Guid>>();
+            if (groupRepo != null)
+            {
+                var q = await groupRepo.GetQueryableAsync();
+                if (q != null)
+                {
+                    var map = q.Where(g => groupIds.Contains(g.Id)).Select(g => new { g.Id, g.Name }).ToList().ToDictionary(g => g.Id, g => g.Name);
+                    foreach (var d in dtos)
+                    {
+                        if (d.CustomerGroupId.HasValue && map.TryGetValue(d.CustomerGroupId.Value, out var name))
+                            d.CustomerGroupName = name;
+                    }
+                }
+            }
+        }
+
+        var territoryIds = dtos.Where(d => d.CustomerTerritoryId.HasValue).Select(d => d.CustomerTerritoryId!.Value).Distinct().ToList();
+        if (territoryIds.Count > 0)
+        {
+            var territoryRepo = LazyServiceProvider.LazyGetService<IRepository<Core.Entities.Territory, Guid>>();
+            if (territoryRepo != null)
+            {
+                var q = await territoryRepo.GetQueryableAsync();
+                if (q != null)
+                {
+                    var map = q.Where(t => territoryIds.Contains(t.Id)).Select(t => new { t.Id, t.Name }).ToList().ToDictionary(t => t.Id, t => t.Name);
+                    foreach (var d in dtos)
+                    {
+                        if (d.CustomerTerritoryId.HasValue && map.TryGetValue(d.CustomerTerritoryId.Value, out var name))
+                            d.CustomerTerritoryName = name;
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>
