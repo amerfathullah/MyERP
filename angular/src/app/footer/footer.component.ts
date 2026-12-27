@@ -1,5 +1,6 @@
 import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { LocalizationPipe } from '@abp/ng.core';
+import { keepLayoutChecked } from '../shared/utils/layout-refresh.util';
 
 @Component({
   selector: 'app-footer',
@@ -26,4 +27,9 @@ import { LocalizationPipe } from '@abp/ng.core';
 })
 export class FooterComponent {
   currentYear = new Date().getFullYear();
+
+  constructor() {
+    // The footer is on every page of the layout, which makes it the one place to keep pages redrawing.
+    keepLayoutChecked();
+  }
 }
