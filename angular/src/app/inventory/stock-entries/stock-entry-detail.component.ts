@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { StockEntryService } from '../../proxy/inventory/stock-entry.service';
+import { StockEntryType } from '../../proxy/inventory/stock-entry-type.enum';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
@@ -50,7 +51,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 <table class="table table-borderless mb-0">
                   <tr><td class="text-muted" style="width:40%">{{ '::EntryNumber' | abpLocalization }}</td><td class="fw-bold">{{ entry()!.entryNumber }}</td></tr>
                   <tr><td class="text-muted">{{ '::Status' | abpLocalization }}</td><td><app-status-badge [status]="entry()!.status!" /></td></tr>
-                  <tr><td class="text-muted">{{ '::EntryType' | abpLocalization }}</td><td>{{ entry()!.entryType }}</td></tr>
+                  <tr><td class="text-muted">{{ '::EntryType' | abpLocalization }}</td><td>{{ entryTypeKey(entry()!.entryType) | abpLocalization }}</td></tr>
                   <tr><td class="text-muted">{{ '::PostingDate' | abpLocalization }}</td><td>{{ entry()!.postingDate | date:'dd/MM/yyyy' }}</td></tr>
                 </table>
               </div>
@@ -271,6 +272,10 @@ export class StockEntryDetailComponent implements OnInit {
       },
       error: (err: any) => this.showError(err),
     });
+  }
+
+  entryTypeKey(type: StockEntryType | undefined): string {
+    return type === undefined ? '' : `::${StockEntryType[type]}`;
   }
 
   loadFgMapping(id: string, entryType: unknown): void {
