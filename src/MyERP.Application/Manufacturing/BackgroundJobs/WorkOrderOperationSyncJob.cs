@@ -86,7 +86,11 @@ public class WorkOrderOperationSyncJob : AsyncBackgroundJob<WorkOrderOperationSy
         var woQuery = await _workOrderRepository.GetQueryableAsync();
         var activeWorkOrders = woQuery
             .Where(w => w.CompanyId == args.CompanyId &&
-                        (w.Status == WorkOrderStatus.InProcess || w.Status == WorkOrderStatus.NotStarted))
+                        (w.Status == WorkOrderStatus.Submitted
+                         || w.Status == WorkOrderStatus.NotStarted
+                         || w.Status == WorkOrderStatus.StockReserved
+                         || w.Status == WorkOrderStatus.StockPartiallyReserved
+                         || w.Status == WorkOrderStatus.InProcess))
             .ToList();
 
         if (!activeWorkOrders.Any())
@@ -130,7 +134,7 @@ public class WorkOrderOperationSyncJob : AsyncBackgroundJob<WorkOrderOperationSy
     private async Task RecordProductionAsync(WorkOrder woSummary, decimal delta, Guid? tenantId)
     {
         var wo = await _workOrderRepository.GetAsync(woSummary.Id, includeDetails: true);
-        if (wo.Status == WorkOrderStatus.NotStarted)
+        if (wo.Status is WorkOrderStatus.Submitted or WorkOrderStatus.NotStarted or WorkOrderStatus.StockReserved or WorkOrderStatus.StockPartiallyReserved)
         {
             wo.Start();
         }

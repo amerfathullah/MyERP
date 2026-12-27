@@ -2049,8 +2049,17 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 var settingManager = LazyServiceProvider?.LazyGetService<Volo.Abp.SettingManagement.ISettingManager>();
                 if (settingManager != null)
                 {
-                    await settingManager.SetGlobalAsync("EInvoice.AccessToken", freshToken);
-                    await settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", DateTime.UtcNow.AddMinutes(55).ToString("O"));
+                    var expiry = DateTime.UtcNow.AddMinutes(55).ToString("O");
+                    if (CurrentTenant.IsAvailable)
+                    {
+                        await settingManager.SetForCurrentTenantAsync("EInvoice.AccessToken", freshToken);
+                        await settingManager.SetForCurrentTenantAsync("EInvoice.TokenExpiresAt", expiry);
+                    }
+                    else
+                    {
+                        await settingManager.SetGlobalAsync("EInvoice.AccessToken", freshToken);
+                        await settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", expiry);
+                    }
                 }
 
                 return freshToken;

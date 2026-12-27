@@ -352,11 +352,15 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
             }
         }
 
-        // b. Open Purchase Orders
+        // b. Open Purchase Orders (PurchaseOrder.Submit transitions to ToDeliverAndBill/ToDeliver/ToBill/ToPay)
         var poQuery = await _purchaseOrderRepository.GetQueryableAsync();
         var purchaseOrders = poQuery
             .Where(p => p.CompanyId == input.CompanyId
-                     && p.Status == DocumentStatus.Submitted)
+                     && (p.Status == DocumentStatus.Submitted
+                         || p.Status == DocumentStatus.ToDeliverAndBill
+                         || p.Status == DocumentStatus.ToDeliver
+                         || p.Status == DocumentStatus.ToBill
+                         || p.Status == DocumentStatus.ToPay))
             .ToList();
 
         foreach (var po in purchaseOrders)

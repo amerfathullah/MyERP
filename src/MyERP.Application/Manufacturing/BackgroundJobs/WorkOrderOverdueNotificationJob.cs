@@ -51,7 +51,11 @@ public class WorkOrderOverdueNotificationJob : AsyncBackgroundJob<WorkOrderOverd
             .Where(wo => wo.CompanyId == args.CompanyId
                 && wo.PlannedEndDate != null
                 && wo.PlannedEndDate < today
-                && (wo.Status == WorkOrderStatus.NotStarted || wo.Status == WorkOrderStatus.InProcess))
+                && (wo.Status == WorkOrderStatus.Submitted
+                    || wo.Status == WorkOrderStatus.NotStarted
+                    || wo.Status == WorkOrderStatus.StockReserved
+                    || wo.Status == WorkOrderStatus.StockPartiallyReserved
+                    || wo.Status == WorkOrderStatus.InProcess))
             .Select(wo => new
             {
                 wo.Id,

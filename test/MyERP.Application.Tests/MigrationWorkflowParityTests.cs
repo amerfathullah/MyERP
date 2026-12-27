@@ -862,4 +862,132 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             trend.Last().Valid.ShouldBeGreaterThanOrEqualTo(1);
         });
     }
+
+    [Fact]
+    public async Task LcvPostedStockEntry_WorkOrderSubmittedStatuses_AssetCancelGuard_AndTimesheetBilling()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var customerRepo = GetRequiredService<IRepository<Customer, Guid>>();
+            var whRepo = GetRequiredService<IRepository<Warehouse, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var seRepo = GetRequiredService<IRepository<StockEntry, Guid>>();
+            var woRepo = GetRequiredService<IRepository<MyERP.Manufacturing.Entities.WorkOrder, Guid>>();
+            var assetRepo = GetRequiredService<IRepository<MyERP.Assets.Entities.Asset, Guid>>();
+            var amRepo = GetRequiredService<IRepository<MyERP.Assets.Entities.AssetMovement, Guid>>();
+            var projectRepo = GetRequiredService<IRepository<MyERP.Projects.Entities.Project, Guid>>();
+            var tsRepo = GetRequiredService<IRepository<MyERP.Projects.Entities.Timesheet, Guid>>();
+            var siRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
+            var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+
+            var lcvService = GetRequiredService<ILandedCostVoucherAppService>();
+            var mfgService = GetRequiredService<MyERP.Manufacturing.IManufacturingAppService>();
+            var analyticsService = GetRequiredService<MyERP.Manufacturing.IProductionAnalyticsAppService>();
+            var amService = GetRequiredService<MyERP.Assets.IAssetMovementAppService>();
+            var tsService = GetRequiredService<MyERP.Projects.ITimesheetAppService>();
+            var siService = GetRequiredService<ISalesInvoiceAppService>();
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Batch4 Co")
+            {
+                ShortName = "B4C",
+                CurrencyCode = "SGD",
+            }, autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SI Series", "SalesInvoice", "SINV-"), autoSave: true);
+            var customer = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), company.Id, "B4 Customer")
+            {
+                DefaultCurrency = "USD",
+            }, autoSave: true);
+            var rmWh = await whRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "RM WH"), autoSave: true);
+            var fgWh = await whRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "FG WH"), autoSave: true);
+            var rmItem = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "RM-B4", "Raw Mat", ItemType.Goods), autoSave: true);
+            var fgItem = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "FG-B4", "Finished Good", ItemType.Goods), autoSave: true);
+
+            // 1. LCV accepts Posted Manufacture StockEntry and returns ONLY finished-good rows (not consumed RM)
+            var se = new StockEntry(Guid.NewGuid(), company.Id, StockEntryType.Manufacture, DateTime.UtcNow.Date)
+            {
+                EntryNumber = "STE-B4-1",
+            };
+            se.AddItem(rmItem.Id, 5m, sourceWarehouseId: rmWh.Id, valuationRate: 10m);
+            se.AddItem(fgItem.Id, 1m, targetWarehouseId: fgWh.Id, valuationRate: 50m);
+            se.Submit();
+            se.Post();
+            await seRepo.InsertAsync(se, autoSave: true);
+
+            var lcvItems = await lcvService.GetReceiptItemsAsync(new MyERP.Dtos.GetLandedCostReceiptItemsInput
+            {
+                CompanyId = company.Id,
+                ReceiptType = "StockEntry",
+                ReceiptIds = new List<Guid> { se.Id },
+            });
+            lcvItems.Count.ShouldBe(1);
+            lcvItems[0].ItemId.ShouldBe(fgItem.Id);
+
+            // 2. Submitted WorkOrder is included in BatchMaterialReadiness and ProductionAnalytics NotStarted KPI
+            var wo = new MyERP.Manufacturing.Entities.WorkOrder(Guid.NewGuid(), company.Id, "WO-B4-1", fgItem.Id, Guid.NewGuid(), 5m);
+            wo.Submit();
+            wo.Status.ShouldBe(MyERP.Manufacturing.WorkOrderStatus.Submitted);
+            await woRepo.InsertAsync(wo, autoSave: true);
+
+            var readiness = await mfgService.GetBatchMaterialReadinessAsync(company.Id);
+            readiness.Any(r => r.WorkOrderId == wo.Id).ShouldBeTrue();
+
+            var analytics = await analyticsService.GetAnalyticsAsync(company.Id, DateTime.UtcNow.Date.AddDays(-1), DateTime.UtcNow.Date.AddDays(1));
+            analytics.StatusBreakdown.Single(s => s.Status == "NotStarted").Count.ShouldBeGreaterThanOrEqualTo(1);
+
+            // 3. AssetMovement last-movement cancel guard applies to PartiallyDepreciated active assets
+            var asset = new MyERP.Assets.Entities.Asset(Guid.NewGuid(), company.Id, "AST-B4-1", "CNC Machine", DateTime.UtcNow.Date, 10000m);
+            asset.Submit();
+            asset.MarkPartiallyDepreciated();
+            asset.Status.ShouldBe(MyERP.Assets.AssetStatus.PartiallyDepreciated);
+            await assetRepo.InsertAsync(asset, autoSave: true);
+
+            var am = new MyERP.Assets.Entities.AssetMovement(Guid.NewGuid(), "AM-B4-1", company.Id, MyERP.Assets.AssetMovementPurpose.Transfer, DateTime.UtcNow.Date)
+            {
+                AssetId = asset.Id,
+            };
+            am.AddItem(Guid.NewGuid(), asset.Id, asset.AssetName, targetLocation: "Shop Floor");
+            am.Submit();
+            await amRepo.InsertAsync(am, autoSave: true);
+
+            await Should.ThrowAsync<BusinessException>(() => amService.CancelAsync(am.Id));
+
+            // 4. Timesheet -> SI preserves ProjectId + Customer Currency and reverses Project.TotalBilledAmount on Cancel
+            var project = await projectRepo.InsertAsync(new MyERP.Projects.Entities.Project(Guid.NewGuid(), company.Id, "PRJ-B4-1", "ERP Rollout")
+            {
+                CustomerId = customer.Id,
+            }, autoSave: true);
+
+            var ts = new MyERP.Projects.Entities.Timesheet(Guid.NewGuid(), company.Id, Guid.NewGuid(), DateTime.UtcNow.Date, DateTime.UtcNow.Date);
+            ts.AddDetail(new MyERP.Projects.Entities.TimesheetDetail(
+                Guid.NewGuid(), ts.Id, "Implementation", DateTime.UtcNow.Date.AddHours(9), DateTime.UtcNow.Date.AddHours(13), 4m)
+            {
+                ProjectId = project.Id,
+                IsBillable = true,
+                BillingRate = 150m,
+            });
+            ts.Submit();
+            await tsRepo.InsertAsync(ts, autoSave: true);
+
+            var billResult = await tsService.CreateInvoiceFromTimesheetsAsync(new MyERP.Projects.CreateTimesheetInvoiceDto
+            {
+                CompanyId = company.Id,
+                CustomerId = customer.Id,
+                ProjectId = project.Id,
+            });
+            var billedSi = await siRepo.GetAsync(billResult.InvoiceId);
+            billedSi.ProjectId.ShouldBe(project.Id);
+            billedSi.CurrencyCode.ShouldBe("USD");
+            var projAfterBill = await projectRepo.GetAsync(project.Id);
+            projAfterBill.TotalBilledAmount.ShouldBe(600m);
+
+            billedSi.Submit();
+            billedSi.Post();
+            await siRepo.UpdateAsync(billedSi, autoSave: true);
+
+            await siService.CancelAsync(billedSi.Id);
+            var projAfterCancel = await projectRepo.GetAsync(project.Id);
+            projAfterCancel.TotalBilledAmount.ShouldBe(0m);
+        });
+    }
 }

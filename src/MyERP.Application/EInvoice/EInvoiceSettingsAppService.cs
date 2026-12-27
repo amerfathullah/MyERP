@@ -90,24 +90,24 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
         var credentialsChanged = !string.Equals(existingClientId?.Trim(), trimmedClientId, StringComparison.Ordinal)
             || !string.Equals(existingEnv?.Trim(), normalizedEnv, StringComparison.OrdinalIgnoreCase);
 
-        await _settingManager.SetGlobalAsync("EInvoice.ClientId", trimmedClientId);
-        await _settingManager.SetGlobalAsync("EInvoice.Environment", normalizedEnv);
+        await SetEInvoiceSettingAsync("EInvoice.ClientId", trimmedClientId);
+        await SetEInvoiceSettingAsync("EInvoice.Environment", normalizedEnv);
 
         if (!string.IsNullOrWhiteSpace(input.DocumentVersion))
         {
             var normalizedVersion = NormalizeDocumentVersion(input.DocumentVersion);
-            await _settingManager.SetGlobalAsync("EInvoice.DocumentVersion", normalizedVersion);
+            await SetEInvoiceSettingAsync("EInvoice.DocumentVersion", normalizedVersion);
         }
 
         if (!string.IsNullOrWhiteSpace(input.ClientSecret))
         {
-            await _settingManager.SetGlobalAsync("EInvoice.ClientSecret", input.ClientSecret.Trim());
+            await SetEInvoiceSettingAsync("EInvoice.ClientSecret", input.ClientSecret.Trim());
         }
 
         if (credentialsChanged)
         {
-            await _settingManager.SetGlobalAsync("EInvoice.AccessToken", string.Empty);
-            await _settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", string.Empty);
+            await SetEInvoiceSettingAsync("EInvoice.AccessToken", string.Empty);
+            await SetEInvoiceSettingAsync("EInvoice.TokenExpiresAt", string.Empty);
         }
 
         if (LazyServiceProvider != null)
@@ -153,8 +153,8 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
             // LHDN tokens typically expire in 1 hour
             var expiresAt = DateTime.UtcNow.AddMinutes(55); // 5-minute safety buffer
 
-            await _settingManager.SetGlobalAsync("EInvoice.AccessToken", accessToken);
-            await _settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", expiresAt.ToString("O"));
+            await SetEInvoiceSettingAsync("EInvoice.AccessToken", accessToken);
+            await SetEInvoiceSettingAsync("EInvoice.TokenExpiresAt", expiresAt.ToString("O"));
 
             if (LazyServiceProvider != null)
             {
@@ -201,11 +201,11 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
                 .WithData("detail", "Digital certificate must be valid Base64-encoded PFX/P12 data.");
         }
 
-        await _settingManager.SetGlobalAsync("EInvoice.CertificatePfxBase64", trimmedBase64);
+        await SetEInvoiceSettingAsync("EInvoice.CertificatePfxBase64", trimmedBase64);
 
         if (!string.IsNullOrEmpty(input.CertificatePassword))
         {
-            await _settingManager.SetGlobalAsync("EInvoice.CertificatePassword", input.CertificatePassword);
+            await SetEInvoiceSettingAsync("EInvoice.CertificatePassword", input.CertificatePassword);
         }
 
         if (LazyServiceProvider != null)
@@ -347,8 +347,8 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
             }
 
             var expiresAt = DateTime.UtcNow.AddMinutes(55);
-            await _settingManager.SetGlobalAsync("EInvoice.AccessToken", accessToken);
-            await _settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", expiresAt.ToString("O"));
+            await SetEInvoiceSettingAsync("EInvoice.AccessToken", accessToken);
+            await SetEInvoiceSettingAsync("EInvoice.TokenExpiresAt", expiresAt.ToString("O"));
             return accessToken;
         }
         catch (Exception ex)
@@ -359,5 +359,14 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
             }
             return null;
         }
+    }
+
+    private Task SetEInvoiceSettingAsync(string name, string value)
+    {
+        if (LazyServiceProvider != null && CurrentTenant.IsAvailable)
+        {
+            return _settingManager.SetForCurrentTenantAsync(name, value);
+        }
+        return _settingManager.SetGlobalAsync(name, value);
     }
 }

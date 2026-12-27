@@ -36,7 +36,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
 
           <div class="d-flex justify-content-end gap-2 mt-4">
-            <a routerLink=".." class="btn btn-secondary btn-sm">
+            <a [routerLink]="['/inventory/customs-tariff-numbers']" class="btn btn-secondary btn-sm">
               {{ 'MyERP::Cancel' | abpLocalization }}
             </a>
             <button type="submit" class="btn btn-primary btn-sm" [disabled]="form.invalid || isSaving">

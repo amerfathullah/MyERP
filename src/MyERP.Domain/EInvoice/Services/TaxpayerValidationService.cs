@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Threading.Tasks;
 using Volo.Abp.DependencyInjection;
+using Volo.Abp.MultiTenancy;
 using Volo.Abp.SettingManagement;
 using Volo.Abp.Settings;
 
@@ -16,9 +17,10 @@ public class TaxpayerValidationService : ITransientDependency
     private readonly ILhdnApiClient _lhdnApiClient;
     private readonly ISettingProvider _settingProvider;
     private readonly ISettingManager? _settingManager;
+    private readonly ICurrentTenant? _currentTenant;
 
     public TaxpayerValidationService(ILhdnApiClient lhdnApiClient, ISettingProvider settingProvider)
-        : this(lhdnApiClient, settingProvider, null)
+        : this(lhdnApiClient, settingProvider, null, null)
     {
     }
 
@@ -26,10 +28,20 @@ public class TaxpayerValidationService : ITransientDependency
         ILhdnApiClient lhdnApiClient,
         ISettingProvider settingProvider,
         ISettingManager? settingManager)
+        : this(lhdnApiClient, settingProvider, settingManager, null)
+    {
+    }
+
+    public TaxpayerValidationService(
+        ILhdnApiClient lhdnApiClient,
+        ISettingProvider settingProvider,
+        ISettingManager? settingManager,
+        ICurrentTenant? currentTenant)
     {
         _lhdnApiClient = lhdnApiClient;
         _settingProvider = settingProvider;
         _settingManager = settingManager;
+        _currentTenant = currentTenant;
     }
 
     /// <summary>
@@ -107,8 +119,17 @@ public class TaxpayerValidationService : ITransientDependency
         var token = await _lhdnApiClient.GetAccessTokenAsync(clientId, clientSecret, environment);
         if (!string.IsNullOrWhiteSpace(token) && _settingManager != null)
         {
-            await _settingManager.SetGlobalAsync("EInvoice.AccessToken", token);
-            await _settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", DateTime.UtcNow.AddMinutes(55).ToString("O"));
+            var expiry = DateTime.UtcNow.AddMinutes(55).ToString("O");
+            if (_currentTenant != null && _currentTenant.IsAvailable)
+            {
+                await _settingManager.SetForCurrentTenantAsync("EInvoice.AccessToken", token);
+                await _settingManager.SetForCurrentTenantAsync("EInvoice.TokenExpiresAt", expiry);
+            }
+            else
+            {
+                await _settingManager.SetGlobalAsync("EInvoice.AccessToken", token);
+                await _settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", expiry);
+            }
         }
 
         return token;

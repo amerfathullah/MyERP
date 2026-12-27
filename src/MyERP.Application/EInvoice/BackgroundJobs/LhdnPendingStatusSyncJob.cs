@@ -116,7 +116,7 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
             else
             {
                 accessToken = await _lhdnApiClient.GetAccessTokenAsync(clientId, clientSecret, environment);
-                await PersistTokenAsync(accessToken);
+                await PersistTokenAsync(accessToken, args.TenantId);
             }
         }
         catch (Exception ex)
@@ -137,7 +137,7 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
                     refreshTokenAsync: async () =>
                     {
                         accessToken = await _lhdnApiClient.GetAccessTokenAsync(clientId, clientSecret, environment);
-                        await PersistTokenAsync(accessToken);
+                        await PersistTokenAsync(accessToken, args.TenantId);
                         return accessToken;
                     });
                 await PropagateStatusToSourceAsync(updated);
@@ -154,15 +154,24 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
             syncedCount, pendingSubmissions.Count, args.CompanyId);
     }
 
-    private async Task PersistTokenAsync(string token)
+    private async Task PersistTokenAsync(string token, Guid? tenantId)
     {
         if (_settingManager == null || string.IsNullOrWhiteSpace(token))
             return;
 
         try
         {
-            await _settingManager.SetGlobalAsync("EInvoice.AccessToken", token);
-            await _settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", DateTime.UtcNow.AddMinutes(55).ToString("O"));
+            var expiry = DateTime.UtcNow.AddMinutes(55).ToString("O");
+            if (tenantId.HasValue)
+            {
+                await _settingManager.SetForTenantAsync(tenantId.Value, "EInvoice.AccessToken", token);
+                await _settingManager.SetForTenantAsync(tenantId.Value, "EInvoice.TokenExpiresAt", expiry);
+            }
+            else
+            {
+                await _settingManager.SetGlobalAsync("EInvoice.AccessToken", token);
+                await _settingManager.SetGlobalAsync("EInvoice.TokenExpiresAt", expiry);
+            }
         }
         catch (Exception ex)
         {

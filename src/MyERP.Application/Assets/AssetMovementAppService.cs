@@ -389,7 +389,10 @@ public class AssetMovementAppService : ApplicationService, IAssetMovementAppServ
         foreach (var item in am.Items)
         {
             var asset = await _assetRepository.FindAsync(item.AssetId);
-            if (asset != null && asset.Status == AssetStatus.Submitted)
+            var isActiveAsset = asset != null && asset.Status is
+                AssetStatus.Submitted or AssetStatus.PartiallyDepreciated or AssetStatus.FullyDepreciated
+                or AssetStatus.Capitalized or AssetStatus.InMaintenance;
+            if (isActiveAsset)
             {
                 var otherSubmittedMovementsCount = allMovements
                     .Count(m => m.Id != am.Id
@@ -399,7 +402,7 @@ public class AssetMovementAppService : ApplicationService, IAssetMovementAppServ
                 if (otherSubmittedMovementsCount == 0)
                 {
                     throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("detail", $"Asset {asset.AssetName} has only one movement record. Please create another movement before cancelling this one to maintain asset tracking.");
+                        .WithData("detail", $"Asset {asset!.AssetName} has only one movement record. Please create another movement before cancelling this one to maintain asset tracking.");
                 }
             }
         }

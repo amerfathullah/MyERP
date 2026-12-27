@@ -57,6 +57,15 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
     /// </summary>
     private async Task<JournalEntry?> BuildReconciliationJournalEntryAsync(StockReconciliation sr, bool isReversal)
     {
+        // Per ERPNext stock_reconciliation.py: only post inventory GL when Perpetual Inventory is enabled
+        if (LazyServiceProvider != null)
+        {
+            var companyRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Core.Entities.Company, Guid>>();
+            var company = companyRepo != null ? await companyRepo.FindAsync(sr.CompanyId) : null;
+            if (company != null && !company.EnablePerpetualInventory)
+                return null;
+        }
+
         var warehouseTotals = new Dictionary<Guid, decimal>();
         foreach (var item in sr.Items)
         {
@@ -100,14 +109,16 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
             var stockAccountId = await _warehouseAccountService.ResolveStockAccountAsync(warehouseId, sr.CompanyId);
             var lineAmount = amount * multiplier;
             je.AddLine(stockAccountId, Math.Abs(lineAmount), isDebit: lineAmount > 0,
-                description: "Stock reconciliation valuation adjustment");
+                description: "Stock reconciliation valuation adjustment",
+                costCenterId: sr.CostCenterId);
         }
 
         if (totalDiff != 0)
         {
             var netAmount = totalDiff * multiplier;
             je.AddLine(sr.ExpenseAccountId!.Value, Math.Abs(netAmount), isDebit: netAmount < 0,
-                description: "Stock reconciliation difference account");
+                description: "Stock reconciliation difference account",
+                costCenterId: sr.CostCenterId);
         }
 
         je.Validate();

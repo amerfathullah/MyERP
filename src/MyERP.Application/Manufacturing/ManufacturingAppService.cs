@@ -2165,7 +2165,11 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
     {
         var query = await _workOrderRepository.GetQueryableAsync();
         var activeOrders = query
-            .Where(wo => wo.Status == WorkOrderStatus.NotStarted || wo.Status == WorkOrderStatus.InProcess)
+            .Where(wo => wo.Status == WorkOrderStatus.Submitted
+                      || wo.Status == WorkOrderStatus.NotStarted
+                      || wo.Status == WorkOrderStatus.StockReserved
+                      || wo.Status == WorkOrderStatus.StockPartiallyReserved
+                      || wo.Status == WorkOrderStatus.InProcess)
             .Where(wo => companyId == null || wo.CompanyId == companyId)
             // Per ERPNext PR #71052 / #71053: keep undated/unscheduled work orders first on PostgreSQL too
             .OrderBy(wo => wo.PlannedStartDate.HasValue)
@@ -2988,7 +2992,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
     {
         var wo = await _workOrderRepository.GetAsync(workOrderId, includeDetails: true);
 
-        if (wo.Status is not (WorkOrderStatus.Submitted or WorkOrderStatus.NotStarted or WorkOrderStatus.InProcess))
+        if (wo.Status is not (WorkOrderStatus.Submitted or WorkOrderStatus.NotStarted or WorkOrderStatus.StockReserved or WorkOrderStatus.StockPartiallyReserved or WorkOrderStatus.InProcess))
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
         // Only include items with outstanding quantity
@@ -4119,7 +4123,10 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         {
             Items = items,
             TotalOrders = items.Count,
-            NotStarted = items.Count(i => i.Status == (int)WorkOrderStatus.NotStarted),
+            NotStarted = items.Count(i => i.Status == (int)WorkOrderStatus.Submitted
+                || i.Status == (int)WorkOrderStatus.NotStarted
+                || i.Status == (int)WorkOrderStatus.StockReserved
+                || i.Status == (int)WorkOrderStatus.StockPartiallyReserved),
             InProcess = items.Count(i => i.Status == (int)WorkOrderStatus.InProcess),
             Completed = items.Count(i => i.Status == (int)WorkOrderStatus.Completed),
             Overdue = items.Count(i => i.IsOverdue),

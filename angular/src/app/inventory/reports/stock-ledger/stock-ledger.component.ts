@@ -140,7 +140,7 @@ export class StockLedgerComponent implements OnInit {
       case 'PurchaseReceipt': return ['/purchasing/receipts', id];
       case 'SalesInvoice': return ['/sales/invoices', id];
       case 'PurchaseInvoice': return ['/purchasing/invoices', id];
-      case 'StockReconciliation': return ['/inventory/stock-reconciliation', id];
+      case 'StockReconciliation': return ['/inventory/stock-reconciliations', id];
       default: return ['/'];
     }
   }

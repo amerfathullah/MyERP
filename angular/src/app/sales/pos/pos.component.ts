@@ -201,7 +201,7 @@ export class PosComponent implements OnInit, OnDestroy {
     if (typeof window !== 'undefined' && window.history.length > 1) {
       window.history.back();
     } else {
-      this.router.navigate(['/sales']);
+      this.router.navigate(['/sales/invoices']);
     }
   }
 

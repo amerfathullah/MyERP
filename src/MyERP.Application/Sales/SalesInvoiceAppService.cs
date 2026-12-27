@@ -2474,20 +2474,40 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         // Per ERPNext PR #60607: recalculate settled return status for sibling DNs sharing SO rows
         await RecalculateSettledReturnsForInvoiceAsync(invoice);
 
-        // Unlink billed timesheet entries (gotcha #2247)
+        // Unlink billed timesheet entries (gotcha #2247) and reverse Project.TotalBilledAmount rollup
         var tsRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Projects.Entities.Timesheet, Guid>>();
         var tsList = await tsRepo.GetListAsync(t => t.Details.Any(d => d.SalesInvoiceId == invoice.Id), includeDetails: true);
+        var unbilledByProject = new Dictionary<Guid, decimal>();
         foreach (var ts in tsList)
         {
             var modified = false;
             foreach (var detail in ts.Details.Where(d => d.SalesInvoiceId == invoice.Id))
             {
+                if (detail.ProjectId.HasValue && detail.BillingAmount > 0m)
+                {
+                    unbilledByProject[detail.ProjectId.Value] =
+                        unbilledByProject.GetValueOrDefault(detail.ProjectId.Value, 0m) + detail.BillingAmount;
+                }
                 detail.SalesInvoiceId = null;
                 modified = true;
             }
             if (modified)
             {
                 await tsRepo.UpdateAsync(ts);
+            }
+        }
+        if (unbilledByProject.Count > 0)
+        {
+            var projectRepo = LazyServiceProvider.LazyGetService<IRepository<Projects.Entities.Project, Guid>>();
+            if (projectRepo != null)
+            {
+                foreach (var (projId, reversedAmount) in unbilledByProject)
+                {
+                    var project = await projectRepo.FindAsync(projId);
+                    if (project == null) continue;
+                    project.TotalBilledAmount = Math.Max(0m, project.TotalBilledAmount - reversedAmount);
+                    await projectRepo.UpdateAsync(project);
+                }
             }
         }
 

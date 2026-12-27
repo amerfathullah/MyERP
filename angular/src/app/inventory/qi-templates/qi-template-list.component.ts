@@ -16,7 +16,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
       <div class="card">
         <div class="card-header d-flex justify-content-between align-items-center">
           <h5 class="mb-0"><i class="fas fa-clipboard-check me-2"></i>{{ '::QualityInspectionTemplates' | abpLocalization }}</h5>
-          <a routerLink="new" class="btn btn-primary btn-sm">
+          <a [routerLink]="['/inventory/quality-inspection-templates/new']" class="btn btn-primary btn-sm">
             <i class="fas fa-plus me-1"></i>{{ '::NewQITemplate' | abpLocalization }}
           </a>
         </div>

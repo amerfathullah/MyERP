@@ -116,7 +116,7 @@
                   <td class="ps-3" [style.padding-left.rem]="1 + ((row.indent ?? 0) * 1.25)">
                     @if ((row.indent ?? 0) === 0 && row.invoiceId && !row.isTotalRow) {
                       <a
-                        [routerLink]="[r.type === 'Expense' ? '/purchasing/purchase-invoices' : '/sales/sales-invoices', row.invoiceId]"
+                        [routerLink]="[r.type === 'Expense' ? '/purchasing/invoices' : '/sales/invoices', row.invoiceId]"
                         class="text-decoration-none">
                         {{ row.name }}
                       </a>

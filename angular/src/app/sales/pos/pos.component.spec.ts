@@ -517,7 +517,7 @@ describe('PosComponent Logic', () => {
       });
       try {
         comp.goBack();
-        expect(routerMock.navigate).toHaveBeenCalledWith(['/sales']);
+        expect(routerMock.navigate).toHaveBeenCalledWith(['/sales/invoices']);
       } finally {
         Object.defineProperty(window, 'history', { value: origHistory, configurable: true });
       }

@@ -595,13 +595,38 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
                 .WithData("reason", "No unbilled timesheet entries found");
 
         var invoiceNumber = await _numberGenerator.GenerateAsync("SalesInvoice", input.CompanyId);
+        var resolvedProjectId = input.ProjectId
+            ?? unbilledDetails.Select(d => d.ProjectId).FirstOrDefault(p => p.HasValue);
+
+        string? resolvedCurrency = null;
+        if (!string.IsNullOrWhiteSpace(customer?.DefaultCurrency))
+        {
+            resolvedCurrency = customer.DefaultCurrency;
+        }
+        else if (LazyServiceProvider != null)
+        {
+            var companyRepo = LazyServiceProvider.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
+            var company = companyRepo != null ? await companyRepo.FindAsync(input.CompanyId) : null;
+            if (!string.IsNullOrWhiteSpace(company?.CurrencyCode))
+            {
+                resolvedCurrency = company.CurrencyCode;
+            }
+        }
+
         var invoice = new SalesInvoice(
             GuidGenerator.Create(),
             input.CompanyId,
             input.CustomerId,
             invoiceNumber,
             DateTime.UtcNow,
-            CurrentTenant.Id);
+            CurrentTenant.Id)
+        {
+            ProjectId = resolvedProjectId,
+        };
+        if (!string.IsNullOrWhiteSpace(resolvedCurrency))
+        {
+            invoice.CurrencyCode = resolvedCurrency;
+        }
 
         foreach (var detail in unbilledDetails)
         {

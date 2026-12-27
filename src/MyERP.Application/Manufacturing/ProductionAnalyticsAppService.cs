@@ -36,7 +36,11 @@ public class ProductionAnalyticsAppService : ApplicationService, IProductionAnal
         var totalCount = workOrders.Count;
         var completedCount = workOrders.Count(wo => wo.Status == WorkOrderStatus.Completed);
         var inProcessCount = workOrders.Count(wo => wo.Status == WorkOrderStatus.InProcess);
-        var notStartedCount = workOrders.Count(wo => wo.Status == WorkOrderStatus.NotStarted);
+        var notStartedCount = workOrders.Count(wo =>
+            wo.Status == WorkOrderStatus.Submitted
+            || wo.Status == WorkOrderStatus.NotStarted
+            || wo.Status == WorkOrderStatus.StockReserved
+            || wo.Status == WorkOrderStatus.StockPartiallyReserved);
         var stoppedCount = workOrders.Count(wo => wo.Status == WorkOrderStatus.Stopped);
         var closedCount = workOrders.Count(wo => wo.Status == WorkOrderStatus.Closed);
         var draftCount = workOrders.Count(wo => wo.Status == WorkOrderStatus.Draft);

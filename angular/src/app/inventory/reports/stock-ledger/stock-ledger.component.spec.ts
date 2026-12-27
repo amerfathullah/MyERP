@@ -40,5 +40,7 @@ describe('StockLedgerComponent', () => {
       itemId: 'item-42',
       warehouseId: 'wh-5',
     }));
+    expect(comp.getVoucherRoute({ voucherType: 'StockReconciliation', voucherId: 'sr-7' } as any))
+      .toEqual(['/inventory/stock-reconciliations', 'sr-7']);
   });
 });

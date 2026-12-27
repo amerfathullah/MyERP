@@ -4214,12 +4214,6 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.StockEntries' },
   },
   {
-    path: 'inventory/reports/batch-wise-balance',
-    loadComponent: () => import('./inventory/reports/batch-wise-balance/batch-wise-balance.component').then(c => c.BatchWiseBalanceComponent),
-    canActivate: [authGuard, permissionGuard],
-    data: { requiredPolicy: 'MyERP.StockEntries' },
-  },
-  {
     path: 'inventory/reports/reserved-stock',
     loadComponent: () => import('./inventory/reports/reserved-stock/reserved-stock.component').then(c => c.ReservedStockComponent),
     canActivate: [authGuard, permissionGuard],

@@ -142,7 +142,7 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
             if (se.CompanyId != companyId)
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                     .WithData("detail", $"Stock Entry '{se.EntryNumber}' belongs to a different company.");
-            if (se.Status != Core.DocumentStatus.Submitted)
+            if (se.Status != Core.DocumentStatus.Submitted && se.Status != Core.DocumentStatus.Posted)
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                     .WithData("detail", $"Stock Entry '{se.EntryNumber}' must be submitted.");
             // Per ERPNext PR #62315 (commit 96d3101955): Landed Cost Voucher can only be made against Manufacture or Repack
@@ -600,6 +600,28 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
             }
         }
 
+        // Reverse serial number valuation rate increments applied during SubmitAsync
+        foreach (var lcvItem in lcv.Items.Where(i => i.ApplicableCharges > 0))
+        {
+            var warehouseId = await ResolveWarehouseIdAsync(lcvItem.ReceiptType, lcvItem.ReceiptId, lcvItem.ItemId);
+            if (!warehouseId.HasValue) continue;
+
+            var serialQuery = await _serialNoRepository.GetQueryableAsync();
+            var serials = serialQuery
+                .Where(s => s.ItemId == lcvItem.ItemId && s.WarehouseId == warehouseId.Value)
+                .ToList();
+
+            if (serials.Count > 0)
+            {
+                var perSerialCharge = lcvItem.ApplicableCharges / serials.Count;
+                foreach (var serial in serials)
+                {
+                    serial.PurchaseRate = Math.Max(0m, serial.PurchaseRate - perSerialCharge);
+                    await _serialNoRepository.UpdateAsync(serial);
+                }
+            }
+        }
+
         await _repository.UpdateAsync(lcv);
 
         var activityRepo2 = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Core.Entities.DocumentActivityLog, Guid>>();
@@ -723,7 +745,7 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
 
             foreach (var se in stockEntries)
             {
-                if (se.Status != Core.DocumentStatus.Submitted)
+                if (se.Status != Core.DocumentStatus.Submitted && se.Status != Core.DocumentStatus.Posted)
                 {
                     throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                         .WithData("detail", $"Stock Entry '{se.EntryNumber}' must be submitted.");
@@ -737,8 +759,10 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
                         .WithData("detail", $"Landed Cost Voucher can only be made against a Manufacture or Repack Stock Entry. Stock Entry '{se.EntryNumber}' is a {se.EntryType}.");
                 }
 
-                // Deterministic item ordering matching stock entry row sequence (PR #48372 / commit 32a45cf635)
-                foreach (var item in se.Items.OrderBy(i => i.CreationTime))
+                // Only finished/target goods rows receive landed cost (never consumed raw materials).
+                // Deterministic item ordering matching stock entry row sequence (PR #48372 / commit 32a45cf635).
+                var fgRows = se.Items.Where(i => i.TargetWarehouseId.HasValue).OrderBy(i => i.CreationTime).ToList();
+                foreach (var item in (fgRows.Count > 0 ? fgRows : se.Items.OrderBy(i => i.CreationTime).ToList()))
                 {
                     result.Add(new LandedCostItemDto
                     {
