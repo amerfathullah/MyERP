@@ -111,6 +111,13 @@ public class AssetCapitalizationPostingService : DomainService
                 -item.Qty, item.Rate, "AssetCapitalization", cap.Id, targetAsset.TenantId);
             var consumedValue = before.Value - sle.BalanceValue;
 
+            var binService = LazyServiceProvider?.LazyGetService<BinService>();
+            if (binService != null)
+            {
+                await binService.ApplyStockMovementAsync(
+                    item.ItemId, item.WarehouseId.Value, -item.Qty, -consumedValue, targetAsset.TenantId);
+            }
+
             trueTotal += consumedValue;
             var stockAccountId = await _warehouseAccountService.ResolveStockAccountAsync(
                 item.WarehouseId.Value, cap.CompanyId, item.ItemId);
@@ -200,14 +207,23 @@ public class AssetCapitalizationPostingService : DomainService
     /// </summary>
     public async Task ReverseStockAsync(AssetCapitalization cap, Guid? tenantId)
     {
+        var binService = LazyServiceProvider?.LazyGetService<BinService>();
         foreach (var item in cap.StockItems)
         {
             if (!item.WarehouseId.HasValue)
                 continue;
 
-            await _valuationService.CreateLedgerEntryAsync(
+            var before = await _valuationService.GetCurrentBalanceAsync(item.ItemId, item.WarehouseId.Value);
+            var sle = await _valuationService.CreateLedgerEntryAsync(
                 cap.CompanyId, item.ItemId, item.WarehouseId.Value, DateTime.UtcNow,
                 item.Qty, item.Rate, "AssetCapitalization", cap.Id, tenantId);
+            var restoredValue = sle.BalanceValue - before.Value;
+
+            if (binService != null)
+            {
+                await binService.ApplyStockMovementAsync(
+                    item.ItemId, item.WarehouseId.Value, item.Qty, restoredValue, tenantId);
+            }
         }
     }
 }

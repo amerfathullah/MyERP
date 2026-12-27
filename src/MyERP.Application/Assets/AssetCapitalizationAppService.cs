@@ -353,12 +353,17 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
     [Authorize(MyERPPermissions.AssetCapitalizations.Edit)]
     public async Task<AssetCapitalizationDto> CancelAsync(Guid id)
     {
-        var cap = (await _repository.WithDetailsAsync(c => c.ConsumedAssets)).First(c => c.Id == id);
+        var cap = (await _repository.WithDetailsAsync(c => c.ConsumedAssets, c => c.StockItems)).First(c => c.Id == id);
         cap.Cancel();
 
         if (cap.JournalEntryId.HasValue)
         {
             await _postingOrchestrator.ReverseGlForJournalEntryAsync(cap.JournalEntryId.Value);
+        }
+
+        // Always reverse stock consumption even when JournalEntryId is null (e.g. zero-value stock capitalization)
+        if (cap.StockItems.Any())
+        {
             await _postingService.ReverseStockAsync(cap, CurrentTenant.Id);
         }
 

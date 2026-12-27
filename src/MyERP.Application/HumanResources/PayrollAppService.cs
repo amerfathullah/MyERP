@@ -243,7 +243,10 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
     {
         var entry = await _repository.GetAsync(id, includeDetails: true);
 
-        // Reverse loan repayments before cancelling (split principal/interest and reopen FullyRepaid loans)
+        // Enforce state transition BEFORE mutating loans, ledgers, or salary slips
+        entry.Cancel();
+
+        // Reverse loan repayments using exact pre-repayment split (reopens FullyRepaid loans)
         var loanRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.HumanResources.Entities.Loan, Guid>>();
         var loanManager = LazyServiceProvider.LazyGetRequiredService<LoanManager>();
         foreach (var line in entry.Lines.Where(l => l.LoanId.HasValue && l.LoanDeduction > 0))
@@ -251,7 +254,7 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
             var loan = await loanRepo.FindAsync(line.LoanId!.Value);
             if (loan != null)
             {
-                var (principalPortion, interestPortion) = loanManager.SplitRepayment(loan, line.LoanDeduction);
+                var (principalPortion, interestPortion) = loanManager.SplitReversal(loan, line.LoanDeduction);
                 loan.ReverseRepayment(principalPortion, interestPortion);
                 await loanRepo.UpdateAsync(loan);
             }
@@ -271,7 +274,6 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
             await _salarySlipRepository.UpdateAsync(slip);
         }
 
-        entry.Cancel();
         await _repository.UpdateAsync(entry, autoSave: true);
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();

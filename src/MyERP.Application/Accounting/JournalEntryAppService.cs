@@ -516,10 +516,35 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
 
         // Validate posting period is not frozen/closed (reversals can't post to locked periods)
         var company = await _companyRepository.GetAsync(entry.CompanyId);
-        if (company.AccountsFrozenTillDate.HasValue && entry.PostingDate.Date <= company.AccountsFrozenTillDate.Value.Date)
+        var cancelPostingDay = entry.PostingDate.Date;
+        if (company.AccountsFrozenTillDate.HasValue && cancelPostingDay <= company.AccountsFrozenTillDate.Value.Date)
         {
             throw new BusinessException(MyERPDomainErrorCodes.AccountingPeriodClosed)
                 .WithData("frozenTill", company.AccountsFrozenTillDate.Value.ToString("yyyy-MM-dd"))
+                .WithData("postingDate", entry.PostingDate.ToString("yyyy-MM-dd"));
+        }
+
+        var cancelFyQuery = await _fiscalYearRepository.GetQueryableAsync();
+        var cancelFy = cancelFyQuery
+            .Where(f => f.CompanyId == entry.CompanyId)
+            .ToList()
+            .FirstOrDefault(f => f.StartDate.Date <= cancelPostingDay && f.EndDate.Date >= cancelPostingDay);
+        if (cancelFy != null && cancelFy.IsClosed)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                .WithData("postingDate", entry.PostingDate.ToString("yyyy-MM-dd"))
+                .WithData("fiscalYear", cancelFy.Name);
+        }
+
+        var cancelPeriodQuery = await _periodRepository.GetQueryableAsync();
+        var cancelClosedPeriod = cancelPeriodQuery
+            .Where(p => !p.IsDisabled && p.IsClosed && p.CompanyId == entry.CompanyId)
+            .ToList()
+            .FirstOrDefault(p => p.StartDate.Date <= cancelPostingDay && p.EndDate.Date >= cancelPostingDay);
+        if (cancelClosedPeriod != null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AccountingPeriodClosed)
+                .WithData("period", cancelClosedPeriod.PeriodName)
                 .WithData("postingDate", entry.PostingDate.ToString("yyyy-MM-dd"));
         }
 

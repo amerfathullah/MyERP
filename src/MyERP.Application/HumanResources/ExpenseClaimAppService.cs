@@ -262,10 +262,11 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
             .Where(f => f.CompanyId == ec.CompanyId)
             .ToList()
             .FirstOrDefault(f => f.StartDate.Date <= postingDate && f.EndDate.Date >= postingDate);
-        if (fy != null && fy.IsClosed)
+        if (fy == null || fy.IsClosed)
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
-                .WithData("fiscalYear", fy.Name);
-        var fiscalYearId = fy?.Id ?? ec.CompanyId;
+                .WithData("postingDate", pe.PostingDate.ToString("yyyy-MM-dd"))
+                .WithData("fiscalYear", fy?.Name ?? "None");
+        var fiscalYearId = fy.Id;
 
         var je = new MyERP.Accounting.Entities.JournalEntry(
             GuidGenerator.Create(), ec.CompanyId, fiscalYearId, pe.PostingDate, ec.TenantId)
@@ -297,6 +298,17 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
                     isDebit: true,
                     description: expense.Description);
             }
+        }
+        else
+        {
+            var companyRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Core.Entities.Company, Guid>>();
+            var company = companyRepo != null ? await companyRepo.FindAsync(ec.CompanyId) : null;
+            var fallbackDebitAccountId = ec.PayableAccountId ?? company?.DefaultExpenseAccountId ?? paidFromAccountId;
+            je.AddLine(
+                accountId: fallbackDebitAccountId,
+                amount: reimbursableAmount,
+                isDebit: true,
+                description: $"Expense claim reimbursement ({paymentNumber})");
         }
         je.AddLine(paidFromAccountId, reimbursableAmount, isDebit: false, description: "Expense claim reimbursement");
 

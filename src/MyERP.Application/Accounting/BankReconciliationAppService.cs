@@ -331,7 +331,25 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             throw new BusinessException(MyERPDomainErrorCodes.SameAccountInternalTransfer);
         }
 
-        // Create the Internal Transfer Payment Entry
+        // Create the Internal Transfer Payment Entry (preserve foreign currency & exchange rate when present)
+        var transferCurrency = !string.IsNullOrWhiteSpace(tx.CurrencyCode) ? tx.CurrencyCode : "MYR";
+        var transferRate = 1m;
+        var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
+        var company = companyRepo != null ? await companyRepo.FindAsync(spec.CompanyId) : null;
+        var companyCurrency = !string.IsNullOrWhiteSpace(company?.CurrencyCode) ? company.CurrencyCode : "MYR";
+        if (!string.Equals(transferCurrency, companyCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            var currencyExchangeService = LazyServiceProvider?.LazyGetService<MyERP.Accounting.DomainServices.CurrencyExchangeService>();
+            if (currencyExchangeService != null)
+            {
+                var rate = await currencyExchangeService.GetExchangeRateAsync(transferCurrency, companyCurrency, spec.PostingDate);
+                if (rate > 0m)
+                {
+                    transferRate = rate;
+                }
+            }
+        }
+
         var pe = new PaymentEntry(
             GuidGenerator.Create(),
             spec.CompanyId,
@@ -342,6 +360,10 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             spec.PaidToAccountId,
             CurrentTenant.Id)
         {
+            CurrencyCode = transferCurrency,
+            ExchangeRate = transferRate,
+            SourceExchangeRate = transferRate,
+            TargetExchangeRate = transferRate,
             ReferenceNumber = spec.ReferenceNumber,
             ReferenceDate = spec.PostingDate,
             PaymentNumber = await GenerateInternalTransferNumberAsync(spec.CompanyId),
@@ -614,10 +636,14 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         var postingDay = pe.PostingDate.Date;
         var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var fyQuery = await fyRepo.GetQueryableAsync();
-        var fy = fyQuery.FirstOrDefault(f => f.CompanyId == pe.CompanyId
-            && !f.IsClosed
+        var matchingFy = fyQuery.FirstOrDefault(f => f.CompanyId == pe.CompanyId
             && f.StartDate < nextDay
             && f.EndDate >= postingDay);
+        if (matchingFy != null && matchingFy.IsClosed)
+            throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                .WithData("postingDate", pe.PostingDate.ToString("yyyy-MM-dd"))
+                .WithData("fiscalYear", matchingFy.Name);
+        var fy = matchingFy;
         if (fy == null)
             return;
 
@@ -663,11 +689,14 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         var postingDay = pe.PostingDate.Date;
         var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
         var fyQuery = await fyRepo.GetQueryableAsync();
-        var hasOpenFy = fyQuery.Any(f => f.CompanyId == pe.CompanyId
-            && !f.IsClosed
+        var matchingFy = fyQuery.FirstOrDefault(f => f.CompanyId == pe.CompanyId
             && f.StartDate < nextDay
             && f.EndDate >= postingDay);
-        if (!hasOpenFy)
+        if (matchingFy != null && matchingFy.IsClosed)
+            throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                .WithData("postingDate", pe.PostingDate.ToString("yyyy-MM-dd"))
+                .WithData("fiscalYear", matchingFy.Name);
+        if (matchingFy == null)
             return;
 
         var allocations = pe.AgainstInvoiceId.HasValue

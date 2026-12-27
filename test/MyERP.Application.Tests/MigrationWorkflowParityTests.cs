@@ -990,4 +990,125 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             projAfterCancel.TotalBilledAmount.ShouldBe(0m);
         });
     }
+
+    [Fact]
+    public async Task ErrTotalGainLoss_JeCancelClosedPeriod_LoanSplitReversal_AndExpenseClaimPeCancel()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var fyRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.FiscalYear, Guid>>();
+            var periodRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.AccountingPeriod, Guid>>();
+            var jeRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.JournalEntry, Guid>>();
+            var peRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.PaymentEntry, Guid>>();
+            var ecRepo = GetRequiredService<IRepository<MyERP.HumanResources.Entities.ExpenseClaim, Guid>>();
+
+            var errService = GetRequiredService<MyERP.Accounting.IExchangeRateRevaluationAppService>();
+            var jeService = GetRequiredService<MyERP.Accounting.IJournalEntryAppService>();
+            var peService = GetRequiredService<MyERP.Accounting.IPaymentEntryAppService>();
+            var loanManager = GetRequiredService<MyERP.HumanResources.DomainServices.LoanManager>();
+
+            var fxGlAccountId = Guid.NewGuid();
+            var usdBankAccountId = Guid.NewGuid();
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Batch5 Co")
+            {
+                ShortName = "B5C",
+                CurrencyCode = "MYR",
+                ExchangeGainLossAccountId = fxGlAccountId,
+            }, autoSave: true);
+
+            var openFy = await fyRepo.InsertAsync(new MyERP.Accounting.Entities.FiscalYear(
+                Guid.NewGuid(), company.Id, "FY2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)), autoSave: true);
+
+            // 1. ExchangeRateRevaluationAppService.GetListAsync computes signed TotalGainLoss (not always 0)
+            var errJe = new MyERP.Accounting.Entities.JournalEntry(Guid.NewGuid(), company.Id, openFy.Id, new DateTime(2026, 6, 30))
+            {
+                EntryNumber = "JE-ERR-1",
+                ReferenceType = "ExchangeRateRevaluation",
+            };
+            errJe.AddLine(usdBankAccountId, 250m, isDebit: true, description: "FX Gain");
+            errJe.AddLine(fxGlAccountId, 250m, isDebit: false, description: "FX Gain");
+            errJe.Post();
+            await jeRepo.InsertAsync(errJe, autoSave: true);
+
+            var errList = await errService.GetListAsync(company.Id);
+            errList.Items.Count.ShouldBe(1);
+            errList.Items[0].TotalGainLoss.ShouldBe(250m);
+
+            // 2. JournalEntryAppService.CancelAsync blocks cancel in closed AccountingPeriod and closed FiscalYear
+            var closedPeriod = new MyERP.Accounting.Entities.AccountingPeriod(
+                Guid.NewGuid(), company.Id, "Jun 2026", new DateTime(2026, 6, 1), new DateTime(2026, 6, 30));
+            closedPeriod.Close();
+            await periodRepo.InsertAsync(closedPeriod, autoSave: true);
+
+            var periodEx = await Should.ThrowAsync<BusinessException>(() => jeService.CancelAsync(errJe.Id));
+            periodEx.Code.ShouldBe(MyERPDomainErrorCodes.AccountingPeriodClosed);
+
+            var closedFy = new MyERP.Accounting.Entities.FiscalYear(
+                Guid.NewGuid(), company.Id, "FY2025", new DateTime(2025, 1, 1), new DateTime(2025, 12, 31))
+            {
+                IsClosed = true,
+            };
+            await fyRepo.InsertAsync(closedFy, autoSave: true);
+
+            var fyJe = new MyERP.Accounting.Entities.JournalEntry(Guid.NewGuid(), company.Id, closedFy.Id, new DateTime(2025, 12, 15))
+            {
+                EntryNumber = "JE-FY25-1",
+            };
+            fyJe.AddLine(usdBankAccountId, 100m, isDebit: true);
+            fyJe.AddLine(fxGlAccountId, 100m, isDebit: false);
+            fyJe.Post();
+            await jeRepo.InsertAsync(fyJe, autoSave: true);
+
+            var fyEx = await Should.ThrowAsync<BusinessException>(() => jeService.CancelAsync(fyJe.Id));
+            fyEx.Code.ShouldBe(MyERPDomainErrorCodes.FiscalYearClosed);
+
+            // 3. LoanManager.SplitReversal recovers exact Diminishing Balance principal/interest on cancel
+            var loan = new MyERP.HumanResources.Entities.Loan(
+                Guid.NewGuid(), company.Id, Guid.NewGuid(), "LN-B5-1",
+                MyERP.HumanResources.LoanType.TermLoan,
+                MyERP.HumanResources.InterestCalculationMethod.DiminishingBalance,
+                loanAmount: 10000m, annualInterestRate: 12m, tenureMonths: 12);
+            loan.Sanction();
+            loan.Disburse(DateTime.UtcNow.Date, DateTime.UtcNow.Date.AddMonths(1));
+
+            var (submitPrincipal, submitInterest) = loanManager.SplitRepayment(loan, 1000m);
+            submitInterest.ShouldBe(100m);
+            submitPrincipal.ShouldBe(900m);
+
+            loan.RecordRepayment(submitPrincipal, submitInterest);
+            loan.OutstandingBalance.ShouldBe(9100m);
+
+            var (revPrincipal, revInterest) = loanManager.SplitReversal(loan, 1000m);
+            revInterest.ShouldBe(100m);
+            revPrincipal.ShouldBe(900m);
+            loan.ReverseRepayment(revPrincipal, revInterest);
+            loan.OutstandingBalance.ShouldBe(10000m);
+
+            // 4. Cancelling a PaymentEntry referencing ExpenseClaim decrements ExpenseClaim.TotalAmountReimbursed
+            var ec = new MyERP.HumanResources.Entities.ExpenseClaim(Guid.NewGuid(), company.Id, Guid.NewGuid(), new DateTime(2026, 7, 1))
+            {
+                TotalAmountReimbursed = 350m,
+            };
+            await ecRepo.InsertAsync(ec, autoSave: true);
+
+            var pe = new MyERP.Accounting.Entities.PaymentEntry(
+                Guid.NewGuid(), company.Id, MyERP.Accounting.PaymentType.Pay, new DateTime(2026, 7, 2),
+                350m, usdBankAccountId, fxGlAccountId)
+            {
+                PaymentNumber = "PE-EC-B5-1",
+                PartyType = "Employee",
+                PartyId = ec.EmployeeId,
+            };
+            pe.References.Add(new MyERP.Accounting.Entities.PaymentEntryReference(
+                Guid.NewGuid(), pe.Id, "ExpenseClaim", ec.Id, 350m, 350m, 350m, "EC-B5-1"));
+            pe.Submit();
+            pe.Post();
+            await peRepo.InsertAsync(pe, autoSave: true);
+
+            await peService.CancelAsync(pe.Id);
+            var reloadedEc = await ecRepo.GetAsync(ec.Id);
+            reloadedEc.TotalAmountReimbursed.ShouldBe(0m);
+        });
+    }
 }

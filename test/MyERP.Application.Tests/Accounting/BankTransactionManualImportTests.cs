@@ -68,6 +68,10 @@ public abstract class BankTransactionManualImportTests<TStartupModule> : MyERPAp
             var bankReconciliationAppService = GetRequiredService<IBankReconciliationAppService>();
 
             var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "JE Recon Co 1"), autoSave: true);
+            var fyRepository = GetRequiredService<IRepository<FiscalYear, Guid>>();
+            await fyRepository.InsertAsync(new FiscalYear(
+                Guid.NewGuid(), company.Id, $"FY{DateTime.Today.Year}",
+                new DateTime(DateTime.Today.Year, 1, 1), new DateTime(DateTime.Today.Year, 12, 31)), autoSave: true);
             var bankGl = await accountRepository.InsertAsync(
                 new Account(Guid.NewGuid(), company.Id, "1110", "Main Bank GL", AccountType.Asset), autoSave: true);
             var interestIncome = await accountRepository.InsertAsync(
@@ -126,6 +130,10 @@ public abstract class BankTransactionManualImportTests<TStartupModule> : MyERPAp
             var bankReconciliationAppService = GetRequiredService<IBankReconciliationAppService>();
 
             var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "JE Recon Co 2"), autoSave: true);
+            var fyRepository = GetRequiredService<IRepository<FiscalYear, Guid>>();
+            await fyRepository.InsertAsync(new FiscalYear(
+                Guid.NewGuid(), company.Id, $"FY{DateTime.Today.Year}",
+                new DateTime(DateTime.Today.Year, 1, 1), new DateTime(DateTime.Today.Year, 12, 31)), autoSave: true);
             var bankGl = await accountRepository.InsertAsync(
                 new Account(Guid.NewGuid(), company.Id, "1111", "Operating Bank GL", AccountType.Asset), autoSave: true);
             var bankCharges = await accountRepository.InsertAsync(

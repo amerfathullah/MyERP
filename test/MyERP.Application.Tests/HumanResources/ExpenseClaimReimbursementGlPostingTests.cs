@@ -38,6 +38,10 @@ public abstract class ExpenseClaimReimbursementGlPostingTests<TStartupModule> : 
             var expenseClaimAppService = GetRequiredService<IExpenseClaimAppService>();
 
             var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "Expense GL Test Co"), autoSave: true);
+            var fyRepository = GetRequiredService<IRepository<FiscalYear, Guid>>();
+            await fyRepository.InsertAsync(new FiscalYear(
+                Guid.NewGuid(), company.Id, $"FY{DateTime.Today.Year}",
+                new DateTime(DateTime.Today.Year, 1, 1), new DateTime(DateTime.Today.Year, 12, 31)), autoSave: true);
             await seriesRepository.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "PE Series GL", "PaymentEntry", "PEGL-"), autoSave: true);
 
             var travelExpenseAccount = await accountRepository.InsertAsync(

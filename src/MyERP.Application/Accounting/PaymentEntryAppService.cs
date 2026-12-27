@@ -1256,8 +1256,8 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 }
                 else if (refRow.ReferenceType == "SalesOrder")
                 {
-                    var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>();
-                    var so = await soRepo.FindAsync(refRow.ReferenceId);
+                    var soRepo = LazyServiceProvider?.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>();
+                    var so = soRepo != null ? await soRepo.FindAsync(refRow.ReferenceId) : null;
                     if (so != null)
                     {
                         so.AdvancePaid = Math.Max(0, so.AdvancePaid - refRow.AllocatedAmount);
@@ -1273,13 +1273,13 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                         {
                             so.SetAdvancePaymentStatus("Not Requested");
                         }
-                        await soRepo.UpdateAsync(so);
+                        await soRepo!.UpdateAsync(so);
                     }
                 }
                 else if (refRow.ReferenceType == "PurchaseOrder")
                 {
-                    var poRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Purchasing.Entities.PurchaseOrder, Guid>>();
-                    var po = await poRepo.FindAsync(refRow.ReferenceId);
+                    var poRepo = LazyServiceProvider?.LazyGetRequiredService<IRepository<MyERP.Purchasing.Entities.PurchaseOrder, Guid>>();
+                    var po = poRepo != null ? await poRepo.FindAsync(refRow.ReferenceId) : null;
                     if (po != null)
                     {
                         po.AdvancePaid = Math.Max(0, po.AdvancePaid - refRow.AllocatedAmount);
@@ -1295,7 +1295,20 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                         {
                             po.SetAdvancePaymentStatus("Not Initiated");
                         }
-                        await poRepo.UpdateAsync(po);
+                        await poRepo!.UpdateAsync(po);
+                    }
+                }
+                else if (refRow.ReferenceType == "ExpenseClaim")
+                {
+                    var ecRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.HumanResources.Entities.ExpenseClaim, Guid>>();
+                    if (ecRepo != null)
+                    {
+                        var ec = await ecRepo.FindAsync(refRow.ReferenceId);
+                        if (ec != null)
+                        {
+                            ec.TotalAmountReimbursed = Math.Max(0m, ec.TotalAmountReimbursed - refRow.AllocatedAmount);
+                            await ecRepo.UpdateAsync(ec);
+                        }
                     }
                 }
             }

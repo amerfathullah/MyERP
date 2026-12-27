@@ -84,6 +84,10 @@ public abstract class ExpenseClaimAdvanceLinkageTests<TStartupModule> : MyERPApp
         var expenseClaimAppService = GetRequiredService<IExpenseClaimAppService>();
 
         var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), $"Expense Claim Test Co {suffix}"), autoSave: true);
+        var fyRepository = GetRequiredService<IRepository<FiscalYear, Guid>>();
+        await fyRepository.InsertAsync(new FiscalYear(
+            Guid.NewGuid(), company.Id, $"FY{DateTime.Today.Year}-{suffix}",
+            new DateTime(DateTime.Today.Year, 1, 1), new DateTime(DateTime.Today.Year, 12, 31)), autoSave: true);
         await seriesRepository.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, $"PE Series {suffix}", "PaymentEntry", $"PE{suffix}-"), autoSave: true);
 
         var payableAccount = await accountRepository.InsertAsync(

@@ -37,20 +37,44 @@ public class ExchangeRateRevaluationAppService : ApplicationService, IExchangeRa
     /// </summary>
     public async Task<PagedResultDto<ExchangeRateRevaluationDto>> GetListAsync(Guid companyId, int maxResultCount = 20)
     {
-        var query = await _journalEntryRepository.GetQueryableAsync();
-        var items = query
+        var company = await ResolveCompanyAsync(companyId);
+        var fxAccountIds = new HashSet<Guid>();
+        if (company?.ExchangeGainLossAccountId is Guid g1) fxAccountIds.Add(g1);
+        if (company?.ExchangeGainAccountId is Guid g2) fxAccountIds.Add(g2);
+        if (company?.ExchangeLossAccountId is Guid g3) fxAccountIds.Add(g3);
+
+        var query = await _journalEntryRepository.WithDetailsAsync(j => j.Lines);
+        var entries = query
             .Where(j => j.CompanyId == companyId && j.ReferenceType == "ExchangeRateRevaluation")
             .OrderByDescending(j => j.PostingDate)
             .Take(maxResultCount)
-            .Select(j => new ExchangeRateRevaluationDto
+            .ToList();
+
+        var items = entries.Select(j =>
+        {
+            decimal totalGainLoss;
+            if (fxAccountIds.Count > 0 && j.Lines.Any(l => fxAccountIds.Contains(l.AccountId)))
+            {
+                // Credit on FX Gain/Loss account = unrealized gain (+); Debit = unrealized loss (-)
+                totalGainLoss = j.Lines
+                    .Where(l => fxAccountIds.Contains(l.AccountId))
+                    .Sum(l => l.IsDebit ? -l.Amount : l.Amount);
+            }
+            else
+            {
+                totalGainLoss = j.Lines.Where(l => l.IsDebit).Sum(l => l.Amount);
+            }
+
+            return new ExchangeRateRevaluationDto
             {
                 Id = j.Id,
                 CompanyId = j.CompanyId,
                 PostingDate = j.PostingDate,
-                TotalGainLoss = j.Lines.Where(l => l.IsDebit).Sum(l => l.Amount) - j.Lines.Where(l => !l.IsDebit).Sum(l => l.Amount),
+                TotalGainLoss = totalGainLoss,
                 EntryCount = j.Lines.Count,
-            })
-            .ToList();
+            };
+        }).ToList();
+
         return new PagedResultDto<ExchangeRateRevaluationDto>(items.Count, items);
     }
 
@@ -80,32 +104,112 @@ public class ExchangeRateRevaluationAppService : ApplicationService, IExchangeRa
     [Authorize(MyERPPermissions.JournalEntries.Create)]
     public async Task<ExchangeRateRevaluationDto> CreateRevaluationAsync(CreateRevaluationDto input)
     {
-        var companyCurrency = await ResolveCompanyCurrencyAsync(input.CompanyId);
+        var company = await ResolveCompanyAsync(input.CompanyId);
+        var companyCurrency = string.IsNullOrWhiteSpace(company?.CurrencyCode) ? "MYR" : company.CurrencyCode;
         var accounts = await _service.GetEligibleAccountsAsync(
             input.CompanyId, companyCurrency, input.PostingDate);
-        var totalGainLoss = accounts.Sum(a => a.GainLoss);
+        var nonZeroAccounts = accounts.Where(a => a.GainLoss != 0m).ToList();
+        var totalGainLoss = nonZeroAccounts.Sum(a => a.GainLoss);
+
+        if (nonZeroAccounts.Count == 0)
+        {
+            return new ExchangeRateRevaluationDto
+            {
+                CompanyId = input.CompanyId,
+                PostingDate = input.PostingDate,
+                TotalGainLoss = 0m,
+                EntryCount = 0,
+            };
+        }
+
+        var fxAccountId = company?.ExchangeGainLossAccountId
+            ?? company?.ExchangeGainAccountId
+            ?? company?.ExchangeLossAccountId;
+        if (!fxAccountId.HasValue)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Company must have an Exchange Gain/Loss account configured to create a revaluation journal entry.");
+        }
+
+        var fyRepo = LazyServiceProvider?.LazyGetService<IRepository<FiscalYear, Guid>>();
+        var postingDay = input.PostingDate.Date;
+        var fiscalYear = fyRepo != null
+            ? (await fyRepo.GetQueryableAsync())
+                .Where(f => f.CompanyId == input.CompanyId && !f.IsClosed)
+                .ToList()
+                .FirstOrDefault(f => f.StartDate.Date <= postingDay && f.EndDate.Date >= postingDay)
+            : null;
+        if (fiscalYear == null)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                .WithData("postingDate", input.PostingDate.ToString("yyyy-MM-dd"));
+        }
+
+        var err = new ExchangeRateRevaluation(
+            GuidGenerator.Create(),
+            input.CompanyId,
+            input.PostingDate,
+            fxAccountId.Value,
+            input.RoundingLossAllowance,
+            CurrentTenant.Id);
+
+        foreach (var acct in nonZeroAccounts)
+        {
+            err.AddEntry(
+                acct.AccountId,
+                acct.AccountCurrency,
+                acct.BalanceInAccountCurrency,
+                acct.BalanceInCompanyCurrency,
+                acct.CurrentExchangeRate);
+        }
+
+        err.Submit();
+        var je = await _service.CreateRevaluationJournalEntryAsync(err, fiscalYear.Id);
+        je.ReferenceType = "ExchangeRateRevaluation";
+        je.ReferenceId = err.Id;
+        je.Narration = $"Exchange rate revaluation as of {input.PostingDate:yyyy-MM-dd}";
+
+        var numberGenerator = LazyServiceProvider?.LazyGetService<Core.DomainServices.IDocumentNumberGenerator>();
+        if (numberGenerator != null)
+        {
+            try
+            {
+                je.EntryNumber = await numberGenerator.GenerateAsync("JE", input.CompanyId, input.PostingDate);
+            }
+            catch
+            {
+                je.EntryNumber = $"ERR-{input.PostingDate:yyyyMMdd}-{je.Id.ToString("N")[..6].ToUpperInvariant()}";
+            }
+        }
+
+        if (company?.SubmitErrJournals == true)
+        {
+            je.Post();
+        }
+
+        await _journalEntryRepository.InsertAsync(je, autoSave: true);
 
         return new ExchangeRateRevaluationDto
         {
+            Id = je.Id,
             CompanyId = input.CompanyId,
             PostingDate = input.PostingDate,
             TotalGainLoss = totalGainLoss,
-            EntryCount = accounts.Count,
+            EntryCount = nonZeroAccounts.Count,
         };
     }
 
-    private async Task<string> ResolveCompanyCurrencyAsync(Guid companyId)
+    private async Task<Core.Entities.Company?> ResolveCompanyAsync(Guid companyId)
     {
         if (companyId == Guid.Empty || LazyServiceProvider == null)
-            return "MYR";
+            return null;
 
         var companyRepo = LazyServiceProvider.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
         if (companyRepo == null)
-            return "MYR";
+            return null;
 
-        var company = await companyRepo.FindAsync(companyId)
+        return await companyRepo.FindAsync(companyId)
             ?? (await companyRepo.GetQueryableAsync())?.FirstOrDefault(c => c.Id == companyId);
-        return string.IsNullOrWhiteSpace(company?.CurrencyCode) ? "MYR" : company.CurrencyCode;
     }
 
     /// <summary>

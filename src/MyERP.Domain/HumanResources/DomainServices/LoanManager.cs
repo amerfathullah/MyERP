@@ -74,6 +74,25 @@ public class LoanManager : DomainService
     }
 
     /// <summary>
+    /// Computes the exact (Principal, Interest) split to reverse when cancelling a prior repayment.
+    /// For Diminishing Balance, reconstructs pre-repayment balance:
+    /// B_prev = (B_post + amount) / (1 + r), avoiding post-deduction drift on cancel.
+    /// </summary>
+    public (decimal Principal, decimal Interest) SplitReversal(Loan loan, decimal amount)
+    {
+        if (loan.InterestMethod != InterestCalculationMethod.DiminishingBalance || loan.AnnualInterestRate <= 0m)
+        {
+            return SplitRepayment(loan, amount);
+        }
+
+        var monthlyRate = loan.AnnualInterestRate / 12m / 100m;
+        var prevBalance = (loan.OutstandingBalance + amount) / (1m + monthlyRate);
+        var interest = Math.Min(Math.Round(prevBalance * monthlyRate, 2), amount);
+        var principal = amount - interest;
+        return (principal, interest);
+    }
+
+    /// <summary>
     /// Records a repayment and updates loan status.
     /// Called from payroll submission or manual repayment.
     /// </summary>
