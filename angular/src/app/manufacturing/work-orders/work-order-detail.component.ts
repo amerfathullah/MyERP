@@ -151,13 +151,19 @@ import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/v
             </button>
           }
           @if (canTransferMaterial) {
-            <button class="btn btn-outline-secondary btn-sm" (click)="createStockEntry()"><i class="fa fa-truck me-1"></i>{{ '::MaterialTransfer' | abpLocalization }}</button>
+            <button class="btn btn-outline-secondary btn-sm" (click)="openTransferDialog()"><i class="fa fa-truck me-1"></i>{{ '::MaterialTransfer' | abpLocalization }}</button>
+          }
+          @if (canRequestMaterial) {
+            <button class="btn btn-outline-secondary btn-sm" (click)="openMaterialRequestDialog()"><i class="fa fa-clipboard-list me-1"></i>{{ '::MaterialRequest' | abpLocalization }}</button>
           }
           @if (isOpenWorkOrder && jobCards().length === 0) {
             <button class="btn btn-outline-primary btn-sm" (click)="createJobCards()" [disabled]="isCreatingJobCards()">
               @if (isCreatingJobCards()) { <span class="spinner-border spinner-border-sm me-1"></span> }
               <i class="fa fa-id-card me-1"></i>{{ '::CreateJobCards' | abpLocalization }}
             </button>
+          }
+          @if (isOpenWorkOrder || wo()!.status === 5) {
+            <button class="btn btn-outline-dark btn-sm" (click)="close()"><i class="fa fa-lock me-1"></i>{{ '::Close' | abpLocalization }}</button>
           }
           @if (isOpenWorkOrder) {
             <button class="btn btn-outline-danger btn-sm" (click)="cancel()"><i class="fa fa-times me-1"></i>{{ '::Cancel' | abpLocalization }}</button>
@@ -482,6 +488,33 @@ import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/v
                 <button class="btn btn-sm btn-warning" (click)="confirmDisassemble()"
                         [disabled]="!disassembleQty() || disassembleQty() <= 0 || disassembleQty() > availableDisassemblyQty">
                   <i class="fa fa-check me-1"></i>{{ '::Disassemble' | abpLocalization }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- Material Transfer / Material Request Qty Dialog -->
+      @if (materialDialog(); as purpose) {
+        <div class="modal d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+          <div class="modal-dialog modal-sm modal-dialog-centered">
+            <div class="modal-content">
+              <div class="modal-header py-2">
+                <h6 class="modal-title">{{ (purpose === 'transfer' ? '::MaterialTransfer' : '::MaterialRequest') | abpLocalization }}</h6>
+                <button type="button" class="btn-close" (click)="materialDialog.set(null)"></button>
+              </div>
+              <div class="modal-body">
+                <label class="form-label" for="materialDialogQty">{{ '::ProduceQty' | abpLocalization }}</label>
+                <input id="materialDialogQty" type="number" class="form-control" min="0.001" step="0.001" [max]="materialDialogMax"
+                       [ngModel]="materialDialogQty()" (ngModelChange)="materialDialogQty.set($event)">
+                <small class="text-muted">{{ '::Max' | abpLocalization }}: {{ materialDialogMax | number:'1.0-3' }}. {{ '::WorkOrderMaterialQtyHelp' | abpLocalization }}</small>
+              </div>
+              <div class="modal-footer py-2">
+                <button class="btn btn-sm btn-secondary" (click)="materialDialog.set(null)">{{ '::Cancel' | abpLocalization }}</button>
+                <button class="btn btn-sm btn-primary" (click)="confirmMaterialDialog()"
+                        [disabled]="!(materialDialogQty() > 0) || materialDialogQty() > materialDialogMax">
+                  <i class="fa fa-check me-1"></i>{{ '::Create' | abpLocalization }}
                 </button>
               </div>
             </div>
@@ -882,7 +915,7 @@ export class WorkOrderDetailComponent implements OnInit {
   isRecordingProduction = signal(false);
 
   openProductionDialog() {
-    this.productionQty.set(this.pendingProductionQty || this.allowedProductionQty);
+    this.productionQty.set(this.proposedProductionQty);
     this.processLossQty.set(0);
     this.showProductionDialog.set(true);
   }
@@ -919,13 +952,30 @@ export class WorkOrderDetailComponent implements OnInit {
     return Math.max(0, Math.round((maxAllowed - transferred) * 1000) / 1000);
   }
 
+  /** Finished-good quantity the transferred material covers; the whole order when transfers do not limit it. */
+  private get materialCoveredQty(): number {
+    const wo = this.wo();
+    const qty = wo?.quantity ?? 0;
+    const transferred = wo?.materialTransferred ?? 0;
+    return !wo?.skipTransfer && transferred > 0 ? Math.min(qty, transferred) : qty;
+  }
+
+  /** Quantity to propose: what the material covers and is not made yet; the allowance only when nothing else is left. */
+  private get proposedProductionQty(): number {
+    const wo = this.wo();
+    const manufactured = (wo?.producedQuantity ?? 0) + (wo?.processLossQty ?? 0);
+    const pending = Math.max(0, Math.round((this.materialCoveredQty - manufactured) * 1000) / 1000);
+    return pending || this.allowedProductionQty;
+  }
+
   get allowedProductionQty(): number {
     const wo = this.wo();
     if (!wo) return 0;
     const qty = wo.quantity ?? 0;
     const manufactured = (wo.producedQuantity ?? 0) + (wo.processLossQty ?? 0);
     const overproductionPct = this.getAllowancePercentage('Manufacture');
-    const maxAllowed = qty + (qty * overproductionPct) / 100;
+    // Output is limited by the transferred material, as the server validates on submit.
+    const maxAllowed = this.materialCoveredQty + (qty * overproductionPct) / 100;
     return Math.max(0, Math.round((maxAllowed - manufactured) * 1000) / 1000);
   }
 
@@ -941,6 +991,27 @@ export class WorkOrderDetailComponent implements OnInit {
   get canTransferMaterial(): boolean {
     const w = this.wo();
     return Boolean(w && !w.skipTransfer && this.isOpenWorkOrder);
+  }
+
+  get canRequestMaterial(): boolean {
+    return this.canTransferMaterial && this.requestableQty > 0;
+  }
+
+  /** Finished-good quantity whose materials are not all transferred yet; the server also deducts open requests. */
+  get requestableQty(): number {
+    const w = this.wo();
+    const required = new Map<string, { required: number; transferred: number }>();
+    for (const row of w?.requiredItems ?? []) {
+      const sum = required.get(row.itemId!) ?? { required: 0, transferred: 0 };
+      sum.required += row.requiredQuantity ?? 0;
+      sum.transferred += row.transferredQuantity ?? 0;
+      required.set(row.itemId!, sum);
+    }
+    const fractions = [...required.values()]
+      .filter(x => x.required > 0)
+      .map(x => (x.required - x.transferred) / x.required);
+    const qty = Math.max(0, ...fractions) * (w?.quantity ?? 0);
+    return Math.ceil(Number((qty * 1000).toFixed(6))) / 1000;
   }
 
   get canRecordProduction(): boolean {
@@ -993,6 +1064,17 @@ export class WorkOrderDetailComponent implements OnInit {
     this.manufacturingService.unstopWorkOrder(id).subscribe({
       next: w => { this.wo.set(w); this.toaster.success('::SuccessfullyUpdated'); },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
+  }
+
+  close() {
+    const id = this.wo()!.id!;
+    this.confirmation.warn('::WorkOrderCloseConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.service.closeWorkOrder(id).subscribe({
+        next: w => { this.wo.set(w); this.toaster.success('::SuccessfullyClosed'); },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+      });
     });
   }
 
@@ -1053,13 +1135,13 @@ export class WorkOrderDetailComponent implements OnInit {
     this.confirmation.warn('::RecordConsumptionConfirmation', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
 
-    // Build consumption items from WO BOM items (use transferred qty as max)
+    // Consume what was transferred and not consumed yet
     const consumptionItems = items
-      .filter((i: any) => (i.transferredQuantity ?? 0) > 0)
       .map((i: any) => ({
         itemId: i.itemId,
-        quantity: i.transferredQuantity ?? i.requiredQuantity,
-      }));
+        quantity: (i.transferredQuantity ?? 0) - (i.consumedQuantity ?? 0),
+      }))
+      .filter(i => i.quantity > 0);
 
     if (!consumptionItems.length) {
       this.toaster.warn('::NoMaterialsTransferredYet');
@@ -1071,9 +1153,10 @@ export class WorkOrderDetailComponent implements OnInit {
       workOrderId: wo.id,
       items: consumptionItems,
     }).subscribe({
-      next: (result) => {
+      next: () => {
         this.isLoading.set(false);
         this.toaster.success('::SuccessfullyRecorded');
+        this.service.getWorkOrder(wo.id!).subscribe(w => this.wo.set(w));
       },
       error: (err) => {
         this.isLoading.set(false);
@@ -1083,12 +1166,48 @@ export class WorkOrderDetailComponent implements OnInit {
     }); // end confirmation subscribe
   }
 
-  createStockEntry() {
-    const woId = this.wo()!.id!;
-    this.confirmation.warn('::CreateMaterialTransferConfirmation', '::AreYouSure').subscribe((status) => {
-      if (status !== Confirmation.Status.confirm) return;
-      this.isLoading.set(true);
-      this.manufacturingService.createMaterialTransferForManufacture(woId).subscribe({
+  materialDialog = signal<'transfer' | 'request' | null>(null);
+  materialDialogQty = signal(0);
+
+  get materialDialogMax(): number {
+    return this.materialDialog() === 'request' ? this.requestableQty : this.allowedTransferQty;
+  }
+
+  openTransferDialog() {
+    const wo = this.wo()!;
+    const pending = Math.max(0, Math.round(((wo.quantity ?? 0) - (wo.materialTransferred ?? 0)) * 1000) / 1000);
+    if (pending <= 0 && this.requestableQty > 0) {
+      // Every finished good is covered, only leftover rows such as added items remain: no quantity to ask for.
+      this.confirmation.warn('::CreateMaterialTransferConfirmation', '::AreYouSure').subscribe((status) => {
+        if (status === Confirmation.Status.confirm) this.createMaterialTransfer();
+      });
+      return;
+    }
+    if (this.allowedTransferQty <= 0) {
+      this.toaster.warn('::AllMaterialsTransferred');
+      return;
+    }
+    this.materialDialogQty.set(pending || this.allowedTransferQty);
+    this.materialDialog.set('transfer');
+  }
+
+  openMaterialRequestDialog() {
+    this.materialDialogQty.set(this.requestableQty);
+    this.materialDialog.set('request');
+  }
+
+  confirmMaterialDialog() {
+    const qty = Number(this.materialDialogQty());
+    if (!(qty > 0) || qty > this.materialDialogMax) return;
+    const purpose = this.materialDialog();
+    this.materialDialog.set(null);
+    if (purpose === 'request') this.createMaterialRequest(qty);
+    else this.createMaterialTransfer(qty);
+  }
+
+  private createMaterialTransfer(quantity?: number) {
+    this.isLoading.set(true);
+    this.manufacturingService.createMaterialTransferForManufacture(this.wo()!.id!, quantity).subscribe({
       next: (se) => {
         this.isLoading.set(false);
         this.toaster.success('::SuccessfullyCreated');
@@ -1099,7 +1218,21 @@ export class WorkOrderDetailComponent implements OnInit {
         this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
-    }); // end confirmation subscribe
+  }
+
+  private createMaterialRequest(quantity: number) {
+    this.isLoading.set(true);
+    this.manufacturingService.createMaterialRequestFromWorkOrder(this.wo()!.id!, quantity).subscribe({
+      next: (mr) => {
+        this.isLoading.set(false);
+        this.toaster.success('::SuccessfullyCreated');
+        this.router.navigate(['/purchasing/material-requests', mr.id]);
+      },
+      error: (err) => {
+        this.isLoading.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+      },
+    });
   }
 
   showManufactureDialog = signal(false);
@@ -1111,7 +1244,7 @@ export class WorkOrderDetailComponent implements OnInit {
   }
 
   openManufactureDialog() {
-    this.manufactureQty.set(this.pendingProductionQty || this.allowedProductionQty);
+    this.manufactureQty.set(this.proposedProductionQty);
     this.manufactureProcessLossQty.set(0);
     this.showManufactureDialog.set(true);
   }

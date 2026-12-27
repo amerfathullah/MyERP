@@ -475,7 +475,8 @@ public interface IManufacturingAppService : IApplicationService
     Task<MaterialConsumptionResultDto> CreateMaterialConsumptionAsync(CreateMaterialConsumptionDto input);
 
     // Material Transfer & Manufacture Stock Entry from Work Order
-    Task<StockEntryResultDto> CreateMaterialTransferForManufactureAsync(Guid workOrderId);
+    Task<StockEntryResultDto> CreateMaterialTransferForManufactureAsync(Guid workOrderId, decimal? quantity = null);
+    Task<MyERP.Purchasing.DTOs.MaterialRequestDto> CreateMaterialRequestFromWorkOrderAsync(Guid workOrderId, decimal? quantity = null);
     Task<StockEntryResultDto> CreateMaterialReturnForManufactureAsync(Guid workOrderId);
     Task<StockEntryResultDto> CreateManufactureStockEntryAsync(CreateManufactureStockEntryDto input);
 

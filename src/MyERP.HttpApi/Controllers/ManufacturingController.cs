@@ -138,6 +138,9 @@ public class ManufacturingController : MyERPController
     [HttpPost("work-order/{id}/unstop")]
     public Task<WorkOrderDto> UnstopWorkOrderAsync(Guid id) => _service.UnstopWorkOrderAsync(id);
 
+    [HttpPost("work-order/{id}/close")]
+    public Task<WorkOrderDto> CloseWorkOrderAsync(Guid id) => _service.CloseWorkOrderAsync(id);
+
     [HttpPost("work-order/{id}/cancel")]
     public Task<WorkOrderDto> CancelWorkOrderAsync(Guid id) => _service.CancelWorkOrderAsync(id);
 
@@ -171,8 +174,12 @@ public class ManufacturingController : MyERPController
         => _service.GetMaterialShortageAcrossOrdersAsync(companyId);
 
     [HttpPost("work-order/{workOrderId}/material-transfer")]
-    public Task<StockEntryResultDto> CreateMaterialTransferForManufactureAsync(Guid workOrderId)
-        => _service.CreateMaterialTransferForManufactureAsync(workOrderId);
+    public Task<StockEntryResultDto> CreateMaterialTransferForManufactureAsync(Guid workOrderId, [FromQuery] decimal? quantity = null)
+        => _service.CreateMaterialTransferForManufactureAsync(workOrderId, quantity);
+
+    [HttpPost("work-order/{workOrderId}/material-request")]
+    public Task<MyERP.Purchasing.DTOs.MaterialRequestDto> CreateMaterialRequestFromWorkOrderAsync(Guid workOrderId, [FromQuery] decimal? quantity = null)
+        => _service.CreateMaterialRequestFromWorkOrderAsync(workOrderId, quantity);
 
     [HttpPost("work-order/{workOrderId}/material-return")]
     public Task<StockEntryResultDto> CreateMaterialReturnForManufactureAsync(Guid workOrderId)

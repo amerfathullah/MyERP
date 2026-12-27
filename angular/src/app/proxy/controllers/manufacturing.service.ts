@@ -2,6 +2,7 @@ import { RestService, Rest } from '@abp/ng.core';
 import type { PagedAndSortedResultRequestDto, PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
 import type { AlternativeFinishedGoodsDetailsDto, BatchCreateWorkOrdersResultDto, BomDiffRequestDto, BomDiffResultDto, BomDto, CompletedWorkOrderItemDto, CreateBomDto, CreateDisassemblyDto, CreateFgConversionEntryDto, CreateManufactureStockEntryDto, CreateMaterialConsumptionDto, CreateOperationDto, CreateOrdersFromMrpInput, CreateRoutingDto, CreateWorkOrderDto, CreateWorkstationDto, DisassemblyResultDto, GetWorkOrderListDto, MaterialAvailabilityDto, MaterialConsumptionResultDto, MaterialRequirementsPlanningFilterDto, MaterialRequirementsPlanningReportDto, MaterialShortageAcrossOrdersDto, MrpOrdersCreatedDto, OpenWorkOrderItemDto, OperationDto, ProductionCostBreakdownDto, ProductionScheduleDto, ReplaceBomDto, ReplaceBomResultDto, RoutingDto, StockEntryResultDto, SubcontractingBomItemsDto, WorkOrderDto, WorkOrderInProgressItemDto, WorkOrderJobCardDto, WorkOrderMaterialReadinessDto, WorkstationDto, WorkstationUtilizationDto } from '../manufacturing/models';
+import type { MaterialRequestDto } from '../purchasing/dtos/models';
 import type { CompanyFilteredPagedRequestDto } from '../shared/models';
 
 @Injectable({
@@ -18,6 +19,16 @@ export class ManufacturingService {
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/manufacturing/work-order/${id}/cancel`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  closeWorkOrder = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, WorkOrderDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/manufacturing/work-order/${id}/close`,
     },
       { apiName: this.apiName,...config });
   
@@ -98,6 +109,17 @@ export class ManufacturingService {
   
 
   
+  createMaterialRequestFromWorkOrder = (workOrderId: string, quantity?: number, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, MaterialRequestDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/manufacturing/work-order/${workOrderId}/material-request`,
+      params: { quantity },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   createMaterialReturnForManufacture = (workOrderId: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, StockEntryResultDto>({
       method: 'POST',
@@ -108,11 +130,12 @@ export class ManufacturingService {
   
 
   
-  createMaterialTransferForManufacture = (workOrderId: string, config?: Partial<Rest.Config>) =>
+  createMaterialTransferForManufacture = (workOrderId: string, quantity?: number, config?: Partial<Rest.Config>) =>
     this.restService.request<any, StockEntryResultDto>({
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/manufacturing/work-order/${workOrderId}/material-transfer`,
+      params: { quantity },
     },
       { apiName: this.apiName,...config });
   

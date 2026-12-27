@@ -869,6 +869,37 @@ public class WorkOrderManager : DomainService
     }
 
     /// <summary>
+    /// Material still to be asked for, one line per item: the item's share for <paramref name="fraction"/> of the
+    /// order, at most what is not yet transferred, requested or picked. Whole-number units round up within that
+    /// limit. Per ERPNext <c>work_order/mapper.py _allocate_material_demand</c>, merged per item as a Material
+    /// Request does not repeat items.
+    /// </summary>
+    public static List<(Guid ItemId, string ItemName, decimal Quantity)> CalculatePendingMaterialDemand(
+        WorkOrder wo,
+        IReadOnlyDictionary<Guid, decimal> requestedOrPickedByItem,
+        decimal fraction,
+        Func<Guid, bool> isWholeNumberItem)
+    {
+        var demand = new List<(Guid ItemId, string ItemName, decimal Quantity)>();
+        foreach (var rows in wo.RequiredItems.GroupBy(r => r.ItemId))
+        {
+            var required = rows.Sum(r => r.RequiredQuantity);
+            if (required <= 0) continue;
+
+            var pending = Math.Round(
+                required - rows.Sum(r => r.TransferredQuantity) - requestedOrPickedByItem.GetValueOrDefault(rows.Key), 4);
+            var wanted = isWholeNumberItem(rows.Key)
+                ? Math.Ceiling(Math.Round(required * fraction, 9))
+                : Math.Round(required * fraction, 4);
+
+            var quantity = Math.Min(wanted, pending);
+            if (quantity > 0) demand.Add((rows.Key, rows.First().ItemName, quantity));
+        }
+
+        return demand;
+    }
+
+    /// <summary>
     /// Refuses to manufacture more than the transferred material covers, so BOM backflush does not take other
     /// orders' stock from a shared WIP warehouse. Per ERPNext
     /// <c>ManufactureStockEntry.validate_qty_against_transferred_qty</c>.

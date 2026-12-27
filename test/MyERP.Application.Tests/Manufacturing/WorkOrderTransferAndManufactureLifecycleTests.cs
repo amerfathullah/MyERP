@@ -8,6 +8,7 @@ using MyERP.Inventory;
 using MyERP.Inventory.Entities;
 using MyERP.Manufacturing.DomainServices;
 using MyERP.Manufacturing.Entities;
+using MyERP.Purchasing.Entities;
 using Shouldly;
 using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
@@ -330,6 +331,186 @@ public abstract class WorkOrderTransferAndManufactureLifecycleTests<TStartupModu
         var result = await mfgAppService.CreateMaterialTransferForManufactureAsync(wo.Id);
         result.ShouldNotBeNull();
         result.ItemCount.ShouldBe(2);
+    }
+
+    private async Task<WorkOrder> InsertSubmittedWorkOrderAsync(
+        string number, Guid companyId, Item fg, Item rmA, Item rmB, Warehouse stores, Warehouse wip, Warehouse fgWh, BillOfMaterials bom)
+    {
+        var wo = new WorkOrder(Guid.NewGuid(), companyId, number, fg.Id, bom.Id, quantity: 10m)
+        {
+            SourceWarehouseId = stores.Id,
+            WipWarehouseId = wip.Id,
+            FgWarehouseId = fgWh.Id,
+        };
+        wo.RequiredItems.Add(new WorkOrderItem(Guid.NewGuid(), wo.Id, rmA.Id, "RM A", requiredQuantity: 20m) { SourceWarehouseId = stores.Id });
+        wo.RequiredItems.Add(new WorkOrderItem(Guid.NewGuid(), wo.Id, rmB.Id, "RM B", requiredQuantity: 30m) { SourceWarehouseId = stores.Id });
+        wo.Submit();
+        return await GetRequiredService<IRepository<WorkOrder, Guid>>().InsertAsync(wo, autoSave: true);
+    }
+
+    [Fact]
+    public async Task CreateMaterialTransfer_ForQuantity_TakesProportionalMaterials_AndRejectsMoreThanAllowed()
+    {
+        var (company, fg, rmA, rmB, stores, wip, fgWh, bom) = await SeedManufacturingFixtureAsync("T6");
+        var wo = await InsertSubmittedWorkOrderAsync("WO-LC-006", company.Id, fg, rmA, rmB, stores, wip, fgWh, bom);
+        var woRepo = GetRequiredService<IRepository<WorkOrder, Guid>>();
+        var seRepo = GetRequiredService<IRepository<StockEntry, Guid>>();
+        var mfgAppService = GetRequiredService<IManufacturingAppService>();
+        var stockEntryAppService = GetRequiredService<IStockEntryAppService>();
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => mfgAppService.CreateMaterialTransferForManufactureAsync(wo.Id, 11m));
+        (ex.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("at most 10");
+        await Should.ThrowAsync<BusinessException>(() => mfgAppService.CreateMaterialTransferForManufactureAsync(wo.Id, 0m));
+
+        var created = await mfgAppService.CreateMaterialTransferForManufactureAsync(wo.Id, 4m);
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var entry = await seRepo.GetAsync(created.StockEntryId, includeDetails: true);
+            entry.FgCompletedQty.ShouldBe(4m);
+            entry.Items.Single(i => i.ItemId == rmA.Id).Quantity.ShouldBe(8m);
+            entry.Items.Single(i => i.ItemId == rmB.Id).Quantity.ShouldBe(12m);
+        });
+
+        await stockEntryAppService.SubmitAsync(created.StockEntryId);
+        await stockEntryAppService.PostAsync(created.StockEntryId);
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var updated = await woRepo.GetAsync(wo.Id, includeDetails: true);
+            updated.MaterialTransferred.ShouldBe(4m);
+            updated.Status.ShouldBe(WorkOrderStatus.InProcess);
+        });
+
+        await Should.ThrowAsync<BusinessException>(() => mfgAppService.CreateMaterialTransferForManufactureAsync(wo.Id, 7m));
+        (await mfgAppService.CreateMaterialTransferForManufactureAsync(wo.Id, 6m)).ItemCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task CreateMaterialTransfer_WithShortStock_LeavesFinishedGoodQuantityOpen()
+    {
+        var (company, fg, rmA, rmB, stores, wip, fgWh, bom) = await SeedManufacturingFixtureAsync("T7");
+        var wo = await InsertSubmittedWorkOrderAsync("WO-LC-007", company.Id, fg, rmA, rmB, stores, wip, fgWh, bom);
+        var seRepo = GetRequiredService<IRepository<StockEntry, Guid>>();
+        await GetRequiredService<IRepository<StockLedgerEntry, Guid>>().InsertAsync(new StockLedgerEntry(
+            Guid.NewGuid(), company.Id, rmA.Id, stores.Id,
+            DateTime.Today, quantityChange: -190m, valuationRate: 10m, balanceQuantity: 10m, balanceValue: 100m)
+        {
+            StockQueue = "[[10,10]]",
+        }, autoSave: true);
+
+        var created = await GetRequiredService<IManufacturingAppService>().CreateMaterialTransferForManufactureAsync(wo.Id, 10m);
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var entry = await seRepo.GetAsync(created.StockEntryId, includeDetails: true);
+            entry.Items.Single(i => i.ItemId == rmA.Id).Quantity.ShouldBe(10m);
+            entry.FgCompletedQty.ShouldBe(0m);
+        });
+    }
+
+    [Fact]
+    public async Task CreateMaterialRequest_TargetsWip_AndDeductsOpenRequests()
+    {
+        var (company, fg, rmA, rmB, stores, wip, fgWh, bom) = await SeedManufacturingFixtureAsync("T8");
+        await GetRequiredService<IRepository<DocumentSeries, Guid>>().InsertAsync(
+            new DocumentSeries(Guid.NewGuid(), company.Id, "MR Series T8", "MR", "MRT8-"), autoSave: true);
+        var wo = await InsertSubmittedWorkOrderAsync("WO-LC-008", company.Id, fg, rmA, rmB, stores, wip, fgWh, bom);
+        var mrRepo = GetRequiredService<IRepository<MaterialRequest, Guid>>();
+        var mfgAppService = GetRequiredService<IManufacturingAppService>();
+
+        var first = await mfgAppService.CreateMaterialRequestFromWorkOrderAsync(wo.Id, 4m);
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var mr = await mrRepo.GetAsync(first.Id, includeDetails: true);
+            mr.SourceWarehouseId.ShouldBe(stores.Id);
+            mr.TargetWarehouseId.ShouldBe(wip.Id);
+            mr.Items.ShouldAllBe(i => i.WarehouseId == wip.Id);
+            mr.Items.Single(i => i.ItemId == rmA.Id).Quantity.ShouldBe(8m);
+            mr.Submit();
+            await mrRepo.UpdateAsync(mr, autoSave: true);
+        });
+
+        var rest = await mfgAppService.CreateMaterialRequestFromWorkOrderAsync(wo.Id);
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var mr = await mrRepo.GetAsync(rest.Id, includeDetails: true);
+            mr.Items.Single(i => i.ItemId == rmA.Id).Quantity.ShouldBe(12m);
+            mr.Items.Single(i => i.ItemId == rmB.Id).Quantity.ShouldBe(18m);
+            mr.Submit();
+            await mrRepo.UpdateAsync(mr, autoSave: true);
+        });
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => mfgAppService.CreateMaterialRequestFromWorkOrderAsync(wo.Id));
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.MaterialRequestAlreadyExists);
+    }
+
+    [Fact]
+    public async Task CloseWorkOrder_IsRefusedWhileAJobCardIsInProgress()
+    {
+        var (company, fg, rmA, rmB, stores, wip, fgWh, bom) = await SeedManufacturingFixtureAsync("T9");
+        var wo = await InsertSubmittedWorkOrderAsync("WO-LC-009", company.Id, fg, rmA, rmB, stores, wip, fgWh, bom);
+        var jobCardRepo = GetRequiredService<IRepository<JobCard, Guid>>();
+        var mfgAppService = GetRequiredService<IManufacturingAppService>();
+        var jobCard = new JobCard(Guid.NewGuid(), company.Id, wo.Id, Guid.NewGuid(), 10m, 1);
+        jobCard.Start();
+        await jobCardRepo.InsertAsync(jobCard, autoSave: true);
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => mfgAppService.CloseWorkOrderAsync(wo.Id));
+        (ex.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("Work In Progress");
+
+        await jobCardRepo.DeleteAsync(jobCard.Id, autoSave: true);
+        (await mfgAppService.CloseWorkOrderAsync(wo.Id)).Status.ShouldBe(WorkOrderStatus.Closed);
+    }
+
+    [Fact]
+    public async Task WorkOrderActions_ReturnTheItemNameAndTheAllowance()
+    {
+        var (company, fg, _, _, stores, wip, fgWh, bom) = await SeedManufacturingFixtureAsync("TB");
+        var settingsRepo = GetRequiredService<IRepository<ManufacturingSettings, Guid>>();
+        var settings = await settingsRepo.GetAsync(x => x.CompanyId == company.Id);
+        settings.OverproductionPercentage = 7m;
+        settings.TransferExtraMaterialsPercentage = 3m;
+        await settingsRepo.UpdateAsync(settings, autoSave: true);
+
+        var wo = new WorkOrder(Guid.NewGuid(), company.Id, "WO-TB-001", fg.Id, bom.Id, quantity: 10m)
+        {
+            SourceWarehouseId = stores.Id,
+            WipWarehouseId = wip.Id,
+            FgWarehouseId = fgWh.Id,
+        };
+        wo.Submit();
+        await GetRequiredService<IRepository<WorkOrder, Guid>>().InsertAsync(wo, autoSave: true);
+        var service = GetRequiredService<IManufacturingAppService>();
+
+        foreach (var dto in new[]
+                 {
+                     await service.GetWorkOrderAsync(wo.Id),
+                     await service.StartWorkOrderAsync(wo.Id),
+                     await service.StopWorkOrderAsync(wo.Id),
+                     await service.UnstopWorkOrderAsync(wo.Id),
+                 })
+        {
+            dto.ItemName.ShouldBe("FG TB");
+            dto.OverproductionPercentage.ShouldBe(7m);
+            dto.TransferExtraMaterialsPercentage.ShouldBe(3m);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, 0.25, 1.25)]
+    [InlineData(true, 0.25, 2)]
+    [InlineData(true, 1, 4)] // rounds up only within what is still pending
+    public void CalculatePendingMaterialDemand_RoundsWholeNumberUnitsUpWithinPending(bool wholeNumber, double fraction, double expected)
+    {
+        var itemId = Guid.NewGuid();
+        var wo = new WorkOrder(Guid.NewGuid(), Guid.NewGuid(), "WO-DEMAND", Guid.NewGuid(), Guid.NewGuid(), quantity: 10m);
+        wo.RequiredItems.Add(new WorkOrderItem(Guid.NewGuid(), wo.Id, itemId, "RM", requiredQuantity: 3m));
+        wo.RequiredItems.Add(new WorkOrderItem(Guid.NewGuid(), wo.Id, itemId, "RM", requiredQuantity: 2m));
+
+        var demand = WorkOrderManager.CalculatePendingMaterialDemand(
+            wo, new System.Collections.Generic.Dictionary<Guid, decimal> { [itemId] = 1m }, (decimal)fraction, _ => wholeNumber);
+
+        demand.Single().Quantity.ShouldBe((decimal)expected);
     }
 
     [Fact]

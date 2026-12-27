@@ -23,6 +23,10 @@ describe('WorkOrderDetailComponent BOM & Return Actions', () => {
       })),
       createFgConversionEntry: vi.fn().mockReturnValue(of({ stockEntryId: 'se-fg-1' })),
       stopWorkOrder: vi.fn().mockReturnValue(of({ id: 'wo-1', status: 5 })),
+      closeWorkOrder: vi.fn().mockReturnValue(of({ id: 'wo-1', status: 7 })),
+      createMaterialTransferForManufacture: vi.fn().mockReturnValue(of({ stockEntryId: 'se-1' })),
+      createMaterialRequestFromWorkOrder: vi.fn().mockReturnValue(of({ id: 'mr-1' })),
+      createMaterialConsumption: vi.fn().mockReturnValue(of({})),
     };
     const routerMock = { navigate: vi.fn() };
     const confirmationMock = { warn: vi.fn().mockReturnValue(of(confirmStatus)) };
@@ -190,7 +194,7 @@ describe('WorkOrderDetailComponent BOM & Return Actions', () => {
     expect(comp.getAllowancePercentage('Material Transfer for Manufacture')).toBe(15);
     expect(comp.getAllowancePercentage('Manufacture')).toBe(5);
     expect(comp.allowedTransferQty).toBe(95); // 100 * 1.15 - 20
-    expect(comp.allowedProductionQty).toBe(95); // 100 * 1.05 - 10
+    expect(comp.allowedProductionQty).toBe(15); // 20 transferred + 5% of 100 - 10 produced
 
     // Falls back to overproductionPercentage when transferExtraMaterialsPercentage is 0
     comp.wo.set({
@@ -291,5 +295,79 @@ describe('WorkOrderDetailComponent BOM & Return Actions', () => {
     expect(comp.isAwaitingStart).toBe(true);
     expect(comp.canTransferMaterial).toBe(false);
     expect(comp.canRecordProduction).toBe(true);
+  });
+
+  const openOrder = {
+    id: 'wo-1', status: 3, quantity: 10, producedQuantity: 0, materialTransferred: 4,
+    overproductionPercentage: 0, transferExtraMaterialsPercentage: 0,
+    requiredItems: [
+      { itemId: 'rm-1', requiredQuantity: 20, transferredQuantity: 8, consumedQuantity: 3 },
+      { itemId: 'rm-2', requiredQuantity: 30, transferredQuantity: 12, consumedQuantity: 12 },
+    ],
+  };
+
+  it('asks for the quantity to transfer and refuses more than allowed', () => {
+    const { comp, mfgMock, routerMock } = createComponent();
+    comp.wo.set(openOrder as any);
+
+    comp.openTransferDialog();
+    expect(comp.materialDialogQty()).toBe(6);
+
+    comp.materialDialogQty.set(7);
+    comp.confirmMaterialDialog();
+    expect(mfgMock.createMaterialTransferForManufacture).not.toHaveBeenCalled();
+
+    comp.materialDialogQty.set(2);
+    comp.confirmMaterialDialog();
+    expect(mfgMock.createMaterialTransferForManufacture).toHaveBeenCalledWith('wo-1', 2);
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/inventory/stock-entries', 'se-1']);
+  });
+
+  it('transfers leftover rows without a quantity once every finished good is covered', () => {
+    const { comp, mfgMock } = createComponent();
+    comp.wo.set({
+      ...openOrder, materialTransferred: 10,
+      requiredItems: [{ itemId: 'rm-1', requiredQuantity: 20, transferredQuantity: 15 }],
+    } as any);
+
+    comp.openTransferDialog();
+    expect(comp.materialDialog()).toBeNull();
+    expect(mfgMock.createMaterialTransferForManufacture).toHaveBeenCalledWith('wo-1', undefined);
+  });
+
+  it('creates a material request for the untransferred quantity', () => {
+    const { comp, mfgMock, routerMock } = createComponent();
+    comp.wo.set(openOrder as any);
+
+    expect(comp.canRequestMaterial).toBe(true);
+    comp.openMaterialRequestDialog();
+    comp.confirmMaterialDialog();
+    expect(mfgMock.createMaterialRequestFromWorkOrder).toHaveBeenCalledWith('wo-1', 6);
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/purchasing/material-requests', 'mr-1']);
+  });
+
+  it('limits production to the transferred material and consumes only what is left in WIP', () => {
+    const { comp, mfgMock } = createComponent();
+    comp.wo.set({ ...openOrder, overproductionPercentage: 5 } as any);
+
+    comp.openManufactureDialog();
+    expect(comp.manufactureQty()).toBe(4);
+
+    comp.recordConsumption();
+    expect(mfgMock.createMaterialConsumption).toHaveBeenCalledWith({
+      workOrderId: 'wo-1', items: [{ itemId: 'rm-1', quantity: 5 }],
+    });
+  });
+
+  it('closes the order after confirmation only', () => {
+    const declined = createComponent(Confirmation.Status.reject);
+    declined.comp.wo.set(openOrder as any);
+    declined.comp.close();
+    expect(declined.mfgMock.closeWorkOrder).not.toHaveBeenCalled();
+
+    const { comp } = createComponent();
+    comp.wo.set(openOrder as any);
+    comp.close();
+    expect(comp.wo()!.status).toBe(7);
   });
 });

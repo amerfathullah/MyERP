@@ -1343,10 +1343,21 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var wo = await _workOrderRepository.GetAsync(id, includeDetails: true);
         var woManager = LazyServiceProvider.LazyGetRequiredService<Manufacturing.DomainServices.WorkOrderManager>();
         await woManager.SetAvailableQuantitiesAsync(wo, _binService.GetStockQuantitiesForItemsAsync);
+        return await ToWorkOrderDtoAsync(wo);
+    }
+
+    /// <summary>
+    /// Maps an order with the values that are not stored on it. Every endpoint that returns an order uses this:
+    /// the screen replaces its order with the reply and takes its quantity limits from these percentages.
+    /// </summary>
+    private async Task<WorkOrderDto> ToWorkOrderDtoAsync(WorkOrder wo)
+    {
         var dto = ObjectMapper.Map<WorkOrder, WorkOrderDto>(wo);
         var settings = await GetManufacturingSettingsAsync(wo.CompanyId);
         dto.OverproductionPercentage = settings?.OverproductionPercentage ?? 5m;
         dto.TransferExtraMaterialsPercentage = settings?.TransferExtraMaterialsPercentage ?? 0m;
+        var itemRepository = LazyServiceProvider.LazyGetRequiredService<IRepository<Item, Guid>>();
+        dto.ItemName = (await itemRepository.FindAsync(wo.ItemId))?.ItemName;
         return dto;
     }
 
@@ -1545,7 +1556,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         await woManager.SetAvailableQuantitiesAsync(wo, _binService.GetStockQuantitiesForItemsAsync);
 
         await _workOrderRepository.InsertAsync(wo);
-        return ObjectMapper.Map<WorkOrder, WorkOrderDto>(wo);
+        return await ToWorkOrderDtoAsync(wo);
     }
 
     [Authorize(MyERPPermissions.Manufacturing.Edit)]
@@ -1701,7 +1712,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         await woManager.SetAvailableQuantitiesAsync(wo, _binService.GetStockQuantitiesForItemsAsync);
 
         await _workOrderRepository.UpdateAsync(wo);
-        return ObjectMapper.Map<WorkOrder, WorkOrderDto>(wo);
+        return await ToWorkOrderDtoAsync(wo);
     }
 
     /// <summary>
@@ -2101,7 +2112,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             wo.WorkOrderNumber, "Draft", "Submitted", CurrentUser.Id,
             $"Work Order {wo.WorkOrderNumber} submitted", CurrentTenant.Id));
 
-        return ObjectMapper.Map<WorkOrder, WorkOrderDto>(wo);
+        return await ToWorkOrderDtoAsync(wo);
     }
 
     /// <summary>
@@ -2284,7 +2295,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var wo = await _workOrderRepository.GetAsync(id, includeDetails: true);
         wo.Start();
         await _workOrderRepository.UpdateAsync(wo);
-        return ObjectMapper.Map<WorkOrder, WorkOrderDto>(wo);
+        return await ToWorkOrderDtoAsync(wo);
     }
 
     [Authorize(MyERPPermissions.Manufacturing.Edit)]
@@ -2628,7 +2639,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             await woManager.UpdateSalesOrderWorkOrderQtyAsync(wo.SalesOrderId.Value, soRepo, _workOrderRepository);
         }
 
-        return ObjectMapper.Map<WorkOrder, WorkOrderDto>(wo);
+        return await ToWorkOrderDtoAsync(wo);
     }
 
     [Authorize(MyERPPermissions.Manufacturing.Edit)]
@@ -2642,7 +2653,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             var woManager = LazyServiceProvider.LazyGetRequiredService<Manufacturing.DomainServices.WorkOrderManager>();
             await woManager.RefreshPlannedQtyAsync(_workOrderRepository, _binService, wo.ItemId, wo.FgWarehouseId.Value, wo.TenantId);
         }
-        return ObjectMapper.Map<WorkOrder, WorkOrderDto>(wo);
+        return await ToWorkOrderDtoAsync(wo);
     }
 
     [Authorize(MyERPPermissions.Manufacturing.Edit)]
@@ -2656,13 +2667,22 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             var woManager = LazyServiceProvider.LazyGetRequiredService<Manufacturing.DomainServices.WorkOrderManager>();
             await woManager.RefreshPlannedQtyAsync(_workOrderRepository, _binService, wo.ItemId, wo.FgWarehouseId.Value, wo.TenantId);
         }
-        return ObjectMapper.Map<WorkOrder, WorkOrderDto>(wo);
+        return await ToWorkOrderDtoAsync(wo);
     }
 
     [Authorize(MyERPPermissions.Manufacturing.Edit)]
     public async Task<WorkOrderDto> CloseWorkOrderAsync(Guid id)
     {
         var wo = await _workOrderRepository.GetAsync(id, includeDetails: true);
+
+        var startedJobCardRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<JobCard, Guid>>();
+        var startedJobCards = await startedJobCardRepo.CountAsync(
+            jc => jc.WorkOrderId == id && jc.Status == JobCardStatus.WorkInProgress);
+        if (startedJobCards > 0)
+            throw new BusinessException(MyERPDomainErrorCodes.WorkOrderStatusTransitionRestricted)
+                .WithData("workOrder", wo.WorkOrderNumber)
+                .WithData("detail", $"Cannot close Work Order {wo.WorkOrderNumber}: {startedJobCards} Job Card(s) are in Work In Progress state.");
+
         wo.Close();
         await _workOrderRepository.UpdateAsync(wo);
         if (wo.FgWarehouseId.HasValue)
@@ -2715,7 +2735,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             await woManager.UpdateSalesOrderWorkOrderQtyAsync(wo.SalesOrderId.Value, soRepo, _workOrderRepository);
         }
 
-        return ObjectMapper.Map<WorkOrder, WorkOrderDto>(wo);
+        return await ToWorkOrderDtoAsync(wo);
 
     }
 
@@ -2820,7 +2840,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             await woManager.UpdateSalesOrderWorkOrderQtyAsync(wo.SalesOrderId.Value, soRepo, _workOrderRepository);
         }
 
-        return ObjectMapper.Map<WorkOrder, WorkOrderDto>(wo);
+        return await ToWorkOrderDtoAsync(wo);
     }
 
     private async Task SyncProductionPlanReservationsAsync(Guid productionPlanId, Guid? tenantId)
@@ -2919,7 +2939,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         {
             // Validate consumption qty does not exceed transferred qty per gotcha #491
             var woItem = wo.RequiredItems.FirstOrDefault(ri => ri.ItemId == item.ItemId);
-            if (woItem != null && item.Quantity > woItem.TransferredQuantity)
+            if (woItem != null && item.Quantity > woItem.TransferredQuantity - woItem.ConsumedQuantity)
             {
                 throw new BusinessException("MyERP:10016")
                     .WithData("itemId", item.ItemId)
@@ -2984,44 +3004,103 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
     }
 
     /// <summary>
-    /// Creates a Material Request for raw materials not yet transferred to the work order.
-    /// Maps to ERPNext's "Create Material Request" button on Work Order.
+    /// Creates a draft Material Request for the raw materials of <paramref name="quantity"/> finished goods
+    /// (all that is left when omitted), less what was already transferred, requested or picked.
+    /// Maps to ERPNext <c>work_order/mapper.py make_material_request</c>.
     /// </summary>
     [Authorize(MyERPPermissions.MaterialRequests.Create)]
-    public async Task<MaterialRequestDto> CreateMaterialRequestFromWorkOrderAsync(Guid workOrderId)
+    public async Task<MaterialRequestDto> CreateMaterialRequestFromWorkOrderAsync(Guid workOrderId, decimal? quantity = null)
     {
         var wo = await _workOrderRepository.GetAsync(workOrderId, includeDetails: true);
 
         if (wo.Status is not (WorkOrderStatus.Submitted or WorkOrderStatus.NotStarted or WorkOrderStatus.StockReserved or WorkOrderStatus.StockPartiallyReserved or WorkOrderStatus.InProcess))
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
-        // Only include items with outstanding quantity
-        var pendingItems = wo.RequiredItems
-            .Where(i => i.RequiredQuantity - i.TransferredQuantity > 0)
-            .ToList();
+        if (quantity is <= 0m)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Quantity must be greater than zero.");
 
-        if (!pendingItems.Any())
-            throw new BusinessException(MyERPDomainErrorCodes.MaterialRequestAlreadyExists);
+        var itemIds = wo.RequiredItems.Select(r => r.ItemId).Distinct().ToList();
+        var itemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Item, Guid>>();
+        var stockUomByItem = (await itemRepo.GetListAsync(i => itemIds.Contains(i.Id)))
+            .Where(i => !string.IsNullOrWhiteSpace(i.Uom))
+            .ToDictionary(i => i.Id, i => i.Uom);
+        var uomRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Uom, Guid>>();
+        var wholeNumberUoms = (await uomRepo.GetListAsync(u => u.MustBeWholeNumber))
+            .Select(u => u.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var demand = DomainServices.WorkOrderManager.CalculatePendingMaterialDemand(
+            wo,
+            await GetRequestedOrPickedQtyByItemAsync(wo.Id),
+            quantity.HasValue ? quantity.Value / wo.Quantity : 1m,
+            itemId => stockUomByItem.TryGetValue(itemId, out var uom) && wholeNumberUoms.Contains(uom));
+
+        if (demand.Count == 0)
+            throw new BusinessException(MyERPDomainErrorCodes.MaterialRequestAlreadyExists)
+                .WithData("detail", "All required items have already been transferred, requested or picked.");
+
+        // The request has one source warehouse; leave it open when the materials come from several.
+        var sourceWarehouseIds = wo.RequiredItems
+            .Where(r => demand.Any(d => d.ItemId == r.ItemId))
+            .Select(r => r.SourceWarehouseId ?? wo.SourceWarehouseId)
+            .Distinct()
+            .ToList();
 
         var number = await _numberGenerator.GenerateAsync("MR", wo.CompanyId);
         var mr = new MaterialRequest(
             GuidGenerator.Create(), wo.CompanyId, number,
-            MaterialRequestType.MaterialTransfer, DateTime.UtcNow, CurrentTenant.Id)
+            MaterialRequestType.MaterialTransfer, DateTime.UtcNow.Date, CurrentTenant.Id)
         {
             WorkOrderId = wo.Id,
-            SourceWarehouseId = wo.SourceWarehouseId,
+            RequiredByDate = DateTime.UtcNow.Date,
+            SourceWarehouseId = sourceWarehouseIds.Count == 1 ? sourceWarehouseIds[0] : null,
             TargetWarehouseId = wo.WipWarehouseId,
         };
 
-        foreach (var item in pendingItems)
+        foreach (var line in demand)
         {
-            var pendingQty = item.RequiredQuantity - item.TransferredQuantity;
-            mr.AddItem(item.ItemId, item.ItemName, pendingQty, "Unit", item.SourceWarehouseId);
+            // A request row's warehouse is where the material is needed, so WIP and not the store it comes from.
+            mr.AddItem(line.ItemId, line.ItemName, line.Quantity,
+                stockUomByItem.GetValueOrDefault(line.ItemId, "Unit"), wo.WipWarehouseId);
         }
 
         await _materialRequestRepository.InsertAsync(mr);
 
         return ObjectMapper.Map<MaterialRequest, MaterialRequestDto>(mr);
+    }
+
+    /// <summary>
+    /// Material already on its way to the order: open Material Transfer requests, plus pick lists that do not
+    /// serve one of those requests. Per ERPNext <c>RequiredItemsService._material_request_pending_qty_by_item</c>
+    /// and <c>_pick_list_pending_qty_by_item</c>.
+    /// </summary>
+    private async Task<Dictionary<Guid, decimal>> GetRequestedOrPickedQtyByItemAsync(Guid workOrderId)
+    {
+        var openRequests = await _materialRequestRepository.GetListAsync(
+            mr => mr.WorkOrderId == workOrderId
+                && mr.JobCardId == null
+                && mr.RequestType == MaterialRequestType.MaterialTransfer
+                && (mr.Status == Core.DocumentStatus.Submitted || mr.Status == Core.DocumentStatus.Completed),
+            includeDetails: true);
+        var openRequestIds = openRequests.Select(mr => mr.Id).ToHashSet();
+
+        var pickListRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Inventory.Entities.PickList, Guid>>();
+        var pickLists = await pickListRepo.GetListAsync(
+            p => p.WorkOrderId == workOrderId && p.Status == Core.DocumentStatus.Submitted,
+            includeDetails: true);
+
+        var requested = openRequests.SelectMany(mr => mr.Items)
+            .Select(i => (i.ItemId, Qty: (i.Quantity - i.OrderedQuantity) * (i.ConversionFactor > 0 ? i.ConversionFactor : 1m)));
+        var picked = pickLists
+            .Where(p => !p.MaterialRequestId.HasValue || !openRequestIds.Contains(p.MaterialRequestId.Value))
+            .SelectMany(p => p.Items)
+            .Select(i => (i.ItemId, Qty: i.PendingQty * (i.ConversionFactor > 0 ? i.ConversionFactor : 1m)));
+
+        return requested.Concat(picked)
+            .Where(x => x.Qty > 0)
+            .GroupBy(x => x.ItemId)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Qty));
     }
 
     /// <summary>
@@ -3037,7 +3116,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
     ///   (exceptions: returns and "Material Transferred" backflush mode)
     /// </summary>
     [Authorize(MyERPPermissions.Manufacturing.Edit)]
-    public async Task<StockEntryResultDto> CreateMaterialTransferForManufactureAsync(Guid workOrderId)
+    public async Task<StockEntryResultDto> CreateMaterialTransferForManufactureAsync(Guid workOrderId, decimal? quantity = null)
     {
         var wo = await _workOrderRepository.GetAsync(workOrderId, includeDetails: true);
 
@@ -3050,9 +3129,46 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             throw new BusinessException(MyERPDomainErrorCodes.MissingWarehouse)
                 .WithData("field", "WIP Warehouse");
 
-        // Calculate pending qty per item: required - already_transferred
+        var settingsRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<ManufacturingSettings, Guid>>();
+        var settings = await settingsRepo.FindAsync(x => x.CompanyId == wo.CompanyId);
+        var allowancePct = settings?.TransferExtraMaterialsPercentage > 0
+            ? settings.TransferExtraMaterialsPercentage
+            : settings?.OverproductionPercentage ?? 0m;
+        var woManager = LazyServiceProvider.LazyGetRequiredService<DomainServices.WorkOrderManager>();
+        var takesAnyQuantity = string.Equals(
+            await woManager.GetBackflushMethodAsync(wo.BomId, wo.CompanyId),
+            "Material Transferred for Manufacture", StringComparison.OrdinalIgnoreCase);
+
+        if (quantity.HasValue)
+        {
+            var maxQuantity = Math.Max(0m, Math.Round(
+                wo.Quantity * (1m + allowancePct / 100m) - wo.MaterialTransferred, 4));
+            if (quantity.Value <= 0m || quantity.Value > maxQuantity)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Quantity to transfer ({quantity.Value:0.####}) must be more than 0 and at most {maxQuantity:0.####}, the quantity still transferable for Work Order {wo.WorkOrderNumber}.");
+        }
+
+        // Rows of one item stay apart per source warehouse (ERPNext PR #60647).
         var pendingItems = wo.RequiredItems
-            .Where(i => i.RequiredQuantity - i.TransferredQuantity > 0)
+            .GroupBy(i => new { i.ItemId, SourceWarehouseId = i.SourceWarehouseId ?? wo.SourceWarehouseId })
+            .Select(g =>
+            {
+                var required = g.Sum(i => i.RequiredQuantity);
+                var transferred = g.Sum(i => i.TransferredQuantity);
+                var wanted = quantity.HasValue
+                    ? required * quantity.Value / wo.Quantity
+                    : required - transferred;
+                if (quantity.HasValue && !takesAnyQuantity)
+                    wanted = Math.Min(wanted, required * (1m + allowancePct / 100m) - transferred);
+                return new
+                {
+                    g.Key.ItemId,
+                    g.Key.SourceWarehouseId,
+                    Quantity = Math.Round(wanted, 4),
+                    FirstRowId = g.First().Id,
+                };
+            })
+            .Where(i => i.Quantity > 0)
             .ToList();
 
         if (!pendingItems.Any())
@@ -3071,34 +3187,42 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             Notes = $"Material Transfer for Manufacture — WO {wo.WorkOrderNumber}",
         };
 
+        var isShort = false;
+        var sreManager = LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.StockReservationManager>();
         foreach (var item in pendingItems)
         {
-            var sourceWarehouseId = item.SourceWarehouseId ?? wo.SourceWarehouseId;
-            if (!sourceWarehouseId.HasValue)
+            if (!item.SourceWarehouseId.HasValue)
+            {
+                isShort = true;
                 continue;
+            }
 
-            var pendingQty = item.RequiredQuantity - item.TransferredQuantity;
-
-            // Validate stock availability before adding to entry
-            var balance = await _valuationService.GetCurrentBalanceAsync(item.ItemId, sourceWarehouseId.Value);
-            var transferQty = Math.Min(pendingQty, balance.Quantity); // Cap at available
+            var sourceWarehouseId = item.SourceWarehouseId.Value;
+            var balance = await _valuationService.GetCurrentBalanceAsync(item.ItemId, sourceWarehouseId);
+            var transferQty = Math.Min(item.Quantity, balance.Quantity); // Cap at available
+            if (transferQty < item.Quantity) isShort = true;
             if (transferQty <= 0) continue;
 
-            var sreManager = LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.StockReservationManager>();
             var allocations = await sreManager.AllocateReservedMaterialsForTransferAsync(
-                "WorkOrder", wo.Id, item.ItemId, sourceWarehouseId.Value, transferQty, item.Id);
+                "WorkOrder", wo.Id, item.ItemId, sourceWarehouseId, transferQty, item.FirstRowId);
 
             foreach (var alloc in allocations)
             {
                 var seItem = entry.AddItem(
                     itemId: item.ItemId,
                     quantity: alloc.Quantity,
-                    sourceWarehouseId: sourceWarehouseId.Value,
+                    sourceWarehouseId: sourceWarehouseId,
                     targetWarehouseId: wipWarehouseId.Value,
                     valuationRate: balance.ValuationRate);
                 seItem.BatchId = alloc.BatchId;
             }
         }
+
+        // State the finished-good quantity only when the entry covers it in full. Left at zero, the order
+        // derives its coverage from the items, so a shortage does not count as supplied.
+        entry.FgCompletedQty = isShort
+            ? 0m
+            : quantity ?? Math.Max(0m, wo.Quantity - wo.MaterialTransferred);
 
         if (!entry.Items.Any())
             throw new BusinessException("MyERP:10018")
