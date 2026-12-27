@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { StockEntryService } from '../../proxy/inventory/stock-entry.service';
 import { StockEntryType } from '../../proxy/inventory/stock-entry-type.enum';
+import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
@@ -62,6 +63,7 @@ export class StockEntryFormComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private mfgService = inject(ManufacturingService);
   private stockBalanceService = inject(StockBalanceService);
+  private itemService = inject(ItemService, { optional: true });
 
   warehouses = signal<any[]>([]);
   private allWarehouses: any[] = [];
@@ -211,6 +213,31 @@ export class StockEntryFormComponent implements OnInit {
     }
     if (params['targetWarehouse']) {
       this.form.patchValue({ targetWarehouse: params['targetWarehouse'] });
+    }
+    if (!params['workOrderId'] && !params['materialRequestId'] && (params['itemCode'] || params['itemId']) && this.itemService) {
+      const companyId = this.form.get('companyId')?.value || undefined;
+      if (params['itemId']) {
+        this.itemService.get(params['itemId']).subscribe({
+          next: (item) => {
+            if (!item) return;
+            if (this.items.length === 0) this.addItem();
+            this.items.at(0).patchValue({ itemId: item.id, itemName: item.itemName || item.itemCode || '', uom: item.uom || 'Unit' });
+            this.onItemSelected(0, item);
+          },
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+        });
+      } else if (params['itemCode']) {
+        this.itemService.getList({ companyId, filter: params['itemCode'], maxResultCount: 20, skipCount: 0, sorting: '' } as any).subscribe({
+          next: (res) => {
+            const matched = (res.items ?? []).find((i: any) => i.itemCode === params['itemCode']) ?? (res.items ?? [])[0];
+            if (!matched) return;
+            if (this.items.length === 0) this.addItem();
+            this.items.at(0).patchValue({ itemId: matched.id, itemName: matched.itemName || matched.itemCode || '', uom: matched.uom || 'Unit' });
+            this.onItemSelected(0, matched);
+          },
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+        });
+      }
     }
   }
 

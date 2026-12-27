@@ -6,6 +6,7 @@ import { of, Subject } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { StockEntryFormComponent } from './stock-entry-form.component';
 import { StockEntryService } from '../../proxy/inventory/stock-entry.service';
+import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -463,6 +464,38 @@ describe('StockEntryFormComponent Material Receipt rate refresh & stale response
     // Stale first reply for wh-1 arrives late (rate 50) -> MUST be ignored
     firstReply$.next([{ warehouseId: 'wh-1', actualQty: 10, reservedQty: 0, projectedQty: 10, valuationRate: 50 }]);
     expect(comp.items.at(0).get('basicRate')?.value).toBe(200);
+  });
+
+  it('prefills item row when opened with itemCode queryParam from Item Detail', () => {
+    const itemServiceMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [{ id: 'itm-42', itemCode: 'SKU-42', itemName: 'Copper Pipe', uom: 'Meter', standardBuyingPrice: 15 }],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams: { itemCode: 'SKU-42' } } } },
+        { provide: StockEntryService, useValue: {} },
+        { provide: ItemService, useValue: itemServiceMock },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ManufacturingService, useValue: { getWorkOrderList: vi.fn().mockReturnValue(of({ items: [] })), getBomList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: StockBalanceService, useValue: { getItemStock: vi.fn().mockReturnValue(of([])) } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new StockEntryFormComponent());
+    comp.ngOnInit();
+
+    expect(itemServiceMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1', filter: 'SKU-42' }));
+    expect(comp.items.length).toBe(1);
+    expect(comp.items.at(0).get('itemId')?.value).toBe('itm-42');
+    expect(comp.items.at(0).get('itemName')?.value).toBe('Copper Pipe');
+    expect(comp.items.at(0).get('uom')?.value).toBe('Meter');
   });
 });
 

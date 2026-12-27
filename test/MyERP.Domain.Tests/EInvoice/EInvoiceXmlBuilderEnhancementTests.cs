@@ -289,4 +289,28 @@ public class EInvoiceXmlBuilderEnhancementTests
         Assert.Contains("name=\"Wholesale of computers\"", xml);
         Assert.Contains(">46510</cbc:IndustryClassificationCode>", xml);
     }
+
+    [Fact]
+    public void Build_SelfBilledInvoice_DefaultsMsicTo00000_AndEmitsTermsPrepaidAndIcv()
+    {
+        var data = CreateBasicData();
+        data.DocumentTypeCode = "11";
+        data.InvoiceNumber = "PINV-2026-00088";
+        data.Supplier.MsicCode = null;
+        data.EmitIcvBillingReference = true;
+        data.PaymentTermsNote = "Net 30 Days";
+        data.PrepaidPayment = new EInvoicePrepaidPaymentData
+        {
+            PaidAmount = 250m,
+            PaidDate = new DateTime(2026, 4, 15, 0, 0, 0, DateTimeKind.Utc),
+        };
+
+        var xml = _builder.Build(data);
+
+        Assert.Contains("name=\"NOT APPLICABLE\"", xml);
+        Assert.Contains(">00000</cbc:IndustryClassificationCode>", xml);
+        Assert.Contains("<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>00088</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>", xml);
+        Assert.Contains("<cac:PaymentTerms><cbc:Note>Net 30 Days</cbc:Note></cac:PaymentTerms>", xml);
+        Assert.Contains("<cac:PrepaidPayment><cbc:PaidAmount currencyID=\"MYR\">250.00</cbc:PaidAmount>", xml);
+    }
 }

@@ -1,11 +1,12 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
 import { MaintenanceService } from '../../proxy/assets/maintenance.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
+import { SalesInvoiceService } from '../../proxy/sales/sales-invoice.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -21,9 +22,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 })
 export class MaintenanceScheduleFormComponent implements OnInit {
   private fb = inject(FormBuilder);
+  private route = inject(ActivatedRoute, { optional: true });
   private service = inject(MaintenanceService);
   private itemService = inject(ItemService);
   private customerService = inject(CustomerService);
+  private salesInvoiceService = inject(SalesInvoiceService, { optional: true });
   private router = inject(Router);
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
@@ -51,9 +54,31 @@ export class MaintenanceScheduleFormComponent implements OnInit {
       periodicity: ['Monthly', Validators.required],
     });
 
+    this.companyContext.load?.();
     const cid = this.companyContext.currentCompanyId();
     if (cid) {
       this.form.patchValue({ companyId: cid });
+    }
+
+    const qp = this.route?.snapshot?.queryParams ?? {};
+    const qCustomerId = this.route?.snapshot?.queryParamMap?.get('customerId') ?? qp['customerId'];
+    const qItemId = this.route?.snapshot?.queryParamMap?.get('itemId') ?? qp['itemId'];
+    const qSalesInvoiceId = this.route?.snapshot?.queryParamMap?.get('salesInvoiceId') ?? qp['salesInvoiceId'];
+
+    if (qCustomerId) this.form.patchValue({ customerId: qCustomerId });
+    if (qItemId) this.form.patchValue({ itemId: qItemId });
+    if (qSalesInvoiceId && this.salesInvoiceService) {
+      this.salesInvoiceService.get(qSalesInvoiceId).subscribe({
+        next: (si) => {
+          const patch: Record<string, unknown> = {};
+          if (si.companyId) patch['companyId'] = si.companyId;
+          if (si.customerId && !this.form.get('customerId')?.value) patch['customerId'] = si.customerId;
+          const firstItemId = (si.items ?? []).find(i => !!i.itemId)?.itemId;
+          if (firstItemId && !this.form.get('itemId')?.value) patch['itemId'] = firstItemId;
+          if (Object.keys(patch).length > 0) this.form.patchValue(patch);
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+      });
     }
 
     this.loadItems();

@@ -303,4 +303,106 @@ public abstract class UpstreamBatch19IntegrationTests<TStartupModule> : MyERPApp
             reConsolidatedIds[0].ShouldNotBe(createdIds[0]);
         });
     }
+
+    [Fact]
+    public async Task SubmitAsync_SelfBilledPurchaseInvoice_EmitsMsic00000TermsPrepaidAndIcvReference()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var customerRepo = GetRequiredService<IRepository<Customer, Guid>>();
+            var supplierRepo = GetRequiredService<IRepository<Purchasing.Entities.Supplier, Guid>>();
+            var invoiceRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
+            var purchaseRepo = GetRequiredService<IRepository<Purchasing.Entities.PurchaseInvoice, Guid>>();
+            var subRepo = GetRequiredService<IRepository<EInvoice.Entities.EInvoiceSubmission, Guid>>();
+            var consRepo = GetRequiredService<IRepository<EInvoice.Entities.EInvoiceConsolidation, Guid>>();
+            var logRepo = GetRequiredService<IRepository<EInvoice.Entities.LhdnSuccessLog, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var consolidationService = GetRequiredService<EInvoiceConsolidationService>();
+
+            string? capturedXml = null;
+            var mockLhdn = NSubstitute.Substitute.For<ILhdnApiClient>();
+            NSubstitute.SubstituteExtensions.Returns(
+                mockLhdn.SubmitDocumentAsync(
+                    NSubstitute.Arg.Any<string>(),
+                    NSubstitute.Arg.Do<string>(xml => capturedXml = xml),
+                    NSubstitute.Arg.Any<LhdnEnvironment>()),
+                Task.FromResult(new LhdnSubmissionResponse
+                {
+                    IsSuccess = true,
+                    SubmissionUid = "SUB-SB-11",
+                    DocumentUuid = "UUID-SB-11",
+                    LongId = "LONG-SB-11",
+                    RawJson = "{\"acceptedDocuments\":[{\"uuid\":\"UUID-SB-11\"}]}",
+                }));
+
+            var mockSettings = NSubstitute.Substitute.For<Volo.Abp.Settings.ISettingProvider>();
+            NSubstitute.SubstituteExtensions.Returns(mockSettings.GetOrNullAsync("EInvoice.Environment"), "Sandbox");
+            NSubstitute.SubstituteExtensions.Returns(mockSettings.GetOrNullAsync("EInvoice.AccessToken"), "tok-sb");
+            NSubstitute.SubstituteExtensions.Returns(mockSettings.GetOrNullAsync("EInvoice.DocumentVersion"), "1.0");
+
+            var eInvoiceAppService = new EInvoiceAppService(
+                new EInvoiceService(mockLhdn, subRepo, logRepo),
+                new InvoiceDocumentBuilder(),
+                new InvoiceDocumentSigner(),
+                new EInvoiceValidationService(companyRepo, customerRepo, supplierRepo, invoiceRepo, purchaseRepo, consRepo),
+                consolidationService,
+                new TaxpayerValidationService(mockLhdn, mockSettings),
+                subRepo, consRepo, logRepo, invoiceRepo, purchaseRepo, customerRepo, supplierRepo, companyRepo, mockSettings, itemRepo)
+            {
+                LazyServiceProvider = GetRequiredService<Volo.Abp.DependencyInjection.IAbpLazyServiceProvider>(),
+            };
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "SelfBilled Co")
+            {
+                EnableLhdnInvoice = true,
+                TaxId = "C12345678900",
+                MsicCode = "46900",
+                RegistrationNumber = "202001000001",
+                Address = "10 Jalan Sultan",
+                City = "Kuala Lumpur",
+                State = "14",
+                PostalCode = "50000",
+                Country = "MYS",
+            }, autoSave: true);
+
+            var supplier = await supplierRepo.InsertAsync(new Purchasing.Entities.Supplier(Guid.NewGuid(), company.Id, "Foreign Vendor")
+            {
+                Tin = "EI00000000030",
+                Country = "SGP",
+                Address = "1 Raffles Place",
+                City = "Singapore",
+                PostalCode = "048616",
+            }, autoSave: true);
+
+            var pi = new Purchasing.Entities.PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PINV-2026-00042", new DateTime(2026, 4, 15))
+            {
+                DueDate = new DateTime(2026, 5, 15),
+                CurrencyCode = "MYR",
+                ExchangeRate = 1m,
+                IsSubmitToLhdn = true,
+                EInvoiceDocType = EInvoiceDocumentType.SelfBilledInvoice,
+                Terms = "Payment within 30 days",
+                AmountPaid = 100m,
+            };
+            pi.AddItem(Guid.NewGuid(), "Import Consulting", 1m, 500m, 0m);
+            pi.Submit();
+            pi.Post();
+            await purchaseRepo.InsertAsync(pi, autoSave: true);
+
+            var dto = await eInvoiceAppService.SubmitAsync(new SubmitEInvoiceDto
+            {
+                CompanyId = company.Id,
+                SourceDocumentType = "PurchaseInvoice",
+                SourceDocumentId = pi.Id,
+            });
+
+            dto.DocumentUuid.ShouldBe("UUID-SB-11");
+            capturedXml.ShouldNotBeNullOrWhiteSpace();
+            capturedXml!.ShouldContain("<cbc:IndustryClassificationCode name=\"NOT APPLICABLE\">00000</cbc:IndustryClassificationCode>");
+            capturedXml.ShouldContain("<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>00042</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>");
+            capturedXml.ShouldContain("<cac:PaymentTerms><cbc:Note>Payment within 30 days</cbc:Note></cac:PaymentTerms>");
+            capturedXml.ShouldContain("<cac:PrepaidPayment><cbc:PaidAmount currencyID=\"MYR\">100.00</cbc:PaidAmount>");
+        });
+    }
 }

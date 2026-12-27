@@ -313,6 +313,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             };
         }).ToList();
 
+        var prepaidTotal = Math.Max(0m, invoice.TotalAdvance) + Math.Max(0m, invoice.AmountPaid);
+
         return new EInvoiceDocumentData
         {
             InvoiceNumber = invoice.InvoiceNumber,
@@ -324,8 +326,17 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             CurrencyCode = invoice.CurrencyCode,
             ExchangeRate = invoice.ExchangeRate,
             IsConsolidated = invoice.IsConsolidated,
+            EmitIcvBillingReference = docTypeCode == "01",
             BillingReferenceNumber = billingReferenceNumber ?? billingReferenceUuid,
             BillingReferenceUuid = billingReferenceUuid,
+            PaymentTermsNote = !string.IsNullOrWhiteSpace(invoice.Terms) ? invoice.Terms : null,
+            PrepaidPayment = prepaidTotal > 0m
+                ? new EInvoicePrepaidPaymentData
+                {
+                    PaidAmount = prepaidTotal,
+                    PaidDate = invoice.IssueDate,
+                }
+                : null,
             Supplier = supplier,
             Buyer = invoice.IsConsolidated
                 ? new EInvoicePartyData
@@ -416,6 +427,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             };
         }).ToList();
 
+        var prepaidTotal = Math.Max(0m, invoice.TotalAdvance) + Math.Max(0m, invoice.AmountPaid);
+
         // For purchase: supplier is the seller, company is the buyer
         return new EInvoiceDocumentData
         {
@@ -427,8 +440,17 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             DocumentTypeCode = docTypeCode,
             CurrencyCode = invoice.CurrencyCode,
             ExchangeRate = invoice.ExchangeRate,
+            EmitIcvBillingReference = docTypeCode == "11",
             BillingReferenceNumber = billingReferenceNumber ?? billingReferenceUuid,
             BillingReferenceUuid = billingReferenceUuid,
+            PaymentTermsNote = !string.IsNullOrWhiteSpace(invoice.Terms) ? invoice.Terms : null,
+            PrepaidPayment = prepaidTotal > 0m
+                ? new EInvoicePrepaidPaymentData
+                {
+                    PaidAmount = prepaidTotal,
+                    PaidDate = invoice.IssueDate,
+                }
+                : null,
             Supplier = new EInvoicePartyData
             {
                 Name = supplier.Name,
@@ -443,6 +465,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 CountryCode = supplierCountryCode,
                 Phone = supplier.Phone,
                 Email = supplier.Email,
+                MsicCode = "00000",
+                MsicDescription = "NOT APPLICABLE",
             },
             Buyer = buyer,
             NetTotal = invoice.NetTotal,

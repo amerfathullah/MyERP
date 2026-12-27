@@ -487,8 +487,14 @@ public class InvoiceDocumentBuilder : ITransientDependency
                         new XAttribute("schemeID", "TTX"), supplier.TourismTaxNumber)));
         }
 
-        // MSIC business activity code (per LHDN mandatory for supplier; supports "CODE: Description" format from MyInvois)
+        // MSIC business activity code (per LHDN mandatory for supplier; supports "CODE: Description" format from MyInvois;
+        // self-billed invoices fallback to "00000" / "NOT APPLICABLE" when foreign/individual supplier has no MSIC)
         var (msicCode, msicDesc) = ParseMsicCodeAndDescription(supplier.MsicCode, supplier.MsicDescription);
+        if (string.IsNullOrEmpty(msicCode) && isSelfBilled)
+        {
+            msicCode = "00000";
+            msicDesc = "NOT APPLICABLE";
+        }
         if (!string.IsNullOrEmpty(msicCode))
         {
             party.Element(Cac + "Party")!.Add(

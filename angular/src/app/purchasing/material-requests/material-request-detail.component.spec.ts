@@ -190,5 +190,35 @@ describe('MaterialRequestDetailComponent Logic', () => {
       expect(toasterMock.error).toHaveBeenCalledWith('Supplier belongs to another company');
       expect(comp.actionLoading()).toBe(false);
     });
+
+    it('passes materialRequestId, purpose, and warehouses when navigating to createStockEntry', () => {
+      const routerMock = { navigate: vi.fn() };
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'mr-7' } } } },
+          { provide: Router, useValue: routerMock },
+          { provide: PurchaseConversionService, useValue: {} },
+          { provide: MaterialRequestStore, useValue: {} },
+          { provide: MaterialRequestService, useValue: {} },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: SupplierService, useValue: {} },
+          { provide: ToasterService, useValue: { success: vi.fn(), warn: vi.fn(), error: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new MaterialRequestDetailComponent());
+      comp.entity = { id: 'mr-7', requestType: 1, sourceWarehouseId: 'wh-src', targetWarehouseId: 'wh-tgt' } as any;
+      comp.createStockEntry();
+
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/inventory/stock-entries/new'], {
+        queryParams: {
+          purpose: 'MaterialTransfer',
+          materialRequestId: 'mr-7',
+          sourceWarehouse: 'wh-src',
+          targetWarehouse: 'wh-tgt',
+        },
+      });
+    });
   });
 });

@@ -305,6 +305,7 @@ export class MaterialRequestDetailComponent implements OnInit {
     this.router.navigate(['/inventory/stock-entries/new'], {
       queryParams: {
         purpose,
+        materialRequestId: this.entity!.id,
         sourceWarehouse: (this.entity as any).sourceWarehouseId ?? '',
         targetWarehouse: (this.entity as any).targetWarehouseId ?? '',
       }
