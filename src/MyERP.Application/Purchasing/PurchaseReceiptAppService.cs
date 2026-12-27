@@ -773,6 +773,10 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             }
         }
 
+        // Refuse more stock than the Putaway Rule of a receiving warehouse has space for
+        await LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.PutawayService>()
+            .ValidatePutawayCapacityAsync(receipt.CompanyId, MyERP.Inventory.DomainServices.PutawayMovementBuilder.For(receipt));
+
         receipt.Submit();
 
         // Stock value actually moved, keyed by the warehouse it moved into/out of. With one
@@ -1735,50 +1739,11 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
     /// Called before PR creation to suggest optimal warehouse distribution.
     /// </summary>
     [Authorize(MyERPPermissions.PurchaseReceipts.Create)]
-    public async Task<List<PutawayAllocationResultDto>> GetPutawayAllocationsAsync(
+    public async Task<List<PutawayAllocationResultDto>> SuggestPutawayAllocationsAsync(
         Guid companyId, List<PutawayItemInput> items)
     {
-        var putawayService = LazyServiceProvider
-            .LazyGetRequiredService<MyERP.Inventory.DomainServices.PutawayService>();
-        var itemRepo = LazyServiceProvider
-            .LazyGetRequiredService<IRepository<MyERP.Inventory.Entities.Item, Guid>>();
-        var uomRepo = LazyServiceProvider
-            .LazyGetRequiredService<IRepository<MyERP.Inventory.Entities.Uom, Guid>>();
-
-        var uomQuery = await uomRepo.GetQueryableAsync();
-        var wholeNumberUoms = uomQuery
-            .Where(u => u.MustBeWholeNumber)
-            .Select(u => u.Name)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        var batchRequests = new List<MyERP.Inventory.DomainServices.PutawayBatchItem>();
-        foreach (var input in items)
-        {
-            var item = await itemRepo.FindAsync(input.ItemId);
-            if (item == null || !item.MaintainStock) continue;
-
-            var mustBeWholeNumber = !string.IsNullOrWhiteSpace(item.Uom) && wholeNumberUoms.Contains(item.Uom);
-            batchRequests.Add(new MyERP.Inventory.DomainServices.PutawayBatchItem
-            {
-                ItemId = input.ItemId,
-                Qty = input.Qty,
-                RejectedQty = input.RejectedQty,
-                ItemGroupId = item.ItemGroupId,
-                MustBeWholeNumber = mustBeWholeNumber
-            });
-        }
-
-        var allocations = await putawayService.AllocateBatchAsync(companyId, batchRequests);
-
-        return allocations.Select(alloc => new PutawayAllocationResultDto
-        {
-            ItemId = alloc.ItemId,
-            WarehouseId = alloc.WarehouseId,
-            Qty = alloc.Qty,
-            RejectedQty = alloc.RejectedQty,
-            ReceivedQty = alloc.ReceivedQty,
-            IsUnallocated = alloc.IsUnallocated,
-        }).ToList();
+        return await LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.PutawayRowAllocator>()
+            .AllocateAsync(companyId, items);
     }
 
     [Authorize(MyERPPermissions.PurchaseReceipts.Submit)]

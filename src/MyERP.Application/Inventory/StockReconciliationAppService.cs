@@ -399,6 +399,10 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
         await ValidateExpenseAccountAsync(sr);
         await ValidateCostCenterAsync(sr.CompanyId, sr.CostCenterId);
 
+        // Refuse more stock than the Putaway Rule of a receiving warehouse has space for
+        await LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.PutawayService>()
+            .ValidatePutawayCapacityAsync(sr.CompanyId, MyERP.Inventory.DomainServices.PutawayMovementBuilder.For(sr));
+
         sr.Submit();
 
         // Create SLE entries for each item adjustment (absolute qty set, not delta)

@@ -96,17 +96,6 @@ export class PurchaseReceiptService {
   
 
   
-  getPutawayAllocations = (companyId: string, items: readonly PutawayItemInput[], config?: Partial<Rest.Config>) =>
-    this.restService.request<any, PutawayAllocationResultDto[]>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: `/api/app/purchase-receipt/putaway-allocations/${companyId}`,
-      params: { items },
-    },
-      { apiName: this.apiName,...config });
-  
-
-  
   reopen = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PurchaseReceiptDto>({
       method: 'POST',
@@ -132,6 +121,17 @@ export class PurchaseReceiptService {
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/purchase-receipt/${id}/submit`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  suggestPutawayAllocations = (companyId: string, items: readonly PutawayItemInput[], config?: Partial<Rest.Config>) =>
+    this.restService.request<any, PutawayAllocationResultDto[]>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/purchase-receipt/suggest-putaway-allocations/${companyId}`,
+      body: items,
     },
       { apiName: this.apiName,...config });
   

@@ -711,6 +711,17 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
             await dnManager.ValidateReturnAsync(dn);
         }
 
+        // Refuse more returned stock than the Putaway Rule of its warehouse has space for
+        if (dn.IsReturn)
+        {
+            var returnMovements = await MyERP.Inventory.DomainServices.PutawayMovementBuilder.ForSalesReturnAsync(
+                dn.Items.Select(i => new MyERP.Inventory.DomainServices.SalesReturnRow(
+                    i.ItemId, i.WarehouseId ?? dn.WarehouseId, i.Quantity, i.StockQty)),
+                LazyServiceProvider.LazyGetRequiredService<ProductBundleDecompositionService>());
+            await LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.PutawayService>()
+                .ValidatePutawayCapacityAsync(dn.CompanyId, returnMovements);
+        }
+
         dn.Submit();
 
         if (dn.IsReturn)

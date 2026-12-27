@@ -152,39 +152,48 @@ public class TransitTransferService : DomainService
                 if (prevItem.SourceStockEntryDetailId.HasValue)
                 {
                     var detailId = prevItem.SourceStockEntryDetailId.Value;
-                    receivedByDetailId[detailId] = receivedByDetailId.GetValueOrDefault(detailId, 0m) + prevItem.Quantity;
+                    receivedByDetailId[detailId] = receivedByDetailId.GetValueOrDefault(detailId, 0m) + prevItem.StockQty;
                 }
                 else
                 {
                     var key = (prevItem.ItemId, prevItem.BatchId);
-                    receivedByItemAndBatch[key] = receivedByItemAndBatch.GetValueOrDefault(key, 0m) + prevItem.Quantity;
+                    receivedByItemAndBatch[key] = receivedByItemAndBatch.GetValueOrDefault(key, 0m) + prevItem.StockQty;
                 }
             }
         }
 
-        // Copy only remaining items still in transit, preserving BatchId and SourceStockEntryDetailId
+        // Copy only remaining items still in transit, preserving BatchId and SourceStockEntryDetailId.
+        // Counted in stock UOM: a receipt may use another UOM than the row it receives.
         foreach (var item in outgoing.Items)
         {
             var alreadyReceived = receivedByDetailId.GetValueOrDefault(item.Id, 0m);
             var key = (item.ItemId, item.BatchId);
-            if (alreadyReceived < item.Quantity && receivedByItemAndBatch.TryGetValue(key, out var unlinkedReceived) && unlinkedReceived > 0m)
+            if (alreadyReceived < item.StockQty && receivedByItemAndBatch.TryGetValue(key, out var unlinkedReceived) && unlinkedReceived > 0m)
             {
-                var deduct = Math.Min(item.Quantity - alreadyReceived, unlinkedReceived);
+                var deduct = Math.Min(item.StockQty - alreadyReceived, unlinkedReceived);
                 alreadyReceived += deduct;
                 receivedByItemAndBatch[key] = unlinkedReceived - deduct;
             }
 
-            var remainingQty = item.Quantity - alreadyReceived;
-            if (remainingQty <= 0m)
+            var remainingStockQty = item.StockQty - alreadyReceived;
+            if (remainingStockQty <= 0m)
                 continue;
+
+            // Keep the UOM of the row unless what is left does not fit in it, e.g. 1 Unit of a Box of 12
+            var factor = item.ConversionFactor > 0m ? item.ConversionFactor : 1m;
+            var remainingQty = alreadyReceived == 0m ? item.Quantity : Math.Round(remainingStockQty / factor, 4);
+            var keepsUom = Math.Round(remainingQty * factor, 4) == remainingStockQty;
 
             var added = entry.AddItem(
                 itemId: item.ItemId,
-                quantity: remainingQty,
+                quantity: keepsUom ? remainingQty : remainingStockQty,
                 sourceWarehouseId: transitWarehouseId,
                 targetWarehouseId: destinationWarehouseId,
                 valuationRate: item.ValuationRate,
-                batchId: item.BatchId);
+                batchId: item.BatchId,
+                conversionFactor: keepsUom ? factor : 1m,
+                stockUom: item.StockUom);
+            added.Uom = keepsUom ? item.Uom : item.StockUom;
             added.SourceStockEntryDetailId = item.Id;
         }
 
@@ -251,19 +260,19 @@ public class TransitTransferService : DomainService
 
         var receivedQtyMap = receivedEntries
             .GroupBy(e => e.ReferenceId!.Value)
-            .ToDictionary(g => g.Key, g => g.Sum(e => e.Items.Sum(i => i.Quantity)));
+            .ToDictionary(g => g.Key, g => g.Sum(e => e.Items.Sum(i => i.StockQty)));
 
         // Return transfers not yet fully completed (per_transferred < 100% per ERPNext commit 97db9da10e)
         return sentEntries
             .Where(e =>
             {
-                var totalSent = e.Items.Sum(i => i.Quantity);
+                var totalSent = e.Items.Sum(i => i.StockQty);
                 var totalReceived = receivedQtyMap.GetValueOrDefault(e.Id, 0m);
                 return totalReceived < totalSent;
             })
             .Select(e =>
             {
-                var remainingQty = e.Items.Sum(i => i.Quantity) - receivedQtyMap.GetValueOrDefault(e.Id, 0m);
+                var remainingQty = e.Items.Sum(i => i.StockQty) - receivedQtyMap.GetValueOrDefault(e.Id, 0m);
                 return new PendingTransitTransfer(
                     e.Id,
                     e.EntryNumber ?? e.Id.ToString(),

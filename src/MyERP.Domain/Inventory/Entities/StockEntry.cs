@@ -92,8 +92,8 @@ public class StockEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccount
     string IAccountableDocument.DocumentType => "StockEntry";
     public string CurrencyCode { get; set; } = "MYR";
     public decimal ExchangeRate { get; set; } = 1m;
-    decimal IAccountableDocument.NetTotal => _items.Sum(i => i.Quantity * (i.ValuationRate ?? 0));
-    decimal IAccountableDocument.GrandTotal => _items.Sum(i => i.Quantity * (i.ValuationRate ?? 0));
+    decimal IAccountableDocument.NetTotal => _items.Sum(i => i.StockQty * (i.ValuationRate ?? 0));
+    decimal IAccountableDocument.GrandTotal => _items.Sum(i => i.StockQty * (i.ValuationRate ?? 0));
     decimal IAccountableDocument.TaxAmount => 0;
     Guid? IAccountableDocument.CustomerId => null;
     Guid? IAccountableDocument.SupplierId => null;
@@ -111,12 +111,12 @@ public class StockEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccount
     /// <summary>Total value of incoming (stock-in) items. Computed from items with TargetWarehouseId.</summary>
     public decimal TotalIncomingValue => _items
         .Where(i => i.TargetWarehouseId.HasValue)
-        .Sum(i => i.Quantity * (i.ValuationRate ?? 0));
+        .Sum(i => i.StockQty * (i.ValuationRate ?? 0));
 
     /// <summary>Total value of outgoing (stock-out) items. Computed from items with SourceWarehouseId.</summary>
     public decimal TotalOutgoingValue => _items
         .Where(i => i.SourceWarehouseId.HasValue)
-        .Sum(i => i.Quantity * (i.ValuationRate ?? 0));
+        .Sum(i => i.StockQty * (i.ValuationRate ?? 0));
 
     /// <summary>Net value difference (incoming - outgoing). Zero for balanced transfers.</summary>
     public decimal TotalValueDifference => TotalIncomingValue - TotalOutgoingValue;
@@ -178,7 +178,7 @@ public class StockEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccount
                 && d.TargetWarehouseId.HasValue
                 && !d.SetBasicRateManually
                 && !d.AllowZeroValuationRate)
-            .Sum(d => d.Quantity);
+            .Sum(d => d.StockQty);
     }
 
     /// <summary>Clear all items (Draft only). Used during edit to replace items.</summary>

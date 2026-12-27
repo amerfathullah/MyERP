@@ -23,7 +23,6 @@ describe('StockEntryDetail workflow actions', () => {
     }
     if (status === 'Submitted') {
       actions.push({ name: 'post', label: 'Post', color: 'success' });
-      actions.push({ name: 'cancel', label: 'Cancel', color: 'danger' });
     }
     if (status === 'Posted') {
       actions.push({ name: 'cancel', label: 'Cancel', color: 'danger' });
@@ -37,11 +36,8 @@ describe('StockEntryDetail workflow actions', () => {
     expect(actions[0].name).toBe('submit');
   });
 
-  it('Submitted shows Post + Cancel', () => {
-    const actions = getActions('Submitted');
-    expect(actions).toHaveLength(2);
-    expect(actions[0].name).toBe('post');
-    expect(actions[1].name).toBe('cancel');
+  it('Submitted shows Post only', () => {
+    expect(getActions('Submitted').map((a: any) => a.name)).toEqual(['post']);
   });
 
   it('Posted shows Cancel only', () => {

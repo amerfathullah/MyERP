@@ -655,14 +655,14 @@ public class StockEntryManager : DomainService
             // Reject manual costs above the consumed raw material cost when there are remaining FG rows
             var rawMaterialCost = entry.Items
                 .Where(i => i.SourceWarehouseId.HasValue && !i.IsFinishedItem)
-                .Sum(i => i.Quantity * (i.ValuationRate ?? 0m));
+                .Sum(i => i.StockQty * (i.ValuationRate ?? 0m));
 
             var manualFgCost = entry.Items
                 .Where(i => (i.IsFinishedItem || !i.SourceWarehouseId.HasValue)
                     && i.TargetWarehouseId.HasValue
                     && i.SetBasicRateManually
                     && !i.AllowZeroValuationRate)
-                .Sum(i => i.Quantity * (i.ValuationRate ?? 0m));
+                .Sum(i => i.StockQty * (i.ValuationRate ?? 0m));
 
             var hasDerivedFg = entry.Items.Any(i =>
                 (i.IsFinishedItem || !i.SourceWarehouseId.HasValue)
@@ -722,7 +722,7 @@ public class StockEntryManager : DomainService
         {
             var fg = se.Items
                 .Where(i => i.ItemId == wo.ItemId && i.TargetWarehouseId.HasValue && !i.SourceWarehouseId.HasValue)
-                .Sum(i => i.Quantity);
+                .Sum(i => i.StockQty);
             var loss = se.ProcessLossQty > 0 ? se.ProcessLossQty : Math.Max(0, se.FgCompletedQty - fg);
             return fg + loss;
         });
@@ -830,7 +830,7 @@ public class StockEntryManager : DomainService
                 && d.TargetWarehouseId.HasValue
                 && !d.SetBasicRateManually
                 && !d.AllowZeroValuationRate)
-            .Sum(d => d.Quantity);
+            .Sum(d => d.StockQty);
     }
 
     /// <summary>
@@ -845,21 +845,21 @@ public class StockEntryManager : DomainService
 
         var totalOutgoingCost = items
             .Where(i => i.SourceWarehouseId.HasValue && !i.IsFinishedItem)
-            .Sum(i => i.Quantity * (i.ValuationRate ?? 0));
+            .Sum(i => i.StockQty * (i.ValuationRate ?? 0));
 
         var manualCost = items
             .Where(d => (d.IsFinishedItem || !d.SourceWarehouseId.HasValue)
                 && d.TargetWarehouseId.HasValue
                 && d.SetBasicRateManually
                 && !d.AllowZeroValuationRate)
-            .Sum(d => d.Quantity * (d.ValuationRate ?? 0m));
+            .Sum(d => d.StockQty * (d.ValuationRate ?? 0m));
 
         var scrapCost = items
             .Where(d => d.TargetWarehouseId.HasValue
                 && !d.SourceWarehouseId.HasValue
                 && !d.IsFinishedItem
                 && !string.IsNullOrWhiteSpace(d.SecondaryItemType))
-            .Sum(d => d.Quantity * (d.ValuationRate ?? 0m));
+            .Sum(d => d.StockQty * (d.ValuationRate ?? 0m));
 
         var netOutgoingCost = Math.Max(0m, totalOutgoingCost - scrapCost - manualCost);
         return Math.Round(netOutgoingCost / resolvedFgQty, 4);
@@ -887,7 +887,7 @@ public class StockEntryManager : DomainService
         var rawMaterialItems = items.Where(i => i.SourceWarehouseId.HasValue && !i.IsFinishedItem).ToList();
         var hasConsumptionBasis = rawMaterialItems.Count > 0;
 
-        var outgoingCost = rawMaterialItems.Sum(i => i.Quantity * (i.ValuationRate ?? 0m));
+        var outgoingCost = rawMaterialItems.Sum(i => i.StockQty * (i.ValuationRate ?? 0m));
         var costedOutCost = GetCostedOutItemsCost(items);
 
         var manualCost = items
@@ -895,7 +895,7 @@ public class StockEntryManager : DomainService
                 && d.TargetWarehouseId.HasValue
                 && d.SetBasicRateManually
                 && !d.AllowZeroValuationRate)
-            .Sum(d => d.Quantity * (d.ValuationRate ?? 0m));
+            .Sum(d => d.StockQty * (d.ValuationRate ?? 0m));
 
         if (!hasConsumptionBasis && bomEstimatedCost.HasValue && manualCost <= 0 && costedOutCost <= 0)
         {
@@ -933,7 +933,7 @@ public class StockEntryManager : DomainService
     /// </summary>
     public static decimal GetCostedOutItemsCost(IEnumerable<StockEntryItem> items) =>
         items.Where(d => IsCostedOutOfFinishedItem(d) && !d.AllowZeroValuationRate)
-            .Sum(d => d.Quantity * (d.ValuationRate ?? 0m));
+            .Sum(d => d.StockQty * (d.ValuationRate ?? 0m));
 
     /// <summary>
     /// Calculates the per-unit basic rate for a BOM-linked co-product / secondary output row.
@@ -954,7 +954,7 @@ public class StockEntryManager : DomainService
                 && !item.SetBasicRateManually
                 && !item.AllowZeroValuationRate
                 && !IsCostedOutOfFinishedItem(item))
-            .Sum(item => item.Quantity);
+            .Sum(item => item.StockQty);
 
         if (secondaryItemsQty <= 0m) return 0m;
 
@@ -1289,7 +1289,7 @@ public class StockEntryManager : DomainService
         var consumedByOriginalItem = entry.Items
             .Where(i => i.SourceWarehouseId.HasValue && !i.IsFinishedItem && string.IsNullOrWhiteSpace(i.SecondaryItemType))
             .GroupBy(i => i.OriginalItemId ?? i.ItemId)
-            .ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
+            .ToDictionary(g => g.Key, g => g.Sum(i => i.StockQty));
 
         foreach (var bomItem in bomItems)
         {
@@ -1439,7 +1439,7 @@ public class StockEntryManager : DomainService
         // Validate consumed quantity of production item
         var consumedQty = entry.Items
             .Where(i => i.SourceWarehouseId.HasValue && i.ItemId == productionItem)
-            .Sum(i => i.Quantity);
+            .Sum(i => i.StockQty);
 
         if (consumedQty <= 0)
         {
@@ -1461,7 +1461,7 @@ public class StockEntryManager : DomainService
             }
         }
 
-        var outputQty = outputItems.Sum(i => i.Quantity);
+        var outputQty = outputItems.Sum(i => i.StockQty);
         if (Math.Round(outputQty, 4) != Math.Round(consumedQty, 4))
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
@@ -1474,7 +1474,7 @@ public class StockEntryManager : DomainService
             .Where(s => s.WorkOrderId == wo.Id && s.IsFgConversion && s.Id != entry.Id && s.Status == MyERP.Core.DocumentStatus.Posted)
             .SelectMany(s => s.Items)
             .Where(i => i.ItemId == productionItem && i.SourceWarehouseId.HasValue)
-            .Sum(i => (decimal?)i.Quantity) ?? 0m;
+            .Sum(i => (decimal?)(i.Quantity * i.ConversionFactor)) ?? 0m;
 
         var availableQty = wo.ProducedQuantity - alreadyConvertedQty;
         if (consumedQty > availableQty)
@@ -1511,7 +1511,7 @@ public class StockEntryManager : DomainService
         }
 
         var outputItems = entry.Items.Where(i => i.TargetWarehouseId.HasValue && !i.SourceWarehouseId.HasValue && (i.IsFinishedItem || entry.EntryType == StockEntryType.Repack) && i.SecondaryItemType == null).ToList();
-        var totalOutputQty = outputItems.Sum(i => i.Quantity);
+        var totalOutputQty = outputItems.Sum(i => i.StockQty);
 
         if (totalOutputQty <= 0)
         {
@@ -1529,11 +1529,11 @@ public class StockEntryManager : DomainService
         // Validate each consumed line divides into whole pieces
         foreach (var source in sourceItems)
         {
-            var pieces = source.Quantity / entry.WeightPerPiece;
+            var pieces = source.StockQty / entry.WeightPerPiece;
             if (Math.Abs(pieces - Math.Round(pieces)) > 0.0001m)
             {
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", $"Consumed quantity ({source.Quantity}) must divide evenly into whole pieces of weight {entry.WeightPerPiece}.");
+                    .WithData("detail", $"Consumed quantity ({source.StockQty}) must divide evenly into whole pieces of weight {entry.WeightPerPiece}.");
             }
         }
     }
@@ -1615,7 +1615,7 @@ public class StockEntryManager : DomainService
 
         if (!incomingRows.Any()) return;
 
-        var totalBasicAmount = incomingRows.Sum(i => i.Quantity * (i.ValuationRate ?? 0m));
+        var totalBasicAmount = incomingRows.Sum(i => i.StockQty * (i.ValuationRate ?? 0m));
         var useBasicAmount = totalBasicAmount > 0m;
         var totalBasis = useBasicAmount
             ? totalBasicAmount
@@ -1629,7 +1629,7 @@ public class StockEntryManager : DomainService
             .Select(row =>
             {
                 var basisVal = useBasicAmount
-                    ? row.Quantity * (row.ValuationRate ?? 0m)
+                    ? row.StockQty * (row.ValuationRate ?? 0m)
                     : (row.StockQty > 0 ? row.StockQty : row.Quantity);
                 return basisVal / totalBasis;
             })
@@ -1641,9 +1641,9 @@ public class StockEntryManager : DomainService
             var row = incomingRows[i];
             row.AdditionalCost = shares[i];
 
-            if (row.Quantity > 0)
+            if (row.StockQty > 0)
             {
-                var rateIncrement = row.AdditionalCost / row.Quantity;
+                var rateIncrement = row.AdditionalCost / row.StockQty;
                 row.ValuationRate = (row.ValuationRate ?? 0m) + rateIncrement;
             }
         }
@@ -1897,7 +1897,8 @@ public class StockEntryManager : DomainService
             if (!reservedBatches.TryGetValue(key, out var batchList) || !batchList.Any(b => b.AvailableQty > 0))
                 continue;
 
-            var remaining = item.Quantity;
+            var factor = item.ConversionFactor > 0m ? item.ConversionFactor : 1m;
+            var remaining = item.StockQty;
             bool firstAllocated = false;
 
             foreach (var batch in batchList)
@@ -1912,13 +1913,13 @@ public class StockEntryManager : DomainService
                 if (!firstAllocated)
                 {
                     item.BatchId = batch.BatchId;
-                    item.Quantity = allocQty;
+                    item.Quantity = allocQty / factor;
                     firstAllocated = true;
                 }
                 else
                 {
                     var added = entry.AddItem(
-                        item.ItemId, allocQty, item.SourceWarehouseId, item.TargetWarehouseId,
+                        item.ItemId, allocQty / factor, item.SourceWarehouseId, item.TargetWarehouseId,
                         item.ValuationRate, isFinishedItem: false, batchId: batch.BatchId,
                         conversionFactor: item.ConversionFactor, stockUom: item.StockUom);
                     added.CostCenterId = item.CostCenterId;
@@ -1932,7 +1933,7 @@ public class StockEntryManager : DomainService
             {
                 // Unreserved remainder row (PR #59755)
                 var unreserved = entry.AddItem(
-                    item.ItemId, remaining, item.SourceWarehouseId, item.TargetWarehouseId,
+                    item.ItemId, remaining / factor, item.SourceWarehouseId, item.TargetWarehouseId,
                     item.ValuationRate, isFinishedItem: false, batchId: null,
                     conversionFactor: item.ConversionFactor, stockUom: item.StockUom);
                 unreserved.CostCenterId = item.CostCenterId;
@@ -1983,7 +1984,7 @@ public class StockEntryManager : DomainService
                     pool[key] = list;
                 }
 
-                var qty = Math.Round(Math.Abs(item.Quantity), precision);
+                var qty = Math.Round(Math.Abs(item.StockQty), precision);
                 if (qty <= 0m) continue;
 
                 var existingIdx = list.FindIndex(x => x.BatchId == item.BatchId.Value);
@@ -2018,7 +2019,7 @@ public class StockEntryManager : DomainService
                 var key = isFg ? (item.ItemId, whId.Value, true) : (item.ItemId, Guid.Empty, false);
                 if (!pool.TryGetValue(key, out var list)) continue;
 
-                var usedQty = Math.Round(Math.Abs(item.Quantity), precision);
+                var usedQty = Math.Round(Math.Abs(item.StockQty), precision);
                 var existingIdx = list.FindIndex(x => x.BatchId == item.BatchId.Value);
                 if (existingIdx >= 0)
                 {
@@ -2318,7 +2319,7 @@ public class StockEntryManager : DomainService
         IEnumerable<StockEntryItem> items,
         IReadOnlySet<Guid>? subAssemblySecondaryItemIds) =>
         items.Where(d => IsCostedOut(d, subAssemblySecondaryItemIds) && !d.AllowZeroValuationRate)
-            .Sum(d => d.Quantity * (d.ValuationRate ?? 0m));
+            .Sum(d => d.StockQty * (d.ValuationRate ?? 0m));
 
     /// <summary>
     /// Computes the net consumed component cost basis for a sub-assembly BOM's percentage co-product

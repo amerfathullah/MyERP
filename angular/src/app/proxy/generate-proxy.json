@@ -131601,6 +131601,85 @@
                     "contentTypes": null,
                     "isRemoteStream": false
                   }
+                },
+                {
+                  "name": "SuggestPutawayAllocationsAsync",
+                  "parametersOnMethod": [
+                    {
+                      "name": "companyId",
+                      "typeAsString": "System.Guid, System.Private.CoreLib",
+                      "type": "System.Guid",
+                      "typeSimple": "string",
+                      "isOptional": false,
+                      "defaultValue": null,
+                      "summary": null,
+                      "description": null,
+                      "displayName": null
+                    },
+                    {
+                      "name": "entryType",
+                      "typeAsString": "MyERP.Inventory.StockEntryType, MyERP.Domain.Shared",
+                      "type": "MyERP.Inventory.StockEntryType",
+                      "typeSimple": "enum",
+                      "isOptional": false,
+                      "defaultValue": null,
+                      "summary": null,
+                      "description": null,
+                      "displayName": null
+                    },
+                    {
+                      "name": "items",
+                      "typeAsString": "System.Collections.Generic.List`1[[MyERP.Purchasing.PutawayItemInput, MyERP.Application.Contracts, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], System.Private.CoreLib",
+                      "type": "System.Collections.Generic.List<MyERP.Purchasing.PutawayItemInput>",
+                      "typeSimple": "[MyERP.Purchasing.PutawayItemInput]",
+                      "isOptional": false,
+                      "defaultValue": null,
+                      "summary": null,
+                      "description": null,
+                      "displayName": null
+                    }
+                  ],
+                  "returnValue": {
+                    "type": "System.Collections.Generic.List<MyERP.Purchasing.PutawayAllocationResultDto>",
+                    "typeSimple": "[MyERP.Purchasing.PutawayAllocationResultDto]",
+                    "summary": null,
+                    "contentTypes": null,
+                    "isRemoteStream": false
+                  }
+                },
+                {
+                  "name": "GetUomConversionFactorAsync",
+                  "parametersOnMethod": [
+                    {
+                      "name": "itemId",
+                      "typeAsString": "System.Guid, System.Private.CoreLib",
+                      "type": "System.Guid",
+                      "typeSimple": "string",
+                      "isOptional": false,
+                      "defaultValue": null,
+                      "summary": null,
+                      "description": null,
+                      "displayName": null
+                    },
+                    {
+                      "name": "uom",
+                      "typeAsString": "System.String, System.Private.CoreLib",
+                      "type": "System.String",
+                      "typeSimple": "string",
+                      "isOptional": false,
+                      "defaultValue": null,
+                      "summary": null,
+                      "description": null,
+                      "displayName": null
+                    }
+                  ],
+                  "returnValue": {
+                    "type": "System.Decimal",
+                    "typeSimple": "number",
+                    "summary": null,
+                    "contentTypes": null,
+                    "isRemoteStream": false
+                  }
                 }
               ]
             }
@@ -132678,6 +132757,212 @@
               "authorizeDatas": [
                 {
                   "policy": "MyERP.StockEntries",
+                  "roles": null
+                }
+              ],
+              "implementFrom": "MyERP.Inventory.IStockEntryAppService",
+              "summary": null,
+              "remarks": null,
+              "description": null,
+              "displayName": null
+            },
+            "SuggestPutawayAllocationsAsyncByCompanyIdAndEntryTypeAndItems": {
+              "uniqueName": "SuggestPutawayAllocationsAsyncByCompanyIdAndEntryTypeAndItems",
+              "name": "SuggestPutawayAllocationsAsync",
+              "httpMethod": "POST",
+              "url": "api/app/stock-entry/suggest-putaway-allocations/{companyId}",
+              "supportedVersions": [],
+              "parametersOnMethod": [
+                {
+                  "name": "companyId",
+                  "typeAsString": "System.Guid, System.Private.CoreLib",
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                },
+                {
+                  "name": "entryType",
+                  "typeAsString": "MyERP.Inventory.StockEntryType, MyERP.Domain.Shared",
+                  "type": "MyERP.Inventory.StockEntryType",
+                  "typeSimple": "enum",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                },
+                {
+                  "name": "items",
+                  "typeAsString": "System.Collections.Generic.List`1[[MyERP.Purchasing.PutawayItemInput, MyERP.Application.Contracts, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]], System.Private.CoreLib",
+                  "type": "System.Collections.Generic.List<MyERP.Purchasing.PutawayItemInput>",
+                  "typeSimple": "[MyERP.Purchasing.PutawayItemInput]",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "parameters": [
+                {
+                  "nameOnMethod": "companyId",
+                  "name": "companyId",
+                  "jsonName": null,
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "constraintTypes": [],
+                  "bindingSourceId": "Path",
+                  "descriptorName": "",
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                },
+                {
+                  "nameOnMethod": "entryType",
+                  "name": "entryType",
+                  "jsonName": null,
+                  "type": "MyERP.Inventory.StockEntryType",
+                  "typeSimple": "enum",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "constraintTypes": null,
+                  "bindingSourceId": "ModelBinding",
+                  "descriptorName": "",
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                },
+                {
+                  "nameOnMethod": "items",
+                  "name": "items",
+                  "jsonName": null,
+                  "type": "System.Collections.Generic.List<MyERP.Purchasing.PutawayItemInput>",
+                  "typeSimple": "[MyERP.Purchasing.PutawayItemInput]",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "constraintTypes": null,
+                  "bindingSourceId": "Body",
+                  "descriptorName": "",
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "returnValue": {
+                "type": "System.Collections.Generic.List<MyERP.Purchasing.PutawayAllocationResultDto>",
+                "typeSimple": "[MyERP.Purchasing.PutawayAllocationResultDto]",
+                "summary": null,
+                "contentTypes": [
+                  "text/plain",
+                  "application/json",
+                  "text/json"
+                ],
+                "isRemoteStream": false
+              },
+              "allowAnonymous": false,
+              "authorizeDatas": [
+                {
+                  "policy": "MyERP.StockEntries",
+                  "roles": null
+                },
+                {
+                  "policy": "MyERP.StockEntries.Create",
+                  "roles": null
+                }
+              ],
+              "implementFrom": "MyERP.Inventory.IStockEntryAppService",
+              "summary": null,
+              "remarks": null,
+              "description": null,
+              "displayName": null
+            },
+            "GetUomConversionFactorAsyncByItemIdAndUom": {
+              "uniqueName": "GetUomConversionFactorAsyncByItemIdAndUom",
+              "name": "GetUomConversionFactorAsync",
+              "httpMethod": "GET",
+              "url": "api/app/stock-entry/uom-conversion-factor/{itemId}",
+              "supportedVersions": [],
+              "parametersOnMethod": [
+                {
+                  "name": "itemId",
+                  "typeAsString": "System.Guid, System.Private.CoreLib",
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                },
+                {
+                  "name": "uom",
+                  "typeAsString": "System.String, System.Private.CoreLib",
+                  "type": "System.String",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "parameters": [
+                {
+                  "nameOnMethod": "itemId",
+                  "name": "itemId",
+                  "jsonName": null,
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "constraintTypes": [],
+                  "bindingSourceId": "Path",
+                  "descriptorName": "",
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                },
+                {
+                  "nameOnMethod": "uom",
+                  "name": "uom",
+                  "jsonName": null,
+                  "type": "System.String",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "constraintTypes": null,
+                  "bindingSourceId": "ModelBinding",
+                  "descriptorName": "",
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "returnValue": {
+                "type": "System.Decimal",
+                "typeSimple": "number",
+                "summary": null,
+                "contentTypes": [
+                  "text/plain",
+                  "application/json",
+                  "text/json"
+                ],
+                "isRemoteStream": false
+              },
+              "allowAnonymous": false,
+              "authorizeDatas": [
+                {
+                  "policy": "MyERP.StockEntries",
+                  "roles": null
+                },
+                {
+                  "policy": "MyERP.StockEntries.Create",
                   "roles": null
                 }
               ],
@@ -170218,11 +170503,11 @@
               "description": null,
               "displayName": null
             },
-            "GetPutawayAllocationsAsyncByCompanyIdAndItems": {
-              "uniqueName": "GetPutawayAllocationsAsyncByCompanyIdAndItems",
-              "name": "GetPutawayAllocationsAsync",
-              "httpMethod": "GET",
-              "url": "api/app/purchase-receipt/putaway-allocations/{companyId}",
+            "SuggestPutawayAllocationsAsyncByCompanyIdAndItems": {
+              "uniqueName": "SuggestPutawayAllocationsAsyncByCompanyIdAndItems",
+              "name": "SuggestPutawayAllocationsAsync",
+              "httpMethod": "POST",
+              "url": "api/app/purchase-receipt/suggest-putaway-allocations/{companyId}",
               "supportedVersions": [],
               "parametersOnMethod": [
                 {
@@ -170273,7 +170558,7 @@
                   "isOptional": false,
                   "defaultValue": null,
                   "constraintTypes": null,
-                  "bindingSourceId": "ModelBinding",
+                  "bindingSourceId": "Body",
                   "descriptorName": "",
                   "summary": null,
                   "description": null,
@@ -337549,6 +337834,22 @@
           "displayName": null
         },
         {
+          "name": "Uom",
+          "jsonName": null,
+          "type": "System.String",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": 0,
+          "maxLength": 50,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
           "name": "StockUom",
           "jsonName": null,
           "type": "System.String",
@@ -356426,6 +356727,22 @@
           "displayName": null
         },
         {
+          "name": "StockUom",
+          "jsonName": null,
+          "type": "System.String",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
           "name": "Rate",
           "jsonName": null,
           "type": "System.Decimal",
@@ -356841,6 +357158,22 @@
           "maximum": null,
           "regex": null,
           "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "ConversionFactor",
+          "jsonName": null,
+          "type": "System.Decimal",
+          "typeSimple": "number",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
           "summary": null,
           "description": null,
           "displayName": null
@@ -371293,6 +371626,22 @@
           "displayName": null
         },
         {
+          "name": "BatchId",
+          "jsonName": null,
+          "type": "System.Guid?",
+          "typeSimple": "string?",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
           "name": "ItemName",
           "jsonName": null,
           "type": "System.String",
@@ -371592,6 +371941,22 @@
           "maximum": null,
           "regex": null,
           "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "Uom",
+          "jsonName": null,
+          "type": "System.String",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
           "summary": null,
           "description": null,
           "displayName": null
@@ -432719,6 +433084,22 @@
       "genericArguments": null,
       "properties": [
         {
+          "name": "RowIndex",
+          "jsonName": null,
+          "type": "System.Int32",
+          "typeSimple": "number",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
           "name": "ItemId",
           "jsonName": null,
           "type": "System.Guid",
@@ -432871,6 +433252,54 @@
           "maximum": null,
           "regex": null,
           "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "Uom",
+          "jsonName": null,
+          "type": "System.String",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "ConversionFactor",
+          "jsonName": null,
+          "type": "System.Decimal?",
+          "typeSimple": "number?",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "SourceWarehouseId",
+          "jsonName": null,
+          "type": "System.Guid?",
+          "typeSimple": "string?",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
           "summary": null,
           "description": null,
           "displayName": null

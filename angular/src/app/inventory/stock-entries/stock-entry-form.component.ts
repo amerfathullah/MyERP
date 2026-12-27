@@ -12,14 +12,17 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { StockBalanceService } from '../../proxy/inventory/stock-balance.service';
+import { UomService } from '../../proxy/inventory/uom.service';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
 import { BarcodeScannerComponent, ScanEvent } from '../../shared/components/barcode-scanner/barcode-scanner.component';
 import { ItemPickerComponent } from '../../shared/components/item-picker/item-picker.component';
-import type { ItemDto } from '../../proxy/inventory/models';
+import type { CreateStockEntryDto, CreateStockEntryItemDto, ItemDto, StockEntryDto, StockEntryItemDto } from '../../proxy/inventory/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { putawaySplitsForRow } from '../../shared/utils/putaway.util';
 
 // Map display labels → numeric enum values for API
 const ENTRY_TYPE_TO_ENUM: Record<string, number> = {
@@ -43,6 +46,25 @@ const ENTRY_TYPE_TO_ENUM: Record<string, number> = {
 const ENUM_TO_ENTRY_TYPE: Record<number, string> = Object.entries(ENTRY_TYPE_TO_ENUM)
   .reduce((acc, [k, v]) => ({ ...acc, [v]: k }), {} as Record<number, string>);
 
+interface StockEntryRow {
+  itemId: string | undefined;
+  itemName: string | undefined;
+  qty: number;
+  uom: string;
+  stockUom: string;
+  conversionFactor: number;
+  transferQty: number;
+  basicRate: number;
+  fetchedBasicRate: number;
+  amount: number;
+  setBasicRateManually: boolean;
+  isFinishedItem: boolean;
+  sourceWarehouseId: string;
+  targetWarehouseId: string;
+  materialRequestItemId: string | null;
+  saved: StockEntryItemDto | null;
+}
+
 @Component({
   selector: 'app-stock-entry-form',
   standalone: true,
@@ -64,6 +86,12 @@ export class StockEntryFormComponent implements OnInit {
   private mfgService = inject(ManufacturingService);
   private stockBalanceService = inject(StockBalanceService);
   private itemService = inject(ItemService, { optional: true });
+  private uomService = inject(UomService, { optional: true });
+
+  uoms = signal<string[]>([]);
+  isApplyingPutaway = signal(false);
+  /** Entry being edited: fields the form does not show go back to the API unchanged. */
+  private loadedEntry: StockEntryDto | null = null;
 
   warehouses = signal<any[]>([]);
   private allWarehouses: any[] = [];
@@ -99,12 +127,12 @@ export class StockEntryFormComponent implements OnInit {
   produceQty = signal<number>(1);
 
   form = this.fb.group({
-    companyId: [''],
+    companyId: ['', Validators.required],
     entryType: ['MaterialReceipt', Validators.required],
-    entryDate: [new Date(), Validators.required],
+    postingDate: [todayLocalDate(), Validators.required],
     sourceWarehouse: [''],
     targetWarehouse: [''],
-    remarks: [''],
+    notes: [''],
     items: this.fb.array([]),
   });
   get items(): FormArray {
@@ -163,28 +191,15 @@ export class StockEntryFormComponent implements OnInit {
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe(
       res => this.companies.set(res.items ?? []));
     this.loadManufacturingRefs(initialCompanyId);
+    this.uomService?.getList({ isEnabled: true, skipCount: 0, maxResultCount: 1000, sorting: '' }).subscribe({
+      next: res => this.uoms.set((res.items ?? []).map(u => u.uomName ?? '').filter(name => !!name)),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
 
     if (this.isEditMode) {
-      this.service.get(this.entityId!).subscribe(se => {
-        this.form.patchValue({
-          companyId: se.companyId,
-          entryType: ENUM_TO_ENTRY_TYPE[se.entryType ?? 0] ?? 'MaterialReceipt',
-          entryDate: se.postingDate ? new Date(se.postingDate) : new Date(),
-          remarks: se.notes ?? '',
-        });
-        (se.items ?? []).forEach((item: any) => {
-          this.items.push(this.fb.group({
-            itemId: [item.itemId, Validators.required],
-            itemName: [item.description ?? item.itemName ?? '', Validators.required],
-            qty: [item.quantity ?? 1, [Validators.required, Validators.min(0.01)]],
-            uom: ['Unit'],
-          }));
-          // Set warehouse from first item if available
-          if (item.sourceWarehouseId && !this.form.get('sourceWarehouse')?.value)
-            this.form.patchValue({ sourceWarehouse: item.sourceWarehouseId });
-          if (item.targetWarehouseId && !this.form.get('targetWarehouse')?.value)
-            this.form.patchValue({ targetWarehouse: item.targetWarehouseId });
-        });
+      this.service.get(this.entityId!).subscribe({
+        next: se => this.loadEntry(se),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad')),
       });
       return; // Skip query-param processing for edit mode
     }
@@ -202,7 +217,7 @@ export class StockEntryFormComponent implements OnInit {
     }
     if (params['workOrderId']) {
       this.linkedWorkOrderId = params['workOrderId'];
-      this.form.patchValue({ remarks: `Against Work Order: ${params['workOrderId'].substring(0, 8)}...` });
+      this.form.patchValue({ notes: `Against Work Order: ${params['workOrderId'].substring(0, 8)}...` });
       this.loadBomItems(params['workOrderId']);
     }
     if (params['materialRequestId']) {
@@ -221,7 +236,7 @@ export class StockEntryFormComponent implements OnInit {
           next: (item) => {
             if (!item) return;
             if (this.items.length === 0) this.addItem();
-            this.items.at(0).patchValue({ itemId: item.id, itemName: item.itemName || item.itemCode || '', uom: item.uom || 'Unit' });
+            this.items.at(0).patchValue({ itemId: item.id, itemName: item.itemName || item.itemCode || '', uom: item.uom || '' });
             this.onItemSelected(0, item);
           },
           error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
@@ -232,7 +247,7 @@ export class StockEntryFormComponent implements OnInit {
             const matched = (res.items ?? []).find((i: any) => i.itemCode === params['itemCode']) ?? (res.items ?? [])[0];
             if (!matched) return;
             if (this.items.length === 0) this.addItem();
-            this.items.at(0).patchValue({ itemId: matched.id, itemName: matched.itemName || matched.itemCode || '', uom: matched.uom || 'Unit' });
+            this.items.at(0).patchValue({ itemId: matched.id, itemName: matched.itemName || matched.itemCode || '', uom: matched.uom || '' });
             this.onItemSelected(0, matched);
           },
           error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
@@ -276,21 +291,16 @@ export class StockEntryFormComponent implements OnInit {
         for (const item of rows) {
           const itemQty = item.requiredQty ?? 0;
           const rate = item.rate ?? 0;
-          this.items.push(this.fb.group({
-            itemId: [item.itemId, Validators.required],
-            itemName: [item.isRawMaterial ? (item.itemName ?? '') : `✓ ${item.itemName ?? ''}`, Validators.required],
-            qty: [itemQty, [Validators.required, Validators.min(0.001)]],
-            uom: ['Unit'],
-            conversionFactor: [1],
-            transferQty: [itemQty],
-            basicRate: [rate],
-            fetchedBasicRate: [rate],
-            amount: [Math.round(itemQty * rate * 100) / 100],
-            setBasicRateManually: [false],
-            isFinishedItem: [!item.isRawMaterial],
-            sourceWarehouseId: [item.sourceWarehouseId || ''],
-            targetWarehouseId: [isConsumptionOnly ? '' : (item.targetWarehouseId || '')],
-            materialRequestItemId: [null],
+          this.items.push(this.createRow({
+            itemId: item.itemId,
+            itemName: item.isRawMaterial ? (item.itemName ?? '') : `✓ ${item.itemName ?? ''}`,
+            qty: itemQty,
+            uom: item.stockUom ?? '',
+            stockUom: item.stockUom ?? '',
+            basicRate: rate,
+            isFinishedItem: !item.isRawMaterial,
+            sourceWarehouseId: item.sourceWarehouseId ?? '',
+            targetWarehouseId: isConsumptionOnly ? '' : (item.targetWarehouseId ?? ''),
           }));
         }
         this.toaster.info('::LoadedItemsFromBom', undefined, { messageLocalizationParams: [String(rows.length)] });
@@ -317,14 +327,16 @@ export class StockEntryFormComponent implements OnInit {
         // Clear and populate items from BOM (RM + FG)
         this.items.clear();
         for (const item of result.items ?? []) {
-          this.items.push(this.fb.group({
-            itemId: [item.itemId, Validators.required],
-            itemName: [item.isRawMaterial ? item.itemName : `✓ ${item.itemName}`, Validators.required],
-            qty: [item.requiredQty, [Validators.required, Validators.min(0.01)]],
-            uom: ['Unit'],
-            isFinishedItem: [!item.isRawMaterial],
-            sourceWarehouseId: [item.sourceWarehouseId || ''],
-            targetWarehouseId: [item.targetWarehouseId || ''],
+          this.items.push(this.createRow({
+            itemId: item.itemId,
+            itemName: item.isRawMaterial ? (item.itemName ?? '') : `✓ ${item.itemName ?? ''}`,
+            qty: item.requiredQty ?? 0,
+            uom: item.stockUom ?? '',
+            stockUom: item.stockUom ?? '',
+            basicRate: item.rate ?? 0,
+            isFinishedItem: !item.isRawMaterial,
+            sourceWarehouseId: item.sourceWarehouseId ?? '',
+            targetWarehouseId: item.targetWarehouseId ?? '',
           }));
         }
         const rmCount = (result.items ?? []).filter((i: any) => i.isRawMaterial).length;
@@ -357,28 +369,23 @@ export class StockEntryFormComponent implements OnInit {
         if (result.targetWarehouseId) {
           this.form.patchValue({ targetWarehouse: result.targetWarehouseId });
         }
-        this.form.patchValue({ remarks: `Against Material Request: ${result.materialRequestNumber ?? materialRequestId.substring(0, 8)}` });
+        this.form.patchValue({ notes: `Against Material Request: ${result.materialRequestNumber ?? materialRequestId.substring(0, 8)}` });
 
         // Populate items
         while (this.items.length > 0) this.items.removeAt(0);
         for (const item of result.items ?? []) {
           const qty = item.quantity ?? 0;
           const rate = item.basicRate ?? 0;
-          this.items.push(this.fb.group({
-            itemId: [item.itemId, Validators.required],
-            itemName: [item.itemName ?? '', Validators.required],
-            qty: [qty, [Validators.required, Validators.min(0.001)]],
-            uom: [item.uom ?? 'Unit'],
-            conversionFactor: [1],
-            transferQty: [qty],
-            basicRate: [rate],
-            fetchedBasicRate: [rate],
-            amount: [Math.round(qty * rate * 100) / 100],
-            setBasicRateManually: [false],
-            isFinishedItem: [false],
-            sourceWarehouseId: [result.sourceWarehouseId ?? ''],
-            targetWarehouseId: [item.warehouseId ?? result.targetWarehouseId ?? ''],
-            materialRequestItemId: [item.materialRequestItemId ?? null],
+          this.items.push(this.createRow({
+            itemId: item.itemId,
+            itemName: item.itemName ?? '',
+            qty,
+            uom: item.uom ?? '',
+            conversionFactor: item.conversionFactor ?? 1,
+            basicRate: rate,
+            sourceWarehouseId: result.sourceWarehouseId ?? '',
+            targetWarehouseId: item.warehouseId ?? result.targetWarehouseId ?? '',
+            materialRequestItemId: item.materialRequestItemId ?? null,
           }));
         }
         this.toaster.success('::ItemsLoadedFromMaterialRequest', undefined, { messageLocalizationParams: [String(result.items?.length ?? 0)] });
@@ -423,6 +430,175 @@ export class StockEntryFormComponent implements OnInit {
     return info[itemId]?.availableQty ?? null;
   }
 
+  /** Every item row, wherever it comes from, has the same controls. */
+  private createRow(row: Partial<StockEntryRow>) {
+    const qty = row.qty ?? 1;
+    const conversionFactor = Number(row.conversionFactor) > 0 ? Number(row.conversionFactor) : 1;
+    const basicRate = row.basicRate ?? 0;
+    const transferQty = qty * conversionFactor;
+    return this.fb.group({
+      itemId: [row.itemId ?? '', Validators.required],
+      itemName: [row.itemName ?? '', Validators.required],
+      qty: [qty, [Validators.required, Validators.min(0.0001)]],
+      uom: [row.uom ?? ''],
+      stockUom: [row.stockUom ?? ''],
+      conversionFactor: [conversionFactor],
+      transferQty: [transferQty],
+      basicRate: [basicRate],
+      fetchedBasicRate: [row.fetchedBasicRate ?? basicRate],
+      amount: [Math.round(transferQty * basicRate * 100) / 100],
+      setBasicRateManually: [row.setBasicRateManually ?? false],
+      isFinishedItem: [row.isFinishedItem ?? false],
+      sourceWarehouseId: [row.sourceWarehouseId ?? ''],
+      targetWarehouseId: [row.targetWarehouseId ?? ''],
+      materialRequestItemId: [row.materialRequestItemId ?? null],
+      // Saved row this one came from, for fields the grid does not show.
+      saved: [row.saved ?? null],
+    });
+  }
+
+  private loadEntry(se: StockEntryDto): void {
+    this.loadedEntry = se;
+    this.linkedWorkOrderId = se.workOrderId ?? null;
+    if (Number(se.fgCompletedQty) > 0) this.produceQty.set(Number(se.fgCompletedQty));
+
+    const rows = se.items ?? [];
+    const sharedWarehouse = (ids: (string | null | undefined)[]) =>
+      ids.length > 0 && ids.every(id => id && id === ids[0]) ? ids[0]! : '';
+    this.form.patchValue({
+      companyId: se.companyId ?? '',
+      entryType: ENUM_TO_ENTRY_TYPE[se.entryType ?? 0] ?? 'MaterialReceipt',
+      postingDate: (se.postingDate ?? '').substring(0, 10) || todayLocalDate(),
+      notes: se.notes ?? '',
+      sourceWarehouse: sharedWarehouse(rows.map(r => r.sourceWarehouseId)),
+      targetWarehouse: sharedWarehouse(rows.map(r => r.targetWarehouseId)),
+    });
+
+    this.items.clear();
+    rows.forEach(item => this.items.push(this.createRow({
+      itemId: item.itemId,
+      itemName: item.itemName || item.itemId,
+      qty: item.quantity ?? 1,
+      // Older rows may hold a factor without a UOM name; naming the stock UOM would reset it to 1.
+      uom: item.uom || ((item.conversionFactor ?? 1) === 1 ? item.stockUom : '') || '',
+      stockUom: item.stockUom ?? '',
+      conversionFactor: item.conversionFactor ?? 1,
+      basicRate: this.rateWithoutAdditionalCost(se, item),
+      // A saved rate counts as typed: opening the entry must not replace it.
+      fetchedBasicRate: 0,
+      setBasicRateManually: item.setBasicRateManually ?? false,
+      isFinishedItem: item.isFinishedItem ?? false,
+      sourceWarehouseId: item.sourceWarehouseId ?? '',
+      targetWarehouseId: item.targetWarehouseId ?? '',
+      materialRequestItemId: item.materialRequestItemId ?? null,
+      saved: item,
+    })));
+    this.form.markAsPristine();
+  }
+
+  /** The API adds each row's share of the additional costs to its rate on save; sent back as is, it would be added twice. */
+  private rateWithoutAdditionalCost(se: StockEntryDto, item: StockEntryItemDto): number {
+    const rate = Number(item.valuationRate ?? 0);
+    const stockQty = Number(item.stockQty ?? 0);
+    if (!(Number(se.totalAdditionalCosts) > 0) || stockQty <= 0) return rate;
+    return Math.max(0, Math.round((rate - Number(item.additionalCost ?? 0) / stockQty) * 1e6) / 1e6);
+  }
+
+  isProductionType(): boolean {
+    return ['Manufacture', 'Repack', 'Disassemble'].includes(this.form.get('entryType')?.value ?? '');
+  }
+
+  /** Only these purposes let the user mark which rows are produced. */
+  showFinishedItem(): boolean {
+    return ['Manufacture', 'Repack'].includes(this.form.get('entryType')?.value ?? '');
+  }
+
+  uomOptions(index: number): string[] {
+    const row = this.items.at(index);
+    const own = [row?.get('stockUom')?.value, row?.get('uom')?.value].filter((u: string) => !!u);
+    return Array.from(new Set([...own, ...this.uoms()]));
+  }
+
+  /** Asks the server for the factor to the stock UOM. A UOM without one goes back to the stock UOM. */
+  onUomChanged(index: number): void {
+    const row = this.items.at(index);
+    const itemId = row?.get('itemId')?.value;
+    const uom = row?.get('uom')?.value;
+    if (!row || !itemId || !uom) return;
+
+    const apply = (conversionFactor: number) => {
+      row.patchValue({ conversionFactor });
+      this.onRowQtyOrConversionChanged(this.items.controls.indexOf(row));
+    };
+    if (uom === row.get('stockUom')?.value) { apply(1); return; }
+
+    const isStale = () => row.get('itemId')?.value !== itemId || row.get('uom')?.value !== uom
+      || !this.items.controls.includes(row);
+    this.service.getUomConversionFactor(itemId, uom).subscribe({
+      next: factor => { if (!isStale()) apply(Number(factor) || 1); },
+      error: (err: any) => {
+        if (isStale()) return;
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+        row.patchValue({ uom: row.get('stockUom')?.value ?? '' });
+        apply(1);
+      },
+    });
+  }
+
+  /** ERPNext offers apply_putaway_rule on these two purposes only. */
+  canApplyPutaway(): boolean {
+    return ['MaterialReceipt', 'MaterialTransfer'].includes(this.form.get('entryType')?.value ?? '');
+  }
+
+  applyPutawayRule(): void {
+    const raw = this.form.getRawValue() as any;
+    if (!raw.companyId) { this.toaster.error('::SelectCompanyFirst'); return; }
+
+    // Rows still being typed stay as they are.
+    const rows = raw.items as StockEntryRow[];
+    const sent = rows.map((_, index) => index).filter(index => rows[index].itemId && Number(rows[index].qty) > 0);
+    if (sent.length === 0) { this.toaster.info('::NoItemsAddedYet'); return; }
+
+    const isTransfer = raw.entryType === 'MaterialTransfer';
+    this.isApplyingPutaway.set(true);
+    this.service.suggestPutawayAllocations(raw.companyId, ENTRY_TYPE_TO_ENUM[raw.entryType] as StockEntryType, sent.map(index => ({
+      itemId: rows[index].itemId,
+      qty: Number(rows[index].qty),
+      rejectedQty: 0,
+      uom: rows[index].uom || undefined,
+      conversionFactor: Number(rows[index].conversionFactor) || 1,
+      sourceWarehouseId: isTransfer ? (rows[index].sourceWarehouseId || raw.sourceWarehouse || null) : null,
+    }))).subscribe({
+      next: allocations => {
+        this.isApplyingPutaway.set(false);
+        const result: StockEntryRow[] = [];
+        let placed = false, split = false, noSpace = false;
+        rows.forEach((row, index) => {
+          const parts = putawaySplitsForRow(allocations, sent.indexOf(index));
+          if (parts.length === 0) { result.push(row); return; }
+          placed = true;
+          split ||= parts.length > 1;
+          noSpace ||= parts.some(part => !part.warehouseId);
+          parts.forEach(part => result.push({ ...row, qty: part.qty, targetWarehouseId: part.warehouseId }));
+        });
+        if (!placed) { this.toaster.info('::NoPutawayRulesYet'); return; }
+
+        // A header target would silently fill the rows no rule could place.
+        this.form.patchValue({ targetWarehouse: '' });
+        this.items.clear();
+        result.forEach(row => this.items.push(this.createRow(row)));
+        this.form.markAsDirty();
+        if (noSpace) this.toaster.warn('::PutawayNoFreeSpace');
+        else if (split) this.toaster.success('::PutawayRuleApplied');
+        else this.toaster.info('::PutawayRuleAppliedNoSplit');
+      },
+      error: (err: any) => {
+        this.isApplyingPutaway.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
+      },
+    });
+  }
+
   addItem(): void {
     const warehouses = this.applyDefaultWarehousesPreservingExistingRow(
       '',
@@ -431,22 +607,9 @@ export class StockEntryFormComponent implements OnInit {
       this.form.get('targetWarehouse')?.value,
       '',
     );
-    this.items.push(this.fb.group({
-      itemId: ['', Validators.required],
-      itemName: ['', Validators.required],
-      qty: [1, [Validators.required, Validators.min(0.01)]],
-      uom: ['Unit'],
-      stockUom: [''],
-      conversionFactor: [1],
-      transferQty: [1],
-      basicRate: [0],
-      fetchedBasicRate: [0],
-      amount: [0],
-      setBasicRateManually: [false],
-      isFinishedItem: [false],
-      sourceWarehouseId: [warehouses.sourceWarehouseId ?? ''],
-      targetWarehouseId: [warehouses.targetWarehouseId ?? ''],
-      materialRequestItemId: [null],
+    this.items.push(this.createRow({
+      sourceWarehouseId: warehouses.sourceWarehouseId ?? '',
+      targetWarehouseId: warehouses.targetWarehouseId ?? '',
     }));
   }
 
@@ -467,11 +630,12 @@ export class StockEntryFormComponent implements OnInit {
 
     if (item?.id) {
       const basicRate = item.standardBuyingPrice ?? 0;
-      const uom = item.uom ?? 'Unit';
+      const uom = item.uom ?? '';
       row.patchValue({
         itemName: item.itemName ?? item.itemCode,
         uom,
         stockUom: uom,
+        conversionFactor: 1,
         basicRate,
         fetchedBasicRate: basicRate,
       });
@@ -497,8 +661,16 @@ export class StockEntryFormComponent implements OnInit {
    * Per ERPNext PR #72493: refreshes stock & fetched basic rates for all rows with an item selected
    * when the document-level source or target warehouse changes.
    */
-  onHeaderWarehouseChanged(): void {
+  onHeaderWarehouseChanged(changed?: 'source' | 'target'): void {
     this.items.controls.forEach((ctrl, idx) => {
+      // Per ERPNext set_warehouse_in_children: the header warehouse goes to every row. Production
+      // entries keep theirs, as materials and finished goods use different warehouses.
+      if (changed && !this.isProductionType()) {
+        const headerWarehouse = this.form.get(changed === 'source' ? 'sourceWarehouse' : 'targetWarehouse')?.value ?? '';
+        ctrl.patchValue(changed === 'source'
+          ? { sourceWarehouseId: headerWarehouse }
+          : { targetWarehouseId: headerWarehouse }, { emitEvent: false });
+      }
       const itemId = ctrl.get('itemId')?.value;
       if (itemId) {
         this.fetchStockAndRateForItem(idx, itemId);
@@ -726,12 +898,7 @@ export class StockEntryFormComponent implements OnInit {
 
     // Per gotcha #127: serial items always get new rows
     if (result.action === 2 /* AddNewRow */ || result.hasSerialNo) {
-      this.items.push(this.fb.group({
-        itemId: [result.itemId, Validators.required],
-        itemName: [result.itemName ?? result.itemCode ?? '', Validators.required],
-        qty: [1, [Validators.required, Validators.min(0.01)]],
-        uom: [result.uom ?? 'Unit'],
-      }));
+      this.addScannedItem(result);
       return;
     }
 
@@ -743,14 +910,24 @@ export class StockEntryFormComponent implements OnInit {
     if (existingIndex >= 0) {
       const currentQty = this.items.at(existingIndex).get('qty')?.value ?? 0;
       this.items.at(existingIndex).patchValue({ qty: currentQty + 1 });
+      this.onRowQtyOrConversionChanged(existingIndex);
     } else {
-      this.items.push(this.fb.group({
-        itemId: [result.itemId, Validators.required],
-        itemName: [result.itemName ?? result.itemCode ?? '', Validators.required],
-        qty: [1, [Validators.required, Validators.min(0.01)]],
-        uom: [result.uom ?? 'Unit'],
-      }));
+      this.addScannedItem(result);
     }
+  }
+
+  /** Barcode results carry the UOM the code was printed for; the server knows its factor. */
+  private addScannedItem(result: ScanEvent['result']): void {
+    this.items.push(this.createRow({
+      itemId: result.itemId,
+      itemName: result.itemName ?? result.itemCode ?? '',
+      uom: result.uom ?? '',
+      sourceWarehouseId: this.form.get('sourceWarehouse')?.value ?? '',
+      targetWarehouseId: this.form.get('targetWarehouse')?.value ?? '',
+    }));
+    const index = this.items.length - 1;
+    if (result.uom) this.onUomChanged(index);
+    else this.fetchStockAndRateForItem(index, result.itemId!);
   }
 
   save(): void {
@@ -758,24 +935,16 @@ export class StockEntryFormComponent implements OnInit {
     const raw = this.form.getRawValue() as any;
     // Convert entryType from display string to numeric enum
     const entryType = ENTRY_TYPE_TO_ENUM[raw.entryType] ?? 0;
-    // Map item 'qty' field to 'quantity' as expected by CreateStockEntryItemDto
-    const dto: any = {
-      ...raw,
+    const loaded = this.loadedEntry;
+    const dto: CreateStockEntryDto = {
+      ...this.unshownHeaderFields(loaded),
+      companyId: raw.companyId,
       entryType,
+      postingDate: raw.postingDate,
+      notes: raw.notes || undefined,
       workOrderId: this.linkedWorkOrderId || undefined,
-      fgCompletedQty: this.produceQty() > 0 ? this.produceQty() : undefined,
-      items: (raw.items ?? []).map((item: any) => ({
-        itemId: item.itemId,
-        quantity: item.qty ?? item.quantity ?? 0,
-        valuationRate: item.basicRate ? Number(item.basicRate) : undefined,
-        setBasicRateManually: !!item.setBasicRateManually,
-        conversionFactor: item.conversionFactor ? Number(item.conversionFactor) : 1,
-        stockUom: item.stockUom || item.uom || 'Unit',
-        sourceWarehouseId: item.sourceWarehouseId || raw.sourceWarehouse || null,
-        targetWarehouseId: item.targetWarehouseId || raw.targetWarehouse || null,
-        isFinishedItem: item.isFinishedItem ?? false,
-        materialRequestItemId: item.materialRequestItemId || null,
-      })),
+      fgCompletedQty: loaded ? this.editedFgCompletedQty(loaded) : (this.produceQty() > 0 ? this.produceQty() : undefined),
+      items: (raw.items ?? []).map((item: StockEntryRow) => this.toItemDto(item, raw)),
     };
     if (this.isEditMode) {
       this.service.update(this.entityId!, dto).subscribe({
@@ -788,6 +957,58 @@ export class StockEntryFormComponent implements OnInit {
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::CreateFailed')),
       });
     }
+  }
+
+  private toItemDto(item: StockEntryRow, header: any): CreateStockEntryItemDto {
+    // In production entries materials only leave a warehouse and finished goods only enter one.
+    const usesSource = this.showSourceWarehouse() && !(this.showFinishedItem() && item.isFinishedItem);
+    const usesTarget = this.showTargetWarehouse() && !(this.showFinishedItem() && !item.isFinishedItem && !item.saved?.secondaryItemType);
+    const saved = item.saved?.itemId === item.itemId ? item.saved : null;
+    return {
+      itemId: item.itemId,
+      quantity: Number(item.qty) || 0,
+      uom: item.uom || undefined,
+      conversionFactor: Number(item.conversionFactor) || 1,
+      valuationRate: item.basicRate ? Number(item.basicRate) : undefined,
+      setBasicRateManually: !!item.setBasicRateManually,
+      sourceWarehouseId: (usesSource && (item.sourceWarehouseId || header.sourceWarehouse)) || null,
+      targetWarehouseId: (usesTarget && (item.targetWarehouseId || header.targetWarehouse)) || null,
+      isFinishedItem: item.isFinishedItem ?? false,
+      materialRequestItemId: item.materialRequestItemId || null,
+      batchId: saved?.batchId,
+      allowZeroValuationRate: saved?.allowZeroValuationRate ?? false,
+      secondaryItemType: saved?.secondaryItemType,
+      valuationType: saved?.valuationType,
+      bomSecondaryItemId: saved?.bomSecondaryItemId,
+      costCenterId: saved?.costCenterId,
+      expenseAccountId: saved?.expenseAccountId,
+      projectId: saved?.projectId,
+      // With document-level costs the API works the row shares out again.
+      additionalCost: Number(this.loadedEntry?.totalAdditionalCosts) > 0 ? 0 : (saved?.additionalCost ?? 0),
+    };
+  }
+
+  private unshownHeaderFields(se: StockEntryDto | null): Partial<CreateStockEntryDto> {
+    if (!se) return {};
+    return {
+      referenceType: se.referenceType,
+      referenceId: se.referenceId,
+      jobCardId: se.jobCardId,
+      processLossQty: se.processLossQty,
+      processLossPercentage: se.processLossPercentage,
+      isFgConversion: se.isFgConversion,
+      weightPerPiece: se.weightPerPiece,
+      totalAdditionalCosts: se.totalAdditionalCosts,
+      costCenterId: se.costCenterId,
+      projectId: se.projectId,
+      isOpening: se.isOpening,
+      isReturn: se.isReturn,
+    };
+  }
+
+  /** The quantity is only on screen for production entries; others keep what was saved. */
+  private editedFgCompletedQty(se: StockEntryDto): number | undefined {
+    return this.linkedWorkOrderId || this.isStandaloneManufactureOrConsumption() ? this.produceQty() : se.fgCompletedQty;
   }
 
   cancel(): void {

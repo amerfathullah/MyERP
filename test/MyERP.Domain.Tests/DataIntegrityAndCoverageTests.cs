@@ -2656,13 +2656,13 @@ public class DataIntegrityAndCoverageTests
 
         Assert.Equal(2, entry.Items.Count);
         // Total basis in stock qty = 2 + 3 = 5
-        // Item A: 2/5 * 100 = 40; valuation rate becomes 0 + 40/1 = 40
+        // Item A: 2/5 * 100 = 40; rate per stock unit becomes 0 + 40/2 = 20
         Assert.Equal(40m, entry.Items[0].AdditionalCost);
-        Assert.Equal(40m, entry.Items[0].ValuationRate);
+        Assert.Equal(20m, entry.Items[0].ValuationRate);
 
-        // Item B: 3/5 * 100 = 60; valuation rate becomes 0 + 60/1 = 60
+        // Item B: 3/5 * 100 = 60; rate per stock unit becomes 0 + 60/3 = 20
         Assert.Equal(60m, entry.Items[1].AdditionalCost);
-        Assert.Equal(60m, entry.Items[1].ValuationRate);
+        Assert.Equal(20m, entry.Items[1].ValuationRate);
 
         Assert.Equal(100m, entry.Items[0].AdditionalCost + entry.Items[1].AdditionalCost);
     }

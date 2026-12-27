@@ -64,7 +64,8 @@ public class UomConversionService : DomainService
     /// when transactionUom differs from stockUom (ERPNext get_conversion_factor(..., throw_if_missing=True), commit 7754616e80).
     /// </summary>
     public async Task<decimal> GetRequiredConversionFactorAsync(
-        Guid? itemId, string transactionUom, string stockUom, Guid? variantOfItemId = null, string? templateStockUom = null)
+        Guid? itemId, string transactionUom, string stockUom, Guid? variantOfItemId = null, string? templateStockUom = null,
+        string? itemName = null)
     {
         var factor = await TryFindConversionFactorAsync(itemId, transactionUom, stockUom, variantOfItemId, templateStockUom);
         if (!factor.HasValue || factor.Value <= 0m)
@@ -72,7 +73,8 @@ public class UomConversionService : DomainService
             throw new BusinessException(MyERPDomainErrorCodes.UomNotConfiguredForItem)
                 .WithData("uom", transactionUom)
                 .WithData("stockUom", stockUom)
-                .WithData("itemId", itemId?.ToString() ?? string.Empty);
+                .WithData("itemId", itemId?.ToString() ?? string.Empty)
+                .WithData("item", itemName ?? itemId?.ToString() ?? string.Empty);
         }
 
         return factor.Value;

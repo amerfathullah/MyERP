@@ -21,7 +21,7 @@ public class StockEntryItem : CreationAuditedEntity<Guid>, IMultiTenant
     /// <summary>Target warehouse (for receipt/transfer).</summary>
     public Guid? TargetWarehouseId { get; set; }
 
-    /// <summary>Cost per unit at time of transaction.</summary>
+    /// <summary>Cost per stock UOM unit at time of transaction (ERPNext basic_rate).</summary>
     public decimal? ValuationRate { get; set; }
 
     /// <summary>Batch this movement is against, for batch-tracked items.</summary>
@@ -74,6 +74,9 @@ public class StockEntryItem : CreationAuditedEntity<Guid>, IMultiTenant
     /// <summary>Project for this line item (falls back to parent StockEntry.ProjectId, PR #51014 / commit e57d2b4811).</summary>
     public Guid? ProjectId { get; set; }
 
+    /// <summary>UOM of <see cref="Quantity"/>. Null on rows older than the column: read as the stock UOM.</summary>
+    public string? Uom { get; set; }
+
     /// <summary>Stock UOM from Item master.</summary>
     public string StockUom { get; set; } = "Unit";
 
@@ -81,16 +84,16 @@ public class StockEntryItem : CreationAuditedEntity<Guid>, IMultiTenant
     public decimal ConversionFactor { get; set; } = 1m;
 
     /// <summary>Quantity in stock UOM (per PR #57710: disassembly aggregates in stock UOM).</summary>
-    public decimal StockQty => Quantity * ConversionFactor;
+    public decimal StockQty => Math.Round(Quantity * (ConversionFactor > 0m ? ConversionFactor : 1m), 4);
 
     /// <summary>Additional costs distributed onto this incoming item line (per ERPNext commit 074c84e880 / PR #58433).</summary>
     public decimal AdditionalCost { get; set; }
 
     /// <summary>
-    /// Basic amount of line item (Quantity * ValuationRate).
+    /// Basic amount of line item (StockQty * ValuationRate; the rate is per stock UOM).
     /// Recalculates when quantity changes per ERPNext PR #60751 / commit 44b0443ef8.
     /// </summary>
-    public decimal BasicAmount => Quantity * (ValuationRate ?? 0m);
+    public decimal BasicAmount => StockQty * (ValuationRate ?? 0m);
 
     /// <summary>
     /// Total amount of line item including distributed additional costs.

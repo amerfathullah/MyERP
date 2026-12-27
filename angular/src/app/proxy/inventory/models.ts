@@ -678,6 +678,7 @@ export interface CreateStockEntryItemDto {
   projectId?: string | null;
   materialRequestItemId?: string | null;
   conversionFactor?: number;
+  uom?: string | null;
   stockUom?: string | null;
 }
 
@@ -2151,6 +2152,7 @@ export interface ManufactureItemLineDto {
   itemId?: string;
   itemName?: string;
   requiredQty?: number;
+  stockUom?: string | null;
   rate?: number;
   sourceWarehouseId?: string | null;
   targetWarehouseId?: string | null;
@@ -2186,6 +2188,7 @@ export interface MaterialRequestItemLineDto {
   itemName?: string | null;
   quantity?: number;
   uom?: string | null;
+  conversionFactor?: number;
   warehouseId?: string | null;
   materialRequestItemId?: string;
   jobCardItemId?: string | null;
@@ -3297,6 +3300,7 @@ export interface StockEntryFinishedGoodTargetDto {
 export interface StockEntryItemDto {
   id?: string;
   itemId?: string;
+  batchId?: string | null;
   itemName?: string | null;
   quantity?: number;
   sourceWarehouseId?: string | null;
@@ -3316,6 +3320,7 @@ export interface StockEntryItemDto {
   projectId?: string | null;
   materialRequestItemId?: string | null;
   conversionFactor?: number;
+  uom?: string | null;
   stockUom?: string;
   stockQty?: number;
   basicAmount?: number;

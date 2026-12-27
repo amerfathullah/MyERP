@@ -35,6 +35,7 @@ public class StockEntryItemDto
 {
     public Guid Id { get; set; }
     public Guid ItemId { get; set; }
+    public Guid? BatchId { get; set; }
     public string? ItemName { get; set; }
     public decimal Quantity { get; set; }
     public Guid? SourceWarehouseId { get; set; }
@@ -54,6 +55,7 @@ public class StockEntryItemDto
     public Guid? ProjectId { get; set; }
     public Guid? MaterialRequestItemId { get; set; }
     public decimal ConversionFactor { get; set; } = 1m;
+    public string? Uom { get; set; }
     public string StockUom { get; set; } = "Unit";
     public decimal StockQty { get; set; }
     public decimal BasicAmount { get; set; }
@@ -129,6 +131,10 @@ public class CreateStockEntryItemDto
     public Guid? ProjectId { get; set; }
     public Guid? MaterialRequestItemId { get; set; }
     public decimal ConversionFactor { get; set; } = 1m;
+
+    /// <summary>UOM of <see cref="Quantity"/>; empty means the item's stock UOM.</summary>
+    [StringLength(50)]
+    public string? Uom { get; set; }
     public string? StockUom { get; set; }
 }
 
@@ -149,6 +155,7 @@ public class ManufactureItemLineDto
     public Guid ItemId { get; set; }
     public string ItemName { get; set; } = null!;
     public decimal RequiredQty { get; set; }
+    public string? StockUom { get; set; }
     public decimal Rate { get; set; }
     public Guid? SourceWarehouseId { get; set; }
     public Guid? TargetWarehouseId { get; set; }
@@ -207,6 +214,7 @@ public class MaterialRequestItemLineDto
     public string? ItemName { get; set; }
     public decimal Quantity { get; set; }
     public string? Uom { get; set; }
+    public decimal ConversionFactor { get; set; } = 1m;
     public Guid? WarehouseId { get; set; }
     public Guid MaterialRequestItemId { get; set; }
     public Guid? JobCardItemId { get; set; }

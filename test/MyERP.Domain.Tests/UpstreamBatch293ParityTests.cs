@@ -73,9 +73,9 @@ public class UpstreamBatch293ParityTests
             {
                 new PutawayStockMovement(itemId, whA, 5m),
             }));
-        ex.Code.ShouldBe(MyERPDomainErrorCodes.PutawayRuleCapacityBelowStock);
-        ex.Data["qty"].ShouldBe(5m);
-        ex.Data["freeSpace"].ShouldBe(4m);
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.PutawayCapacityExceeded);
+        ex.Data["qty"].ShouldBe("5");
+        ex.Data["freeSpace"].ShouldBe("4");
 
         // 2. Same-warehouse out + in nets to 0 (no net space consumed) -> allowed
         await service.ValidatePutawayCapacityAsync(companyId, new[]

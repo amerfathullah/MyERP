@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
+using MyERP.Purchasing;
 using MyERP.Shared;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
@@ -21,4 +23,6 @@ public interface IStockEntryAppService : IApplicationService
     Task<StockEntryFgMappingDto> GetFinishedGoodMappingAsync(Guid stockEntryId);
     Task<ManufactureItemsDto> GetManufactureItemsAsync(Guid workOrderId, decimal produceQty);
     Task<StockEntryFgMappingDto> MapRawMaterialsToFinishedGoodsAsync(Guid stockEntryId, MapRawMaterialsToFinishedGoodsInput input);
+    Task<List<PutawayAllocationResultDto>> SuggestPutawayAllocationsAsync(Guid companyId, StockEntryType entryType, List<PutawayItemInput> items);
+    Task<decimal> GetUomConversionFactorAsync(Guid itemId, string uom);
 }

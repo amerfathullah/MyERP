@@ -1675,6 +1675,17 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 CurrentUser.Roles);
         }
 
+        // Refuse more returned stock than the Putaway Rule of its warehouse has space for
+        if (invoice.IsReturn && invoice.UpdateStock)
+        {
+            var returnMovements = await MyERP.Inventory.DomainServices.PutawayMovementBuilder.ForSalesReturnAsync(
+                invoice.Items.Select(i => new MyERP.Inventory.DomainServices.SalesReturnRow(
+                    i.ItemId, invoice.WarehouseId, i.Quantity, i.StockQty, i.ProductBundleId)),
+                LazyServiceProvider.LazyGetRequiredService<ProductBundleDecompositionService>());
+            await LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.PutawayService>()
+                .ValidatePutawayCapacityAsync(invoice.CompanyId, returnMovements);
+        }
+
         invoice.Submit();
 
         // Credit Note: reduce original invoice outstanding (domain service)

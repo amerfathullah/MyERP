@@ -318,8 +318,9 @@ public class BatchAndStockEntryInvariantTests
         item.ConversionFactor = 2m;
 
         Assert.Equal(16m, item.StockQty);
-        Assert.Equal(160m, item.BasicAmount);
-        Assert.Equal(170m, item.Amount);
+        // basic_amount = transfer_qty * basic_rate: 16 * 20
+        Assert.Equal(320m, item.BasicAmount);
+        Assert.Equal(330m, item.Amount);
 
         // Null valuation rate defaults to 0
         item.ValuationRate = null;

@@ -1,7 +1,9 @@
 import type { CreateStockEntryDto, CreateTransitTransferDto, ManufactureItemsDto, MapRawMaterialsToFinishedGoodsInput, MaterialRequestItemsForSeDto, PendingTransitTransferDto, StockEntryDto, StockEntryFgMappingDto } from './models';
+import type { StockEntryType } from './stock-entry-type.enum';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
+import type { PutawayAllocationResultDto, PutawayItemInput } from '../purchasing/models';
 import type { CompanyFilteredPagedRequestDto } from '../shared/models';
 
 @Injectable({
@@ -147,6 +149,17 @@ export class StockEntryService {
   
 
   
+  getUomConversionFactor = (itemId: string, uom: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, number>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/stock-entry/uom-conversion-factor/${itemId}`,
+      params: { uom },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   mapRawMaterialsToFinishedGoods = (stockEntryId: string, input: MapRawMaterialsToFinishedGoodsInput, config?: Partial<Rest.Config>) =>
     this.restService.request<any, StockEntryFgMappingDto>({
       method: 'POST',
@@ -173,6 +186,18 @@ export class StockEntryService {
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/stock-entry/${id}/submit`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  suggestPutawayAllocations = (companyId: string, entryType: StockEntryType, items: readonly PutawayItemInput[], config?: Partial<Rest.Config>) =>
+    this.restService.request<any, PutawayAllocationResultDto[]>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/stock-entry/suggest-putaway-allocations/${companyId}`,
+      params: { entryType },
+      body: items,
     },
       { apiName: this.apiName,...config });
   

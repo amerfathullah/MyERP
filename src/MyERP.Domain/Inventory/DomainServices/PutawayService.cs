@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Inventory.Entities;
 using Volo.Abp;
+using Volo.Abp.Domain.Entities;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
 
@@ -66,13 +68,16 @@ public class PutawayService : DomainService
         if (items == null || items.Count == 0) return allocations;
 
         var ruleCache = new Dictionary<(Guid ItemId, Guid? ItemGroupId), List<PutawayRule>>();
-        var allocatedPerWarehouse = new Dictionary<Guid, decimal>();
+        var allocatedPerBin = new Dictionary<(Guid ItemId, Guid WarehouseId), decimal>();
+        var allocatedPerGroupRule = new Dictionary<Guid, decimal>();
         var binBalances = new Dictionary<(Guid ItemId, Guid WarehouseId), decimal>();
 
         var binQueryable = await _binRepository.GetQueryableAsync();
 
-        foreach (var item in items)
+        for (var rowIndex = 0; rowIndex < items.Count; rowIndex++)
         {
+            var item = items[rowIndex];
+            var factor = item.ConversionFactor > 0m ? item.ConversionFactor : 1m;
             var remaining = item.Qty;
             var keepRejected = true;
             var key = (item.ItemId, item.ItemGroupId);
@@ -103,6 +108,7 @@ public class PutawayService : DomainService
                 {
                     allocations.Add(new PutawayAllocation
                     {
+                        RowIndex = rowIndex,
                         ItemId = item.ItemId,
                         WarehouseId = item.TargetWarehouseId ?? Guid.Empty,
                         Qty = remaining,
@@ -116,13 +122,14 @@ public class PutawayService : DomainService
 
             // Per ERPNext PR #72408: keep a row whose qty rounds to zero out of putaway rules
             // while preserving its target warehouse and rejected qty.
-            var stockQty = item.Qty * (item.ConversionFactor > 0m ? item.ConversionFactor : 1m);
+            var stockQty = item.Qty * factor;
             if (!IsPutawayPending(remaining, stockQty))
             {
                 if (remaining > 0 || item.RejectedQty > 0)
                 {
                     allocations.Add(new PutawayAllocation
                     {
+                        RowIndex = rowIndex,
                         ItemId = item.ItemId,
                         WarehouseId = item.TargetWarehouseId ?? item.SourceWarehouseId ?? Guid.Empty,
                         Qty = remaining,
@@ -156,22 +163,29 @@ public class PutawayService : DomainService
                 .ThenByDescending(x => x.FreeSpace)
                 .ToList();
 
-            // Free space is a property of the WAREHOUSE, not of the rule. More than one matching rule
-            // can target the same warehouse (an item-specific rule and an item-group rule, or two
-            // duplicate rules), and each one computes its free space from the same Bin balance — so
-            // allocating each rule's full free space in turn would fill that warehouse several times
-            // over. Track what has already been promised per warehouse and net it off, mirroring
-            // ERPNext apply_putaway_rule's own `rule["free_space"] -= stock_qty_to_allocate` decrement.
+            // Capacity is held per item and warehouse, in stock UOM. More than one matching rule can
+            // target the same warehouse (an item rule and an item-group rule), each computing its free
+            // space from the same Bin balance, so what is already promised to that bin is netted off,
+            // mirroring ERPNext's `rule["free_space"] -= stock_qty_to_allocate`. Another item in the
+            // same warehouse has its own rule and must not eat into this one; only an item-group rule
+            // is shared between the items of its group.
             foreach (var candidate in ruleWithCapacities)
             {
                 if (remaining <= 0) break;
 
                 var rule = candidate.Rule;
-                var alreadyAllocated = allocatedPerWarehouse.TryGetValue(rule.WarehouseId, out var used) ? used : 0m;
+                var binKey = (item.ItemId, rule.WarehouseId);
+                var alreadyAllocated = allocatedPerBin.GetValueOrDefault(binKey);
+                if (!rule.ItemId.HasValue)
+                    alreadyAllocated = Math.Max(alreadyAllocated, allocatedPerGroupRule.GetValueOrDefault(rule.Id));
                 var available = candidate.FreeSpace - alreadyAllocated;
                 if (available <= 0) continue;
 
-                var allocateQty = Math.Min(remaining, available);
+                // Free space is in stock UOM, the row in its own. Cut down, never up: rounding up
+                // would overfill the warehouse, and what is cut stays pending for the next rule.
+                var allocateQty = remaining * factor <= available
+                    ? remaining
+                    : Math.Floor(available / factor * 10000m) / 10000m;
 
                 // FLOOR for whole-number UOMs (gotcha #2719)
                 if (item.MustBeWholeNumber)
@@ -182,6 +196,7 @@ public class PutawayService : DomainService
                 var rejQty = keepRejected ? item.RejectedQty : 0m;
                 allocations.Add(new PutawayAllocation
                 {
+                    RowIndex = rowIndex,
                     ItemId = item.ItemId,
                     WarehouseId = rule.WarehouseId,
                     Qty = allocateQty,
@@ -191,7 +206,9 @@ public class PutawayService : DomainService
                 });
                 keepRejected = false;
 
-                allocatedPerWarehouse[rule.WarehouseId] = alreadyAllocated + allocateQty;
+                allocatedPerBin[binKey] = allocatedPerBin.GetValueOrDefault(binKey) + allocateQty * factor;
+                if (!rule.ItemId.HasValue)
+                    allocatedPerGroupRule[rule.Id] = allocatedPerGroupRule.GetValueOrDefault(rule.Id) + allocateQty * factor;
                 remaining -= allocateQty;
             }
 
@@ -201,6 +218,7 @@ public class PutawayService : DomainService
                 var rejQty = keepRejected ? item.RejectedQty : 0m;
                 allocations.Add(new PutawayAllocation
                 {
+                    RowIndex = rowIndex,
                     ItemId = item.ItemId,
                     WarehouseId = Guid.Empty, // Signal: needs manual assignment
                     Qty = remaining,
@@ -397,15 +415,21 @@ public class PutawayService : DomainService
 
             if (incomingQty > freeSpace)
             {
-                throw new BusinessException(MyERPDomainErrorCodes.PutawayRuleCapacityBelowStock)
-                    .WithData("itemId", rule.ItemId.Value)
-                    .WithData("warehouseId", rule.WarehouseId)
-                    .WithData("qty", incomingQty)
-                    .WithData("freeSpace", freeSpace)
-                    .WithData("detail",
-                        $"{incomingQty} qty of Item {rule.ItemId.Value} is being received into Warehouse {rule.WarehouseId} with capacity {freeSpace}.");
+                var item = await FindAsync<Item>(rule.ItemId.Value);
+                var warehouse = await FindAsync<Warehouse>(rule.WarehouseId);
+                throw new BusinessException(MyERPDomainErrorCodes.PutawayCapacityExceeded)
+                    .WithData("item", item?.ItemName ?? rule.ItemId.Value.ToString())
+                    .WithData("warehouse", warehouse?.Name ?? rule.WarehouseId.ToString())
+                    .WithData("qty", incomingQty.ToString("0.####", CultureInfo.InvariantCulture))
+                    .WithData("freeSpace", freeSpace.ToString("0.####", CultureInfo.InvariantCulture));
             }
         }
+    }
+
+    private async Task<TEntity?> FindAsync<TEntity>(Guid id) where TEntity : class, IEntity<Guid>
+    {
+        var repository = LazyServiceProvider?.LazyGetService<IRepository<TEntity, Guid>>();
+        return repository == null ? null : await repository.FindAsync(id);
     }
 
     /// <summary>
@@ -551,6 +575,8 @@ public sealed record PutawayBundleEntrySpec(
 
 public class PutawayAllocation
 {
+    /// <summary>Index of the input row this allocation was cut from.</summary>
+    public int RowIndex { get; set; }
     public Guid ItemId { get; set; }
     public Guid WarehouseId { get; set; }
     public decimal Qty { get; set; }
@@ -563,6 +589,8 @@ public class PutawayAllocation
 public class PutawayBatchItem
 {
     public Guid ItemId { get; set; }
+
+    /// <summary>Quantity in the row's own UOM; <see cref="ConversionFactor"/> takes it to stock UOM.</summary>
     public decimal Qty { get; set; }
     public decimal RejectedQty { get; set; }
     public Guid? ItemGroupId { get; set; }

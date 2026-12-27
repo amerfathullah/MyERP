@@ -6,6 +6,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { StockEntryService } from '../../proxy/inventory/stock-entry.service';
+import type { StockEntryItemDto } from '../../proxy/inventory/models';
 import { StockEntryType } from '../../proxy/inventory/stock-entry-type.enum';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
@@ -80,6 +81,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   <th>#</th>
                   <th>{{ '::Item' | abpLocalization }}</th>
                   <th class="text-end">{{ '::Quantity' | abpLocalization }}</th>
+                  <th>{{ '::UoM' | abpLocalization }}</th>
                   <th>{{ '::Source' | abpLocalization }}</th>
                   <th>{{ '::Target' | abpLocalization }}</th>
                   <th class="text-end">{{ '::ValuationRate' | abpLocalization }}</th>
@@ -91,17 +93,23 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   <tr>
                     <td>{{ i + 1 }}</td>
                     <td>{{ item.itemName || item.itemId }}</td>
-                    <td class="text-end">{{ item.quantity | number:'1.0-2' }}</td>
+                    <td class="text-end">{{ item.quantity | number:'1.0-4' }}</td>
+                    <td>
+                      {{ item.uom || item.stockUom }}
+                      @if ((item.conversionFactor ?? 1) !== 1) {
+                        <small class="text-muted d-block">= {{ item.stockQty | number:'1.0-4' }} {{ item.stockUom }}</small>
+                      }
+                    </td>
                     <td>{{ item.sourceWarehouseName || item.sourceWarehouseId || '-' }}</td>
                     <td>{{ item.targetWarehouseName || item.targetWarehouseId || '-' }}</td>
                     <td class="text-end">{{ item.valuationRate | number:'1.2-2' }}</td>
-                    <td class="text-end">{{ ((item.quantity ?? 0) * (item.valuationRate ?? 0)) | number:'1.2-2' }}</td>
+                    <td class="text-end">{{ rowAmount(item) | number:'1.2-2' }}</td>
                   </tr>
                 }
               </tbody>
               <tfoot class="table-light">
                 <tr>
-                  <td colspan="3" class="fw-bold text-end">{{ '::Total' | abpLocalization }}</td>
+                  <td colspan="4" class="fw-bold text-end">{{ '::Total' | abpLocalization }}</td>
                   <td colspan="2"></td>
                   <td></td>
                   <td class="text-end fw-bold">{{ totalAmount() | number:'1.2-2' }}</td>
@@ -209,6 +217,9 @@ export class StockEntryDetailComponent implements OnInit {
     }
     if (e.status === 'Submitted') {
       actions.push({ name: 'post', label: '::Post', icon: 'check-double', color: 'success' });
+    }
+    // Only a posted entry can be cancelled: that is what reverses its stock and journal
+    if (e.status === 'Posted') {
       actions.push({ name: 'cancel', label: '::Cancel', icon: 'ban', color: 'danger' });
     }
     return actions;
@@ -218,7 +229,7 @@ export class StockEntryDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.service.get(id).subscribe(data => {
       this.entry.set(data);
-      this.totalAmount.set((data.items || []).reduce((sum: number, i: any) => sum + (i.quantity * i.valuationRate), 0));
+      this.totalAmount.set((data.items || []).reduce((sum, i) => sum + this.rowAmount(i), 0));
       this.loadFgMapping(id, data.entryType);
     });
     this.companyService.getList({ maxResultCount: 200, skipCount: 0, sorting: '' }).subscribe((res: any) => { const companies = res.items || [];
@@ -267,11 +278,16 @@ export class StockEntryDetailComponent implements OnInit {
     this.service.get(id).subscribe({
       next: (data) => {
         this.entry.set(data);
-        this.totalAmount.set((data.items || []).reduce((sum: number, i: any) => sum + (i.quantity * i.valuationRate), 0));
+        this.totalAmount.set((data.items || []).reduce((sum, i) => sum + this.rowAmount(i), 0));
         this.loadFgMapping(id, data.entryType);
       },
       error: (err: any) => this.showError(err),
     });
+  }
+
+  /** The rate is per stock UOM, so the amount follows the stock quantity. */
+  rowAmount(item: StockEntryItemDto): number {
+    return Number(item.stockQty ?? item.quantity ?? 0) * Number(item.valuationRate ?? 0);
   }
 
   entryTypeKey(type: StockEntryType | undefined): string {

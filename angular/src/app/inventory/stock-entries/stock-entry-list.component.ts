@@ -9,6 +9,7 @@ import { StockEntryStore } from '../store/stock-entry.store';
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { SortableHeaderComponent, type SortEvent } from '../../shared/components/sortable-header/sortable-header.component';
 import { DatePresetsComponent, type DateRange } from '../../shared/components/date-presets/date-presets.component';
+import { StockEntryType } from '../../proxy/inventory/stock-entry-type.enum';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 
 @Component({
@@ -51,6 +52,10 @@ export class StockEntryListComponent implements OnInit {
       toDate: this.toDate || undefined,
       companyId: this.companyContext.currentCompanyId() || undefined,
     });
+  }
+
+  entryTypeKey(type: StockEntryType | undefined): string {
+    return type === undefined ? '' : `::${StockEntryType[type]}`;
   }
 
   onSearch(term: string): void {

@@ -94,11 +94,11 @@ public class BatchSplitManager : DomainService
                 .WithData("detail", $"Please set the Weight Per Piece to split the produced quantity into batches in Stock Entry {entry.EntryNumber}.");
         }
 
-        var pieces = fgRow.Quantity / entry.WeightPerPiece;
+        var pieces = fgRow.StockQty / entry.WeightPerPiece;
         if (pieces < 1 || Math.Abs(pieces - Math.Floor(pieces)) > 0.0001m)
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("detail", $"The quantity {fgRow.Quantity} of the Batch Split item must be an exact multiple of the Weight Per Piece {entry.WeightPerPiece}.");
+                .WithData("detail", $"The quantity {fgRow.StockQty} of the Batch Split item must be an exact multiple of the Weight Per Piece {entry.WeightPerPiece}.");
         }
 
         return (int)Math.Round(pieces);
@@ -144,7 +144,7 @@ public class BatchSplitManager : DomainService
                 var batch = await _batchRepository.FindAsync(row.BatchId.Value);
                 if (batch != null)
                 {
-                    batches.Add((batch.Id, batch.BatchNo, row.Quantity));
+                    batches.Add((batch.Id, batch.BatchNo, row.StockQty));
                 }
             }
             else
@@ -168,7 +168,7 @@ public class BatchSplitManager : DomainService
                 {
                     // Fallback to available batches in the source warehouse from active ledger entries
                     var available = await GetAvailableWarehouseBatchesAsync(entry.CompanyId, rmItemId, row.SourceWarehouseId.Value);
-                    var remaining = row.Quantity;
+                    var remaining = row.StockQty;
                     foreach (var (bId, bNo, bQty) in available)
                     {
                         if (remaining <= 0) break;

@@ -5,6 +5,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { of, Subject } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { StockEntryFormComponent } from './stock-entry-form.component';
+import { StockEntryType } from '../../proxy/inventory/stock-entry-type.enum';
 import { StockEntryService } from '../../proxy/inventory/stock-entry.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
@@ -499,3 +500,131 @@ describe('StockEntryFormComponent Material Receipt rate refresh & stale response
   });
 });
 
+
+describe('StockEntryFormComponent UOM, edit round trip and putaway', () => {
+  function createComponent(service: any, id: string | null = null) {
+    const toaster = { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => id }, queryParams: {} } } },
+        { provide: StockEntryService, useValue: service },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: toaster },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ManufacturingService, useValue: { getWorkOrderList: vi.fn().mockReturnValue(of({ items: [] })), getBomList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: StockBalanceService, useValue: { getItemStock: vi.fn().mockReturnValue(of([])) } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new StockEntryFormComponent());
+    comp.ngOnInit();
+    return { comp, toaster };
+  }
+
+  function addBolts(comp: StockEntryFormComponent, qty: number) {
+    comp.addItem();
+    const index = comp.items.length - 1;
+    comp.items.at(index).patchValue({ itemId: 'bolt', qty });
+    comp.onItemSelected(index, { id: 'bolt', itemName: 'Bolt', uom: 'Unit', standardBuyingPrice: 5 } as any);
+    return comp.items.at(index);
+  }
+
+  it('sends posting date and notes under the names the API reads', () => {
+    const create = vi.fn().mockReturnValue(of({}));
+    const { comp } = createComponent({ create });
+    comp.form.patchValue({ postingDate: '2026-12-01', notes: 'Opening stock', targetWarehouse: 'wh-1' });
+    addBolts(comp, 1);
+    comp.save();
+
+    expect(create.mock.calls[0][0]).toMatchObject({ companyId: 'comp-1', postingDate: '2026-12-01', notes: 'Opening stock' });
+  });
+
+  it('values a row by stock quantity after its UOM changes', () => {
+    const create = vi.fn().mockReturnValue(of({}));
+    const { comp } = createComponent({ create, getUomConversionFactor: vi.fn().mockReturnValue(of(12)) });
+    comp.form.patchValue({ targetWarehouse: 'wh-1' });
+    const row = addBolts(comp, 2);
+    row.patchValue({ uom: 'Box' });
+    comp.onUomChanged(0);
+
+    expect(row.get('transferQty')?.value).toBe(24);
+    expect(row.get('amount')?.value).toBe(120);
+    comp.save();
+    expect(create.mock.calls[0][0].items[0]).toMatchObject({ quantity: 2, uom: 'Box', conversionFactor: 12, valuationRate: 5 });
+  });
+
+  it('ignores a conversion factor that arrives after the UOM changed again', () => {
+    const late$ = new Subject<number>();
+    const { comp } = createComponent({ getUomConversionFactor: vi.fn().mockReturnValue(late$) });
+    const row = addBolts(comp, 2);
+    row.patchValue({ uom: 'Box' });
+    comp.onUomChanged(0);
+    row.patchValue({ uom: 'Unit' });
+    comp.onUomChanged(0);
+    late$.next(12);
+
+    expect(row.get('conversionFactor')?.value).toBe(1);
+  });
+
+  it('sends back everything a saved entry held when only a quantity is edited', () => {
+    const update = vi.fn().mockReturnValue(of({}));
+    const saved = {
+      companyId: 'comp-1', entryType: StockEntryType.MaterialTransfer, postingDate: '2026-12-05T00:00:00', notes: 'N',
+      workOrderId: 'wo-1', costCenterId: 'cc-1', isReturn: true, fgCompletedQty: 7, totalAdditionalCosts: 24,
+      items: [
+        { id: '1', itemId: 'bolt', itemName: 'Bolt', quantity: 1, uom: 'Box', stockUom: 'Unit', conversionFactor: 12, stockQty: 12,
+          valuationRate: 6, additionalCost: 12, sourceWarehouseId: 's1', targetWarehouseId: 't1', batchId: 'b1', materialRequestItemId: 'mr1' },
+        { id: '2', itemId: 'nut', itemName: 'Nut', quantity: 12, uom: 'Unit', stockUom: 'Unit', conversionFactor: 1, stockQty: 12,
+          valuationRate: 3, additionalCost: 12, sourceWarehouseId: 's1', targetWarehouseId: 't2', projectId: 'p1' },
+      ],
+    };
+    const { comp } = createComponent({ get: vi.fn().mockReturnValue(of(saved)), update }, 'se-1');
+    expect(comp.form.get('postingDate')?.value).toBe('2026-12-05');
+    expect(comp.form.get('sourceWarehouse')?.value).toBe('s1');
+    expect(comp.form.get('targetWarehouse')?.value).toBe('');
+
+    comp.items.at(0).patchValue({ qty: 2 });
+    comp.save();
+
+    const dto = update.mock.calls[0][1];
+    expect(dto).toMatchObject({ workOrderId: 'wo-1', costCenterId: 'cc-1', isReturn: true, fgCompletedQty: 7, totalAdditionalCosts: 24, notes: 'N' });
+    // The API adds the additional cost share to the rate again, so the share is taken off: 6 - 12/12, 3 - 12/12.
+    expect(dto.items[0]).toMatchObject({ quantity: 2, uom: 'Box', conversionFactor: 12, valuationRate: 5, sourceWarehouseId: 's1', targetWarehouseId: 't1', batchId: 'b1', materialRequestItemId: 'mr1' });
+    expect(dto.items[1]).toMatchObject({ quantity: 12, valuationRate: 2, targetWarehouseId: 't2', projectId: 'p1' });
+  });
+
+  it('splits rows by putaway allocation and leaves the part without space blank', () => {
+    const suggestPutawayAllocations = vi.fn().mockReturnValue(of([
+      { rowIndex: 0, warehouseId: 'a', qty: 2, isUnallocated: false },
+      { rowIndex: 0, warehouseId: 'b', qty: 2, isUnallocated: false },
+      { rowIndex: 0, warehouseId: '0', qty: 1, isUnallocated: true },
+    ]));
+    const { comp, toaster } = createComponent({ suggestPutawayAllocations });
+    comp.form.patchValue({ targetWarehouse: 'wh-1' });
+    comp.addItem(); // still empty: not sent, not lost
+    addBolts(comp, 5);
+    comp.applyPutawayRule();
+
+    expect(suggestPutawayAllocations.mock.calls[0][2]).toHaveLength(1);
+    expect(comp.items.getRawValue().map((r: any) => [r.itemId, r.qty, r.targetWarehouseId, r.amount])).toEqual([
+      ['', 1, 'wh-1', 0], ['bolt', 2, 'a', 10], ['bolt', 2, 'b', 10], ['bolt', 1, '', 5],
+    ]);
+    expect(comp.form.get('targetWarehouse')?.value).toBe('');
+    expect(toaster.warn).toHaveBeenCalledWith('::PutawayNoFreeSpace');
+  });
+
+  it('gives materials only a source and finished goods only a target when producing', () => {
+    const create = vi.fn().mockReturnValue(of({}));
+    const { comp } = createComponent({ create });
+    comp.form.patchValue({ entryType: 'Repack', sourceWarehouse: 's', targetWarehouse: 't' });
+    addBolts(comp, 1);
+    addBolts(comp, 1).patchValue({ isFinishedItem: true });
+    comp.save();
+
+    const [material, finished] = create.mock.calls[0][0].items;
+    expect([material.sourceWarehouseId, material.targetWarehouseId]).toEqual(['s', null]);
+    expect([finished.sourceWarehouseId, finished.targetWarehouseId]).toEqual([null, 't']);
+  });
+});

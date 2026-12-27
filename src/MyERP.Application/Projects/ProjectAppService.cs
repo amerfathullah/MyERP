@@ -1229,7 +1229,7 @@ public class ProjectAppService : ApplicationService, IProjectAppService
         var seItemQuery = await seItemRepo.GetQueryableAsync();
         var items = seItemQuery
             .Where(i => seIds.Contains(i.StockEntryId) && i.TargetWarehouseId == null)
-            .Select(i => new { i.StockEntryId, i.ProjectId, i.Quantity, i.ValuationRate, i.AdditionalCost })
+            .Select(i => new { i.StockEntryId, i.ProjectId, i.Quantity, i.ConversionFactor, i.ValuationRate, i.AdditionalCost })
             .ToList();
 
         foreach (var item in items)
@@ -1238,7 +1238,7 @@ public class ProjectAppService : ApplicationService, IProjectAppService
             var projId = item.ProjectId ?? headerProj;
             if (projId.HasValue && targetProjects.Contains(projId.Value))
             {
-                var amount = item.Quantity * (item.ValuationRate ?? 0m) + item.AdditionalCost;
+                var amount = item.Quantity * (item.ConversionFactor > 0m ? item.ConversionFactor : 1m) * (item.ValuationRate ?? 0m) + item.AdditionalCost;
                 result[projId.Value] = result.GetValueOrDefault(projId.Value) + amount;
             }
         }

@@ -10,6 +10,7 @@ using MyERP.Inventory.DomainServices;
 using MyERP.Inventory.Entities;
 using MyERP.Manufacturing.Entities;
 using MyERP.Permissions;
+using MyERP.Purchasing;
 using MyERP.Settings;
 using MyERP.Shared;
 using Microsoft.AspNetCore.Authorization;
@@ -183,18 +184,20 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         entry.IsOpening = input.IsOpening;
         entry.IsReturn = input.IsReturn;
 
+        var uoms = await ResolveRowUomsAsync(input.Items);
         foreach (var item in input.Items)
         {
             entry.AddItem(
                 item.ItemId, item.Quantity, item.SourceWarehouseId, item.TargetWarehouseId,
                 item.ValuationRate, item.IsFinishedItem, item.BatchId,
                 secondaryItemType: item.SecondaryItemType,
-                conversionFactor: item.ConversionFactor > 0 ? item.ConversionFactor : 1m,
-                stockUom: item.StockUom ?? "Unit",
+                conversionFactor: uoms[item].ConversionFactor,
+                stockUom: uoms[item].StockUom,
                 valuationType: item.ValuationType,
                 bomSecondaryItemId: item.BomSecondaryItemId,
                 allowZeroValuationRate: item.AllowZeroValuationRate,
                 setBasicRateManually: item.SetBasicRateManually);
+            entry.Items[^1].Uom = uoms[item].Uom;
             if (item.CostCenterId.HasValue || input.CostCenterId.HasValue)
                 entry.Items[^1].CostCenterId = item.CostCenterId ?? input.CostCenterId;
             if (item.ExpenseAccountId.HasValue)
@@ -447,10 +450,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             var mrQuery = await mrRepo.GetQueryableAsync();
             var affectedMRs = mrQuery.Where(mr => mr.Items.Any(i => mrItemIds.Contains(i.Id))).ToList();
 
-            mrFulfillmentLines = mrLinkedItems
-                .GroupBy(i => i.MaterialRequestItemId!.Value)
-                .Select(g => (MaterialRequestItemId: g.Key, Quantity: g.Sum(i => i.Quantity)))
-                .ToList();
+            mrFulfillmentLines = GetFulfillmentInRequestUom(mrLinkedItems, affectedMRs);
 
             foreach (var line in mrFulfillmentLines)
             {
@@ -485,6 +485,8 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         {
             await AutoAssignBatchesForEntryAsync(entry);
         }
+
+        await ValidatePutawayCapacityAsync(entry);
 
         entry.Submit();
 
@@ -529,6 +531,9 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                     entry.Id, itemIds, entry.EntryType.ToString(), entry.TenantId);
             }
         }
+
+        // Space may have been taken since submit; stock only moves now
+        await ValidatePutawayCapacityAsync(entry);
 
         // Create SLE entries + update Bin balances
         await _stockPostingService.PostStockEntryAsync(entry);
@@ -770,14 +775,14 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             foreach (var seItem in entry.Items.Where(i => i.SourceWarehouseId.HasValue && !i.IsFinishedItem && !i.TargetWarehouseId.HasValue))
             {
                 Manufacturing.DomainServices.WorkOrderManager.DistributeConsumedQuantity(
-                    wo, seItem.ItemId, seItem.SourceWarehouseId, seItem.Quantity, isDeduction: false);
+                    wo, seItem.ItemId, seItem.SourceWarehouseId, seItem.StockQty, isDeduction: false);
 
                 // Per ERPNext PR #59424, #60647 & #70337 (commit 466128df15): apply consumption on work order
                 // reservations matching the original WorkOrder required-item row (supports alternative items).
                 var matchedReqItem = wo.RequiredItems.FirstOrDefault(ri => ri.ItemId == (seItem.OriginalItemId ?? seItem.ItemId));
                 var sreManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
                 await sreManager.ApplyWorkOrderConsumptionAsync(
-                    wo.Id, seItem.ItemId, seItem.SourceWarehouseId!.Value, seItem.Quantity, seItem.BatchId,
+                    wo.Id, seItem.ItemId, seItem.SourceWarehouseId!.Value, seItem.StockQty, seItem.BatchId,
                     workOrderItemId: matchedReqItem?.Id);
             }
 
@@ -919,7 +924,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             var wo = await woRepo.GetAsync(entry.WorkOrderId.Value);
             var disQty = entry.FgCompletedQty > 0
                 ? entry.FgCompletedQty
-                : entry.Items.Where(i => i.IsFinishedItem || (i.SourceWarehouseId.HasValue && !i.TargetWarehouseId.HasValue)).Sum(i => i.Quantity);
+                : entry.Items.Where(i => i.IsFinishedItem || (i.SourceWarehouseId.HasValue && !i.TargetWarehouseId.HasValue)).Sum(i => i.StockQty);
             if (disQty > 0)
             {
                 wo.RecordDisassembly(disQty);
@@ -937,7 +942,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             foreach (var seItem in entry.Items.Where(i => i.SourceWarehouseId.HasValue && !i.IsFinishedItem && !i.TargetWarehouseId.HasValue))
             {
                 MyERP.Manufacturing.DomainServices.WorkOrderManager.DistributeConsumedQuantity(
-                    wo, seItem.ItemId, seItem.SourceWarehouseId, seItem.Quantity);
+                    wo, seItem.ItemId, seItem.SourceWarehouseId, seItem.StockQty);
             }
             // Per ERPNext PR #65858 (commit bdb3a4e16c): set skip-transfer / not-started WO InProcess once material is consumed
             wo.RecordMaterialConsumption();
@@ -1022,9 +1027,11 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         if (mrLinkedItemsForCancel.Any())
         {
             var mrManager = LazyServiceProvider.LazyGetRequiredService<Purchasing.DomainServices.MaterialRequestManager>();
-            var lines = mrLinkedItemsForCancel
-                .GroupBy(i => i.MaterialRequestItemId!.Value)
-                .Select(g => (MaterialRequestItemId: g.Key, Quantity: g.Sum(i => i.Quantity)));
+            var mrRepoForCancel = LazyServiceProvider.LazyGetRequiredService<IRepository<Purchasing.Entities.MaterialRequest, Guid>>();
+            var mrItemIdsForCancel = mrLinkedItemsForCancel.Select(i => i.MaterialRequestItemId!.Value).Distinct().ToList();
+            var mrsForCancel = (await mrRepoForCancel.GetQueryableAsync())
+                .Where(mr => mr.Items.Any(i => mrItemIdsForCancel.Contains(i.Id))).ToList();
+            var lines = GetFulfillmentInRequestUom(mrLinkedItemsForCancel, mrsForCancel);
             await mrManager.UpdateFulfillmentForItemsAsync(lines, reverse: true);
         }
 
@@ -1057,12 +1064,12 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                 foreach (var seItem in entry.Items.Where(i => i.SourceWarehouseId.HasValue && !i.IsFinishedItem && !i.TargetWarehouseId.HasValue))
                 {
                     Manufacturing.DomainServices.WorkOrderManager.DistributeConsumedQuantity(
-                        producingWorkOrder, seItem.ItemId, seItem.SourceWarehouseId, seItem.Quantity, isDeduction: true);
+                        producingWorkOrder, seItem.ItemId, seItem.SourceWarehouseId, seItem.StockQty, isDeduction: true);
 
                     // Per ERPNext PR #59424 & PR #60647: revert consumption on work order reservations with batch matching
                     var sreManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
                     await sreManager.RevertWorkOrderConsumptionAsync(
-                        producingWorkOrder.Id, seItem.ItemId, seItem.SourceWarehouseId!.Value, seItem.Quantity, seItem.BatchId);
+                        producingWorkOrder.Id, seItem.ItemId, seItem.SourceWarehouseId!.Value, seItem.StockQty, seItem.BatchId);
                 }
 
                 producingWorkOrder.ReverseProduction(fgQty, processLoss: processLoss);
@@ -1157,7 +1164,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                     var reqItem = wo.RequiredItems.FirstOrDefault(ri => ri.ItemId == seItem.ItemId);
                     if (reqItem != null)
                     {
-                        reqItem.ConsumedQuantity = Math.Max(0, reqItem.ConsumedQuantity - seItem.Quantity);
+                        reqItem.ConsumedQuantity = Math.Max(0, reqItem.ConsumedQuantity - seItem.StockQty);
                     }
                 }
                 wo.ReverseMaterialConsumptionStatus();
@@ -1174,7 +1181,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             {
                 var disQty = entry.FgCompletedQty > 0
                     ? entry.FgCompletedQty
-                    : entry.Items.Where(i => i.IsFinishedItem || (i.SourceWarehouseId.HasValue && !i.TargetWarehouseId.HasValue)).Sum(i => i.Quantity);
+                    : entry.Items.Where(i => i.IsFinishedItem || (i.SourceWarehouseId.HasValue && !i.TargetWarehouseId.HasValue)).Sum(i => i.StockQty);
                 woForDisassembly.ReverseDisassembly(disQty);
                 await workOrderRepoForDisassembly.UpdateAsync(woForDisassembly);
             }
@@ -1361,7 +1368,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             // Consumed material cost: items outgoing from warehouse (SourceWarehouse set, TargetWarehouse null)
             var consumedAmount = group
                 .Where(i => i.SourceWarehouseId.HasValue && !i.TargetWarehouseId.HasValue)
-                .Sum(i => (i.ValuationRate ?? 0) * i.Quantity);
+                .Sum(i => (i.ValuationRate ?? 0) * i.StockQty);
 
             if (consumedAmount > 0)
             {
@@ -1514,6 +1521,15 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             TargetWarehouseId = result.FgWarehouseId,
             IsRawMaterial = false,
         });
+
+        var lineItemIds = result.Items.Select(i => i.ItemId).Distinct().ToList();
+        var itemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Item, Guid>>();
+        var stockUoms = (await itemRepo.GetListAsync(i => lineItemIds.Contains(i.Id)))
+            .ToDictionary(i => i.Id, i => i.Uom);
+        foreach (var line in result.Items)
+        {
+            line.StockUom = stockUoms.GetValueOrDefault(line.ItemId);
+        }
 
         return result;
     }
@@ -1683,18 +1699,20 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
 
         // Replace items
         entry.ClearItems();
+        var uoms = await ResolveRowUomsAsync(input.Items);
         foreach (var item in input.Items)
         {
             entry.AddItem(
                 item.ItemId, item.Quantity, item.SourceWarehouseId, item.TargetWarehouseId,
                 item.ValuationRate, item.IsFinishedItem, item.BatchId,
                 secondaryItemType: item.SecondaryItemType,
-                conversionFactor: item.ConversionFactor > 0 ? item.ConversionFactor : 1m,
-                stockUom: item.StockUom ?? "Unit",
+                conversionFactor: uoms[item].ConversionFactor,
+                stockUom: uoms[item].StockUom,
                 valuationType: item.ValuationType,
                 bomSecondaryItemId: item.BomSecondaryItemId,
                 allowZeroValuationRate: item.AllowZeroValuationRate,
                 setBasicRateManually: item.SetBasicRateManually);
+            entry.Items[^1].Uom = uoms[item].Uom;
             // Per ERPNext commit a5e4f0a40a (set_default_cost_center): propagate changed header CostCenterId to rows
             if (headerCostCenterChanged)
                 entry.Items[^1].CostCenterId = input.CostCenterId;
@@ -1924,14 +1942,14 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             .Where(se => se.CompanyId == mr.CompanyId && se.Status == Core.DocumentStatus.Draft)
             .SelectMany(se => se.Items)
             .Where(i => i.MaterialRequestItemId.HasValue)
-            .GroupBy(i => i.MaterialRequestItemId!.Value)
-            .Select(g => new { MrItemId = g.Key, Qty = g.Sum(i => i.Quantity) })
             .ToList()
-            .ToDictionary(x => x.MrItemId, x => x.Qty);
+            .GroupBy(i => i.MaterialRequestItemId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
 
         foreach (var item in mr.Items)
         {
-            var pendingQty = item.Quantity - item.OrderedQuantity - draftSeQtyMap.GetValueOrDefault(item.Id, 0m);
+            var draftQty = draftSeQtyMap.GetValueOrDefault(item.Id)?.Sum(i => ToRequestUom(i, item.ConversionFactor)) ?? 0m;
+            var pendingQty = item.Quantity - item.OrderedQuantity - draftQty;
             if (pendingQty <= 0) continue;
 
             result.Items.Add(new MaterialRequestItemLineDto
@@ -1940,10 +1958,98 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                 ItemName = item.ItemName,
                 Quantity = pendingQty,
                 Uom = item.Uom,
+                ConversionFactor = item.ConversionFactor > 0m ? item.ConversionFactor : 1m,
                 WarehouseId = item.WarehouseId,
                 MaterialRequestItemId = item.Id,
                 JobCardItemId = item.JobCardItemId,
             });
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Suggests target warehouses for the rows by Putaway Rule priority and free space, splitting a
+    /// row that does not fit in one. Maps to ERPNext <c>apply_putaway_rule</c> for Stock Entry, which
+    /// only offers it on Material Receipt and Material Transfer.
+    /// </summary>
+    [Authorize(MyERPPermissions.StockEntries.Create)]
+    public async Task<List<PutawayAllocationResultDto>> SuggestPutawayAllocationsAsync(
+        Guid companyId, StockEntryType entryType, List<PutawayItemInput> items)
+    {
+        if (entryType is not (StockEntryType.MaterialReceipt or StockEntryType.MaterialTransfer))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.PutawayNotApplicableToPurpose);
+        }
+
+        return await LazyServiceProvider.LazyGetRequiredService<PutawayRowAllocator>()
+            .AllocateAsync(companyId, items);
+    }
+
+    /// <summary>Stock quantity of one <paramref name="uom"/> of the item, for the form's amounts.</summary>
+    [Authorize(MyERPPermissions.StockEntries.Create)]
+    public async Task<decimal> GetUomConversionFactorAsync(Guid itemId, string uom)
+    {
+        var itemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Item, Guid>>();
+        var item = await itemRepo.GetAsync(itemId);
+        return await LazyServiceProvider.LazyGetRequiredService<UomConversionService>()
+            .GetRequiredConversionFactorAsync(item.Id, uom, item.Uom, item.VariantOfId, itemName: item.ItemName);
+    }
+
+    /// <summary>A Material Request row counts what was moved in its own UOM, which the Stock Entry row may not use.</summary>
+    private static List<(Guid MaterialRequestItemId, decimal Quantity)> GetFulfillmentInRequestUom(
+        IEnumerable<StockEntryItem> rows, IEnumerable<Purchasing.Entities.MaterialRequest> requests)
+    {
+        var factors = requests.SelectMany(mr => mr.Items)
+            .GroupBy(i => i.Id)
+            .ToDictionary(g => g.Key, g => g.First().ConversionFactor);
+        return rows
+            .GroupBy(i => i.MaterialRequestItemId!.Value)
+            .Select(g => (g.Key, g.Sum(i => factors.TryGetValue(g.Key, out var factor) ? ToRequestUom(i, factor) : i.Quantity)))
+            .ToList();
+    }
+
+    private static decimal ToRequestUom(StockEntryItem row, decimal requestFactor)
+    {
+        var factor = requestFactor > 0m ? requestFactor : 1m;
+        return factor == row.ConversionFactor ? row.Quantity : Math.Round(row.StockQty / factor, 4);
+    }
+
+    private async Task ValidatePutawayCapacityAsync(StockEntry entry)
+    {
+        await LazyServiceProvider.LazyGetRequiredService<PutawayService>()
+            .ValidatePutawayCapacityAsync(entry.CompanyId, PutawayMovementBuilder.For(entry));
+    }
+
+    /// <summary>
+    /// Stock UOM comes from the item. A row in another UOM needs a conversion factor: the one sent,
+    /// else the item's own or the global conversion.
+    /// </summary>
+    private async Task<Dictionary<CreateStockEntryItemDto, (string? Uom, string StockUom, decimal ConversionFactor)>>
+        ResolveRowUomsAsync(List<CreateStockEntryItemDto> rows)
+    {
+        var itemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Item, Guid>>();
+        var itemIds = rows.Select(r => r.ItemId).Distinct().ToList();
+        var items = (await itemRepo.GetListAsync(i => itemIds.Contains(i.Id))).ToDictionary(i => i.Id);
+        var uomService = LazyServiceProvider.LazyGetRequiredService<UomConversionService>();
+        var result = new Dictionary<CreateStockEntryItemDto, (string?, string, decimal)>();
+        foreach (var row in rows)
+        {
+            var item = items[row.ItemId];
+            var uom = string.IsNullOrWhiteSpace(row.Uom) ? item.Uom : row.Uom.Trim();
+            var factor = row.ConversionFactor > 0m ? row.ConversionFactor : 1m;
+            if (!string.IsNullOrWhiteSpace(row.Uom))
+            {
+                if (string.Equals(uom, item.Uom, StringComparison.OrdinalIgnoreCase))
+                    factor = 1m;
+                else if (factor == 1m)
+                    factor = await uomService.GetRequiredConversionFactorAsync(
+                        item.Id, uom, item.Uom, item.VariantOfId, itemName: item.ItemName);
+            }
+
+            // A factor without a UOM name keeps its quantity, but no name is made up for it
+            var isNamed = !string.IsNullOrWhiteSpace(row.Uom) || factor == 1m;
+            result[row] = (isNamed ? uom : null, item.Uom, factor);
         }
 
         return result;
@@ -2466,7 +2572,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                 RowId = i.Id,
                 ItemId = i.ItemId,
                 WarehouseId = i.SourceWarehouseId!.Value,
-                RequiredStockQty = i.Quantity,
+                RequiredStockQty = i.StockQty,
                 PreselectedBatchId = i.BatchId
             }).ToList()
         };

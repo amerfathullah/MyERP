@@ -35,13 +35,13 @@
             </select>
           </div>
           <div class="col-12 col-md-4 mb-3">
-            <label class="form-label">{{ '::EntryDate' | abpLocalization }}</label>
-            <input type="date" class="form-control" formControlName="entryDate" [class.is-invalid]="form.get('entryDate')?.invalid && form.get('entryDate')?.touched" />
+            <label class="form-label">{{ '::PostingDate' | abpLocalization }}</label>
+            <input type="date" class="form-control" formControlName="postingDate" [class.is-invalid]="form.get('postingDate')?.invalid && form.get('postingDate')?.touched" />
           </div>
           @if (showSourceWarehouse()) {
           <div class="col-12 col-md-4 mb-3">
             <label class="form-label">{{ '::SourceWarehouse' | abpLocalization }}</label>
-            <select class="form-select" formControlName="sourceWarehouse" (change)="onHeaderWarehouseChanged()" [class.is-invalid]="form.get('sourceWarehouse')?.invalid && form.get('sourceWarehouse')?.touched">
+            <select class="form-select" formControlName="sourceWarehouse" (change)="onHeaderWarehouseChanged('source')" [class.is-invalid]="form.get('sourceWarehouse')?.invalid && form.get('sourceWarehouse')?.touched">
               <option value="">{{ '::SelectWarehouse' | abpLocalization }}</option>
               @for (wh of sourceWarehouses(); track wh.id) {
                 <option [value]="wh.id">{{ wh.name }}</option>
@@ -52,7 +52,7 @@
           @if (showTargetWarehouse()) {
           <div class="col-12 col-md-4 mb-3">
             <label class="form-label">{{ '::TargetWarehouse' | abpLocalization }}</label>
-            <select class="form-select" formControlName="targetWarehouse" (change)="onHeaderWarehouseChanged()" [class.is-invalid]="form.get('targetWarehouse')?.invalid && form.get('targetWarehouse')?.touched">
+            <select class="form-select" formControlName="targetWarehouse" (change)="onHeaderWarehouseChanged('target')" [class.is-invalid]="form.get('targetWarehouse')?.invalid && form.get('targetWarehouse')?.touched">
               <option value="">{{ '::SelectWarehouse' | abpLocalization }}</option>
               @for (wh of warehouses(); track wh.id) {
                 <option [value]="wh.id">{{ wh.name }}</option>
@@ -62,7 +62,7 @@
           }
           <div class="col-12 col-md-8 mb-3">
             <label class="form-label">{{ '::Remarks' | abpLocalization }}</label>
-            <input type="text" class="form-control" formControlName="remarks" [class.is-invalid]="form.get('remarks')?.invalid && form.get('remarks')?.touched" />
+            <input type="text" class="form-control" formControlName="notes" [class.is-invalid]="form.get('notes')?.invalid && form.get('notes')?.touched" />
           </div>
         </div>
       </div>
@@ -144,9 +144,18 @@
               <tr>
                 <th>{{ '::Item' | abpLocalization }}</th>
                 <th style="width: 100px">{{ '::Qty' | abpLocalization }}</th>
-                <th style="width: 90px">{{ '::UoM' | abpLocalization }}</th>
+                <th style="min-width: 125px">{{ '::UoM' | abpLocalization }}</th>
                 <th style="width: 110px" class="text-end">{{ '::Rate' | abpLocalization }}</th>
                 <th style="width: 110px" class="text-end">{{ '::Amount' | abpLocalization }}</th>
+                @if (showSourceWarehouse()) {
+                  <th style="min-width: 150px">{{ '::SourceWarehouse' | abpLocalization }}</th>
+                }
+                @if (showTargetWarehouse()) {
+                  <th style="min-width: 150px">{{ '::TargetWarehouse' | abpLocalization }}</th>
+                }
+                @if (showFinishedItem()) {
+                  <th style="width: 70px" class="text-center">{{ '::FinishedGood' | abpLocalization }}</th>
+                }
                 @if (isStockOutType()) {
                   <th style="width: 80px" class="text-end">{{ '::Available' | abpLocalization }}</th>
                 }
@@ -160,13 +169,47 @@
                     <app-item-picker formControlName="itemId" (itemSelected)="onItemSelected(i, $event)" />
                   </td>
                   <td><input type="number" class="form-control form-control-sm text-end" formControlName="qty" (input)="onRowQtyOrConversionChanged(i)" /></td>
-                  <td><input type="text" class="form-control form-control-sm" formControlName="uom" /></td>
+                  <td>
+                    <select class="form-select form-select-sm" formControlName="uom" (change)="onUomChanged(i)" [attr.aria-label]="'::UoM' | abpLocalization">
+                      @for (uom of uomOptions(i); track uom) {
+                        <option [value]="uom">{{ uom }}</option>
+                      }
+                    </select>
+                    @if ($any(row).get('conversionFactor')?.value !== 1) {
+                      <small class="text-muted">= {{ $any(row).get('transferQty')?.value | number:'1.0-4' }} {{ $any(row).get('stockUom')?.value }}</small>
+                    }
+                  </td>
                   <td><input type="number" class="form-control form-control-sm text-end" formControlName="basicRate" (input)="onRateChanged(i)" /></td>
                   <td class="text-end align-middle font-monospace">{{ ($any(row).get('amount')?.value ?? 0) | number:'1.2-2' }}</td>
+                  @if (showSourceWarehouse()) {
+                    <td>
+                      <select class="form-select form-select-sm" formControlName="sourceWarehouseId" (change)="onRowQtyOrConversionChanged(i)" [attr.aria-label]="'::SourceWarehouse' | abpLocalization">
+                        <option value="">-</option>
+                        @for (wh of sourceWarehouses(); track wh.id) {
+                          <option [value]="wh.id">{{ wh.name }}</option>
+                        }
+                      </select>
+                    </td>
+                  }
+                  @if (showTargetWarehouse()) {
+                    <td>
+                      <select class="form-select form-select-sm" formControlName="targetWarehouseId" (change)="onRowQtyOrConversionChanged(i)" [attr.aria-label]="'::TargetWarehouse' | abpLocalization">
+                        <option value="">-</option>
+                        @for (wh of warehouses(); track wh.id) {
+                          <option [value]="wh.id">{{ wh.name }}</option>
+                        }
+                      </select>
+                    </td>
+                  }
+                  @if (showFinishedItem()) {
+                    <td class="text-center align-middle">
+                      <input type="checkbox" class="form-check-input" formControlName="isFinishedItem" [attr.aria-label]="'::FinishedGood' | abpLocalization" />
+                    </td>
+                  }
                   @if (isStockOutType()) {
                     <td class="text-end align-middle">
                       @if (getItemAvailableQty(i) !== null) {
-                        <span class="badge" [class.bg-success]="getItemAvailableQty(i)! >= ($any(row).get('qty')?.value ?? 0)" [class.bg-danger]="getItemAvailableQty(i)! < ($any(row).get('qty')?.value ?? 0)">
+                        <span class="badge" [class.bg-success]="getItemAvailableQty(i)! >= ($any(row).get('transferQty')?.value ?? 0)" [class.bg-danger]="getItemAvailableQty(i)! < ($any(row).get('transferQty')?.value ?? 0)">
                           {{ getItemAvailableQty(i) | number:'1.0-2' }}
                         </span>
                       }
@@ -184,6 +227,11 @@
         </div>
         <button type="button" class="btn btn-outline-secondary btn-sm mt-2" (click)="addItem()">
           <i class="fa fa-plus me-1"></i>{{ '::AddItem' | abpLocalization }}</button>
+        @if (canApplyPutaway()) {
+          <button type="button" class="btn btn-outline-secondary btn-sm mt-2 ms-2"
+                  [disabled]="items.length === 0 || isApplyingPutaway()" (click)="applyPutawayRule()">
+            <i class="fa fa-warehouse me-1"></i>{{ '::ApplyPutawayRule' | abpLocalization }}</button>
+        }
       </div>
     </div>
 

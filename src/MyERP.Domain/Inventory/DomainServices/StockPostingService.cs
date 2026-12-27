@@ -74,7 +74,7 @@ public class StockPostingService : DomainService
         foreach (var item in stockEntry.Items)
         {
             // Skip zero-quantity rows (per ERPNext PR #57980 / commit e4f9c664a8)
-            if (item.Quantity <= 0)
+            if (item.StockQty <= 0)
                 continue;
 
             // Skip non-stock items (service items don't create SLE entries)
@@ -113,7 +113,7 @@ public class StockPostingService : DomainService
         // Per ERPNext PR #60214 / commit fc069b5516 & f8ac29ea0f: source entries post first to establish consumed cost
         foreach (var item in stockEntry.Items)
         {
-            if (item.Quantity <= 0)
+            if (item.StockQty <= 0)
                 continue;
 
             var itemEntity = await _itemRepository.FindAsync(item.ItemId);
@@ -171,7 +171,7 @@ public class StockPostingService : DomainService
 
                     await _binService.ApplyStockMovementAsync(
                         item.ItemId, item.SourceWarehouseId.Value,
-                        -item.Quantity, -totalOutwardValue, stockEntry.TenantId);
+                        -item.StockQty, -totalOutwardValue, stockEntry.TenantId);
 
                     outwardStockValue = totalOutwardValue;
                 }
@@ -189,7 +189,7 @@ public class StockPostingService : DomainService
 
                     var sle = await _valuationService.CreateLedgerEntryAsync(
                         stockEntry.CompanyId, item.ItemId, item.SourceWarehouseId.Value,
-                        stockEntry.PostingDate, -item.Quantity, rate,
+                        stockEntry.PostingDate, -item.StockQty, rate,
                         voucherType: "StockEntry", voucherId: stockEntry.Id,
                         tenantId: stockEntry.TenantId, batchId: item.BatchId);
                     sle.VoucherDetailNo = item.Id;
@@ -198,7 +198,7 @@ public class StockPostingService : DomainService
 
                     await _binService.ApplyStockMovementAsync(
                         item.ItemId, item.SourceWarehouseId.Value,
-                        -item.Quantity, sle.StockValue, stockEntry.TenantId);
+                        -item.StockQty, sle.StockValue, stockEntry.TenantId);
 
                     outwardStockValue = Math.Abs(sle.StockValueDifference != 0 ? sle.StockValueDifference : sle.StockValue);
                 }
@@ -226,7 +226,7 @@ public class StockPostingService : DomainService
         if (isProducedEntry)
         {
             producedOutputs = stockEntry.Items
-                .Where(d => d.TargetWarehouseId.HasValue && !d.SourceWarehouseId.HasValue && d.Quantity > 0)
+                .Where(d => d.TargetWarehouseId.HasValue && !d.SourceWarehouseId.HasValue && d.StockQty > 0)
                 .ToList();
 
             if (producedOutputs.Count > 0 && (!stockEntry.WorkOrderId.HasValue || stockEntry.EntryType == StockEntryType.Repack))
@@ -260,7 +260,7 @@ public class StockPostingService : DomainService
                     .Where(d => (d.IsFinishedItem || (!d.SourceWarehouseId.HasValue && !StockEntryManager.IsCostedOutOfFinishedItem(d)))
                                 && d.SetBasicRateManually
                                 && !d.AllowZeroValuationRate)
-                    .Sum(d => d.Quantity * (d.ValuationRate ?? 0m));
+                    .Sum(d => d.StockQty * (d.ValuationRate ?? 0m));
 
                 var netOutgoingCost = Math.Max(0m, totalRawMaterialOutwardValue - costedOutItemsCost - manualFgCost);
                 var fgAllocationPct = bomSecTuples.Count > 0
@@ -295,12 +295,12 @@ public class StockPostingService : DomainService
                             output.BomSecondaryItemId.Value,
                             secAllocPct,
                             totalRawMaterialOutwardValue - manualFgCost);
-                        var additionalCostPerUnit = output.Quantity > 0 ? (output.AdditionalCost / output.Quantity) : 0m;
+                        var additionalCostPerUnit = output.StockQty > 0 ? (output.AdditionalCost / output.StockQty) : 0m;
                         output.ValuationRate = Math.Round(coProductRate + additionalCostPerUnit, 2);
                     }
                     else
                     {
-                        var additionalCostPerUnit = output.Quantity > 0 ? (output.AdditionalCost / output.Quantity) : 0m;
+                        var additionalCostPerUnit = output.StockQty > 0 ? (output.AdditionalCost / output.StockQty) : 0m;
                         output.ValuationRate = Math.Round(basicRate + additionalCostPerUnit, 2);
                     }
                 }
@@ -313,7 +313,7 @@ public class StockPostingService : DomainService
                     producedAbsorber = producedOutputs
                         .Where(d => (d.IsFinishedItem || (!d.SourceWarehouseId.HasValue && string.IsNullOrWhiteSpace(d.SecondaryItemType)))
                                     && !d.AllowZeroValuationRate)
-                        .OrderByDescending(d => d.Amount > 0 ? d.Amount : (d.Quantity * (d.ValuationRate ?? 0m)))
+                        .OrderByDescending(d => d.Amount > 0 ? d.Amount : (d.StockQty * (d.ValuationRate ?? 0m)))
                         .ThenBy(d => d.Id)
                         .FirstOrDefault();
 
@@ -324,9 +324,9 @@ public class StockPostingService : DomainService
                             : stockEntry.Items.Sum(d => d.AdditionalCost);
                         var otherOutputsAmount = producedOutputs
                             .Where(d => d.Id != producedAbsorber.Id)
-                            .Sum(d => Math.Round(d.Quantity * (d.ValuationRate ?? 0m), 2));
+                            .Sum(d => Math.Round(d.StockQty * (d.ValuationRate ?? 0m), 2));
                         absorberTotalValue = Math.Max(0m, totalRawMaterialOutwardValue + totalAdditionalCost - otherOutputsAmount);
-                        producedAbsorber.ValuationRate = producedAbsorber.Quantity > 0 ? Math.Round(absorberTotalValue / producedAbsorber.Quantity, 2) : 0m;
+                        producedAbsorber.ValuationRate = producedAbsorber.StockQty > 0 ? Math.Round(absorberTotalValue / producedAbsorber.StockQty, 2) : 0m;
                     }
                 }
 
@@ -336,7 +336,7 @@ public class StockPostingService : DomainService
 
         foreach (var item in stockEntry.Items)
         {
-            if (item.Quantity <= 0)
+            if (item.StockQty <= 0)
                 continue;
 
             var itemEntity = await _itemRepository.FindAsync(item.ItemId);
@@ -346,14 +346,14 @@ public class StockPostingService : DomainService
             if (item.TargetWarehouseId.HasValue)
             {
                 var rate = item.ValuationRate ?? 0m;
-                var isTransfer = item.SourceWarehouseId.HasValue && item.Quantity > 0;
+                var isTransfer = item.SourceWarehouseId.HasValue && item.StockQty > 0;
 
                 // Per ERPNext PR #59546 (commit 801a524f80): value a transfer's inward leg at what left the source + additional cost
                 if (isTransfer)
                 {
                     var outwardStockValue = outwardStockValueByItem.GetValueOrDefault(item.Id, 0m);
                     var totalInwardValue = outwardStockValue + item.AdditionalCost;
-                    rate = item.Quantity > 0 ? totalInwardValue / item.Quantity : rate;
+                    rate = item.StockQty > 0 ? totalInwardValue / item.StockQty : rate;
                 }
                 else if (producedOutputs != null && producedOutputs.Any(o => o.Id == item.Id))
                 {
@@ -378,11 +378,11 @@ public class StockPostingService : DomainService
                                         d.TargetWarehouseId.HasValue &&
                                         d.SetBasicRateManually &&
                                         !d.AllowZeroValuationRate)
-                            .Sum(d => d.Quantity * (d.ValuationRate ?? 0m));
+                            .Sum(d => d.StockQty * (d.ValuationRate ?? 0m));
 
                         var netOutgoingCost = Math.Max(0m, totalRawMaterialOutwardValue - costedOutItemsCost);
                         var basicRate = finishedItemsQty > 0 ? (netOutgoingCost / finishedItemsQty) : 0m;
-                        var additionalCostPerUnit = item.Quantity > 0 ? (item.AdditionalCost / item.Quantity) : 0m;
+                        var additionalCostPerUnit = item.StockQty > 0 ? (item.AdditionalCost / item.StockQty) : 0m;
                         rate = Math.Round(basicRate + additionalCostPerUnit, 4);
                     }
                     item.ValuationRate = rate;
@@ -406,11 +406,11 @@ public class StockPostingService : DomainService
                                         d.TargetWarehouseId.HasValue &&
                                         d.SetBasicRateManually &&
                                         !d.AllowZeroValuationRate)
-                            .Sum(d => d.Quantity * (d.ValuationRate ?? 0m));
+                            .Sum(d => d.StockQty * (d.ValuationRate ?? 0m));
 
                         var netOutgoingCost = Math.Max(0m, totalRawMaterialOutwardValue - costedOutItemsCost);
                         var basicRate = finishedItemsQty > 0 ? (netOutgoingCost / finishedItemsQty) : 0m;
-                        var additionalCostPerUnit = item.Quantity > 0 ? (item.AdditionalCost / item.Quantity) : 0m;
+                        var additionalCostPerUnit = item.StockQty > 0 ? (item.AdditionalCost / item.StockQty) : 0m;
                         rate = Math.Round(basicRate + additionalCostPerUnit, 4);
                     }
                     item.ValuationRate = rate;
@@ -457,7 +457,7 @@ public class StockPostingService : DomainService
                     // falling back to the row rate for any unmatched entry.
                     if (isTransfer && outwardBundle != null && outwardBundle.Entries.Any())
                     {
-                        inwardBundle.ApplyTransferRates(outwardBundle, item.AdditionalCost, item.Quantity, rate);
+                        inwardBundle.ApplyTransferRates(outwardBundle, item.AdditionalCost, item.StockQty, rate);
                         await bundleRepo!.UpdateAsync(inwardBundle);
                     }
 
@@ -491,13 +491,13 @@ public class StockPostingService : DomainService
 
                     await _binService.ApplyStockMovementAsync(
                         item.ItemId, item.TargetWarehouseId.Value,
-                        item.Quantity, totalStockValue, stockEntry.TenantId);
+                        item.StockQty, totalStockValue, stockEntry.TenantId);
                 }
                 else if (isTransfer && outwardBundle != null && outwardBundle.Entries.Any())
                 {
                     // Transfer with outward bundle but no separate inward bundle:
                     // Propagate each batch from outward bundle to target warehouse preserving batch rate + additional cost.
-                    var additionalCostPerUnit = item.Quantity > 0 ? (item.AdditionalCost / item.Quantity) : 0m;
+                    var additionalCostPerUnit = item.StockQty > 0 ? (item.AdditionalCost / item.StockQty) : 0m;
                     decimal totalStockValue = 0m;
                     foreach (var outwardEntry in outwardBundle.Entries)
                     {
@@ -516,18 +516,18 @@ public class StockPostingService : DomainService
 
                     await _binService.ApplyStockMovementAsync(
                         item.ItemId, item.TargetWarehouseId.Value,
-                        item.Quantity, totalStockValue, stockEntry.TenantId);
+                        item.StockQty, totalStockValue, stockEntry.TenantId);
                 }
                 else
                 {
                     var isAbsorberRow = producedAbsorber != null && item.Id == producedAbsorber.Id;
-                    var incomingRateForSle = (isAbsorberRow && producedAbsorber!.Quantity > 0)
-                        ? (absorberTotalValue / producedAbsorber.Quantity)
+                    var incomingRateForSle = (isAbsorberRow && producedAbsorber!.StockQty > 0)
+                        ? (absorberTotalValue / producedAbsorber.StockQty)
                         : rate;
 
                     var sle = await _valuationService.CreateLedgerEntryAsync(
                         stockEntry.CompanyId, item.ItemId, item.TargetWarehouseId.Value,
-                        stockEntry.PostingDate, item.Quantity, incomingRateForSle,
+                        stockEntry.PostingDate, item.StockQty, incomingRateForSle,
                         voucherType: "StockEntry", voucherId: stockEntry.Id,
                         tenantId: stockEntry.TenantId, batchId: item.BatchId);
                     sle.VoucherDetailNo = item.Id;
@@ -541,7 +541,7 @@ public class StockPostingService : DomainService
 
                     await _binService.ApplyStockMovementAsync(
                         item.ItemId, item.TargetWarehouseId.Value,
-                        item.Quantity, isAbsorberRow ? absorberTotalValue : sle.StockValue, stockEntry.TenantId);
+                        item.StockQty, isAbsorberRow ? absorberTotalValue : sle.StockValue, stockEntry.TenantId);
                 }
 
             }

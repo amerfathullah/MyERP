@@ -2261,6 +2261,7 @@ public class MyERPDbContext :
             b.Property(x => x.ValuationRate).HasColumnType("decimal(18,4)");
             b.Property(x => x.AdditionalCost).HasColumnType("decimal(18,4)");
             b.Property(x => x.SecondaryItemType).HasMaxLength(50);
+            b.Property(x => x.Uom).HasMaxLength(50);
             b.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).IsRequired();
             b.HasIndex(x => x.BomSecondaryItemId);
             b.HasIndex(x => new { x.TenantId, x.ProjectId });

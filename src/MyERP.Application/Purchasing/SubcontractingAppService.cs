@@ -919,6 +919,10 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         var scManager = LazyServiceProvider.LazyGetRequiredService<MyERP.Purchasing.DomainServices.SubcontractingManager>();
         await scManager.ValidateReceiptAgainstOrderAsync(scr);
 
+        // Refuse more stock than the Putaway Rule of a receiving warehouse has space for
+        await LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.PutawayService>()
+            .ValidatePutawayCapacityAsync(scr.CompanyId, MyERP.Inventory.DomainServices.PutawayMovementBuilder.For(scr));
+
         scr.Submit();
 
         // RM consumption: calculate and track consumed quantities

@@ -15,6 +15,8 @@ import type { CreatePurchaseReceiptDto, PurchaseOrderDto } from '../../proxy/pur
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { putawaySplitsForRow } from '../../shared/utils/putaway.util';
+import type { PutawayAllocationResultDto } from '../../proxy/purchasing/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
@@ -199,23 +201,17 @@ export class PurchaseReceiptFormComponent implements OnInit {
       .map(row => ({ ...row, allocatable: !!row.itemId && Number(row.quantity) > 0 }));
     if (!rows.some(row => row.allocatable)) { this.toaster.info(this.l.instant('::NoItemsAddedYet')); return; }
 
-    const qtyByItem = new Map<string, { qty: number; rejectedQty: number }>();
-    rows.filter(row => row.allocatable)
-      .forEach(row => {
-        const cur = qtyByItem.get(row.itemId) ?? { qty: 0, rejectedQty: 0 };
-        cur.qty += Number(row.quantity);
-        cur.rejectedQty += Number(row.rejectedQty ?? 0);
-        qtyByItem.set(row.itemId, cur);
-      });
-
+    const sent = rows.filter(row => row.allocatable);
     this.isApplyingPutaway.set(true);
-    this.service.getPutawayAllocations(
-      companyId,
-      Array.from(qtyByItem, ([itemId, val]) => ({ itemId, qty: val.qty, rejectedQty: val.rejectedQty })),
-    ).subscribe({
+    this.service.suggestPutawayAllocations(companyId, sent.map(row => ({
+      itemId: row.itemId,
+      qty: Number(row.quantity),
+      rejectedQty: Number(row.rejectedQty ?? 0),
+      uom: row.uom || undefined,
+    }))).subscribe({
       next: (allocations: any[]) => {
         this.isApplyingPutaway.set(false);
-        this.rebuildItemsFromAllocations(rows, allocations ?? []);
+        this.rebuildItemsFromAllocations(rows, sent, allocations ?? []);
       },
       error: (err: any) => {
         this.isApplyingPutaway.set(false);
@@ -224,57 +220,24 @@ export class PurchaseReceiptFormComponent implements OnInit {
     });
   }
 
-  private rebuildItemsFromAllocations(rows: any[], allocations: any[]): void {
-    // An allocation with no warehouse could not be placed by any rule; it stays on the receipt's
-    // own warehouse (blank override) so the row is still saveable and visibly unallocated.
-    const queueByItem = new Map<string, { warehouseId: string; qty: number }[]>();
-    allocations.forEach(a => {
-      const queue = queueByItem.get(a.itemId) ?? [];
-      queue.push({ warehouseId: a.isUnallocated ? '' : a.warehouseId, qty: Number(a.qty) });
-      queueByItem.set(a.itemId, queue);
-    });
-
-    if (queueByItem.size === 0) { this.toaster.info(this.l.instant('::NoPutawayRulesYet')); return; }
-
+  private rebuildItemsFromAllocations(rows: any[], sent: any[], allocations: PutawayAllocationResultDto[]): void {
     const rebuilt: any[] = [];
-    let splitCount = 0;
+    let placed = false, split = false, noSpace = false;
     rows.forEach(row => {
-      const queue = row.allocatable ? queueByItem.get(row.itemId) : undefined;
-      if (!queue || queue.length === 0) { rebuilt.push(row); return; }
-
-      let pending = Number(row.quantity);
-      let producedForRow = 0;
-      while (pending > 0 && queue.length > 0) {
-        const head = queue[0];
-        const take = Math.min(pending, head.qty);
-        // ERPNext PR #60426 / commit b174ed38a2: keep rejected_qty on the first split row only
-        const rejected = producedForRow === 0 ? Number(row.rejectedQty ?? 0) : 0;
-        rebuilt.push({
-          ...row,
-          quantity: take,
-          warehouseId: head.warehouseId,
-          rejectedQty: rejected,
-          receivedQty: take + rejected,
-        });
-        producedForRow++;
-        pending -= take;
-        head.qty -= take;
-        if (head.qty <= 0) queue.shift();
-      }
-      // Anything left over (allocations ran short of the row) keeps the receipt warehouse.
-      if (pending > 0) {
-        const rejected = producedForRow === 0 ? Number(row.rejectedQty ?? 0) : 0;
-        rebuilt.push({
-          ...row,
-          quantity: pending,
-          warehouseId: '',
-          rejectedQty: rejected,
-          receivedQty: pending + rejected,
-        });
-        producedForRow++;
-      }
-      if (producedForRow > 1) splitCount++;
+      const parts = putawaySplitsForRow(allocations, sent.indexOf(row));
+      if (parts.length === 0) { rebuilt.push(row); return; }
+      placed = true;
+      split ||= parts.length > 1;
+      noSpace ||= parts.some(part => !part.warehouseId);
+      parts.forEach(part => rebuilt.push({
+        ...row,
+        quantity: part.qty,
+        warehouseId: part.warehouseId,
+        rejectedQty: part.rejectedQty,
+        receivedQty: part.qty + part.rejectedQty,
+      }));
     });
+    if (!placed) { this.toaster.info(this.l.instant('::NoPutawayRulesYet')); return; }
 
     while (this.items.length > 0) this.items.removeAt(0);
     rebuilt.forEach(row => {
@@ -295,7 +258,9 @@ export class PurchaseReceiptFormComponent implements OnInit {
     });
     this.form.markAsDirty();
 
-    if (splitCount > 0) {
+    if (noSpace) {
+      this.toaster.warn(this.l.instant('::PutawayNoFreeSpace'));
+    } else if (split) {
       this.toaster.success(this.l.instant('::PutawayRuleApplied'));
     } else {
       this.toaster.info(this.l.instant('::PutawayRuleAppliedNoSplit'));

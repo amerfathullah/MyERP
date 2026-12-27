@@ -112,12 +112,21 @@ public class CreatePurchaseReceiptItemDto
 public class PutawayItemInput
 {
     public Guid ItemId { get; set; }
+
+    /// <summary>Quantity in <see cref="Uom"/>, or in the item's stock UOM when that is empty.</summary>
     public decimal Qty { get; set; }
     public decimal RejectedQty { get; set; }
+    public string? Uom { get; set; }
+    public decimal? ConversionFactor { get; set; }
+
+    /// <summary>Warehouse a transfer takes the stock from; never suggested as its target.</summary>
+    public Guid? SourceWarehouseId { get; set; }
 }
 
 public class PutawayAllocationResultDto
 {
+    /// <summary>Index of the row sent that this allocation was cut from. Rows without one keep their warehouse.</summary>
+    public int RowIndex { get; set; }
     public Guid ItemId { get; set; }
     public Guid WarehouseId { get; set; }
     public decimal Qty { get; set; }

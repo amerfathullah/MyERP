@@ -1184,6 +1184,7 @@ export interface PurchaseRegisterLineDto {
 }
 
 export interface PutawayAllocationResultDto {
+  rowIndex?: number;
   itemId?: string;
   warehouseId?: string;
   qty?: number;
@@ -1196,6 +1197,9 @@ export interface PutawayItemInput {
   itemId?: string;
   qty?: number;
   rejectedQty?: number;
+  uom?: string | null;
+  conversionFactor?: number | null;
+  sourceWarehouseId?: string | null;
 }
 
 export interface ReceivedItemToBeBilledRowDto {

@@ -1792,6 +1792,10 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             }
         }
 
+        // Refuse more stock than the Putaway Rule of a receiving warehouse has space for
+        await LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.PutawayService>()
+            .ValidatePutawayCapacityAsync(invoice.CompanyId, MyERP.Inventory.DomainServices.PutawayMovementBuilder.For(invoice));
+
         invoice.Submit();
 
         // Inter-Company: create corresponding SI in source company if supplier represents another company.

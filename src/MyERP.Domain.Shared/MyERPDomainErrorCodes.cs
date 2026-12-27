@@ -671,6 +671,8 @@ public static class MyERPDomainErrorCodes
 
     // Putaway Rule & Stock Entry Guards (ERPNext PR #60426, #60421)
     public const string PutawayRuleWarehouseInvalid = "MyERP:05099";
+    public const string PutawayCapacityExceeded = "MyERP:05106";
+    public const string PutawayNotApplicableToPurpose = "MyERP:05107";
     public const string ItemNotStockItem = "MyERP:05100";
     public const string ManufactureUnvaluedOutput = "MyERP:10042";
     public const string WorkOrderExcessReturn = "MyERP:10043";
