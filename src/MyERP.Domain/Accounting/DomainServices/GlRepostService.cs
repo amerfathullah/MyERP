@@ -191,7 +191,7 @@ public class GlRepostService : DomainService
         return journal;
     }
 
-    public async Task<JournalEntry> RebuildPurchaseInvoiceGlAsync(PurchaseInvoice invoice)
+    public virtual async Task<JournalEntry> RebuildPurchaseInvoiceGlAsync(PurchaseInvoice invoice)
     {
         var company = await _companyRepository.GetAsync(invoice.CompanyId);
         var payableAccountId = invoice.CreditToAccountId != Guid.Empty

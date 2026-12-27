@@ -123,12 +123,54 @@ public class Subscription : FullAuditedAggregateRoot<Guid>, IMultiTenant
             CostCenterId = costCenterId;
     }
 
+    public void ReplacePlans(IEnumerable<(Guid ItemId, decimal Qty, decimal Rate, string? ItemName, Guid? CostCenterId)> plans)
+    {
+        if (Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Completed)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        _plans.Clear();
+        CostCenterId = null;
+        TotalPerInterval = 0m;
+
+        foreach (var p in plans)
+        {
+            AddPlan(p.ItemId, p.Qty, p.Rate, p.ItemName, p.CostCenterId);
+        }
+    }
+
+    /// <summary>Computes TrialEndDate from StartDate and TrialPeriodDays.</summary>
+    public void ComputeTrialEndDate()
+    {
+        TrialEndDate = TrialPeriodDays > 0
+            ? StartDate.Date.AddDays(TrialPeriodDays - 1)
+            : null;
+    }
+
     public void Cancel(DateTime? cancellationDate = null)
     {
         if (Status == SubscriptionStatus.Cancelled)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = SubscriptionStatus.Cancelled;
         CancellationDate = cancellationDate ?? DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Restarts a cancelled subscription from the specified date (default: today).
+    /// Maps to ERPNext Subscription.restart_subscription().
+    /// </summary>
+    public void Restart(DateTime? restartDate = null)
+    {
+        if (Status != SubscriptionStatus.Cancelled)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        Status = SubscriptionStatus.Active;
+        CancellationDate = null;
+        CancelAtPeriodEnd = false;
+        StartDate = (restartDate ?? DateTime.UtcNow).Date;
+        CurrentInvoiceStart = null;
+        CurrentInvoiceEnd = null;
+        ComputeTrialEndDate();
+        AdvancePeriod();
     }
 
     public void Pause()
@@ -179,8 +221,29 @@ public class Subscription : FullAuditedAggregateRoot<Guid>, IMultiTenant
             "Yearly" => 12 * BillingIntervalCount,
             _ => 1
         };
-        CurrentInvoiceStart = CurrentInvoiceEnd?.AddDays(1) ?? StartDate;
-        CurrentInvoiceEnd = CurrentInvoiceStart.Value.AddMonths(months).AddDays(-1);
+        var nextStart = CurrentInvoiceEnd?.AddDays(1) ?? StartDate;
+        DateTime nextEnd;
+        if (FollowCalendarMonths)
+        {
+            var endMonth = nextStart.AddMonths(Math.Max(1, months) - 1);
+            nextEnd = new DateTime(
+                endMonth.Year,
+                endMonth.Month,
+                DateTime.DaysInMonth(endMonth.Year, endMonth.Month),
+                0, 0, 0, nextStart.Kind);
+        }
+        else
+        {
+            nextEnd = nextStart.AddMonths(months).AddDays(-1);
+        }
+
+        if (EndDate.HasValue && nextStart.Date <= EndDate.Value.Date && nextEnd.Date > EndDate.Value.Date)
+        {
+            nextEnd = EndDate.Value.Date;
+        }
+
+        CurrentInvoiceStart = nextStart;
+        CurrentInvoiceEnd = nextEnd;
     }
 }
 

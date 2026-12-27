@@ -1,9 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using MyERP.Core;
 using MyERP.Core.Entities;
+using MyERP.Purchasing.Entities;
 using MyERP.Sales.DomainServices;
 using MyERP.Sales.Entities;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Volo.Abp.BackgroundJobs;
 using Volo.Abp.DependencyInjection;
@@ -14,20 +18,15 @@ namespace MyERP.Sales.BackgroundJobs;
 
 /// <summary>
 /// Background job that processes subscription billing for a company.
-/// Generates invoices for active subscriptions whose current period has ended.
+/// Generates Sales or Purchase Invoices for active subscriptions whose current period is due,
+/// and synchronizes lifecycle status (GracePeriod, Unpaid, Cancelled, Completed) from linked invoices.
 /// Equivalent to ERPNext's process_all_subscriptions scheduled task.
-///
-/// Per ERPNext subscription rules:
-/// - Checks late-fire cap (won't generate if &gt; 1 billing cycle past period end)
-/// - Generates Sales Invoice with proper trial period discount (100%)
-/// - Advances billing period after invoice creation
-/// - Auto-cancels subscriptions past their end date
-/// - Per-subscription error isolation (one failure doesn't block others)
 /// </summary>
 public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobArgs>, ITransientDependency
 {
     private readonly IRepository<Subscription, Guid> _subscriptionRepository;
     private readonly IRepository<SalesInvoice, Guid> _salesInvoiceRepository;
+    private readonly IRepository<PurchaseInvoice, Guid>? _purchaseInvoiceRepository;
     private readonly SubscriptionBillingEngine _billingEngine;
     private readonly MyERP.Accounting.DomainServices.GlRepostService _glRepostService;
     private readonly IGuidGenerator _guidGenerator;
@@ -40,9 +39,23 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
         MyERP.Accounting.DomainServices.GlRepostService glRepostService,
         IGuidGenerator guidGenerator,
         ILogger<SubscriptionBillingJob> logger)
+        : this(subscriptionRepository, salesInvoiceRepository, null, billingEngine, glRepostService, guidGenerator, logger)
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public SubscriptionBillingJob(
+        IRepository<Subscription, Guid> subscriptionRepository,
+        IRepository<SalesInvoice, Guid> salesInvoiceRepository,
+        IRepository<PurchaseInvoice, Guid>? purchaseInvoiceRepository,
+        SubscriptionBillingEngine billingEngine,
+        MyERP.Accounting.DomainServices.GlRepostService glRepostService,
+        IGuidGenerator guidGenerator,
+        ILogger<SubscriptionBillingJob> logger)
     {
         _subscriptionRepository = subscriptionRepository;
         _salesInvoiceRepository = salesInvoiceRepository;
+        _purchaseInvoiceRepository = purchaseInvoiceRepository;
         _billingEngine = billingEngine;
         _glRepostService = glRepostService;
         _guidGenerator = guidGenerator;
@@ -62,7 +75,9 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
             : await _subscriptionRepository.GetQueryableAsync();
         var subs = subQuery
             .Where(s => s.CompanyId == args.CompanyId
-                     && s.Status == SubscriptionStatus.Active)
+                     && (s.Status == SubscriptionStatus.Active
+                         || s.Status == SubscriptionStatus.GracePeriod
+                         || s.Status == SubscriptionStatus.Unpaid))
             .ToList();
 
         var invoicesGenerated = 0;
@@ -73,17 +88,39 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
         {
             try
             {
-                // Auto-cancel past end date or when CancelAtPeriodEnd has reached period/end boundary (ERPNext PR #57774)
-                if ((sub.EndDate.HasValue && asOfDate > sub.EndDate.Value.Date)
-                    || (sub.CancelAtPeriodEnd && (
-                        (sub.CurrentInvoiceEnd.HasValue && asOfDate >= sub.CurrentInvoiceEnd.Value.Date)
-                        || (sub.EndDate.HasValue && asOfDate >= sub.EndDate.Value.Date))))
+                // Auto-cancel when CancelAtPeriodEnd has reached period/end boundary (ERPNext PR #57774)
+                if (sub.CancelAtPeriodEnd && (
+                    (sub.CurrentInvoiceEnd.HasValue && asOfDate >= sub.CurrentInvoiceEnd.Value.Date)
+                    || (sub.EndDate.HasValue && asOfDate >= sub.EndDate.Value.Date)))
                 {
                     sub.Cancel(asOfDate);
                     await _subscriptionRepository.UpdateAsync(sub);
                     cancelled++;
                     continue;
                 }
+
+                // Evaluate payment/overdue/grace-period/completion status against linked invoices
+                var (hasOutstanding, isFullyRefunded, earliestOverdueDueDate) = await EvaluateInvoiceStatusAsync(sub);
+                var evaluatedStatus = _billingEngine.DetermineStatus(
+                    sub, asOfDate, hasOutstanding, isFullyRefunded,
+                    earliestOverdueDueDate: earliestOverdueDueDate);
+
+                if (evaluatedStatus != sub.Status)
+                {
+                    if (evaluatedStatus == SubscriptionStatus.Cancelled)
+                    {
+                        sub.Cancel(asOfDate);
+                        cancelled++;
+                    }
+                    else
+                    {
+                        sub.SetStatus(evaluatedStatus);
+                    }
+                    await _subscriptionRepository.UpdateAsync(sub);
+                }
+
+                if (sub.Status != SubscriptionStatus.Active)
+                    continue;
 
                 // Do not bill before subscription start date
                 if (asOfDate < sub.StartDate.Date)
@@ -111,30 +148,77 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
                         break;
                     }
 
-                    // Build invoice items (handles trial period 100% discount)
-                    var items = _billingEngine.BuildInvoiceItems(sub, asOfDate);
+                    var billedStart = sub.CurrentInvoiceStart ?? asOfDate;
+                    var billedEnd = sub.CurrentInvoiceEnd;
+
+                    // Build invoice items (handles trial period 100% discount against billed period start)
+                    var items = _billingEngine.BuildInvoiceItems(sub, billedStart);
                     if (!items.Any()) break;
 
-                    // Create Sales Invoice
                     var invoiceRef = _billingEngine.GenerateInvoiceReference(sub);
-                    var invoice = new SalesInvoice(
-                        _guidGenerator.Create(), sub.CompanyId, sub.PartyId, invoiceRef,
-                        sub.CurrentInvoiceStart ?? asOfDate, args.TenantId);
-                    invoice.Notes = $"Subscription {sub.SubscriptionNumber} — " +
-                        $"{sub.CurrentInvoiceStart:dd/MM/yyyy} to {sub.CurrentInvoiceEnd:dd/MM/yyyy}";
-                    invoice.DueDate = asOfDate.AddDays(sub.DaysUntilDue > 0 ? sub.DaysUntilDue : 30);
-                    invoice.CostCenterId = sub.CostCenterId;
+                    var dueDate = sub.DaysUntilDue > 0
+                        ? billedStart.AddDays(sub.DaysUntilDue)
+                        : (billedEnd ?? billedStart);
+                    var notes = $"Subscription {sub.SubscriptionNumber} — " +
+                                $"{billedStart:dd/MM/yyyy} to {billedEnd:dd/MM/yyyy}";
 
-                    foreach (var item in items)
-                        invoice.AddItem(item.ItemId, item.ItemName ?? "Subscription Item",
-                            item.Qty, item.Rate, 0m);
+                    if (string.Equals(sub.PartyType, "Supplier", StringComparison.OrdinalIgnoreCase)
+                        && _purchaseInvoiceRepository != null)
+                    {
+                        var pi = new PurchaseInvoice(
+                            _guidGenerator.Create(), sub.CompanyId, sub.PartyId, invoiceRef,
+                            billedStart, args.TenantId)
+                        {
+                            SubscriptionId = sub.Id,
+                            FromDate = billedStart,
+                            ToDate = billedEnd,
+                            DueDate = dueDate,
+                            CostCenterId = sub.CostCenterId,
+                            Notes = notes,
+                        };
 
-                    invoice.Submit();
-                    await _salesInvoiceRepository.InsertAsync(invoice, autoSave: true);
+                        foreach (var item in items)
+                            pi.AddItem(item.ItemId, item.ItemName ?? "Subscription Item",
+                                item.Qty, item.Rate, 0m);
 
-                    invoice.Post();
-                    await _glRepostService.RebuildSalesInvoiceGlAsync(invoice);
-                    await _salesInvoiceRepository.UpdateAsync(invoice, autoSave: true);
+                        pi.Submit();
+                        await _purchaseInvoiceRepository.InsertAsync(pi, autoSave: true);
+
+                        pi.Post();
+                        if (pi.GrandTotal != 0m)
+                        {
+                            await _glRepostService.RebuildPurchaseInvoiceGlAsync(pi);
+                        }
+                        await _purchaseInvoiceRepository.UpdateAsync(pi, autoSave: true);
+                    }
+                    else
+                    {
+                        var invoice = new SalesInvoice(
+                            _guidGenerator.Create(), sub.CompanyId, sub.PartyId, invoiceRef,
+                            billedStart, args.TenantId)
+                        {
+                            SubscriptionId = sub.Id,
+                            FromDate = billedStart,
+                            ToDate = billedEnd,
+                            DueDate = dueDate,
+                            CostCenterId = sub.CostCenterId,
+                            Notes = notes,
+                        };
+
+                        foreach (var item in items)
+                            invoice.AddItem(item.ItemId, item.ItemName ?? "Subscription Item",
+                                item.Qty, item.Rate, 0m);
+
+                        invoice.Submit();
+                        await _salesInvoiceRepository.InsertAsync(invoice, autoSave: true);
+
+                        invoice.Post();
+                        if (invoice.GrandTotal != 0m)
+                        {
+                            await _glRepostService.RebuildSalesInvoiceGlAsync(invoice);
+                        }
+                        await _salesInvoiceRepository.UpdateAsync(invoice, autoSave: true);
+                    }
 
                     invoicesGenerated++;
 
@@ -142,7 +226,7 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
                     if (_billingEngine.AdvancePeriodAndCheckCompletion(sub))
                     {
                         cancelled++;
-                        break; // Subscription completed, stop generating
+                        break; // Subscription completed/ended, stop generating
                     }
                 }
 
@@ -158,6 +242,37 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
         _logger.LogInformation(
             "Subscription billing complete for company {CompanyId}: {Invoices} invoices, {Cancelled} cancelled, {Errors} errors",
             args.CompanyId, invoicesGenerated, cancelled, errors);
+    }
+
+    private async Task<(bool HasOutstanding, bool IsFullyRefunded, DateTime? EarliestOverdueDueDate)> EvaluateInvoiceStatusAsync(Subscription sub)
+    {
+        if (string.Equals(sub.PartyType, "Supplier", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_purchaseInvoiceRepository == null) return (false, false, null);
+            var invoices = await _purchaseInvoiceRepository.GetListAsync(
+                i => i.SubscriptionId == sub.Id && i.Status == DocumentStatus.Posted) ?? new List<PurchaseInvoice>();
+            var regular = invoices.Where(i => !i.IsReturn).ToList();
+            var returns = invoices.Where(i => i.IsReturn).ToList();
+            var unpaid = regular.Where(i => i.OutstandingAmount > 0.01m).ToList();
+            var hasOutstanding = unpaid.Any();
+            var isFullyRefunded = hasOutstanding && unpaid.All(inv =>
+                returns.Where(r => r.ReturnAgainstId == inv.Id).Sum(r => Math.Abs(r.GrandTotal)) >= inv.OutstandingAmount - 0.01m);
+            var earliestDue = unpaid.Select(i => i.DueDate ?? i.ToDate ?? i.IssueDate).OrderBy(d => d).FirstOrDefault();
+            return (hasOutstanding, isFullyRefunded, hasOutstanding ? earliestDue : null);
+        }
+        else
+        {
+            var invoices = await _salesInvoiceRepository.GetListAsync(
+                i => i.SubscriptionId == sub.Id && i.Status == DocumentStatus.Posted) ?? new List<SalesInvoice>();
+            var regular = invoices.Where(i => !i.IsReturn).ToList();
+            var returns = invoices.Where(i => i.IsReturn).ToList();
+            var unpaid = regular.Where(i => i.OutstandingAmount > 0.01m).ToList();
+            var hasOutstanding = unpaid.Any();
+            var isFullyRefunded = hasOutstanding && unpaid.All(inv =>
+                returns.Where(r => r.ReturnAgainstId == inv.Id).Sum(r => Math.Abs(r.GrandTotal)) >= inv.OutstandingAmount - 0.01m);
+            var earliestDue = unpaid.Select(i => i.DueDate ?? i.ToDate ?? i.IssueDate).OrderBy(d => d).FirstOrDefault();
+            return (hasOutstanding, isFullyRefunded, hasOutstanding ? earliestDue : null);
+        }
     }
 }
 

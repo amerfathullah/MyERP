@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using MyERP.Core;
+using MyERP.Core.DomainServices;
+using MyERP.Purchasing.Entities;
 using MyERP.Sales.DomainServices;
 using MyERP.Sales.Entities;
 using MyERP.Permissions;
@@ -14,7 +17,7 @@ using Volo.Abp.Domain.Repositories;
 
 namespace MyERP.Sales;
 
-[Authorize(MyERPPermissions.SalesInvoices.Default)]
+[Authorize(MyERPPermissions.Subscriptions.Default)]
 public class SubscriptionAppService : ApplicationService, ISubscriptionAppService
 {
     private readonly IRepository<Subscription, Guid> _repository;
@@ -40,7 +43,9 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
         if (!string.IsNullOrWhiteSpace(input.Filter))
         {
             var f = input.Filter;
-            query = query.Where(x => x.SubscriptionNumber != null && x.SubscriptionNumber.Contains(f));
+            query = query.Where(x =>
+                (x.SubscriptionNumber != null && x.SubscriptionNumber.Contains(f))
+                || (x.PartyName != null && x.PartyName.Contains(f)));
         }
 
         if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<SubscriptionStatus>(input.Status, true, out var status))
@@ -58,7 +63,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
         return ObjectMapper.Map<Subscription, SubscriptionDto>(sub);
     }
 
-    [Authorize(MyERPPermissions.SalesInvoices.Create)]
+    [Authorize(MyERPPermissions.Subscriptions.Create)]
     public async Task<SubscriptionDto> CreateAsync(CreateSubscriptionDto input)
     {
         if (input.EndDate.HasValue && input.EndDate.Value < input.StartDate)
@@ -75,25 +80,33 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
         var itemValidation = LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
         await itemValidation.ValidateItemsForTransactionAsync(itemIds);
 
+        var subscriptionNumber = await GenerateSubscriptionNumberAsync(input.CompanyId);
+        var isSupplier = string.Equals(input.PartyType, "Supplier", StringComparison.OrdinalIgnoreCase);
+
         var sub = new Subscription(GuidGenerator.Create(), input.CompanyId, input.PartyId,
-            input.PartyType, input.StartDate, input.BillingInterval, CurrentTenant.Id)
+            isSupplier ? "Supplier" : "Customer", input.StartDate, input.BillingInterval, CurrentTenant.Id)
         {
+            SubscriptionNumber = subscriptionNumber,
+            GenerateDocumentType = isSupplier ? "PurchaseInvoice" : "SalesInvoice",
             PartyName = input.PartyName,
-            BillingIntervalCount = input.BillingIntervalCount,
+            BillingIntervalCount = input.BillingIntervalCount > 0 ? input.BillingIntervalCount : 1,
+            FollowCalendarMonths = input.FollowCalendarMonths,
+            IsPrepaid = input.IsPrepaid,
             EndDate = input.EndDate,
-            TrialPeriodDays = input.TrialPeriodDays,
+            DaysUntilDue = Math.Max(0, input.DaysUntilDue),
+            CancelAfterGraceDays = Math.Max(0, input.CancelAfterGraceDays),
+            TrialPeriodDays = Math.Max(0, input.TrialPeriodDays),
+            CancelAtPeriodEnd = input.CancelAtPeriodEnd,
         };
+        sub.ComputeTrialEndDate();
 
         // Per ERPNext subscription.py validate_end_date/validate_to_follow_calendar_months: an
-        // end date must clear at least one full billing cycle. This guard already existed on the
-        // entity but had zero callers — the plain `EndDate < StartDate` check above lets an end
-        // date land anywhere inside the first cycle (e.g. Yearly billing, end date one day after
-        // start) through without error.
+        // end date must clear at least one full billing cycle.
         sub.ValidateSubscriptionPeriod();
 
         foreach (var p in input.Plans)
         {
-            var costCenterId = await ResolvePlanCostCenterAsync(p.ItemId, input.CompanyId, input.PartyType);
+            var costCenterId = await ResolvePlanCostCenterAsync(p.ItemId, input.CompanyId, sub.PartyType);
             sub.AddPlan(p.ItemId, p.Qty, p.Rate, p.ItemName, costCenterId);
         }
 
@@ -105,22 +118,64 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
         }
 
         sub.AdvancePeriod(); // Set initial billing period
-        await _repository.InsertAsync(sub);
+        await _repository.InsertAsync(sub, autoSave: true);
+        return ObjectMapper.Map<Subscription, SubscriptionDto>(sub);
+    }
+
+    [Authorize(MyERPPermissions.Subscriptions.Edit)]
+    public async Task<SubscriptionDto> UpdateAsync(Guid id, UpdateSubscriptionDto input)
+    {
+        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        if (sub.Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Completed)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        if (input.EndDate.HasValue && input.EndDate.Value < sub.StartDate)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
+
+        sub.EndDate = input.EndDate;
+        sub.FollowCalendarMonths = input.FollowCalendarMonths;
+        sub.IsPrepaid = input.IsPrepaid;
+        sub.DaysUntilDue = Math.Max(0, input.DaysUntilDue);
+        sub.CancelAfterGraceDays = Math.Max(0, input.CancelAfterGraceDays);
+        sub.TrialPeriodDays = Math.Max(0, input.TrialPeriodDays);
+        sub.CancelAtPeriodEnd = input.CancelAtPeriodEnd;
+        sub.ComputeTrialEndDate();
+
+        sub.ValidateSubscriptionPeriod();
+
+        if (input.Plans != null)
+        {
+            if (input.Plans.Length == 0)
+                throw new BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems);
+
+            var itemIds = input.Plans.Select(p => p.ItemId).Distinct().ToArray();
+            var itemValidation = LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
+            await itemValidation.ValidateItemsForTransactionAsync(itemIds);
+
+            var resolvedPlans = new List<(Guid ItemId, decimal Qty, decimal Rate, string? ItemName, Guid? CostCenterId)>();
+            foreach (var p in input.Plans)
+            {
+                var ccId = await ResolvePlanCostCenterAsync(p.ItemId, sub.CompanyId, sub.PartyType);
+                resolvedPlans.Add((p.ItemId, p.Qty, p.Rate, p.ItemName, ccId));
+            }
+            sub.ReplacePlans(resolvedPlans);
+        }
+
+        await _repository.UpdateAsync(sub, autoSave: true);
         return ObjectMapper.Map<Subscription, SubscriptionDto>(sub);
     }
 
     /// <summary>
     /// Cancels the subscription. Per loyalty-subscription-dunning-full.md's "Cancellation" rule:
     /// cancelling from Active with postpaid billing generates a prorated final invoice covering
-    /// the current period's start date through today, before the status transition — the customer
-    /// has been using the current period but (unlike prepaid) hasn't paid for it upfront, so that
-    /// partial usage would otherwise go unbilled forever.
+    /// the current period's start date through today, before the status transition.
     /// </summary>
-    [Authorize(MyERPPermissions.SalesInvoices.Cancel)]
+    [Authorize(MyERPPermissions.Subscriptions.Cancel)]
     public async Task<SubscriptionDto> CancelAsync(Guid id)
     {
         var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
-        var wasActive = sub.Status == SubscriptionStatus.Active;
+        var previousStatus = sub.Status;
+        var wasActive = previousStatus == SubscriptionStatus.Active;
         var today = DateTime.UtcNow.Date;
 
         GeneratedInvoiceDto? finalInvoice = null;
@@ -134,64 +189,101 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
 
             if (items.Any(i => i.Rate > 0))
             {
-                var invoiceRef = _billingEngine.GenerateInvoiceReference(sub);
                 // Per ERPNext PR #72042: cancellation invoice posts on the cancellation cutoff date (today)
                 var issueDate = _billingEngine.ResolveInvoicePostingDate(sub, toDate: today);
-                var invoice = new SalesInvoice(
-                    GuidGenerator.Create(), sub.CompanyId, sub.PartyId, invoiceRef,
-                    issueDate, CurrentTenant.Id);
-                invoice.CostCenterId = sub.CostCenterId;
-                invoice.Notes = $"Subscription {sub.SubscriptionNumber} (final, prorated on cancel) — " +
-                                $"{sub.CurrentInvoiceStart:dd/MM/yyyy} to {today:dd/MM/yyyy}";
-
-                foreach (var item in items)
-                    invoice.AddItem(item.ItemId, item.ItemName ?? "Subscription Item",
-                        item.Qty, item.Rate, 0m);
-
-                await SubmitAndPostInvoiceAsync(invoice);
-
-                finalInvoice = new GeneratedInvoiceDto
-                {
-                    InvoiceId = invoice.Id,
-                    InvoiceNumber = invoice.InvoiceNumber,
-                    GrandTotal = invoice.GrandTotal,
-                    PeriodStart = sub.CurrentInvoiceStart,
-                    PeriodEnd = today,
-                };
+                var notes = $"Subscription {sub.SubscriptionNumber} (final, prorated on cancel) — " +
+                            $"{sub.CurrentInvoiceStart:dd/MM/yyyy} to {today:dd/MM/yyyy}";
+                finalInvoice = await CreateAndPostSubscriptionInvoiceAsync(
+                    sub, items, issueDate, sub.CurrentInvoiceStart, today, notes);
             }
         }
 
         sub.Cancel();
-        await _repository.UpdateAsync(sub);
+        await _repository.UpdateAsync(sub, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
         var activityMessage = finalInvoice != null
             ? $"Subscription {sub.SubscriptionNumber} cancelled — final prorated invoice {finalInvoice.InvoiceNumber} generated for {finalInvoice.PeriodStart:dd/MM/yyyy} to {finalInvoice.PeriodEnd:dd/MM/yyyy}"
             : $"Subscription {sub.SubscriptionNumber} cancelled";
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "Subscription", sub.Id,
-            "Cancelled", sub.CompanyId,
-            sub.SubscriptionNumber ?? sub.Id.ToString()[..8], "Active", "Cancelled", CurrentUser.Id,
-            activityMessage, CurrentTenant.Id));
+        await LogActivityAsync(sub, "Cancelled", previousStatus.ToString(), "Cancelled", activityMessage);
 
         var dto = ObjectMapper.Map<Subscription, SubscriptionDto>(sub);
         dto.FinalProratedInvoice = finalInvoice;
         return dto;
     }
 
+    [Authorize(MyERPPermissions.Subscriptions.Edit)]
+    public async Task<SubscriptionDto> PauseAsync(Guid id)
+    {
+        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var previousStatus = sub.Status;
+        sub.Pause();
+        await _repository.UpdateAsync(sub, autoSave: true);
+        await LogActivityAsync(sub, "Paused", previousStatus.ToString(), sub.Status.ToString(),
+            $"Subscription {sub.SubscriptionNumber} paused");
+        return ObjectMapper.Map<Subscription, SubscriptionDto>(sub);
+    }
+
+    [Authorize(MyERPPermissions.Subscriptions.Edit)]
+    public async Task<SubscriptionDto> ReactivateAsync(Guid id)
+    {
+        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var previousStatus = sub.Status;
+        sub.Reactivate();
+        await _repository.UpdateAsync(sub, autoSave: true);
+        await LogActivityAsync(sub, "Reactivated", previousStatus.ToString(), sub.Status.ToString(),
+            $"Subscription {sub.SubscriptionNumber} reactivated");
+        return ObjectMapper.Map<Subscription, SubscriptionDto>(sub);
+    }
+
+    [Authorize(MyERPPermissions.Subscriptions.Edit)]
+    public async Task<SubscriptionDto> RestartAsync(Guid id, DateTime? restartDate = null)
+    {
+        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var previousStatus = sub.Status;
+        sub.Restart(restartDate);
+        await _repository.UpdateAsync(sub, autoSave: true);
+        await LogActivityAsync(sub, "Restarted", previousStatus.ToString(), sub.Status.ToString(),
+            $"Subscription {sub.SubscriptionNumber} restarted from {sub.StartDate:dd/MM/yyyy}");
+        return ObjectMapper.Map<Subscription, SubscriptionDto>(sub);
+    }
+
+    [Authorize(MyERPPermissions.Subscriptions.Edit)]
+    public async Task<SubscriptionDto> SyncStatusAsync(Guid id, DateTime? asOfDate = null)
+    {
+        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var checkDate = (asOfDate ?? DateTime.UtcNow).Date;
+        var (hasOutstanding, isFullyRefunded, earliestOverdueDueDate) = await EvaluateInvoiceStatusAsync(sub);
+
+        var newStatus = _billingEngine.DetermineStatus(
+            sub, checkDate, hasOutstanding, isFullyRefunded,
+            earliestOverdueDueDate: earliestOverdueDueDate);
+
+        if (newStatus != sub.Status)
+        {
+            var previousStatus = sub.Status;
+            sub.SetStatus(newStatus);
+            await _repository.UpdateAsync(sub, autoSave: true);
+            await LogActivityAsync(sub, "StatusSynced", previousStatus.ToString(), newStatus.ToString(),
+                $"Subscription {sub.SubscriptionNumber} status synced from {previousStatus} to {newStatus}");
+        }
+
+        return ObjectMapper.Map<Subscription, SubscriptionDto>(sub);
+    }
+
+    [Authorize(MyERPPermissions.Subscriptions.Edit)]
     public async Task<SubscriptionDto> AdvancePeriodAsync(Guid id)
     {
-        var sub = await _repository.GetAsync(id);
+        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
         sub.AdvancePeriod();
-        await _repository.UpdateAsync(sub);
+        await _repository.UpdateAsync(sub, autoSave: true);
         return ObjectMapper.Map<Subscription, SubscriptionDto>(sub);
     }
 
     /// <summary>
-    /// Generates a Sales Invoice for the current billing period.
+    /// Generates a Sales or Purchase Invoice for the current billing period.
     /// Delegates to SubscriptionBillingEngine for trial/proration/items logic.
     /// </summary>
-    [Authorize(MyERPPermissions.SalesInvoices.Create)]
+    [Authorize(MyERPPermissions.Subscriptions.Create)]
     public async Task<GeneratedInvoiceDto> GenerateInvoiceAsync(Guid id)
     {
         var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
@@ -202,47 +294,30 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
         if (!sub.Plans.Any())
             throw new BusinessException(MyERPDomainErrorCodes.SubscriptionHasNoPlans);
 
+        var billedStart = sub.CurrentInvoiceStart ?? DateTime.UtcNow.Date;
+        var billedEnd = sub.CurrentInvoiceEnd;
+
         // Delegate to engine for items (handles trial period + proration)
-        var items = _billingEngine.BuildInvoiceItems(sub, DateTime.UtcNow.Date);
+        var items = _billingEngine.BuildInvoiceItems(sub, billedStart);
 
-        // Generate invoice reference via engine
-        var invoiceRef = _billingEngine.GenerateInvoiceReference(sub);
-
-        var invoice = new SalesInvoice(
-            GuidGenerator.Create(), sub.CompanyId, sub.PartyId, invoiceRef,
-            sub.CurrentInvoiceStart ?? DateTime.UtcNow, CurrentTenant.Id);
-        invoice.CostCenterId = sub.CostCenterId;
-        invoice.Notes = $"Subscription {sub.SubscriptionNumber} — " +
-                        $"{sub.CurrentInvoiceStart:dd/MM/yyyy} to {sub.CurrentInvoiceEnd:dd/MM/yyyy}";
-
-        foreach (var item in items)
-            invoice.AddItem(item.ItemId, item.ItemName ?? "Subscription Item",
-                item.Qty, item.Rate, 0m);
-
-        await SubmitAndPostInvoiceAsync(invoice);
+        var notes = $"Subscription {sub.SubscriptionNumber} — " +
+                    $"{billedStart:dd/MM/yyyy} to {billedEnd:dd/MM/yyyy}";
+        var generated = await CreateAndPostSubscriptionInvoiceAsync(
+            sub, items, billedStart, billedStart, billedEnd, notes);
 
         // Advance period and check completion via engine
         _billingEngine.AdvancePeriodAndCheckCompletion(sub);
-        await _repository.UpdateAsync(sub);
+        await _repository.UpdateAsync(sub, autoSave: true);
 
-        return new GeneratedInvoiceDto
-        {
-            InvoiceId = invoice.Id,
-            InvoiceNumber = invoice.InvoiceNumber,
-            GrandTotal = invoice.GrandTotal,
-            PeriodStart = invoice.IssueDate,
-            PeriodEnd = sub.CurrentInvoiceEnd,
-        };
+        return generated;
     }
 
     /// <summary>
     /// Generates catch-up invoices for all elapsed billing periods.
-    /// Per ERPNext Subscription 7-state lifecycle: on after_insert, generates invoices for ALL
+    /// Per ERPNext Subscription 7-state lifecycle: generates invoices for ALL
     /// elapsed periods via while-loop (with 3 breaks: end date, max periods, current date).
-    /// Called by background job or manual trigger when subscription has gaps.
-    /// Per DO-NOT: "Implement subscription without catch-up invoice generation for past periods"
     /// </summary>
-    [Authorize(MyERPPermissions.SalesInvoices.Create)]
+    [Authorize(MyERPPermissions.Subscriptions.Create)]
     public async Task<List<GeneratedInvoiceDto>> GenerateCatchUpInvoicesAsync(Guid id)
     {
         var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
@@ -266,40 +341,79 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
                 && sub.CurrentInvoiceStart.Value > sub.EndDate.Value)
                 break;
 
-            var items = _billingEngine.BuildInvoiceItems(sub, sub.CurrentInvoiceStart ?? today);
+            var billedStart = sub.CurrentInvoiceStart ?? today;
+            var billedEnd = sub.CurrentInvoiceEnd;
+
+            var items = _billingEngine.BuildInvoiceItems(sub, billedStart);
             if (!items.Any()) break;
 
-            var invoiceRef = _billingEngine.GenerateInvoiceReference(sub);
-            var invoice = new SalesInvoice(
-                GuidGenerator.Create(), sub.CompanyId, sub.PartyId, invoiceRef,
-                sub.CurrentInvoiceStart ?? today, CurrentTenant.Id);
-            invoice.CostCenterId = sub.CostCenterId;
-            invoice.Notes = $"Subscription {sub.SubscriptionNumber} (catch-up) — " +
-                            $"{sub.CurrentInvoiceStart:dd/MM/yyyy} to {sub.CurrentInvoiceEnd:dd/MM/yyyy}";
+            var notes = $"Subscription {sub.SubscriptionNumber} (catch-up) — " +
+                        $"{billedStart:dd/MM/yyyy} to {billedEnd:dd/MM/yyyy}";
+            var generated = await CreateAndPostSubscriptionInvoiceAsync(
+                sub, items, billedStart, billedStart, billedEnd, notes);
 
-            foreach (var item in items)
-                invoice.AddItem(item.ItemId, item.ItemName ?? "Subscription Item",
-                    item.Qty, item.Rate, 0m);
-
-            await SubmitAndPostInvoiceAsync(invoice);
-
-            results.Add(new GeneratedInvoiceDto
-            {
-                InvoiceId = invoice.Id,
-                InvoiceNumber = invoice.InvoiceNumber,
-                GrandTotal = invoice.GrandTotal,
-                PeriodStart = sub.CurrentInvoiceStart,
-                PeriodEnd = sub.CurrentInvoiceEnd,
-            });
+            results.Add(generated);
 
             // Advance to next period
             _billingEngine.AdvancePeriodAndCheckCompletion(sub);
         }
 
         if (results.Any())
-            await _repository.UpdateAsync(sub);
+            await _repository.UpdateAsync(sub, autoSave: true);
 
         return results;
+    }
+
+    public async Task<List<SubscriptionInvoiceListItemDto>> GetInvoicesAsync(Guid id)
+    {
+        var sub = await _repository.GetAsync(id);
+        if (string.Equals(sub.PartyType, "Supplier", StringComparison.OrdinalIgnoreCase))
+        {
+            var piRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseInvoice, Guid>>();
+            var invoices = (await piRepo.GetQueryableAsync())
+                .Where(i => i.SubscriptionId == id)
+                .OrderByDescending(i => i.IssueDate)
+                .ThenByDescending(i => i.CreationTime)
+                .ToList();
+
+            return invoices.Select(i => new SubscriptionInvoiceListItemDto
+            {
+                Id = i.Id,
+                InvoiceNumber = i.InvoiceNumber,
+                InvoiceType = "PurchaseInvoice",
+                IssueDate = i.IssueDate,
+                DueDate = i.DueDate,
+                FromDate = i.FromDate,
+                ToDate = i.ToDate,
+                GrandTotal = i.GrandTotal,
+                OutstandingAmount = i.OutstandingAmount,
+                Status = (int)i.Status,
+                IsReturn = i.IsReturn,
+            }).ToList();
+        }
+        else
+        {
+            var invoices = (await _salesInvoiceRepository.GetQueryableAsync())
+                .Where(i => i.SubscriptionId == id)
+                .OrderByDescending(i => i.IssueDate)
+                .ThenByDescending(i => i.CreationTime)
+                .ToList();
+
+            return invoices.Select(i => new SubscriptionInvoiceListItemDto
+            {
+                Id = i.Id,
+                InvoiceNumber = i.InvoiceNumber,
+                InvoiceType = "SalesInvoice",
+                IssueDate = i.IssueDate,
+                DueDate = i.DueDate,
+                FromDate = i.FromDate,
+                ToDate = i.ToDate,
+                GrandTotal = i.GrandTotal,
+                OutstandingAmount = i.OutstandingAmount,
+                Status = (int)i.Status,
+                IsReturn = i.IsReturn,
+            }).ToList();
+        }
     }
 
     /// <summary>
@@ -312,10 +426,141 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
         return new PlanDimensionsDto { CostCenterId = costCenterId };
     }
 
+    private async Task<GeneratedInvoiceDto> CreateAndPostSubscriptionInvoiceAsync(
+        Subscription sub,
+        List<SubscriptionInvoiceItem> items,
+        DateTime issueDate,
+        DateTime? periodStart,
+        DateTime? periodEnd,
+        string notes)
+    {
+        var invoiceRef = _billingEngine.GenerateInvoiceReference(sub);
+        var dueDate = sub.DaysUntilDue > 0
+            ? issueDate.AddDays(sub.DaysUntilDue)
+            : (periodEnd ?? issueDate);
+
+        if (string.Equals(sub.PartyType, "Supplier", StringComparison.OrdinalIgnoreCase))
+        {
+            var pi = new PurchaseInvoice(
+                GuidGenerator.Create(), sub.CompanyId, sub.PartyId, invoiceRef,
+                issueDate, CurrentTenant.Id)
+            {
+                SubscriptionId = sub.Id,
+                FromDate = periodStart,
+                ToDate = periodEnd,
+                DueDate = dueDate,
+                CostCenterId = sub.CostCenterId,
+                Notes = notes,
+            };
+
+            foreach (var item in items)
+                pi.AddItem(item.ItemId, item.ItemName ?? "Subscription Item",
+                    item.Qty, item.Rate, 0m);
+
+            await SubmitAndPostPurchaseInvoiceAsync(pi);
+
+            return new GeneratedInvoiceDto
+            {
+                InvoiceId = pi.Id,
+                InvoiceNumber = pi.InvoiceNumber,
+                InvoiceType = "PurchaseInvoice",
+                GrandTotal = pi.GrandTotal,
+                PeriodStart = periodStart,
+                PeriodEnd = periodEnd,
+            };
+        }
+        else
+        {
+            var invoice = new SalesInvoice(
+                GuidGenerator.Create(), sub.CompanyId, sub.PartyId, invoiceRef,
+                issueDate, CurrentTenant.Id)
+            {
+                SubscriptionId = sub.Id,
+                FromDate = periodStart,
+                ToDate = periodEnd,
+                DueDate = dueDate,
+                CostCenterId = sub.CostCenterId,
+                Notes = notes,
+            };
+
+            foreach (var item in items)
+                invoice.AddItem(item.ItemId, item.ItemName ?? "Subscription Item",
+                    item.Qty, item.Rate, 0m);
+
+            await SubmitAndPostInvoiceAsync(invoice);
+
+            return new GeneratedInvoiceDto
+            {
+                InvoiceId = invoice.Id,
+                InvoiceNumber = invoice.InvoiceNumber,
+                InvoiceType = "SalesInvoice",
+                GrandTotal = invoice.GrandTotal,
+                PeriodStart = periodStart,
+                PeriodEnd = periodEnd,
+            };
+        }
+    }
+
+    private async Task<(bool HasOutstanding, bool IsFullyRefunded, DateTime? EarliestOverdueDueDate)> EvaluateInvoiceStatusAsync(Subscription sub)
+    {
+        if (string.Equals(sub.PartyType, "Supplier", StringComparison.OrdinalIgnoreCase))
+        {
+            var piRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseInvoice, Guid>>();
+            var invoices = await piRepo.GetListAsync(i => i.SubscriptionId == sub.Id && i.Status == DocumentStatus.Posted);
+            var regular = invoices.Where(i => !i.IsReturn).ToList();
+            var returns = invoices.Where(i => i.IsReturn).ToList();
+            var unpaid = regular.Where(i => i.OutstandingAmount > 0.01m).ToList();
+            var hasOutstanding = unpaid.Any();
+            var isFullyRefunded = hasOutstanding && unpaid.All(inv =>
+                returns.Where(r => r.ReturnAgainstId == inv.Id).Sum(r => Math.Abs(r.GrandTotal)) >= inv.OutstandingAmount - 0.01m);
+            var earliestDue = unpaid.Select(i => i.DueDate ?? i.ToDate ?? i.IssueDate).OrderBy(d => d).FirstOrDefault();
+            return (hasOutstanding, isFullyRefunded, hasOutstanding ? earliestDue : null);
+        }
+        else
+        {
+            var invoices = await _salesInvoiceRepository.GetListAsync(i => i.SubscriptionId == sub.Id && i.Status == DocumentStatus.Posted);
+            var regular = invoices.Where(i => !i.IsReturn).ToList();
+            var returns = invoices.Where(i => i.IsReturn).ToList();
+            var unpaid = regular.Where(i => i.OutstandingAmount > 0.01m).ToList();
+            var hasOutstanding = unpaid.Any();
+            var isFullyRefunded = hasOutstanding && unpaid.All(inv =>
+                returns.Where(r => r.ReturnAgainstId == inv.Id).Sum(r => Math.Abs(r.GrandTotal)) >= inv.OutstandingAmount - 0.01m);
+            var earliestDue = unpaid.Select(i => i.DueDate ?? i.ToDate ?? i.IssueDate).OrderBy(d => d).FirstOrDefault();
+            return (hasOutstanding, isFullyRefunded, hasOutstanding ? earliestDue : null);
+        }
+    }
+
+    private async Task<string> GenerateSubscriptionNumberAsync(Guid companyId)
+    {
+        try
+        {
+            var generator = LazyServiceProvider?.LazyGetService<IDocumentNumberGenerator>();
+            if (generator != null)
+                return await generator.GenerateAsync("Subscription", companyId);
+        }
+        catch (BusinessException ex) when (ex.Code == MyERPDomainErrorCodes.DocumentSeriesNotConfigured)
+        {
+            // Fall through to unique fallback when no Subscription naming series is seeded
+        }
+
+        return $"SUB-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+    }
+
+    private async Task LogActivityAsync(Subscription sub, string action, string fromStatus, string toStatus, string message)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "Subscription", sub.Id,
+            action, sub.CompanyId,
+            sub.SubscriptionNumber ?? sub.Id.ToString()[..8], fromStatus, toStatus, CurrentUser.Id,
+            message, CurrentTenant.Id));
+    }
+
     /// <summary>
-    /// Submits and posts a subscription-generated invoice so it actually hits GL/PLE instead of
-    /// sitting Draft forever. Matches ERPNext's default submit_invoice=1 behavior — MyERP's
-    /// Subscription entity has no equivalent opt-out flag, so every generated invoice auto-posts.
+    /// Submits and posts a subscription-generated Sales Invoice so it hits GL/PLE.
+    /// Zero-amount trial invoices post without creating empty GL journal entries.
     /// </summary>
     private async Task SubmitAndPostInvoiceAsync(SalesInvoice invoice)
     {
@@ -323,9 +568,31 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
         await _salesInvoiceRepository.InsertAsync(invoice, autoSave: true);
 
         invoice.Post();
-        var glService = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.GlRepostService>();
-        await glService.RebuildSalesInvoiceGlAsync(invoice);
+        if (invoice.GrandTotal != 0m)
+        {
+            var glService = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.GlRepostService>();
+            await glService.RebuildSalesInvoiceGlAsync(invoice);
+        }
         await _salesInvoiceRepository.UpdateAsync(invoice, autoSave: true);
+    }
+
+    /// <summary>
+    /// Submits and posts a subscription-generated Purchase Invoice so it hits GL/PLE.
+    /// Zero-amount trial invoices post without creating empty GL journal entries.
+    /// </summary>
+    private async Task SubmitAndPostPurchaseInvoiceAsync(PurchaseInvoice invoice)
+    {
+        invoice.Submit();
+        var piRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseInvoice, Guid>>();
+        await piRepo.InsertAsync(invoice, autoSave: true);
+
+        invoice.Post();
+        if (invoice.GrandTotal != 0m)
+        {
+            var glService = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.GlRepostService>();
+            await glService.RebuildPurchaseInvoiceGlAsync(invoice);
+        }
+        await piRepo.UpdateAsync(invoice, autoSave: true);
     }
 
     private async Task<Guid?> ResolvePlanCostCenterAsync(Guid itemId, Guid companyId, string? partyType)

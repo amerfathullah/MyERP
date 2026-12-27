@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -12,7 +12,7 @@ import { CustomerService } from '../../proxy/sales/customer.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import type { CompanyDto, CostCenterLookupDto } from '../../proxy/core/models';
-import type { CustomerDto, CreateSubscriptionDto } from '../../proxy/sales/models';
+import type { CustomerDto, CreateSubscriptionDto, UpdateSubscriptionDto } from '../../proxy/sales/models';
 import type { SupplierDto } from '../../proxy/purchasing/models';
 import type { ItemDto } from '../../proxy/inventory/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -34,12 +34,12 @@ interface SubscriptionPlanRow {
   imports: [CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
-    <abp-page [title]="'::NewSubscription' | abpLocalization">
+    <abp-page [title]="(isEditMode ? '::EditSubscription' : '::NewSubscription') | abpLocalization">
       <div class="card"><div class="card-body">
         <div class="row g-3 mb-3">
           <div class="col-md-3">
             <label class="form-label">{{ '::Company' | abpLocalization }} *</label>
-            <select class="form-select" [(ngModel)]="form.companyId" (ngModelChange)="onCompanyChange()">
+            <select class="form-select" [(ngModel)]="form.companyId" (ngModelChange)="onCompanyChange()" [disabled]="isEditMode">
               <option value="">{{ '::SelectCompany' | abpLocalization }}</option>
               @for (c of companies(); track c.id) {
                 <option [value]="c.id">{{ c.name }}</option>
@@ -48,14 +48,14 @@ interface SubscriptionPlanRow {
           </div>
           <div class="col-md-2">
             <label class="form-label">{{ '::PartyType' | abpLocalization }}</label>
-            <select class="form-select" [(ngModel)]="form.partyType" (ngModelChange)="onPartyTypeChange()">
+            <select class="form-select" [(ngModel)]="form.partyType" (ngModelChange)="onPartyTypeChange()" [disabled]="isEditMode">
               <option value="Customer">{{ '::Customer' | abpLocalization }}</option>
               <option value="Supplier">{{ '::Supplier' | abpLocalization }}</option>
             </select>
           </div>
           <div class="col-md-3">
             <label class="form-label">{{ '::Party' | abpLocalization }} *</label>
-            <select class="form-select" [(ngModel)]="form.partyId" (ngModelChange)="onPartyChange()">
+            <select class="form-select" [(ngModel)]="form.partyId" (ngModelChange)="onPartyChange()" [disabled]="isEditMode">
               <option value="">{{ '::SelectParty' | abpLocalization }}</option>
               @if (form.partyType === 'Supplier') {
                 @for (s of suppliers(); track s.id) {
@@ -70,7 +70,7 @@ interface SubscriptionPlanRow {
           </div>
           <div class="col-md-2">
             <label class="form-label">{{ '::BillingInterval' | abpLocalization }}</label>
-            <select class="form-select" (ngModelChange)="isDirty=true" [(ngModel)]="form.billingInterval">
+            <select class="form-select" (ngModelChange)="isDirty=true" [(ngModel)]="form.billingInterval" [disabled]="isEditMode">
               <option value="Monthly">{{ '::Monthly' | abpLocalization }}</option>
               <option value="Quarterly">{{ '::Quarterly' | abpLocalization }}</option>
               <option value="Half-Yearly">Half-Yearly</option>
@@ -78,8 +78,52 @@ interface SubscriptionPlanRow {
             </select>
           </div>
           <div class="col-md-2">
+            <label class="form-label">{{ '::BillingIntervalCount' | abpLocalization }}</label>
+            <input type="number" class="form-control" min="1" step="1" (ngModelChange)="isDirty=true" [(ngModel)]="form.billingIntervalCount" [disabled]="isEditMode" />
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-2">
             <label class="form-label">{{ '::StartDate' | abpLocalization }}</label>
-            <input type="date" class="form-control" (ngModelChange)="isDirty=true" [(ngModel)]="form.startDate" />
+            <input type="date" class="form-control" (ngModelChange)="isDirty=true" [(ngModel)]="form.startDate" [disabled]="isEditMode" />
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">{{ '::EndDate' | abpLocalization }}@if (form.followCalendarMonths) { * }</label>
+            <input type="date" class="form-control" (ngModelChange)="isDirty=true" [(ngModel)]="form.endDate" />
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">{{ '::TrialPeriodDays' | abpLocalization }}</label>
+            <input type="number" class="form-control" min="0" step="1" (ngModelChange)="isDirty=true" [(ngModel)]="form.trialPeriodDays" />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">{{ '::DaysUntilDue' | abpLocalization }}</label>
+            <input type="number" class="form-control" min="0" step="1" (ngModelChange)="isDirty=true" [(ngModel)]="form.daysUntilDue" />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">{{ '::CancelAfterGraceDays' | abpLocalization }}</label>
+            <input type="number" class="form-control" min="0" step="1" (ngModelChange)="isDirty=true" [(ngModel)]="form.cancelAfterGraceDays" />
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-3">
+            <div class="form-check">
+              <input id="subIsPrepaid" type="checkbox" class="form-check-input" (ngModelChange)="isDirty=true" [(ngModel)]="form.isPrepaid" />
+              <label for="subIsPrepaid" class="form-check-label">{{ '::Prepaid' | abpLocalization }}</label>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="form-check">
+              <input id="subFollowCalendar" type="checkbox" class="form-check-input" (ngModelChange)="isDirty=true" [(ngModel)]="form.followCalendarMonths" />
+              <label for="subFollowCalendar" class="form-check-label">{{ '::FollowCalendarMonths' | abpLocalization }}</label>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="form-check">
+              <input id="subCancelAtEnd" type="checkbox" class="form-check-input" (ngModelChange)="isDirty=true" [(ngModel)]="form.cancelAtPeriodEnd" />
+              <label for="subCancelAtEnd" class="form-check-label">{{ '::CancelAtPeriodEnd' | abpLocalization }}</label>
+            </div>
           </div>
         </div>
 
@@ -130,7 +174,7 @@ interface SubscriptionPlanRow {
         <div class="d-flex justify-content-between align-items-center">
           <span class="fw-bold">{{ '::Total' | abpLocalization }}: {{ getTotal() | number:'1.2-2' }} / {{ form.billingInterval }}</span>
           <div class="d-flex gap-2">
-            <a class="btn btn-secondary" routerLink="/sales/subscriptions">{{ '::Cancel' | abpLocalization }}</a>
+            <a class="btn btn-secondary" [routerLink]="isEditMode ? ['/sales/subscriptions', editId] : ['/sales/subscriptions']">{{ '::Cancel' | abpLocalization }}</a>
             <button class="btn btn-primary" type="button" (click)="save()" [disabled]="saving || !isValid()">
               <i class="fa fa-save me-1"></i>{{ '::Save' | abpLocalization }}
             </button>
@@ -150,7 +194,10 @@ export class SubscriptionFormComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute, { optional: true });
 
+  editId: string | null = null;
+  isEditMode = false;
   saving = false;
   isDirty = false;
   companies = signal<CompanyDto[]>([]);
@@ -165,7 +212,15 @@ export class SubscriptionFormComponent implements OnInit {
     partyType: string;
     partyName: string;
     billingInterval: string;
+    billingIntervalCount: number;
     startDate: string;
+    endDate: string;
+    trialPeriodDays: number;
+    daysUntilDue: number;
+    cancelAfterGraceDays: number;
+    isPrepaid: boolean;
+    followCalendarMonths: boolean;
+    cancelAtPeriodEnd: boolean;
     plans: SubscriptionPlanRow[];
   } = {
     companyId: '',
@@ -173,13 +228,24 @@ export class SubscriptionFormComponent implements OnInit {
     partyType: 'Customer',
     partyName: '',
     billingInterval: 'Monthly',
+    billingIntervalCount: 1,
     startDate: todayLocalDate(),
+    endDate: '',
+    trialPeriodDays: 0,
+    daysUntilDue: 0,
+    cancelAfterGraceDays: 0,
+    isPrepaid: false,
+    followCalendarMonths: false,
+    cancelAtPeriodEnd: false,
     plans: [{ itemId: '', itemName: '', qty: 1, rate: 0 }],
   };
 
   ngOnInit(): void {
+    this.editId = this.route?.snapshot?.paramMap?.get('id') ?? null;
+    this.isEditMode = !!this.editId;
+
     const defaultCompanyId = this.companyContext.currentCompanyId() ?? '';
-    if (defaultCompanyId) {
+    if (defaultCompanyId && !this.isEditMode) {
       this.form.companyId = defaultCompanyId;
       this.loadCostCenters(defaultCompanyId);
     }
@@ -188,7 +254,7 @@ export class SubscriptionFormComponent implements OnInit {
       next: res => {
         const list = res.items ?? [];
         this.companies.set(list);
-        if (!this.form.companyId && list.length > 0 && list[0].id) {
+        if (!this.isEditMode && !this.form.companyId && list.length > 0 && list[0].id) {
           this.form.companyId = list[0].id;
           this.loadCostCenters(list[0].id);
           this.loadItems(list[0].id);
@@ -207,7 +273,51 @@ export class SubscriptionFormComponent implements OnInit {
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
 
-    this.loadItems(this.form.companyId);
+    if (this.editId) {
+      this.loadExisting(this.editId);
+    } else {
+      this.loadItems(this.form.companyId);
+    }
+  }
+
+  private loadExisting(id: string): void {
+    this.service.get(id).subscribe({
+      next: sub => {
+        this.form = {
+          companyId: sub.companyId ?? '',
+          partyId: sub.partyId ?? '',
+          partyType: sub.partyType ?? 'Customer',
+          partyName: sub.partyName ?? '',
+          billingInterval: sub.billingInterval ?? 'Monthly',
+          billingIntervalCount: sub.billingIntervalCount ?? 1,
+          startDate: sub.startDate ? sub.startDate.substring(0, 10) : todayLocalDate(),
+          endDate: sub.endDate ? sub.endDate.substring(0, 10) : '',
+          trialPeriodDays: sub.trialPeriodDays ?? 0,
+          daysUntilDue: sub.daysUntilDue ?? 0,
+          cancelAfterGraceDays: sub.cancelAfterGraceDays ?? 0,
+          isPrepaid: !!sub.isPrepaid,
+          followCalendarMonths: !!sub.followCalendarMonths,
+          cancelAtPeriodEnd: !!sub.cancelAtPeriodEnd,
+          plans: (sub.plans ?? []).map(p => ({
+            itemId: p.itemId ?? '',
+            itemName: p.itemName ?? '',
+            qty: p.qty ?? 1,
+            rate: p.rate ?? 0,
+            costCenterId: p.costCenterId ?? null,
+            costCenterName: '',
+          })),
+        };
+        if (this.form.plans.length === 0) {
+          this.form.plans.push({ itemId: '', itemName: '', qty: 1, rate: 0 });
+        }
+        if (this.form.companyId) {
+          this.loadCostCenters(this.form.companyId);
+          this.loadItems(this.form.companyId);
+        }
+        this.isDirty = false;
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
+    });
   }
 
   private loadItems(companyId?: string): void {
@@ -282,21 +392,55 @@ export class SubscriptionFormComponent implements OnInit {
   save(): void {
     if (!this.isValid()) return;
     this.saving = true;
+
+    const plansPayload = this.form.plans.map(p => ({
+      itemId: p.itemId,
+      itemName: p.itemName,
+      qty: p.qty,
+      rate: p.rate,
+    }));
+
+    if (this.isEditMode && this.editId) {
+      const updatePayload: UpdateSubscriptionDto = {
+        endDate: this.form.endDate || null,
+        followCalendarMonths: this.form.followCalendarMonths,
+        isPrepaid: this.form.isPrepaid,
+        daysUntilDue: Math.max(0, Number(this.form.daysUntilDue) || 0),
+        cancelAfterGraceDays: Math.max(0, Number(this.form.cancelAfterGraceDays) || 0),
+        trialPeriodDays: Math.max(0, Number(this.form.trialPeriodDays) || 0),
+        cancelAtPeriodEnd: this.form.cancelAtPeriodEnd,
+        plans: plansPayload,
+      };
+      this.service.update(this.editId, updatePayload).subscribe({
+        next: () => {
+          this.isDirty = false;
+          this.toaster.success('::SuccessfullyUpdated');
+          this.router.navigate(['/sales/subscriptions', this.editId]);
+        },
+        error: (err: any) => {
+          this.saving = false;
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+        },
+      });
+      return;
+    }
+
     const payload: CreateSubscriptionDto = {
       companyId: this.form.companyId,
       partyId: this.form.partyId,
       partyType: this.form.partyType,
       partyName: this.form.partyName,
       billingInterval: this.form.billingInterval,
-      billingIntervalCount: 1,
+      billingIntervalCount: Math.max(1, Number(this.form.billingIntervalCount) || 1),
+      followCalendarMonths: this.form.followCalendarMonths,
+      isPrepaid: this.form.isPrepaid,
       startDate: this.form.startDate,
-      trialPeriodDays: 0,
-      plans: this.form.plans.map(p => ({
-        itemId: p.itemId,
-        itemName: p.itemName,
-        qty: p.qty,
-        rate: p.rate,
-      })),
+      endDate: this.form.endDate || null,
+      daysUntilDue: Math.max(0, Number(this.form.daysUntilDue) || 0),
+      cancelAfterGraceDays: Math.max(0, Number(this.form.cancelAfterGraceDays) || 0),
+      trialPeriodDays: Math.max(0, Number(this.form.trialPeriodDays) || 0),
+      cancelAtPeriodEnd: this.form.cancelAtPeriodEnd,
+      plans: plansPayload,
     };
     this.service.create(payload).subscribe({
       next: () => {

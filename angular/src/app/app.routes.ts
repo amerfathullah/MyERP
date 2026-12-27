@@ -3921,7 +3921,14 @@ export const APP_ROUTES: Routes = [
     loadComponent: () => import('./sales/subscriptions/subscription-form.component').then(c => c.SubscriptionFormComponent),
     canActivate: [authGuard, permissionGuard],
     canDeactivate: [unsavedChangesGuard],
-    data: { requiredPolicy: 'MyERP.SalesInvoices.Create' },
+    data: { requiredPolicy: 'MyERP.Subscriptions.Create' },
+  },
+  {
+    path: 'sales/subscriptions/:id/edit',
+    loadComponent: () => import('./sales/subscriptions/subscription-form.component').then(c => c.SubscriptionFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.Subscriptions.Edit' },
   },
 
   // Detail views for newer modules
@@ -3935,7 +3942,7 @@ export const APP_ROUTES: Routes = [
     path: 'sales/subscriptions/:id',
     loadComponent: () => import('./sales/subscriptions/subscription-detail.component').then(c => c.SubscriptionDetailComponent),
     canActivate: [authGuard, permissionGuard],
-    data: { requiredPolicy: 'MyERP.SalesInvoices' },
+    data: { requiredPolicy: 'MyERP.Subscriptions' },
   },
   {
     path: 'hr/salary-structures/:id',

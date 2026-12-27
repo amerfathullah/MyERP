@@ -594,10 +594,26 @@ export interface CreateSubscriptionDto {
   partyName?: string | null;
   billingInterval?: string;
   billingIntervalCount?: number;
+  followCalendarMonths?: boolean;
+  isPrepaid?: boolean;
   startDate?: string;
   endDate?: string | null;
+  daysUntilDue?: number;
+  cancelAfterGraceDays?: number;
   trialPeriodDays?: number;
+  cancelAtPeriodEnd?: boolean;
   plans?: CreateSubscriptionPlanDto[];
+}
+
+export interface UpdateSubscriptionDto {
+  endDate?: string | null;
+  followCalendarMonths?: boolean;
+  isPrepaid?: boolean;
+  daysUntilDue?: number;
+  cancelAfterGraceDays?: number;
+  trialPeriodDays?: number;
+  cancelAtPeriodEnd?: boolean;
+  plans?: CreateSubscriptionPlanDto[] | null;
 }
 
 export interface CreateSubscriptionPlanDto {
@@ -1292,9 +1308,24 @@ export interface EmailPreviewDto {
 export interface GeneratedInvoiceDto {
   invoiceId?: string;
   invoiceNumber?: string | null;
+  invoiceType?: string;
   grandTotal?: number;
   periodStart?: string | null;
   periodEnd?: string | null;
+}
+
+export interface SubscriptionInvoiceListItemDto {
+  id?: string;
+  invoiceNumber?: string;
+  invoiceType?: string;
+  issueDate?: string;
+  dueDate?: string | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+  grandTotal?: number;
+  outstandingAmount?: number;
+  status?: number;
+  isReturn?: boolean;
 }
 
 export interface GetActiveBlanketOrdersInput {
@@ -3271,10 +3302,19 @@ export interface SubscriptionDto extends EntityDto<string> {
   subscriptionNumber?: string | null;
   billingInterval?: string;
   billingIntervalCount?: number;
+  followCalendarMonths?: boolean;
+  isPrepaid?: boolean;
   startDate?: string;
   endDate?: string | null;
   currentInvoiceStart?: string | null;
   currentInvoiceEnd?: string | null;
+  daysUntilDue?: number;
+  cancelAfterGraceDays?: number;
+  trialPeriodDays?: number;
+  trialEndDate?: string | null;
+  cancelAtPeriodEnd?: boolean;
+  cancellationDate?: string | null;
+  costCenterId?: string | null;
   totalPerInterval?: number;
   status?: number;
   plans?: SubscriptionPlanDto[];
@@ -3287,6 +3327,7 @@ export interface SubscriptionPlanDto {
   itemName?: string | null;
   qty?: number;
   rate?: number;
+  costCenterId?: string | null;
 }
 
 export interface TerritoryTargetVarianceReportDto {

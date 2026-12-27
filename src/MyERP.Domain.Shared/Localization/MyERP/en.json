@@ -8088,6 +8088,23 @@
     "SettlementDate": "Settlement Date",
     "SanctionEntry": "Sanction JE",
     "DisbursementEntry": "Disbursement JE",
-    "SettlementEntry": "Settlement JE"
+    "SettlementEntry": "Settlement JE",
+    "Reactivate": "Reactivate",
+    "SyncStatus": "Sync Status",
+    "GeneratedInvoices": "Generated Invoices",
+    "NoInvoicesYet": "No invoices generated yet",
+    "Prepaid": "Prepaid",
+    "Postpaid": "Postpaid",
+    "BillingMode": "Billing Mode",
+    "TrialPeriodDays": "Trial Period (Days)",
+    "TrialEndDate": "Trial End Date",
+    "CancelAfterGraceDays": "Grace Period Days",
+    "CancellationDate": "Cancellation Date",
+    "SuccessfullyReactivated": "Successfully reactivated",
+    "SuccessfullyRestarted": "Successfully restarted",
+    "StatusSynced": "Subscription status synced",
+    "ConfirmPauseSubscription": "Pause this subscription? Recurring invoicing will stop until reactivated.",
+    "ConfirmRestartSubscription": "Restart this cancelled subscription starting today?",
+    "BillingPeriod": "Billing Period"
   }
 }

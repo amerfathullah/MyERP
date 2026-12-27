@@ -1,4 +1,11 @@
-import type { CreateSubscriptionDto, GeneratedInvoiceDto, PlanDimensionsDto, SubscriptionDto } from './models';
+import type {
+  CreateSubscriptionDto,
+  GeneratedInvoiceDto,
+  PlanDimensionsDto,
+  SubscriptionDto,
+  SubscriptionInvoiceListItemDto,
+  UpdateSubscriptionDto,
+} from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -74,6 +81,16 @@ export class SubscriptionService {
   
 
   
+  getInvoices = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, SubscriptionInvoiceListItemDto[]>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/subscription/${id}/invoices`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   getList = (input: CompanyFilteredPagedRequestDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PagedResultDto<SubscriptionDto>>({
       method: 'GET',
@@ -91,6 +108,59 @@ export class SubscriptionService {
       headers: { Accept: 'application/json' },
       url: '/api/app/subscription/plan-dimensions',
       params: { itemId, companyId, partyType },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  pause = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, SubscriptionDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/subscription/${id}/pause`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  reactivate = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, SubscriptionDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/subscription/${id}/reactivate`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  restart = (id: string, restartDate?: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, SubscriptionDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/subscription/${id}/restart`,
+      params: { restartDate },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  syncStatus = (id: string, asOfDate?: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, SubscriptionDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/subscription/${id}/sync-status`,
+      params: { asOfDate },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  update = (id: string, input: UpdateSubscriptionDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, SubscriptionDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/subscription/${id}`,
+      body: input,
     },
       { apiName: this.apiName,...config });
 }

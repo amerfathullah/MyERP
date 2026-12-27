@@ -1,5 +1,5 @@
 import { Injector, runInInjectionContext } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { of } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
@@ -13,10 +13,29 @@ import { ItemService } from '../../proxy/inventory/item.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 
 describe('SubscriptionFormComponent', () => {
-  function createComponent() {
+  function createComponent(editId?: string) {
     const subMock = {
       getPlanDimensions: vi.fn().mockReturnValue(of({ costCenterId: 'cc-sales' })),
       create: vi.fn().mockReturnValue(of({ id: 'sub-1' })),
+      get: vi.fn().mockReturnValue(of({
+        id: 'sub-1',
+        companyId: 'comp-1',
+        partyId: 'cust-1',
+        partyType: 'Customer',
+        partyName: 'Acme Corp',
+        billingInterval: 'Monthly',
+        billingIntervalCount: 2,
+        startDate: '2026-01-01T00:00:00Z',
+        endDate: '2026-12-31T00:00:00Z',
+        trialPeriodDays: 14,
+        daysUntilDue: 10,
+        cancelAfterGraceDays: 7,
+        isPrepaid: true,
+        followCalendarMonths: true,
+        cancelAtPeriodEnd: false,
+        plans: [{ itemId: 'item-1', itemName: 'Pro Plan', qty: 1, rate: 99, costCenterId: 'cc-sales' }],
+      })),
+      update: vi.fn().mockReturnValue(of({ id: 'sub-1' })),
     };
     const masterDataMock = {
       getCostCenters: vi.fn().mockReturnValue(of([{ id: 'cc-sales', name: 'Sales Department' }])),
@@ -32,20 +51,25 @@ describe('SubscriptionFormComponent', () => {
     const routerMock = { navigate: vi.fn() };
     const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
 
-    const injector = Injector.create({
-      providers: [
-        { provide: SubscriptionService, useValue: subMock },
-        { provide: CompanyService, useValue: companyMock },
-        { provide: MasterDataService, useValue: masterDataMock },
-        { provide: CustomerService, useValue: customerMock },
-        { provide: SupplierService, useValue: supplierMock },
-        { provide: ItemService, useValue: itemMock },
-        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
-        { provide: ToasterService, useValue: toasterMock },
-        { provide: Router, useValue: routerMock },
-      ],
-    });
+    const providers: any[] = [
+      { provide: SubscriptionService, useValue: subMock },
+      { provide: CompanyService, useValue: companyMock },
+      { provide: MasterDataService, useValue: masterDataMock },
+      { provide: CustomerService, useValue: customerMock },
+      { provide: SupplierService, useValue: supplierMock },
+      { provide: ItemService, useValue: itemMock },
+      { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+      { provide: ToasterService, useValue: toasterMock },
+      { provide: Router, useValue: routerMock },
+    ];
+    if (editId) {
+      providers.push({
+        provide: ActivatedRoute,
+        useValue: { snapshot: { paramMap: { get: (k: string) => (k === 'id' ? editId : null) } } },
+      });
+    }
 
+    const injector = Injector.create({ providers });
     const comp = runInInjectionContext(injector, () => new SubscriptionFormComponent());
     return { comp, subMock, masterDataMock, routerMock, toasterMock };
   }
@@ -65,12 +89,20 @@ describe('SubscriptionFormComponent', () => {
     expect(comp.form.plans[0].costCenterName).toBe('Sales Department');
   });
 
-  it('submits CreateSubscriptionDto with companyId, partyId, and plan itemId', () => {
+  it('submits CreateSubscriptionDto with all billing configuration flags and plan items', () => {
     const { comp, subMock, routerMock, toasterMock } = createComponent();
     comp.ngOnInit();
 
     comp.form.partyId = 'cust-1';
     comp.onPartyChange();
+    comp.form.billingIntervalCount = 2;
+    comp.form.trialPeriodDays = 14;
+    comp.form.daysUntilDue = 10;
+    comp.form.cancelAfterGraceDays = 5;
+    comp.form.isPrepaid = true;
+    comp.form.followCalendarMonths = true;
+    comp.form.endDate = '2026-12-31';
+    comp.form.cancelAtPeriodEnd = true;
     comp.form.plans[0].itemId = 'item-1';
     comp.onPlanItemChange(0);
 
@@ -82,9 +114,38 @@ describe('SubscriptionFormComponent', () => {
       partyId: 'cust-1',
       partyType: 'Customer',
       partyName: 'Acme Corp',
+      billingIntervalCount: 2,
+      trialPeriodDays: 14,
+      daysUntilDue: 10,
+      cancelAfterGraceDays: 5,
+      isPrepaid: true,
+      followCalendarMonths: true,
+      endDate: '2026-12-31',
+      cancelAtPeriodEnd: true,
       plans: [{ itemId: 'item-1', itemName: 'Pro Plan', qty: 1, rate: 99 }],
     }));
     expect(toasterMock.success).toHaveBeenCalledWith('::SuccessfullyCreated');
     expect(routerMock.navigate).toHaveBeenCalledWith(['/sales/subscriptions']);
+  });
+
+  it('loads existing subscription in edit mode and submits UpdateSubscriptionDto', () => {
+    const { comp, subMock, routerMock, toasterMock } = createComponent('sub-1');
+    comp.ngOnInit();
+
+    expect(comp.isEditMode).toBe(true);
+    expect(subMock.get).toHaveBeenCalledWith('sub-1');
+    expect(comp.form.isPrepaid).toBe(true);
+    expect(comp.form.daysUntilDue).toBe(10);
+
+    comp.form.daysUntilDue = 15;
+    comp.save();
+
+    expect(subMock.update).toHaveBeenCalledWith('sub-1', expect.objectContaining({
+      daysUntilDue: 15,
+      isPrepaid: true,
+      followCalendarMonths: true,
+    }));
+    expect(toasterMock.success).toHaveBeenCalledWith('::SuccessfullyUpdated');
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/sales/subscriptions', 'sub-1']);
   });
 });

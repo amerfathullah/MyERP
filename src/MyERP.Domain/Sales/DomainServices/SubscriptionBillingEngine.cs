@@ -43,7 +43,8 @@ public class SubscriptionBillingEngine : DomainService
         bool hasOutstandingInvoices,
         bool isFullyRefunded,
         int? settingsGracePeriod = null,
-        bool? settingsCancelAfterGrace = null)
+        bool? settingsCancelAfterGrace = null,
+        DateTime? earliestOverdueDueDate = null)
     {
         // 0. Once cancelled, stay cancelled (PR #57774 / commit 0f428ed854)
         if (sub.Status == SubscriptionStatus.Cancelled)
@@ -73,9 +74,11 @@ public class SubscriptionBillingEngine : DomainService
         // Per ERPNext PR #61493 (commits 1697b6643b, fe897ec6fc):
         // Invoice is past due strictly when asOfDate.Date > dueDate.Date.
         // Grace period has expired strictly when asOfDate.Date > dueDate.Date.AddDays(gracePeriod).
-        if (hasOutstandingInvoices && sub.CurrentInvoiceEnd.HasValue)
+        var dueDate = earliestOverdueDueDate
+            ?? (sub.CurrentInvoiceEnd.HasValue ? sub.CurrentInvoiceEnd.Value.AddDays(sub.DaysUntilDue) : (DateTime?)null);
+        if (hasOutstandingInvoices && dueDate.HasValue)
         {
-            var dueDate = sub.CurrentInvoiceEnd.Value.AddDays(sub.DaysUntilDue);
+            var effectiveDueDate = dueDate.Value;
             int gracePeriod;
             bool cancelAfterGrace;
 
@@ -105,14 +108,14 @@ public class SubscriptionBillingEngine : DomainService
                 }
             }
 
-            var gracePeriodEnd = dueDate.AddDays(gracePeriod);
+            var gracePeriodEnd = effectiveDueDate.AddDays(gracePeriod);
 
             if (asOfDate.Date > gracePeriodEnd.Date)
             {
                 return cancelAfterGrace ? SubscriptionStatus.Cancelled : SubscriptionStatus.Unpaid;
             }
 
-            if (asOfDate.Date > dueDate.Date)
+            if (asOfDate.Date > effectiveDueDate.Date)
             {
                 return SubscriptionStatus.GracePeriod;
             }
@@ -164,6 +167,8 @@ public class SubscriptionBillingEngine : DomainService
         DateTime periodEnd,
         DateTime? cancellationDate = null)
     {
+        if (sub.IsPrepaid) return 1m;
+
         var totalDays = (periodEnd.Date - periodStart.Date).Days + 1;
         if (totalDays <= 0) return 1m;
 
@@ -239,11 +244,11 @@ public class SubscriptionBillingEngine : DomainService
         sub.AdvancePeriod();
 
         // Cap end date
-        if (sub.EndDate.HasValue && sub.CurrentInvoiceEnd.HasValue
-            && sub.CurrentInvoiceEnd.Value > sub.EndDate.Value)
+        if (sub.EndDate.HasValue && sub.CurrentInvoiceStart.HasValue && sub.CurrentInvoiceEnd.HasValue
+            && sub.CurrentInvoiceStart.Value.Date <= sub.EndDate.Value.Date
+            && sub.CurrentInvoiceEnd.Value.Date > sub.EndDate.Value.Date)
         {
-            // Period extends past end date — cap it
-            // (Entity doesn't expose setter, so we track the overshoot)
+            sub.CurrentInvoiceEnd = sub.EndDate.Value.Date;
         }
 
         // Check if past end date → auto-cancel
@@ -262,7 +267,10 @@ public class SubscriptionBillingEngine : DomainService
     /// </summary>
     public string GenerateInvoiceReference(Subscription sub)
     {
-        return $"SUB-{sub.SubscriptionNumber}-{sub.CurrentInvoiceStart:yyyyMMdd}";
+        var number = string.IsNullOrWhiteSpace(sub.SubscriptionNumber)
+            ? sub.Id.ToString("N")[..6].ToUpperInvariant()
+            : sub.SubscriptionNumber;
+        return $"SUB-{number}-{sub.CurrentInvoiceStart:yyyyMMdd}";
     }
 
     /// <summary>
