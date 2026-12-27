@@ -171,6 +171,8 @@ export interface CompanyDto extends FullAuditedEntityDto<string> {
   exceptionBudgetApproverRole?: string | null;
   enableItemWiseInventoryAccount?: boolean;
   submitErrJournals?: boolean;
+  enableLhdnInvoice?: boolean;
+  allowCreditNoteWithoutOriginalInvoice?: boolean;
 }
 
 export interface CompanyRestrictionDto {
@@ -391,6 +393,8 @@ export interface CreateUpdateCompanyDto {
   exceptionBudgetApproverRole?: string | null;
   enableItemWiseInventoryAccount?: boolean;
   submitErrJournals?: boolean;
+  enableLhdnInvoice?: boolean;
+  allowCreditNoteWithoutOriginalInvoice?: boolean;
 }
 
 export interface CreateUpdateCustomerGroupDto {

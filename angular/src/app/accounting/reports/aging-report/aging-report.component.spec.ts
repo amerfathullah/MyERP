@@ -56,6 +56,7 @@ describe('AgingReportComponent', () => {
       getPayablesAging: vi.fn().mockReturnValue(of({})),
     };
 
+    const routerMock = { navigate: vi.fn() };
     const injector = Injector.create({
       providers: [
         { provide: FormBuilder, useValue: new FormBuilder() },
@@ -65,7 +66,7 @@ describe('AgingReportComponent', () => {
         { provide: SupplierGroupService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'sg-1', name: 'Vendors' }] })) } },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: (k: string) => (k === 'view' ? 'summary' : null) } } } },
-        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: Router, useValue: routerMock },
         { provide: ToasterService, useValue: { info: vi.fn() } },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
       ],
@@ -90,5 +91,22 @@ describe('AgingReportComponent', () => {
     }));
     expect(comp.sumSummaryField('invoicedAmount')).toBe(600);
     expect(comp.sumSummaryField('invoiceCount')).toBe(3);
+
+    comp.recordPayment({
+      partyId: 'c1',
+      documentId: 'si-99',
+      outstandingAmount: 250,
+    } as any);
+
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/accounting/payments/new'], {
+      queryParams: {
+        partyType: 'Customer',
+        partyId: 'c1',
+        againstInvoiceType: 'SalesInvoice',
+        againstInvoiceId: 'si-99',
+        amount: 250,
+        companyId: 'comp-1',
+      },
+    });
   });
 });

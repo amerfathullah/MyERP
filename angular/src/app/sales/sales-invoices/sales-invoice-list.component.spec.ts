@@ -31,10 +31,11 @@ describe('SalesInvoiceListComponent error surfacing', () => {
       consolidateInvoices: vi.fn().mockReturnValue(of(['cons-1'])),
     };
 
+    const router = { navigate: vi.fn() };
     const injector = Injector.create({
       providers: [
         { provide: SalesInvoiceStore, useValue: store },
-        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: Router, useValue: router },
         { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of('cancel')) } },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
@@ -45,7 +46,7 @@ describe('SalesInvoiceListComponent error surfacing', () => {
     });
 
     const comp = runInInjectionContext(injector, () => new SalesInvoiceListComponent());
-    return { comp, toaster, invoiceService, eInvoiceService };
+    return { comp, toaster, router, invoiceService, eInvoiceService };
   }
 
   it('surfaces nested ABP error details for bulkSubmit, bulkPost, batchSubmitToLhdn, and consolidatePosInvoices', () => {
@@ -83,5 +84,33 @@ describe('SalesInvoiceListComponent error surfacing', () => {
     comp.consolidatePosInvoices();
     expect(toaster.error).toHaveBeenLastCalledWith('B2B invoices cannot be consolidated', '::ConsolidateInvoices');
     expect(comp.isBulkProcessing).toBe(false);
+  });
+
+  it('blocks mixed-customer bulk payment and forwards partyId, currency, and batchInvoiceIds for single customer', () => {
+    const entities = [
+      { id: 'si-1', status: 'Posted', customerId: 'cust-1', currencyCode: 'USD', grandTotal: 100, amountPaid: 0 },
+      { id: 'si-2', status: 'Posted', customerId: 'cust-1', currencyCode: 'USD', grandTotal: 250, amountPaid: 50 },
+      { id: 'si-3', status: 'Posted', customerId: 'cust-2', currencyCode: 'USD', grandTotal: 80, amountPaid: 0 },
+    ];
+    const { comp, toaster, router } = setup({ entities });
+
+    comp.selectedIds = new Set(['si-1', 'si-3']);
+    comp.bulkCreatePayment();
+    expect(toaster.warn).toHaveBeenCalledWith('::SelectInvoicesForSameParty');
+    expect(router.navigate).not.toHaveBeenCalled();
+
+    comp.selectedIds = new Set(['si-1', 'si-2']);
+    comp.bulkCreatePayment();
+    expect(router.navigate).toHaveBeenCalledWith(['/accounting/payments/new'], {
+      queryParams: {
+        partyType: 'Customer',
+        partyId: 'cust-1',
+        currency: 'USD',
+        amount: '300.00',
+        batchInvoiceIds: 'si-1,si-2',
+        batchInvoiceType: 'SalesInvoice',
+        companyId: 'comp-1',
+      },
+    });
   });
 });

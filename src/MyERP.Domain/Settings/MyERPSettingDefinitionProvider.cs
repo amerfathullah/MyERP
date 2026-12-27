@@ -129,5 +129,17 @@ public class MyERPSettingDefinitionProvider : SettingDefinitionProvider
             new SettingDefinition(MyERPSettings.CRM.CarryForwardCommunicationAndComments, "false"),
             new SettingDefinition(MyERPSettings.CRM.DefaultValidTill, "0")
         );
+
+        // ═══════════ LHDN MyInvois e-Invoice Settings ═══════════
+        context.Add(
+            new SettingDefinition(MyERPSettings.EInvoice.ClientId, ""),
+            new SettingDefinition(MyERPSettings.EInvoice.ClientSecret, "", isEncrypted: true),
+            new SettingDefinition(MyERPSettings.EInvoice.Environment, "Sandbox"),
+            new SettingDefinition(MyERPSettings.EInvoice.AccessToken, "", isEncrypted: true),
+            new SettingDefinition(MyERPSettings.EInvoice.TokenExpiresAt, ""),
+            new SettingDefinition(MyERPSettings.EInvoice.CertificatePfxBase64, "", isEncrypted: true),
+            new SettingDefinition(MyERPSettings.EInvoice.CertificatePassword, "", isEncrypted: true),
+            new SettingDefinition(MyERPSettings.EInvoice.DocumentVersion, "")
+        );
     }
 }

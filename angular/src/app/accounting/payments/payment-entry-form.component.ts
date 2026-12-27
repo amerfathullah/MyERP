@@ -386,8 +386,9 @@ export class PaymentEntryFormComponent implements OnInit {
       this.form.patchValue({ againstInvoiceId: params['againstInvoiceId'] });
       this.linkedDocLabel.set(`Against ${params['againstInvoiceType'] ?? 'Invoice'}: ${params['againstInvoiceId']?.substring(0, 8)}...`);
     }
-    if (params['batchInvoiceIds']) {
-      this.pendingBatchInvoiceIds = String(params['batchInvoiceIds'])
+    const rawBatchIds = params['batchInvoiceIds'] || params['invoiceIds'];
+    if (rawBatchIds) {
+      this.pendingBatchInvoiceIds = String(rawBatchIds)
         .split(',')
         .map(s => s.trim())
         .filter(Boolean);

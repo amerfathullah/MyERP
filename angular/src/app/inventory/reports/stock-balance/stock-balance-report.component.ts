@@ -359,6 +359,7 @@ export class StockBalanceReportComponent implements OnInit {
   toDate = todayLocalDate();
   showDimensionWiseStock = false;
   filterWarehouseId = '';
+  filterItemId = '';
   filterItemGroup = '';
   filterText = '';
   includeZeroStock = false;
@@ -379,6 +380,7 @@ export class StockBalanceReportComponent implements OnInit {
   filteredData = computed(() => {
     let rows = this.data();
     if (!this.includeZeroStock) rows = rows.filter(r => r.actualQty !== 0 || r.reservedQty !== 0 || r.orderedQty !== 0);
+    if (this.filterItemId) rows = rows.filter(r => r.itemId === this.filterItemId);
     if (this.filterItemGroup) rows = rows.filter(r => r.itemGroup === this.filterItemGroup);
     if (this.filterText) {
       const txt = this.filterText.toLowerCase();
@@ -395,12 +397,14 @@ export class StockBalanceReportComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.loadWarehouses();
-    this.loadReport();
-
-    // Pre-filter by warehouse if query param provided
+    // Pre-filter by warehouse and/or item BEFORE triggering initial report load
     const whId = this.route.snapshot.queryParamMap.get('warehouseId');
     if (whId) this.filterWarehouseId = whId;
+    const itemId = this.route.snapshot.queryParamMap.get('itemId');
+    if (itemId) this.filterItemId = itemId;
+
+    this.loadWarehouses();
+    this.loadReport();
   }
 
   loadWarehouses(): void {
@@ -429,6 +433,7 @@ export class StockBalanceReportComponent implements OnInit {
       this.stockBalanceService.getStockBalanceReport({
         companyId: companyId || undefined,
         warehouseId: this.filterWarehouseId || undefined,
+        itemId: this.filterItemId || undefined,
         fromDate: this.fromDate || undefined,
         toDate: this.toDate || undefined,
         showDimensionWiseStock: this.showDimensionWiseStock,
@@ -450,7 +455,13 @@ export class StockBalanceReportComponent implements OnInit {
     if (this.filterWarehouseId) params.warehouseId = this.filterWarehouseId;
     if (companyId) params.companyId = companyId;
 
-    this.stockBalanceService.getStockBalance({ skipCount: 0, maxResultCount: 5000, warehouseId: this.filterWarehouseId || undefined, companyId } as any).subscribe({
+    this.stockBalanceService.getStockBalance({
+      skipCount: 0,
+      maxResultCount: 5000,
+      warehouseId: this.filterWarehouseId || undefined,
+      itemId: this.filterItemId || undefined,
+      companyId,
+    } as any).subscribe({
       next: (res: any) => {
         const items: StockBalanceRow[] = (res.items ?? []).map((r: any) => ({
           itemId: r.itemId,

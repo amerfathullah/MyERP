@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { FormBuilder } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
@@ -71,5 +71,35 @@ describe('DunningFormComponent', () => {
 
     // 36.5% / 365 = 0.1%/day => 10 days * 1000 * 0.001 = 10 (NOT 40)
     expect(interest).toBeCloseTo(10, 4);
+  });
+
+  it('pre-fills customerId from query params and fetches overdue invoices on init', () => {
+    const paymentReconciliationMock = {
+      getOutstandingInvoices: vi.fn().mockReturnValue(of([
+        { invoiceId: 'si-1', invoiceNumber: 'SI-001', dueDate: '2026-11-01', outstanding: 500 },
+      ])),
+    };
+    const dunningTypeMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: DunningService, useValue: {} },
+        { provide: DunningTypeService, useValue: dunningTypeMock },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PaymentReconciliationService, useValue: paymentReconciliationMock },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParams: { customerId: 'cust-7', companyId: 'co-9' } } } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new DunningFormComponent());
+    comp.ngOnInit();
+
+    expect(comp.form.get('customerId')?.value).toBe('cust-7');
+    expect(dunningTypeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-9' }));
+    expect(paymentReconciliationMock.getOutstandingInvoices).toHaveBeenCalled();
   });
 });

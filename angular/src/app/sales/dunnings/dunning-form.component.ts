@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormArray, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -146,6 +146,7 @@ export class DunningFormComponent implements OnInit {
   private customerService = inject(CustomerService);
   private paymentReconciliationService = inject(PaymentReconciliationService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute, { optional: true });
   private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
 
@@ -167,7 +168,8 @@ export class DunningFormComponent implements OnInit {
   });
 
   ngOnInit() {
-    const companyId = this.companyContext.currentCompanyId() || undefined;
+    const queryParams = this.route?.snapshot?.queryParams ?? {};
+    const companyId = queryParams['companyId'] || this.companyContext.currentCompanyId() || undefined;
     this.customerService.getList({ maxResultCount: 200 } as any).subscribe(res => {
       this.customers.set((res.items ?? []).map((c: any) => ({ id: c.id, name: c.customerName || c.name || c.id })));
     });
@@ -177,6 +179,10 @@ export class DunningFormComponent implements OnInit {
       const def = types.find(t => t.isDefault);
       if (def) this.applyDunningType(def.id);
     });
+    if (queryParams['customerId']) {
+      this.form.patchValue({ customerId: queryParams['customerId'] });
+      this.onCustomerChanged();
+    }
   }
 
   onDunningTypeChanged(): void {

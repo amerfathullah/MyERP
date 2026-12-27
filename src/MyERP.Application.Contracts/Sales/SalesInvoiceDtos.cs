@@ -89,6 +89,8 @@ public class SalesInvoiceDto : FullAuditedEntityDto<Guid>
     public string? EInvoiceStatus { get; set; }
     public string? LhdnUuid { get; set; }
     public string? LhdnLongId { get; set; }
+    public DateTime? LhdnValidationDate { get; set; }
+    public string? QrCodeUrl { get; set; }
     public Guid? LhdnSubmissionId { get; set; }
     public DateTime? LhdnSubmittedAt { get; set; }
     public bool IsSubmitToLhdn { get; set; } = true;

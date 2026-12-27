@@ -263,13 +263,22 @@ export class SalesInvoiceListComponent implements OnInit {
       this.toaster.info(this.l.instant('::NoInvoicesSelected'));
       return;
     }
+    const distinctCustomers = Array.from(new Set(postedWithOutstanding.map(inv => inv.customerId).filter(Boolean)));
+    if (distinctCustomers.length > 1) {
+      this.toaster.warn('::SelectInvoicesForSameParty');
+      return;
+    }
+    const distinctCurrencies = Array.from(new Set(postedWithOutstanding.map(inv => inv.currencyCode).filter(Boolean)));
     const totalAmount = postedWithOutstanding.reduce((sum, inv) => sum + this.getOutstanding(inv), 0);
-    const invoiceIds = postedWithOutstanding.map(inv => inv.id!).join(',');
+    const batchInvoiceIds = postedWithOutstanding.map(inv => inv.id!).join(',');
     this.router.navigate(['/accounting/payments/new'], {
       queryParams: {
         partyType: 'Customer',
+        partyId: distinctCustomers[0] || undefined,
+        currency: distinctCurrencies.length === 1 ? distinctCurrencies[0] : undefined,
         amount: totalAmount.toFixed(2),
-        invoiceIds,
+        batchInvoiceIds,
+        batchInvoiceType: 'SalesInvoice',
         companyId: this.companyContext.currentCompanyId(),
       },
     });

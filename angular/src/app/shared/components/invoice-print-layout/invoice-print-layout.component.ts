@@ -132,8 +132,8 @@ import { LocalizationPipe } from '@abp/ng.core';
           <div class="party-box">
             <h4>{{ '::BillTo' | abpLocalization }}</h4>
             <p><strong>{{ invoice.customerName || '—' }}</strong></p>
-            @if (invoice.customerTin) {
-              <p>TIN: {{ invoice.customerTin }}</p>
+            @if (invoice.buyerTin || invoice.customerTin) {
+              <p>TIN: {{ invoice.buyerTin || invoice.customerTin }}</p>
             }
             @if (invoice.billingAddress) {
               <p>{{ invoice.billingAddress }}</p>

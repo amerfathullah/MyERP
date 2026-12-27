@@ -108,4 +108,6 @@ public class CreateUpdateCompanyDto
 
     public bool EnableItemWiseInventoryAccount { get; set; }
     public bool SubmitErrJournals { get; set; }
+    public bool EnableLhdnInvoice { get; set; }
+    public bool AllowCreditNoteWithoutOriginalInvoice { get; set; }
 }

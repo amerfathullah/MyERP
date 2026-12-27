@@ -76,12 +76,17 @@ describe('CompanyFormComponent LHDN TIN Lookup', () => {
 
     expect(comp.groupCompanies().map(c => c.id)).toEqual(['grp-1']);
 
-    comp.form.patchValue({ parentCompanyId: 'grp-1', isGroup: false });
+    comp.form.patchValue({ parentCompanyId: 'grp-1', isGroup: false, enableLhdnInvoice: true, allowCreditNoteWithoutOriginalInvoice: true });
     comp.save();
 
     expect(companyServiceMock.update).toHaveBeenCalledWith(
       'comp-1',
-      expect.objectContaining({ parentCompanyId: 'grp-1', isGroup: false }),
+      expect.objectContaining({
+        parentCompanyId: 'grp-1',
+        isGroup: false,
+        enableLhdnInvoice: true,
+        allowCreditNoteWithoutOriginalInvoice: true,
+      }),
     );
   });
 

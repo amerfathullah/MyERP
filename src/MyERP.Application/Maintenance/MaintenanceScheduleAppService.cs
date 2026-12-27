@@ -304,7 +304,9 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EntityNotFound);
         }
 
-        if (so.Status != Core.DocumentStatus.Submitted)
+        if (so.Status == Core.DocumentStatus.Draft
+            || so.Status == Core.DocumentStatus.Cancelled
+            || so.Status == Core.DocumentStatus.Closed)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", $"Sales Order '{so.OrderNumber}' must be submitted to create Maintenance Schedule.");

@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { ActivatedRoute, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -27,6 +27,7 @@ import { firstDayOfMonthLocalDate, todayLocalDate } from '../../../shared/utils/
 })
 export class StockLedgerComponent implements OnInit {
   private fb = inject(FormBuilder);
+  private route = inject(ActivatedRoute, { optional: true });
   private stockLedgerService = inject(StockLedgerService);
   private companyService = inject(CompanyService);
   private companyContext = inject(CompanyContextService);
@@ -50,6 +51,14 @@ export class StockLedgerComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    const queryParams = this.route?.snapshot?.queryParams ?? {};
+    const initialPatch: Record<string, string> = {};
+    if (queryParams['itemId']) initialPatch['itemId'] = queryParams['itemId'];
+    if (queryParams['warehouseId']) initialPatch['warehouseId'] = queryParams['warehouseId'];
+    if (Object.keys(initialPatch).length > 0) {
+      this.filters.patchValue(initialPatch);
+    }
+
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe(r => {
         this.companies.set(r.items ?? []);

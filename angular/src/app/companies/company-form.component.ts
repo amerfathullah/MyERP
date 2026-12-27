@@ -57,6 +57,8 @@ export class CompanyFormComponent implements OnInit {
     parentCompanyId: [null as string | null],
     isGroup: [false],
     isActive: [true],
+    enableLhdnInvoice: [false],
+    allowCreditNoteWithoutOriginalInvoice: [false],
   });
 
   months = [

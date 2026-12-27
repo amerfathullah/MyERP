@@ -39,7 +39,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 }
                 <i class="fas fa-calculator me-1"></i>{{ '::UpdateCost' | abpLocalization }}
               </button>
-              <a [routerLink]="['/manufacturing/bom/explorer']" [queryParams]="{bomId: b.id}" class="btn btn-outline-secondary">
+              <a [routerLink]="['/manufacturing/bom-explorer']" [queryParams]="{bomId: b.id}" class="btn btn-outline-secondary">
                 <i class="fas fa-sitemap me-1"></i>{{ '::Manufacturing:BOMExplorer' | abpLocalization }}
               </a>
               <a [routerLink]="['/manufacturing/bom', b.id]" class="btn btn-outline-primary">

@@ -226,9 +226,12 @@ export class AgingReportComponent implements OnInit {
   recordPayment(entry: AgingDetailEntryDto): void {
     const type = this.filters.get('reportType')?.value;
     const partyType = type === 'receivables' ? 'Customer' : 'Supplier';
+    const againstInvoiceType = type === 'receivables' ? 'SalesInvoice' : 'PurchaseInvoice';
     this.router.navigate(['/accounting/payments/new'], {
       queryParams: {
         partyType,
+        partyId: entry.partyId || undefined,
+        againstInvoiceType,
         againstInvoiceId: entry.documentId,
         amount: entry.outstandingAmount,
         companyId: this.filters.get('companyId')?.value,

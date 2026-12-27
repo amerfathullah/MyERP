@@ -228,6 +228,8 @@ public class CompanyAppService :
 
         entity.EnableItemWiseInventoryAccount = input.EnableItemWiseInventoryAccount;
         entity.SubmitErrJournals = input.SubmitErrJournals;
+        entity.EnableLhdnInvoice = input.EnableLhdnInvoice;
+        entity.AllowCreditNoteWithoutOriginalInvoice = input.AllowCreditNoteWithoutOriginalInvoice;
     }
 
     [Authorize(MyERPPermissions.Companies.Edit)]

@@ -543,6 +543,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             today, mr.TenantId)
         {
             ExpectedDeliveryDate = expectedDate,
+            ProjectId = mr.ProjectId,
             IsSubcontracted = mr.RequestType == MaterialRequestType.Subcontracting
         };
 
@@ -579,9 +580,11 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
 
             po.AddItem(mrItem.ItemId, mrItem.ItemName, pendingQty, rate, 0m, mrItem.Uom);
 
-            // Link PO item back to MR item
+            // Link PO item back to MR item and preserve warehouse/project (ERPNext material_request/mapper.py)
             var poItem = po.Items.Last();
             poItem.MaterialRequestItemId = mrItem.Id;
+            poItem.WarehouseId = mrItem.WarehouseId ?? mr.TargetWarehouseId;
+            poItem.ProjectId = mrItem.ProjectId ?? mr.ProjectId;
             poItem.ConversionFactor = mrFactor;
             poItem.StockUom = item?.Uom ?? mrItem.Uom;
             poItem.ExpectedDeliveryDate = expectedDate;
@@ -664,6 +667,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                 today, mr.TenantId)
             {
                 ExpectedDeliveryDate = expectedDate,
+                ProjectId = mr.ProjectId,
                 IsSubcontracted = mr.RequestType == MaterialRequestType.Subcontracting
             };
 
@@ -701,6 +705,8 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
 
                 var poItem = po.Items.Last();
                 poItem.MaterialRequestItemId = mrItem.Id;
+                poItem.WarehouseId = mrItem.WarehouseId ?? mr.TargetWarehouseId;
+                poItem.ProjectId = mrItem.ProjectId ?? mr.ProjectId;
                 poItem.ConversionFactor = mrItem.ConversionFactor > 0 ? mrItem.ConversionFactor : 1m;
                 poItem.StockUom = item?.Uom ?? mrItem.Uom;
                 poItem.ExpectedDeliveryDate = expectedDate;

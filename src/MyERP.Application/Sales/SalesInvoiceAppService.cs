@@ -2966,14 +2966,51 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 throw new BusinessException(MyERPDomainErrorCodes.DocumentMustBeSubmittedForConversion)
                     .WithData("documentType", "DeliveryNote")
                     .WithData("documentNumber", dn.DeliveryNumber);
+            if (dn.IsReturn)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("deliveryNote", dn.DeliveryNumber)
+                    .WithData("detail", $"Return Delivery Note '{dn.DeliveryNumber}' cannot be included in a consolidated Sales Invoice.");
             deliveryNotes.Add(dn);
+        }
+
+        var distinctCurrencies = deliveryNotes
+            .Select(d => string.IsNullOrWhiteSpace(d.CurrencyCode) ? "MYR" : d.CurrencyCode.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (distinctCurrencies.Count > 1)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"All Delivery Notes in a consolidated Sales Invoice must use the same currency (found: {string.Join(", ", distinctCurrencies)}).");
+
+        var orderedDns = deliveryNotes.OrderBy(d => d.PostingDate).ToList();
+        var primaryDn = orderedDns.First();
+        var dnItemIds = orderedDns.SelectMany(d => d.Items).Select(i => i.Id).ToHashSet();
+
+        // Deduct draft Sales Invoice quantities already referencing these DN items (per ERPNext mapper)
+        var draftMappedQtyByItem = new Dictionary<Guid, decimal>();
+        if (dnItemIds.Count > 0)
+        {
+            var siQuery = await _repository.WithDetailsAsync(i => i.Items);
+            var draftSIs = siQuery
+                .Where(i => i.CompanyId == input.CompanyId && i.Status == Core.DocumentStatus.Draft && !i.IsReturn)
+                .ToList();
+            foreach (var draftSi in draftSIs)
+            {
+                foreach (var siItem in draftSi.Items)
+                {
+                    if (siItem.DeliveryNoteItemId.HasValue && dnItemIds.Contains(siItem.DeliveryNoteItemId.Value))
+                    {
+                        draftMappedQtyByItem[siItem.DeliveryNoteItemId.Value] =
+                            draftMappedQtyByItem.GetValueOrDefault(siItem.DeliveryNoteItemId.Value, 0m) + Math.Abs(siItem.Quantity);
+                    }
+                }
+            }
         }
 
         // Collect all unbilled items across all selected DNs
         var invoiceItems = new List<CreateSalesInvoiceItemDto>();
         var dnItemLinks = new List<(Guid siItemIndex, Guid dnItemId, Guid dnId)>();
 
-        foreach (var dn in deliveryNotes.OrderBy(d => d.PostingDate))
+        foreach (var dn in orderedDns)
         {
             // Per ERPNext PR #60602 / commit e15d5d3a9b:
             // Skip fully returned delivery notes (PerReturned >= 100m) or fully billed (PerBilled >= 100m)
@@ -2982,8 +3019,14 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             foreach (var item in dn.Items)
             {
                 if (item.IsClosed) continue;
-                var pendingQty = item.PendingBillingQty;
+                var draftQty = draftMappedQtyByItem.GetValueOrDefault(item.Id, 0m);
+                var pendingQty = Math.Max(0m, item.PendingBillingQty - draftQty);
                 if (pendingQty <= 0) continue;
+
+                var absQty = Math.Abs(item.Quantity);
+                var scaledTax = absQty > 0m
+                    ? Math.Round(Math.Abs(item.TaxAmount) * (pendingQty / absQty), 2, MidpointRounding.AwayFromZero)
+                    : 0m;
 
                 invoiceItems.Add(new CreateSalesInvoiceItemDto
                 {
@@ -2991,9 +3034,10 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                     Description = item.Description ?? "",
                     Quantity = pendingQty,
                     UnitPrice = item.UnitPrice,
-                    TaxAmount = 0,
+                    TaxAmount = scaledTax,
                     Uom = item.Uom ?? "Unit",
                     ConversionFactor = item.ConversionFactor,
+                    SalesOrderItemId = item.SalesOrderItemId,
                     DeliveryNoteItemId = item.Id,
                 });
                 dnItemLinks.Add((Guid.Empty, item.Id, dn.Id));
@@ -3006,13 +3050,52 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 .WithData("documentNumber", string.Join(", ", deliveryNotes.Select(d => d.DeliveryNumber)))
                 .WithData("reason", "All items have been fully invoiced");
 
+        // Resolve shared Sales Order accounting defaults if linked
+        Guid? soCostCenterId = null;
+        Guid? soProjectId = null;
+        Guid? soPriceListId = null;
+        Guid? soTermsId = null;
+        string? soTerms = null;
+        string? soCustomerPo = null;
+        var firstSoItemId = orderedDns.SelectMany(d => d.Items).FirstOrDefault(i => i.SalesOrderItemId.HasValue)?.SalesOrderItemId;
+        if (firstSoItemId.HasValue && LazyServiceProvider != null)
+        {
+            var soRepo = LazyServiceProvider.LazyGetService<IRepository<SalesOrder, Guid>>();
+            if (soRepo != null)
+            {
+                var soQuery = await soRepo.GetQueryableAsync();
+                var so = soQuery.FirstOrDefault(s => s.Items.Any(i => i.Id == firstSoItemId.Value));
+                if (so != null)
+                {
+                    soCostCenterId = so.CostCenterId;
+                    soProjectId = so.ProjectId;
+                    soPriceListId = so.PriceListId;
+                    soTermsId = so.TermsAndConditionsId;
+                    soTerms = so.Terms;
+                    soCustomerPo = so.CustomerPoNumber;
+                }
+            }
+        }
+
+        var resolvedCurrency = !string.IsNullOrWhiteSpace(primaryDn.CurrencyCode)
+            ? primaryDn.CurrencyCode
+            : input.CurrencyCode;
+
         // Create the consolidated invoice using existing CreateAsync logic
         var createDto = new CreateSalesInvoiceDto
         {
             CompanyId = input.CompanyId,
             CustomerId = input.CustomerId,
+            ContactPersonId = primaryDn.ContactPersonId,
+            ShippingContactPersonId = primaryDn.ShippingContactPersonId,
             IssueDate = input.IssueDate ?? DateTime.UtcNow.Date,
-            CurrencyCode = input.CurrencyCode,
+            CurrencyCode = resolvedCurrency,
+            CustomerPoNumber = soCustomerPo,
+            PriceListId = soPriceListId,
+            TermsAndConditionsId = soTermsId,
+            Terms = soTerms,
+            CostCenterId = soCostCenterId,
+            ProjectId = soProjectId,
             PaymentTermsTemplateId = input.PaymentTermsTemplateId,
             Notes = input.Notes ?? $"Consolidated invoice for: {string.Join(", ", deliveryNotes.Select(d => d.DeliveryNumber))}",
             Items = invoiceItems,
@@ -3021,17 +3104,38 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
         var result = await CreateAsync(createDto);
 
-        // Link SI items back to DN items for billing tracking (DeliveryNoteItemId) and populate ValuationRate
+        // Link SI items back to DN/SO items for billing tracking, preserve FX/dimensions/addresses/StockUom/ValuationRate
         var invoice = await _repository.GetAsync(result.Id);
+        invoice.BranchId ??= primaryDn.BranchId;
+        invoice.BillingAddressId ??= primaryDn.BillingAddressId;
+        invoice.ShippingAddressId ??= primaryDn.ShippingAddressId;
+        invoice.ContactPersonId ??= primaryDn.ContactPersonId;
+        invoice.ShippingContactPersonId ??= primaryDn.ShippingContactPersonId;
+        if (primaryDn.ExchangeRate > 0m && primaryDn.ExchangeRate != invoice.ExchangeRate)
+        {
+            invoice.ExchangeRate = primaryDn.ExchangeRate;
+            invoice.BaseNetTotal = invoice.NetTotal * invoice.ExchangeRate;
+            invoice.BaseTaxAmount = invoice.TaxAmount * invoice.ExchangeRate;
+            invoice.BaseGrandTotal = invoice.GrandTotal * invoice.ExchangeRate;
+        }
+
         var dnItemDict = deliveryNotes.SelectMany(d => d.Items).ToDictionary(x => x.Id);
         for (int i = 0; i < Math.Min(invoice.Items.Count, dnItemLinks.Count); i++)
         {
             var dnItemId = dnItemLinks[i].dnItemId;
             var siItem = invoice.Items.ElementAt(i);
             siItem.DeliveryNoteItemId = dnItemId;
-            if (dnItemDict.TryGetValue(dnItemId, out var dnItem) && dnItem.ValuationRate > 0)
+            if (dnItemDict.TryGetValue(dnItemId, out var dnItem))
             {
-                siItem.ValuationRate = dnItem.ValuationRate;
+                siItem.SalesOrderItemId ??= dnItem.SalesOrderItemId;
+                if (!string.IsNullOrWhiteSpace(dnItem.StockUom))
+                {
+                    siItem.StockUom = dnItem.StockUom;
+                }
+                if (dnItem.ValuationRate > 0)
+                {
+                    siItem.ValuationRate = dnItem.ValuationRate;
+                }
             }
         }
         await _repository.UpdateAsync(invoice, autoSave: true);
@@ -3040,13 +3144,15 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         try
         {
             await _activityLog.LogConvertedAsync("DeliveryNote",
-                deliveryNotes.First().Id, invoice.CompanyId,
-                "SalesInvoice", invoice.Id, deliveryNotes.First().DeliveryNumber,
+                primaryDn.Id, invoice.CompanyId,
+                "SalesInvoice", invoice.Id, primaryDn.DeliveryNumber,
                 CurrentTenant.Id);
         }
         catch { /* non-blocking */ }
 
-        return result;
+        var updatedDto = ObjectMapper.Map<SalesInvoice, SalesInvoiceDto>(invoice);
+        updatedDto.CustomerName = result.CustomerName;
+        return updatedDto;
     }
 
     public async Task<List<Purchasing.InvoicePaymentDto>> GetPaymentsAsync(Guid id)

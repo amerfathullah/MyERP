@@ -2509,6 +2509,8 @@ export interface SalesInvoiceDto extends FullAuditedEntityDto<string> {
   eInvoiceStatus?: string | null;
   lhdnUuid?: string | null;
   lhdnLongId?: string | null;
+  lhdnValidationDate?: string | null;
+  qrCodeUrl?: string | null;
   lhdnSubmissionId?: string | null;
   lhdnSubmittedAt?: string | null;
   isSubmitToLhdn?: boolean;

@@ -204,6 +204,7 @@ export class AutoRepeatListComponent implements OnInit {
     const params = this.route.snapshot.queryParams;
     if (params['docType']) {
       this.newRepeat.referenceDocumentType = params['docType'];
+      this.newRepeat.referenceDocumentId = params['docId'] || undefined;
       this.newRepeat.referenceDocumentNumber = params['docNumber'] || '';
       this.showCreateForm = true;
     }
@@ -306,6 +307,7 @@ export class AutoRepeatListComponent implements OnInit {
   private resetForm(): void {
     this.newRepeat = {
       referenceDocumentType: '',
+      referenceDocumentId: undefined,
       referenceDocumentNumber: '',
       frequency: RepeatFrequency.Monthly,
       startDate: todayLocalDate(),

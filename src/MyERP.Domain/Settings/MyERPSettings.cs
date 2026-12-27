@@ -173,5 +173,21 @@ public static class MyERPSettings
         public const string CarryForwardCommunicationAndComments = G + ".CarryForwardCommunication";
         public const string DefaultValidTill = G + ".DefaultValidTill";
     }
+
+    // ═══════════════════════════════════════════════════
+    // LHDN MyInvois e-Invoice Settings
+    // ═══════════════════════════════════════════════════
+    public static class EInvoice
+    {
+        private const string G = "EInvoice";
+        public const string ClientId = G + ".ClientId";
+        public const string ClientSecret = G + ".ClientSecret";
+        public const string Environment = G + ".Environment";
+        public const string AccessToken = G + ".AccessToken";
+        public const string TokenExpiresAt = G + ".TokenExpiresAt";
+        public const string CertificatePfxBase64 = G + ".CertificatePfxBase64";
+        public const string CertificatePassword = G + ".CertificatePassword";
+        public const string DocumentVersion = G + ".DocumentVersion";
+    }
 }
 
