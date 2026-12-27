@@ -533,6 +533,13 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         // Create SLE entries + update Bin balances
         await _stockPostingService.PostStockEntryAsync(entry);
 
+        // Save the new ledger rows before the GL step: PostStockEntryAsync builds the journal from a database
+        // query, which does not see unsaved rows and would skip the journal without an error.
+        if (CurrentUnitOfWork != null)
+        {
+            await CurrentUnitOfWork.SaveChangesAsync();
+        }
+
         // GL posting for perpetual inventory (stock movement accounting)
         // Uses configured accounting rules: Material Receipt → DR Stock CR Adj,
         // Material Issue → DR Expense CR Stock, Transfer → no P&L impact.

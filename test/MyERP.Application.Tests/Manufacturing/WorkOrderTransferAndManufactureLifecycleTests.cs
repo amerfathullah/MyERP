@@ -463,6 +463,32 @@ public abstract class WorkOrderTransferAndManufactureLifecycleTests<TStartupModu
     }
 
     [Fact]
+    public async Task PostStockEntry_BooksJournal_AlsoWhenTheBinsAlreadyExist()
+    {
+        var (company, _, rmA, _, stores, _, _, _) = await SeedManufacturingFixtureAsync("TA");
+        var seRepo = GetRequiredService<IRepository<StockEntry, Guid>>();
+        var journalRepo = GetRequiredService<IRepository<JournalEntry, Guid>>();
+        var stockEntryAppService = GetRequiredService<IStockEntryAppService>();
+
+        // The first post creates the bin, which saves the ledger rows on the side; the second does not.
+        for (var i = 1; i <= 2; i++)
+        {
+            var issue = new StockEntry(Guid.NewGuid(), company.Id, StockEntryType.MaterialIssue, DateTime.Today) { EntryNumber = $"SE-TA-{i}" };
+            issue.AddItem(rmA.Id, 5m, stores.Id, null, 10m);
+            await seRepo.InsertAsync(issue, autoSave: true);
+            await stockEntryAppService.SubmitAsync(issue.Id);
+            await stockEntryAppService.PostAsync(issue.Id);
+
+            await WithUnitOfWorkAsync(async () =>
+            {
+                var journal = (await journalRepo.GetListAsync(j => j.ReferenceId == issue.Id, includeDetails: true)).ShouldHaveSingleItem();
+                journal.Lines.Single(l => l.IsDebit).AccountId.ShouldBe(company.DefaultExpenseAccountId!.Value);
+                journal.Lines.Single(l => l.IsDebit).Amount.ShouldBe(50m);
+            });
+        }
+    }
+
+    [Fact]
     public async Task WorkOrderActions_ReturnTheItemNameAndTheAllowance()
     {
         var (company, fg, _, _, stores, wip, fgWh, bom) = await SeedManufacturingFixtureAsync("TB");
