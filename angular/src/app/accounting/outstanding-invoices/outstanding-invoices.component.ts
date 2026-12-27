@@ -2,7 +2,7 @@ import { CompanyCurrencyPipe } from '../../shared/pipes/company-currency.pipe';
 import { Component, computed, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -38,12 +38,15 @@ export class OutstandingInvoicesComponent implements OnInit {
   private purchaseInvoiceService = inject(PurchaseInvoiceService);
   private companyContext = inject(CompanyContextService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute, { optional: true });
   private toaster = inject(ToasterService);
   private l = inject(LocalizationService);
 
   invoices = signal<OutstandingInvoice[]>([]);
   isLoading = signal(false);
   partyType = 'Customer';
+  minDays: number | null = null;
+  maxDays: number | null = null;
   totalOutstanding = signal(0);
   overdueCount = signal(0);
 
@@ -57,6 +60,23 @@ export class OutstandingInvoicesComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    const params = this.route?.snapshot?.queryParams ?? {};
+    if (params['partyType'] === 'Customer' || params['partyType'] === 'Supplier') {
+      this.partyType = params['partyType'];
+    } else if (params['type'] === 'Payables') {
+      this.partyType = 'Supplier';
+    } else if (params['type'] === 'Receivables') {
+      this.partyType = 'Customer';
+    }
+    if (params['minDays'] !== undefined && params['minDays'] !== null && params['minDays'] !== '') {
+      const parsedMin = Number(params['minDays']);
+      if (!Number.isNaN(parsedMin)) this.minDays = parsedMin;
+    }
+    if (params['maxDays'] !== undefined && params['maxDays'] !== null && params['maxDays'] !== '') {
+      const parsedMax = Number(params['maxDays']);
+      if (!Number.isNaN(parsedMax)) this.maxDays = parsedMax;
+    }
+
     this.companyContext.load?.();
     this.loadData();
   }
@@ -95,6 +115,9 @@ export class OutstandingInvoicesComponent implements OnInit {
               daysOverdue,
             } as OutstandingInvoice;
           })
+          .filter((inv: OutstandingInvoice) =>
+            (this.minDays === null || inv.daysOverdue >= this.minDays)
+            && (this.maxDays === null || inv.daysOverdue <= this.maxDays))
           .sort((a: OutstandingInvoice, b: OutstandingInvoice) => b.daysOverdue - a.daysOverdue);
 
         this.invoices.set(outstanding);

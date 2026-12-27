@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { SupplierQuotationService } from '../../proxy/purchasing/supplier-quotation.service';
+import { MaterialRequestService } from '../../proxy/purchasing/material-request.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
@@ -83,6 +84,7 @@ export class SupplierQuotationFormComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private supplierService = inject(SupplierService);
   private sqService = inject(SupplierQuotationService);
+  private mrService = inject(MaterialRequestService, { optional: true });
   private router = inject(Router);
   private companyContext = inject(CompanyContextService);
   private itemService = inject(ItemService);
@@ -109,11 +111,25 @@ export class SupplierQuotationFormComponent implements OnInit {
     this.supplierService.getList({ maxResultCount: 200 } as any).subscribe(r =>
       this.suppliers.set((r.items ?? []).map((s: any) => ({ id: s.id, name: s.supplierName ?? s.name })))
     );
-    this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r =>
-      this.availableItems.set((r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName })))
-    );
-
     const amendFromId = this.route.snapshot?.queryParamMap?.get('amendFrom');
+    const materialRequestId = this.route.snapshot?.queryParamMap?.get('materialRequestId');
+    const itemIdParam = this.route.snapshot?.queryParamMap?.get('itemId');
+
+    this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe(r => {
+      const items = (r.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode, itemName: i.itemName, uom: i.uom ?? '' }));
+      this.availableItems.set(items);
+      if (!amendFromId && !materialRequestId && itemIdParam && this.form.items.length === 1 && !this.form.items[0].itemId) {
+        const match = items.find((i: any) => i.id === itemIdParam);
+        this.form.items[0] = {
+          itemId: itemIdParam,
+          itemName: match?.itemName ?? '',
+          uom: match?.uom ?? '',
+          qty: 1,
+          rate: 0,
+        };
+      }
+    });
+
     if (amendFromId) {
       this.sqService.get(amendFromId).subscribe({
         next: (source) => {
@@ -136,6 +152,27 @@ export class SupplierQuotationFormComponent implements OnInit {
         },
         error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
+    } else if (materialRequestId && this.mrService) {
+      this.mrService.get(materialRequestId).subscribe({
+        next: (mr: any) => {
+          const mrItems = (mr.items ?? []).filter((it: any) => !itemIdParam || it.itemId === itemIdParam);
+          if (mrItems.length > 0) {
+            this.form.items = mrItems.map((it: any) => ({
+              itemId: it.itemId ?? '',
+              itemName: it.itemName ?? '',
+              uom: it.uom ?? '',
+              qty: Math.max(0, (it.quantity ?? 1) - (it.orderedQuantity ?? 0)) || it.quantity || 1,
+              rate: it.rate ?? 0,
+            }));
+          }
+          if (mr.requestNumber && !this.form.notes) {
+            this.form.notes = `From Material Request ${mr.requestNumber}`;
+          }
+        },
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+      });
+    } else if (itemIdParam && this.form.items.length === 1 && !this.form.items[0].itemId) {
+      this.form.items[0] = { itemId: itemIdParam, itemName: '', uom: '', qty: 1, rate: 0 };
     }
   }
 

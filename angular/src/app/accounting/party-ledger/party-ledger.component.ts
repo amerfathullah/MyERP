@@ -2,7 +2,7 @@ import { CompanyCurrencyPipe } from '../../shared/pipes/company-currency.pipe';
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { ActivatedRoute, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -39,6 +39,7 @@ interface PartyOption {
 })
 export class PartyLedgerComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
+  private route = inject(ActivatedRoute, { optional: true });
   private customerService = inject(CustomerService);
   private supplierService = inject(SupplierService);
   private salesInvoiceService = inject(SalesInvoiceService);
@@ -58,7 +59,23 @@ export class PartyLedgerComponent implements OnInit {
   closingBalance = signal(0);
 
   ngOnInit(): void {
+    const params = this.route?.snapshot?.queryParams ?? {};
+    if (params['partyType'] === 'Customer' || params['partyType'] === 'Supplier') {
+      this.partyType = params['partyType'];
+    }
+    if (params['partyId']) {
+      this.selectedPartyId = params['partyId'];
+    }
+    if (params['fromDate']) {
+      this.dateFrom = params['fromDate'];
+    }
+    if (params['toDate']) {
+      this.dateTo = params['toDate'];
+    }
     this.loadParties();
+    if (this.selectedPartyId) {
+      this.loadLedger();
+    }
   }
 
   loadParties(): void {

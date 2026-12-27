@@ -1,9 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using MyERP.Core;
 using MyERP.Core.Entities;
+using MyERP.EInvoice;
+using MyERP.EInvoice.Services;
 using MyERP.Inventory;
 using MyERP.Inventory.Entities;
 using MyERP.Maintenance;
@@ -333,6 +338,348 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             po2.ProjectId.ShouldBe(projectId);
             po2.Items[0].WarehouseId.ShouldBe(lineWh.Id);
             po2.Items[0].ProjectId.ShouldBe(projectId);
+        });
+    }
+
+    [Fact]
+    public void InvoiceDocumentSigner_InjectsCacSignature_CanonicalSignedProperties_AndExtNamespace()
+    {
+        var builder = new InvoiceDocumentBuilder();
+        var signer = new InvoiceDocumentSigner();
+
+        var xml = builder.Build(new EInvoiceDocumentData
+        {
+            InvoiceNumber = "SINV-XADES-001",
+            IssueDate = new DateTime(2026, 6, 15, 10, 0, 0, DateTimeKind.Utc),
+            DocumentTypeCode = "01",
+            DocumentVersion = "1.1",
+            CurrencyCode = "MYR",
+            Supplier = new EInvoicePartyData
+            {
+                Name = "Seller Sdn Bhd",
+                Tin = "C12345678900",
+                IdType = "BRN",
+                IdValue = "202001000001",
+                MsicCode = "46900",
+                CountryCode = "MYS",
+                State = "14",
+                City = "Kuala Lumpur",
+                PostalCode = "50000",
+                Address = "10 Jalan Ampang",
+            },
+            Buyer = new EInvoicePartyData
+            {
+                Name = "Buyer Sdn Bhd",
+                Tin = "C98765432100",
+                IdType = "BRN",
+                IdValue = "202101000002",
+                CountryCode = "MYS",
+                State = "14",
+                City = "Kuala Lumpur",
+                PostalCode = "50000",
+                Address = "20 Jalan Tun Razak",
+            },
+            Lines = new List<EInvoiceLineData>
+            {
+                new()
+                {
+                    Description = "Consulting",
+                    Quantity = 1m,
+                    UnitPrice = 1000m,
+                    TaxAmount = 60m,
+                    TaxRate = 6m,
+                    TaxCategoryCode = "02",
+                    ClassificationCode = "022",
+                }
+            },
+            NetTotal = 1000m,
+            TaxAmount = 60m,
+            GrandTotal = 1060m,
+        });
+
+        xml.ShouldContain("xmlns:ext=\"urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2\"");
+
+        using var rsa = RSA.Create(2048);
+        var req = new CertificateRequest("CN=MyERP Test, O=MyERP Sdn Bhd, C=MY", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        var pfx = cert.Export(X509ContentType.Pfx, "pw");
+
+        var signedXml = signer.Sign(xml, pfx, "pw");
+
+        // Must parse cleanly and contain <cac:Signature> before <cac:AccountingSupplierParty> + Target="signature"
+        var doc = XDocument.Parse(signedXml);
+        signedXml.ShouldContain("<xades:QualifyingProperties Target=\"signature\">");
+        signedXml.ShouldContain("<cac:Signature><cbc:ID>urn:oasis:names:specification:ubl:signature:Invoice</cbc:ID>");
+        signedXml.IndexOf("<cac:Signature>", StringComparison.Ordinal)
+            .ShouldBeLessThan(signedXml.IndexOf("<cac:AccountingSupplierParty", StringComparison.Ordinal));
+        signedXml.ShouldContain("<ds:DigestMethod Algorithm=\"http://www.w3.org/2001/04/xmlenc#sha256\" xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\"></ds:DigestMethod>");
+        doc.Root.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task EInvoiceAppService_ConsolidationCandidatesPerItemRule_AndStatusReportAliases()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var customerRepo = GetRequiredService<IRepository<Customer, Guid>>();
+            var supplierRepo = GetRequiredService<IRepository<Supplier, Guid>>();
+            var siRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
+            var piRepo = GetRequiredService<IRepository<PurchaseInvoice, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var subRepo = GetRequiredService<IRepository<MyERP.EInvoice.Entities.EInvoiceSubmission, Guid>>();
+            var consRepo = GetRequiredService<IRepository<MyERP.EInvoice.Entities.EInvoiceConsolidation, Guid>>();
+            var logRepo = GetRequiredService<IRepository<MyERP.EInvoice.Entities.LhdnSuccessLog, Guid>>();
+            var consService = GetRequiredService<EInvoiceConsolidationService>();
+            var mockLhdn = NSubstitute.Substitute.For<ILhdnApiClient>();
+            var mockSettings = NSubstitute.Substitute.For<ISettingProvider>();
+
+            var eInvoiceService = new EInvoiceAppService(
+                new EInvoiceService(mockLhdn, subRepo, logRepo),
+                new InvoiceDocumentBuilder(),
+                new InvoiceDocumentSigner(),
+                new EInvoiceValidationService(companyRepo, customerRepo, supplierRepo, siRepo, piRepo, consRepo),
+                consService,
+                new TaxpayerValidationService(mockLhdn, mockSettings),
+                subRepo, consRepo, logRepo, siRepo, piRepo, customerRepo, supplierRepo, companyRepo, mockSettings, itemRepo)
+            {
+                LazyServiceProvider = GetRequiredService<Volo.Abp.DependencyInjection.IAbpLazyServiceProvider>(),
+            };
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "EInv Filter Co") { EnableLhdnInvoice = true }, autoSave: true);
+            var walkIn = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), company.Id, "Walk-In B2C"), autoSave: true);
+
+            // Multi-item B2C invoice whose header total is RM 12,000 (> 10,000),
+            // but each individual line is RM 6,000 (<= 10,000) => MUST appear as consolidation candidate
+            var multiItemB2c = new SalesInvoice(Guid.NewGuid(), company.Id, walkIn.Id, "SINV-B2C-12K", new DateTime(2026, 6, 10));
+            multiItemB2c.AddItem(Guid.NewGuid(), "Laptop A", 1m, 6000m, 0m);
+            multiItemB2c.AddItem(Guid.NewGuid(), "Laptop B", 1m, 6000m, 0m);
+            multiItemB2c.Submit();
+            multiItemB2c.Post();
+            await siRepo.InsertAsync(multiItemB2c, autoSave: true);
+
+            // Pending & Invalid invoices for status report alias tests ("Submitted" -> Pending, "Failed" -> Invalid|Rejected)
+            var pendingInv = new SalesInvoice(Guid.NewGuid(), company.Id, walkIn.Id, "SINV-PEND-1", new DateTime(2026, 6, 10))
+            {
+                EInvoiceStatus = EInvoiceStatus.Pending,
+            };
+            pendingInv.AddItem(Guid.NewGuid(), "Item", 1m, 100m, 0m);
+            pendingInv.Submit();
+            pendingInv.Post();
+            await siRepo.InsertAsync(pendingInv, autoSave: true);
+
+            var invalidInv = new SalesInvoice(Guid.NewGuid(), company.Id, walkIn.Id, "SINV-INV-1", new DateTime(2026, 6, 10))
+            {
+                EInvoiceStatus = EInvoiceStatus.Invalid,
+            };
+            invalidInv.AddItem(Guid.NewGuid(), "Item", 1m, 200m, 0m);
+            invalidInv.Submit();
+            invalidInv.Post();
+            await siRepo.InsertAsync(invalidInv, autoSave: true);
+
+            var candidates = await eInvoiceService.GetConsolidationCandidatesAsync(new GetConsolidationCandidatesInputDto
+            {
+                CompanyId = company.Id,
+            });
+            candidates.Any(c => c.InvoiceId == multiItemB2c.Id).ShouldBeTrue();
+
+            var submittedRows = await eInvoiceService.GetSalesStatusReportAsync(new LhdnStatusReportRequestDto
+            {
+                CompanyId = company.Id,
+                Status = "Submitted",
+            });
+            submittedRows.Select(r => r.InvoiceId).ShouldBe(new[] { pendingInv.Id });
+
+            var failedRows = await eInvoiceService.GetSalesStatusReportAsync(new LhdnStatusReportRequestDto
+            {
+                CompanyId = company.Id,
+                Status = "Failed",
+            });
+            failedRows.Select(r => r.InvoiceId).ShouldBe(new[] { invalidInv.Id });
+        });
+    }
+
+    [Fact]
+    public async Task Conversions_Returns_AndAmendments_PreserveDimensions_Warehouses_AndProportionalDiscounts()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var supplierRepo = GetRequiredService<IRepository<Supplier, Guid>>();
+            var customerRepo = GetRequiredService<IRepository<Customer, Guid>>();
+            var whRepo = GetRequiredService<IRepository<Warehouse, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var poRepo = GetRequiredService<IRepository<PurchaseOrder, Guid>>();
+            var prRepo = GetRequiredService<IRepository<PurchaseReceipt, Guid>>();
+            var piRepo = GetRequiredService<IRepository<PurchaseInvoice, Guid>>();
+            var siRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
+            var soRepo = GetRequiredService<IRepository<SalesOrder, Guid>>();
+            var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+
+            var purchaseConv = GetRequiredService<IPurchaseConversionAppService>();
+            var salesConv = GetRequiredService<IDocumentConversionAppService>();
+            var poService = GetRequiredService<IPurchaseOrderAppService>();
+            var soAmendService = GetRequiredService<SalesOrderAmendmentAppService>();
+
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Conv Parity Co") { ShortName = "CPC" }, autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "PI Series", "PurchaseInvoice", "PINV-"), autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SI Series", "SalesInvoice", "SINV-"), autoSave: true);
+            var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "Conv Supplier"), autoSave: true);
+            var customer = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), company.Id, "Conv Customer"), autoSave: true);
+            var wh = await whRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "Main WH"), autoSave: true);
+            var rejWh = await whRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "Rej WH"), autoSave: true);
+            var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "CONV-1", "Part A", ItemType.Goods), autoSave: true);
+
+            var branchId = Guid.NewGuid();
+            var ccId = Guid.NewGuid();
+            var projId = Guid.NewGuid();
+            var billAddrId = Guid.NewGuid();
+            var shipAddrId = Guid.NewGuid();
+            var contactId = Guid.NewGuid();
+            var termsId = Guid.NewGuid();
+
+            // 1. PO -> PI carries WarehouseId & DiscountAmount
+            var po = new PurchaseOrder(Guid.NewGuid(), company.Id, supplier.Id, "PO-CONV-1", DateTime.UtcNow.Date)
+            {
+                CostCenterId = ccId,
+                ProjectId = projId,
+                BillingAddressId = billAddrId,
+                TermsAndConditionsId = termsId,
+                Terms = "Net 30",
+                AdditionalDiscountPercentage = 10m,
+                DiscountAmount = 100m,
+            };
+            po.AddItem(item.Id, "Part A", 10m, 100m, 0m, "Nos", warehouseId: wh.Id);
+            po.Submit();
+            await poRepo.InsertAsync(po, autoSave: true);
+
+            var piFromPoDto = await purchaseConv.ConvertPurchaseOrderToInvoiceAsync(po.Id);
+            var piFromPo = await piRepo.GetAsync(piFromPoDto.Id);
+            piFromPo.Items[0].WarehouseId.ShouldBe(wh.Id);
+            piFromPo.AdditionalDiscountPercentage.ShouldBe(10m);
+            piFromPo.DiscountAmount.ShouldBe(100m);
+
+            // 2. PR -> PI carries BranchId, IsSubcontracted, WarehouseId, and linked PO defaults
+            var pr = new PurchaseReceipt(Guid.NewGuid(), company.Id, supplier.Id, wh.Id, "PR-CONV-1", DateTime.UtcNow.Date)
+            {
+                BranchId = branchId,
+                IsSubcontracted = true,
+            };
+            pr.AddItem(item.Id, "Part A", 5m, 100m, 0m, "Nos", purchaseOrderItemId: po.Items[0].Id, warehouseId: wh.Id);
+            pr.Submit();
+            await prRepo.InsertAsync(pr, autoSave: true);
+
+            var piFromPrDto = await purchaseConv.ConvertPurchaseReceiptToInvoiceAsync(pr.Id);
+            var piFromPr = await piRepo.GetAsync(piFromPrDto.Id);
+            piFromPr.BranchId.ShouldBe(branchId);
+            piFromPr.IsSubcontracted.ShouldBeTrue();
+            piFromPr.Items[0].WarehouseId.ShouldBe(wh.Id);
+            piFromPr.CostCenterId.ShouldBe(ccId);
+            piFromPr.ProjectId.ShouldBe(projId);
+            piFromPr.BillingAddressId.ShouldBe(billAddrId);
+            piFromPr.TermsAndConditionsId.ShouldBe(termsId);
+
+            // 3. Partial PI Return scales DiscountAmount & preserves WarehouseId/BranchId/BillingAddressId
+            var origPi = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PINV-ORIG-1", DateTime.UtcNow.Date)
+            {
+                BranchId = branchId,
+                BillingAddressId = billAddrId,
+                TermsAndConditionsId = termsId,
+                IsSubcontracted = true,
+                UpdateStock = true,
+                WarehouseId = wh.Id,
+                RejectedWarehouseId = rejWh.Id,
+                DiscountAmount = 100m,
+            };
+            origPi.AddItem(item.Id, "Part A", 10m, 100m, 0m, "Nos", warehouseId: wh.Id);
+            origPi.Submit();
+            origPi.Post();
+            await piRepo.InsertAsync(origPi, autoSave: true);
+
+            // Record prior return of 4 units so only 6/10 remain (discount should scale to -60.00)
+            var priorPiRet = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PINV-RET-PRIOR", DateTime.UtcNow.Date)
+            {
+                IsReturn = true,
+                ReturnAgainstId = origPi.Id,
+            };
+            priorPiRet.AddItem(item.Id, "Part A", -4m, 100m, 0m, "Nos", warehouseId: wh.Id);
+            priorPiRet.Submit();
+            await piRepo.InsertAsync(priorPiRet, autoSave: true);
+
+            var piRetDto = await purchaseConv.MakePurchaseInvoiceReturnAsync(origPi.Id);
+            var piRet = await piRepo.GetAsync(piRetDto.Id);
+            piRet.BranchId.ShouldBe(branchId);
+            piRet.WarehouseId.ShouldBe(wh.Id);
+            piRet.RejectedWarehouseId.ShouldBe(rejWh.Id);
+            piRet.BillingAddressId.ShouldBe(billAddrId);
+            piRet.DiscountAmount.ShouldBe(-60m);
+
+            // 4. SI Return preserves BranchId, addresses, contacts, commission, SerialNoId, and scales discount
+            var serialId = Guid.NewGuid();
+            var partnerId = Guid.NewGuid();
+            var origSi = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "SINV-ORIG-1", DateTime.UtcNow.Date)
+            {
+                BranchId = branchId,
+                BillingAddressId = billAddrId,
+                ShippingAddressId = shipAddrId,
+                ContactPersonId = contactId,
+                ShippingContactPersonId = contactId,
+                TermsAndConditionsId = termsId,
+                SalesPartnerId = partnerId,
+                CommissionRate = 5m,
+                DiscountAmount = 80m,
+            };
+            origSi.AddItem(item.Id, "Part A", 4m, 100m, 0m, "Nos");
+            origSi.Items.First().SerialNoId = serialId;
+            origSi.Submit();
+            origSi.Post();
+            await siRepo.InsertAsync(origSi, autoSave: true);
+
+            var siRetDto = await salesConv.MakeSalesInvoiceReturnAsync(origSi.Id);
+            var siRet = await siRepo.GetAsync(siRetDto.Id);
+            siRet.BranchId.ShouldBe(branchId);
+            siRet.BillingAddressId.ShouldBe(billAddrId);
+            siRet.ShippingAddressId.ShouldBe(shipAddrId);
+            siRet.ContactPersonId.ShouldBe(contactId);
+            siRet.SalesPartnerId.ShouldBe(partnerId);
+            siRet.CommissionRate.ShouldBe(5m);
+            siRet.DiscountAmount.ShouldBe(-80m);
+            siRet.Items.First().SerialNoId.ShouldBe(serialId);
+
+            // 5. PO & SO Amend preserve line ProjectId / SO links / CouponCode / ShippingCharge
+            var cancelledPo = new PurchaseOrder(Guid.NewGuid(), company.Id, supplier.Id, "PO-AMEND-1", DateTime.UtcNow.Date);
+            cancelledPo.AddItem(item.Id, "Part A", 2m, 50m, 0m, "Nos");
+            var linkedSoId = Guid.NewGuid();
+            var linkedSoItemId = Guid.NewGuid();
+            cancelledPo.Items[0].ProjectId = projId;
+            cancelledPo.Items[0].SalesOrderId = linkedSoId;
+            cancelledPo.Items[0].SalesOrderItemId = linkedSoItemId;
+            cancelledPo.Submit();
+            cancelledPo.Cancel();
+            await poRepo.InsertAsync(cancelledPo, autoSave: true);
+
+            var amendedPoDto = await poService.AmendAsync(cancelledPo.Id);
+            var amendedPo = await poRepo.GetAsync(amendedPoDto.Id);
+            amendedPo.Items[0].ProjectId.ShouldBe(projId);
+            amendedPo.Items[0].SalesOrderId.ShouldBe(linkedSoId);
+            amendedPo.Items[0].SalesOrderItemId.ShouldBe(linkedSoItemId);
+
+            var cancelledSo = new SalesOrder(Guid.NewGuid(), company.Id, customer.Id, "SO-AMEND-1", DateTime.UtcNow.Date)
+            {
+                CouponCode = "SAVE10",
+                ShippingCharge = 25m,
+            };
+            cancelledSo.AddItem(item.Id, "Part A", 2m, 50m, 0m, "Nos");
+            cancelledSo.Items.First().ProjectId = projId;
+            cancelledSo.Submit();
+            cancelledSo.Cancel();
+            await soRepo.InsertAsync(cancelledSo, autoSave: true);
+
+            var amendedSoId = await soAmendService.AmendAsync(cancelledSo.Id);
+            var amendedSo = await soRepo.GetAsync(amendedSoId);
+            amendedSo.CouponCode.ShouldBe("SAVE10");
+            amendedSo.ShippingCharge.ShouldBe(25m);
+            amendedSo.Items.First().ProjectId.ShouldBe(projId);
         });
     }
 }

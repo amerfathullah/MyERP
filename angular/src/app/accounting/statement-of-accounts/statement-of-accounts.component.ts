@@ -1,6 +1,7 @@
 import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { StatementOfAccountsService } from '../../proxy/accounting/statement-of-accounts.service';
@@ -440,6 +441,7 @@ export function buildBatchStatementCsvRows(
 })
 export class StatementOfAccountsComponent implements OnInit {
   private statementService = inject(StatementOfAccountsService);
+  private route = inject(ActivatedRoute, { optional: true });
   private companyContext = inject(CompanyContextService);
   private customerService = inject(CustomerService);
   private supplierService = inject(SupplierService);
@@ -470,8 +472,29 @@ export class StatementOfAccountsComponent implements OnInit {
   isSendingEmail = signal(false);
 
   ngOnInit() {
+    const params = this.route?.snapshot?.queryParams ?? {};
+    const paramPartyType = params['partyType'];
+    if (paramPartyType === 'Customer' || paramPartyType === 'Supplier') {
+      this.partyType = paramPartyType;
+    } else if (params['supplierId']) {
+      this.partyType = 'Supplier';
+    } else if (params['customerId']) {
+      this.partyType = 'Customer';
+    }
+    const resolvedPartyId = params['partyId'] || params['customerId'] || params['supplierId'] || '';
+    if (resolvedPartyId) {
+      this.partyId = resolvedPartyId;
+      this.viewMode = 'single';
+    }
+    if (params['fromDate']) this.fromDate = params['fromDate'];
+    if (params['toDate']) this.toDate = params['toDate'];
+
     this.loadCustomers();
     this.loadSuppliers();
+
+    if (this.partyId) {
+      this.generate();
+    }
   }
 
   private loadCustomers(): void {

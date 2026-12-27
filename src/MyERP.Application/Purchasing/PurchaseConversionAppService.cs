@@ -253,7 +253,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             if (pendingQty > 0.0001m)
             {
                 var itemTax = item.Quantity > 0 ? Math.Round(item.TaxAmount * (pendingQty / item.Quantity), 2) : 0m;
-                invoice.AddItem(item.ItemId, item.Description, pendingQty, item.UnitPrice, itemTax, item.Uom);
+                invoice.AddItem(item.ItemId, item.Description, pendingQty, item.UnitPrice, itemTax, item.Uom, item.WarehouseId);
                 var lastItem = invoice.Items.Last();
                 lastItem.PurchaseOrderItemId = item.Id;
                 lastItem.MaterialRequestItemId = item.MaterialRequestItemId;
@@ -267,6 +267,17 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                 .WithData("documentType", "PurchaseOrder")
                 .WithData("documentNumber", po.OrderNumber)
                 .WithData("reason", "All items in this Purchase Order have been fully billed or have pending draft invoices.");
+
+        if (po.AdditionalDiscountPercentage > 0m)
+        {
+            invoice.AdditionalDiscountPercentage = po.AdditionalDiscountPercentage;
+        }
+        if (po.DiscountAmount > 0m)
+        {
+            var poGross = po.Items.Sum(i => i.Quantity * i.UnitPrice);
+            var ratio = poGross > 0m ? Math.Min(1m, invoice.NetTotal / poGross) : 1m;
+            invoice.DiscountAmount = Math.Round(po.DiscountAmount * ratio, 2, MidpointRounding.AwayFromZero);
+        }
 
         await PopulatePurchaseInvoiceLhdnDefaultsAsync(invoice);
 
@@ -304,12 +315,31 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             Clock.Now.Date,
             receipt.TenantId);
 
+        invoice.BranchId = receipt.BranchId;
+        invoice.IsSubcontracted = receipt.IsSubcontracted;
         invoice.CurrencyCode = receipt.CurrencyCode;
         invoice.Notes = receipt.Notes;
         invoice.ExchangeRate = receipt.ExchangeRate > 0 ? receipt.ExchangeRate : 1m;
         invoice.UseTransactionDateExchangeRate = false;
         invoice.UpdateStock = false; // Stock is already received via Purchase Receipt
         invoice.IsReturn = receipt.IsReturn;
+
+        // Inherit PO-level accounting & terms defaults when linked (ERPNext purchase_receipt/mapper.py)
+        var firstPoItemId = receipt.Items.FirstOrDefault(i => i.PurchaseOrderItemId.HasValue)?.PurchaseOrderItemId;
+        if (firstPoItemId.HasValue)
+        {
+            var poQuery = await _purchaseOrderRepository.GetQueryableAsync();
+            var linkedPo = poQuery.FirstOrDefault(p => p.Items.Any(i => i.Id == firstPoItemId.Value));
+            if (linkedPo != null)
+            {
+                invoice.CostCenterId ??= linkedPo.CostCenterId;
+                invoice.ProjectId ??= linkedPo.ProjectId;
+                invoice.PriceListId ??= linkedPo.PriceListId;
+                invoice.BillingAddressId ??= linkedPo.BillingAddressId;
+                invoice.TermsAndConditionsId ??= linkedPo.TermsAndConditionsId;
+                invoice.Terms ??= linkedPo.Terms;
+            }
+        }
 
         PurchaseInvoice? origPrInv = null;
         if (receipt.IsReturn)
@@ -383,7 +413,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                 : Math.Abs(item.TaxAmount);
             var itemQty = receipt.IsReturn ? -pendingQty : pendingQty;
             var itemTax = receipt.IsReturn ? -scaledTax : scaledTax;
-            invoice.AddItem(item.ItemId, item.Description, itemQty, item.UnitPrice, itemTax, item.Uom);
+            invoice.AddItem(item.ItemId, item.Description, itemQty, item.UnitPrice, itemTax, item.Uom, item.WarehouseId ?? receipt.WarehouseId);
             var lastItem = invoice.Items.Last();
             lastItem.PurchaseOrderItemId = item.PurchaseOrderItemId;
             lastItem.PurchaseReceiptItemId = item.Id;
@@ -1238,6 +1268,10 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
 
         debitNote.IsReturn = true;
         debitNote.ReturnAgainstId = original.Id;
+        debitNote.BranchId = original.BranchId;
+        debitNote.BillingAddressId = original.BillingAddressId;
+        debitNote.TermsAndConditionsId = original.TermsAndConditionsId;
+        debitNote.IsSubcontracted = original.IsSubcontracted;
         debitNote.CurrencyCode = original.CurrencyCode;
         debitNote.ExchangeRate = original.ExchangeRate;
         debitNote.CreditToAccountId = original.CreditToAccountId;
@@ -1245,6 +1279,9 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
         debitNote.ProjectId = original.ProjectId;
         debitNote.PriceListId = original.PriceListId;
         debitNote.UpdateStock = original.UpdateStock;
+        debitNote.WarehouseId = original.WarehouseId;
+        debitNote.RejectedWarehouseId = original.RejectedWarehouseId;
+        debitNote.AdditionalDiscountPercentage = original.AdditionalDiscountPercentage;
         debitNote.Terms = original.Terms;
         debitNote.SupplierTin = original.SupplierTin;
         debitNote.BuyerTin = original.BuyerTin;
@@ -1308,7 +1345,10 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
 
         if (original.DiscountAmount > 0)
         {
-            debitNote.DiscountAmount = -1m * original.DiscountAmount;
+            var origGross = original.Items.Sum(i => Math.Abs(i.Quantity) * i.UnitPrice);
+            var returnGross = debitNote.Items.Sum(i => Math.Abs(i.Quantity) * i.UnitPrice);
+            var ratio = origGross > 0m ? Math.Min(1m, returnGross / origGross) : 1m;
+            debitNote.DiscountAmount = -1m * Math.Round(original.DiscountAmount * ratio, 2, MidpointRounding.AwayFromZero);
         }
 
         await _purchaseInvoiceRepository.InsertAsync(debitNote, autoSave: true);

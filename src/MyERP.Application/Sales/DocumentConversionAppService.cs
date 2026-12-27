@@ -1652,6 +1652,15 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
         creditNote.IsReturn = true;
         creditNote.ReturnAgainstId = original.Id;
         creditNote.DeliveryNoteId = original.DeliveryNoteId;
+        creditNote.BranchId = original.BranchId;
+        creditNote.BillingAddressId = original.BillingAddressId;
+        creditNote.ShippingAddressId = original.ShippingAddressId;
+        creditNote.ContactPersonId = original.ContactPersonId;
+        creditNote.ShippingContactPersonId = original.ShippingContactPersonId;
+        creditNote.TermsAndConditionsId = original.TermsAndConditionsId;
+        creditNote.SalesPartnerId = original.SalesPartnerId;
+        creditNote.CommissionRate = original.CommissionRate;
+        creditNote.AdditionalDiscountPercentage = original.AdditionalDiscountPercentage;
         creditNote.CurrencyCode = original.CurrencyCode;
         creditNote.ExchangeRate = original.ExchangeRate;
         creditNote.DebitToAccountId = original.DebitToAccountId;
@@ -1691,6 +1700,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             addedItem.DeliveryNoteItemId = origItem.DeliveryNoteItemId;
             addedItem.PurchaseInvoiceItemId = origItem.PurchaseInvoiceItemId;
             addedItem.BatchId = origItem.BatchId;
+            addedItem.SerialNoId = origItem.SerialNoId;
             addedItem.TaxCategoryId = origItem.TaxCategoryId;
             addedItem.ClassificationCode = origItem.ClassificationCode;
 
@@ -1709,7 +1719,10 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
 
         if (original.DiscountAmount > 0)
         {
-            creditNote.DiscountAmount = -1m * original.DiscountAmount;
+            var origGross = original.Items.Sum(i => Math.Abs(i.Quantity) * i.UnitPrice);
+            var returnGross = creditNote.Items.Sum(i => Math.Abs(i.Quantity) * i.UnitPrice);
+            var ratio = origGross > 0m ? Math.Min(1m, returnGross / origGross) : 1m;
+            creditNote.DiscountAmount = -1m * Math.Round(original.DiscountAmount * ratio, 2, MidpointRounding.AwayFromZero);
         }
 
         await _salesInvoiceRepository.InsertAsync(creditNote, autoSave: true);

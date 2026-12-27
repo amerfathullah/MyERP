@@ -224,6 +224,11 @@ public class EInvoiceService : DomainService
                 existingLog.QrCodeUrl = submission.QrCodeUrl;
                 logChanged = true;
             }
+            if (!string.IsNullOrWhiteSpace(response.RawJson) && existingLog.ResponseJson != response.RawJson)
+            {
+                existingLog.ResponseJson = response.RawJson;
+                logChanged = true;
+            }
             if (logChanged)
             {
                 await _successLogRepository.UpdateAsync(existingLog);

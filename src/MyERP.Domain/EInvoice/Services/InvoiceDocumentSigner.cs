@@ -36,9 +36,14 @@ public class InvoiceDocumentSigner : ITransientDependency
         var canonicalBytes = GetCanonicalXmlBytes(invoiceXml);
         var documentHash = SHA256.HashData(canonicalBytes);
 
-        // Step 2: Build SignedProperties and compute its hash
-        var signedPropertiesXml = BuildSignedProperties(cert);
-        var signedPropertiesHash = ComputeSha256(signedPropertiesXml);
+        // Step 2: Build canonical single-line SignedProperties and compute its SHA-256 digest
+        // per myinvois original.py: certificate_data() + signed_properties_hash()
+        var signingTime = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        var certDigestB64 = Convert.ToBase64String(SHA256.HashData(cert.RawData));
+        var serialNumber = GetDecimalSerialNumber(cert);
+        var (signedPropertiesXml, signedPropertiesHashB64) = ComputeCanonicalSignedPropertiesHash(
+            signingTime, certDigestB64, cert.IssuerName.Name, serialNumber);
+        var signedPropertiesHash = Convert.FromBase64String(signedPropertiesHashB64);
 
         // Step 3: Sign canonical XML bytes once with RSA-SHA256 (per myinvois original.py sign_data)
         var signatureValue = SignData(privateKey, canonicalBytes);
@@ -47,7 +52,7 @@ public class InvoiceDocumentSigner : ITransientDependency
         var signatureExtension = BuildUblExtension(
             documentHash, signedPropertiesHash, signatureValue, cert, signedPropertiesXml);
 
-        // Step 5: Inject UBLExtension into the invoice XML
+        // Step 5: Inject UBLExtension and cac:Signature reference into the invoice XML
         return InjectSignature(invoiceXml, signatureExtension);
     }
 
@@ -162,7 +167,7 @@ public class InvoiceDocumentSigner : ITransientDependency
             </ds:X509Data>
           </ds:KeyInfo>
           <ds:Object>
-            <xades:QualifyingProperties Target=""#signature"">
+            <xades:QualifyingProperties Target=""signature"">
               {signedPropertiesXml}
             </xades:QualifyingProperties>
           </ds:Object>
@@ -223,7 +228,23 @@ public class InvoiceDocumentSigner : ITransientDependency
             if (tagEndIdx < 0)
                 throw new InvalidOperationException("Invoice XML root opening tag is malformed.");
 
-            return invoiceXml.Insert(tagEndIdx + 1, extensionsBlock);
+            var withExtensions = invoiceXml.Insert(tagEndIdx + 1, extensionsBlock);
+
+            // Inject UBL <cac:Signature> reference element before <cac:AccountingSupplierParty>
+            // per myinvois original.py & LHDN XAdES v1.1 specification (when cac namespace is present).
+            const string supplierPartyTag = "<cac:AccountingSupplierParty";
+            var supplierIdx = withExtensions.IndexOf(supplierPartyTag, StringComparison.Ordinal);
+            if (supplierIdx >= 0 && !withExtensions.Contains("<cac:Signature>", StringComparison.Ordinal))
+            {
+                const string cacSignatureBlock =
+                    "<cac:Signature>" +
+                    "<cbc:ID>urn:oasis:names:specification:ubl:signature:Invoice</cbc:ID>" +
+                    "<cbc:SignatureMethod>urn:oasis:names:specification:ubl:dsig:enveloped:xades</cbc:SignatureMethod>" +
+                    "</cac:Signature>";
+                return withExtensions.Insert(supplierIdx, cacSignatureBlock);
+            }
+
+            return withExtensions;
         }
 
         throw new InvalidOperationException("Invoice XML does not contain a root opening tag.");

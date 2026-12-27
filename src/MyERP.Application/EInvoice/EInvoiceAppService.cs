@@ -1336,6 +1336,14 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             {
                 salesQuery = salesQuery.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.NotSubmitted);
             }
+            else if (input.Status.Equals("Submitted", StringComparison.OrdinalIgnoreCase))
+            {
+                salesQuery = salesQuery.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.Pending);
+            }
+            else if (input.Status.Equals("Failed", StringComparison.OrdinalIgnoreCase))
+            {
+                salesQuery = salesQuery.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.Invalid || x.EInvoiceStatus == Sales.EInvoiceStatus.Rejected);
+            }
             else if (Enum.TryParse<Sales.EInvoiceStatus>(input.Status, true, out var parsedStatus))
             {
                 salesQuery = salesQuery.Where(x => x.EInvoiceStatus == parsedStatus);
@@ -1395,6 +1403,14 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 input.Status.Equals("NotSubmitted", StringComparison.OrdinalIgnoreCase))
             {
                 purchaseQuery = purchaseQuery.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.NotSubmitted);
+            }
+            else if (input.Status.Equals("Submitted", StringComparison.OrdinalIgnoreCase))
+            {
+                purchaseQuery = purchaseQuery.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.Pending);
+            }
+            else if (input.Status.Equals("Failed", StringComparison.OrdinalIgnoreCase))
+            {
+                purchaseQuery = purchaseQuery.Where(x => x.EInvoiceStatus == Sales.EInvoiceStatus.Invalid || x.EInvoiceStatus == Sales.EInvoiceStatus.Rejected);
             }
             else if (Enum.TryParse<Sales.EInvoiceStatus>(input.Status, true, out var parsedStatus))
             {
@@ -1478,8 +1494,10 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         var salesInvoices = await AsyncExecuter.ToListAsync(salesQuery);
         var purchaseInvoices = await AsyncExecuter.ToListAsync(purchaseQuery);
 
-        var taxCategoryRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Tax.Entities.TaxCategory, Guid>>();
-        var allTaxCategories = await taxCategoryRepo.GetListAsync();
+        var taxCategoryRepo = LazyServiceProvider?.LazyGetService<IRepository<Tax.Entities.TaxCategory, Guid>>();
+        var allTaxCategories = taxCategoryRepo != null
+            ? await taxCategoryRepo.GetListAsync()
+            : new List<Tax.Entities.TaxCategory>();
         var taxCatById = allTaxCategories.ToDictionary(tc => tc.Id, tc => tc);
 
         string ResolveCategoryCode(Guid? taxCategoryId, decimal taxAmount, bool isSales)
@@ -1759,8 +1777,14 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         salesQuery = salesQuery.Where(x => !activeConsolidatedIds.Contains(x.Id));
 
         var maxAmount = input.MaxAmount ?? 10000m;
-        // LHDN B2C consolidation ceiling (RM 10,000) applies in MYR base currency
-        salesQuery = salesQuery.Where(x => (x.GrandTotal * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m)) <= maxAmount);
+        // LHDN B2C consolidation ceiling (RM 10,000) applies per line item in MYR base currency
+        // (per myinvois consolidate_invoice.py:829 & EInvoiceConsolidationService splitting rule)
+        salesQuery = salesQuery.Where(x =>
+            x.Items.Any()
+                ? x.Items.Any(i =>
+                    (i.Quantity * i.UnitPrice) * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m) <= maxAmount
+                    && (i.Quantity * i.UnitPrice) * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m) >= -maxAmount)
+                : (x.GrandTotal * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m)) <= maxAmount);
 
         // B2C consolidation only: LHDN requires B2B invoices (real buyer TIN) to be submitted
         // individually so the buyer's own TIN is on record — never merged into an anonymous

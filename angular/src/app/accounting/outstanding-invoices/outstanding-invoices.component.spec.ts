@@ -1,5 +1,5 @@
 import { Injector, runInInjectionContext } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
@@ -116,5 +116,34 @@ describe('OutstandingInvoicesComponent', () => {
         batchInvoiceIds: 'si-1,si-2',
       }),
     });
+  });
+
+  it('applies type=Payables and minDays/maxDays aging query params on init', () => {
+    const today = new Date();
+    const daysAgo = (n: number) => new Date(today.getTime() - n * 86400000).toISOString().slice(0, 10);
+    const purchaseList$ = of({
+      items: [
+        { id: 'pi-15', invoiceNumber: 'PI-15', supplierId: 's1', supplierName: 'S1', status: 3, isReturn: false, issueDate: daysAgo(20), dueDate: daysAgo(15), grandTotal: 100, amountPaid: 0 },
+        { id: 'pi-45', invoiceNumber: 'PI-45', supplierId: 's1', supplierName: 'S1', status: 3, isReturn: false, issueDate: daysAgo(50), dueDate: daysAgo(45), grandTotal: 200, amountPaid: 0 },
+      ],
+    });
+
+    const injector = Injector.create({
+      providers: [
+        { provide: SalesInvoiceService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PurchaseInvoiceService, useValue: { getList: vi.fn().mockReturnValue(purchaseList$) } },
+        { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => 'co-1' } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParams: { type: 'Payables', minDays: '31', maxDays: '60' } } } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() } },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new OutstandingInvoicesComponent());
+    comp.ngOnInit();
+
+    expect(comp.partyType).toBe('Supplier');
+    expect(comp.invoices().map(i => i.id)).toEqual(['pi-45']);
   });
 });

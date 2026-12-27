@@ -1,4 +1,5 @@
 import { Injector, runInInjectionContext } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
@@ -31,5 +32,29 @@ describe('PartyLedgerComponent', () => {
     comp.loadLedger();
     expect(comp.isLoading()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Ledger query timeout');
+  });
+
+  it('prefills partyType, partyId, fromDate, toDate from query params and loads ledger on init', () => {
+    const purchaseMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
+    const injector = Injector.create({
+      providers: [
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+        { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: SalesInvoiceService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: PurchaseInvoiceService, useValue: purchaseMock },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParams: { partyType: 'Supplier', partyId: 'sup-7', fromDate: '2026-01-01', toDate: '2026-06-30' } } } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PartyLedgerComponent());
+    comp.ngOnInit();
+
+    expect(comp.partyType).toBe('Supplier');
+    expect(comp.selectedPartyId).toBe('sup-7');
+    expect(comp.dateFrom).toBe('2026-01-01');
+    expect(comp.dateTo).toBe('2026-06-30');
+    expect(purchaseMock.getList).toHaveBeenCalled();
   });
 });

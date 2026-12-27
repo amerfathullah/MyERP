@@ -860,6 +860,10 @@ public class PickListAppService : ApplicationService, IPickListAppService
         {
             dn.CurrencyCode = targetSo.CurrencyCode;
             dn.ExchangeRate = targetSo.ExchangeRate > 0 ? targetSo.ExchangeRate : 1m;
+            dn.BillingAddressId = targetSo.BillingAddressId;
+            dn.ShippingAddressId = targetSo.ShippingAddressId;
+            dn.ContactPersonId = targetSo.ContactPersonId;
+            dn.ShippingContactPersonId = targetSo.ShippingContactPersonId;
 
             var bundleRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.ProductBundle, Guid>>();
             var bundleQueryable = await bundleRepo.GetQueryableAsync();

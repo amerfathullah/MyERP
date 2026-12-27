@@ -75,6 +75,8 @@ public class SalesOrderAmendmentAppService : ApplicationService, ISalesOrderAmen
         amended.IncotermId = original.IncotermId;
         amended.SalesPartnerId = original.SalesPartnerId;
         amended.CommissionRate = original.CommissionRate;
+        amended.CouponCode = original.CouponCode;
+        amended.ShippingCharge = original.ShippingCharge;
         amended.QuotationId = original.QuotationId;
         amended.OrderType = original.OrderType;
         amended.SkipDeliveryNote = original.SkipDeliveryNote;
@@ -88,6 +90,7 @@ public class SalesOrderAmendmentAppService : ApplicationService, ISalesOrderAmen
             amended.AddItem(item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom, quotationItemId: item.QuotationItemId);
             var added = amended.Items[^1];
             added.WarehouseId = item.WarehouseId;
+            added.ProjectId = item.ProjectId;
             added.StockUom = item.StockUom;
             added.ConversionFactor = item.ConversionFactor;
             added.BlanketOrderId = item.BlanketOrderId;

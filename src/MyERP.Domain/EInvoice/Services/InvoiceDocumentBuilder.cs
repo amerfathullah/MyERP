@@ -17,6 +17,7 @@ public class InvoiceDocumentBuilder : ITransientDependency
 {
     private static readonly XNamespace Cbc = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
     private static readonly XNamespace Cac = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
+    private static readonly XNamespace Ext = "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2";
     private static readonly XNamespace InvoiceNs = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
 
     /// <summary>
@@ -26,7 +27,8 @@ public class InvoiceDocumentBuilder : ITransientDependency
     {
         var invoice = new XElement(InvoiceNs + "Invoice",
             new XAttribute(XNamespace.Xmlns + "cac", Cac.NamespaceName),
-            new XAttribute(XNamespace.Xmlns + "cbc", Cbc.NamespaceName));
+            new XAttribute(XNamespace.Xmlns + "cbc", Cbc.NamespaceName),
+            new XAttribute(XNamespace.Xmlns + "ext", Ext.NamespaceName));
 
         // Header
         invoice.Add(new XElement(Cbc + "ID", data.InvoiceNumber));

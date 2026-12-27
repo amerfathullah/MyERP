@@ -984,6 +984,9 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
             added.ConversionFactor = item.ConversionFactor;
             added.MaterialRequestItemId = item.MaterialRequestItemId;
             added.SupplierQuotationItemId = item.SupplierQuotationItemId;
+            added.ProjectId = item.ProjectId;
+            added.SalesOrderId = item.SalesOrderId;
+            added.SalesOrderItemId = item.SalesOrderItemId;
             added.ExpectedDeliveryDate = item.ExpectedDeliveryDate;
             added.DeliveredBySupplier = item.DeliveredBySupplier;
             if (item.BlanketOrderId.HasValue)

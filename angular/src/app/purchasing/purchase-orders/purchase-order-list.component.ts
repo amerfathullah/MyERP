@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { ActivatedRoute, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
@@ -29,6 +29,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 })
 export class PurchaseOrderListComponent implements OnInit {
   readonly store = inject(PurchaseOrderStore);
+  private route = inject(ActivatedRoute, { optional: true });
   private companyContext = inject(CompanyContextService);
   private poService = inject(PurchaseOrderService);
   private conversionService = inject(PurchaseConversionService);
@@ -47,6 +48,10 @@ export class PurchaseOrderListComponent implements OnInit {
   toDate = '';
 
   ngOnInit(): void {
+    const statusParam = this.route?.snapshot?.queryParams?.['status'];
+    if (statusParam) {
+      this.statusFilter = statusParam;
+    }
     this.loadData();
   }
 
