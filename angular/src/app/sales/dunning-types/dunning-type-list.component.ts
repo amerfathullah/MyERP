@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, FormArray, Validators } from '@angular/forms';
 import { DunningTypeService } from '../../proxy/sales/dunning-type.service';
 import { AccountService } from '../../proxy/accounting/account.service';
+import { AccountType } from '../../proxy/accounting/account-type.enum';
 import { CostCenterService } from '../../proxy/accounting/cost-center.service';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
@@ -50,7 +51,7 @@ interface DunningTypeRow {
           } @else if (types().length === 0) {
             <div class="text-center py-5 text-muted">
               <i class="fas fa-file-invoice-dollar fa-3x mb-2 d-block opacity-50"></i>
-              <p>No dunning types configured.</p>
+              <p>{{ '::NoDunningTypes' | abpLocalization }}</p>
             </div>
           } @else {
             <table class="table table-hover mb-0">
@@ -162,6 +163,7 @@ interface DunningTypeRow {
                   }
                 </tbody>
               </table>
+              <p class="text-muted small mb-2">{{ '::DunningPlaceholdersHint' | abpLocalization }} <code>{{ placeholders }}</code></p>
               <button type="button" class="btn btn-outline-secondary btn-sm mb-3" (click)="addLetterText()">
                 <i class="fas fa-plus me-1"></i>{{ '::AddRow' | abpLocalization }}
               </button>
@@ -188,6 +190,10 @@ export class DunningTypeListComponent implements OnInit {
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
   private companyContext = inject(CompanyContextService);
+
+  readonly placeholders = ['customer_name', 'company', 'posting_date', 'dunning_level', 'currency', 'overdue_days',
+    'total_outstanding', 'rate_of_interest', 'total_interest', 'dunning_fee', 'dunning_amount', 'grand_total']
+    .map(name => `{{ ${name} }}`).join(' ');
 
   types = signal<DunningTypeRow[]>([]);
   accounts = signal<any[]>([]);
@@ -231,7 +237,7 @@ export class DunningTypeListComponent implements OnInit {
     const cid = this.companyContext.currentCompanyId() || '';
     this.accountService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => this.accounts.set(
-        (res.items ?? []).filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+        (res.items ?? []).filter((a: any) => !a.isGroup && a.accountType === AccountType.Revenue && (!cid || !a.companyId || a.companyId === cid))
       ),
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });

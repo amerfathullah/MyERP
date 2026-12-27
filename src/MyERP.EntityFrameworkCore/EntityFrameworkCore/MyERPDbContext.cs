@@ -4209,7 +4209,11 @@ public class MyERPDbContext :
             b.Property(x => x.PaidDunningAmount).HasColumnType("decimal(18,2)");
             b.Property(x => x.Notes).HasMaxLength(2000);
             b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).IsRequired();
+            b.Property(x => x.Language).HasMaxLength(DunningTypeConsts.MaxLanguageLength);
+            b.Property(x => x.BodyText).HasMaxLength(DunningTypeConsts.MaxRenderedTextLength);
+            b.Property(x => x.ClosingText).HasMaxLength(DunningTypeConsts.MaxRenderedTextLength);
             b.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).IsRequired();
+            b.HasOne<Dunning>().WithMany().HasForeignKey(x => x.SupersededById).OnDelete(DeleteBehavior.SetNull);
             b.HasMany(x => x.OverduePayments).WithOne().HasForeignKey(x => x.DunningId).IsRequired();
             b.Navigation(x => x.OverduePayments).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.CustomerId, x.DunningLevel });
@@ -4220,6 +4224,8 @@ public class MyERPDbContext :
             b.ToTable("Sal_DunningOverduePayments", MyERPConsts.DbSchema);
             b.ConfigureByConvention();
             b.Property(x => x.OutstandingAmount).HasColumnType("decimal(18,2)");
+            b.Property(x => x.InterestAmount).HasColumnType("decimal(18,2)");
+            b.Property(x => x.DunningLevel).HasDefaultValue(1);
             b.HasOne<SalesInvoice>().WithMany().HasForeignKey(x => x.SalesInvoiceId).IsRequired();
         });
 

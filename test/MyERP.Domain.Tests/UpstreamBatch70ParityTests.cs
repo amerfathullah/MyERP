@@ -24,7 +24,7 @@ namespace MyERP;
 
 /// <summary>
 /// Parity tests for Batch 70:
-/// - DunningAppService.AutoGenerateAsync converts FX overdue amounts via ExchangeRate.
+/// - DunningAppService.AutoGenerateAsync drafts in invoice currency and totals in company currency.
 /// - PendingDeliveryAppService converts FX unit rate, pending amount, and overdue totals.
 /// - PosClosingAppService.CalculateExpectedAmountsAsync converts FX shift invoice payments.
 /// - PurchaseOrderAppService.GetTrackingBoardAsync converts FX PO TotalValue.
@@ -32,7 +32,7 @@ namespace MyERP;
 public class UpstreamBatch70ParityTests
 {
     [Fact]
-    public async Task DunningAppService_AutoGenerate_ConvertsFxOverdueToCompanyCurrency()
+    public async Task DunningAppService_AutoGenerate_DraftsInInvoiceCurrencyAndTotalsInCompanyCurrency()
     {
         var companyId = Guid.NewGuid();
         var customerId = Guid.NewGuid();
@@ -66,6 +66,8 @@ public class UpstreamBatch70ParityTests
         lazy.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>().Returns(siRepo);
         lazy.LazyGetRequiredService<IGuidGenerator>().Returns(guidGen);
         lazy.LazyGetRequiredService<ICurrentTenant>().Returns(currentTenant);
+        var draftService = DunningTestFactory.CreateDraftService(dunningRepo, siRepo);
+        lazy.LazyGetRequiredService<DunningDraftService>().Returns(draftService);
 
         var manager = new DunningManager(dunningRepo);
         var svc = new DunningAppService(dunningRepo, manager) { LazyServiceProvider = lazy };
@@ -81,7 +83,9 @@ public class UpstreamBatch70ParityTests
         result.CreatedCount.ShouldBe(1);
         result.TotalOverdueAmount.ShouldBe(360m);
         inserted.ShouldHaveSingleItem();
-        inserted[0].OverduePayments.Single().OutstandingAmount.ShouldBe(360m);
+        inserted[0].Currency.ShouldBe("USD");
+        inserted[0].ConversionRate.ShouldBe(4.5m);
+        inserted[0].OverduePayments.Single().OutstandingAmount.ShouldBe(80m);
     }
 
     [Fact]

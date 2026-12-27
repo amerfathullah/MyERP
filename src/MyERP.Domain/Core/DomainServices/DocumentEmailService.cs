@@ -169,10 +169,11 @@ public class DocumentEmailService : DomainService
     /// <summary>
     /// Send a generic document email with custom subject/body (no template).
     /// </summary>
-    public async Task SendCustomEmailAsync(string recipientEmail, string subject, string body,
+    /// <returns>False when the mail server refused the message.</returns>
+    public async Task<bool> SendCustomEmailAsync(string recipientEmail, string subject, string body,
         byte[]? attachment = null, string? attachmentName = null, string[]? ccEmails = null)
     {
-        await SendEmailAsync(recipientEmail, subject, body, attachment, attachmentName, ccEmails);
+        return await SendEmailAsync(recipientEmail, subject, body, attachment, attachmentName, ccEmails);
     }
 
     private async Task<EmailTemplate> ResolveTemplateAsync(string documentType, Guid? templateId)
@@ -218,7 +219,7 @@ public class DocumentEmailService : DomainService
         return text;
     }
 
-    private async Task SendEmailAsync(string recipientEmail, string subject, string body,
+    private async Task<bool> SendEmailAsync(string recipientEmail, string subject, string body,
         byte[]? attachment = null, string? attachmentName = null, string[]? ccEmails = null)
     {
         if (string.IsNullOrWhiteSpace(recipientEmail))
@@ -232,16 +233,21 @@ public class DocumentEmailService : DomainService
                 to: recipientEmail,
                 subject: subject,
                 body: body,
-                isBodyHtml: true);
+                isBodyHtml: true,
+                additionalEmailSendingArgs: ccEmails is { Length: > 0 }
+                    ? new AdditionalEmailSendingArgs { CC = ccEmails.ToList() }
+                    : null);
 
             // Note: ABP IEmailSender doesn't natively support attachments in the simple overload.
             // For attachment support, use MailKit directly or ABP's MailMessage overload.
             // In production: inject ISmtpEmailSender and build MailMessage with attachments.
+            return true;
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Failed to send email to {Recipient}: {Subject}", recipientEmail, subject);
             // Email failure should not block business operations — soft failure
+            return false;
         }
     }
 }

@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using MyERP.Accounting.Entities;
 using MyERP.Core;
+using MyERP.Sales.DomainServices;
 using MyERP.Sales.Entities;
 using Volo.Abp.BackgroundJobs;
 using Volo.Abp.DependencyInjection;
@@ -12,23 +15,26 @@ namespace MyERP.Sales.BackgroundJobs;
 
 /// <summary>
 /// Background job that syncs payment status on submitted Dunning notices.
-/// Automatically resolves Dunning documents when all underlying invoices have been paid.
+/// Catches what no payment event reports, such as credit notes, journals and reconciliations.
 /// Per ERPNext: dunning.update_dunning_status (daily scheduler).
 /// </summary>
 public class DunningStatusSyncJob : AsyncBackgroundJob<DunningStatusSyncJobArgs>, ITransientDependency
 {
     private readonly IRepository<Dunning, Guid> _dunningRepository;
     private readonly IRepository<SalesInvoice, Guid> _salesInvoiceRepository;
+    private readonly IRepository<PaymentScheduleEntry, Guid>? _paymentScheduleRepository;
     private readonly ILogger<DunningStatusSyncJob> _logger;
 
     public DunningStatusSyncJob(
         IRepository<Dunning, Guid> dunningRepository,
         IRepository<SalesInvoice, Guid> salesInvoiceRepository,
-        ILogger<DunningStatusSyncJob> logger)
+        ILogger<DunningStatusSyncJob> logger,
+        IRepository<PaymentScheduleEntry, Guid>? paymentScheduleRepository = null)
     {
         _dunningRepository = dunningRepository;
         _salesInvoiceRepository = salesInvoiceRepository;
         _logger = logger;
+        _paymentScheduleRepository = paymentScheduleRepository;
     }
 
     public override async Task ExecuteAsync(DunningStatusSyncJobArgs args)
@@ -40,55 +46,46 @@ public class DunningStatusSyncJob : AsyncBackgroundJob<DunningStatusSyncJobArgs>
         var query = detailsQuery != null && detailsQuery.Any()
             ? detailsQuery
             : await _dunningRepository.GetQueryableAsync();
-        var submittedDunnings = query
-            .Where(d => d.CompanyId == args.CompanyId && d.Status == DocumentStatus.Submitted)
+        var companyDunnings = query
+            .Where(d => d.CompanyId == args.CompanyId
+                && (d.Status == DocumentStatus.Submitted || d.Status == DocumentStatus.Posted))
             .ToList();
 
-        if (!submittedDunnings.Any())
+        // Never resolve a notice whose overdue payments are empty/unloaded, unless it carries charges.
+        var unresolved = companyDunnings
+            .Where(d => d.Status == DocumentStatus.Submitted && (d.OverduePayments.Any() || d.DunningAmount > 0))
+            .ToList();
+        if (unresolved.Count == 0)
             return;
 
-        var invoiceIds = submittedDunnings
+        var customerIds = unresolved.Select(d => d.CustomerId).ToHashSet();
+        var candidates = companyDunnings.Where(d => customerIds.Contains(d.CustomerId)).ToList();
+        var invoiceIds = candidates
             .SelectMany(d => d.OverduePayments)
             .Select(p => p.SalesInvoiceId)
             .Distinct()
             .ToList();
+        var invoices = (await _salesInvoiceRepository.GetQueryableAsync())
+            .Where(i => invoiceIds.Contains(i.Id))
+            .ToDictionary(i => i.Id);
+        var schedules = _paymentScheduleRepository == null
+            ? new Dictionary<Guid, IReadOnlyList<PaymentScheduleEntry>>()
+            : (await _paymentScheduleRepository.GetQueryableAsync())
+                .Where(s => s.ParentType == "SalesInvoice" && invoiceIds.Contains(s.ParentId))
+                .ToList()
+                .GroupBy(s => s.ParentId)
+                .ToDictionary(g => g.Key, g => (IReadOnlyList<PaymentScheduleEntry>)g.ToList());
 
-        var invQuery = await _salesInvoiceRepository.GetQueryableAsync();
-        var invoices = invoiceIds.Count == 0
-            ? new System.Collections.Generic.List<SalesInvoice>()
-            : invQuery
-                .Where(i => invoiceIds.Contains(i.Id))
-                .ToList();
-
-        var resolvedCount = 0;
-        foreach (var dunning in submittedDunnings)
-        {
-            // Never vacuously resolve a dunning notice whose overdue payment lines are empty/unloaded
-            // unless it carries a non-zero dunning fee that has been fully paid.
-            if (!dunning.OverduePayments.Any() && dunning.DunningAmount <= 0)
-                continue;
-
-            var allPaid = true;
-            foreach (var payment in dunning.OverduePayments)
-            {
-                var inv = invoices.FirstOrDefault(i => i.Id == payment.SalesInvoiceId);
-                if (inv == null || inv.OutstandingAmount > 0)
-                {
-                    allPaid = false;
-                    break;
-                }
-            }
-
-            if (allPaid && dunning.UnpaidDunningAmount <= 0)
-            {
-                dunning.Resolve();
-                await _dunningRepository.UpdateAsync(dunning);
-                resolvedCount++;
-            }
-        }
+        var changed = DunningManager.RefreshResolutions(
+            unresolved,
+            candidates,
+            d => DunningManager.HasUnpaidOverduePayments(d, invoices, schedules),
+            _ => false);
+        foreach (var dunning in changed)
+            await _dunningRepository.UpdateAsync(dunning);
 
         _logger.LogInformation("DunningStatusSyncJob: Resolved {Count} of {Total} dunning notices for company {CompanyId}",
-            resolvedCount, submittedDunnings.Count, args.CompanyId);
+            changed.Count, unresolved.Count, args.CompanyId);
     }
 }
 

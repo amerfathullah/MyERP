@@ -11,6 +11,7 @@ using MyERP.HumanResources.Entities;
 using MyERP.Inventory.BackgroundJobs;
 using MyERP.Inventory.DomainServices;
 using MyERP.Inventory.Entities;
+using MyERP.Sales;
 using MyERP.Sales.BackgroundJobs;
 using MyERP.Sales.Entities;
 using NSubstitute;
@@ -172,7 +173,7 @@ public class UpstreamBatch216ParityTests
     }
 
     [Fact]
-    public async Task AutoDunningJob_CountsOverdueDaysFromLastPaidDunning_Pr71704()
+    public async Task AutoDunningJob_ChargesInterestFromLastPaidDunning_Pr71704()
     {
         var companyId = Guid.NewGuid();
         var customerId = Guid.NewGuid();
@@ -189,7 +190,7 @@ public class UpstreamBatch216ParityTests
         si.Submit();
         si.Post();
 
-        // Resolved (Completed) prior paid dunning from 12 days ago -> new dunning must be Level 2 with 12 overdue days (not 40)
+        // Resolved (Completed) prior paid dunning from 12 days ago -> new dunning must be Level 2 and charge interest from that notice on
         var paidDunning = new Dunning(Guid.NewGuid(), companyId, customerId, lastPaidDunningDate, 1)
         {
             DunningFee = 50m,
@@ -205,19 +206,22 @@ public class UpstreamBatch216ParityTests
 
         var inserted = new List<Dunning>();
         var dunningRepo = Substitute.For<IRepository<Dunning, Guid>>();
-        dunningRepo.WithDetailsAsync(Arg.Any<Expression<Func<Dunning, object>>[]>())
-            .Returns(Task.FromResult(new[] { paidDunning }.AsQueryable()));
+        dunningRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { paidDunning }.AsQueryable()));
         dunningRepo.InsertAsync(Arg.Do<Dunning>(d => inserted.Add(d)), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(ci => Task.FromResult(ci.Arg<Dunning>()));
 
         var guidGen = Substitute.For<IGuidGenerator>();
         guidGen.Create().Returns(_ => Guid.NewGuid());
 
-        var job = new AutoDunningJob(siRepo, dunningRepo, guidGen, NullLogger<AutoDunningJob>.Instance);
+        var job = new AutoDunningJob(
+            DunningTestFactory.CreateDraftService(dunningRepo, siRepo),
+            dunningRepo,
+            NullLogger<AutoDunningJob>.Instance);
         await job.ExecuteAsync(new AutoDunningJobArgs { CompanyId = companyId, AsOfDate = today });
 
         inserted.Count.ShouldBe(1);
         inserted[0].DunningLevel.ShouldBe(2);
-        inserted[0].OverduePayments.Single().OverdueDays.ShouldBe(12);
+        inserted[0].OverduePayments.Single().OverdueDays.ShouldBe(40);
+        inserted[0].OverduePayments.Single().InterestFrom.ShouldBe(lastPaidDunningDate);
     }
 }

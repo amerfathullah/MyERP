@@ -27,7 +27,7 @@ namespace MyERP.Domain.Tests;
 /// <summary>
 /// Batch 229 parity tests covering:
 /// - ERPNext PR #72064: SalesTeamService allows Group SalesPerson while still rejecting Disabled SalesPerson
-/// - Closed/timestamped FiscalYear posting guards in InvoiceDiscountingAppService and DunningAppService
+/// - Closed/timestamped FiscalYear posting guard in InvoiceDiscountingAppService
 /// </summary>
 public class UpstreamBatch229ParityTests
 {
@@ -135,88 +135,5 @@ public class UpstreamBatch229ParityTests
             LoanPeriodDays = 30,
         }));
         ex.Code.ShouldBe(MyERPDomainErrorCodes.FiscalYearClosed);
-    }
-
-    [Fact]
-    public async Task DunningAppService_SubmitAsync_RejectsClosedFiscalYearAndAcceptsTimestampedLastDay()
-    {
-        var companyId = Guid.NewGuid();
-        var customerId = Guid.NewGuid();
-        var incomeAcctId = Guid.NewGuid();
-        var receivableAcctId = Guid.NewGuid();
-        var postingDate = new DateTime(2026, 12, 31, 17, 45, 0);
-
-        var company = new Company(companyId, "Dunning FY Co")
-        {
-            DefaultIncomeAccountId = incomeAcctId,
-            DefaultReceivableAccountId = receivableAcctId,
-        };
-
-        var closedFy = new FiscalYear(Guid.NewGuid(), companyId, "FY2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31))
-        {
-            IsClosed = true,
-        };
-
-        var dunningId = Guid.NewGuid();
-        var dunning = new Dunning(dunningId, companyId, customerId, postingDate, 1)
-        {
-            DunningFee = 50m,
-            IncomeAccountId = incomeAcctId,
-        };
-        dunning.AddOverduePayment(Guid.NewGuid(), 500m, new DateTime(2026, 11, 1), 60);
-
-        var dunningRepo = Substitute.For<IRepository<Dunning, Guid>>();
-        dunningRepo.WithDetailsAsync().Returns(Task.FromResult(new[] { dunning }.AsQueryable()));
-        dunningRepo.GetQueryableAsync().Returns(Task.FromResult(Array.Empty<Dunning>().AsQueryable()));
-
-        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
-        companyRepo.GetAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
-
-        var fyRepo = Substitute.For<IRepository<FiscalYear, Guid>>();
-        fyRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { closedFy }.AsQueryable()));
-
-        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
-        var activityRepo = Substitute.For<IRepository<DocumentActivityLog, Guid>>();
-
-        var guidGen = Substitute.For<IGuidGenerator>();
-        guidGen.Create().Returns(_ => Guid.NewGuid());
-        var currentUser = Substitute.For<ICurrentUser>();
-        var mapper = Substitute.For<IObjectMapper>();
-        mapper.Map<Dunning, DunningDto>(Arg.Any<Dunning>())
-            .Returns(ci => new DunningDto { Id = ci.Arg<Dunning>().Id });
-
-        var lazy = Substitute.For<IAbpLazyServiceProvider>();
-        lazy.LazyGetRequiredService<IRepository<Company, Guid>>().Returns(companyRepo);
-        lazy.LazyGetRequiredService<IRepository<FiscalYear, Guid>>().Returns(fyRepo);
-        lazy.LazyGetRequiredService<IRepository<JournalEntry, Guid>>().Returns(jeRepo);
-        lazy.LazyGetRequiredService<IRepository<DocumentActivityLog, Guid>>().Returns(activityRepo);
-        lazy.LazyGetRequiredService<IGuidGenerator>().Returns(guidGen);
-        lazy.LazyGetRequiredService<ICurrentUser>().Returns(currentUser);
-        lazy.LazyGetService<IObjectMapper>(Arg.Any<Func<IServiceProvider, object>>()).Returns(mapper);
-        lazy.LazyGetService<IObjectMapper>().Returns(mapper);
-        lazy.LazyGetRequiredService<IObjectMapper>().Returns(mapper);
-
-        var svc = new DunningAppService(dunningRepo, new DunningManager(dunningRepo)) { LazyServiceProvider = lazy };
-
-        // Closed FY must be rejected
-        var closedEx = await Should.ThrowAsync<BusinessException>(() => svc.SubmitAsync(dunningId));
-        closedEx.Code.ShouldBe(MyERPDomainErrorCodes.FiscalYearClosed);
-
-        // Open FY ending Dec 31 00:00:00 must match timestamped Dec 31 17:45:00
-        var openFy = new FiscalYear(Guid.NewGuid(), companyId, "FY2026-OPEN", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31));
-        fyRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { openFy }.AsQueryable()));
-
-        var freshDunningId = Guid.NewGuid();
-        var freshDunning = new Dunning(freshDunningId, companyId, customerId, postingDate, 1)
-        {
-            DunningFee = 50m,
-            IncomeAccountId = incomeAcctId,
-        };
-        freshDunning.AddOverduePayment(Guid.NewGuid(), 500m, new DateTime(2026, 11, 1), 60);
-        dunningRepo.WithDetailsAsync().Returns(Task.FromResult(new[] { freshDunning }.AsQueryable()));
-
-        var dto = await svc.SubmitAsync(freshDunningId);
-        dto.Id.ShouldBe(freshDunningId);
-        await jeRepo.Received(1).InsertAsync(Arg.Is<JournalEntry>(j => j.FiscalYearId == openFy.Id), Arg.Any<bool>(), Arg.Any<CancellationToken>());
     }
 }

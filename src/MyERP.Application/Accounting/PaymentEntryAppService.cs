@@ -1079,24 +1079,18 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                     ReferenceType = "PaymentEntry",
                     ReferenceId = pe.Id,
                 };
-                var bankAccount = pe.PaymentType == PaymentType.Receive
+                var partyAccount = pe.PaymentType == PaymentType.Receive
                     ? pe.PaidFromAccountId : pe.PaidToAccountId;
 
                 foreach (var tax in pe.Taxes.Where(t => !t.IsExchangeGainLoss && t.TaxAmount != 0))
                 {
+                    // The main journal books the whole bank amount against the party, so every charge
+                    // comes back off the party account, whether or not the paid amount includes it.
                     var isDebit = tax.IsDebit(pe.PaymentType.ToString());
-                    if (isDebit)
-                    {
-                        taxJe.AddLine(tax.AccountId, tax.BaseTaxAmount, true, tax.Description ?? "Payment Tax");
-                        if (!tax.IncludedInPaidAmount)
-                            taxJe.AddLine(bankAccount, tax.BaseTaxAmount, false, "Payment Tax Contra");
-                    }
-                    else
-                    {
-                        taxJe.AddLine(tax.AccountId, tax.BaseTaxAmount, false, tax.Description ?? "Payment Tax");
-                        if (!tax.IncludedInPaidAmount)
-                            taxJe.AddLine(bankAccount, tax.BaseTaxAmount, true, "Payment Tax Contra");
-                    }
+                    taxJe.AddLineWithDimensions(tax.AccountId, tax.BaseTaxAmount, isDebit,
+                        tax.CostCenterId ?? pe.CostCenterId ?? advanceCompany.DefaultCostCenterId, pe.ProjectId, null, tax.Description ?? "Payment Tax");
+                    taxJe.AddLineWithDimensions(partyAccount, tax.BaseTaxAmount, !isDebit,
+                        pe.CostCenterId, pe.ProjectId, null, "Payment Tax Contra");
                 }
 
                 if (taxJe.Lines.Any())
@@ -2263,6 +2257,8 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 var d = (await dunningRepo.WithDetailsAsync()).FirstOrDefault(x => x.Id == documentId)
                     ?? await dunningRepo.GetAsync(documentId);
 
+                Sales.Entities.Dunning.ValidateDunningNotSupersededForPayment(
+                    d.Id.ToString(), d.SupersededById?.ToString());
                 if (d.Status != Core.DocumentStatus.Submitted)
                     throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
@@ -2379,7 +2375,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                         AddDeductTax = TaxAddDeduct.Add,
                         TaxAmount = unpaidCharges,
                         BaseTaxAmount = Math.Round(unpaidCharges * partyExchangeRate, 2),
-                        IncludedInPaidAmount = false,
+                        IncludedInPaidAmount = true, // the paid amount above already covers the charges
                         DunningId = d.Id,
                         CostCenterId = d.CostCenterId,
                         Description = $"Dunning Level {d.DunningLevel} Charges"
@@ -2812,6 +2808,11 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         foreach (var tax in pe.Taxes.Where(t => t.DunningId.HasValue && t.DunningId.Value != Guid.Empty))
         {
             idx++;
+            if (dunnings.TryGetValue(tax.DunningId!.Value, out var superseded))
+            {
+                Sales.Entities.Dunning.ValidateDunningNotSupersededForPayment(
+                    superseded.Id.ToString(), superseded.SupersededById?.ToString());
+            }
             if (!dunnings.TryGetValue(tax.DunningId!.Value, out var dunning) || dunning.Status != Core.DocumentStatus.Submitted)
             {
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)

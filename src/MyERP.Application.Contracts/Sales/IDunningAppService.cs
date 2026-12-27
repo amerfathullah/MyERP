@@ -12,7 +12,10 @@ public interface IDunningAppService : IApplicationService
     Task<PagedResultDto<DunningDto>> GetListAsync(CompanyFilteredPagedRequestDto input);
     Task<DunningDto> GetAsync(Guid id);
     Task<List<DunningOverduePaymentDto>> GetUnpaidOverduePaymentsAsync(Guid id, bool inAccountCurrency = false);
+    Task<List<OverduePaymentLookupDto>> GetOverduePaymentsAsync(GetOverduePaymentsInput input);
     Task<DunningDto> CreateAsync(CreateDunningDto input);
+    Task<DunningDto> UpdateAsync(Guid id, UpdateDunningDto input);
+    Task DeleteAsync(Guid id);
     Task<DunningDto> CreateFromSalesInvoiceAsync(Guid salesInvoiceId, List<Guid>? paymentScheduleIds = null);
     Task<DunningDto> SubmitAsync(Guid id);
     Task<DunningDto> ResolveAsync(Guid id);

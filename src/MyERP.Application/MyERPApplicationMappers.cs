@@ -1016,11 +1016,14 @@ public partial class SupplierScorecardMapper : MapperBase<Purchasing.Entities.Su
 public partial class DunningMapper : MapperBase<Sales.Entities.Dunning, Sales.DunningDto>
 {
     [MapperIgnoreTarget(nameof(Sales.DunningDto.OverduePaymentCount))]
-    [MapperIgnoreTarget(nameof(Sales.DunningDto.OverduePayments))]
+    [MapperIgnoreTarget(nameof(Sales.DunningDto.DunningTypeName))]
     public override partial Sales.DunningDto Map(Sales.Entities.Dunning source);
     [MapperIgnoreTarget(nameof(Sales.DunningDto.OverduePaymentCount))]
-    [MapperIgnoreTarget(nameof(Sales.DunningDto.OverduePayments))]
-    public override partial void Map(Sales.Entities.Dunning source, Sales.DunningDto destination);
+    [MapperIgnoreTarget(nameof(Sales.DunningDto.DunningTypeName))]
+    public override partial void Map(Sales.Entities.Dunning source, Sales.DunningDto destination);
+
+    [MapperIgnoreTarget(nameof(Sales.DunningOverduePaymentDto.InvoiceNumber))]
+    private partial Sales.DunningOverduePaymentDto MapOverduePayment(Sales.Entities.DunningOverduePayment source);
 
     public override void AfterMap(Sales.Entities.Dunning source, Sales.DunningDto destination)
         => destination.OverduePaymentCount = source.OverduePayments.Count;

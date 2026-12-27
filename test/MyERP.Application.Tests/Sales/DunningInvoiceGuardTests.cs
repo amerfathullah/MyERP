@@ -14,8 +14,7 @@ namespace MyERP.Sales;
 /// <summary>
 /// Regression coverage for a real gap found while reading dunning.py: DunningAppService.CreateAsync
 /// took every overdue-payment row's SalesInvoiceId/OutstandingAmount fully from client input, with
-/// nothing re-fetched or verified server-side — and Submit() posts a GL entry (DR Receivable / CR
-/// Income) off the resulting GrandTotal. An unchecked row could reference another customer's
+/// nothing re-fetched or verified server-side. An unchecked row could reference another customer's
 /// invoice, an invoice from a different company, or an unsubmitted invoice with no error.
 /// </summary>
 public abstract class DunningInvoiceGuardTests<TStartupModule> : MyERPApplicationTestBase<TStartupModule>

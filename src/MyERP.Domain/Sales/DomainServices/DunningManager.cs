@@ -12,15 +12,13 @@ using Volo.Abp.Domain.Services;
 namespace MyERP.Sales.DomainServices;
 
 /// <summary>
-/// Dunning Manager — enforces level sequencing, interest calculation, and auto-resolution.
+/// Dunning Manager — levels, interest, and resolution of dunning notices.
 /// 
 /// Per ERPNext dunning.py:
-/// - Level sequencing: must have Level N before Level N+1 (determined by counting existing submitted dunnings)
+/// - Level: one more than the notices already sent for the same installment
 /// - Interest formula: rate / 100 / 365 × overdue_days × outstanding (per invoice)
 /// - Fee: flat amount per dunning level (from Dunning Type configuration)
 /// - Auto-resolve: when ALL linked invoices are fully paid, dunning auto-resolves
-/// 
-/// Per DO-NOT: "Skip dunning level sequencing (must have Level N before Level N+1)"
 /// </summary>
 public class DunningManager : DomainService
 {
@@ -32,42 +30,129 @@ public class DunningManager : DomainService
     }
 
     /// <summary>
-    /// Determines the correct dunning level for a new dunning based on existing submitted dunnings for the customer.
-    /// Per ERPNext set_dunning_level: count of existing submitted dunnings for the customer + 1.
+    /// Sets the levels of a notice from the notices already sent for the same payments
+    /// (dunning.py: set_dunning_level). Resolved notices count, cancelled and draft ones do not.
     /// </summary>
-    public async Task<int> DetermineDunningLevelAsync(Guid customerId, Guid companyId, Guid? tenantId)
+    public async Task ApplyLevelsAsync(Dunning dunning)
     {
-        var query = await _dunningRepository.GetQueryableAsync();
-        var existingCount = query
-            .Count(d => d.CustomerId == customerId
-                     && d.CompanyId == companyId
-                     && d.Status == DocumentStatus.Submitted);
+        if (!dunning.OverduePayments.Any())
+            return;
 
-        return existingCount + 1;
+        var invoiceIds = dunning.OverduePayments.Select(p => p.SalesInvoiceId).Distinct().ToList();
+        var query = await _dunningRepository.GetQueryableAsync();
+        var earlier = query
+            .Where(d => d.CompanyId == dunning.CompanyId
+                     && d.Id != dunning.Id
+                     && (d.Status == DocumentStatus.Submitted || d.Status == DocumentStatus.Posted)
+                     && d.OverduePayments.Any(p => invoiceIds.Contains(p.SalesInvoiceId)))
+            .ToList();
+        dunning.ApplyLevels(row => CountEarlierNotices(earlier, row.SalesInvoiceId, row.PaymentScheduleId));
     }
 
     /// <summary>
-    /// Validates that level sequencing is respected.
-    /// Level N requires at least (N-1) submitted dunnings for the customer to exist.
-    /// Level 1 is always allowed.
+    /// Counts notices sent for a payment. A notice for the whole invoice also covers its installments.
     /// </summary>
-    public async Task ValidateLevelSequencingAsync(Guid customerId, Guid companyId, int proposedLevel, Guid? tenantId)
+    public static int CountEarlierNotices(IEnumerable<Dunning> earlier, Guid salesInvoiceId, Guid? paymentScheduleId)
+        => earlier.Count(d => d.OverduePayments.Any(p => p.SalesInvoiceId == salesInvoiceId
+            && (p.PaymentScheduleId == paymentScheduleId || p.PaymentScheduleId == null)));
+
+    /// <summary>Last paid notice date of a payment, falling back to a notice for the whole invoice.</summary>
+    public static DateTime? FindPaidDunningDate(
+        IReadOnlyDictionary<(Guid SalesInvoiceId, Guid? PaymentScheduleId), DateTime> paidDates,
+        Guid salesInvoiceId,
+        Guid? paymentScheduleId)
     {
-        if (proposedLevel <= 1) return;
+        if (paidDates.TryGetValue((salesInvoiceId, paymentScheduleId), out var date))
+            return date;
+        return paidDates.TryGetValue((salesInvoiceId, null), out date) ? date : null;
+    }
 
-        var query = await _dunningRepository.GetQueryableAsync();
-        var existingSubmittedCount = query
-            .Count(d => d.CustomerId == customerId
-                     && d.CompanyId == companyId
-                     && d.Status == DocumentStatus.Submitted);
-
-        if (existingSubmittedCount < proposedLevel - 1)
+    /// <summary>
+    /// Whether any payment on the notice is still owed, going by live invoice and installment balances.
+    /// </summary>
+    public static bool HasUnpaidOverduePayments(
+        Dunning dunning,
+        IReadOnlyDictionary<Guid, SalesInvoice> invoices,
+        IReadOnlyDictionary<Guid, IReadOnlyList<PaymentScheduleEntry>> schedulesByInvoice)
+    {
+        foreach (var row in dunning.OverduePayments)
         {
-            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                .WithData("reason", $"Dunning Level {proposedLevel} requires Level {proposedLevel - 1} to exist first")
-                .WithData("currentMaxLevel", existingSubmittedCount)
-                .WithData("proposedLevel", proposedLevel);
+            if (!invoices.TryGetValue(row.SalesInvoiceId, out var invoice)
+                || invoice.Status == DocumentStatus.Draft
+                || invoice.Status == DocumentStatus.Cancelled)
+                continue;
+
+            var schedules = schedulesByInvoice.TryGetValue(invoice.Id, out var list)
+                ? list
+                : Array.Empty<PaymentScheduleEntry>();
+            if (GetCurrentOverdueOutstanding(row, invoice, schedules, dunning.Currency) > 0m)
+                return true;
         }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Finds a paid later notice that covers every payment and at least the charges of <paramref name="dunning"/>
+    /// (dunning.py: get_settled_successor).
+    /// </summary>
+    public static Dunning? FindSettledSuccessor(
+        Dunning dunning,
+        IEnumerable<Dunning> customerDunnings,
+        Func<Dunning, bool> hasUnpaidOverduePayments)
+    {
+        var later = customerDunnings
+            .Where(d => d.Id != dunning.Id
+                     && d.CustomerId == dunning.CustomerId
+                     && d.CompanyId == dunning.CompanyId
+                     && string.Equals(d.Currency, dunning.Currency, StringComparison.OrdinalIgnoreCase)
+                     && (d.PostingDate.Date > dunning.PostingDate.Date
+                         || (d.PostingDate.Date == dunning.PostingDate.Date && d.CreationTime > dunning.CreationTime)))
+            .OrderBy(d => d.CreationTime)
+            .ToList();
+        if (later.Count == 0)
+            return null;
+
+        var successorId = Dunning.FindSettledSuccessorDunning(
+            dunning.Id,
+            dunning.PostingDate,
+            dunning.DunningAmount,
+            PaymentKeys(dunning),
+            later.Select(d => new DunningSuccessorCandidate(
+                d.Id,
+                d.Id.ToString(),
+                d.PostingDate,
+                d.DunningAmount,
+                IsSubmitted: d.Status is DocumentStatus.Submitted or DocumentStatus.Posted,
+                IsSettled: Math.Round(d.UnpaidDunningAmount, 2) <= 0m && !hasUnpaidOverduePayments(d),
+                PaymentKeys(d))));
+        return successorId == null ? null : later.First(d => d.Id.ToString() == successorId);
+
+        static HashSet<Guid> PaymentKeys(Dunning d)
+            => d.OverduePayments.Select(p => p.PaymentScheduleId ?? p.SalesInvoiceId).ToHashSet();
+    }
+
+    /// <summary>
+    /// Brings the status of <paramref name="toRefresh"/> in line with what is still owed.
+    /// Notices are taken latest first, so a notice settled in this run can supersede earlier ones.
+    /// </summary>
+    /// <returns>Notices whose status or successor changed.</returns>
+    public static List<Dunning> RefreshResolutions(
+        IEnumerable<Dunning> toRefresh,
+        IReadOnlyCollection<Dunning> customerDunnings,
+        Func<Dunning, bool> hasUnpaidOverduePayments,
+        Func<Dunning, bool> respectManualResolution)
+    {
+        var changed = new List<Dunning>();
+        foreach (var dunning in toRefresh.OrderByDescending(d => d.PostingDate).ThenByDescending(d => d.CreationTime))
+        {
+            var successor = FindSettledSuccessor(dunning, customerDunnings, hasUnpaidOverduePayments);
+            if (dunning.RefreshResolution(
+                    hasUnpaidOverduePayments(dunning), successor?.Id, respectManualResolution(dunning)))
+                changed.Add(dunning);
+        }
+
+        return changed;
     }
 
     /// <summary>
@@ -113,23 +198,31 @@ public class DunningManager : DomainService
             .ThenByDescending(d => d.CreationTime)
             .ToList();
 
-        foreach (var dunning in earlierDunnings)
+        foreach (var (key, date) in GetPaidDunningDates(earlierDunnings))
         {
-            if (Math.Round(dunning.PaidDunningAmount, 2) < Math.Round(dunning.DunningAmount, 2))
-                continue;
-
-            foreach (var row in dunning.OverduePayments)
-            {
-                if (!invoiceIdSet.Contains(row.SalesInvoiceId))
-                    continue;
-
-                var key = (row.SalesInvoiceId, row.PaymentScheduleId);
-                if (!result.ContainsKey(key))
-                {
-                    result[key] = dunning.PostingDate;
-                }
-            }
+            if (invoiceIdSet.Contains(key.SalesInvoiceId))
+                result[key] = date;
         }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Latest notice date per payment whose charges were paid in full. Interest up to that date is collected
+    /// already (dunning.py: get_paid_dunning_dates).
+    /// </summary>
+    public static Dictionary<(Guid SalesInvoiceId, Guid? PaymentScheduleId), DateTime> GetPaidDunningDates(
+        IEnumerable<Dunning> submittedDunnings)
+    {
+        var result = new Dictionary<(Guid SalesInvoiceId, Guid? PaymentScheduleId), DateTime>();
+        var paid = submittedDunnings
+            .Where(d => d.InterestAmount > 0m
+                && Math.Round(d.PaidDunningAmount, 2) >= Math.Round(d.DunningAmount, 2))
+            .OrderByDescending(d => d.PostingDate)
+            .ThenByDescending(d => d.CreationTime);
+        foreach (var dunning in paid)
+        foreach (var row in dunning.OverduePayments)
+            result.TryAdd((row.SalesInvoiceId, row.PaymentScheduleId), dunning.PostingDate);
 
         return result;
     }
@@ -170,34 +263,8 @@ public class DunningManager : DomainService
         string defaultPartyAccountCurrency,
         IReadOnlyDictionary<Guid, string?>? accountCurrencies = null)
     {
-        if (dunning.Status != DocumentStatus.Submitted)
-            return false;
-
-        foreach (var row in dunning.OverduePayments)
-        {
-            if (!invoices.TryGetValue(row.SalesInvoiceId, out var si))
-                continue;
-            if (si.Status == DocumentStatus.Draft || si.Status == DocumentStatus.Cancelled)
-                continue;
-
-            var partyAccountCurrency = (accountCurrencies != null
-                    && si.DebitToAccountId != Guid.Empty
-                    && accountCurrencies.TryGetValue(si.DebitToAccountId, out var accCurr)
-                    && !string.IsNullOrWhiteSpace(accCurr))
-                ? accCurr!
-                : defaultPartyAccountCurrency;
-
-            var invSchedules = schedulesByInvoice.TryGetValue(si.Id, out var list)
-                ? list
-                : Array.Empty<PaymentScheduleEntry>();
-
-            var currentOutstanding = GetCurrentOverdueOutstanding(
-                row, si, invSchedules, partyAccountCurrency, inAccountCurrency: false);
-            if (currentOutstanding > 0m)
-                return false;
-        }
-
-        return true;
+        return dunning.Status == DocumentStatus.Submitted
+            && !HasUnpaidOverduePayments(dunning, invoices, schedulesByInvoice);
     }
 
     /// <summary>

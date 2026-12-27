@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
-import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
+import { LocalizationPipe, LocalizationService, PermissionService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { DunningService } from '../../proxy/sales/dunning.service';
 import type { DunningDto, DunningOverduePaymentDto } from '../../proxy/sales/models';
@@ -23,7 +23,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
         <div class="card mb-3"><div class="card-body">
           <div class="row">
             <div class="col-md-3"><strong>{{ '::Customer' | abpLocalization }}:</strong> {{ d.customerName }}</div>
-            <div class="col-md-2"><strong>{{ '::Level' | abpLocalization }}:</strong> <span class="badge bg-warning">Level {{ d.dunningLevel }}</span></div>
+            <div class="col-md-2"><strong>{{ '::Level' | abpLocalization }}:</strong> <span class="badge bg-warning">{{ d.dunningLevel }}</span></div>
             <div class="col-md-2"><strong>{{ '::Date' | abpLocalization }}:</strong> {{ d.postingDate | date:'dd/MM/yyyy' }}</div>
             <div class="col-md-2"><strong>{{ '::Fee' | abpLocalization }}:</strong> {{ d.currency || 'MYR' }} {{ d.dunningFee | number:'1.2-2' }}</div>
             <div class="col-md-3">
@@ -37,10 +37,20 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
             <div class="col-md-4"><strong>{{ '::Interest' | abpLocalization }}:</strong> {{ d.currency || 'MYR' }} {{ d.interestAmount | number:'1.2-2' }}</div>
             <div class="col-md-4"><strong>{{ '::GrandTotal' | abpLocalization }}:</strong> <span class="fw-bold">{{ d.currency || 'MYR' }} {{ d.grandTotal | number:'1.2-2' }}</span></div>
           </div>
+          <div class="row mt-2">
+            <div class="col-md-4"><strong>{{ '::DunningType' | abpLocalization }}:</strong> {{ d.dunningTypeName || '—' }}</div>
+            <div class="col-md-4"><strong>{{ '::InterestRatePA' | abpLocalization }}:</strong> {{ d.rateOfInterest | number:'1.2-2' }}%</div>
+          </div>
+          @if (d.supersededById) {
+            <div class="alert alert-info mt-3 mb-0 py-2">
+              {{ '::DunningSettledByLaterNotice' | abpLocalization }}
+              <a [routerLink]="['/sales/dunnings', d.supersededById]">{{ '::ViewDunning' | abpLocalization }}</a>
+            </div>
+          }
           @if ((d.dunningAmount ?? 0) > 0) {
             <div class="row mt-2 text-muted small">
-              <div class="col-md-4"><strong>{{ '::Paid' | abpLocalization }}:</strong> {{ d.currency || 'MYR' }} {{ d.paidDunningAmount | number:'1.2-2' }}</div>
-              <div class="col-md-4"><strong>{{ '::Outstanding' | abpLocalization }}:</strong> {{ d.currency || 'MYR' }} {{ d.unpaidDunningAmount | number:'1.2-2' }}</div>
+              <div class="col-md-4"><strong>{{ '::ChargesPaid' | abpLocalization }}:</strong> {{ d.currency || 'MYR' }} {{ d.paidDunningAmount | number:'1.2-2' }}</div>
+              <div class="col-md-4"><strong>{{ '::UnpaidCharges' | abpLocalization }}:</strong> {{ d.currency || 'MYR' }} {{ d.unpaidDunningAmount | number:'1.2-2' }}</div>
             </div>
           }
           @if (d.emailSentAt) {
@@ -50,15 +60,27 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
           }
           @if (d.status === 0) {
             <div class="mt-3 d-flex gap-2">
-              <button class="btn btn-sm btn-primary" [disabled]="actionLoading()" (click)="action('submit')"><i class="fa fa-paper-plane me-1"></i>{{ '::Submit' | abpLocalization }}</button>
+              @if (can('Submit')) {
+                <button class="btn btn-sm btn-primary" [disabled]="actionLoading()" (click)="action('submit')"><i class="fa fa-paper-plane me-1"></i>{{ '::Submit' | abpLocalization }}</button>
+              }
+              @if (can('Edit')) {
+                <a class="btn btn-sm btn-outline-primary" [routerLink]="['/sales/dunnings', d.id, 'edit']"><i class="fa fa-edit me-1"></i>{{ '::Edit' | abpLocalization }}</a>
+              }
+              @if (can('Delete')) {
+                <button class="btn btn-sm btn-outline-danger" [disabled]="actionLoading()" (click)="deleteDraft()"><i class="fa fa-trash me-1"></i>{{ '::Delete' | abpLocalization }}</button>
+              }
             </div>
           }
           @if (d.status === 1) {
             <div class="mt-3 d-flex gap-2">
               <button class="btn btn-sm btn-primary" [disabled]="actionLoading()" (click)="recordPayment()"><i class="fa fa-credit-card me-1"></i>{{ '::RecordPayment' | abpLocalization }}</button>
-              <button class="btn btn-sm btn-success" [disabled]="actionLoading()" (click)="action('resolve')"><i class="fa fa-check me-1"></i>{{ '::Resolve' | abpLocalization }}</button>
-              <button class="btn btn-sm btn-outline-info" [disabled]="actionLoading()" (click)="showEmailDialog.set(true)"><i class="fa fa-envelope me-1"></i>{{ '::SendDunningNotice' | abpLocalization }}</button>
-              <button class="btn btn-sm btn-danger" [disabled]="actionLoading()" (click)="action('cancel')"><i class="fa fa-times me-1"></i>{{ '::Cancel' | abpLocalization }}</button>
+              @if (can('Submit')) {
+                <button class="btn btn-sm btn-success" [disabled]="actionLoading()" (click)="action('resolve')"><i class="fa fa-check me-1"></i>{{ '::Resolve' | abpLocalization }}</button>
+                <button class="btn btn-sm btn-outline-info" [disabled]="actionLoading()" (click)="showEmailDialog.set(true)"><i class="fa fa-envelope me-1"></i>{{ '::SendDunningNotice' | abpLocalization }}</button>
+              }
+              @if (can('Cancel')) {
+                <button class="btn btn-sm btn-danger" [disabled]="actionLoading()" (click)="action('cancel')"><i class="fa fa-times me-1"></i>{{ '::Cancel' | abpLocalization }}</button>
+              }
             </div>
           }
         </div></div>
@@ -91,6 +113,16 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
           </div>
         }
 
+        @if (d.bodyText || d.closingText) {
+          <div class="card mb-3">
+            <div class="card-header"><h6 class="mb-0"><i class="fa fa-file-lines me-2"></i>{{ '::DunningLetterText' | abpLocalization }} @if (d.language) { ({{ d.language }}) }</h6></div>
+            <div class="card-body">
+              <p style="white-space: pre-line">{{ d.bodyText }}</p>
+              <p class="mb-0" style="white-space: pre-line">{{ d.closingText }}</p>
+            </div>
+          </div>
+        }
+
         <!-- Live Unpaid Overdue Payments -->
         @if (overduePayments().length > 0) {
           <div class="card mb-3">
@@ -109,6 +141,9 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
                     <th>{{ '::SalesInvoice' | abpLocalization }}</th>
                     <th>{{ '::DueDate' | abpLocalization }}</th>
                     <th class="text-end">{{ '::OverdueDays' | abpLocalization }}</th>
+                    <th class="text-end">{{ '::Level' | abpLocalization }}</th>
+                    <th>{{ '::InterestFrom' | abpLocalization }}</th>
+                    <th class="text-end">{{ '::Interest' | abpLocalization }}</th>
                     <th class="text-end">{{ '::Outstanding' | abpLocalization }}</th>
                   </tr>
                 </thead>
@@ -122,6 +157,9 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
                       </td>
                       <td>{{ op.dueDate ? (op.dueDate | date:'dd/MM/yyyy') : '—' }}</td>
                       <td class="text-end"><span class="badge bg-danger">{{ op.overdueDays ?? 0 }}</span></td>
+                      <td class="text-end">{{ op.dunningLevel }}</td>
+                      <td>{{ (op.interestFrom || op.dueDate) | date:'dd/MM/yyyy' }}</td>
+                      <td class="text-end">{{ d.currency || 'MYR' }} {{ (op.interestAmount ?? 0) | number:'1.2-2' }}</td>
                       <td class="text-end font-monospace fw-semibold">{{ (op.outstandingAmount ?? 0) | number:'1.2-2' }}</td>
                     </tr>
                   }
@@ -143,6 +181,7 @@ export class DunningDetailComponent implements OnInit {
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
   private l = inject(LocalizationService);
+  private permissions = inject(PermissionService);
   d: DunningDto | null = null;
   overduePayments = signal<DunningOverduePaymentDto[]>([]);
   inAccountCurrency = signal(false);
@@ -190,6 +229,29 @@ export class DunningDetailComponent implements OnInit {
     return this.l.instant('::' + (keys[status ?? 0] || 'Draft'));
   }
 
+  can(operation: 'Edit' | 'Delete' | 'Submit' | 'Cancel'): boolean {
+    return this.permissions.getGrantedPolicy(`MyERP.Dunnings.${operation}`);
+  }
+
+  deleteDraft(): void {
+    const id = this.d?.id;
+    if (!id) return;
+    this.confirmation.warn('::DeleteConfirmation', '::AreYouSure').subscribe(status => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.actionLoading.set(true);
+      this.service.delete(id).subscribe({
+        next: () => {
+          this.toaster.success('::SuccessfullyDeleted');
+          this.router.navigate(['/sales/dunnings']);
+        },
+        error: (err: any) => {
+          this.handleError(err);
+          this.actionLoading.set(false);
+        },
+      });
+    });
+  }
+
   recordPayment(): void {
     if (!this.d?.id) return;
     this.router.navigate(['/accounting/payments/new'], {
@@ -213,7 +275,8 @@ export class DunningDetailComponent implements OnInit {
 
       call$.subscribe({
         next: () => {
-          this.toaster.success(type === 'cancel' ? '::SuccessfullyCancelled' : '::SuccessfullySubmitted');
+          this.toaster.success(type === 'cancel' ? '::SuccessfullyCancelled'
+            : type === 'resolve' ? '::SuccessfullyUpdated' : '::SuccessfullySubmitted');
           this.actionLoading.set(false);
           this.load();
         },

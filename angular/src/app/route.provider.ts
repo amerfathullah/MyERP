@@ -3085,7 +3085,7 @@ function configureRoutes() {
         order: 18,
         parentName: '::Menu:Sales',
         layout: eLayoutType.application,
-        requiredPolicy: 'MyERP.SalesInvoices',
+        requiredPolicy: 'MyERP.Dunnings',
       },
       {
         path: '/sales/dunning-types',

@@ -3642,7 +3642,7 @@ export const APP_ROUTES: Routes = [
     path: 'sales/dunnings',
     loadComponent: () => import('./sales/dunnings/dunning-list.component').then(c => c.DunningListComponent),
     canActivate: [authGuard, permissionGuard],
-    data: { requiredPolicy: 'MyERP.SalesInvoices' },
+    data: { requiredPolicy: 'MyERP.Dunnings' },
   },
   {
     path: 'sales/dunning-types',
@@ -3941,13 +3941,20 @@ export const APP_ROUTES: Routes = [
     loadComponent: () => import('./sales/dunnings/dunning-form.component').then(c => c.DunningFormComponent),
     canActivate: [authGuard, permissionGuard],
     canDeactivate: [unsavedChangesGuard],
-    data: { requiredPolicy: 'MyERP.SalesInvoices.Create' },
+    data: { requiredPolicy: 'MyERP.Dunnings.Create' },
+  },
+  {
+    path: 'sales/dunnings/:id/edit',
+    loadComponent: () => import('./sales/dunnings/dunning-form.component').then(c => c.DunningFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.Dunnings.Edit' },
   },
   {
     path: 'sales/dunnings/:id',
     loadComponent: () => import('./sales/dunnings/dunning-detail.component').then(c => c.DunningDetailComponent),
     canActivate: [authGuard, permissionGuard],
-    data: { requiredPolicy: 'MyERP.SalesInvoices' },
+    data: { requiredPolicy: 'MyERP.Dunnings' },
   },
   {
     path: 'accounting/currency-exchange',

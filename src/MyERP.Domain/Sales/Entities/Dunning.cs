@@ -10,7 +10,8 @@ namespace MyERP.Sales.Entities;
 
 /// <summary>
 /// Dunning — collections workflow for overdue invoices.
-/// Level sequencing enforced: must have Level N before Level N+1.
+/// Level counts the notices already sent for the same installments, so it cannot skip.
+/// Submitting books nothing: the payment entry credits the fee and interest to income when they are collected.
 /// Uses payment_schedule.outstanding (not invoice.outstanding_amount) for multi-currency.
 /// Maps to ERPNext accounts/doctype/dunning.
 /// </summary>
@@ -68,6 +69,21 @@ public class Dunning : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Yearly interest rate (%) on overdue amounts.</summary>
     public decimal RateOfInterest { get; set; }
 
+    /// <summary>Language of the letter text picked from the Dunning Type.</summary>
+    public string? Language { get; set; }
+
+    /// <summary>Letter text above the table of overdue payments, with placeholders filled in.</summary>
+    public string? BodyText { get; set; }
+
+    /// <summary>Letter text below the table of overdue payments, with placeholders filled in.</summary>
+    public string? ClosingText { get; set; }
+
+    /// <summary>
+    /// Later, paid notice that covered the same installments and at least the charges of this one.
+    /// Set only while this notice is resolved without its own charges being paid.
+    /// </summary>
+    public Guid? SupersededById { get; private set; }
+
     public DocumentStatus Status { get; private set; } = DocumentStatus.Draft;
     public string? Notes { get; set; }
 
@@ -113,6 +129,80 @@ public class Dunning : FullAuditedAggregateRoot<Guid>, IMultiTenant
         };
         _overduePayments.Add(payment);
         TotalOutstanding = _overduePayments.Sum(p => p.OutstandingAmount);
+    }
+
+    /// <summary>Drops every overdue payment row so a draft can be filled again.</summary>
+    public void ClearOverduePayments()
+    {
+        if (Status != DocumentStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+        _overduePayments.Clear();
+        TotalOutstanding = 0m;
+        InterestAmount = 0m;
+    }
+
+    /// <summary>
+    /// Charges interest per row from the later of its due date and the last paid notice, rounding each row
+    /// before summing (dunning.py: validate_overdue_payments, validate_totals).
+    /// </summary>
+    public void ApplyInterest(decimal rateOfInterest, Func<DunningOverduePayment, DateTime?> lastPaidDunningDate)
+    {
+        RateOfInterest = rateOfInterest;
+        var days = _overduePayments.Select(row =>
+        {
+            row.InterestFrom = lastPaidDunningDate(row) ?? row.DueDate;
+            return Math.Max(0, (PostingDate.Date - row.InterestFrom.Value.Date).Days);
+        }).ToList();
+
+        var totals = CalculatePrecisionRoundedTotals(
+            _overduePayments.Select((row, i) => (row.OutstandingAmount, days[i])),
+            rateOfInterest, DunningFee, ConversionRate);
+        for (var i = 0; i < _overduePayments.Count; i++)
+            _overduePayments[i].InterestAmount = totals.RowInterests[i];
+        InterestAmount = totals.TotalInterest;
+    }
+
+    /// <summary>
+    /// Sets each row to one more than the notices already sent for it. The notice takes the highest row level.
+    /// </summary>
+    public void ApplyLevels(Func<DunningOverduePayment, int> earlierNotices)
+    {
+        if (_overduePayments.Count == 0)
+            return;
+        foreach (var row in _overduePayments)
+            row.DunningLevel = earlierNotices(row) + 1;
+        DunningLevel = _overduePayments.Max(row => row.DunningLevel);
+    }
+
+    /// <summary>
+    /// Resolves the notice once the invoiced sum and its charges are paid, or a later paid notice covers it;
+    /// reopens it when either is owed again (dunning.py: set_dunning_status).
+    /// </summary>
+    /// <param name="hasOutstandingPayments">Whether any overdue payment of this notice is still owed.</param>
+    /// <param name="settledSuccessorId">Later paid notice that covers this one, if any.</param>
+    /// <param name="respectManualResolution">
+    /// Resolving by hand waives the charges, so only an invoice that is owed again reopens the notice.
+    /// </param>
+    /// <returns>True when status or successor changed.</returns>
+    public bool RefreshResolution(bool hasOutstandingPayments, Guid? settledSuccessorId, bool respectManualResolution)
+    {
+        if (Status != DocumentStatus.Submitted && Status != DocumentStatus.Posted)
+            return false;
+        if (respectManualResolution && Status == DocumentStatus.Posted
+            && !SupersededById.HasValue && !hasOutstandingPayments)
+            return false;
+
+        var hasUnpaidCharges = Math.Round(UnpaidDunningAmount, 2) > 0m;
+        var supersededBy = hasUnpaidCharges && !hasOutstandingPayments ? settledSuccessorId : null;
+        var status = hasOutstandingPayments || (hasUnpaidCharges && !supersededBy.HasValue)
+            ? DocumentStatus.Submitted
+            : DocumentStatus.Posted;
+        if (status == Status && supersededBy == SupersededById)
+            return false;
+
+        Status = status;
+        SupersededById = supersededBy;
+        return true;
     }
 
     /// <summary>
@@ -194,6 +284,7 @@ public class Dunning : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status != DocumentStatus.Posted)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = DocumentStatus.Submitted;
+        SupersededById = null;
     }
 
     public void RecordDunningPayment(decimal amount)
@@ -372,6 +463,14 @@ public class DunningOverduePayment : FullAuditedEntity<Guid>
     public decimal OutstandingAmount { get; set; }
     public DateTime DueDate { get; set; }
     public int OverdueDays { get; set; }
+
+    /// <summary>Date interest starts: the due date, or the last paid notice for this payment.</summary>
+    public DateTime? InterestFrom { get; set; }
+
+    public decimal InterestAmount { get; set; }
+
+    /// <summary>How many notices, this one included, were sent for this payment.</summary>
+    public int DunningLevel { get; set; } = 1;
 
     protected DunningOverduePayment() { }
 

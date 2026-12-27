@@ -9,6 +9,7 @@ using MyERP.Accounting.Entities;
 using MyERP.Core;
 using MyERP.Core.DomainServices;
 using MyERP.Core.Entities;
+using MyERP.Sales;
 using MyERP.Sales.BackgroundJobs;
 using MyERP.Sales.Entities;
 using NSubstitute;
@@ -31,14 +32,14 @@ namespace MyERP;
 public class UpstreamBatch69ParityTests
 {
     [Fact]
-    public async Task AutoDunningJob_FxOverdueInvoice_ComputesOverdueAndInterestInCompanyCurrency()
+    public async Task AutoDunningJob_FxOverdueInvoice_DraftsInInvoiceCurrencyWithDefaultTypeCharges()
     {
         var companyId = Guid.NewGuid();
         var customerId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
         var today = DateTime.UtcNow.Date;
 
-        // 80 USD @ 4.5 = 360 MYR overdue; Level 1 at 1.5% => InterestAmount = 5.40 MYR
+        // 80 USD overdue 5 days at 36.5% a year => 0.40 USD; fee of 45 MYR @ 4.5 => 10 USD
         var usdSi = new SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-DUN-USD", today.AddDays(-20))
         {
             DueDate = today.AddDays(-5),
@@ -67,24 +68,31 @@ public class UpstreamBatch69ParityTests
         dunningRepo.GetQueryableAsync().Returns(Task.FromResult(Array.Empty<Dunning>().AsQueryable()));
         dunningRepo.InsertAsync(Arg.Do<Dunning>(d => inserted.Add(d)), Arg.Any<bool>(), Arg.Any<CancellationToken>())
             .Returns(ci => Task.FromResult(ci.Arg<Dunning>()));
-        var guidGen = Substitute.For<IGuidGenerator>();
-        guidGen.Create().Returns(_ => Guid.NewGuid());
+        var type = new DunningType(Guid.NewGuid(), companyId, "First Notice")
+        {
+            IsDefault = true,
+            DunningFee = 45m,
+            RateOfInterest = 36.5m,
+        };
 
-        var job = new AutoDunningJob(siRepo, dunningRepo, guidGen, Substitute.For<ILogger<AutoDunningJob>>());
+        var job = new AutoDunningJob(
+            DunningTestFactory.CreateDraftService(dunningRepo, siRepo, type),
+            dunningRepo,
+            Substitute.For<ILogger<AutoDunningJob>>());
         await job.ExecuteAsync(new AutoDunningJobArgs
         {
             CompanyId = companyId,
             AsOfDate = today,
-            FeePerLevel = 50m,
-            InterestRatePerLevel = 1.5m,
         });
 
         inserted.ShouldHaveSingleItem();
         var dunning = inserted[0];
         dunning.OverduePayments.ShouldHaveSingleItem();
-        dunning.OverduePayments.Single().OutstandingAmount.ShouldBe(360m);
-        dunning.InterestAmount.ShouldBe(5.40m);
-        dunning.DunningFee.ShouldBe(50m);
+        dunning.OverduePayments.Single().OutstandingAmount.ShouldBe(80m);
+        dunning.Currency.ShouldBe("USD");
+        dunning.InterestAmount.ShouldBe(0.40m);
+        dunning.DunningFee.ShouldBe(10m);
+        dunning.DunningTypeId.ShouldBe(type.Id);
     }
 
     [Fact]

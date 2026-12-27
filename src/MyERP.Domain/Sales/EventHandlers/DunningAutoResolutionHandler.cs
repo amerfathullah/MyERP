@@ -17,11 +17,9 @@ namespace MyERP.Sales.EventHandlers;
 /// 
 /// Per ERPNext dunning.py `update_linked_dunnings`:
 /// - Fires after Payment Entry is posted (reduces invoice outstanding)
-/// - Checks ALL submitted dunnings for the customer
-/// - If ALL overdue_payments for a dunning have zero outstanding → auto-resolve
+/// - Resolves a dunning once its overdue payments and its own charges are paid
+/// - Resolves earlier notices covered by a paid later one, and links them to it
 /// - Uses payment_schedule.outstanding (not invoice.outstanding_amount) for multi-currency
-/// 
-/// Per DO-NOT: "Skip dunning level sequencing" — resolved dunnings don't affect future levels.
 /// </summary>
 public class DunningAutoResolutionHandler :
     ILocalEventHandler<PaymentEntryPostedEvent>,
@@ -73,156 +71,87 @@ public class DunningAutoResolutionHandler :
         return rawPaid;
     }
 
-    public async Task HandleEventAsync(PaymentEntryPostedEvent eventData)
-    {
-        var pe = eventData.PaymentEntry;
+    public Task HandleEventAsync(PaymentEntryPostedEvent eventData)
+        => RefreshAsync(eventData.PaymentEntry, Core.DocumentStatus.Submitted);
 
+    public Task HandleEventAsync(PaymentEntryCancelledEvent eventData)
+        => RefreshAsync(eventData.PaymentEntry, Core.DocumentStatus.Posted);
+
+    /// <summary>
+    /// Records or takes back the charges the payment settled, then refreshes the notices it can affect: those
+    /// whose charges it carries, and those in <paramref name="affectedStatus"/>. A posted payment can only
+    /// resolve open notices, a cancelled one can only reopen resolved ones on the invoices it had paid.
+    /// </summary>
+    private async Task RefreshAsync(PaymentEntry pe, Core.DocumentStatus affectedStatus)
+    {
         try
         {
-            // Record dunning fee/interest payments from PE taxes (both Add > 0 and Deduct < 0)
-            if (pe.Taxes != null)
+            var chargedIds = new HashSet<Guid>();
+            var sign = affectedStatus == Core.DocumentStatus.Submitted ? 1m : -1m;
+            foreach (var tax in pe.Taxes?.Where(t => t.DunningId.HasValue) ?? [])
             {
-                foreach (var tax in pe.Taxes.Where(t => t.DunningId.HasValue))
+                var charged = await _dunningRepository.FindAsync(tax.DunningId!.Value);
+                if (charged == null)
+                    continue;
+                chargedIds.Add(charged.Id);
+                var paidAmount = ExtractDunningPaidAmount(pe, tax, charged);
+                if (paidAmount > 0m)
                 {
-                    var d = await _dunningRepository.FindAsync(tax.DunningId!.Value);
-                    if (d != null)
-                    {
-                        var paidAmount = ExtractDunningPaidAmount(pe, tax, d);
-                        if (paidAmount > 0m)
-                        {
-                            d.RecordDunningPayment(paidAmount);
-                            await _dunningRepository.UpdateAsync(d);
-                        }
-                    }
+                    charged.RecordDunningPayment(sign * paidAmount);
+                    await _dunningRepository.UpdateAsync(charged);
                 }
             }
 
-            // Only relevant for customer payments (Receive type)
             if (pe.PartyType != "Customer" || pe.PartyId == null)
                 return;
 
-            // Find all submitted dunnings for this customer in this company
-            var dunningQuery = await _dunningRepository.WithDetailsAsync();
-            var submittedDunnings = dunningQuery
+            var customerDunnings = (await _dunningRepository.WithDetailsAsync())
                 .Where(d => d.CustomerId == pe.PartyId.Value
                          && d.CompanyId == pe.CompanyId
-                         && d.Status == Core.DocumentStatus.Submitted)
+                         && (d.Status == Core.DocumentStatus.Submitted || d.Status == Core.DocumentStatus.Posted))
                 .ToList();
-
-            if (!submittedDunnings.Any())
+            var paidInvoiceIds = pe.References
+                .Where(r => r.ReferenceType == "SalesInvoice")
+                .Select(r => r.ReferenceId)
+                .ToHashSet();
+            var toRefresh = customerDunnings
+                .Where(d => chargedIds.Contains(d.Id)
+                    || (d.SupersededById.HasValue && chargedIds.Contains(d.SupersededById.Value))
+                    || (d.Status == affectedStatus
+                        && (paidInvoiceIds.Count == 0
+                            || affectedStatus == Core.DocumentStatus.Submitted
+                            || d.OverduePayments.Any(p => paidInvoiceIds.Contains(p.SalesInvoiceId)))))
+                .ToList();
+            if (toRefresh.Count == 0)
                 return;
 
-            // Get current outstanding for all invoices referenced in these dunnings
-            var invoiceIds = submittedDunnings
+            var invoiceIds = customerDunnings
                 .SelectMany(d => d.OverduePayments)
                 .Select(p => p.SalesInvoiceId)
                 .Distinct()
                 .ToList();
-
-            var invoiceQuery = await _invoiceRepository.GetQueryableAsync();
-            var invoicesById = invoiceQuery
+            var invoices = (await _invoiceRepository.GetQueryableAsync())
                 .Where(si => invoiceIds.Contains(si.Id))
                 .ToDictionary(si => si.Id);
+            var schedules = await LoadPaymentSchedulesByInvoiceAsync(invoiceIds);
 
-            // Per ERPNext PR #71703: evaluate overdue installment schedules (settling untagged payments
-            // oldest-due-first via DunningManager.ShouldAutoResolveFromLiveInvoices) rather than only whole-invoice outstanding.
-            var schedulesByInvoice = await LoadPaymentSchedulesByInvoiceAsync(invoiceIds);
-
-            // Check each dunning: if ALL overdue installments are settled AND dunning fees/interest paid, resolve it
-            foreach (var dunning in submittedDunnings)
+            var changed = DomainServices.DunningManager.RefreshResolutions(
+                toRefresh,
+                customerDunnings,
+                d => DomainServices.DunningManager.HasUnpaidOverduePayments(d, invoices, schedules),
+                d => !chargedIds.Contains(d.Id));
+            foreach (var dunning in changed)
             {
-                var allPaid = DomainServices.DunningManager.ShouldAutoResolveFromLiveInvoices(
-                    dunning,
-                    invoicesById,
-                    schedulesByInvoice,
-                    dunning.Currency);
-
-                if (allPaid && dunning.UnpaidDunningAmount <= 0)
-                {
-                    dunning.Resolve();
-                    await _dunningRepository.UpdateAsync(dunning);
-
-                    _logger.LogInformation(
-                        "Auto-resolved Dunning {DunningId} (Level {Level}) for Customer {CustomerId} — all overdue installments and dunning fees paid",
-                        dunning.Id, dunning.DunningLevel, dunning.CustomerId);
-                }
+                await _dunningRepository.UpdateAsync(dunning);
+                _logger.LogInformation(
+                    "Dunning {DunningId} (Level {Level}) of Customer {CustomerId} is now {Status}",
+                    dunning.Id, dunning.DunningLevel, dunning.CustomerId, dunning.Status);
             }
         }
         catch (Exception ex)
         {
             // Non-blocking: dunning resolution failure should not roll back payment
-            _logger.LogWarning(ex, "Failed to auto-resolve dunnings for PE {PaymentId}", pe.Id);
-        }
-    }
-
-    public async Task HandleEventAsync(PaymentEntryCancelledEvent eventData)
-    {
-        var pe = eventData.PaymentEntry;
-
-        try
-        {
-            // Reverse dunning fee/interest payments from cancelled PE taxes
-            if (pe.Taxes != null)
-            {
-                foreach (var tax in pe.Taxes.Where(t => t.DunningId.HasValue))
-                {
-                    var d = await _dunningRepository.FindAsync(tax.DunningId!.Value);
-                    if (d != null)
-                    {
-                        var paidAmount = ExtractDunningPaidAmount(pe, tax, d);
-                        if (paidAmount > 0m)
-                        {
-                            d.RecordDunningPayment(-paidAmount);
-                            await _dunningRepository.UpdateAsync(d);
-                        }
-                    }
-                }
-            }
-
-            if (pe.PartyType != "Customer" || pe.PartyId == null)
-                return;
-
-            // Reopen any resolved dunnings whose invoices have outstanding amount again
-            var dunningQuery = await _dunningRepository.WithDetailsAsync();
-            var resolvedDunnings = dunningQuery
-                .Where(d => d.CustomerId == pe.PartyId.Value
-                         && d.CompanyId == pe.CompanyId
-                         && d.Status == Core.DocumentStatus.Posted)
-                .ToList();
-
-            if (!resolvedDunnings.Any())
-                return;
-
-            var invoiceIds = resolvedDunnings
-                .SelectMany(d => d.OverduePayments)
-                .Select(p => p.SalesInvoiceId)
-                .Distinct()
-                .ToList();
-
-            var invoiceQuery = await _invoiceRepository.GetQueryableAsync();
-            var invoicesById = invoiceQuery
-                .Where(si => invoiceIds.Contains(si.Id))
-                .ToDictionary(si => si.Id);
-            var schedulesByInvoice = await LoadPaymentSchedulesByInvoiceAsync(invoiceIds);
-
-            foreach (var dunning in resolvedDunnings)
-            {
-                var anyOwed = HasUnpaidOverdueInstallment(dunning, invoicesById, schedulesByInvoice);
-
-                if (anyOwed || dunning.UnpaidDunningAmount > 0)
-                {
-                    dunning.Reopen();
-                    await _dunningRepository.UpdateAsync(dunning);
-
-                    _logger.LogInformation(
-                        "Reopened Dunning {DunningId} (Level {Level}) for Customer {CustomerId} — invoice or fee outstanding > 0 after payment cancellation",
-                        dunning.Id, dunning.DunningLevel, dunning.CustomerId);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to handle payment cancellation for dunnings on PE {PaymentId}", pe.Id);
+            _logger.LogWarning(ex, "Failed to refresh dunnings for PE {PaymentId}", pe.Id);
         }
     }
 
@@ -241,30 +170,5 @@ public class DunningAutoResolutionHandler :
             .ToList()
             .GroupBy(s => s.ParentId)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<PaymentScheduleEntry>)g.ToList());
-    }
-
-    private static bool HasUnpaidOverdueInstallment(
-        Dunning dunning,
-        IReadOnlyDictionary<Guid, SalesInvoice> invoicesById,
-        IReadOnlyDictionary<Guid, IReadOnlyList<PaymentScheduleEntry>> schedulesByInvoice)
-    {
-        foreach (var row in dunning.OverduePayments)
-        {
-            if (!invoicesById.TryGetValue(row.SalesInvoiceId, out var si))
-                continue;
-            if (si.Status == Core.DocumentStatus.Draft || si.Status == Core.DocumentStatus.Cancelled)
-                continue;
-
-            var invSchedules = schedulesByInvoice.TryGetValue(si.Id, out var list)
-                ? list
-                : Array.Empty<PaymentScheduleEntry>();
-
-            var currentOutstanding = DomainServices.DunningManager.GetCurrentOverdueOutstanding(
-                row, si, invSchedules, dunning.Currency, inAccountCurrency: false);
-            if (currentOutstanding > 0m)
-                return true;
-        }
-
-        return false;
     }
 }

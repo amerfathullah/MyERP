@@ -61,33 +61,89 @@ public class DunningAppService : ApplicationService, IDunningAppService
         var d = (await _repository.WithDetailsAsync()).First(x => x.Id == id);
         var dto = ObjectMapper.Map<Dunning, DunningDto>(d);
 
-        // Resolve invoice numbers for overdue payment display
         if (d.OverduePayments.Any())
         {
             var invoiceIds = d.OverduePayments.Select(p => p.SalesInvoiceId).ToList();
             var invoiceRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>();
-            var invoiceQuery = await invoiceRepo.GetQueryableAsync();
-            var invoiceNumbers = invoiceQuery
+            var invoiceNumbers = (await invoiceRepo.GetQueryableAsync())
                 .Where(si => invoiceIds.Contains(si.Id))
                 .Select(si => new { si.Id, si.InvoiceNumber })
                 .ToDictionary(si => si.Id, si => si.InvoiceNumber);
-
-            dto.OverduePayments = d.OverduePayments.Select(p => new DunningOverduePaymentDto
-            {
-                SalesInvoiceId = p.SalesInvoiceId,
-                PaymentScheduleId = p.PaymentScheduleId,
-                InvoiceNumber = invoiceNumbers.GetValueOrDefault(p.SalesInvoiceId),
-                OutstandingAmount = p.OutstandingAmount,
-                DueDate = p.DueDate,
-                OverdueDays = p.OverdueDays,
-            }).OrderByDescending(p => p.OverdueDays).ToList();
+            foreach (var row in dto.OverduePayments)
+                row.InvoiceNumber = invoiceNumbers.GetValueOrDefault(row.SalesInvoiceId);
+            dto.OverduePayments = dto.OverduePayments.OrderByDescending(p => p.OverdueDays).ToList();
         }
+        dto.DunningTypeName = (await FindTypeAsync(d.DunningTypeId))?.DunningTypeName;
 
         return dto;
     }
 
-    [Authorize(MyERPPermissions.SalesInvoices.Create)]
+    /// <summary>Overdue invoices and installments of a customer that can go on a notice.</summary>
+    public async Task<List<OverduePaymentLookupDto>> GetOverduePaymentsAsync(GetOverduePaymentsInput input)
+    {
+        var draftService = LazyServiceProvider.LazyGetRequiredService<DomainServices.DunningDraftService>();
+        var rows = await draftService.GetOverduePaymentsAsync(
+            input.CompanyId, input.PostingDate, input.CustomerId, excludeDunningId: input.DunningId);
+        return rows.Select(r => new OverduePaymentLookupDto
+        {
+            SalesInvoiceId = r.SalesInvoiceId,
+            PaymentScheduleId = r.PaymentScheduleId,
+            InvoiceNumber = r.InvoiceNumber,
+            PaymentTerm = r.PaymentTerm,
+            Currency = r.Currency,
+            ExchangeRate = r.ExchangeRate,
+            DueDate = r.DueDate,
+            OutstandingAmount = r.Outstanding,
+            OverdueDays = r.OverdueDays,
+            InterestFrom = r.InterestFrom,
+            DunningLevel = r.DunningLevel,
+        }).ToList();
+    }
+
+    [Authorize(MyERPPermissions.Dunnings.Create)]
     public async Task<DunningDto> CreateAsync(CreateDunningDto input)
+    {
+        var d = new Dunning(GuidGenerator.Create(), input.CompanyId, input.CustomerId,
+            input.PostingDate, 1, CurrentTenant.Id);
+        await ApplyAsync(d, input);
+        await _repository.InsertAsync(d);
+        await LogAsync(d, "Created", "Draft", "Draft",
+            $"Dunning level {d.DunningLevel} created for customer {d.CustomerName}");
+        return ObjectMapper.Map<Dunning, DunningDto>(d);
+    }
+
+    [Authorize(MyERPPermissions.Dunnings.Edit)]
+    public async Task<DunningDto> UpdateAsync(Guid id, UpdateDunningDto input)
+    {
+        var d = (await _repository.WithDetailsAsync()).First(x => x.Id == id);
+        if (d.Status != DocumentStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("reason", "Only a draft Dunning can be changed");
+        if (input.CompanyId != d.CompanyId)
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("detail", "The company of a Dunning cannot be changed.");
+
+        await ApplyAsync(d, input);
+        await _repository.UpdateAsync(d);
+        await LogAsync(d, "Updated", "Draft", "Draft",
+            $"Dunning level {d.DunningLevel} updated for customer {d.CustomerName}");
+        return ObjectMapper.Map<Dunning, DunningDto>(d);
+    }
+
+    [Authorize(MyERPPermissions.Dunnings.Delete)]
+    public async Task DeleteAsync(Guid id)
+    {
+        var d = await _repository.GetAsync(id);
+        if (d.Status != DocumentStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("reason", "Only a draft Dunning can be deleted. Cancel a submitted one instead");
+        await _repository.DeleteAsync(d);
+    }
+
+    /// <summary>
+    /// Fills a draft from user input. Levels, overdue days and interest are worked out here, whatever was sent.
+    /// </summary>
+    private async Task ApplyAsync(Dunning d, CreateDunningDto input)
     {
         // Company-restriction check on the customer this dunning is issued to — every other
         // transaction AppService referencing a company-restricted master wires this in.
@@ -95,233 +151,195 @@ public class DunningAppService : ApplicationService, IDunningAppService
         await companyRestriction.ValidateTransactionCompanyAsync(
             "Dunning", input.CompanyId, customerIds: new[] { input.CustomerId });
 
-        // Each overdue payment row is otherwise fully client-supplied (invoice id, outstanding
-        // amount, days overdue) with nothing re-fetched server-side — Submit() posts a GL entry
-        // (DR Receivable / CR Income) off Dunning.GrandTotal, so an unchecked row could smuggle in
-        // another customer's invoice, or a fabricated outstanding amount that never existed.
-        // Per ERPNext validate_same_currency: at minimum, confirm the referenced invoice is real
-        // and belongs to this customer/company before trusting anything else about the row.
-        if (input.OverduePayments.Length > 0)
-        {
-            var siRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>();
-            var invoiceIds = input.OverduePayments.Select(p => p.SalesInvoiceId).Distinct().ToArray();
-            var invoices = (await siRepo.GetQueryableAsync())
-                .Where(si => invoiceIds.Contains(si.Id))
-                .ToDictionary(si => si.Id);
+        var invoices = await ValidateOverduePaymentsAsync(
+            input.CompanyId, input.CustomerId, input.Currency, input.PostingDate, input.OverduePayments);
 
-            var seenReferences = new HashSet<(Guid InvoiceId, Guid? ScheduleId)>();
-            var invoiceOutstanding = new Dictionary<Guid, decimal>();
-            string? expectedInvoiceCurrency = !string.IsNullOrWhiteSpace(input.Currency) ? input.Currency.Trim() : null;
-
-            foreach (var p in input.OverduePayments)
-            {
-                if (!invoices.TryGetValue(p.SalesInvoiceId, out var invoice))
-                {
-                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("detail", $"Sales Invoice {p.SalesInvoiceId} does not exist.");
-                }
-                if (invoice.CustomerId != input.CustomerId)
-                {
-                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("detail", $"Sales Invoice {invoice.InvoiceNumber} does not belong to the selected customer.");
-                }
-                if (invoice.CompanyId != input.CompanyId)
-                {
-                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("detail", $"Sales Invoice {invoice.InvoiceNumber} belongs to a different company.");
-                }
-                // Per ERPNext dunning.py validate_same_currency: all referenced invoices must share one currency
-                var rowCurrency = !string.IsNullOrWhiteSpace(invoice.CurrencyCode) ? invoice.CurrencyCode.Trim() : "MYR";
-                if (expectedInvoiceCurrency == null)
-                {
-                    expectedInvoiceCurrency = rowCurrency;
-                }
-                else if (!string.Equals(expectedInvoiceCurrency, rowCurrency, StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("detail", $"Sales Invoice {invoice.InvoiceNumber} currency ({rowCurrency}) does not match Dunning currency ({expectedInvoiceCurrency}).");
-                }
-                if (invoice.Status != DocumentStatus.Submitted && invoice.Status != DocumentStatus.Posted)
-                {
-                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("detail", $"Sales Invoice {invoice.InvoiceNumber} must be submitted.");
-                }
-                // Per ERPNext commit 18e651d89e: payment must be overdue on Dunning Posting Date
-                if (p.DueDate.Date >= input.PostingDate.Date)
-                {
-                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("detail", $"Payment for invoice {invoice.InvoiceNumber} must be overdue on the Dunning Posting Date.");
-                }
-
-                // PR #63608 / commit 480a9faeb6: prevent duplicate references across (InvoiceId, ScheduleId)
-                if (!seenReferences.Add((p.SalesInvoiceId, p.PaymentScheduleId)))
-                {
-                    var refType = p.PaymentScheduleId.HasValue ? "Payment Schedule" : "Sales Invoice";
-                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("detail", $"{refType} is already included in this Dunning.");
-                }
-
-                if (p.PaymentScheduleId.HasValue)
-                {
-                    var schedRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.PaymentScheduleEntry, Guid>>();
-                    var sched = await schedRepo.FindAsync(p.PaymentScheduleId.Value);
-                    if (sched == null || sched.ParentId != p.SalesInvoiceId || sched.ParentType != "SalesInvoice")
-                    {
-                        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                            .WithData("detail", $"Payment Schedule entry {p.PaymentScheduleId.Value} does not belong to invoice {p.SalesInvoiceId}.");
-                    }
-
-                    if (p.DueDate.Date != sched.DueDate.Date)
-                    {
-                        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                            .WithData("detail", "Due Date must match the Payment Schedule.");
-                    }
-
-                    // PR #64585 / commits d38249cba3 & 0c2c14c3ab:
-                    // Use live recalculated installment balance after partial payments
-                    var allInvoiceScheds = (await schedRepo.GetQueryableAsync())
-                        .Where(s => s.ParentType == "SalesInvoice" && s.ParentId == p.SalesInvoiceId)
-                        .ToList();
-                    var schedMap = DomainServices.DunningManager.GetPaymentScheduleOutstanding(
-                        invoice, allInvoiceScheds, invoice.CurrencyCode);
-                    var liveSchedOutstanding = schedMap.GetValueOrDefault(p.PaymentScheduleId.Value, sched.Outstanding);
-
-                    if (p.OutstandingAmount > liveSchedOutstanding + 0.01m)
-                    {
-                        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                            .WithData("detail", $"Row for invoice {invoice.InvoiceNumber}: Outstanding must be positive and cannot exceed the unpaid invoice or installment amount.");
-                    }
-                }
-                else
-                {
-                    // PR #63608 / commit 480a9faeb6: allow dunning for opening invoices without payment schedule
-                    if (invoice.IsOpening)
-                    {
-                        if (invoice.DueDate.HasValue && p.DueDate.Date != invoice.DueDate.Value.Date)
-                        {
-                            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                                .WithData("detail", "Due Date must match the Sales Invoice.");
-                        }
-                    }
-                }
-
-                invoiceOutstanding[p.SalesInvoiceId] = invoiceOutstanding.GetValueOrDefault(p.SalesInvoiceId) + p.OutstandingAmount;
-                // Per ERPNext commit 18e651d89e: outstanding must be positive and cannot exceed unpaid invoice amount
-                if (p.OutstandingAmount <= 0 || invoiceOutstanding[p.SalesInvoiceId] > invoice.OutstandingAmount)
-                {
-                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("detail", $"Row for invoice {invoice.InvoiceNumber}: Outstanding must be positive and cannot exceed unpaid invoice amount.");
-                }
-            }
-        }
-
-        // Determine correct dunning level from existing submitted dunnings
-        var level = await _dunningManager.DetermineDunningLevelAsync(
-            input.CustomerId, input.CompanyId, CurrentTenant.Id);
-
-        // Default fee/interest rate/accounts from the Dunning Type when not explicitly overridden (per ERPNext fetch_from)
-        var dunningFee = input.DunningFee;
-        var interestRatePerAnnum = input.InterestRatePerAnnum;
-        Guid? incomeAccountId = input.IncomeAccountId;
-        Guid? costCenterId = input.CostCenterId;
-        if (input.DunningTypeId.HasValue)
-        {
-            var typeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.DunningType, Guid>>();
-            var dunningType = await typeRepo.FindAsync(input.DunningTypeId.Value);
-            if (dunningType != null)
-            {
-                if (dunningFee == 0) dunningFee = dunningType.DunningFee;
-                if (interestRatePerAnnum == 0) interestRatePerAnnum = dunningType.RateOfInterest;
-                incomeAccountId ??= dunningType.IncomeAccountId;
-                costCenterId ??= dunningType.CostCenterId;
-            }
-        }
-
+        var type = await FindTypeAsync(input.DunningTypeId);
+        if (type != null && type.CompanyId != input.CompanyId)
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("detail", $"Dunning Type {type.DunningTypeName} belongs to a different company.");
+        var incomeAccountId = input.IncomeAccountId ?? type?.IncomeAccountId;
+        var costCenterId = input.CostCenterId ?? type?.CostCenterId;
         await ValidateDunningIncomeAccountAsync(input.CompanyId, incomeAccountId);
         await ValidateCostCenterAsync(input.CompanyId, costCenterId);
 
-        // Calculate interest if rate provided but amount not explicitly set.
-        // Per ERPNext PR #71704 (commit 9327070cec): charge interest only for days after the last paid dunning.
-        var interestAmount = input.InterestAmount;
-        if (interestAmount == 0 && interestRatePerAnnum > 0 && input.OverduePayments.Length > 0)
-        {
-            var paidDunningDates = await _dunningManager.GetPaidDunningDatesAsync(
-                input.OverduePayments.Select(p => p.SalesInvoiceId),
-                input.CompanyId);
+        var company = await FindCompanyAsync(input.CompanyId);
+        var previousLetter = DomainServices.DunningLetterRenderer.Render(
+            await FindTypeAsync(d.DunningTypeId), d.Language, d, company?.Name);
+        // Text the user left as the template gave it is rendered again, so amounts and dates stay right.
+        var bodyText = input.BodyText == previousLetter?.BodyText ? null : input.BodyText;
+        var closingText = input.ClosingText == previousLetter?.ClosingText ? null : input.ClosingText;
 
-            var overdueData = input.OverduePayments
-                .Select(p =>
-                {
-                    DateTime? lastPaidDate = paidDunningDates.TryGetValue((p.SalesInvoiceId, p.PaymentScheduleId), out var dDate)
-                        ? dDate
-                        : (p.PaymentScheduleId.HasValue && paidDunningDates.TryGetValue((p.SalesInvoiceId, null), out var invDate)
-                            ? invDate
-                            : null);
-                    var interestDays = MyERP.Sales.DomainServices.DunningManager.CalculateInterestDays(
-                        input.PostingDate, p.OverdueDays, lastPaidDate);
-                    return (p.OutstandingAmount, interestDays);
-                })
-                .ToList();
-            interestAmount = MyERP.Sales.DomainServices.DunningManager.CalculateInterest(
-                interestRatePerAnnum, overdueData);
-        }
-
-        var companyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Company, Guid>>();
-        var company = await companyRepo.FindAsync(input.CompanyId);
-        SalesInvoice? firstInvoice = null;
-        if (input.OverduePayments.Length > 0)
-        {
-            var siRepoForFx = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>();
-            var firstId = input.OverduePayments[0].SalesInvoiceId;
-            firstInvoice = (await siRepoForFx.GetQueryableAsync()).FirstOrDefault(si => si.Id == firstId);
-        }
-        var currency = !string.IsNullOrWhiteSpace(input.Currency)
-            ? input.Currency
-            : (!string.IsNullOrWhiteSpace(firstInvoice?.CurrencyCode) ? firstInvoice.CurrencyCode : (company?.CurrencyCode ?? "MYR"));
-        var conversionRate = input.ConversionRate
+        var firstInvoice = input.OverduePayments.Length > 0
+            ? invoices.GetValueOrDefault(input.OverduePayments[0].SalesInvoiceId)
+            : null;
+        d.CustomerId = input.CustomerId;
+        d.CustomerName = !string.IsNullOrWhiteSpace(input.CustomerName)
+            ? input.CustomerName
+            : (await LazyServiceProvider.LazyGetRequiredService<IRepository<Customer, Guid>>()
+                .FindAsync(input.CustomerId))?.Name;
+        d.PostingDate = input.PostingDate;
+        d.DunningTypeId = type?.Id;
+        d.IncomeAccountId = incomeAccountId;
+        d.CostCenterId = costCenterId;
+        d.Currency = !string.IsNullOrWhiteSpace(input.Currency)
+            ? input.Currency.Trim()
+            : (!string.IsNullOrWhiteSpace(firstInvoice?.CurrencyCode)
+                ? firstInvoice.CurrencyCode
+                : (company?.CurrencyCode ?? "MYR"));
+        d.ConversionRate = input.ConversionRate
             ?? (firstInvoice != null && firstInvoice.ExchangeRate > 0m ? firstInvoice.ExchangeRate : 1m);
+        d.DunningFee = input.DunningFee
+            ?? DomainServices.DunningDraftService.ToDocumentCurrency(type?.DunningFee ?? 0m, d.ConversionRate);
 
-        var d = new Dunning(GuidGenerator.Create(), input.CompanyId, input.CustomerId,
-            input.PostingDate, level, CurrentTenant.Id)
-        {
-            CustomerName = input.CustomerName,
-            DunningTypeId = input.DunningTypeId,
-            DunningFee = dunningFee,
-            InterestAmount = interestAmount,
-            RateOfInterest = interestRatePerAnnum,
-            Currency = currency,
-            ConversionRate = conversionRate,
-            IncomeAccountId = incomeAccountId,
-            CostCenterId = costCenterId,
-        };
+        d.ClearOverduePayments();
         foreach (var p in input.OverduePayments)
-            d.AddOverduePayment(p.SalesInvoiceId, p.OutstandingAmount, p.DueDate, p.OverdueDays, p.PaymentScheduleId);
-        await _repository.InsertAsync(d);
+            d.AddOverduePayment(p.SalesInvoiceId, p.OutstandingAmount, p.DueDate,
+                (input.PostingDate.Date - p.DueDate.Date).Days, p.PaymentScheduleId);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new DocumentActivityLog(GuidGenerator.Create(),
-            "Dunning", d.Id, "Created", d.CompanyId,
-            d.DunningLevel.ToString(), "Draft", "Draft",
-            CurrentUser.Id,
-            $"Dunning level {d.DunningLevel} created for customer {d.CustomerName}", d.TenantId));
+        // Per ERPNext PR #71704 (commit 9327070cec): charge interest only for days after the last paid dunning.
+        var rate = input.InterestRatePerAnnum ?? type?.RateOfInterest ?? 0m;
+        var paidDates = rate > 0m && input.OverduePayments.Length > 0
+            ? await _dunningManager.GetPaidDunningDatesAsync(
+                input.OverduePayments.Select(p => p.SalesInvoiceId), input.CompanyId, d.Id)
+            : new Dictionary<(Guid SalesInvoiceId, Guid? PaymentScheduleId), DateTime>();
+        d.ApplyInterest(rate, row => DomainServices.DunningManager.FindPaidDunningDate(
+            paidDates, row.SalesInvoiceId, row.PaymentScheduleId));
+        if (input.InterestAmount > 0m)
+            d.InterestAmount = Math.Round(input.InterestAmount, 2);
 
-        var dto = ObjectMapper.Map<Dunning, DunningDto>(d);
-        dto.OverduePayments = d.OverduePayments.Select(p => new DunningOverduePaymentDto
-        {
-            SalesInvoiceId = p.SalesInvoiceId,
-            PaymentScheduleId = p.PaymentScheduleId,
-            OutstandingAmount = p.OutstandingAmount,
-            DueDate = p.DueDate,
-            OverdueDays = p.OverdueDays,
-        }).ToList();
-        return dto;
+        await _dunningManager.ApplyLevelsAsync(d);
+
+        var letter = DomainServices.DunningLetterRenderer.Render(type, input.Language, d, company?.Name);
+        d.Language = letter?.Language ?? input.Language;
+        d.BodyText = string.IsNullOrWhiteSpace(bodyText) ? letter?.BodyText : bodyText;
+        d.ClosingText = string.IsNullOrWhiteSpace(closingText) ? letter?.ClosingText : closingText;
     }
 
     /// <summary>
-    /// Creates a Dunning document directly from a submitted overdue Sales Invoice.
-    /// Per ERPNext PR #56883 / #56006: uses transaction-currency outstanding for foreign-currency invoices.
+    /// Rows are client-supplied, so each one is checked against the live invoice: right customer, company and
+    /// currency, really overdue, and no more than what is still owed.
     /// </summary>
-    [Authorize(MyERPPermissions.SalesInvoices.Create)]
+    private async Task<Dictionary<Guid, SalesInvoice>> ValidateOverduePaymentsAsync(
+        Guid companyId, Guid customerId, string? currency, DateTime postingDate, CreateDunningOverdueDto[] rows)
+    {
+        if (rows.Length == 0)
+            return new Dictionary<Guid, SalesInvoice>();
+
+        var siRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>();
+        var invoiceIds = rows.Select(p => p.SalesInvoiceId).Distinct().ToArray();
+        var invoices = (await siRepo.GetQueryableAsync())
+            .Where(si => invoiceIds.Contains(si.Id))
+            .ToDictionary(si => si.Id);
+
+        var schedRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PaymentScheduleEntry, Guid>>();
+        var schedules = (await schedRepo.GetQueryableAsync())
+            .Where(s => s.ParentType == "SalesInvoice" && invoiceIds.Contains(s.ParentId))
+            .ToList()
+            .ToLookup(s => s.ParentId);
+
+        var seenReferences = new HashSet<(Guid InvoiceId, Guid? ScheduleId)>();
+        var invoiceOutstanding = new Dictionary<Guid, decimal>();
+        string? expectedInvoiceCurrency = !string.IsNullOrWhiteSpace(currency) ? currency.Trim() : null;
+
+        foreach (var p in rows)
+        {
+            if (!invoices.TryGetValue(p.SalesInvoiceId, out var invoice))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Sales Invoice {p.SalesInvoiceId} does not exist.");
+            }
+            if (invoice.CustomerId != customerId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Sales Invoice {invoice.InvoiceNumber} does not belong to the selected customer.");
+            }
+            if (invoice.IsReturn)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Sales Invoice {invoice.InvoiceNumber} is a credit note.");
+            }
+            if (invoice.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Sales Invoice {invoice.InvoiceNumber} belongs to a different company.");
+            }
+            // Per ERPNext dunning.py validate_same_currency: all referenced invoices must share one currency
+            var rowCurrency = !string.IsNullOrWhiteSpace(invoice.CurrencyCode) ? invoice.CurrencyCode.Trim() : "MYR";
+            if (expectedInvoiceCurrency == null)
+            {
+                expectedInvoiceCurrency = rowCurrency;
+            }
+            else if (!string.Equals(expectedInvoiceCurrency, rowCurrency, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Sales Invoice {invoice.InvoiceNumber} currency ({rowCurrency}) does not match Dunning currency ({expectedInvoiceCurrency}).");
+            }
+            if (invoice.Status != DocumentStatus.Submitted && invoice.Status != DocumentStatus.Posted)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Sales Invoice {invoice.InvoiceNumber} must be submitted.");
+            }
+            // Per ERPNext commit 18e651d89e: payment must be overdue on Dunning Posting Date
+            if (p.DueDate.Date >= postingDate.Date)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Payment for invoice {invoice.InvoiceNumber} must be overdue on the Dunning Posting Date.");
+            }
+
+            // PR #63608 / commit 480a9faeb6: prevent duplicate references across (InvoiceId, ScheduleId)
+            if (!seenReferences.Add((p.SalesInvoiceId, p.PaymentScheduleId)))
+            {
+                var refType = p.PaymentScheduleId.HasValue ? "Payment Schedule" : "Sales Invoice";
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"{refType} is already included in this Dunning.");
+            }
+
+            var installments = schedules[p.SalesInvoiceId].ToList();
+            if (p.PaymentScheduleId.HasValue || installments.Count > 0)
+            {
+                var installment = installments.FirstOrDefault(s => s.Id == p.PaymentScheduleId)
+                    ?? throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Payment Schedule must belong to Sales Invoice {invoice.InvoiceNumber}.");
+                if (p.DueDate.Date != installment.DueDate.Date)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", "Due Date must match the Payment Schedule.");
+                }
+
+                // PR #64585 / commits d38249cba3 & 0c2c14c3ab:
+                // Use live recalculated installment balance after partial payments
+                var liveOutstanding = DomainServices.DunningManager.GetPaymentScheduleOutstanding(
+                    invoice, installments, invoice.CurrencyCode)[installment.Id];
+                if (p.OutstandingAmount > liveOutstanding + 0.01m)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Row for invoice {invoice.InvoiceNumber}: Outstanding must be positive and cannot exceed the unpaid invoice or installment amount.");
+                }
+            }
+            else if (invoice.DueDate.HasValue && p.DueDate.Date != invoice.DueDate.Value.Date)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Due Date must match the Sales Invoice.");
+            }
+
+            invoiceOutstanding[p.SalesInvoiceId] = invoiceOutstanding.GetValueOrDefault(p.SalesInvoiceId) + p.OutstandingAmount;
+            // Per ERPNext commit 18e651d89e: outstanding must be positive and cannot exceed unpaid invoice amount
+            if (p.OutstandingAmount <= 0 || invoiceOutstanding[p.SalesInvoiceId] > invoice.OutstandingAmount)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Row for invoice {invoice.InvoiceNumber}: Outstanding must be positive and cannot exceed unpaid invoice amount.");
+            }
+        }
+
+        return invoices;
+    }
+
+    /// <summary>
+    /// Creates a draft Dunning from an overdue Sales Invoice with the company's default Dunning Type
+    /// (sales_invoice/mapper.py: create_dunning).
+    /// </summary>
+    [Authorize(MyERPPermissions.Dunnings.Create)]
     public async Task<DunningDto> CreateFromSalesInvoiceAsync(Guid salesInvoiceId, List<Guid>? paymentScheduleIds = null)
     {
         var siRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>();
@@ -335,229 +353,84 @@ public class DunningAppService : ApplicationService, IDunningAppService
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", "Cannot create Dunning for a Credit Note / Return Sales Invoice.");
         }
+        if (si.OutstandingAmount <= 0.01m)
+            throw new BusinessException(MyERPDomainErrorCodes.InvoiceAlreadySettled);
 
         var today = DateTime.UtcNow.Date;
-
-        // Per ERPNext PR #61267 (commit 2e7faa8857): check for payment schedule installments first
-        var schedRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.PaymentScheduleEntry, Guid>>();
-        var schedQuery = await schedRepo.GetQueryableAsync();
-        var schedules = schedQuery
-            .Where(s => s.ParentType == "SalesInvoice" && s.ParentId == si.Id)
-            .ToList();
-
-        var customerRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Customer, Guid>>();
-        var customer = await customerRepo.FindAsync(si.CustomerId);
-
-        var level = await _dunningManager.DetermineDunningLevelAsync(
-            si.CustomerId, si.CompanyId, CurrentTenant.Id);
-
-        var d = new Dunning(GuidGenerator.Create(), si.CompanyId, si.CustomerId,
-            today, level, CurrentTenant.Id)
+        var draftService = LazyServiceProvider.LazyGetRequiredService<DomainServices.DunningDraftService>();
+        var rows = await draftService.GetOverduePaymentsAsync(si.CompanyId, today, salesInvoiceId: si.Id);
+        if (paymentScheduleIds is { Count: > 0 })
+            rows = rows.Where(r => r.PaymentScheduleId.HasValue
+                && paymentScheduleIds.Contains(r.PaymentScheduleId.Value)).ToList();
+        if (rows.Count == 0)
         {
-            CustomerName = customer?.Name,
-            Currency = !string.IsNullOrWhiteSpace(si.CurrencyCode) ? si.CurrencyCode : "MYR",
-            ConversionRate = si.ExchangeRate > 0 ? si.ExchangeRate : 1m,
-        };
-
-        string? partyAccountCurrency = null;
-        if (si.DebitToAccountId != Guid.Empty)
-        {
-            var accRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Account, Guid>>();
-            var acc = await accRepo.FindAsync(si.DebitToAccountId);
-            partyAccountCurrency = acc?.Currency;
-        }
-        if (string.IsNullOrWhiteSpace(partyAccountCurrency))
-        {
-            var compRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Company, Guid>>();
-            var comp = await compRepo.FindAsync(si.CompanyId);
-            partyAccountCurrency = comp?.CurrencyCode ?? "MYR";
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "There are no overdue payments to include in this Dunning.");
         }
 
-        if (schedules.Count > 0)
-        {
-            // Per ERPNext commits 18e651d89e & 8a09633536: apply payments without term allocations to oldest installments first.
-            var scheduleOutstanding = DomainServices.DunningManager.GetPaymentScheduleOutstanding(
-                si, schedules, partyAccountCurrency, inAccountCurrency: false);
-
-            var overdueSchedules = schedules
-                .Where(s => scheduleOutstanding[s.Id] > 0.01m && s.DueDate.Date < today)
-                .ToList();
-
-            if (paymentScheduleIds != null && paymentScheduleIds.Count > 0)
-            {
-                overdueSchedules = overdueSchedules
-                    .Where(s => paymentScheduleIds.Contains(s.Id))
-                    .ToList();
-            }
-
-            if (overdueSchedules.Count == 0)
-            {
-                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", "There are no overdue payments to include in this Dunning.");
-            }
-
-            foreach (var sched in overdueSchedules)
-            {
-                var overdueDays = Math.Max(0, (int)(today - sched.DueDate.Date).TotalDays);
-                d.AddOverduePayment(si.Id, scheduleOutstanding[sched.Id], sched.DueDate, overdueDays, sched.Id);
-            }
-        }
-        else
-        {
-            // Transaction-currency outstanding for non-schedule invoices (PR #63608 / commit 480a9faeb6 & PR #64585 / commit d38249cba3)
-            var outstanding = Math.Max(0m, si.OutstandingAmount);
-            if (outstanding <= 0.01m)
-                throw new BusinessException(MyERPDomainErrorCodes.InvoiceAlreadySettled);
-
-            var dueDate = si.DueDate ?? si.IssueDate;
-            if (dueDate.Date >= today)
-            {
-                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", "Sales Invoice is not overdue.");
-            }
-            var overdueDays = Math.Max(0, (int)(today - dueDate).TotalDays);
-
-            d.AddOverduePayment(si.Id, outstanding, dueDate, overdueDays);
-        }
-
+        var d = await draftService.BuildAsync(si.CompanyId, today, rows, CurrentTenant.Id);
         await _repository.InsertAsync(d);
-        var dto = ObjectMapper.Map<Dunning, DunningDto>(d);
-        dto.OverduePayments = d.OverduePayments.Select(p => new DunningOverduePaymentDto
-        {
-            SalesInvoiceId = p.SalesInvoiceId,
-            PaymentScheduleId = p.PaymentScheduleId,
-            OutstandingAmount = p.OutstandingAmount,
-            DueDate = p.DueDate,
-            OverdueDays = p.OverdueDays,
-        }).ToList();
-        return dto;
+        await LogAsync(d, "Created", "Draft", "Draft",
+            $"Dunning level {d.DunningLevel} created from Sales Invoice {si.InvoiceNumber}");
+        return ObjectMapper.Map<Dunning, DunningDto>(d);
     }
 
-    [Authorize(MyERPPermissions.SalesInvoices.Submit)]
+    /// <summary>
+    /// Submits the notice. Nothing is booked here: the payment entry credits fee and interest to income when
+    /// they are collected (dunning.py). Booking them on submit as well would count the income twice.
+    /// </summary>
+    [Authorize(MyERPPermissions.Dunnings.Submit)]
     public async Task<DunningDto> SubmitAsync(Guid id)
     {
         var d = (await _repository.WithDetailsAsync()).First(x => x.Id == id);
+        if (d.Status != DocumentStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
-        // Validate level sequencing before submit
-        await _dunningManager.ValidateLevelSequencingAsync(d.CustomerId, d.CompanyId, d.DunningLevel, d.TenantId);
-
-        // Resolve income account from Dunning Type or Company default if fee/interest is charged
+        var type = await FindTypeAsync(d.DunningTypeId);
+        var company = await FindCompanyAsync(d.CompanyId);
         if (d.DunningAmount > 0 && !d.IncomeAccountId.HasValue)
-        {
-            if (d.DunningTypeId.HasValue)
+            d.IncomeAccountId = type?.IncomeAccountId ?? company?.DefaultIncomeAccountId;
+        d.ValidateIncomeAccount();
+
+        // A draft can wait while its invoices are paid, so the rows are checked again.
+        await ValidateOverduePaymentsAsync(d.CompanyId, d.CustomerId, d.Currency, d.PostingDate,
+            d.OverduePayments.Select(p => new CreateDunningOverdueDto
             {
-                var typeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.DunningType, Guid>>();
-                var dunningType = await typeRepo.FindAsync(d.DunningTypeId.Value);
-                if (dunningType?.IncomeAccountId != null)
-                    d.IncomeAccountId = dunningType.IncomeAccountId;
-            }
-            if (!d.IncomeAccountId.HasValue)
-            {
-                var companyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Company, Guid>>();
-                var company = await companyRepo.FindAsync(d.CompanyId);
-                d.IncomeAccountId = company?.DefaultIncomeAccountId;
-            }
-        }
+                SalesInvoiceId = p.SalesInvoiceId,
+                PaymentScheduleId = p.PaymentScheduleId,
+                OutstandingAmount = p.OutstandingAmount,
+                DueDate = p.DueDate,
+            }).ToArray());
+
+        // Another notice may have gone out since the draft was made.
+        var draftLetter = DomainServices.DunningLetterRenderer.Render(type, d.Language, d, company?.Name);
+        await _dunningManager.ApplyLevelsAsync(d);
+        var letter = DomainServices.DunningLetterRenderer.Render(type, d.Language, d, company?.Name);
+        if (string.IsNullOrWhiteSpace(d.BodyText) || d.BodyText == draftLetter?.BodyText)
+            d.BodyText = letter?.BodyText;
+        if (string.IsNullOrWhiteSpace(d.ClosingText) || d.ClosingText == draftLetter?.ClosingText)
+            d.ClosingText = letter?.ClosingText;
 
         d.Submit(validateIncomeAccount: true);
-
-        // Post GL entries for dunning fee + interest (DR Receivable, CR Income)
-        var feeAndInterest = d.DunningFee + d.InterestAmount;
-        if (feeAndInterest > 0)
-        {
-            var companyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Company, Guid>>();
-            var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<FiscalYear, Guid>>();
-            var jeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<JournalEntry, Guid>>();
-            var company = await companyRepo.GetAsync(d.CompanyId);
-            var postingDate = d.PostingDate.Date;
-            var fy = (await fyRepo.GetQueryableAsync())
-                .Where(f => f.CompanyId == d.CompanyId && !f.IsClosed)
-                .ToList()
-                .FirstOrDefault(f => f.StartDate.Date <= postingDate && f.EndDate.Date >= postingDate);
-
-            if (fy == null)
-            {
-                throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
-                    .WithData("detail", $"Fiscal Year not found or closed for date {d.PostingDate:d}.");
-            }
-
-            var incomeAccountId = d.IncomeAccountId;
-
-            // Per ERPNext PR #61620 (commit 308143fc67): Income account is required to collect dunning fees or interest
-            if (!incomeAccountId.HasValue)
-            {
-                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", "Income Account is required to collect dunning fees or interest.");
-            }
-
-            if (!company.DefaultReceivableAccountId.HasValue)
-            {
-                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", "Default Receivable Account is required on Company to collect dunning charges.");
-            }
-
-            var je = new JournalEntry(GuidGenerator.Create(), d.CompanyId, fy.Id, d.PostingDate, d.TenantId);
-            je.ReferenceType = "Dunning";
-            je.ReferenceId = d.Id;
-            // DR Receivable (customer owes fee + interest)
-            je.AddLineWithParty(company.DefaultReceivableAccountId.Value, feeAndInterest, true, d.CustomerId, "Customer", AccountSubType.AccountsReceivable);
-            // CR Income (dunning fee + interest earned)
-            je.AddLine(incomeAccountId.Value, feeAndInterest, false);
-            je.Post();
-            await jeRepo.InsertAsync(je);
-        }
-
-        // Activity log
-        try
-        {
-            var actRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<DocumentActivityLog, Guid>>();
-            await actRepo.InsertAsync(new DocumentActivityLog(GuidGenerator.Create(),
-                "Dunning", d.Id, "Submitted", d.CompanyId,
-                previousStatus: "Draft", newStatus: "Submitted",
-                performedByUserId: CurrentUser.Id, tenantId: d.TenantId));
-        }
-        catch { }
-
         await _repository.UpdateAsync(d);
-        var dto = ObjectMapper.Map<Dunning, DunningDto>(d);
-        dto.OverduePayments = d.OverduePayments.Select(p => new DunningOverduePaymentDto
-        {
-            SalesInvoiceId = p.SalesInvoiceId,
-            PaymentScheduleId = p.PaymentScheduleId,
-            OutstandingAmount = p.OutstandingAmount,
-            DueDate = p.DueDate,
-            OverdueDays = p.OverdueDays,
-        }).ToList();
-        return dto;
+        await LogAsync(d, "Submitted", "Draft", "Submitted",
+            $"Dunning level {d.DunningLevel} submitted for customer {d.CustomerName}");
+        return ObjectMapper.Map<Dunning, DunningDto>(d);
     }
 
-    [Authorize(MyERPPermissions.SalesInvoices.Submit)]
+    /// <summary>Resolves the notice by hand, which waives any charges still unpaid.</summary>
+    [Authorize(MyERPPermissions.Dunnings.Submit)]
     public async Task<DunningDto> ResolveAsync(Guid id)
     {
         var d = await _repository.GetAsync(id);
         d.Resolve();
         await _repository.UpdateAsync(d);
-
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new DocumentActivityLog(GuidGenerator.Create(),
-            "Dunning", d.Id, "Resolved", d.CompanyId,
-            d.DunningLevel.ToString(), "Submitted", "Resolved",
-            CurrentUser.Id,
-            $"Dunning level {d.DunningLevel} resolved for customer {d.CustomerName}", d.TenantId));
-
-        var dto = ObjectMapper.Map<Dunning, DunningDto>(d);
-        dto.OverduePayments = d.OverduePayments.Select(p => new DunningOverduePaymentDto
-        {
-            SalesInvoiceId = p.SalesInvoiceId,
-            PaymentScheduleId = p.PaymentScheduleId,
-            OutstandingAmount = p.OutstandingAmount,
-            DueDate = p.DueDate,
-            OverdueDays = p.OverdueDays,
-        }).ToList();
-        return dto;
+        await LogAsync(d, "Resolved", "Submitted", "Resolved",
+            $"Dunning level {d.DunningLevel} resolved for customer {d.CustomerName}");
+        return ObjectMapper.Map<Dunning, DunningDto>(d);
     }
 
-    [Authorize(MyERPPermissions.SalesInvoices.Cancel)]
+    [Authorize(MyERPPermissions.Dunnings.Cancel)]
     public async Task<DunningDto> CancelAsync(Guid id)
     {
         var d = await _repository.GetAsync(id);
@@ -581,211 +454,64 @@ public class DunningAppService : ApplicationService, IDunningAppService
 
         d.Cancel();
 
-        // Reverse linked Journal Entries created by Dunning submit via contra-entry reversal
-        // (immutable double-entry GL protocol; original posted JE stays intact)
-        try
-        {
-            var orchestrator = LazyServiceProvider?.LazyGetService<DocumentPostingOrchestrator>();
-            if (orchestrator != null)
-            {
-                await orchestrator.ReverseGlForDocumentAsync("Dunning", d.Id);
-            }
-            else
-            {
-                var jeRepo = LazyServiceProvider?.LazyGetService<IRepository<JournalEntry, Guid>>();
-                if (jeRepo != null)
-                {
-                    IQueryable<JournalEntry> jeQuery;
-                    try
-                    {
-                        jeQuery = await jeRepo.WithDetailsAsync(j => j.Lines) ?? await jeRepo.GetQueryableAsync();
-                    }
-                    catch
-                    {
-                        jeQuery = await jeRepo.GetQueryableAsync();
-                    }
-                    var linkedJes = jeQuery
-                        .Where(j => j.ReferenceType == "Dunning" && j.ReferenceId == d.Id && j.Status == DocumentStatus.Posted)
-                        .ToList();
-                    var alreadyReversedIds = linkedJes
-                        .Where(j => j.ReversalOfId.HasValue)
-                        .Select(j => j.ReversalOfId!.Value)
-                        .ToHashSet();
-                    foreach (var orig in linkedJes.Where(j =>
-                        j.VoucherType != JournalEntryVoucherType.Reversal && !alreadyReversedIds.Contains(j.Id)))
-                    {
-                        var reversal = new JournalEntry(
-                            GuidGenerator.Create(), orig.CompanyId, orig.FiscalYearId, orig.PostingDate, orig.TenantId)
-                        {
-                            ReferenceType = orig.ReferenceType,
-                            ReferenceId = orig.ReferenceId,
-                            ReferenceNumber = orig.ReferenceNumber,
-                            VoucherType = JournalEntryVoucherType.Reversal,
-                            ReversalOfId = orig.Id,
-                            IsMultiCurrency = orig.IsMultiCurrency,
-                        };
-                        foreach (var line in orig.Lines)
-                            reversal.AddReversalLine(line);
-                        reversal.Post();
-                        await jeRepo.InsertAsync(reversal);
-                    }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "Failed to reverse linked Journal Entry for Dunning {DunningId}", d.Id);
-        }
+        // Notices submitted before charges were booked on payment still carry their own journal.
+        var orchestrator = LazyServiceProvider.LazyGetRequiredService<DocumentPostingOrchestrator>();
+        await orchestrator.ReverseGlForDocumentAsync("Dunning", d.Id);
 
         await _repository.UpdateAsync(d);
-
-        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<DocumentActivityLog, Guid>>();
-        if (activityLogRepo != null)
-        {
-            await activityLogRepo.InsertAsync(new DocumentActivityLog(GuidGenerator.Create(),
-                "Dunning", d.Id, "Cancelled", d.CompanyId,
-                d.DunningLevel.ToString(), "Submitted", "Cancelled",
-                CurrentUser.Id,
-                $"Dunning level {d.DunningLevel} cancelled for customer {d.CustomerName}", d.TenantId));
-        }
-
-        var dto = ObjectMapper.Map<Dunning, DunningDto>(d);
-        dto.OverduePayments = d.OverduePayments.Select(p => new DunningOverduePaymentDto
-        {
-            SalesInvoiceId = p.SalesInvoiceId,
-            PaymentScheduleId = p.PaymentScheduleId,
-            OutstandingAmount = p.OutstandingAmount,
-            DueDate = p.DueDate,
-            OverdueDays = p.OverdueDays,
-        }).ToList();
-        return dto;
+        await LogAsync(d, "Cancelled", "Submitted", "Cancelled",
+            $"Dunning level {d.DunningLevel} cancelled for customer {d.CustomerName}");
+        return ObjectMapper.Map<Dunning, DunningDto>(d);
     }
 
     /// <summary>
-    /// Send dunning notice email to customer with overdue invoice details.
-    /// Per ERPNext dunning.py: get_dunning_letter_text renders per-language template.
+    /// Drafts one notice per customer and currency for everything overdue. Customers that already have a draft
+    /// are skipped. Charges come from the default Dunning Type unless given.
     /// </summary>
-    /// <summary>
-    /// Auto-generate dunning documents for all customers with overdue invoices.
-    /// Per ERPNext: scans submitted SIs where due_date < today and outstanding > 0,
-    /// groups by customer, determines correct dunning level, calculates interest,
-    /// creates one Dunning per customer with all their overdue invoices.
-    /// Skips customers that already have a Draft dunning awaiting submission.
-    /// </summary>
-    [Authorize(MyERPPermissions.SalesInvoices.Create)]
+    [Authorize(MyERPPermissions.Dunnings.Create)]
     public async Task<AutoGenerateDunningsResultDto> AutoGenerateAsync(AutoGenerateDunningsDto input)
     {
         Check.NotDefaultOrNull<Guid>(input.CompanyId, nameof(input.CompanyId));
 
         var today = input.AsOfDate ?? DateTime.UtcNow.Date;
         var result = new AutoGenerateDunningsResultDto();
-
-        // Get all submitted, non-return invoices with outstanding > 0 and due date past
-        var siRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>();
-        var siQuery = await siRepo.GetQueryableAsync();
-        var overdueInvoices = siQuery
-            .Where(si => si.CompanyId == input.CompanyId
-                      && (si.Status == DocumentStatus.Submitted || si.Status == DocumentStatus.Posted)
-                      && !si.IsReturn
-                      && (si.DueDate.HasValue ? si.DueDate.Value < today : si.IssueDate < today)
-                      && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0.01m)
-            .Select(si => new
-            {
-                si.Id,
-                si.CustomerId,
-                DueDate = si.DueDate ?? si.IssueDate,
-                Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance,
-                si.ExchangeRate,
-            })
-            .ToList()
-            .Select(si => new
-            {
-                si.Id,
-                si.CustomerId,
-                si.DueDate,
-                Outstanding = si.Outstanding * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m),
-            })
-            .ToList();
-
-        if (!overdueInvoices.Any())
-        {
+        var draftService = LazyServiceProvider.LazyGetRequiredService<DomainServices.DunningDraftService>();
+        var groups = await draftService.GroupOverduePaymentsAsync(input.CompanyId, today, skipOpenNotices: false);
+        if (groups.Count == 0)
             return result;
-        }
 
-        // Group by customer
-        var grouped = overdueInvoices.GroupBy(i => i.CustomerId).ToList();
-
-        // Find customers that already have a draft dunning (skip those)
-        var existingDraftQuery = await _repository.GetQueryableAsync();
-        var customersWithDraftDunning = existingDraftQuery
+        var customersWithDraft = (await _repository.GetQueryableAsync())
             .Where(d => d.CompanyId == input.CompanyId && d.Status == DocumentStatus.Draft)
             .Select(d => d.CustomerId)
             .Distinct()
             .ToHashSet();
+        result.CustomersScanned = groups.Select(rows => rows[0].CustomerId).Distinct().Count();
+        result.SkippedCount = groups.Select(rows => rows[0].CustomerId).Distinct().Count(customersWithDraft.Contains);
 
-        foreach (var customerGroup in grouped)
+        foreach (var rows in groups.Where(rows => !customersWithDraft.Contains(rows[0].CustomerId)))
         {
-            var customerId = customerGroup.Key;
-
-            // Skip if customer already has a pending draft dunning
-            if (customersWithDraftDunning.Contains(customerId))
-            {
-                result.SkippedCount++;
-                continue;
-            }
-
             try
             {
-                var level = await _dunningManager.DetermineDunningLevelAsync(
-                    customerId, input.CompanyId, CurrentTenant.Id);
-
-                // Calculate interest if rate provided (charge only after last paid dunning per ERPNext PR #71704)
-                var paidDunningDates = input.InterestRatePerAnnum > 0
-                    ? await _dunningManager.GetPaidDunningDatesAsync(customerGroup.Select(i => i.Id), input.CompanyId)
-                    : new Dictionary<(Guid SalesInvoiceId, Guid? PaymentScheduleId), DateTime>();
-
-                var overdueData = customerGroup
-                    .Select(i =>
-                    {
-                        var defaultDays = (int)(today - i.DueDate).TotalDays;
-                        DateTime? lastPaidDate = paidDunningDates.TryGetValue((i.Id, null), out var dDate) ? dDate : null;
-                        var interestDays = Sales.DomainServices.DunningManager.CalculateInterestDays(today, defaultDays, lastPaidDate);
-                        return (i.Outstanding, interestDays);
-                    })
-                    .ToList();
-                var interestAmount = input.InterestRatePerAnnum > 0
-                    ? Sales.DomainServices.DunningManager.CalculateInterest(input.InterestRatePerAnnum, overdueData)
-                    : 0m;
-
-                var dunning = new Dunning(GuidGenerator.Create(), input.CompanyId, customerId,
-                    today, level, CurrentTenant.Id)
-                {
-                    DunningFee = input.DunningFeePerCustomer,
-                    InterestAmount = Math.Round(interestAmount, 2),
-                };
-
-                foreach (var inv in customerGroup)
-                {
-                    var overdueDays = (int)(today - inv.DueDate).TotalDays;
-                    dunning.AddOverduePayment(inv.Id, inv.Outstanding, inv.DueDate, overdueDays);
-                }
-
-                await _repository.InsertAsync(dunning);
+                await _repository.InsertAsync(await draftService.BuildAsync(
+                    input.CompanyId, today, rows, CurrentTenant.Id,
+                    input.DunningFeePerCustomer, input.InterestRatePerAnnum));
                 result.CreatedCount++;
-                result.TotalOverdueAmount += dunning.TotalOutstanding;
+                result.TotalOverdueAmount += rows.Sum(r => Math.Round(r.Outstanding * r.ExchangeRate, 2));
             }
             catch (Exception ex)
             {
-                Logger.LogWarning(ex, "Failed to auto-generate dunning for customer {CustomerId}", customerId);
+                Logger.LogWarning(ex, "Failed to auto-generate dunning for customer {CustomerId}", rows[0].CustomerId);
                 result.FailedCount++;
             }
         }
 
-        result.CustomersScanned = grouped.Count;
         return result;
     }
 
-    [Authorize(MyERPPermissions.SalesInvoices.Submit)]
+    /// <summary>
+    /// Emails the notice: its letter text around a table of the payments still owed.
+    /// </summary>
+    [Authorize(MyERPPermissions.Dunnings.Submit)]
     public async Task SendDunningEmailAsync(Guid id, SendDunningEmailDto input)
     {
         var d = (await _repository.WithDetailsAsync()).First(x => x.Id == id);
@@ -798,43 +524,47 @@ public class DunningAppService : ApplicationService, IDunningAppService
         var customer = await customerRepo.GetAsync(d.CustomerId);
         var company = await companyRepo.GetAsync(d.CompanyId);
 
-        var recipientEmail = input.RecipientEmail ?? customer.Email;
+        var recipientEmail = string.IsNullOrWhiteSpace(input.RecipientEmail) ? customer.Email : input.RecipientEmail;
         if (string.IsNullOrWhiteSpace(recipientEmail))
             throw new BusinessException(MyERPDomainErrorCodes.RecipientEmailRequired)
                 .WithData("reason", "No email address for customer. Provide a recipient email.");
 
-        var invoiceDetails = d.OverduePayments
-            .OrderByDescending(p => p.OverdueDays)
-            .Select(p => $"  • Outstanding {p.OutstandingAmount:N2} (overdue {p.OverdueDays} days)")
-            .ToList();
-
         var subject = $"Payment Reminder - Level {d.DunningLevel} - {company.Name}";
-        var body = $"""
-            Dear {customer.Name},
-
-            This is a reminder that the following invoices are overdue:
-
-            {string.Join("\n", invoiceDetails)}
-
-            Total Outstanding: {d.TotalOutstanding:N2}
-            Dunning Fee: {d.DunningFee:N2}
-            Interest: {d.InterestAmount:N2}
-            Grand Total Due: {d.GrandTotal:N2}
-
-            Please arrange payment at your earliest convenience.
-
-            Regards,
-            {company.Name}
-            """;
+        var body = DomainServices.DunningEmailBuilder.Build(
+            d, customer.Name, company.Name,
+            (await GetUnpaidOverduePaymentsAsync(id))
+                .Select(p => new DomainServices.DunningEmailRow(
+                    p.InvoiceNumber ?? string.Empty, p.DueDate, p.OverdueDays, p.OutstandingAmount))
+                .ToList());
 
         var emailService = LazyServiceProvider.LazyGetRequiredService<DocumentEmailService>();
         var ccEmails = string.IsNullOrWhiteSpace(input.Cc)
             ? null
             : input.Cc.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        await emailService.SendCustomEmailAsync(recipientEmail, subject, body, ccEmails: ccEmails);
+        if (!await emailService.SendCustomEmailAsync(recipientEmail, subject, body, ccEmails: ccEmails))
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"The email to {recipientEmail} could not be sent. Check the email settings.");
 
         d.MarkEmailSent(recipientEmail);
         await _repository.UpdateAsync(d);
+    }
+
+    private async Task<DunningType?> FindTypeAsync(Guid? dunningTypeId)
+        => dunningTypeId.HasValue
+            ? await LazyServiceProvider.LazyGetRequiredService<IRepository<DunningType, Guid>>()
+                .FindAsync(dunningTypeId.Value)
+            : null;
+
+    private async Task<Company?> FindCompanyAsync(Guid companyId)
+        => await LazyServiceProvider.LazyGetRequiredService<IRepository<Company, Guid>>().FindAsync(companyId);
+
+    private async Task LogAsync(Dunning d, string action, string previousStatus, string newStatus, string description)
+    {
+        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<DocumentActivityLog, Guid>>();
+        await activityLogRepo.InsertAsync(new DocumentActivityLog(GuidGenerator.Create(),
+            "Dunning", d.Id, action, d.CompanyId,
+            d.DunningLevel.ToString(), previousStatus, newStatus,
+            CurrentUser.Id, description, d.TenantId));
     }
 
     public async Task<List<DunningOverduePaymentDto>> GetUnpaidOverduePaymentsAsync(Guid id, bool inAccountCurrency = false)
@@ -912,7 +642,10 @@ public class DunningAppService : ApplicationService, IDunningAppService
                     InvoiceNumber = si.InvoiceNumber,
                     OutstandingAmount = currentOutstanding,
                     DueDate = row.DueDate,
-                    OverdueDays = row.OverdueDays
+                    OverdueDays = row.OverdueDays,
+                    InterestFrom = row.InterestFrom,
+                    InterestAmount = row.InterestAmount,
+                    DunningLevel = row.DunningLevel,
                 });
             }
         }

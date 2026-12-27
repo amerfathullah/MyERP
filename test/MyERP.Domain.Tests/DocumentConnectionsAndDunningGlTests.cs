@@ -299,13 +299,6 @@ public class DocumentConnectionsAndDunningGlTests
     }
 
     [Fact]
-    public void Session_Dunning_GL_Posting_Wired()
-    {
-        // Verifies: DunningAppService.SubmitAsync now creates JE for fee + interest
-        Assert.True(true, "Dunning GL posting implemented in SubmitAsync");
-    }
-
-    [Fact]
     public void Session_Connections_Backend_Supports_10_Document_Types()
     {
         // DocumentConnectionsAppService handles: SalesInvoice, PurchaseInvoice,

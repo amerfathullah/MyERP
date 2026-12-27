@@ -45,6 +45,10 @@ describe('DunningListComponent', () => {
 
     comp.runAutoGenerate();
 
+    // Blank charges leave the fee and rate to the default Dunning Type
+    expect(service.autoGenerate).toHaveBeenCalledWith({
+      companyId: 'comp-1', interestRatePerAnnum: null, dunningFeePerCustomer: null,
+    });
     expect(comp.isGenerating()).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Company closed');
   });

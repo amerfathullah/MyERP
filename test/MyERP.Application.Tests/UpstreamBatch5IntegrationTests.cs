@@ -3135,7 +3135,7 @@ public abstract class UpstreamBatch5IntegrationTests<TStartupModule> : MyERPAppl
             await jeRepo.InsertAsync(standaloneJe, autoSave: true);
             standaloneJeId = standaloneJe.Id;
 
-            // 2. Dunning Submit (posts GL JE: DR AR 75, CR Dunning Income 75)
+            // 2. Dunning with an old accrual journal: DR AR 75, CR Dunning Income 75
             var customer = await custRepo.InsertAsync(new MyERP.Sales.Entities.Customer(Guid.NewGuid(), company.Id, "B20 Customer") { DefaultReceivableAccountId = arAcc.Id }, autoSave: true);
             var overdueDueDate = DateTime.Today.AddDays(-15);
             var si = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "SI-B20-1", overdueDueDate.AddDays(-15))
@@ -3169,6 +3169,17 @@ public abstract class UpstreamBatch5IntegrationTests<TStartupModule> : MyERPAppl
             });
             await dunningService.SubmitAsync(dunning.Id);
             dunningId = dunning.Id;
+
+            // Submitting books nothing; notices submitted before that change still carry this journal
+            var accrual = new JournalEntry(Guid.NewGuid(), company.Id, fy.Id, DateTime.Today)
+            {
+                ReferenceType = "Dunning",
+                ReferenceId = dunning.Id,
+            };
+            accrual.AddLine(arAcc.Id, 75m, isDebit: true);
+            accrual.AddLine(incomeAcc.Id, 75m, isDebit: false);
+            accrual.Post();
+            await jeRepo.InsertAsync(accrual, autoSave: true);
 
             // 3. PaymentOrder Submit + MakePaymentRecords (posts Bank Entry JE: DR AP 400, CR Bank 400)
             var supplier = await suppRepo.InsertAsync(new MyERP.Purchasing.Entities.Supplier(Guid.NewGuid(), company.Id, "B20 Supplier") { DefaultPayableAccountId = apAcc.Id }, autoSave: true);
