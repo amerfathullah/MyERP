@@ -109,6 +109,7 @@ public class UpstreamBatch77ParityTests
         var lazy = Substitute.For<IAbpLazyServiceProvider>();
         lazy.LazyGetRequiredService<IAsyncQueryableExecuter>().Returns(asyncExecuter);
         lazy.LazyGetRequiredService<IRepository<TaxCategory, Guid>>().Returns(taxCatRepo);
+        lazy.LazyGetService<IRepository<TaxCategory, Guid>>().Returns(taxCatRepo);
 
         var svc = new EInvoiceAppService(
             null!, null!, null!, null!, null!, null!,
