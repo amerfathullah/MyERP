@@ -33,7 +33,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 <label class="form-label">{{ '::ParentItem' | abpLocalization }} *</label>
                 <select class="form-select" formControlName="parentItemId">
                   <option value="">{{ '::SelectItem' | abpLocalization }}</option>
-                  @for (item of availableItems(); track item.id) {
+                  @for (item of parentItemOptions; track item.id) {
                     <option [value]="item.id">{{ item.itemCode }} — {{ item.itemName }}</option>
                   }
                 </select>
@@ -73,7 +73,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     <td>
                       <select class="form-select form-select-sm" formControlName="itemId" (change)="onComponentItemSelected(i)">
                         <option value="">{{ '::SelectItem' | abpLocalization }}</option>
-                        @for (item of availableItems(); track item.id) {
+                        @for (item of componentItemOptions; track item.id) {
                           <option [value]="item.id">{{ item.itemCode }} — {{ item.itemName }}</option>
                         }
                       </select>
@@ -123,6 +123,15 @@ export class ProductBundleFormComponent implements OnInit {
 
   get componentsArray() { return this.form.get('items') as FormArray; }
 
+  get parentItemOptions() {
+    return this.availableItems().filter((i: any) => !i.maintainStock && !i.isFixedAsset);
+  }
+
+  get componentItemOptions() {
+    const parentId = this.form.get('parentItemId')?.value;
+    return this.availableItems().filter((i: any) => !parentId || i.id !== parentId);
+  }
+
   ngOnInit() {
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe({
@@ -158,15 +167,25 @@ export class ProductBundleFormComponent implements OnInit {
 
   save() {
     if (this.form.invalid || this.saving()) return;
+    const raw = this.form.getRawValue();
+    const validItems = (raw.items || []).filter((i: any) => i.itemId);
+    if (validItems.length === 0) {
+      this.toaster.error('::RequiredField');
+      return;
+    }
+    if (validItems.some((i: any) => i.itemId === raw.parentItemId)) {
+      this.toaster.error('::ValidationFailed');
+      return;
+    }
+
     this.saving.set(true);
 
-    const raw = this.form.getRawValue();
     const parent = this.availableItems().find((i: any) => i.id === raw.parentItemId);
     const dto = {
       itemId: raw.parentItemId,
       itemName: parent ? `${parent.itemCode} - ${parent.itemName}` : '',
       description: raw.description || undefined,
-      items: (raw.items || []).filter((i: any) => i.itemId).map((i: any) => {
+      items: validItems.map((i: any) => {
         const item = this.availableItems().find((x: any) => x.id === i.itemId);
         return {
           componentItemId: i.itemId,

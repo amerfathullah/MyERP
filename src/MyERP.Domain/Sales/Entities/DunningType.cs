@@ -43,17 +43,23 @@ public class DunningType : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     public void Rename(string dunningTypeName)
-        => DunningTypeName = Check.NotNullOrWhiteSpace(dunningTypeName, nameof(dunningTypeName), DunningTypeConsts.MaxDunningTypeNameLength);
+        => DunningTypeName = Check.NotNullOrWhiteSpace(dunningTypeName, nameof(dunningTypeName), DunningTypeConsts.MaxDunningTypeNameLength).Trim();
 
-    /// <summary>Mirrors validate_languages + validate_is_default_language: one row per language, at most one default.</summary>
+    /// <summary>Mirrors validate_languages + validate_is_default_language: one row per language (case-insensitive), at most one default.</summary>
     public void SetLetterText(IEnumerable<(string? Language, bool IsDefaultLanguage, string? BodyText, string? ClosingText)> rows)
     {
         var list = rows.ToList();
 
-        var languages = list.Select(r => r.Language ?? string.Empty).ToList();
-        if (languages.Distinct().Count() != languages.Count)
-            throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
-                .WithData("reason", "Duplicate languages found on Dunning Letter Text");
+        var seenLanguages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in list)
+        {
+            var lang = (row.Language ?? string.Empty).Trim();
+            if (!seenLanguages.Add(lang))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                    .WithData("reason", "Duplicate languages found on Dunning Letter Text");
+            }
+        }
 
         if (list.Count(r => r.IsDefaultLanguage) > 1)
             throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
@@ -61,7 +67,7 @@ public class DunningType : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         _letterText.Clear();
         foreach (var row in list)
-            _letterText.Add(new DunningLetterText(Guid.NewGuid(), Id, row.Language, row.IsDefaultLanguage, row.BodyText, row.ClosingText));
+            _letterText.Add(new DunningLetterText(Guid.NewGuid(), Id, row.Language?.Trim(), row.IsDefaultLanguage, row.BodyText, row.ClosingText));
     }
 }
 

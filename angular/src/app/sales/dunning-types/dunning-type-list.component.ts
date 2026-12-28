@@ -101,11 +101,11 @@ interface DunningTypeRow {
                 </div>
                 <div class="col-md-2">
                   <label class="form-label">{{ '::DunningFee' | abpLocalization }}</label>
-                  <input class="form-control" type="number" formControlName="dunningFee" />
+                  <input class="form-control" type="number" min="0" step="0.01" formControlName="dunningFee" />
                 </div>
                 <div class="col-md-2">
                   <label class="form-label">{{ '::RateOfInterest' | abpLocalization }} (%)</label>
-                  <input class="form-control" type="number" formControlName="rateOfInterest" />
+                  <input class="form-control" type="number" min="0" step="0.01" formControlName="rateOfInterest" />
                 </div>
                 <div class="col-md-4 d-flex align-items-end">
                   <div class="form-check">
@@ -205,8 +205,8 @@ export class DunningTypeListComponent implements OnInit {
 
   form = this.fb.group({
     dunningTypeName: ['', Validators.required],
-    dunningFee: [0],
-    rateOfInterest: [0],
+    dunningFee: [0, [Validators.min(0)]],
+    rateOfInterest: [0, [Validators.min(0)]],
     isDefault: [false],
     incomeAccountId: [''],
     costCenterId: [''],
@@ -297,17 +297,40 @@ export class DunningTypeListComponent implements OnInit {
 
   save(): void {
     if (this.form.invalid) return;
+    const trimmedName = (this.form.value.dunningTypeName ?? '').trim();
+    if (!trimmedName) {
+      this.toaster.error('::RequiredField');
+      return;
+    }
+
+    const rows = (this.form.value.letterText as any[]) ?? [];
+    const seenLangs = new Set<string>();
+    let defaultLangCount = 0;
+    for (const r of rows) {
+      const langKey = (r.language ?? '').trim().toLowerCase();
+      if (seenLangs.has(langKey)) {
+        this.toaster.error('::ValidationFailed');
+        return;
+      }
+      seenLangs.add(langKey);
+      if (r.isDefaultLanguage) defaultLangCount++;
+    }
+    if (defaultLangCount > 1) {
+      this.toaster.error('::ValidationFailed');
+      return;
+    }
+
     this.saving.set(true);
 
     const payload = {
       companyId: this.companyContext.currentCompanyId(),
-      dunningTypeName: this.form.value.dunningTypeName!,
+      dunningTypeName: trimmedName,
       dunningFee: this.form.value.dunningFee ?? 0,
       rateOfInterest: this.form.value.rateOfInterest ?? 0,
       isDefault: !!this.form.value.isDefault,
       incomeAccountId: this.form.value.incomeAccountId || null,
       costCenterId: this.form.value.costCenterId || null,
-      letterText: this.form.value.letterText as any[],
+      letterText: rows,
     };
 
     const request$ = this.editingId()

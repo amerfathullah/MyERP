@@ -74,8 +74,20 @@ public class InstallationNoteAppService : ApplicationService, IInstallationNoteA
         }
 
         var itemIds = input.Items.Select(i => i.ItemId).Distinct().ToArray();
-        var itemValidation = LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
-        await itemValidation.ValidateItemsForTransactionAsync(itemIds);
+        var itemValidation = LazyServiceProvider?.LazyGetService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
+        if (itemValidation != null)
+        {
+            await itemValidation.ValidateItemsForTransactionAsync(itemIds);
+        }
+
+        foreach (var item in input.Items)
+        {
+            if (item.Qty <= 0)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                    .WithData("field", nameof(item.Qty));
+            }
+        }
 
         var deliveryNote = await _deliveryNoteRepository.GetAsync(input.DeliveryNoteId, includeDetails: true);
         if (deliveryNote.CompanyId != input.CompanyId)
@@ -96,9 +108,12 @@ public class InstallationNoteAppService : ApplicationService, IInstallationNoteA
                 .WithData("detail", "Installation Note customer must match Delivery Note customer.");
         }
 
-        var companyRestriction = LazyServiceProvider.LazyGetRequiredService<CompanyRestrictionValidationService>();
-        await companyRestriction.ValidateTransactionCompanyAsync(
-            "InstallationNote", input.CompanyId, itemIds: itemIds, customerIds: new[] { input.CustomerId });
+        var companyRestriction = LazyServiceProvider?.LazyGetService<CompanyRestrictionValidationService>();
+        if (companyRestriction != null)
+        {
+            await companyRestriction.ValidateTransactionCompanyAsync(
+                "InstallationNote", input.CompanyId, itemIds: itemIds, customerIds: new[] { input.CustomerId });
+        }
 
         var number = await _numberGenerator.GenerateAsync("IN", input.CompanyId);
         var note = new InstallationNote(
@@ -181,6 +196,38 @@ public class InstallationNoteAppService : ApplicationService, IInstallationNoteA
         var note = await _repository.GetAsync(id);
         var deliveryNote = await _deliveryNoteRepository.GetAsync(note.DeliveryNoteId, includeDetails: true);
 
+        // Per ERPNext installation_note.py validate_prevdoc_references(): Delivery Note must be submitted
+        if (deliveryNote.Status != DocumentStatus.Submitted || deliveryNote.IsReturn)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Installation can only be recorded against a submitted Delivery Note.");
+        }
+
+        // Per ERPNext installation_note.py on_submit() -> validate_serial_no() / is_serial_no_added()
+        var itemRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Inventory.Entities.Item, Guid>>();
+        if (itemRepo != null)
+        {
+            var itemIds = note.Items.Select(i => i.ItemId).Distinct().ToList();
+            var itemsById = (await itemRepo.GetListAsync(i => itemIds.Contains(i.Id))).ToDictionary(i => i.Id);
+            foreach (var row in note.Items)
+            {
+                if (!itemsById.TryGetValue(row.ItemId, out var itemEntity)) continue;
+                var hasSerialText = !string.IsNullOrWhiteSpace(row.SerialNo);
+                if (itemEntity.HasSerialNo && !hasSerialText)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("itemCode", itemEntity.ItemCode)
+                        .WithData("detail", $"Serial No is mandatory for Item '{itemEntity.ItemCode}'.");
+                }
+                if (!itemEntity.HasSerialNo && hasSerialText)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("itemCode", itemEntity.ItemCode)
+                        .WithData("detail", $"Item '{itemEntity.ItemCode}' is not a serialized Item.");
+                }
+            }
+        }
+
         // Per ERPNext PR #61806 / commit d2f0e2981a: validate installable limit on submit in case returns occurred after creation
         await ValidateItemQtyAsync(deliveryNote, note);
 
@@ -203,12 +250,15 @@ public class InstallationNoteAppService : ApplicationService, IInstallationNoteA
         }
         await _deliveryNoteRepository.UpdateAsync(deliveryNote, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "InstallationNote", note.Id,
-            "Submitted", note.CompanyId,
-            note.InstallationNumber, "Draft", "Submitted", CurrentUser.Id,
-            $"Installation Note {note.InstallationNumber} submitted", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "InstallationNote", note.Id,
+                "Submitted", note.CompanyId,
+                note.InstallationNumber, "Draft", "Submitted", CurrentUser.Id,
+                $"Installation Note {note.InstallationNumber} submitted", CurrentTenant.Id));
+        }
     }
 
     [Authorize(MyERPPermissions.DeliveryNotes.Cancel)]
@@ -235,11 +285,14 @@ public class InstallationNoteAppService : ApplicationService, IInstallationNoteA
         }
         await _deliveryNoteRepository.UpdateAsync(deliveryNote, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "InstallationNote", note.Id,
-            "Cancelled", note.CompanyId,
-            note.InstallationNumber, "Submitted", "Cancelled", CurrentUser.Id,
-            $"Installation Note {note.InstallationNumber} cancelled", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "InstallationNote", note.Id,
+                "Cancelled", note.CompanyId,
+                note.InstallationNumber, "Submitted", "Cancelled", CurrentUser.Id,
+                $"Installation Note {note.InstallationNumber} cancelled", CurrentTenant.Id));
+        }
     }
 }

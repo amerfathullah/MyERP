@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -82,18 +83,15 @@ public class PartySpecificItemAppService :
             .Skip(input.SkipCount).Take(input.MaxResultCount)
             .ToList();
 
-        var dtos = new PartySpecificItemDto[entities.Count];
-        for (var i = 0; i < entities.Count; i++)
-        {
-            dtos[i] = await MapToDtoWithNamesAsync(entities[i]);
-        }
-
-        return new PagedResultDto<PartySpecificItemDto>(totalCount, dtos.ToList());
+        var dtos = await MapToGetListOutputDtosAsync(entities);
+        return new PagedResultDto<PartySpecificItemDto>(totalCount, dtos);
     }
 
     [Authorize(MyERPPermissions.PartySpecificItems.Create)]
     public override async Task<PartySpecificItemDto> CreateAsync(CreateUpdatePartySpecificItemDto input)
     {
+        ValidateRequiredReferences(input);
+
         var existing = await Repository.FindAsync(r =>
             r.PartyType == input.PartyType &&
             r.PartyId == input.PartyId &&
@@ -108,8 +106,11 @@ public class PartySpecificItemAppService :
 
         if (input.RestrictBasedOn == PartySpecificItemRestrictBasedOn.Item)
         {
-            var itemValidation = LazyServiceProvider.LazyGetRequiredService<Inventory.DomainServices.ItemTransactionValidationService>();
-            await itemValidation.ValidateItemAsync(input.BasedOnValueId);
+            var itemValidation = LazyServiceProvider?.LazyGetService<Inventory.DomainServices.ItemTransactionValidationService>();
+            if (itemValidation != null)
+            {
+                await itemValidation.ValidateItemAsync(input.BasedOnValueId);
+            }
         }
 
         var entity = new PartySpecificItem(
@@ -120,12 +121,15 @@ public class PartySpecificItemAppService :
 
         await Repository.InsertAsync(entity, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "PartySpecificItem", entity.Id,
-            "Created", Guid.Empty,
-            entity.PartyId.ToString()[..8], "Draft", "Active", CurrentUser.Id,
-            $"Party-specific item rule created for {entity.PartyType} {entity.PartyId.ToString()[..8]} restricting {entity.RestrictBasedOn}", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new DocumentActivityLog(
+                GuidGenerator.Create(), "PartySpecificItem", entity.Id,
+                "Created", Guid.Empty,
+                entity.PartyId.ToString()[..8], "Draft", "Active", CurrentUser.Id,
+                $"Party-specific item rule created for {entity.PartyType} {entity.PartyId.ToString()[..8]} restricting {entity.RestrictBasedOn}", CurrentTenant.Id));
+        }
 
         return await MapToDtoWithNamesAsync(entity);
     }
@@ -133,6 +137,7 @@ public class PartySpecificItemAppService :
     [Authorize(MyERPPermissions.PartySpecificItems.Edit)]
     public override async Task<PartySpecificItemDto> UpdateAsync(Guid id, CreateUpdatePartySpecificItemDto input)
     {
+        ValidateRequiredReferences(input);
         var entity = await Repository.GetAsync(id);
 
         var existing = await Repository.FindAsync(r =>
@@ -150,8 +155,11 @@ public class PartySpecificItemAppService :
 
         if (input.RestrictBasedOn == PartySpecificItemRestrictBasedOn.Item)
         {
-            var itemValidation = LazyServiceProvider.LazyGetRequiredService<Inventory.DomainServices.ItemTransactionValidationService>();
-            await itemValidation.ValidateItemAsync(input.BasedOnValueId);
+            var itemValidation = LazyServiceProvider?.LazyGetService<Inventory.DomainServices.ItemTransactionValidationService>();
+            if (itemValidation != null)
+            {
+                await itemValidation.ValidateItemAsync(input.BasedOnValueId);
+            }
         }
 
         entity.PartyType = input.PartyType;
@@ -161,37 +169,88 @@ public class PartySpecificItemAppService :
 
         await Repository.UpdateAsync(entity, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "PartySpecificItem", entity.Id,
-            "Updated", Guid.Empty,
-            entity.PartyId.ToString()[..8], "Active", "Active", CurrentUser.Id,
-            $"Party-specific item rule updated for {entity.PartyType} {entity.PartyId.ToString()[..8]}", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new DocumentActivityLog(
+                GuidGenerator.Create(), "PartySpecificItem", entity.Id,
+                "Updated", Guid.Empty,
+                entity.PartyId.ToString()[..8], "Active", "Active", CurrentUser.Id,
+                $"Party-specific item rule updated for {entity.PartyType} {entity.PartyId.ToString()[..8]}", CurrentTenant.Id));
+        }
 
         return await MapToDtoWithNamesAsync(entity);
     }
 
+    private static void ValidateRequiredReferences(CreateUpdatePartySpecificItemDto input)
+    {
+        if (input.PartyId == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", nameof(input.PartyId))
+                .WithData("detail", "Party is required.");
+        }
+
+        if (input.BasedOnValueId == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", nameof(input.BasedOnValueId))
+                .WithData("detail", "Based-on value is required.");
+        }
+    }
+
+    protected override Task<PartySpecificItemDto> MapToGetOutputDtoAsync(PartySpecificItem entity)
+    {
+        return MapToDtoWithNamesAsync(entity);
+    }
+
+    protected override async Task<List<PartySpecificItemDto>> MapToGetListOutputDtosAsync(List<PartySpecificItem> entities)
+    {
+        if (entities.Count == 0)
+            return new List<PartySpecificItemDto>();
+
+        var customerIds = entities.Where(e => e.PartyType == PartySpecificItemPartyType.Customer).Select(e => e.PartyId).Distinct().ToList();
+        var customerGroupIds = entities.Where(e => e.PartyType == PartySpecificItemPartyType.CustomerGroup).Select(e => e.PartyId).Distinct().ToList();
+        var supplierIds = entities.Where(e => e.PartyType == PartySpecificItemPartyType.Supplier).Select(e => e.PartyId).Distinct().ToList();
+        var supplierGroupIds = entities.Where(e => e.PartyType == PartySpecificItemPartyType.SupplierGroup).Select(e => e.PartyId).Distinct().ToList();
+
+        var itemIds = entities.Where(e => e.RestrictBasedOn == PartySpecificItemRestrictBasedOn.Item).Select(e => e.BasedOnValueId).Distinct().ToList();
+        var itemGroupIds = entities.Where(e => e.RestrictBasedOn == PartySpecificItemRestrictBasedOn.ItemGroup).Select(e => e.BasedOnValueId).Distinct().ToList();
+        var brandIds = entities.Where(e => e.RestrictBasedOn == PartySpecificItemRestrictBasedOn.Brand).Select(e => e.BasedOnValueId).Distinct().ToList();
+
+        var customers = customerIds.Count > 0 ? (await _customerRepository.GetListAsync(c => customerIds.Contains(c.Id))).ToDictionary(c => c.Id, c => c.Name) : new Dictionary<Guid, string>();
+        var customerGroups = customerGroupIds.Count > 0 ? (await _customerGroupRepository.GetListAsync(g => customerGroupIds.Contains(g.Id))).ToDictionary(g => g.Id, g => g.Name) : new Dictionary<Guid, string>();
+        var suppliers = supplierIds.Count > 0 ? (await _supplierRepository.GetListAsync(s => supplierIds.Contains(s.Id))).ToDictionary(s => s.Id, s => s.Name) : new Dictionary<Guid, string>();
+        var supplierGroups = supplierGroupIds.Count > 0 ? (await _supplierGroupRepository.GetListAsync(g => supplierGroupIds.Contains(g.Id))).ToDictionary(g => g.Id, g => g.Name) : new Dictionary<Guid, string>();
+
+        var items = itemIds.Count > 0 ? (await _itemRepository.GetListAsync(i => itemIds.Contains(i.Id))).ToDictionary(i => i.Id, i => i.ItemName) : new Dictionary<Guid, string>();
+        var itemGroups = itemGroupIds.Count > 0 ? (await _itemGroupRepository.GetListAsync(g => itemGroupIds.Contains(g.Id))).ToDictionary(g => g.Id, g => g.Name) : new Dictionary<Guid, string>();
+        var brands = brandIds.Count > 0 ? (await _brandRepository.GetListAsync(b => brandIds.Contains(b.Id))).ToDictionary(b => b.Id, b => b.Name) : new Dictionary<Guid, string>();
+
+        return entities.Select(entity =>
+        {
+            var dto = ObjectMapper.Map<PartySpecificItem, PartySpecificItemDto>(entity);
+            dto.PartyName = entity.PartyType switch
+            {
+                PartySpecificItemPartyType.Customer => customers.GetValueOrDefault(entity.PartyId),
+                PartySpecificItemPartyType.CustomerGroup => customerGroups.GetValueOrDefault(entity.PartyId),
+                PartySpecificItemPartyType.Supplier => suppliers.GetValueOrDefault(entity.PartyId),
+                PartySpecificItemPartyType.SupplierGroup => supplierGroups.GetValueOrDefault(entity.PartyId),
+                _ => null,
+            };
+            dto.BasedOnValueName = entity.RestrictBasedOn switch
+            {
+                PartySpecificItemRestrictBasedOn.Item => items.GetValueOrDefault(entity.BasedOnValueId),
+                PartySpecificItemRestrictBasedOn.ItemGroup => itemGroups.GetValueOrDefault(entity.BasedOnValueId),
+                PartySpecificItemRestrictBasedOn.Brand => brands.GetValueOrDefault(entity.BasedOnValueId),
+                _ => null,
+            };
+            return dto;
+        }).ToList();
+    }
+
     private async Task<PartySpecificItemDto> MapToDtoWithNamesAsync(PartySpecificItem entity)
     {
-        var dto = ObjectMapper.Map<PartySpecificItem, PartySpecificItemDto>(entity);
-
-        dto.PartyName = entity.PartyType switch
-        {
-            PartySpecificItemPartyType.Customer => (await _customerRepository.FindAsync(entity.PartyId))?.Name,
-            PartySpecificItemPartyType.CustomerGroup => (await _customerGroupRepository.FindAsync(entity.PartyId))?.Name,
-            PartySpecificItemPartyType.Supplier => (await _supplierRepository.FindAsync(entity.PartyId))?.Name,
-            PartySpecificItemPartyType.SupplierGroup => (await _supplierGroupRepository.FindAsync(entity.PartyId))?.Name,
-            _ => null,
-        };
-
-        dto.BasedOnValueName = entity.RestrictBasedOn switch
-        {
-            PartySpecificItemRestrictBasedOn.Item => (await _itemRepository.FindAsync(entity.BasedOnValueId))?.ItemName,
-            PartySpecificItemRestrictBasedOn.ItemGroup => (await _itemGroupRepository.FindAsync(entity.BasedOnValueId))?.Name,
-            PartySpecificItemRestrictBasedOn.Brand => (await _brandRepository.FindAsync(entity.BasedOnValueId))?.Name,
-            _ => null,
-        };
-
-        return dto;
+        return (await MapToGetListOutputDtosAsync(new List<PartySpecificItem> { entity })).Single();
     }
 }

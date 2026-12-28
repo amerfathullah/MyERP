@@ -43,8 +43,11 @@ public class ProductBundleAppService : ApplicationService, IProductBundleAppServ
         }
 
         var allItemIds = input.Items.Select(i => i.ComponentItemId).Append(input.ItemId).Distinct().ToArray();
-        var itemValidation = LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
-        await itemValidation.ValidateItemsForTransactionAsync(allItemIds);
+        var itemValidation = LazyServiceProvider?.LazyGetService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
+        if (itemValidation != null)
+        {
+            await itemValidation.ValidateItemsForTransactionAsync(allItemIds);
+        }
 
         foreach (var item in input.Items)
         {
@@ -52,6 +55,29 @@ public class ProductBundleAppService : ApplicationService, IProductBundleAppServ
             {
                 throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
                     .WithData("field", "Qty");
+            }
+        }
+
+        // 1b. Parent Item must not be a Stock Item or Fixed Asset (ERPNext product_bundle.py validate_main_item)
+        var itemRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Inventory.Entities.Item, Guid>>();
+        if (itemRepo != null)
+        {
+            var parentItem = await itemRepo.FindAsync(input.ItemId);
+            if (parentItem != null)
+            {
+                if (parentItem.MaintainStock)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("itemCode", parentItem.ItemCode)
+                        .WithData("detail", $"Parent Item '{parentItem.ItemCode}' must not be a Stock Item.");
+                }
+
+                if (parentItem.IsFixedAsset)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("itemCode", parentItem.ItemCode)
+                        .WithData("detail", $"Parent Item '{parentItem.ItemCode}' must not be a Fixed Asset.");
+                }
             }
         }
 
@@ -78,33 +104,43 @@ public class ProductBundleAppService : ApplicationService, IProductBundleAppServ
 
         // 3. Child items UOM validation (ERPNext PR #62149 / commit 80590d5e40):
         // Each component's UOM must match its stock UOM, or have an item-level or global conversion configured.
-        var itemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Inventory.Entities.Item, Guid>>();
-        var uomRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Inventory.Entities.UomConversion, Guid>>();
-        var uomConversions = await uomRepo.GetListAsync();
-
-        foreach (var child in input.Items)
+        var uomRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Inventory.Entities.UomConversion, Guid>>();
+        if (itemRepo != null && uomRepo != null)
         {
-            if (string.IsNullOrWhiteSpace(child.Uom))
-                continue;
+            var uomConversions = await uomRepo.GetListAsync();
 
-            var compItem = await itemRepo.FindAsync(child.ComponentItemId);
-            if (compItem == null || string.Equals(child.Uom, compItem.Uom, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            var hasConversion = uomConversions.Any(c =>
-                ((c.ItemId == compItem.Id || (compItem.VariantOfId.HasValue && c.ItemId == compItem.VariantOfId.Value))
-                 && ((string.Equals(c.FromUom, child.Uom, StringComparison.OrdinalIgnoreCase) && string.Equals(c.ToUom, compItem.Uom, StringComparison.OrdinalIgnoreCase))
-                     || (string.Equals(c.FromUom, compItem.Uom, StringComparison.OrdinalIgnoreCase) && string.Equals(c.ToUom, child.Uom, StringComparison.OrdinalIgnoreCase))))
-                || (c.ItemId == null
-                 && ((string.Equals(c.FromUom, child.Uom, StringComparison.OrdinalIgnoreCase) && string.Equals(c.ToUom, compItem.Uom, StringComparison.OrdinalIgnoreCase))
-                     || (string.Equals(c.FromUom, compItem.Uom, StringComparison.OrdinalIgnoreCase) && string.Equals(c.ToUom, child.Uom, StringComparison.OrdinalIgnoreCase)))));
-
-            if (!hasConversion)
+            foreach (var child in input.Items)
             {
-                throw new BusinessException(MyERPDomainErrorCodes.UomNotConfiguredForItem)
-                    .WithData("uom", child.Uom)
-                    .WithData("item", compItem.ItemCode ?? compItem.ItemName);
+                if (string.IsNullOrWhiteSpace(child.Uom))
+                    continue;
+
+                var compItem = await itemRepo.FindAsync(child.ComponentItemId);
+                if (compItem == null || string.Equals(child.Uom, compItem.Uom, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var hasConversion = uomConversions.Any(c =>
+                    ((c.ItemId == compItem.Id || (compItem.VariantOfId.HasValue && c.ItemId == compItem.VariantOfId.Value))
+                     && ((string.Equals(c.FromUom, child.Uom, StringComparison.OrdinalIgnoreCase) && string.Equals(c.ToUom, compItem.Uom, StringComparison.OrdinalIgnoreCase))
+                         || (string.Equals(c.FromUom, compItem.Uom, StringComparison.OrdinalIgnoreCase) && string.Equals(c.ToUom, child.Uom, StringComparison.OrdinalIgnoreCase))))
+                    || (c.ItemId == null
+                     && ((string.Equals(c.FromUom, child.Uom, StringComparison.OrdinalIgnoreCase) && string.Equals(c.ToUom, compItem.Uom, StringComparison.OrdinalIgnoreCase))
+                         || (string.Equals(c.FromUom, compItem.Uom, StringComparison.OrdinalIgnoreCase) && string.Equals(c.ToUom, child.Uom, StringComparison.OrdinalIgnoreCase)))));
+
+                if (!hasConversion)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.UomNotConfiguredForItem)
+                        .WithData("uom", child.Uom)
+                        .WithData("item", compItem.ItemCode ?? compItem.ItemName);
+                }
             }
+        }
+
+        // Per ERPNext product_bundle.py make_active(): keep a single active bundle version per parent item
+        var existingActive = bundleQuery.Where(b => b.ItemId == input.ItemId && b.IsActive).ToList();
+        foreach (var prev in existingActive)
+        {
+            prev.Deactivate();
+            await _repository.UpdateAsync(prev);
         }
 
         var bundle = new ProductBundle(GuidGenerator.Create(), input.ItemId, CurrentTenant.Id)
@@ -122,12 +158,15 @@ public class ProductBundleAppService : ApplicationService, IProductBundleAppServ
         bundle.Deactivate();
         await _repository.UpdateAsync(bundle);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "ProductBundle", bundle.Id,
-            "Deactivated", Guid.Empty,
-            bundle.ItemName ?? bundle.Id.ToString()[..8], "Active", "Disabled", CurrentUser.Id,
-            $"Product bundle '{bundle.ItemName}' deactivated", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "ProductBundle", bundle.Id,
+                "Deactivated", Guid.Empty,
+                bundle.ItemName ?? bundle.Id.ToString()[..8], "Active", "Disabled", CurrentUser.Id,
+                $"Product bundle '{bundle.ItemName}' deactivated", CurrentTenant.Id));
+        }
 
         return ObjectMapper.Map<ProductBundle, ProductBundleDto>(bundle);
     }

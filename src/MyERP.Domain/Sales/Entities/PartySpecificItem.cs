@@ -1,4 +1,5 @@
 using System;
+using Volo.Abp;
 using Volo.Abp.Domain.Entities;
 using Volo.Abp.MultiTenancy;
 
@@ -34,6 +35,20 @@ public class PartySpecificItem : Entity<Guid>, IMultiTenant
         Guid basedOnValueId,
         Guid? tenantId = null) : base(id)
     {
+        if (partyId == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", nameof(PartyId))
+                .WithData("detail", "Party is required.");
+        }
+
+        if (basedOnValueId == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", nameof(BasedOnValueId))
+                .WithData("detail", "Based-on value is required.");
+        }
+
         PartyType = partyType;
         PartyId = partyId;
         RestrictBasedOn = restrictBasedOn;

@@ -189,7 +189,10 @@ export class PartySpecificItemListComponent implements OnInit {
     this.loading.set(true);
     this.ruleService.getList({ skipCount: 0, maxResultCount: 200, sorting: '' }).subscribe({
       next: res => { this.rules.set(res.items ?? []); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      error: (err: any) => {
+        this.loading.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+      },
     });
   }
 

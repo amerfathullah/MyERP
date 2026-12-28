@@ -1,5 +1,6 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -13,10 +14,18 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-installation-note-list',
   standalone: true,
-  imports: [PaginationComponent, CommonModule, RouterModule, PageModule, LocalizationPipe],
+  imports: [PaginationComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::InstallationNotes' | abpLocalization">
+      <div class="d-flex justify-content-end gap-2 mb-3">
+        <select class="form-select form-select-sm" style="width: 180px" [(ngModel)]="selectedStatus" (ngModelChange)="onStatusFilterChange()">
+          <option [ngValue]="''">{{ '::All' | abpLocalization }}</option>
+          <option [ngValue]="'Draft'">{{ '::Draft' | abpLocalization }}</option>
+          <option [ngValue]="'Submitted'">{{ '::Submitted' | abpLocalization }}</option>
+          <option [ngValue]="'Cancelled'">{{ '::Cancelled' | abpLocalization }}</option>
+        </select>
+      </div>
       @if (isLoading) {
         <div class="text-center py-5"><i class="fa fa-spinner fa-spin fa-2x"></i></div>
       }
@@ -69,6 +78,7 @@ export class InstallationNoteListComponent implements OnInit {
   totalCount = 0;
   pageSize = 20;
   currentPage = 0;
+  selectedStatus = '';
 
   ngOnInit() {
     this.loadData();
@@ -79,12 +89,21 @@ export class InstallationNoteListComponent implements OnInit {
     });
   }
 
+  onStatusFilterChange() {
+    this.currentPage = 0;
+    this.loadData();
+  }
+
   loadData() {
     this.isLoading = true;
     const companyId = this.companyContext.currentCompanyId();
-    const params: any = { skipCount: String(this.currentPage * this.pageSize), maxResultCount: String(this.pageSize) };
-    if (companyId) params.companyId = companyId;
-    this.installationNoteService.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId: companyId || undefined, sorting: '' } as any).subscribe({
+    this.installationNoteService.getList({
+      skipCount: this.currentPage * this.pageSize,
+      maxResultCount: this.pageSize,
+      companyId: companyId || undefined,
+      status: this.selectedStatus || undefined,
+      sorting: '',
+    } as any).subscribe({
       next: res => { this.notes = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
       error: (err: any) => {
         this.isLoading = false;

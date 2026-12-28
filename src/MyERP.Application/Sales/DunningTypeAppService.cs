@@ -39,9 +39,30 @@ public class DunningTypeAppService : ApplicationService, IDunningTypeAppService
         return new PagedResultDto<DunningTypeDto>(totalCount, items.Select(ObjectMapper.Map<DunningType, DunningTypeDto>).ToList());
     }
 
+    private async Task EnsureUniqueNameAsync(Guid companyId, string name, Guid? excludeId = null)
+    {
+        var query = await _repository.GetQueryableAsync();
+        if (query == null) return;
+
+        var normalized = name.Trim().ToLowerInvariant();
+        var duplicate = query.Any(x =>
+            x.CompanyId == companyId &&
+            (!excludeId.HasValue || x.Id != excludeId.Value) &&
+            x.DunningTypeName.ToLower() == normalized);
+
+        if (duplicate)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("field", nameof(DunningType.DunningTypeName))
+                .WithData("value", name.Trim())
+                .WithData("detail", $"Dunning Type '{name.Trim()}' already exists for this company.");
+        }
+    }
+
     public async Task<DunningTypeDto> GetAsync(Guid id)
     {
-        var t = (await _repository.WithDetailsAsync()).First(x => x.Id == id);
+        var t = (await _repository.WithDetailsAsync()).FirstOrDefault(x => x.Id == id)
+            ?? throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EntityNotFound);
         return ObjectMapper.Map<DunningType, DunningTypeDto>(t);
     }
 
@@ -59,21 +80,26 @@ public class DunningTypeAppService : ApplicationService, IDunningTypeAppService
                 .WithData("field", "RateOfInterest");
         }
 
+        var trimmedName = Volo.Abp.Check.NotNullOrWhiteSpace(input.DunningTypeName, nameof(input.DunningTypeName), DunningTypeConsts.MaxDunningTypeNameLength).Trim();
+        await EnsureUniqueNameAsync(input.CompanyId, trimmedName);
         await ValidateDunningTypeAccountsAndCostCentersAsync(input.CompanyId, input.IncomeAccountId, input.CostCenterId);
 
-        var t = new DunningType(GuidGenerator.Create(), input.CompanyId, input.DunningTypeName, CurrentTenant.Id);
+        var t = new DunningType(GuidGenerator.Create(), input.CompanyId, trimmedName, CurrentTenant.Id);
         ApplyFields(t, input);
         await _repository.InsertAsync(t);
 
         if (t.IsDefault)
             await DemoteOtherDefaultsAsync(t.CompanyId, t.Id);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new DocumentActivityLog(GuidGenerator.Create(),
-            "DunningType", t.Id, "Created", t.CompanyId,
-            t.DunningTypeName, "Draft", "Active",
-            CurrentUser.Id,
-            $"Dunning type '{t.DunningTypeName}' created", t.TenantId));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new DocumentActivityLog(GuidGenerator.Create(),
+                "DunningType", t.Id, "Created", t.CompanyId,
+                t.DunningTypeName, "Draft", "Active",
+                CurrentUser.Id,
+                $"Dunning type '{t.DunningTypeName}' created", t.TenantId));
+        }
 
         return ObjectMapper.Map<DunningType, DunningTypeDto>(t);
     }
@@ -92,22 +118,29 @@ public class DunningTypeAppService : ApplicationService, IDunningTypeAppService
                 .WithData("field", "RateOfInterest");
         }
 
-        var t = (await _repository.WithDetailsAsync()).First(x => x.Id == id);
+        var t = (await _repository.WithDetailsAsync()).FirstOrDefault(x => x.Id == id)
+            ?? throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EntityNotFound);
+
+        var trimmedName = Volo.Abp.Check.NotNullOrWhiteSpace(input.DunningTypeName, nameof(input.DunningTypeName), DunningTypeConsts.MaxDunningTypeNameLength).Trim();
+        await EnsureUniqueNameAsync(t.CompanyId, trimmedName, id);
         await ValidateDunningTypeAccountsAndCostCentersAsync(t.CompanyId, input.IncomeAccountId, input.CostCenterId);
 
-        t.Rename(input.DunningTypeName);
+        t.Rename(trimmedName);
         ApplyFields(t, input);
         await _repository.UpdateAsync(t);
 
         if (t.IsDefault)
             await DemoteOtherDefaultsAsync(t.CompanyId, t.Id);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new DocumentActivityLog(GuidGenerator.Create(),
-            "DunningType", t.Id, "Updated", t.CompanyId,
-            t.DunningTypeName, "Active", "Active",
-            CurrentUser.Id,
-            $"Dunning type '{t.DunningTypeName}' updated", t.TenantId));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new DocumentActivityLog(GuidGenerator.Create(),
+                "DunningType", t.Id, "Updated", t.CompanyId,
+                t.DunningTypeName, "Active", "Active",
+                CurrentUser.Id,
+                $"Dunning type '{t.DunningTypeName}' updated", t.TenantId));
+        }
 
         return ObjectMapper.Map<DunningType, DunningTypeDto>(t);
     }
@@ -122,7 +155,7 @@ public class DunningTypeAppService : ApplicationService, IDunningTypeAppService
         t.RateOfInterest = input.RateOfInterest;
         t.IncomeAccountId = input.IncomeAccountId;
         t.CostCenterId = input.CostCenterId;
-        t.SetLetterText(input.LetterText.Select(r => (r.Language, r.IsDefaultLanguage, r.BodyText, r.ClosingText)));
+        t.SetLetterText((input.LetterText ?? []).Select(r => (r.Language, r.IsDefaultLanguage, r.BodyText, r.ClosingText)));
     }
 
     private async Task DemoteOtherDefaultsAsync(Guid companyId, Guid keepId)
@@ -140,48 +173,54 @@ public class DunningTypeAppService : ApplicationService, IDunningTypeAppService
     {
         if (incomeAccountId.HasValue)
         {
-            var accountRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Account, Guid>>();
-            var account = await accountRepo.FindAsync(incomeAccountId.Value);
-            if (account == null || account.CompanyId != companyId)
+            var accountRepo = LazyServiceProvider?.LazyGetService<IRepository<Account, Guid>>();
+            if (accountRepo != null)
             {
-                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EntityNotFound)
-                    .WithData("reason", "Income Account does not belong to the specified Company");
-            }
-            if (!account.IsActive)
-            {
-                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("reason", "Income Account is disabled/inactive");
-            }
-            if (account.IsGroup)
-            {
-                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
-                    .WithData("reason", "Income Account cannot be a group account");
-            }
-            if (account.AccountType != AccountType.Revenue)
-            {
-                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", "Selected account must be an Income/Revenue account");
+                var account = await accountRepo.FindAsync(incomeAccountId.Value);
+                if (account == null || account.CompanyId != companyId)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EntityNotFound)
+                        .WithData("reason", "Income Account does not belong to the specified Company");
+                }
+                if (!account.IsActive)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("reason", "Income Account is disabled/inactive");
+                }
+                if (account.IsGroup)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
+                        .WithData("reason", "Income Account cannot be a group account");
+                }
+                if (account.AccountType != AccountType.Revenue)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", "Selected account must be an Income/Revenue account");
+                }
             }
         }
 
         if (costCenterId.HasValue)
         {
-            var ccRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<CostCenter, Guid>>();
-            var cc = await ccRepo.FindAsync(costCenterId.Value);
-            if (cc == null || cc.CompanyId != companyId)
+            var ccRepo = LazyServiceProvider?.LazyGetService<IRepository<CostCenter, Guid>>();
+            if (ccRepo != null)
             {
-                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EntityNotFound)
-                    .WithData("reason", "Cost Center does not belong to the specified Company");
-            }
-            if (!cc.IsActive)
-            {
-                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", "Cost Center is disabled/inactive");
-            }
-            if (cc.IsGroup)
-            {
-                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", "Cost Center cannot be a group cost center");
+                var cc = await ccRepo.FindAsync(costCenterId.Value);
+                if (cc == null || cc.CompanyId != companyId)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EntityNotFound)
+                        .WithData("reason", "Cost Center does not belong to the specified Company");
+                }
+                if (!cc.IsActive)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", "Cost Center is disabled/inactive");
+                }
+                if (cc.IsGroup)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", "Cost Center cannot be a group cost center");
+                }
             }
         }
     }
