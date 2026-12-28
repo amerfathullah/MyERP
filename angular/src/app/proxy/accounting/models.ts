@@ -1275,10 +1275,18 @@ export interface CreateRepostAccountingLedgerDto {
   vouchers?: RepostAccountingLedgerVoucherInputDto[];
 }
 
+export interface RevaluationRateOverrideDto {
+  accountId?: string;
+  partyType?: string | null;
+  partyId?: string | null;
+  newExchangeRate?: number;
+}
+
 export interface CreateRevaluationDto {
   companyId?: string;
   postingDate?: string;
   roundingLossAllowance?: number;
+  rateOverrides?: RevaluationRateOverrideDto[];
 }
 
 export interface CreateUnreconcilePaymentDto {
@@ -1655,12 +1663,19 @@ export interface DiscountingCalculationResultDto {
 
 export interface EligibleAccountDto {
   accountId?: string;
+  accountCode?: string | null;
   accountName?: string;
   accountCurrency?: string;
+  partyType?: string | null;
+  partyId?: string | null;
+  partyName?: string | null;
   balanceInAccountCurrency?: number;
   currentExchangeRate?: number;
+  newExchangeRate?: number;
   balanceInCompanyCurrency?: number;
+  newBalanceInCompanyCurrency?: number;
   gainLoss?: number;
+  zeroBalance?: boolean;
 }
 
 export interface EvaluateRulesDto {
@@ -1677,9 +1692,17 @@ export interface ExchangeRateResultDto {
 
 export interface ExchangeRateRevaluationDto extends EntityDto<string> {
   companyId?: string;
+  entryNumber?: string | null;
   postingDate?: string;
+  status?: DocumentStatus;
+  voucherType?: JournalEntryVoucherType;
   totalGainLoss?: number;
   entryCount?: number;
+  zeroBalanceJournalEntryId?: string | null;
+  zeroBalanceEntryNumber?: string | null;
+  reversalJournalEntryId?: string | null;
+  reversalEntryNumber?: string | null;
+  reversalStatus?: DocumentStatus | null;
 }
 
 export interface ExcludedInvoiceDto {

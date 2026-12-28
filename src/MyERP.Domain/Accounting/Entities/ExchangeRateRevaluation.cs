@@ -83,7 +83,8 @@ public class ExchangeRateRevaluation : FullAuditedAggregateRoot<Guid>, IMultiTen
         if (Status != ExchangeRateRevaluationStatus.Draft)
             throw new BusinessException("MyERP:01001");
 
-        var newBalanceInCompanyCurrency = balanceInAccountCurrency * newExchangeRate;
+        var newBalanceInCompanyCurrency = Math.Round(
+            balanceInAccountCurrency * newExchangeRate, 2, MidpointRounding.AwayFromZero);
         var gainLoss = newBalanceInCompanyCurrency - currentBalanceInCompanyCurrency;
 
         // Skip entry if there is no gain or loss (ERPNext PR #49306 / commit e5affb16c7)
@@ -117,7 +118,8 @@ public class ExchangeRateRevaluation : FullAuditedAggregateRoot<Guid>, IMultiTen
         if (Status != ExchangeRateRevaluationStatus.Draft)
             throw new BusinessException("MyERP:01001");
 
-        var newBalanceInCompanyCurrency = balanceInAccountCurrency * newExchangeRate;
+        var newBalanceInCompanyCurrency = Math.Round(
+            balanceInAccountCurrency * newExchangeRate, 2, MidpointRounding.AwayFromZero);
         var gainLoss = newBalanceInCompanyCurrency - currentBalanceInCompanyCurrency;
 
         // Skip entry if there is no gain or loss (ERPNext PR #49306 / commit e5affb16c7)
@@ -137,6 +139,44 @@ public class ExchangeRateRevaluation : FullAuditedAggregateRoot<Guid>, IMultiTen
 
         entry.PartyType = partyType;
         entry.PartyId = partyId;
+
+        Entries.Add(entry);
+    }
+
+    /// <summary>
+    /// Add a zero-balance entry where either account currency or company currency balance is zero
+    /// while the other currency still carries a residual balance.
+    /// Per ERPNext exchange_rate_revaluation.py (zero_balance rows -> Exchange Gain Or Loss JE).
+    /// </summary>
+    public void AddZeroBalanceEntry(
+        Guid accountId,
+        string accountCurrency,
+        decimal balanceInAccountCurrency,
+        decimal currentBalanceInCompanyCurrency,
+        decimal gainLoss,
+        string? partyType = null,
+        Guid? partyId = null)
+    {
+        if (Status != ExchangeRateRevaluationStatus.Draft)
+            throw new BusinessException("MyERP:01001");
+
+        if (gainLoss == 0m)
+            return;
+
+        var entry = new ExchangeRateRevaluationEntry(
+            Guid.NewGuid(),
+            Id,
+            accountId,
+            accountCurrency,
+            balanceInAccountCurrency,
+            currentBalanceInCompanyCurrency,
+            newExchangeRate: 0m,
+            newBalanceInCompanyCurrency: 0m,
+            gainLoss: gainLoss)
+        {
+            PartyType = partyType,
+            PartyId = partyId,
+        };
 
         Entries.Add(entry);
     }
@@ -208,6 +248,9 @@ public class ExchangeRateRevaluationEntry : Volo.Abp.Domain.Entities.Entity<Guid
 
     /// <summary>Party ID for party-specific revaluation.</summary>
     public Guid? PartyId { get; set; }
+
+    /// <summary>True when either account currency or company currency balance is zero while the other is non-zero.</summary>
+    public bool IsZeroBalance => BalanceInAccountCurrency == 0m || CurrentBalanceInCompanyCurrency == 0m;
 
     protected ExchangeRateRevaluationEntry() { }
 
