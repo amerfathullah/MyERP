@@ -2,7 +2,7 @@ import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { LocalizationPipe } from '@abp/ng.core';
 
-export type DocumentStatus = 'Draft' | 'Submitted' | 'Approved' | 'Posted' | 'Cancelled' | 'Rejected' | 'Overdue' | 'Paid' | 'PartiallyPaid' | 'Active' | 'Inactive' | 'Pending' | 'ToDeliverAndBill' | 'ToDeliver' | 'ToBill' | 'Completed' | 'Closed' | 'NotApplicable' | 'Unfulfilled' | 'PartiallyFulfilled' | 'Fulfilled' | 'Lapsed' | 'Return' | 'ReturnIssued' | 'PartiallyBilled' | 'Ordered' | 'PartiallyOrdered' | 'PartiallyReceived' | 'Partial' | 'Open' | 'Lost' | 'Converted' | 'Quotation' | 'ToPay' | 'NotStarted' | 'InProcess' | 'Stopped' | 'StockReserved' | 'StockPartiallyReserved' | 'PartiallyDepreciated' | 'FullyDepreciated' | 'Sold' | 'Scrapped' | 'InMaintenance' | 'Capitalized' | 'WorkInProgress' | 'OutOfOrder' | 'Planned';
+export type DocumentStatus = 'Draft' | 'Submitted' | 'Approved' | 'Posted' | 'Cancelled' | 'Rejected' | 'Overdue' | 'Paid' | 'PartiallyPaid' | 'Active' | 'Inactive' | 'Pending' | 'ToDeliverAndBill' | 'ToDeliver' | 'ToBill' | 'Completed' | 'PartiallyCompleted' | 'Closed' | 'NotApplicable' | 'Unfulfilled' | 'PartiallyFulfilled' | 'Fulfilled' | 'Lapsed' | 'Return' | 'ReturnIssued' | 'PartiallyBilled' | 'Ordered' | 'PartiallyOrdered' | 'PartiallyReceived' | 'Partial' | 'Open' | 'Lost' | 'Converted' | 'Quotation' | 'ToPay' | 'NotStarted' | 'InProcess' | 'Stopped' | 'StockReserved' | 'StockPartiallyReserved' | 'PartiallyDepreciated' | 'FullyDepreciated' | 'Sold' | 'Scrapped' | 'InMaintenance' | 'Capitalized' | 'WorkInProgress' | 'OutOfOrder' | 'Planned';
 
 interface StatusConfig {
   icon: string;
@@ -27,6 +27,7 @@ const STATUS_MAP: Record<DocumentStatus, StatusConfig> = {
   ToBill: { icon: 'fa fa-file-invoice', badgeClass: 'bg-warning text-dark' },
   ToPay: { icon: 'fa fa-money-bill-wave', badgeClass: 'bg-info' },
   Completed: { icon: 'fa fa-check-double', badgeClass: 'bg-success' },
+  PartiallyCompleted: { icon: 'fa fa-hourglass-half', badgeClass: 'bg-info text-dark' },
   Closed: { icon: 'fa fa-lock', badgeClass: 'bg-dark' },
   NotApplicable: { icon: 'fa fa-minus', badgeClass: 'bg-secondary' },
   Unfulfilled: { icon: 'fa fa-hourglass-start', badgeClass: 'bg-warning text-dark' },

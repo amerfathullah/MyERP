@@ -7,7 +7,7 @@
     <!-- Header -->
     <div class="d-flex justify-content-between align-items-center mb-3">
       <div>
-        <h4 class="mb-1">{{ '::MaintenanceSchedule' | abpLocalization }}</h4>
+        <h4 class="mb-1">{{ '::MaintenanceSchedule' | abpLocalization }} {{ s.scheduleNumber }}</h4>
         <app-status-badge [status]="getStatusLabel(s.status ?? 0)"></app-status-badge>
       </div>
       <div class="btn-group">
@@ -41,8 +41,8 @@
       <div class="col-md-3">
         <div class="card">
           <div class="card-body text-center">
-            <small class="text-muted">{{ '::Periodicity' | abpLocalization }}</small>
-            <h5 class="mb-0 mt-1">{{ s.periodicity || '—' }}</h5>
+            <small class="text-muted">{{ '::Items' | abpLocalization }}</small>
+            <h5 class="mb-0 mt-1">{{ s.items?.length ?? 0 }}</h5>
           </div>
         </div>
       </div>
@@ -97,16 +97,6 @@
               <div class="col-5 text-muted">{{ '::EndDate' | abpLocalization }}</div>
               <div class="col-7">{{ s.endDate | date:'dd/MM/yyyy' }}</div>
             </div>
-            <div class="row mb-2">
-              <div class="col-5 text-muted">{{ '::Periodicity' | abpLocalization }}</div>
-              <div class="col-7"><span class="badge bg-info-subtle text-info">{{ s.periodicity }}</span></div>
-            </div>
-            @if (s.salesPersonId) {
-              <div class="row mb-2">
-                <div class="col-5 text-muted">{{ '::SalesPerson' | abpLocalization }}</div>
-                <div class="col-7">{{ salesPersonName() }}</div>
-              </div>
-            }
           </div>
         </div>
       </div>
@@ -115,24 +105,14 @@
           <div class="card-header fw-medium">{{ '::References' | abpLocalization }}</div>
           <div class="card-body">
             <div class="row mb-2">
-              <div class="col-5 text-muted">{{ '::Item' | abpLocalization }}</div>
-              <div class="col-7">{{ itemName() }}</div>
-            </div>
-            <div class="row mb-2">
               <div class="col-5 text-muted">{{ '::Customer' | abpLocalization }}</div>
-              <div class="col-7">{{ customerName() }}</div>
+              <div class="col-7">{{ s.customerName || '—' }}</div>
             </div>
-            @if (s.serialNoId) {
-              <div class="row mb-2">
-                <div class="col-5 text-muted">{{ '::SerialNo' | abpLocalization }}</div>
-                <div class="col-7">{{ serialNumber() }}</div>
-              </div>
-            }
             @if (s.salesOrderId) {
               <div class="row mb-2">
                 <div class="col-5 text-muted">{{ '::SalesOrder' | abpLocalization }}</div>
                 <div class="col-7">
-                  <a [routerLink]="['/sales/orders', s.salesOrderId]">{{ salesOrderNumber() }}</a>
+                  <a [routerLink]="['/sales/orders', s.salesOrderId]">{{ s.salesOrderNumber || '—' }}</a>
                 </div>
               </div>
             }
@@ -141,12 +121,48 @@
       </div>
     </div>
 
+    @if (s.items?.length) {
+      <div class="card mb-4">
+        <div class="card-header fw-medium">{{ '::Items' | abpLocalization }}</div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table mb-0">
+              <thead>
+                <tr>
+                  <th>{{ '::Item' | abpLocalization }}</th>
+                  <th>{{ '::SerialNo' | abpLocalization }}</th>
+                  <th>{{ '::StartDate' | abpLocalization }}</th>
+                  <th>{{ '::EndDate' | abpLocalization }}</th>
+                  <th>{{ '::Periodicity' | abpLocalization }}</th>
+                  <th>{{ '::NoOfVisits' | abpLocalization }}</th>
+                  <th>{{ '::SalesPerson' | abpLocalization }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of s.items; track item.id) {
+                  <tr>
+                    <td>{{ item.itemName || '—' }} <small class="text-muted">{{ item.itemCode }}</small></td>
+                    <td>{{ item.serialNumber || '—' }}</td>
+                    <td>{{ item.startDate | date:'dd/MM/yyyy' }}</td>
+                    <td>{{ item.endDate | date:'dd/MM/yyyy' }}</td>
+                    <td><span class="badge bg-info-subtle text-info">{{ periodicityLabel(item.periodicity) | abpLocalization }}</span></td>
+                    <td>{{ item.noOfVisits }}</td>
+                    <td>{{ item.salesPersonName || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    }
+
     <!-- Scheduled Visits Table -->
-    @if (s.details && s.details.length > 0) {
+    @if (s.scheduleDetails && s.scheduleDetails.length > 0) {
       <div class="card mb-4">
         <div class="card-header fw-medium d-flex align-items-center">
           {{ '::ScheduledVisits' | abpLocalization }}
-          <span class="badge bg-primary ms-2">{{ s.details.length }}</span>
+          <span class="badge bg-primary ms-2">{{ s.scheduleDetails.length }}</span>
         </div>
         <div class="card-body p-0">
           <div class="table-responsive">
@@ -154,8 +170,10 @@
               <thead>
                 <tr>
                   <th>#</th>
+                  <th>{{ '::Item' | abpLocalization }}</th>
                   <th>{{ '::ScheduledDate' | abpLocalization }}</th>
                   <th>{{ '::ActualDate' | abpLocalization }}</th>
+                  <th>{{ '::SalesPerson' | abpLocalization }}</th>
                   <th>{{ '::Status' | abpLocalization }}</th>
                   @if ((s.status ?? 0) === 1) {
                     <th class="text-end">{{ '::Actions' | abpLocalization }}</th>
@@ -163,13 +181,15 @@
                 </tr>
               </thead>
               <tbody>
-                @for (d of s.details; track d.id; let i = $index) {
-                  <tr [class.table-success]="d.isCompleted" [class.table-info]="isPartiallyCompleted(d)">
+                @for (d of s.scheduleDetails; track d.id; let i = $index) {
+                  <tr [class.table-success]="isCompleted(d)" [class.table-info]="isPartiallyCompleted(d)">
                     <td>{{ i + 1 }}</td>
+                    <td>{{ d.itemName || '—' }} <small class="text-muted">{{ d.serialNumber }}</small></td>
                     <td>{{ d.scheduledDate | date:'dd/MM/yyyy' }}</td>
                     <td>{{ d.actualDate ? (d.actualDate | date:'dd/MM/yyyy') : '—' }}</td>
+                    <td>{{ d.salesPersonName || '—' }}</td>
                     <td>
-                      @if (d.isCompleted) {
+                      @if (isCompleted(d)) {
                         <span class="badge bg-success"><i class="fa fa-check me-1"></i>{{ '::Completed' | abpLocalization }}</span>
                       } @else if (isPartiallyCompleted(d)) {
                         <span class="badge bg-info text-dark"><i class="fa fa-hourglass-half me-1"></i>{{ '::PartiallyCompleted' | abpLocalization }}</span>
@@ -179,7 +199,7 @@
                     </td>
                     @if ((s.status ?? 0) === 1) {
                       <td class="text-end">
-                        @if (!d.isCompleted) {
+                        @if (!isCompleted(d)) {
                           <button type="button" class="btn btn-sm btn-outline-primary" [disabled]="actionLoading()" (click)="makeVisit(d.id)">
                             <i class="fa fa-wrench me-1"></i>{{ '::CreateMaintenanceVisit' | abpLocalization }}
                           </button>

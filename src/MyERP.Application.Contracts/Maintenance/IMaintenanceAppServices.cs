@@ -28,6 +28,7 @@ public interface IMaintenanceVisitAppService : IApplicationService
     Task<MaintenanceVisitDto> UpdateAsync(Guid id, CreateMaintenanceVisitDto input);
     Task DeleteAsync(Guid id);
     Task<MaintenanceVisitDto> SubmitAsync(Guid id);
+    Task<MaintenanceVisitDto> PartiallyCompleteAsync(Guid id);
     Task<MaintenanceVisitDto> CancelAsync(Guid id);
     Task<CreateMaintenanceVisitDto> MakeFromWarrantyClaimAsync(Guid warrantyClaimId);
     Task<MaintenanceVisitSummaryDto> GetSummaryAsync(Guid id);

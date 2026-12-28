@@ -1,8 +1,6 @@
 import { Component, computed, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { switchMap } from 'rxjs';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
-import { MaintenanceScheduleService } from '../../proxy/maintenance/maintenance-schedule.service';
 import { DocumentEmailService } from '../../proxy/sales/document-email.service';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService, PermissionService } from '@abp/ng.core';
@@ -64,7 +62,6 @@ export class SalesOrderDetailComponent implements OnInit {
   private documentPrintService = inject(DocumentPrintService);
   private companyService = inject(CompanyService);
   private salesOrderService = inject(SalesOrderService);
-  private maintenanceScheduleService = inject(MaintenanceScheduleService);
   private permissionService = inject(PermissionService, { optional: true });
   private l = inject(LocalizationService);
 
@@ -244,7 +241,9 @@ export class SalesOrderDetailComponent implements OnInit {
       if (this.order.canCreateInterCompanyPurchaseOrder && canCreatePo) {
         actions.push({ name: 'inter_company_po', label: this.l.instant('::InterCompanyPurchaseOrder'), icon: 'building', color: 'info' });
       }
-      actions.push({ name: 'maintenance_schedule', label: this.l.instant('::MaintenanceSchedule'), icon: 'wrench', color: 'info' });
+      if (this.permissionService?.getGrantedPolicy('MyERP.MaintenanceSchedules.Create') ?? true) {
+        actions.push({ name: 'maintenance_schedule', label: this.l.instant('::MaintenanceSchedule'), icon: 'wrench', color: 'info' });
+      }
       // Per ERPNext commit 6968367cbc: show Unreserve only to users who can write the order
       const canEditOrder = this.permissionService?.getGrantedPolicy('MyERP.SalesOrders.Edit') ?? true;
       if (canEditOrder) {
@@ -473,15 +472,7 @@ export class SalesOrderDetailComponent implements OnInit {
         });
         break;
       case 'maintenance_schedule':
-        this.maintenanceScheduleService.createFromSalesOrder(id).pipe(
-          switchMap(dto => this.maintenanceScheduleService.create(dto))
-        ).subscribe({
-          next: created => {
-            this.toaster.success(this.l.instant('::MaintenanceScheduleCreated'));
-            this.router.navigate(['/maintenance/schedules', created.id]);
-          },
-          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
-        });
+        this.router.navigate(['/maintenance/schedules/new'], { queryParams: { salesOrderId: id } });
         break;
       case 'cancel_reservations':
         this.confirmation.warn('::CancelReservationsConfirmation', '::AreYouSure').subscribe((status) => {

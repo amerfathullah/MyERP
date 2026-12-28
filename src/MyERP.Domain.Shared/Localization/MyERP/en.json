@@ -1,6 +1,9 @@
 {
   "culture": "en",
   "texts": {
+    "SearchMaintenanceSchedules": "Search customer, item or sales order",
+    "Scheduled": "Scheduled",
+    "Unscheduled": "Unscheduled",
     "BulkSubmit": "Bulk Submit",
     "BulkPost": "Bulk Post",
     "BatchCreateSI": "Batch Create Invoice",

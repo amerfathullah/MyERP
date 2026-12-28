@@ -3,7 +3,7 @@ import type { EntityDto, PagedAndSortedResultRequestDto } from '@abp/ng.core';
 
 export interface CreateMaintenanceScheduleDto {
   companyId: string;
-  customerId: string;
+  customerId?: string | null;
   salesOrderId?: string | null;
   contactId?: string | null;
   addressId?: string | null;
@@ -16,7 +16,7 @@ export interface CreateMaintenanceScheduleItemDto {
   salesPersonId?: string | null;
   startDate: string;
   endDate: string;
-  noOfVisits?: number;
+  noOfVisits?: number | null;
   periodicity?: MaintenancePeriodicity;
 }
 
@@ -60,15 +60,20 @@ export interface CreateWarrantyClaimDto {
 
 export interface GetMaintenanceScheduleListDto extends PagedAndSortedResultRequestDto {
   filter?: string | null;
+  companyId?: string | null;
   customerId?: string | null;
+  itemId?: string | null;
   status?: number | null;
 }
 
 export interface GetMaintenanceVisitListDto extends PagedAndSortedResultRequestDto {
   filter?: string | null;
+  companyId?: string | null;
   customerId?: string | null;
   maintenanceScheduleId?: string | null;
+  warrantyClaimId?: string | null;
   maintenanceType?: number | null;
+  completionStatus?: number | null;
 }
 
 export interface GetWarrantyClaimListDto extends PagedAndSortedResultRequestDto {
@@ -78,8 +83,12 @@ export interface GetWarrantyClaimListDto extends PagedAndSortedResultRequestDto 
 }
 
 export interface MaintenanceScheduleDetailDto extends EntityDto<string> {
-  itemId?: string;
+  maintenanceScheduleItemId?: string | null;
+  itemId?: string | null;
+  itemCode?: string | null;
   itemName?: string | null;
+  serialNoId?: string | null;
+  serialNumber?: string | null;
   scheduledDate?: string;
   actualDate?: string | null;
   salesPersonId?: string | null;
@@ -91,11 +100,15 @@ export interface MaintenanceScheduleDetailDto extends EntityDto<string> {
 export interface MaintenanceScheduleDto extends EntityDto<string> {
   companyId?: string;
   scheduleNumber?: string;
-  customerId?: string;
+  customerId?: string | null;
   customerName?: string | null;
   salesOrderId?: string | null;
   salesOrderNumber?: string | null;
   status?: number;
+  startDate?: string;
+  endDate?: string;
+  totalVisits?: number;
+  completedVisits?: number;
   serialNoOwnershipWarning?: string | null;
   items?: MaintenanceScheduleItemDto[];
   scheduleDetails?: MaintenanceScheduleDetailDto[];
@@ -103,8 +116,10 @@ export interface MaintenanceScheduleDto extends EntityDto<string> {
 
 export interface MaintenanceScheduleItemDto extends EntityDto<string> {
   itemId?: string;
+  itemCode?: string | null;
   itemName?: string | null;
   serialNoId?: string | null;
+  serialNumber?: string | null;
   salesPersonId?: string | null;
   salesPersonName?: string | null;
   startDate?: string;
@@ -144,9 +159,10 @@ export interface MaintenanceVisitDto extends EntityDto<string> {
 }
 
 export interface MaintenanceVisitPurposeDto extends EntityDto<string> {
-  itemId?: string;
+  itemId?: string | null;
   itemName?: string | null;
   serialNoId?: string | null;
+  serialNumber?: string | null;
   workDone?: string | null;
   workDetails?: string | null;
   status?: number;

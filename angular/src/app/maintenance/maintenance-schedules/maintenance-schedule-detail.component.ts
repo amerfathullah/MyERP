@@ -3,19 +3,14 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { switchMap } from 'rxjs';
 import { LocalizationPipe } from '@abp/ng.core';
-import { MaintenanceService } from '../../proxy/assets/maintenance.service';
-import { MaintenanceScheduleDetailDto, MaintenanceScheduleDto } from '../../proxy/assets/models';
+import type { MaintenanceScheduleDetailDto, MaintenanceScheduleDto } from '../../proxy/maintenance/models';
 import { MaintenanceScheduleService } from '../../proxy/maintenance/maintenance-schedule.service';
 import { MaintenanceVisitService } from '../../proxy/maintenance/maintenance-visit.service';
-import { ItemService } from '../../proxy/inventory/item.service';
-import { SerialNoService } from '../../proxy/inventory/serial-no.service';
-import { CustomerService } from '../../proxy/sales/customer.service';
-import { SalesPersonService } from '../../proxy/sales/sales-person.service';
-import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { periodicityLabel } from './maintenance-schedule.util';
 
 @Component({
   selector: 'app-maintenance-schedule-detail',
@@ -27,25 +22,15 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 export class MaintenanceScheduleDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
-  private service = inject(MaintenanceService);
-  private scheduleService = inject(MaintenanceScheduleService);
+  private service = inject(MaintenanceScheduleService);
   private visitService = inject(MaintenanceVisitService);
-  private itemService = inject(ItemService);
-  private customerService = inject(CustomerService);
-  private serialNoService = inject(SerialNoService, { optional: true });
-  private salesPersonService = inject(SalesPersonService, { optional: true });
-  private salesOrderService = inject(SalesOrderService, { optional: true });
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
 
   schedule = signal<MaintenanceScheduleDto | null>(null);
   loading = signal(true);
   actionLoading = signal(false);
-  itemName = signal('—');
-  customerName = signal('—');
-  serialNumber = signal('—');
-  salesPersonName = signal('—');
-  salesOrderNumber = signal('—');
+  readonly periodicityLabel = periodicityLabel;
 
   get id(): string {
     return this.route.snapshot.paramMap.get('id') ?? '';
@@ -57,11 +42,10 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
 
   load() {
     this.loading.set(true);
-    this.service.getSchedule(this.id).subscribe({
+    this.service.get(this.id).subscribe({
       next: (res) => {
         this.schedule.set(res);
         this.loading.set(false);
-        this.resolveNames(res);
       },
       error: (err: any) => {
         this.loading.set(false);
@@ -70,39 +54,9 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
     });
   }
 
-  private resolveNames(s: MaintenanceScheduleDto) {
-    if (s.itemId) {
-      this.itemService.get(s.itemId).subscribe({
-        next: (item: any) => this.itemName.set(item.itemCode || item.itemName || '—'),
-        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
-      });
-    }
-    if (s.customerId) {
-      this.customerService.get(s.customerId).subscribe({
-        next: (cust: any) => this.customerName.set(cust.customerName || cust.name || '—'),
-        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
-      });
-    }
-    if (s.serialNoId && this.serialNoService) {
-      this.serialNoService.get(s.serialNoId).subscribe({
-        next: (sn: any) => this.serialNumber.set(sn.serialNumber || '—'),
-      });
-    }
-    if (s.salesPersonId && this.salesPersonService) {
-      this.salesPersonService.get(s.salesPersonId).subscribe({
-        next: (sp: any) => this.salesPersonName.set(sp.name || '—'),
-      });
-    }
-    if (s.salesOrderId && this.salesOrderService) {
-      this.salesOrderService.get(s.salesOrderId).subscribe({
-        next: (so: any) => this.salesOrderNumber.set(so.orderNumber || '—'),
-      });
-    }
-  }
-
   submit() {
     this.actionLoading.set(true);
-    this.service.submitSchedule(this.id).subscribe({
+    this.service.submit(this.id).subscribe({
       next: (res) => {
         if (res?.serialNoOwnershipWarning) {
           this.toaster.warn(res.serialNoOwnershipWarning);
@@ -119,7 +73,7 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
     this.confirmation.warn('::CancelScheduleConfirmation', '::AreYouSure').subscribe((res) => {
       if (res !== Confirmation.Status.confirm) return;
       this.actionLoading.set(true);
-      this.service.cancelSchedule(this.id).subscribe({
+      this.service.cancel(this.id).subscribe({
         next: () => {
           this.actionLoading.set(false);
           this.toaster.success('::SuccessfullyCancelled');
@@ -134,7 +88,7 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
     this.confirmation.warn('::DeleteConfirmation', '::AreYouSure').subscribe((res) => {
       if (res !== Confirmation.Status.confirm) return;
       this.actionLoading.set(true);
-      this.service.deleteSchedule(this.id).subscribe({
+      this.service.delete(this.id).subscribe({
         next: () => {
           this.actionLoading.set(false);
           this.toaster.success('::SuccessfullyDeleted');
@@ -149,7 +103,7 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
     this.confirmation.warn('::RegenerateScheduleWarning', '::AreYouSure').subscribe((res) => {
       if (res !== Confirmation.Status.confirm) return;
       this.actionLoading.set(true);
-      this.scheduleService.generateSchedule(this.id).subscribe({
+      this.service.generateSchedule(this.id).subscribe({
         next: () => {
           this.actionLoading.set(false);
           this.toaster.success('::ScheduleGenerated');
@@ -162,7 +116,7 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
 
   makeVisit(detailId?: string) {
     this.actionLoading.set(true);
-    this.scheduleService.makeMaintenanceVisit(this.id, { scheduleDetailId: detailId || undefined }).pipe(
+    this.service.makeMaintenanceVisit(this.id, { scheduleDetailId: detailId || undefined }).pipe(
       switchMap(visitDto => this.visitService.create(visitDto))
     ).subscribe({
       next: created => {
@@ -177,8 +131,12 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
     });
   }
 
+  isCompleted(d: MaintenanceScheduleDetailDto): boolean {
+    return d.completionStatus === 'Fully Completed';
+  }
+
   isPartiallyCompleted(d: MaintenanceScheduleDetailDto): boolean {
-    return !d.isCompleted && (d.completionStatus === 'Partially Completed');
+    return d.completionStatus === 'Partially Completed';
   }
 
   getStatusLabel(status: number): string {
@@ -191,11 +149,11 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
   }
 
   getCompletedCount(): number {
-    return this.schedule()?.details?.filter(d => d.isCompleted).length ?? 0;
+    return this.schedule()?.completedVisits ?? 0;
   }
 
   getTotalVisits(): number {
-    return this.schedule()?.details?.length ?? 0;
+    return this.schedule()?.totalVisits ?? 0;
   }
 
   getProgressPercent(): number {

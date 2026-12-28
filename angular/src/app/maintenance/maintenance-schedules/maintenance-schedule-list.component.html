@@ -31,7 +31,7 @@
               type="text"
               class="form-control"
               [(ngModel)]="searchTerm"
-              [placeholder]="'::Periodicity' | abpLocalization"
+              [placeholder]="'::SearchMaintenanceSchedules' | abpLocalization"
               (keyup.enter)="onSearch()" />
             <button type="button" class="btn btn-outline-secondary" (click)="onSearch()">
               <i class="fa fa-search"></i>
@@ -63,7 +63,8 @@
           <table class="table table-hover mb-0">
             <thead>
               <tr>
-                <th>{{ '::Item' | abpLocalization }}</th>
+                <th>{{ '::ScheduleNumber' | abpLocalization }}</th>
+                <th>{{ '::Items' | abpLocalization }}</th>
                 <th>{{ '::Customer' | abpLocalization }}</th>
                 <th>{{ '::Periodicity' | abpLocalization }}</th>
                 <th>{{ '::StartDate' | abpLocalization }}</th>
@@ -78,16 +79,21 @@
                 <tr>
                   <td>
                     <a [routerLink]="[s.id]" class="text-decoration-none fw-medium">
-                      {{ getItemName(s.itemId ?? undefined) }}
+                      {{ s.scheduleNumber }}
                     </a>
                   </td>
-                  <td>{{ getCustomerName(s.customerId ?? undefined) }}</td>
-                  <td><span class="badge bg-info-subtle text-info">{{ getPeriodicityLabel(s.periodicity) }}</span></td>
+                  <td [title]="getItemsTooltip(s)">{{ getItemsLabel(s) }}</td>
+                  <td>{{ s.customerName || '—' }}</td>
+                  <td>
+                    @for (p of getPeriodicities(s); track p) {
+                      <span class="badge bg-info-subtle text-info me-1">{{ p | abpLocalization }}</span>
+                    }
+                  </td>
                   <td>{{ s.startDate | date:'dd/MM/yyyy' }}</td>
                   <td>{{ s.endDate | date:'dd/MM/yyyy' }}</td>
                   <td>
                     <span class="badge bg-secondary">
-                      {{ getCompletedVisitsCount(s) }} / {{ s.details?.length || 0 }}
+                      {{ s.completedVisits ?? 0 }} / {{ s.totalVisits ?? 0 }}
                     </span>
                   </td>
                   <td><app-status-badge [status]="getStatusLabel(s.status ?? 0)"></app-status-badge></td>

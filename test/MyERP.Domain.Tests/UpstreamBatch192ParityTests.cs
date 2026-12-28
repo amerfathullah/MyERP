@@ -27,7 +27,7 @@ namespace MyERP.Domain.Tests;
 /// <summary>
 /// Upstream ERPNext &amp; MyInvois parity tests (Batch 192):
 /// - EInvoiceSettingsAppService validates ClientId/Environment/Base64 certificate and invalidates cached bearer token on Environment/ClientId switch
-/// - MaintenanceAppService.CreateScheduleAsync &amp; MaintenanceScheduleGenerator.GenerateAsync reject EndDate &lt; StartDate
+/// - MaintenanceScheduleAppService.CreateAsync &amp; MaintenanceScheduleGenerator.GenerateAsync reject EndDate &lt; StartDate
 /// - ProcessDeferredAccountingAppService, CashierClosingAppService, and DowntimeEntryAppService reject inverted FromDate &gt; ToDate in GetListAsync
 /// </summary>
 public class UpstreamBatch192ParityTests
@@ -147,17 +147,23 @@ public class UpstreamBatch192ParityTests
     [Fact]
     public async Task Maintenance_CreateScheduleAndGenerator_RejectInvertedDateRange()
     {
-        var appService = new MaintenanceAppService(
-            Substitute.For<IRepository<MaintenanceSchedule, Guid>>(),
-            Substitute.For<IRepository<MaintenanceVisit, Guid>>());
+        var appService = new MyERP.Maintenance.MaintenanceScheduleAppService(
+            Substitute.For<IRepository<MaintenanceSchedule, Guid>>());
 
-        var exCreate = await Should.ThrowAsync<BusinessException>(() => appService.CreateScheduleAsync(
-            new MyERP.Assets.CreateMaintenanceScheduleDto
+        var exCreate = await Should.ThrowAsync<BusinessException>(() => appService.CreateAsync(
+            new MyERP.Maintenance.CreateMaintenanceScheduleDto
             {
                 CompanyId = Guid.NewGuid(),
-                StartDate = new DateTime(2026, 9, 10),
-                EndDate = new DateTime(2026, 9, 1),
-                Periodicity = "Monthly",
+                Items =
+                [
+                    new()
+                    {
+                        ItemId = Guid.NewGuid(),
+                        StartDate = new DateTime(2026, 9, 10),
+                        EndDate = new DateTime(2026, 9, 1),
+                        Periodicity = MyERP.Maintenance.MaintenancePeriodicity.Monthly,
+                    },
+                ],
             }));
         exCreate.Code.ShouldBe(MyERPDomainErrorCodes.InvalidDateRange);
 

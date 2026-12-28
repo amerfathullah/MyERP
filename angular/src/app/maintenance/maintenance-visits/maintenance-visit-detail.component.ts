@@ -1,17 +1,15 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
-import { MaintenanceService } from '../../proxy/assets/maintenance.service';
-import type { MaintenanceVisitDto } from '../../proxy/assets/models';
-import { CustomerService } from '../../proxy/sales/customer.service';
-import { SerialNoService } from '../../proxy/inventory/serial-no.service';
-import { SalesPersonService } from '../../proxy/sales/sales-person.service';
+import { MaintenanceVisitService } from '../../proxy/maintenance/maintenance-visit.service';
+import type { MaintenanceVisitDto } from '../../proxy/maintenance/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { maintenanceType, visitStatus } from './maintenance-visit.util';
 
 @Component({
   selector: 'app-maintenance-visit-detail',
@@ -24,13 +22,15 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
         <div class="card-header d-flex justify-content-between align-items-center">
           <h5 class="mb-0">
             {{ 'MyERP::MaintenanceVisit' | abpLocalization }}
-            <app-status-badge [status]="getStatusLabel(v.completionStatus ?? 0)" />
+            <app-status-badge [status]="visitStatus(v.completionStatus)" />
           </h5>
           <div class="btn-group">
-            @if ((v.completionStatus ?? 0) === 0 || (v.completionStatus ?? 0) === 1) {
+            @if ((v.completionStatus ?? 0) === 0) {
               <a [routerLink]="['..', v.id, 'edit']" class="btn btn-sm btn-outline-primary">
                 <i class="bi bi-pencil me-1"></i>{{ 'MyERP::Edit' | abpLocalization }}
               </a>
+            }
+            @if ((v.completionStatus ?? 0) === 0 || (v.completionStatus ?? 0) === 1) {
               <button type="button" class="btn btn-sm btn-success" (click)="complete()">
                 <i class="bi bi-check-lg me-1"></i>{{ 'MyERP::MarkComplete' | abpLocalization }}
               </button>
@@ -64,26 +64,26 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <div class="col-md-3">
               <label class="form-label text-muted small">{{ 'MyERP::MaintenanceType' | abpLocalization }}</label>
               <div>
-                <span class="badge" [class]="getTypeBadge(v.maintenanceType ?? '')">
-                  {{ v.maintenanceType }}
+                <span class="badge" [class]="maintenanceType(v.maintenanceType).badge">
+                  {{ maintenanceType(v.maintenanceType).label | abpLocalization }}
                 </span>
               </div>
             </div>
             <div class="col-md-3">
               <label class="form-label text-muted small">{{ 'MyERP::Customer' | abpLocalization }}</label>
-              <div>{{ customerName() || '-' }}</div>
+              <div>{{ v.customerName || '-' }}</div>
             </div>
             <div class="col-md-3">
               <label class="form-label text-muted small">{{ 'MyERP::References' | abpLocalization }}</label>
               <div class="d-flex flex-wrap gap-1">
                 @if (v.maintenanceScheduleId) {
                   <a [routerLink]="['/maintenance/schedules', v.maintenanceScheduleId]" class="badge bg-primary-subtle text-primary text-decoration-none">
-                    {{ 'MyERP::MaintenanceSchedule' | abpLocalization }}
+                    {{ v.maintenanceScheduleNumber }}
                   </a>
                 }
                 @if (v.warrantyClaimId) {
                   <a [routerLink]="['/maintenance/warranty-claims', v.warrantyClaimId]" class="badge bg-warning-subtle text-warning-emphasis text-decoration-none">
-                    {{ 'MyERP::WarrantyClaim' | abpLocalization }}
+                    {{ v.warrantyClaimNumber || ('MyERP::WarrantyClaim' | abpLocalization) }}
                   </a>
                 }
                 @if (!v.maintenanceScheduleId && !v.warrantyClaimId) {
@@ -110,8 +110,8 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   @for (p of v.purposes; track p.id) {
                     <tr>
                       <td>{{ p.itemName || '-' }}</td>
-                      <td>{{ getSerialNoLabel(p.serialNoId ?? undefined) }}</td>
-                      <td>{{ getServicePersonLabel(p.servicePersonId ?? undefined) }}</td>
+                      <td>{{ p.serialNumber || '-' }}</td>
+                      <td>{{ p.servicePersonName || '-' }}</td>
                       <td>{{ p.workDone }}</td>
                       <td>{{ p.workDetails || '-' }}</td>
                     </tr>
@@ -138,72 +138,26 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 })
 export class MaintenanceVisitDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
-  private router = inject(Router);
-  private service = inject(MaintenanceService);
-  private customerService = inject(CustomerService);
-  private serialNoService = inject(SerialNoService, { optional: true });
-  private salesPersonService = inject(SalesPersonService, { optional: true });
+  private service = inject(MaintenanceVisitService);
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
 
   visit = signal<MaintenanceVisitDto | null>(null);
-  customerName = signal('');
-  serialNoNames = signal<Record<string, string>>({});
-  servicePersonNames = signal<Record<string, string>>({});
+  readonly maintenanceType = maintenanceType;
+  readonly visitStatus = visitStatus;
 
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.service.getVisit(id).subscribe({
-      next: (v) => {
-        this.visit.set(v);
-        if (v.customerId) this.loadCustomerName(v.customerId);
-        this.resolvePurposeLookups(v);
-      },
+    this.service.get(id).subscribe({
+      next: (v) => this.visit.set(v),
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
-  }
-
-  private loadCustomerName(id: string) {
-    this.customerService.get(id).subscribe({
-      next: (c: any) => this.customerName.set(c.name || c.id),
-      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
-    });
-  }
-
-  private resolvePurposeLookups(v: MaintenanceVisitDto) {
-    const serialIds = [...new Set((v.purposes ?? []).map(p => p.serialNoId).filter((x): x is string => !!x))];
-    if (serialIds.length > 0 && this.serialNoService) {
-      serialIds.forEach(sid => {
-        this.serialNoService!.get(sid).subscribe({
-          next: (sn: any) => this.serialNoNames.update(m => ({ ...m, [sid]: sn.serialNumber || sid })),
-        });
-      });
-    }
-
-    const spIds = [...new Set((v.purposes ?? []).map(p => p.servicePersonId).filter((x): x is string => !!x))];
-    if (spIds.length > 0 && this.salesPersonService) {
-      spIds.forEach(spId => {
-        this.salesPersonService!.get(spId).subscribe({
-          next: (sp: any) => this.servicePersonNames.update(m => ({ ...m, [spId]: sp.name || spId })),
-        });
-      });
-    }
-  }
-
-  getSerialNoLabel(id: string | undefined): string {
-    if (!id) return '-';
-    return this.serialNoNames()[id] || id.substring(0, 8);
-  }
-
-  getServicePersonLabel(id: string | undefined): string {
-    if (!id) return '-';
-    return this.servicePersonNames()[id] || id.substring(0, 8);
   }
 
   complete() {
     this.confirmation.warn('MyERP::AreYouSure', 'MyERP::AreYouSure').subscribe((status) => {
       if (status === Confirmation.Status.confirm) {
-        this.service.completeVisit(this.visit()!.id!).subscribe({
+        this.service.submit(this.visit()!.id!).subscribe({
           next: (v) => {
             this.visit.set(v);
             this.toaster.success('MyERP::SuccessfullyCompleted');
@@ -217,7 +171,7 @@ export class MaintenanceVisitDetailComponent implements OnInit {
   partiallyComplete() {
     this.confirmation.warn('MyERP::AreYouSure', 'MyERP::AreYouSure').subscribe((status) => {
       if (status === Confirmation.Status.confirm) {
-        this.service.partiallyCompleteVisit(this.visit()!.id!).subscribe({
+        this.service.partiallyComplete(this.visit()!.id!).subscribe({
           next: (v) => {
             this.visit.set(v);
             this.toaster.success('MyERP::SuccessfullySaved');
@@ -231,7 +185,7 @@ export class MaintenanceVisitDetailComponent implements OnInit {
   cancel() {
     this.confirmation.warn('MyERP::CancelVisitConfirmation', 'MyERP::AreYouSure').subscribe((status) => {
       if (status === Confirmation.Status.confirm) {
-        this.service.cancelVisit(this.visit()!.id!).subscribe({
+        this.service.cancel(this.visit()!.id!).subscribe({
           next: (v) => {
             this.visit.set(v);
             this.toaster.success('MyERP::SuccessfullyCancelled');
@@ -240,21 +194,5 @@ export class MaintenanceVisitDetailComponent implements OnInit {
         });
       }
     });
-  }
-
-  getStatusLabel(status: number): string {
-    return ['Open', 'Partially Completed', 'Completed', 'Cancelled'][status] ?? 'Unknown';
-  }
-
-  getStatusVariant(status: number): string {
-    return ['warning', 'info', 'success', 'danger'][status] ?? 'secondary';
-  }
-
-  getTypeBadge(type: string): string {
-    switch (type) {
-      case 'Breakdown': return 'bg-danger text-white';
-      case 'Unscheduled': return 'bg-warning text-dark';
-      default: return 'bg-info text-white';
-    }
   }
 }

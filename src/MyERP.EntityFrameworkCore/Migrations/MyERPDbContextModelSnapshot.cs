@@ -20144,21 +20144,76 @@ namespace MyERP.Migrations
                     b.Property<bool>("IsCompleted")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("ItemId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("MaintenanceScheduleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("MaintenanceScheduleItemId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<Guid?>("SalesPersonId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("ScheduledDate")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("SerialNoId")
+                        .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
                     b.HasIndex("MaintenanceScheduleId");
 
                     b.ToTable("Ast_MaintenanceScheduleDetails", (string)null);
+                });
+
+            modelBuilder.Entity("MyERP.Maintenance.Entities.MaintenanceScheduleItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("EndDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MaintenanceScheduleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("NoOfVisits")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Periodicity")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<int>("RowNo")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("SalesPersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SerialNoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaintenanceScheduleId");
+
+                    b.HasIndex("SerialNoId");
+
+                    b.ToTable("Ast_MaintenanceScheduleItems", (string)null);
                 });
 
             modelBuilder.Entity("MyERP.Maintenance.Entities.MaintenanceVisit", b =>
@@ -37577,6 +37632,15 @@ namespace MyERP.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MyERP.Maintenance.Entities.MaintenanceScheduleItem", b =>
+                {
+                    b.HasOne("MyERP.Maintenance.Entities.MaintenanceSchedule", null)
+                        .WithMany("Items")
+                        .HasForeignKey("MaintenanceScheduleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MyERP.Maintenance.Entities.MaintenanceVisit", b =>
                 {
                     b.HasOne("MyERP.Core.Entities.Company", null)
@@ -39546,6 +39610,8 @@ namespace MyERP.Migrations
             modelBuilder.Entity("MyERP.Maintenance.Entities.MaintenanceSchedule", b =>
                 {
                     b.Navigation("Details");
+
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("MyERP.Maintenance.Entities.MaintenanceVisit", b =>

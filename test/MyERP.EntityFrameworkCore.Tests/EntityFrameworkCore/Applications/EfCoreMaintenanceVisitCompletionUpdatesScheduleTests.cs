@@ -1,4 +1,4 @@
-using MyERP.Assets;
+using MyERP.Maintenance;
 using Xunit;
 
 namespace MyERP.EntityFrameworkCore.Applications;

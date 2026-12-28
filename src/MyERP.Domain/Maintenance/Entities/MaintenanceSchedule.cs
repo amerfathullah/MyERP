@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities;
 using Volo.Abp.Domain.Entities.Auditing;
@@ -10,6 +11,8 @@ namespace MyERP.Maintenance.Entities;
 /// <summary>
 /// Maintenance Schedule — planned preventive maintenance calendar for assets/serial numbers.
 /// Auto-generates visit dates based on periodicity (Monthly, Quarterly, etc.).
+/// Each row in <see cref="Items"/> has its own dates, periodicity and visits (ERPNext
+/// Maintenance Schedule Item). The single-item fields on the header summarise those rows.
 /// </summary>
 public class MaintenanceSchedule : FullAuditedAggregateRoot<Guid>, IMultiTenant
 {
@@ -41,6 +44,9 @@ public class MaintenanceSchedule : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public MaintenanceScheduleStatus Status { get; private set; } = MaintenanceScheduleStatus.Draft;
 
+    private readonly List<MaintenanceScheduleItem> _items = new();
+    public IReadOnlyList<MaintenanceScheduleItem> Items => _items.AsReadOnly();
+
     private readonly List<MaintenanceScheduleDetail> _details = new();
     public IReadOnlyList<MaintenanceScheduleDetail> Details => _details.AsReadOnly();
 
@@ -67,48 +73,72 @@ public class MaintenanceSchedule : FullAuditedAggregateRoot<Guid>, IMultiTenant
         _details.Clear();
     }
 
-    /// <summary>Update editable schedule parameters while Draft. Returns true when schedule-affecting fields changed.</summary>
-    public bool UpdateDetails(
-        Guid? customerId,
-        Guid? itemId,
-        Guid? serialNoId,
-        Guid? salesOrderId,
-        Guid? assetId,
-        Guid? salesPersonId,
-        DateTime startDate,
-        DateTime endDate,
-        string periodicity,
-        int? noOfVisits)
+    /// <summary>
+    /// Replaces the item rows while Draft and refreshes the header summary. Returns true when a
+    /// schedule-affecting value changed, in which case the visit dates must be generated again.
+    /// </summary>
+    public bool SetItems(IEnumerable<MaintenanceScheduleItem> items)
+    {
+        EnsureDraft();
+
+        var rows = items.ToList();
+        if (rows.Count == 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems);
+        }
+
+        foreach (var row in rows)
+        {
+            ValidateEndDateVisits(row.StartDate, row.EndDate, row.Periodicity, row.NoOfVisits);
+        }
+
+        var current = _items.OrderBy(i => i.RowNo).ToList();
+        var changed = current.Count != rows.Count || current.Where((row, i) => !row.HasSameTerms(rows[i])).Any();
+        if (changed)
+        {
+            _items.Clear();
+            for (var i = 0; i < rows.Count; i++)
+            {
+                rows[i].RowNo = i + 1;
+                _items.Add(rows[i]);
+            }
+        }
+
+        var first = rows[0];
+        ItemId = first.ItemId;
+        SerialNoId = first.SerialNoId;
+        SalesPersonId = first.SalesPersonId;
+        Periodicity = first.Periodicity;
+        StartDate = rows.Min(r => r.StartDate);
+        EndDate = rows.Max(r => r.EndDate);
+        NoOfVisits = rows.Sum(r => r.NoOfVisits);
+
+        return changed;
+    }
+
+    public void EnsureDraft()
     {
         if (Status != MaintenanceScheduleStatus.Draft)
         {
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                .WithData("detail", "Only Draft Maintenance Schedules can be updated.");
+                .WithData("detail", "Only Draft Maintenance Schedules can be changed.");
+        }
+    }
+
+    /// <summary>
+    /// Number of visits that fit between the dates, per ERPNext maintenance_schedule.py
+    /// validate_end_date_visits(). Always agrees with <see cref="ValidateEndDateVisits"/>.
+    /// </summary>
+    public static int ComputeNoOfVisits(DateTime startDate, DateTime endDate, string? periodicity)
+    {
+        var dateDiff = (endDate.Date - startDate.Date).Days;
+        var daysInPeriod = GetDaysInPeriodOrZero(periodicity);
+        if (daysInPeriod <= 0)
+        {
+            daysInPeriod = 30;
         }
 
-        ValidateEndDateVisits(startDate, endDate, periodicity, noOfVisits);
-
-        var scheduleInputsChanged =
-            ItemId != itemId
-            || SerialNoId != serialNoId
-            || SalesPersonId != salesPersonId
-            || StartDate.Date != startDate.Date
-            || EndDate.Date != endDate.Date
-            || !string.Equals(Periodicity, periodicity, StringComparison.OrdinalIgnoreCase)
-            || NoOfVisits != noOfVisits;
-
-        CustomerId = customerId;
-        ItemId = itemId;
-        SerialNoId = serialNoId;
-        SalesOrderId = salesOrderId;
-        AssetId = assetId;
-        SalesPersonId = salesPersonId;
-        StartDate = startDate;
-        EndDate = endDate;
-        Periodicity = periodicity;
-        NoOfVisits = noOfVisits;
-
-        return scheduleInputsChanged;
+        return Math.Max(1, (int)Math.Round((dateDiff + 1m) / daysInPeriod, MidpointRounding.ToEven));
     }
 
     /// <summary>
@@ -252,10 +282,56 @@ public class MaintenanceSchedule : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 }
 
+/// <summary>An item under maintenance, with its own contract dates and visit frequency.</summary>
+public class MaintenanceScheduleItem : Entity<Guid>
+{
+    public Guid MaintenanceScheduleId { get; set; }
+    public int RowNo { get; set; }
+    public Guid ItemId { get; set; }
+    public Guid? SerialNoId { get; set; }
+    public Guid? SalesPersonId { get; set; }
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+    public string Periodicity { get; set; } = "Quarterly";
+    public int NoOfVisits { get; set; }
+
+    protected MaintenanceScheduleItem() { }
+
+    public MaintenanceScheduleItem(Guid id, Guid scheduleId, Guid itemId, DateTime startDate, DateTime endDate,
+        string periodicity, int noOfVisits, Guid? serialNoId = null, Guid? salesPersonId = null)
+        : base(id)
+    {
+        MaintenanceScheduleId = scheduleId;
+        ItemId = itemId;
+        StartDate = startDate;
+        EndDate = endDate;
+        Periodicity = periodicity;
+        NoOfVisits = noOfVisits;
+        SerialNoId = serialNoId;
+        SalesPersonId = salesPersonId;
+    }
+
+    internal bool HasSameTerms(MaintenanceScheduleItem other) =>
+        ItemId == other.ItemId
+        && SerialNoId == other.SerialNoId
+        && SalesPersonId == other.SalesPersonId
+        && StartDate.Date == other.StartDate.Date
+        && EndDate.Date == other.EndDate.Date
+        && string.Equals(Periodicity, other.Periodicity, StringComparison.OrdinalIgnoreCase)
+        && NoOfVisits == other.NoOfVisits;
+}
+
 /// <summary>Individual scheduled maintenance visit date.</summary>
 public class MaintenanceScheduleDetail : Entity<Guid>
 {
     public Guid MaintenanceScheduleId { get; set; }
+
+    /// <summary>Item row this visit was generated from (ERPNext item_reference).</summary>
+    public Guid? MaintenanceScheduleItemId { get; set; }
+    public Guid? ItemId { get; set; }
+    public Guid? SerialNoId { get; set; }
+    public Guid? SalesPersonId { get; set; }
+
     public DateTime ScheduledDate { get; set; }
     public DateTime? ActualDate { get; set; }
     public bool IsCompleted { get; set; }

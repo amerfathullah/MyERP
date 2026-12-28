@@ -1,17 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading.Tasks;
 using MyERP.Inventory.Entities;
 using MyERP.Maintenance.Entities;
 using Volo.Abp;
+using Volo.Abp.Domain.Entities;
 using Volo.Abp.Domain.Repositories;
 
 namespace MyERP.Maintenance;
 
 /// <summary>
-/// Shared ERPNext maintenance parity helpers used by both MyERP.Maintenance and MyERP.Assets
-/// maintenance application services so business rules never drift across endpoints.
+/// ERPNext maintenance rules shared by the Maintenance Schedule and Maintenance Visit services.
 /// </summary>
 internal static class MaintenanceParityHelper
 {
@@ -44,46 +45,54 @@ internal static class MaintenanceParityHelper
     }
 
     /// <summary>
-    /// Validates Serial No eligibility on Maintenance Schedule submit and updates SerialNo.AmcExpiryDate
+    /// Validates every item row's Serial No on Maintenance Schedule submit and updates SerialNo.AmcExpiryDate
     /// per ERPNext maintenance_schedule.py (validate_serial_no + update_amc_date).
-    /// Returns an optional non-blocking ownership warning if the serial was sold to a different customer.
+    /// Returns a non-blocking ownership warning when a serial was sold to a different customer.
     /// </summary>
-    public static async Task<string?> ValidateAndApplySerialNoOnScheduleSubmitAsync(
+    public static async Task<string?> ValidateAndApplySerialNosOnScheduleSubmitAsync(
         IRepository<SerialNo, Guid>? serialNoRepo,
         MaintenanceSchedule schedule)
     {
-        if (!schedule.SerialNoId.HasValue || serialNoRepo == null)
+        if (serialNoRepo == null)
         {
             return null;
         }
 
-        var serial = await serialNoRepo.FindAsync(schedule.SerialNoId.Value);
-        if (serial == null)
+        var warnings = new List<string>();
+        foreach (var item in schedule.Items.Where(i => i.SerialNoId.HasValue).OrderBy(i => i.RowNo))
         {
-            throw new BusinessException(MyERPDomainErrorCodes.SerialNoNotFound)
-                .WithData("detail", "Selected Serial No no longer exists. Please select it again.");
+            var serial = await serialNoRepo.FindAsync(item.SerialNoId!.Value);
+            if (serial == null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.SerialNoNotFound)
+                    .WithData("detail", $"Row {item.RowNo}: selected Serial No no longer exists. Please select it again.");
+            }
+
+            var warning = MaintenanceSchedule.ValidateSerialNoForSchedule(
+                serial.SerialNumber,
+                serial.ItemId,
+                serial.WarehouseId,
+                serial.CustomerId,
+                serial.WarrantyExpiryDate,
+                serial.AmcExpiryDate,
+                item.ItemId,
+                schedule.CustomerId,
+                item.StartDate);
+            if (warning != null)
+            {
+                warnings.Add(warning);
+            }
+
+            serial.AmcExpiryDate = item.EndDate.Date;
+            serial.UpdateMaintenanceStatus();
+            await serialNoRepo.UpdateAsync(serial);
         }
 
-        var warning = MaintenanceSchedule.ValidateSerialNoForSchedule(
-            serial.SerialNumber,
-            serial.ItemId,
-            serial.WarehouseId,
-            serial.CustomerId,
-            serial.WarrantyExpiryDate,
-            serial.AmcExpiryDate,
-            schedule.ItemId,
-            schedule.CustomerId,
-            schedule.StartDate);
-
-        serial.AmcExpiryDate = schedule.EndDate.Date;
-        serial.UpdateMaintenanceStatus();
-        await serialNoRepo.UpdateAsync(serial);
-
-        return warning;
+        return warnings.Count > 0 ? string.Join(" ", warnings) : null;
     }
 
     /// <summary>
-    /// Restores SerialNo.AmcExpiryDate when cancelling a Maintenance Schedule per ERPNext
+    /// Restores SerialNo.AmcExpiryDate for every item row when cancelling a Maintenance Schedule per ERPNext
     /// maintenance_schedule.py (on_cancel + get_other_amc_expiry_dates).
     /// </summary>
     public static async Task RestoreSerialNoAmcOnScheduleCancelAsync(
@@ -91,33 +100,86 @@ internal static class MaintenanceParityHelper
         IRepository<MaintenanceSchedule, Guid> scheduleRepo,
         MaintenanceSchedule schedule)
     {
-        if (!schedule.SerialNoId.HasValue || serialNoRepo == null)
+        if (serialNoRepo == null)
         {
             return;
         }
 
-        var serial = await serialNoRepo.FindAsync(schedule.SerialNoId.Value);
-        if (serial == null || !serial.AmcExpiryDate.HasValue || serial.AmcExpiryDate.Value.Date != schedule.EndDate.Date)
-        {
-            return;
-        }
+        // A serial may be on several rows with consecutive dates; the last end date is the one in force.
+        var endDates = schedule.Items
+            .Where(i => i.SerialNoId.HasValue)
+            .GroupBy(i => i.SerialNoId!.Value)
+            .ToDictionary(g => g.Key, g => g.Max(i => i.EndDate.Date));
 
-        DateTime? latestOtherEndDate = null;
-        var query = await scheduleRepo.GetQueryableAsync();
-        if (query != null)
+        foreach (var (serialNoId, endDate) in endDates)
         {
-            latestOtherEndDate = query
-                .Where(s => s.Id != schedule.Id
-                    && s.SerialNoId == schedule.SerialNoId.Value
-                    && s.Status == MaintenanceScheduleStatus.Submitted)
-                .Select(s => (DateTime?)s.EndDate)
+            var serial = await serialNoRepo.FindAsync(serialNoId);
+            if (serial == null || !serial.AmcExpiryDate.HasValue || serial.AmcExpiryDate.Value.Date != endDate)
+            {
+                continue;
+            }
+
+            var query = await scheduleRepo.GetQueryableAsync();
+            var latestOtherEndDate = query
+                .Where(s => s.Id != schedule.Id && s.Status == MaintenanceScheduleStatus.Submitted)
+                .SelectMany(s => s.Items)
+                .Where(i => i.SerialNoId == serialNoId)
+                .Select(i => (DateTime?)i.EndDate)
                 .OrderByDescending(d => d)
                 .FirstOrDefault();
+
+            serial.AmcExpiryDate = latestOtherEndDate?.Date;
+            serial.UpdateMaintenanceStatus();
+            await serialNoRepo.UpdateAsync(serial);
+        }
+    }
+
+    /// <summary>
+    /// A schedule with partially or fully completed visits cannot be cancelled until those visits are,
+    /// as Frappe refuses to cancel a document that submitted documents link to.
+    /// </summary>
+    public static async Task EnsureNoSubmittedVisitsBeforeScheduleCancelAsync(
+        IRepository<MaintenanceVisit, Guid>? visitRepo,
+        Guid scheduleId)
+    {
+        if (visitRepo == null)
+        {
+            return;
         }
 
-        serial.AmcExpiryDate = latestOtherEndDate?.Date;
-        serial.UpdateMaintenanceStatus();
-        await serialNoRepo.UpdateAsync(serial);
+        var query = await visitRepo.GetQueryableAsync();
+        var count = query.Count(v => v.MaintenanceScheduleId == scheduleId
+            && (v.CompletionStatus == MaintenanceVisitStatus.Completed
+                || v.CompletionStatus == MaintenanceVisitStatus.PartiallyCompleted));
+        if (count > 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Cannot cancel: {count} completed or partially completed Maintenance Visit(s) are linked to this schedule. Cancel those visits first.");
+        }
+    }
+
+    /// <summary>Loads display values for a set of ids in one query.</summary>
+    public static async Task<Dictionary<Guid, TValue>> LoadLookupAsync<TEntity, TValue>(
+        IRepository<TEntity, Guid>? repo,
+        IEnumerable<Guid?> ids,
+        Expression<Func<TEntity, LookupRow<TValue>>> selector)
+        where TEntity : class, IEntity<Guid>
+    {
+        var wanted = ids.Where(id => id.HasValue && id.Value != Guid.Empty).Select(id => id!.Value).Distinct().ToList();
+        if (repo == null || wanted.Count == 0)
+        {
+            return new Dictionary<Guid, TValue>();
+        }
+
+        var query = await repo.GetQueryableAsync();
+        return query.Where(e => wanted.Contains(e.Id)).Select(selector).ToList()
+            .ToDictionary(r => r.Id, r => r.Value);
+    }
+
+    public sealed class LookupRow<TValue>
+    {
+        public Guid Id { get; init; }
+        public TValue Value { get; init; } = default!;
     }
 
     /// <summary>
@@ -174,15 +236,16 @@ internal static class MaintenanceParityHelper
         Guid? scheduleId,
         Guid? headerScheduleDetailId,
         DateTime visitDate,
-        IEnumerable<Guid?> purposeScheduleDetailIds)
+        IEnumerable<(Guid? ScheduleDetailId, Guid? ItemId)> purposes)
     {
+        var purposeRows = purposes.ToList();
         var detailIds = new List<Guid>();
         if (headerScheduleDetailId.HasValue && headerScheduleDetailId.Value != Guid.Empty)
         {
             detailIds.Add(headerScheduleDetailId.Value);
         }
 
-        foreach (var detailId in purposeScheduleDetailIds)
+        foreach (var detailId in purposeRows.Select(p => p.ScheduleDetailId))
         {
             if (detailId.HasValue && detailId.Value != Guid.Empty && !detailIds.Contains(detailId.Value))
             {
@@ -239,18 +302,35 @@ internal static class MaintenanceParityHelper
                     .WithData("detail", "Select a submitted Maintenance Schedule for scheduled visits.");
             }
 
-            var validDetailIds = schedule.Details.Select(d => d.Id).ToHashSet();
-            var missing = detailIds.Where(id => !validDetailIds.Contains(id)).ToList();
-            if (missing.Count > 0)
+            var details = schedule.Details.ToDictionary(d => d.Id);
+            if (detailIds.Any(id => !details.ContainsKey(id)))
             {
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                     .WithData("detail", "One or more schedule rows do not belong to the selected Maintenance Schedule.");
             }
 
-            if (visitDate.Date < schedule.StartDate.Date || visitDate.Date > schedule.EndDate.Date)
+            foreach (var purpose in purposeRows)
             {
-                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", $"Visit Date must be between {schedule.StartDate:yyyy-MM-dd} and {schedule.EndDate:yyyy-MM-dd}.");
+                if (purpose.ScheduleDetailId is { } purposeDetailId && purposeDetailId != Guid.Empty
+                    && purpose.ItemId is { } purposeItemId && purposeItemId != Guid.Empty
+                    && details[purposeDetailId].ItemId is { } scheduledItemId && scheduledItemId != purposeItemId)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Item does not match the item scheduled for {details[purposeDetailId].ScheduledDate:yyyy-MM-dd}.");
+                }
+            }
+
+            // Each item row has its own contract dates; the visit must fall inside those.
+            foreach (var detailId in detailIds)
+            {
+                var item = schedule.Items.FirstOrDefault(i => i.Id == details[detailId].MaintenanceScheduleItemId);
+                var start = (item?.StartDate ?? schedule.StartDate).Date;
+                var end = (item?.EndDate ?? schedule.EndDate).Date;
+                if (visitDate.Date < start || visitDate.Date > end)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Visit Date must be between {start:yyyy-MM-dd} and {end:yyyy-MM-dd}.");
+                }
             }
         }
     }

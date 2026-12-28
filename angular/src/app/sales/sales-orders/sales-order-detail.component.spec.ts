@@ -18,7 +18,6 @@ import { ApprovalWorkflowService } from '../../proxy/workflow/approval-workflow.
 import { SalesOrderAmendmentService } from '../../proxy/sales/sales-order-amendment.service';
 import { DocumentPrintService } from '../../proxy/core/document-print.service';
 import { CompanyService } from '../../proxy/core/company.service';
-import { MaintenanceScheduleService } from '../../proxy/maintenance/maintenance-schedule.service';
 
 interface WorkflowAction {
   name: string;
@@ -337,11 +336,6 @@ describe('SalesOrderDetailComponent Logic', () => {
       createInterCompanyPurchaseOrder: vi.fn().mockReturnValue(of({ id: 'ic-po-1' })),
       updateItems: vi.fn().mockReturnValue(of({ itemsUpdated: 1, newGrandTotal: 200, previousGrandTotal: 100, warnings: [] })),
     };
-    const maintenanceScheduleMock = {
-      createFromSalesOrder: vi.fn().mockReturnValue(of({ companyId: 'comp-1', customerId: 'cust-1', salesOrderId: 'so-1', items: [{ itemId: 'item-1', startDate: '2026-11-16', endDate: '2027-11-16' }] })),
-      create: vi.fn().mockReturnValue(of({ id: 'ms-55' })),
-    };
-
       const injector = Injector.create({
         providers: [
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'so-1' } } } },
@@ -360,7 +354,6 @@ describe('SalesOrderDetailComponent Logic', () => {
           { provide: SalesOrderAmendmentService, useValue: {} },
           { provide: DocumentPrintService, useValue: {} },
           { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
-          { provide: MaintenanceScheduleService, useValue: maintenanceScheduleMock },
           { provide: LocalizationService, useValue: { instant: (k: string) => k } },
           { provide: ToasterService, useValue: toasterMock },
         ],
@@ -375,7 +368,7 @@ describe('SalesOrderDetailComponent Logic', () => {
           { id: 'soi-2', itemId: 'item-2', description: 'Closed Item', quantity: 2, orderedQty: 0, isClosed: true },
         ],
       } as any;
-      return { comp, conversionMock, supplierMock, stockReservationMock, proformaMock, approvalMock, routerMock, toasterMock, soServiceMock, maintenanceScheduleMock };
+      return { comp, conversionMock, supplierMock, stockReservationMock, proformaMock, approvalMock, routerMock, toasterMock, soServiceMock };
     }
 
     it('exposes purchase_order workflow action for active sales orders', () => {
@@ -460,16 +453,13 @@ describe('SalesOrderDetailComponent Logic', () => {
       expect(toasterMock.success).toHaveBeenCalledWith('::SuccessfullyUpdated');
     });
 
-    it('creates maintenance schedule from sales order via MaintenanceScheduleService', () => {
-      const { comp, maintenanceScheduleMock, routerMock, toasterMock } = createComponent();
+    it('opens the maintenance schedule form prefilled from the sales order', () => {
+      const { comp, routerMock } = createComponent();
       expect(comp.workflowActions.some(a => a.name === 'maintenance_schedule')).toBe(true);
 
       comp.onWorkflowAction('maintenance_schedule');
 
-      expect(maintenanceScheduleMock.createFromSalesOrder).toHaveBeenCalledWith('so-1');
-      expect(maintenanceScheduleMock.create).toHaveBeenCalled();
-      expect(toasterMock.success).toHaveBeenCalledWith('::MaintenanceScheduleCreated');
-      expect(routerMock.navigate).toHaveBeenCalledWith(['/maintenance/schedules', 'ms-55']);
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/maintenance/schedules/new'], { queryParams: { salesOrderId: 'so-1' } });
     });
 
     it('creates pick list from sales order via DocumentConversionService.convertSalesOrderToPickList', () => {
@@ -561,7 +551,6 @@ describe('SalesOrderDetailComponent Logic', () => {
           { provide: SalesOrderAmendmentService, useValue: {} },
           { provide: DocumentPrintService, useValue: {} },
           { provide: CompanyService, useValue: {} },
-          { provide: MaintenanceScheduleService, useValue: {} },
           { provide: LocalizationService, useValue: { instant: (k: string) => k } },
           { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
           { provide: PermissionService, useValue: { getGrantedPolicy: (p: string) => p !== 'MyERP.SalesOrders.Edit' } },

@@ -3,13 +3,15 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
-import { MaintenanceService } from '../../proxy/assets/maintenance.service';
+import { MaintenanceVisitService } from '../../proxy/maintenance/maintenance-visit.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
-import type { MaintenanceVisitDto } from '../../proxy/assets/models';
+import type { MaintenanceVisitDto } from '../../proxy/maintenance/models';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { MAINTENANCE_TYPE_OPTIONS, maintenanceType, visitStatus } from './maintenance-visit.util';
 
 @Component({
   selector: 'app-maintenance-visit-list',
@@ -29,18 +31,18 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           <div class="col-md-3">
             <select class="form-select form-select-sm" [(ngModel)]="filterStatus" (change)="onFilterChange()">
               <option [ngValue]="null">{{ 'MyERP::AllStatuses' | abpLocalization }}</option>
-              <option [ngValue]="0">Open</option>
-              <option [ngValue]="1">Partially Completed</option>
-              <option [ngValue]="2">Completed</option>
-              <option [ngValue]="3">Cancelled</option>
+              <option [ngValue]="0">{{ '::Open' | abpLocalization }}</option>
+              <option [ngValue]="1">{{ '::PartiallyCompleted' | abpLocalization }}</option>
+              <option [ngValue]="2">{{ '::Completed' | abpLocalization }}</option>
+              <option [ngValue]="3">{{ '::Cancelled' | abpLocalization }}</option>
             </select>
           </div>
           <div class="col-md-3">
             <select class="form-select form-select-sm" [(ngModel)]="filterType" (change)="onFilterChange()">
-              <option value="">{{ 'MyERP::AllTypes' | abpLocalization }}</option>
-              <option value="Scheduled">Scheduled</option>
-              <option value="Unscheduled">Unscheduled</option>
-              <option value="Breakdown">Breakdown</option>
+              <option [ngValue]="null">{{ 'MyERP::AllTypes' | abpLocalization }}</option>
+              @for (t of typeOptions; track t.value) {
+                <option [ngValue]="t.value">{{ t.label | abpLocalization }}</option>
+              }
             </select>
           </div>
           <div class="col-md-4">
@@ -77,20 +79,20 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     }
                   </td>
                   <td>
-                    <span class="badge" [class]="getTypeBadgeClass(visit.maintenanceType ?? '')">
-                      {{ visit.maintenanceType }}
+                    <span class="badge" [class]="maintenanceType(visit.maintenanceType).badge">
+                      {{ maintenanceType(visit.maintenanceType).label | abpLocalization }}
                     </span>
                   </td>
-                  <td>{{ customerNames()[visit.customerId ?? ''] || '-' }}</td>
+                  <td>{{ visit.customerName || '-' }}</td>
                   <td>
                     @if (visit.maintenanceScheduleId) {
                       <a [routerLink]="['/maintenance/schedules', visit.maintenanceScheduleId]" class="badge bg-light text-dark border text-decoration-none me-1">
-                        {{ 'MyERP::MaintenanceSchedule' | abpLocalization }}
+                        {{ visit.maintenanceScheduleNumber }}
                       </a>
                     }
                     @if (visit.warrantyClaimId) {
                       <a [routerLink]="['/maintenance/warranty-claims', visit.warrantyClaimId]" class="badge bg-light text-dark border text-decoration-none">
-                        {{ 'MyERP::WarrantyClaim' | abpLocalization }}
+                        {{ visit.warrantyClaimNumber || ('MyERP::WarrantyClaim' | abpLocalization) }}
                       </a>
                     }
                     @if (!visit.maintenanceScheduleId && !visit.warrantyClaimId) {
@@ -98,13 +100,13 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     }
                   </td>
                   <td>
-                    <app-status-badge [status]="getStatusLabel(visit.completionStatus ?? 0)" />
+                    <app-status-badge [status]="visitStatus(visit.completionStatus)" />
                   </td>
                   <td class="text-end">
                     <a [routerLink]="[visit.id]" class="btn btn-sm btn-outline-primary me-1" [title]="'MyERP::View' | abpLocalization">
                       <i class="bi bi-eye"></i>
                     </a>
-                    @if (((visit.completionStatus ?? 0) === 0 || (visit.completionStatus ?? 0) === 1) && visit.id) {
+                    @if ((visit.completionStatus ?? 0) === 0 && visit.id) {
                       <a [routerLink]="[visit.id, 'edit']" class="btn btn-sm btn-outline-secondary me-1" [title]="'MyERP::Edit' | abpLocalization">
                         <i class="bi bi-pencil"></i>
                       </a>
@@ -137,7 +139,8 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
   `,
 })
 export class MaintenanceVisitListComponent implements OnInit {
-  private service = inject(MaintenanceService);
+  private service = inject(MaintenanceVisitService);
+  private companyContext = inject(CompanyContextService);
   private customerService = inject(CustomerService);
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
@@ -145,11 +148,14 @@ export class MaintenanceVisitListComponent implements OnInit {
   visits = signal<MaintenanceVisitDto[]>([]);
   totalCount = signal(0);
   loading = signal(false);
-  customerNames = signal<Record<string, string>>({});
   customers = signal<{ id: string; name: string }[]>([]);
 
+  readonly typeOptions = MAINTENANCE_TYPE_OPTIONS;
+  readonly maintenanceType = maintenanceType;
+  readonly visitStatus = visitStatus;
+
   filterStatus: number | null = null;
-  filterType = '';
+  filterType: number | null = null;
   filterCustomerId = '';
   currentPage = 0;
   pageSize = 20;
@@ -160,18 +166,10 @@ export class MaintenanceVisitListComponent implements OnInit {
   }
 
   private loadCustomers() {
-    this.customerService.getList({ maxResultCount: 500 } as any).subscribe({
-      next: (res) => {
-        const map: Record<string, string> = {};
-        const list: { id: string; name: string }[] = [];
-        (res.items ?? []).forEach((c: any) => {
-          const name = c.name || c.id;
-          map[c.id] = name;
-          list.push({ id: c.id, name });
-        });
-        this.customerNames.set(map);
-        this.customers.set(list);
-      },
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    this.customerService.getList({ companyId, maxResultCount: 500 } as any).subscribe({
+      next: (res) => this.customers.set((res.items ?? []).map((c: any) => ({ id: c.id, name: c.name || c.id }))),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -182,13 +180,14 @@ export class MaintenanceVisitListComponent implements OnInit {
 
   loadData() {
     this.loading.set(true);
-    this.service.getVisitList({
+    this.service.getList({
+      companyId: this.companyContext.currentCompanyId() || undefined,
       skipCount: this.currentPage * this.pageSize,
       maxResultCount: this.pageSize,
-      completionStatus: this.filterStatus,
-      maintenanceType: this.filterType || undefined,
+      completionStatus: this.filterStatus ?? undefined,
+      maintenanceType: this.filterType ?? undefined,
       customerId: this.filterCustomerId || undefined,
-    } as any).subscribe({
+    }).subscribe({
       next: (res) => {
         this.visits.set(res.items ?? []);
         this.totalCount.set(res.totalCount ?? 0);
@@ -204,18 +203,10 @@ export class MaintenanceVisitListComponent implements OnInit {
     this.loadData();
   }
 
-  getStatusLabel(status: number): string {
-    return ['Open', 'Partially Completed', 'Completed', 'Cancelled'][status] ?? 'Unknown';
-  }
-
-  getStatusVariant(status: number): string {
-    return ['warning', 'info', 'success', 'danger'][status] ?? 'secondary';
-  }
-
   deleteVisit(id: string) {
     this.confirmation.warn('::DeleteConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.deleteVisit(id).subscribe({
+      this.service.delete(id).subscribe({
         next: () => {
           this.toaster.success('::SuccessfullyDeleted');
           this.loadData();
@@ -223,13 +214,5 @@ export class MaintenanceVisitListComponent implements OnInit {
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
-  }
-
-  getTypeBadgeClass(type: string): string {
-    switch (type) {
-      case 'Breakdown': return 'bg-danger text-white';
-      case 'Unscheduled': return 'bg-warning text-dark';
-      default: return 'bg-info text-white';
-    }
   }
 }

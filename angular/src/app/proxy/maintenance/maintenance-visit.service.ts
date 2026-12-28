@@ -57,7 +57,7 @@ export class MaintenanceVisitService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/maintenance-visit',
-      params: { filter: input.filter, customerId: input.customerId, maintenanceScheduleId: input.maintenanceScheduleId, maintenanceType: input.maintenanceType, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+      params: { filter: input.filter, companyId: input.companyId, customerId: input.customerId, maintenanceScheduleId: input.maintenanceScheduleId, warrantyClaimId: input.warrantyClaimId, maintenanceType: input.maintenanceType, completionStatus: input.completionStatus, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
       { apiName: this.apiName,...config });
   
@@ -78,6 +78,16 @@ export class MaintenanceVisitService {
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/maintenance-visit/make-from-warranty-claim/${warrantyClaimId}`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  partiallyComplete = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, MaintenanceVisitDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/maintenance-visit/${id}/partially-complete`,
     },
       { apiName: this.apiName,...config });
   

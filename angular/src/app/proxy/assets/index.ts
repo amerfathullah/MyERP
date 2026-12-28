@@ -21,7 +21,6 @@ export * from './driver-status.enum';
 export * from './driver.service';
 export * from './driving-license-category.service';
 export * from './location.service';
-export * from './maintenance.service';
 export * from './models';
 export * from './vehicle-fuel-type.enum';
 export * from './vehicle.service';

@@ -499,24 +499,6 @@ public partial class AssetMapper : MapperBase<Assets.Entities.Asset, Assets.Asse
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
-public partial class MaintenanceScheduleMapper : MapperBase<Maintenance.Entities.MaintenanceSchedule, Assets.MaintenanceScheduleDto>
-{
-    [MapperIgnoreTarget(nameof(Assets.MaintenanceScheduleDto.SerialNoOwnershipWarning))]
-    public override partial Assets.MaintenanceScheduleDto Map(Maintenance.Entities.MaintenanceSchedule source);
-    [MapperIgnoreTarget(nameof(Assets.MaintenanceScheduleDto.SerialNoOwnershipWarning))]
-    public override partial void Map(Maintenance.Entities.MaintenanceSchedule source, Assets.MaintenanceScheduleDto destination);
-    private partial Assets.MaintenanceScheduleDetailDto MapChild(Maintenance.Entities.MaintenanceScheduleDetail source);
-}
-
-[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
-public partial class MaintenanceVisitMapper : MapperBase<Maintenance.Entities.MaintenanceVisit, Assets.MaintenanceVisitDto>
-{
-    public override partial Assets.MaintenanceVisitDto Map(Maintenance.Entities.MaintenanceVisit source);
-    public override partial void Map(Maintenance.Entities.MaintenanceVisit source, Assets.MaintenanceVisitDto destination);
-    private partial Assets.MaintenanceVisitPurposeDto MapChild(Maintenance.Entities.MaintenanceVisitPurpose source);
-}
-
-[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class OpportunityMapper : MapperBase<CRM.Entities.Opportunity, CRM.OpportunityDto>
 {
     [MapperIgnoreTarget(nameof(CRM.OpportunityDto.Competitors))]

@@ -1,6 +1,9 @@
 {
   "Culture": "ms-MY",
   "Texts": {
+    "SearchMaintenanceSchedules": "Cari pelanggan, item atau pesanan jualan",
+    "Scheduled": "Berjadual",
+    "Unscheduled": "Tidak berjadual",
     "AppName": "MyERP",
     "Menu:MyERP": "Book Store",
     "Menu:Books": "Books",

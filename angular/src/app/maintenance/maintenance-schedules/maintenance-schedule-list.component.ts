@@ -3,15 +3,15 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
-import { MaintenanceService } from '../../proxy/assets/maintenance.service';
-import { MaintenanceScheduleDto } from '../../proxy/assets/models';
-import { ItemService } from '../../proxy/inventory/item.service';
+import { MaintenanceScheduleService } from '../../proxy/maintenance/maintenance-schedule.service';
+import type { MaintenanceScheduleDto } from '../../proxy/maintenance/models';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { periodicityLabel } from './maintenance-schedule.util';
 
 @Component({
   selector: 'app-maintenance-schedule-list',
@@ -21,8 +21,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
   templateUrl: './maintenance-schedule-list.component.html',
 })
 export class MaintenanceScheduleListComponent implements OnInit {
-  private service = inject(MaintenanceService);
-  private itemService = inject(ItemService);
+  private service = inject(MaintenanceScheduleService);
   private customerService = inject(CustomerService);
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
@@ -31,8 +30,6 @@ export class MaintenanceScheduleListComponent implements OnInit {
   schedules = signal<MaintenanceScheduleDto[]>([]);
   totalCount = signal(0);
   loading = signal(false);
-  itemNames = signal<Record<string, string>>({});
-  customerNames = signal<Record<string, string>>({});
   customers = signal<{ id: string; name: string }[]>([]);
   searchTerm = '';
   filterStatus: number | null = null;
@@ -47,51 +44,37 @@ export class MaintenanceScheduleListComponent implements OnInit {
 
   private loadLookups() {
     const companyId = this.companyContext.currentCompanyId() || undefined;
-    this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe({
-      next: (res) => {
-        const map: Record<string, string> = {};
-        (res.items ?? []).forEach((i: any) => { map[i.id] = i.itemCode || i.itemName || i.id; });
-        this.itemNames.set(map);
-      },
-      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
-    });
-    this.customerService.getList({ maxResultCount: 200 } as any).subscribe({
-      next: (res) => {
-        const map: Record<string, string> = {};
-        const list: { id: string; name: string }[] = [];
-        (res.items ?? []).forEach((c: any) => {
-          const name = c.customerName || c.name || c.id;
-          map[c.id] = name;
-          list.push({ id: c.id, name });
-        });
-        this.customerNames.set(map);
-        this.customers.set(list);
-      },
+    this.customerService.getList({ companyId, maxResultCount: 200 } as any).subscribe({
+      next: (res) => this.customers.set((res.items ?? []).map((c: any) => ({ id: c.id, name: c.name || c.id }))),
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
-  getItemName(id: string | undefined): string {
-    if (!id) return '—';
-    return this.itemNames()[id] || '—';
+  getItemsLabel(s: MaintenanceScheduleDto): string {
+    const first = s.items?.[0];
+    if (!first) return '—';
+    const name = first.itemName || first.itemCode || '—';
+    return s.items!.length > 1 ? `${name} +${s.items!.length - 1}` : name;
   }
 
-  getCustomerName(id: string | undefined): string {
-    if (!id) return '—';
-    return this.customerNames()[id] || '—';
+  getItemsTooltip(s: MaintenanceScheduleDto): string {
+    return (s.items ?? []).map(i => i.itemName || i.itemCode).filter(Boolean).join(', ');
+  }
+
+  getPeriodicities(s: MaintenanceScheduleDto): string[] {
+    return [...new Set((s.items ?? []).map(i => periodicityLabel(i.periodicity)))];
   }
 
   loadData() {
     this.loading.set(true);
     const companyId = this.companyContext.currentCompanyId() || undefined;
-    this.service.getScheduleList({
+    this.service.getList({
       companyId,
       customerId: this.filterCustomerId || undefined,
       status: this.filterStatus ?? undefined,
       filter: this.searchTerm.trim() || undefined,
       skipCount: this.currentPage * this.pageSize,
       maxResultCount: this.pageSize,
-      sorting: 'startDate desc',
     }).subscribe({
       next: (res) => {
         this.schedules.set(res.items ?? []);
@@ -116,7 +99,7 @@ export class MaintenanceScheduleListComponent implements OnInit {
   }
 
   submitSchedule(id: string) {
-    this.service.submitSchedule(id).subscribe({
+    this.service.submit(id).subscribe({
       next: (res) => {
         if (res?.serialNoOwnershipWarning) {
           this.toaster.warn(res.serialNoOwnershipWarning);
@@ -130,7 +113,7 @@ export class MaintenanceScheduleListComponent implements OnInit {
 
   cancelSchedule(id: string) {
     const run = () => {
-      this.service.cancelSchedule(id).subscribe({
+      this.service.cancel(id).subscribe({
         next: () => {
           this.toaster.success('::SuccessfullyCancelled');
           this.loadData();
@@ -149,7 +132,7 @@ export class MaintenanceScheduleListComponent implements OnInit {
 
   deleteSchedule(id: string) {
     const run = () => {
-      this.service.deleteSchedule(id).subscribe({
+      this.service.delete(id).subscribe({
         next: () => {
           this.toaster.success('::SuccessfullyDeleted');
           this.loadData();
@@ -166,10 +149,6 @@ export class MaintenanceScheduleListComponent implements OnInit {
     }
   }
 
-  getCompletedVisitsCount(s: MaintenanceScheduleDto): number {
-    return (s.details ?? []).filter(d => d.isCompleted).length;
-  }
-
   getStatusLabel(status: number): string {
     switch (status) {
       case 0: return 'Draft';
@@ -177,10 +156,5 @@ export class MaintenanceScheduleListComponent implements OnInit {
       case 2: return 'Cancelled';
       default: return 'Draft';
     }
-  }
-
-  getPeriodicityLabel(periodicity: string | undefined): string {
-    if (!periodicity) return '—';
-    return periodicity;
   }
 }

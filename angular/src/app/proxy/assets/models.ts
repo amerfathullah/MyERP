@@ -10,7 +10,6 @@ import type { DocumentStatus } from '../core/document-status.enum';
 import type { AssetRepairStatus } from './asset-repair-status.enum';
 import type { VehicleFuelType } from './vehicle-fuel-type.enum';
 import type { DriverStatus } from './driver-status.enum';
-import type { MaintenanceVisitStatus } from '../maintenance/maintenance-visit-status.enum';
 
 export interface AssetActivityDto extends FullAuditedEntityDto<string> {
   assetId?: string;
@@ -471,44 +470,6 @@ export interface CreateAssetShiftAllocationDto {
   lines: AssignShiftLineDto[];
 }
 
-export interface CreateMaintenanceScheduleDto {
-  companyId?: string;
-  assetId?: string | null;
-  itemId?: string | null;
-  serialNoId?: string | null;
-  customerId?: string | null;
-  salesOrderId?: string | null;
-  salesPersonId?: string | null;
-  startDate?: string;
-  endDate?: string;
-  periodicity?: string;
-  noOfVisits?: number | null;
-}
-
-export interface CreateMaintenanceVisitDto {
-  companyId?: string;
-  visitDate?: string;
-  visitTime?: string | null;
-  maintenanceType?: string;
-  maintenanceScheduleId?: string | null;
-  maintenanceScheduleDetailId?: string | null;
-  warrantyClaimId?: string | null;
-  customerId?: string | null;
-  contactId?: string | null;
-  customerFeedback?: string | null;
-  purposes?: CreateMaintenanceVisitPurposeDto[];
-}
-
-export interface CreateMaintenanceVisitPurposeDto {
-  itemId?: string | null;
-  itemName?: string | null;
-  serialNoId?: string | null;
-  servicePersonId?: string | null;
-  maintenanceScheduleDetailId?: string | null;
-  workDone?: string;
-  workDetails?: string | null;
-}
-
 export interface CreateUpdateAssetCapitalizationAssetItemDto {
   assetId?: string;
   assetName?: string;
@@ -859,21 +820,6 @@ export interface GetAssetRepairConsumedItemRateInput {
   serialAndBatchBundleId?: string | null;
 }
 
-export interface GetMaintenanceScheduleListDto extends PagedAndSortedResultRequestDto {
-  companyId?: string | null;
-  customerId?: string | null;
-  itemId?: string | null;
-  status?: number | null;
-  filter?: string | null;
-}
-
-export interface GetMaintenanceVisitListDto extends PagedAndSortedResultRequestDto {
-  completionStatus?: MaintenanceVisitStatus | null;
-  maintenanceScheduleId?: string | null;
-  maintenanceType?: string | null;
-  customerId?: string | null;
-}
-
 export interface LocationDto extends FullAuditedEntityDto<string> {
   locationName?: string;
   parentLocationId?: string | null;
@@ -882,59 +828,6 @@ export interface LocationDto extends FullAuditedEntityDto<string> {
   isGroup?: boolean;
   latitude?: number | null;
   longitude?: number | null;
-}
-
-export interface MaintenanceScheduleDetailDto {
-  id?: string;
-  scheduledDate?: string;
-  actualDate?: string | null;
-  isCompleted?: boolean;
-  completionStatus?: string;
-  notes?: string | null;
-}
-
-export interface MaintenanceScheduleDto extends EntityDto<string> {
-  companyId?: string;
-  assetId?: string | null;
-  itemId?: string | null;
-  serialNoId?: string | null;
-  customerId?: string | null;
-  salesOrderId?: string | null;
-  salesPersonId?: string | null;
-  startDate?: string;
-  endDate?: string;
-  periodicity?: string;
-  noOfVisits?: number | null;
-  status?: number;
-  serialNoOwnershipWarning?: string | null;
-  details?: MaintenanceScheduleDetailDto[];
-}
-
-export interface MaintenanceVisitDto extends EntityDto<string> {
-  companyId?: string;
-  visitDate?: string;
-  visitTime?: string | null;
-  maintenanceType?: string;
-  maintenanceScheduleId?: string | null;
-  maintenanceScheduleDetailId?: string | null;
-  warrantyClaimId?: string | null;
-  customerId?: string | null;
-  contactId?: string | null;
-  customerFeedback?: string | null;
-  completionStatus?: MaintenanceVisitStatus;
-  purposes?: MaintenanceVisitPurposeDto[];
-  creationTime?: string;
-}
-
-export interface MaintenanceVisitPurposeDto {
-  id?: string;
-  itemId?: string | null;
-  itemName?: string | null;
-  serialNoId?: string | null;
-  servicePersonId?: string | null;
-  maintenanceScheduleDetailId?: string | null;
-  workDone?: string;
-  workDetails?: string | null;
 }
 
 export interface UpdateAssetDto {

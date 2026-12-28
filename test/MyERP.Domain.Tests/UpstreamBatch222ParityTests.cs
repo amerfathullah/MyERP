@@ -13,6 +13,9 @@ using MyERP.CRM.BackgroundJobs;
 using MyERP.CRM.Entities;
 using MyERP.Maintenance.BackgroundJobs;
 using MyERP.Maintenance.Entities;
+using MyERP.Sales.Entities;
+using MyERP.Inventory.Entities;
+using MyERP.HumanResources.Entities;
 using MyERP.Projects.BackgroundJobs;
 using MyERP.Projects.Entities;
 using NSubstitute;
@@ -29,7 +32,7 @@ namespace MyERP;
 /// - CrmEventReopenJob respects LeadStatus.DoNotContact opt-out and enforces CompanyId ownership.
 /// - ProjectStatusEmailJob honors Project.CollectProgress opt-in flag and custom Subject/Message.
 /// - PaymentOrderNotificationJob includes same-day orders with non-midnight PostingDate timestamps.
-/// - MaintenanceScheduleReminderJob includes visits with non-midnight ScheduledDate on day asOfDate + 7.
+/// - MaintenanceScheduleReminderJob emails the assigned sales person, including visits with non-midnight ScheduledDate on day asOfDate + 7.
 /// </summary>
 public class UpstreamBatch222ParityTests
 {
@@ -186,17 +189,25 @@ public class UpstreamBatch222ParityTests
         var companyId = Guid.NewGuid();
         var asOf = new DateTime(2026, 6, 15, 0, 0, 0, DateTimeKind.Utc);
 
+        var tech = new IdentityUser(Guid.NewGuid(), "tech", "tech@acme.my");
+        var bystander = new IdentityUser(Guid.NewGuid(), "clerk", "clerk@acme.my");
+        var employee = new Employee(Guid.NewGuid(), companyId, "EMP-1", "Ali") { UserId = tech.Id };
+        var salesPerson = new SalesPerson(Guid.NewGuid(), "Ali") { EmployeeId = employee.Id };
+
         var schedule = new MaintenanceSchedule(Guid.NewGuid(), companyId, asOf, asOf.AddMonths(6), "Quarterly");
-        schedule.AddDetail(new MaintenanceScheduleDetail(Guid.NewGuid(), schedule.Id, new DateTime(2026, 6, 22, 10, 30, 0, DateTimeKind.Utc)));
+        schedule.AddDetail(new MaintenanceScheduleDetail(Guid.NewGuid(), schedule.Id, new DateTime(2026, 6, 22, 10, 30, 0, DateTimeKind.Utc)) { SalesPersonId = salesPerson.Id });
+        schedule.AddDetail(new MaintenanceScheduleDetail(Guid.NewGuid(), schedule.Id, new DateTime(2026, 6, 23, 0, 0, 0, DateTimeKind.Utc)) { SalesPersonId = salesPerson.Id });
         schedule.Submit();
 
         var schedRepo = Substitute.For<IRepository<MaintenanceSchedule, Guid>>();
         schedRepo.WithDetailsAsync(Arg.Any<Expression<Func<MaintenanceSchedule, object>>[]>())
             .Returns(Task.FromResult(new[] { schedule }.AsQueryable()));
-
-        var tech = new IdentityUser(Guid.NewGuid(), "tech", "tech@acme.my");
         var userRepo = Substitute.For<IRepository<IdentityUser, Guid>>();
-        userRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { tech }.AsQueryable()));
+        userRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { bystander, tech }.AsQueryable()));
+        var salesPersonRepo = Substitute.For<IRepository<SalesPerson, Guid>>();
+        salesPersonRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { salesPerson }.AsQueryable()));
+        var employeeRepo = Substitute.For<IRepository<Employee, Guid>>();
+        employeeRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { employee }.AsQueryable()));
 
         string? sentBody = null;
         var emailSender = Substitute.For<IEmailSender>();
@@ -208,10 +219,15 @@ public class UpstreamBatch222ParityTests
                 Arg.Any<AdditionalEmailSendingArgs?>())
             .Returns(Task.CompletedTask);
 
-        var job = new MaintenanceScheduleReminderJob(schedRepo, userRepo, emailSender, NullLogger<MaintenanceScheduleReminderJob>.Instance);
+        var job = new MaintenanceScheduleReminderJob(
+            schedRepo, userRepo, salesPersonRepo, employeeRepo,
+            Substitute.For<IRepository<Customer, Guid>>(), Substitute.For<IRepository<Item, Guid>>(),
+            emailSender, NullLogger<MaintenanceScheduleReminderJob>.Instance);
         await job.ExecuteAsync(new MaintenanceScheduleReminderJobArgs { CompanyId = companyId, AsOfDate = asOf });
 
         sentBody.ShouldNotBeNull();
         sentBody!.ShouldContain("Due visits: 1");
+        await emailSender.DidNotReceive().SendAsync(
+            "clerk@acme.my", Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<AdditionalEmailSendingArgs?>());
     }
 }

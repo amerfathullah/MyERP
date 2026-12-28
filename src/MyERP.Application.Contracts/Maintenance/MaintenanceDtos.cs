@@ -11,11 +11,19 @@ public class MaintenanceScheduleDto : EntityDto<Guid>
 {
     public Guid CompanyId { get; set; }
     public string ScheduleNumber { get; set; } = null!;
-    public Guid CustomerId { get; set; }
+    public Guid? CustomerId { get; set; }
     public string? CustomerName { get; set; }
     public Guid? SalesOrderId { get; set; }
     public string? SalesOrderNumber { get; set; }
     public int Status { get; set; }
+
+    /// <summary>Earliest item start date.</summary>
+    public DateTime StartDate { get; set; }
+
+    /// <summary>Latest item end date.</summary>
+    public DateTime EndDate { get; set; }
+    public int TotalVisits { get; set; }
+    public int CompletedVisits { get; set; }
     public string? SerialNoOwnershipWarning { get; set; }
     public List<MaintenanceScheduleItemDto> Items { get; set; } = new();
     public List<MaintenanceScheduleDetailDto> ScheduleDetails { get; set; } = new();
@@ -24,8 +32,10 @@ public class MaintenanceScheduleDto : EntityDto<Guid>
 public class MaintenanceScheduleItemDto : EntityDto<Guid>
 {
     public Guid ItemId { get; set; }
+    public string? ItemCode { get; set; }
     public string? ItemName { get; set; }
     public Guid? SerialNoId { get; set; }
+    public string? SerialNumber { get; set; }
     public Guid? SalesPersonId { get; set; }
     public string? SalesPersonName { get; set; }
     public DateTime StartDate { get; set; }
@@ -36,8 +46,12 @@ public class MaintenanceScheduleItemDto : EntityDto<Guid>
 
 public class MaintenanceScheduleDetailDto : EntityDto<Guid>
 {
-    public Guid ItemId { get; set; }
+    public Guid? MaintenanceScheduleItemId { get; set; }
+    public Guid? ItemId { get; set; }
+    public string? ItemCode { get; set; }
     public string? ItemName { get; set; }
+    public Guid? SerialNoId { get; set; }
+    public string? SerialNumber { get; set; }
     public DateTime ScheduledDate { get; set; }
     public DateTime? ActualDate { get; set; }
     public Guid? SalesPersonId { get; set; }
@@ -51,8 +65,7 @@ public class CreateMaintenanceScheduleDto
     [Required]
     public Guid CompanyId { get; set; }
 
-    [Required]
-    public Guid CustomerId { get; set; }
+    public Guid? CustomerId { get; set; }
 
     public Guid? SalesOrderId { get; set; }
     public Guid? ContactId { get; set; }
@@ -76,16 +89,20 @@ public class CreateMaintenanceScheduleItemDto
     [Required]
     public DateTime EndDate { get; set; }
 
+    /// <summary>Leave empty to use as many visits as the periodicity fits between the dates.</summary>
     [Range(1, 365)]
-    public int NoOfVisits { get; set; } = 1;
+    public int? NoOfVisits { get; set; }
 
     public MaintenancePeriodicity Periodicity { get; set; } = MaintenancePeriodicity.Monthly;
 }
 
 public class GetMaintenanceScheduleListDto : PagedAndSortedResultRequestDto
 {
+    /// <summary>Matches customer name, item code or name, sales order number, or periodicity.</summary>
     public string? Filter { get; set; }
+    public Guid? CompanyId { get; set; }
     public Guid? CustomerId { get; set; }
+    public Guid? ItemId { get; set; }
     public int? Status { get; set; }
 }
 
@@ -115,9 +132,10 @@ public class MaintenanceVisitDto : EntityDto<Guid>
 
 public class MaintenanceVisitPurposeDto : EntityDto<Guid>
 {
-    public Guid ItemId { get; set; }
+    public Guid? ItemId { get; set; }
     public string? ItemName { get; set; }
     public Guid? SerialNoId { get; set; }
+    public string? SerialNumber { get; set; }
     public string? WorkDone { get; set; }
     public string? WorkDetails { get; set; }
     public int Status { get; set; }
@@ -178,10 +196,16 @@ public class CreateMaintenanceVisitPurposeDto
 
 public class GetMaintenanceVisitListDto : PagedAndSortedResultRequestDto
 {
+    /// <summary>Matches customer name, item name or work done.</summary>
     public string? Filter { get; set; }
+    public Guid? CompanyId { get; set; }
     public Guid? CustomerId { get; set; }
     public Guid? MaintenanceScheduleId { get; set; }
+    public Guid? WarrantyClaimId { get; set; }
     public int? MaintenanceType { get; set; }
+
+    /// <summary>0=Open, 1=PartiallyCompleted, 2=Completed, 3=Cancelled</summary>
+    public int? CompletionStatus { get; set; }
 }
 
 public class MakeMaintenanceVisitInput

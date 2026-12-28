@@ -77,7 +77,7 @@ export class MaintenanceScheduleService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/maintenance-schedule',
-      params: { filter: input.filter, customerId: input.customerId, status: input.status, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+      params: { filter: input.filter, companyId: input.companyId, customerId: input.customerId, itemId: input.itemId, status: input.status, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
       { apiName: this.apiName,...config });
   

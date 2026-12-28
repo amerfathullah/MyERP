@@ -3223,9 +3223,19 @@ public class MyERPDbContext :
             b.ConfigureByConvention();
             b.Property(x => x.Periodicity).IsRequired().HasMaxLength(30);
             b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).IsRequired();
+            b.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.MaintenanceScheduleId).IsRequired();
+            b.Navigation(x => x.Items).AutoInclude();
             b.HasMany(x => x.Details).WithOne().HasForeignKey(x => x.MaintenanceScheduleId).IsRequired();
             b.Navigation(x => x.Details).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.Status });
+        });
+
+        builder.Entity<MaintenanceScheduleItem>(b =>
+        {
+            b.ToTable("Ast_MaintenanceScheduleItems", MyERPConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.Periodicity).IsRequired().HasMaxLength(30);
+            b.HasIndex(x => x.SerialNoId);
         });
 
         builder.Entity<MaintenanceScheduleDetail>(b =>
