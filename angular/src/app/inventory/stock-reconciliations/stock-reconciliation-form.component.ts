@@ -10,6 +10,10 @@ import type { StockReconciliationItemPreviewDto } from '../../proxy/dtos/models'
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { AccountService } from '../../proxy/accounting/account.service';
+import { CostCenterService } from '../../proxy/accounting/cost-center.service';
+import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
+import { AccountType } from '../../proxy/accounting/account-type.enum';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
@@ -23,6 +27,7 @@ export interface ReconciliationFormRow {
   currentValuationRate: number;
   newQuantity: number | null;
   newValuationRate: number | null;
+  allowZeroValuationRate?: boolean;
 }
 
 export interface ReconciliationPreviewValues {
@@ -126,10 +131,10 @@ export function mapReconciliationPreviewRows(
           </div>
           <div class="col-md-3">
             <label class="form-label">{{ '::Purpose' | abpLocalization }}</label>
-            <select class="form-select" (ngModelChange)="isDirty=true" [(ngModel)]="form.purpose">
-              <option value="Stock Count">{{ '::StockCount' | abpLocalization }}</option>
+            <select class="form-select" (ngModelChange)="onPurposeChanged($event)" [ngModel]="form.purpose">
+              <option value="Stock Reconciliation">{{ '::StockReconciliation' | abpLocalization }}</option>
               <option value="Opening Stock">{{ '::OpeningStock' | abpLocalization }}</option>
-              <option value="Adjustment">{{ '::Adjustment' | abpLocalization }}</option>
+              <option value="Stock Count">{{ '::StockCount' | abpLocalization }}</option>
             </select>
           </div>
           <div class="col-md-3">
@@ -157,6 +162,31 @@ export function mapReconciliationPreviewRows(
           </div>
         </div>
 
+        <div class="row mb-3">
+          <div class="col-md-4">
+            <label class="form-label">{{ '::DifferenceAccount' | abpLocalization }}</label>
+            <select class="form-select" [(ngModel)]="form.expenseAccountId" (ngModelChange)="isDirty=true">
+              <option value="">-- {{ '::SelectAccount' | abpLocalization }} --</option>
+              @for (a of filteredDifferenceAccounts; track a.id) {
+                <option [value]="a.id">{{ a.accountCode }} — {{ a.accountName }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">{{ '::CostCenter' | abpLocalization }}</label>
+            <select class="form-select" [(ngModel)]="form.costCenterId" (ngModelChange)="isDirty=true">
+              <option value="">-- {{ '::SelectCostCenter' | abpLocalization }} --</option>
+              @for (cc of costCenters(); track cc.id) {
+                <option [value]="cc.id">{{ cc.name }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">{{ '::Notes' | abpLocalization }}</label>
+            <input type="text" class="form-control" [(ngModel)]="form.notes" (ngModelChange)="isDirty=true" />
+          </div>
+        </div>
+
         <h6 class="mb-2">{{ '::Items' | abpLocalization }}</h6>
         <table class="table table-sm">
           <thead>
@@ -167,6 +197,7 @@ export function mapReconciliationPreviewRows(
               <th>{{ '::CurrentValuationRate' | abpLocalization }}</th>
               <th>{{ '::NewQty' | abpLocalization }}</th>
               <th>{{ '::Rate' | abpLocalization }}</th>
+              <th class="text-center" [title]="'::AllowZeroValuationRate' | abpLocalization">0?</th>
               <th class="text-end">{{ '::QtyDiff' | abpLocalization }}</th>
               <th class="text-end">{{ '::AmountDiff' | abpLocalization }}</th>
               <th></th>
@@ -192,6 +223,9 @@ export function mapReconciliationPreviewRows(
                 <td><input type="number" class="form-control form-control-sm" step="0.01" (ngModelChange)="isDirty=true" [(ngModel)]="item.currentValuationRate" /></td>
                 <td><input type="number" class="form-control form-control-sm" min="0" (ngModelChange)="isDirty=true" [(ngModel)]="item.newQuantity" /></td>
                 <td><input type="number" class="form-control form-control-sm" min="0" step="0.01" (ngModelChange)="isDirty=true" [(ngModel)]="item.newValuationRate" /></td>
+                <td class="text-center align-middle">
+                  <input type="checkbox" class="form-check-input" [(ngModel)]="item.allowZeroValuationRate" (ngModelChange)="isDirty=true" [title]="'::AllowZeroValuationRate' | abpLocalization" />
+                </td>
                 <td class="text-end align-middle font-monospace" [class.text-success]="preview.quantityDifference > 0" [class.text-danger]="preview.quantityDifference < 0">
                   {{ preview.quantityDifference | number:'1.0-4' }}
                 </td>
@@ -204,7 +238,7 @@ export function mapReconciliationPreviewRows(
           </tbody>
           <tfoot>
             <tr class="fw-semibold">
-              <td colspan="7" class="text-end">{{ '::DifferenceAmount' | abpLocalization }}</td>
+              <td colspan="8" class="text-end">{{ '::DifferenceAmount' | abpLocalization }}</td>
               <td class="text-end font-monospace">{{ getTotalDifferenceAmount() | number:'1.2-2' }}</td>
               <td></td>
             </tr>
@@ -226,6 +260,8 @@ export class StockReconciliationFormComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private itemService = inject(ItemService);
   private warehouseService = inject(WarehouseService);
+  private accountService = inject(AccountService, { optional: true });
+  private costCenterService = inject(CostCenterService, { optional: true });
   private toaster = inject(ToasterService);
 
   saving = false;
@@ -236,11 +272,32 @@ export class StockReconciliationFormComponent implements OnInit {
   isDirty = false;
   availableItems = signal<{ id: string; itemCode: string; itemName: string }[]>([]);
   warehouses = signal<{ id: string; name: string }[]>([]);
+  differenceAccounts = signal<{ id: string; accountCode: string; accountName: string; accountType?: number }[]>([]);
+  costCenters = signal<{ id: string; name: string }[]>([]);
 
   form: any = {
-    postingDate: todayLocalDate(), purpose: 'Stock Count',
-    items: [{ itemId: '', warehouseId: '', currentQuantity: 0, currentValuationRate: 0, newQuantity: null, newValuationRate: null }]
+    postingDate: todayLocalDate(),
+    purpose: 'Stock Reconciliation',
+    expenseAccountId: '',
+    costCenterId: '',
+    notes: '',
+    items: [{ itemId: '', warehouseId: '', currentQuantity: 0, currentValuationRate: 0, newQuantity: null, newValuationRate: null, allowZeroValuationRate: false }]
   };
+
+  /** Opening Stock only permits Balance Sheet (Asset/Liability/Equity) accounts per ERPNext PR #62578. */
+  get filteredDifferenceAccounts(): { id: string; accountCode: string; accountName: string; accountType?: number }[] {
+    const accounts = this.differenceAccounts();
+    if (this.form.purpose !== 'Opening Stock') return accounts;
+    return accounts.filter(a => a.accountType !== AccountType.Revenue && a.accountType !== AccountType.Expense);
+  }
+
+  onPurposeChanged(purpose: string): void {
+    this.form.purpose = purpose;
+    this.isDirty = true;
+    if (this.form.expenseAccountId && !this.filteredDifferenceAccounts.some(a => a.id === this.form.expenseAccountId)) {
+      this.form.expenseAccountId = '';
+    }
+  }
 
   ngOnInit(): void {
     const companyId = this.companyContext?.currentCompanyId?.() || '';
@@ -252,6 +309,31 @@ export class StockReconciliationFormComponent implements OnInit {
         !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId)
       );
       this.warehouses.set(filtered.map((w: any) => ({ id: w.id, name: w.warehouseName ?? w.name })));
+    });
+    this.accountService?.getList({ companyId: companyId || undefined, isGroup: false, maxResultCount: 500, skipCount: 0, sorting: 'accountCode asc' } as any).subscribe({
+      next: r => {
+        const eligible = (r.items ?? [])
+          .filter((a: any) => !a.isGroup
+            && a.accountSubType !== AccountSubType.Stock
+            && (!companyId || !a.companyId || a.companyId === companyId))
+          .map((a: any) => ({
+            id: a.id,
+            accountCode: a.accountCode ?? '',
+            accountName: a.accountName ?? a.id,
+            accountType: a.accountType,
+          }));
+        this.differenceAccounts.set(eligible);
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
+    this.costCenterService?.getList({ companyId: companyId || undefined, maxResultCount: 200, skipCount: 0, sorting: '' } as any).subscribe({
+      next: r => {
+        const filtered = (r.items ?? [])
+          .filter((cc: any) => !cc.isGroup && (!companyId || !cc.companyId || cc.companyId === companyId))
+          .map((cc: any) => ({ id: cc.id, name: cc.name ?? cc.id }));
+        this.costCenters.set(filtered);
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -389,6 +471,9 @@ export class StockReconciliationFormComponent implements OnInit {
       companyId: this.companyContext.currentCompanyId(),
       postingDate: this.form.postingDate,
       purpose: this.form.purpose,
+      expenseAccountId: this.form.expenseAccountId || undefined,
+      costCenterId: this.form.costCenterId || undefined,
+      notes: this.form.notes?.trim() || undefined,
       items: this.form.items
         .filter((i: any) => i.itemId && i.warehouseId)
         .map((i: ReconciliationFormRow) => {
@@ -400,6 +485,7 @@ export class StockReconciliationFormComponent implements OnInit {
             currentValuationRate: i.currentValuationRate ?? 0,
             newQuantity: preview.effectiveQty,
             newValuationRate: preview.effectiveRate,
+            allowZeroValuationRate: !!i.allowZeroValuationRate,
           };
         })
     };

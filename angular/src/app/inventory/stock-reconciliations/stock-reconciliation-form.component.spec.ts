@@ -7,6 +7,10 @@ import { StockReconciliationService } from '../../proxy/inventory';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ItemService } from '../../proxy/inventory/item.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { AccountService } from '../../proxy/accounting/account.service';
+import { CostCenterService } from '../../proxy/accounting/cost-center.service';
+import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
+import { AccountType } from '../../proxy/accounting/account-type.enum';
 import {
   computeReconciliationPreview,
   mapReconciliationPreviewRows,
@@ -303,5 +307,65 @@ describe('StockReconciliationFormComponent', () => {
     row.warehouseId = 'wh-2';
     comp.onWarehouseChanged(row);
     expect(row.batchNo).toBeNull();
+  });
+
+  it('loads difference accounts excluding Stock accounts, filters P&L on Opening Stock, and forwards accounting fields on save', () => {
+    const createSpy = vi.fn().mockReturnValue(of({ id: 'sr-2' }));
+    const accountMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'acc-stock', companyId: 'comp-1', isGroup: false, accountCode: '1400', accountName: 'Stock', accountType: AccountType.Asset, accountSubType: AccountSubType.Stock },
+          { id: 'acc-adj', companyId: 'comp-1', isGroup: false, accountCode: '5200', accountName: 'Stock Adjustment', accountType: AccountType.Expense },
+          { id: 'acc-open', companyId: 'comp-1', isGroup: false, accountCode: '3900', accountName: 'Temporary Opening', accountType: AccountType.Equity },
+        ],
+      })),
+    };
+    const ccMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'cc-1', companyId: 'comp-1', isGroup: false, name: 'Main CC' },
+          { id: 'cc-grp', companyId: 'comp-1', isGroup: true, name: 'Group CC' },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: StockReconciliationService, useValue: { create: createSpy } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: AccountService, useValue: accountMock },
+        { provide: CostCenterService, useValue: ccMock },
+        { provide: ToasterService, useValue: { error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new StockReconciliationFormComponent());
+    comp.ngOnInit();
+
+    expect(comp.differenceAccounts().map(a => a.id)).toEqual(['acc-adj', 'acc-open']);
+    expect(comp.costCenters().map(c => c.id)).toEqual(['cc-1']);
+
+    comp.form.expenseAccountId = 'acc-adj';
+    comp.onPurposeChanged('Opening Stock');
+    expect(comp.filteredDifferenceAccounts.map(a => a.id)).toEqual(['acc-open']);
+    expect(comp.form.expenseAccountId).toBe('');
+
+    comp.form.expenseAccountId = 'acc-open';
+    comp.form.costCenterId = 'cc-1';
+    comp.form.notes = '  Annual count  ';
+    comp.form.items = [
+      { itemId: 'item-1', warehouseId: 'wh-1', currentQuantity: 0, currentValuationRate: 0, newQuantity: 5, newValuationRate: 0, allowZeroValuationRate: true },
+    ];
+    comp.save();
+
+    expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({
+      purpose: 'Opening Stock',
+      expenseAccountId: 'acc-open',
+      costCenterId: 'cc-1',
+      notes: 'Annual count',
+      items: [expect.objectContaining({ allowZeroValuationRate: true })],
+    }));
   });
 });

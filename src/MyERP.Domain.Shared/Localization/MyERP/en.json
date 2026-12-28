@@ -8276,6 +8276,8 @@
     "ReopenConfirmation": "Are you sure you want to reopen this document?",
     "TargetBankAccount": "Target Bank Account",
     "AmountsNotReflectedInSystem": "Amounts Not Reflected in System",
-    "FailedToImportTransaction": "Failed to import bank transaction."
+    "FailedToImportTransaction": "Failed to import bank transaction.",
+    "AllowZeroValuationRate": "Allow Zero Valuation Rate",
+    "SelectCostCenter": "Select cost center..."
   }
 }

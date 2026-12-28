@@ -1,5 +1,11 @@
 <abp-page [title]="'::StockReconciliations' | abpLocalization">
-  <div class="d-flex justify-content-end gap-2 mb-3">
+  <div class="d-flex justify-content-between align-items-center gap-2 mb-3 flex-wrap">
+    <div class="input-group input-group-sm" style="width: 260px;">
+      <span class="input-group-text"><i class="fa fa-search"></i></span>
+      <input type="text" class="form-control"
+        [placeholder]="'::Search' | abpLocalization"
+        [ngModel]="searchTerm" (ngModelChange)="onSearch($event)" />
+    </div>
     <button class="btn btn-primary btn-sm" routerLink="/inventory/stock-reconciliations/new">
       <i class="fa fa-plus me-1"></i>{{ '::NewReconciliation' | abpLocalization }}
     </button>

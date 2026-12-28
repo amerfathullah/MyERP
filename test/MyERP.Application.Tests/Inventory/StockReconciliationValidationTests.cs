@@ -740,4 +740,179 @@ public abstract class StockReconciliationValidationTests<TStartupModule> : MyERP
             MyERP.Accounting.BankStatementImportAppService.ValidateImportFileAccess(
                 "/private/files/other-user.mt940", _ => false));
     }
+
+    [Fact]
+    public async Task CreateAsync_GeneratesReconciliationNumber_AndCancelRestoresSleBinWithoutDoubleReversal()
+    {
+        var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+        var whRepo = GetRequiredService<IRepository<MyERP.Inventory.Entities.Warehouse, Guid>>();
+        var itemRepo = GetRequiredService<IRepository<MyERP.Inventory.Entities.Item, Guid>>();
+        var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
+        var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
+        var periodRepo = GetRequiredService<IRepository<AccountingPeriod, Guid>>();
+        var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+        var sleRepo = GetRequiredService<IRepository<MyERP.Inventory.Entities.StockLedgerEntry, Guid>>();
+        var binRepo = GetRequiredService<IRepository<MyERP.Inventory.Entities.Bin, Guid>>();
+        var ccRepo = GetRequiredService<IRepository<CostCenter, Guid>>();
+        var jeRepo = GetRequiredService<IRepository<JournalEntry, Guid>>();
+        var srAppService = GetRequiredService<IStockReconciliationAppService>();
+        var seAppService = GetRequiredService<IStockEntryAppService>();
+
+        var today = DateTime.UtcNow.Date;
+        Guid companyId = Guid.Empty, whId = Guid.Empty, itemId = Guid.Empty, diffAccId = Guid.Empty, ccId = Guid.Empty, periodId = Guid.Empty;
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "SR Cancel Exact Co"), autoSave: true);
+            companyId = company.Id;
+
+            await fyRepo.InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, "FY-SRC", today.AddDays(-30), today.AddDays(30)), autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "JE SRC", "JE", "JESRC-"), autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SE SRC", "SE", "SESRC-"), autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "StockEntry SRC", "StockEntry", "SESRC-"), autoSave: true);
+
+            var stockAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "1491", "Stock SRC", AccountType.Asset)
+            {
+                AccountSubType = AccountSubType.Stock,
+            }, autoSave: true);
+            var diffAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "5291", "Diff SRC", AccountType.Expense), autoSave: true);
+            diffAccId = diffAcc.Id;
+
+            var cc = await ccRepo.InsertAsync(new CostCenter(Guid.NewGuid(), company.Id, "SRC CC"), autoSave: true);
+            ccId = cc.Id;
+
+            company.DefaultInventoryAccountId = stockAcc.Id;
+            company.DefaultExpenseAccountId = diffAcc.Id;
+            company.DefaultStockAdjustmentAccountId = diffAcc.Id;
+            company.DefaultCostCenterId = cc.Id;
+            await companyRepo.UpdateAsync(company, autoSave: true);
+
+            var wh = await whRepo.InsertAsync(new MyERP.Inventory.Entities.Warehouse(Guid.NewGuid(), company.Id, "SRC WH")
+            {
+                DefaultAccountId = stockAcc.Id,
+            }, autoSave: true);
+            whId = wh.Id;
+
+            var item = await itemRepo.InsertAsync(
+                new MyERP.Inventory.Entities.Item(Guid.NewGuid(), company.Id, "SRC-ITEM", "SRC Item", MyERP.Inventory.ItemType.Goods), autoSave: true);
+            itemId = item.Id;
+        });
+
+        // Post opening receipt of 10 units @ 10 = 100
+        var receipt = await seAppService.CreateAsync(new CreateStockEntryDto
+        {
+            CompanyId = companyId,
+            EntryType = StockEntryType.MaterialReceipt,
+            PostingDate = today.AddDays(-1),
+            Items =
+            {
+                new CreateStockEntryItemDto { ItemId = itemId, Quantity = 10m, TargetWarehouseId = whId, ValuationRate = 10m },
+            },
+        });
+        await seAppService.SubmitAsync(receipt.Id);
+        await seAppService.PostAsync(receipt.Id);
+
+        // Create reconciliation increasing qty from 10 to 15 -> ReconciliationNumber must be populated
+        var created = await srAppService.CreateAsync(new CreateStockReconciliationDto
+        {
+            CompanyId = companyId,
+            PostingDate = today,
+            Purpose = "Stock Reconciliation",
+            ExpenseAccountId = diffAccId,
+            CostCenterId = ccId,
+            Items =
+            [
+                new CreateStockReconciliationItemDto
+                {
+                    ItemId = itemId,
+                    WarehouseId = whId,
+                    CurrentQuantity = 10m,
+                    CurrentValuationRate = 10m,
+                    NewQuantity = 15m,
+                    NewValuationRate = 10m,
+                },
+            ],
+        });
+        created.ReconciliationNumber.ShouldNotBeNullOrWhiteSpace();
+        created.ReconciliationNumber!.ShouldStartWith("SR-");
+
+        // Stock frozen date blocks SubmitAsync
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var c = await companyRepo.GetAsync(companyId);
+            c.StockFrozenUpto = today;
+            await companyRepo.UpdateAsync(c, autoSave: true);
+        });
+        var submitFrozenEx = await Should.ThrowAsync<Volo.Abp.BusinessException>(() => srAppService.SubmitAsync(created.Id));
+        submitFrozenEx.Code.ShouldBe(MyERPDomainErrorCodes.StockFrozenPeriod);
+
+        // Unfreeze -> SubmitAsync succeeds (Bin = 15, SLE = 15)
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var c = await companyRepo.GetAsync(companyId);
+            c.StockFrozenUpto = null;
+            await companyRepo.UpdateAsync(c, autoSave: true);
+        });
+        await srAppService.SubmitAsync(created.Id);
+
+        // Stock frozen date blocks CancelAsync
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var c = await companyRepo.GetAsync(companyId);
+            c.StockFrozenUpto = today;
+            await companyRepo.UpdateAsync(c, autoSave: true);
+        });
+        var cancelFrozenEx = await Should.ThrowAsync<Volo.Abp.BusinessException>(() => srAppService.CancelAsync(created.Id));
+        cancelFrozenEx.Code.ShouldBe(MyERPDomainErrorCodes.StockFrozenPeriod);
+
+        // Unfreeze stock, close AccountingPeriod -> CancelAsync blocked
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var c = await companyRepo.GetAsync(companyId);
+            c.StockFrozenUpto = null;
+            await companyRepo.UpdateAsync(c, autoSave: true);
+
+            var period = new AccountingPeriod(Guid.NewGuid(), companyId, "Closed SR Period", today.AddDays(-5), today.AddDays(5));
+            period.CloseDocumentType("StockReconciliation");
+            await periodRepo.InsertAsync(period, autoSave: true);
+            periodId = period.Id;
+        });
+        await Should.ThrowAsync<Volo.Abp.BusinessException>(() => srAppService.CancelAsync(created.Id));
+
+        // Reopen AccountingPeriod -> CancelAsync succeeds without double-reversing SLE
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var period = await periodRepo.GetAsync(periodId);
+            period.Reopen();
+            await periodRepo.UpdateAsync(period, autoSave: true);
+        });
+        var cancelled = await srAppService.CancelAsync(created.Id);
+        cancelled.Status.ShouldBe(Core.DocumentStatus.Cancelled);
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            // All SLEs for this StockReconciliation must be cancelled (no extra active negative SLE)
+            var srSles = await sleRepo.GetListAsync(e => e.VoucherType == "StockReconciliation" && e.VoucherId == created.Id);
+            srSles.ShouldNotBeEmpty();
+            srSles.All(e => e.IsCancelled).ShouldBeTrue();
+
+            // Active SLE balance and Bin ActualQty must both be restored to 10 (not 5!)
+            var activeSles = (await sleRepo.GetListAsync(e => e.ItemId == itemId && e.WarehouseId == whId && !e.IsCancelled))
+                .OrderBy(e => e.PostingDate).ThenBy(e => e.CreationTime).ToList();
+            activeSles.Last().BalanceQuantity.ShouldBe(10m);
+
+            var bin = (await binRepo.GetListAsync(b => b.ItemId == itemId && b.WarehouseId == whId)).Single();
+            bin.ActualQty.ShouldBe(10m);
+
+            // Original + Reversal GL JEs net to zero
+            var jes = (await jeRepo.WithDetailsAsync(j => j.Lines))
+                .Where(j => j.ReferenceType == "StockReconciliation" && j.ReferenceId == created.Id)
+                .ToList();
+            jes.Count.ShouldBe(2);
+            jes.SelectMany(j => j.Lines)
+                .GroupBy(l => l.AccountId)
+                .All(g => g.Sum(l => l.IsDebit ? l.Amount : -l.Amount) == 0m)
+                .ShouldBeTrue();
+        });
+    }
 }

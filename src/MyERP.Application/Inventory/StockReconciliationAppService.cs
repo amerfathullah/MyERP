@@ -257,9 +257,11 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
 
         await ValidateWarehousesForTransactionAsync(input.CompanyId, distinctWarehouseIds);
 
+        var reconciliationNumber = await GenerateReconciliationNumberAsync(input.CompanyId, input.PostingDate);
         var sr = new StockReconciliation(GuidGenerator.Create(), input.CompanyId,
             input.PostingDate, CurrentTenant.Id)
         {
+            ReconciliationNumber = reconciliationNumber,
             Purpose = input.Purpose,
             Notes = input.Notes,
             ExpenseAccountId = input.ExpenseAccountId,
@@ -390,9 +392,13 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
     {
         var sr = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
 
-        // Validate posting period is not frozen/closed before creating SLE entries
-        var postingOrchestrator = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.DocumentPostingOrchestrator>();
-        await postingOrchestrator.ValidatePostingPeriodAsync(sr.CompanyId, sr.PostingDate, "StockReconciliation");
+        // Validate posting period and stock frozen date before creating SLE entries
+        var postingOrchestrator = LazyServiceProvider.LazyGetService<Accounting.DomainServices.DocumentPostingOrchestrator>();
+        if (postingOrchestrator != null)
+        {
+            await postingOrchestrator.ValidatePostingPeriodAsync(sr.CompanyId, sr.PostingDate, "StockReconciliation");
+        }
+        await ValidateStockFrozenDateAsync(sr.CompanyId, sr.PostingDate);
 
         await ValidateSerialAndBatchBundlesAsync(sr);
         await ValidateNoActiveReservationsAsync(sr);
@@ -496,12 +502,25 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
     {
         var sr = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
 
+        var postingOrchestrator = LazyServiceProvider.LazyGetService<Accounting.DomainServices.DocumentPostingOrchestrator>();
+        if (postingOrchestrator != null)
+        {
+            await postingOrchestrator.ValidatePostingPeriodAsync(sr.CompanyId, sr.PostingDate, "StockReconciliation");
+        }
+        await ValidateStockFrozenDateAsync(sr.CompanyId, sr.PostingDate);
+
+        var repostGuard = LazyServiceProvider.LazyGetService<StockRepostGuardService>();
+        if (repostGuard != null)
+        {
+            await repostGuard.ValidateCanCancelVoucherAsync("StockReconciliation", sr.Id);
+        }
+
         await ValidateNoActiveReservationsAsync(sr);
 
         sr.Cancel();
 
-        // Per ERPNext PR #59530 / commit e13c2d99fe: cancel existing reconciliation SLEs so that
-        // recreating stock ledgers does not compare against still-active entries of the cancelled voucher
+        // Cancel existing reconciliation SLEs (do NOT insert an extra active negative SLE on top of
+        // cancelling the original SLE, which would double-reverse the stock ledger balance).
         var sleRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockLedgerEntry, Guid>>();
         var existingSles = await sleRepo.GetListAsync(
             e => e.VoucherType == "StockReconciliation" && e.VoucherId == sr.Id && !e.IsCancelled);
@@ -512,34 +531,35 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
         if (existingSles.Any())
         {
             await sleRepo.UpdateManyAsync(existingSles);
+            var uowManager = LazyServiceProvider.LazyGetService<Volo.Abp.Uow.IUnitOfWorkManager>();
+            if (uowManager?.Current != null)
+            {
+                await uowManager.Current.SaveChangesAsync();
+            }
         }
 
-        // Reverse SLE entries for each item
+        // Reverse Bin stock and revaluate subsequent SLEs from the posting date
+        var affectedPairs = new HashSet<(Guid ItemId, Guid WarehouseId)>();
         foreach (var item in sr.Items)
         {
             var qtyDiff = item.QuantityDifference;
-            if (qtyDiff == 0 && item.NewValuationRate == item.CurrentValuationRate)
+            var valueDiff = item.DifferenceAmount;
+            if (qtyDiff == 0 && item.NewValuationRate == item.CurrentValuationRate && valueDiff == 0)
                 continue;
 
-            // Reverse: negative of original diff
-            await _valuationService.CreateLedgerEntryAsync(
-                sr.CompanyId, item.ItemId, item.WarehouseId,
-                sr.PostingDate,
-                quantityChange: -qtyDiff,
-                incomingRate: item.CurrentValuationRate, // Restore original rate
-                voucherType: "StockReconciliation",
-                voucherId: sr.Id,
-                tenantId: sr.TenantId,
-                isAdjustmentEntry: qtyDiff == 0);
-
-            var valueDiff = item.DifferenceAmount;
             await _binService.ApplyStockMovementAsync(
                 item.ItemId, item.WarehouseId,
                 -qtyDiff, -valueDiff, sr.TenantId);
+            affectedPairs.Add((item.ItemId, item.WarehouseId));
         }
 
-        // Reverse the GL entry posted on Submit (recomputed from the same item data, swapped sign —
-        // consistent with how the SLE reversal above also recomputes rather than looking up the original).
+        foreach (var (itemId, warehouseId) in affectedPairs)
+        {
+            await _valuationService.RevaluateFromDateAsync(itemId, warehouseId, sr.PostingDate);
+            await _binService.ResetBinIfNoLedgerEntriesAsync(itemId, warehouseId, sleRepo, sr.TenantId);
+        }
+
+        // Reverse the GL entry posted on Submit
         var reversalJe = await BuildReconciliationJournalEntryAsync(sr, isReversal: true);
         if (reversalJe != null)
             await _journalEntryRepository.InsertAsync(reversalJe);
@@ -998,6 +1018,47 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
                     }
                 }
             }
+        }
+    }
+
+    private async Task<string> GenerateReconciliationNumberAsync(Guid companyId, DateTime postingDate)
+    {
+        try
+        {
+            return await _numberGenerator.GenerateAsync("StockReconciliation", companyId, postingDate);
+        }
+        catch (BusinessException ex) when (ex.Code == MyERPDomainErrorCodes.DocumentSeriesNotConfigured)
+        {
+            try
+            {
+                return await _numberGenerator.GenerateAsync("SR", companyId, postingDate);
+            }
+            catch (BusinessException innerEx) when (innerEx.Code == MyERPDomainErrorCodes.DocumentSeriesNotConfigured)
+            {
+                return $"SR-{postingDate:yyyyMMdd}-{GuidGenerator.Create().ToString("N")[..6].ToUpperInvariant()}";
+            }
+        }
+    }
+
+    private async Task ValidateStockFrozenDateAsync(Guid companyId, DateTime postingDate)
+    {
+        var companyRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Core.Entities.Company, Guid>>();
+        if (companyRepo == null) return;
+
+        var company = await companyRepo.FindAsync(companyId);
+        if (company == null) return;
+
+        DateTime? effectiveFrozenDate = company.StockFrozenUpto;
+        if (!effectiveFrozenDate.HasValue && company.StockFrozenUptoDays > 0)
+        {
+            effectiveFrozenDate = DateTime.UtcNow.Date.AddDays(-company.StockFrozenUptoDays);
+        }
+
+        if (effectiveFrozenDate.HasValue && postingDate.Date <= effectiveFrozenDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.StockFrozenPeriod)
+                .WithData("frozenUpto", effectiveFrozenDate.Value.ToString("yyyy-MM-dd"))
+                .WithData("postingDate", postingDate.ToString("yyyy-MM-dd"));
         }
     }
 

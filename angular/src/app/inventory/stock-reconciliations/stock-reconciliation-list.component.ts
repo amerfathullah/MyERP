@@ -1,5 +1,6 @@
 import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -16,7 +17,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 @Component({
   selector: 'app-stock-reconciliation-list',
   standalone: true,
-  imports: [PaginationComponent, CommonModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, LoadingOverlayComponent],
+  imports: [PaginationComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, LoadingOverlayComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './stock-reconciliation-list.component.html',
 })
@@ -27,6 +28,7 @@ export class StockReconciliationListComponent implements OnInit {
   reconciliations: StockReconciliationDto[] = [];
   totalCount = 0;
   isLoading = false;
+  searchTerm = '';
 
   currentPage = 0;
   pageSize = 20;
@@ -38,7 +40,12 @@ export class StockReconciliationListComponent implements OnInit {
   load(): void {
     this.isLoading = true;
     const companyId = this.companyContext.currentCompanyId() || undefined;
-    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
+    this.service.getList({
+      companyId,
+      filter: this.searchTerm.trim() || undefined,
+      skipCount: this.currentPage * this.pageSize,
+      maxResultCount: this.pageSize,
+    }).subscribe({
       next: (result) => {
         this.reconciliations = result.items ?? [];
         this.totalCount = result.totalCount ?? 0;
@@ -46,6 +53,12 @@ export class StockReconciliationListComponent implements OnInit {
       },
       error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.isLoading = false; },
     });
+  }
+
+  onSearch(term: string): void {
+    this.searchTerm = term;
+    this.currentPage = 0;
+    this.load();
   }
 
   getStatusLabel(status: number | undefined): string {

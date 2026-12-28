@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { StockReconciliationService } from '../../proxy/inventory/stock-reconciliation.service';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { StockReconciliationDto } from '../../proxy/dtos/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
@@ -22,11 +23,12 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
       <app-breadcrumb />
       @if (d) {
         <div class="card mb-3"><div class="card-body">
-          <div class="row align-items-center">
+          <div class="row align-items-center g-2">
             <div class="col-md-3"><strong>{{ '::ReconciliationNumber' | abpLocalization }}:</strong> {{ d.reconciliationNumber ?? '—' }}</div>
-            <div class="col-md-3"><strong>{{ '::PostingDate' | abpLocalization }}:</strong> {{ d.postingDate | date:'dd/MM/yyyy' }}</div>
-            <div class="col-md-2"><strong>{{ '::DifferenceAmount' | abpLocalization }}:</strong> <span [class]="(d.differenceAmount ?? 0) < 0 ? 'text-danger' : 'text-success'">{{ d.differenceAmount | number:'1.2-2' }}</span></div>
-            <div class="col-md-2"><app-status-badge [status]="['Draft','Submitted','','','Cancelled'][d.status ?? 0]"></app-status-badge></div>
+            <div class="col-md-2"><strong>{{ '::PostingDate' | abpLocalization }}:</strong> {{ d.postingDate | date:'dd/MM/yyyy' }}</div>
+            <div class="col-md-2"><strong>{{ '::Purpose' | abpLocalization }}:</strong> {{ d.purpose ?? '—' }}</div>
+            <div class="col-md-2"><strong>{{ '::DifferenceAmount' | abpLocalization }}:</strong> <span class="font-monospace" [class]="(d.differenceAmount ?? 0) < 0 ? 'text-danger' : 'text-success'">{{ d.differenceAmount | number:'1.2-2' }}</span></div>
+            <div class="col-md-1"><app-status-badge [status]="['Draft','Submitted','','','Cancelled'][d.status ?? 0]"></app-status-badge></div>
             <div class="col-md-2 text-end">
               @if ((d.status ?? 0) === 0) {
                 <button class="btn btn-sm btn-primary" (click)="submit()" [disabled]="loading()"><i class="fa fa-paper-plane me-1"></i>{{ '::Submit' | abpLocalization }}</button>
@@ -36,17 +38,39 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               }
             </div>
           </div>
+          @if (d.notes) {
+            <div class="mt-2 small text-muted"><strong>{{ '::Notes' | abpLocalization }}:</strong> {{ d.notes }}</div>
+          }
         </div></div>
         <div class="card mb-3"><div class="card-body">
-          <table class="table table-sm">
-            <thead><tr><th>{{ '::Item' | abpLocalization }}</th><th class="text-end">{{ '::CurrentQty' | abpLocalization }}</th><th class="text-end">{{ '::NewQty' | abpLocalization }}</th><th class="text-end">{{ '::Difference' | abpLocalization }}</th></tr></thead>
-            <tbody>
-              @for (i of d.items ?? []; track i.id) {
-                <tr><td>{{ itemNames()[i.itemId ?? ''] || '—' }}</td><td class="text-end">{{ i.currentQuantity }}</td><td class="text-end">{{ i.newQuantity }}</td>
-                <td class="text-end" [class]="(i.quantityDifference ?? 0) < 0 ? 'text-danger' : 'text-success'">{{ i.quantityDifference }}</td></tr>
-              }
-            </tbody>
-          </table>
+          <div class="table-responsive">
+            <table class="table table-sm mb-0">
+              <thead><tr>
+                <th>{{ '::Item' | abpLocalization }}</th>
+                <th>{{ '::Warehouse' | abpLocalization }}</th>
+                <th class="text-end">{{ '::CurrentQty' | abpLocalization }}</th>
+                <th class="text-end">{{ '::CurrentRate' | abpLocalization }}</th>
+                <th class="text-end">{{ '::NewQty' | abpLocalization }}</th>
+                <th class="text-end">{{ '::NewRate' | abpLocalization }}</th>
+                <th class="text-end">{{ '::QtyDiff' | abpLocalization }}</th>
+                <th class="text-end">{{ '::AmountDiff' | abpLocalization }}</th>
+              </tr></thead>
+              <tbody>
+                @for (i of d.items ?? []; track i.id) {
+                  <tr>
+                    <td>{{ itemNames()[i.itemId ?? ''] || '—' }}</td>
+                    <td>{{ warehouseNames()[i.warehouseId ?? ''] || '—' }}</td>
+                    <td class="text-end font-monospace">{{ i.currentQuantity | number:'1.0-4' }}</td>
+                    <td class="text-end font-monospace">{{ i.currentValuationRate | number:'1.2-2' }}</td>
+                    <td class="text-end font-monospace">{{ i.newQuantity | number:'1.0-4' }}</td>
+                    <td class="text-end font-monospace">{{ i.newValuationRate | number:'1.2-2' }}</td>
+                    <td class="text-end font-monospace" [class]="(i.quantityDifference ?? 0) < 0 ? 'text-danger' : 'text-success'">{{ i.quantityDifference | number:'1.0-4' }}</td>
+                    <td class="text-end font-monospace" [class]="(i.differenceAmount ?? 0) < 0 ? 'text-danger' : 'text-success'">{{ i.differenceAmount | number:'1.2-2' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         </div></div>
         <app-activity-log documentType="StockReconciliation" [documentId]="d.id!" />
       }
@@ -57,12 +81,14 @@ export class StockReconciliationDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private service = inject(StockReconciliationService);
   private itemService = inject(ItemService);
+  private warehouseService = inject(WarehouseService, { optional: true });
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
   d: StockReconciliationDto | null = null;
   loading = signal(false);
   itemNames = signal<Record<string, string>>({});
+  warehouseNames = signal<Record<string, string>>({});
 
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get('id')!;
@@ -73,9 +99,17 @@ export class StockReconciliationDetailComponent implements OnInit {
     const companyId = this.companyContext.currentCompanyId() || undefined;
     this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe({ next: res => {
       const map: Record<string, string> = {};
-      (res.items ?? []).forEach((i: any) => { map[i.id] = i.itemCode || i.itemName || i.id; });
+      (res.items ?? []).forEach((i: any) => { map[i.id] = i.itemCode && i.itemName ? `${i.itemCode} — ${i.itemName}` : (i.itemCode || i.itemName || i.id); });
       this.itemNames.set(map);
     }, error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')) });
+    this.warehouseService?.getList({ companyId, maxResultCount: 200 } as any).subscribe({
+      next: res => {
+        const map: Record<string, string> = {};
+        (res.items ?? []).forEach((w: any) => { map[w.id] = w.warehouseName ?? w.name ?? w.id; });
+        this.warehouseNames.set(map);
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
   }
 
   submit() {
