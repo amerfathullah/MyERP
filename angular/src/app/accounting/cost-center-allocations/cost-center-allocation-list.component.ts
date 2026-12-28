@@ -108,7 +108,7 @@ interface CostCenter {
               </span>
             </div>
             <div class="mt-3">
-              <button class="btn btn-primary btn-sm" (click)="createAllocation()" [disabled]="totalPercentage !== 100">
+              <button class="btn btn-primary btn-sm" (click)="createAllocation()" [disabled]="totalPercentage !== 100 || !newAllocation.mainCostCenterId">
                 {{ '::Save' | abpLocalization }}
               </button>
               <button class="btn btn-outline-secondary btn-sm ms-2" (click)="showCreateForm = false">
@@ -193,19 +193,23 @@ export class CostCenterAllocationListComponent implements OnInit {
 
   loadCostCenters() {
     const companyId = this.companyContext.currentCompanyId();
-    this.costCenterService.getList({ companyId, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe(res => {
-      this.costCenters.set(
-        ((res.items ?? []) as any[]).filter(
-          cc => !cc.isGroup && (!companyId || !cc.companyId || cc.companyId === companyId)
-        ) as CostCenter[]
-      );
+    this.costCenterService.getList({ companyId, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
+      next: res => {
+        this.costCenters.set(
+          ((res.items ?? []) as any[]).filter(
+            cc => !cc.isGroup && (!companyId || !cc.companyId || cc.companyId === companyId)
+          ) as CostCenter[]
+        );
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   loadAllocations() {
     const companyId = this.companyContext.currentCompanyId();
-    this.costCenterAllocationService.getList({ companyId, maxResultCount: 100, skipCount: 0, sorting: '' } as any).subscribe(res => {
-      this.allocations.set((res.items ?? []) as Allocation[]);
+    this.costCenterAllocationService.getList({ companyId, maxResultCount: 100, skipCount: 0, sorting: '' } as any).subscribe({
+      next: res => this.allocations.set((res.items ?? []) as Allocation[]),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 

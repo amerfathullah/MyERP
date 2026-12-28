@@ -27,9 +27,14 @@ public class MonthlyDistribution : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public MonthlyDistribution(Guid id, string distributionName, Guid? fiscalYearId = null, Guid? tenantId = null)
         : base(id)
     {
-        DistributionName = Check.NotNullOrWhiteSpace(distributionName, nameof(distributionName), 140);
+        SetDistributionName(distributionName);
         FiscalYearId = fiscalYearId;
         TenantId = tenantId;
+    }
+
+    public void SetDistributionName(string distributionName)
+    {
+        DistributionName = Check.NotNullOrWhiteSpace(distributionName, nameof(distributionName), 140).Trim();
     }
 
     /// <summary>Resets the 12 rows to an even 100/12 split, per ERPNext's get_months().</summary>
@@ -42,8 +47,25 @@ public class MonthlyDistribution : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void SetPercentages(IEnumerable<(int Month, decimal PercentageAllocation)> rows)
     {
+        var list = rows.ToList();
+        var seenMonths = new HashSet<int>();
+        foreach (var (month, percentage) in list)
+        {
+            if (month < 1 || month > 12 || !seenMonths.Add(month))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Monthly distribution months must be valid (1-12) without duplicate months.");
+            }
+
+            if (percentage < 0)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                    .WithData("field", nameof(MonthlyDistributionPercentage.PercentageAllocation));
+            }
+        }
+
         _percentages.Clear();
-        foreach (var (month, percentage) in rows)
+        foreach (var (month, percentage) in list)
             _percentages.Add(new MonthlyDistributionPercentage(Guid.NewGuid(), Id, month, percentage));
         Validate();
     }

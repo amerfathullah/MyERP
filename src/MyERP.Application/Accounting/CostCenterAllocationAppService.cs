@@ -96,6 +96,7 @@ public class CostCenterAllocationAppService : ApplicationService, ICostCenterAll
             await _allocationService.ValidateCostCentersAsync(entity.CompanyId, entity.MainCostCenterId, childIds);
             await _allocationService.ValidateNoDuplicateAllocationAsync(entity.MainCostCenterId, entity.ValidFrom, entity.Id);
             await _allocationService.ValidateNoCycleAsync(entity.MainCostCenterId, childIds, entity.Id);
+            await _allocationService.ValidateValidFromAsync(entity.MainCostCenterId, entity.ValidFrom, entity.CompanyId);
         }
         entity.IsActive = !entity.IsActive;
         await _repository.UpdateAsync(entity);

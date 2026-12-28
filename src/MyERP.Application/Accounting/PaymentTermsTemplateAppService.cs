@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using MyERP.Accounting.Entities;
 using MyERP.Permissions;
 using Microsoft.AspNetCore.Authorization;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
@@ -17,6 +18,25 @@ public class PaymentTermsTemplateAppService : ApplicationService, IPaymentTermsT
 
     public PaymentTermsTemplateAppService(IRepository<PaymentTermsTemplate, Guid> repository)
         => _repository = repository;
+
+    private async Task EnsureUniqueNameAsync(string name, Guid? excludeId = null)
+    {
+        var query = await _repository.GetQueryableAsync();
+        if (query == null) return;
+
+        var normalized = name.Trim().ToLowerInvariant();
+        var duplicate = query.Any(t =>
+            (!excludeId.HasValue || t.Id != excludeId.Value) &&
+            t.Name.ToLower() == normalized);
+
+        if (duplicate)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("field", nameof(PaymentTermsTemplate.Name))
+                .WithData("value", name.Trim())
+                .WithData("detail", $"Payment Terms Template '{name.Trim()}' already exists.");
+        }
+    }
 
     public async Task<PagedResultDto<PaymentTermsTemplateDto>> GetListAsync(PagedAndSortedResultRequestDto input)
     {
@@ -34,23 +54,24 @@ public class PaymentTermsTemplateAppService : ApplicationService, IPaymentTermsT
     [Authorize(MyERPPermissions.Accounts.Create)]
     public async Task<PaymentTermsTemplateDto> CreateAsync(CreateUpdatePaymentTermsTemplateDto input)
     {
-        var template = new PaymentTermsTemplate(GuidGenerator.Create(), input.Name, CurrentTenant.Id);
-        foreach (var term in input.Terms)
-        {
-            template.AddTerm(new PaymentTerm(GuidGenerator.Create(), template.Id,
-                term.InvoicePortion, term.CreditDays, term.Description)
-            { ModeOfPaymentId = term.ModeOfPaymentId });
-        }
-        template.ValidatePortions();
+        var trimmedName = Check.NotNullOrWhiteSpace(input.Name, nameof(input.Name), 200).Trim();
+        await EnsureUniqueNameAsync(trimmedName);
+
+        var template = new PaymentTermsTemplate(GuidGenerator.Create(), trimmedName, CurrentTenant.Id);
+        template.ReplaceTerms((input.Terms ?? [])
+            .Select(t => (t.InvoicePortion, t.CreditDays, t.Description, t.ModeOfPaymentId)));
         await _repository.InsertAsync(template);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "PaymentTermsTemplate", template.Id,
-            "Created", Guid.Empty,
-            template.Name, "Draft", "Active",
-            CurrentUser.Id,
-            $"Payment terms template '{template.Name}' created with {template.Terms.Count} terms", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "PaymentTermsTemplate", template.Id,
+                "Created", Guid.Empty,
+                template.Name, "Draft", "Active",
+                CurrentUser.Id,
+                $"Payment terms template '{template.Name}' created with {template.Terms.Count} terms", CurrentTenant.Id));
+        }
 
         return ObjectMapper.Map<PaymentTermsTemplate, PaymentTermsTemplateDto>(template);
     }
@@ -58,29 +79,27 @@ public class PaymentTermsTemplateAppService : ApplicationService, IPaymentTermsT
     [Authorize(MyERPPermissions.Accounts.Edit)]
     public async Task<PaymentTermsTemplateDto> UpdateAsync(Guid id, CreateUpdatePaymentTermsTemplateDto input)
     {
+        var trimmedName = Check.NotNullOrWhiteSpace(input.Name, nameof(input.Name), 200).Trim();
+        await EnsureUniqueNameAsync(trimmedName, id);
+
         var template = await _repository.GetAsync(id);
-        template.Name = input.Name;
-        // Terms is IReadOnlyList backed by private List — re-create via delete+insert
-        await _repository.DeleteAsync(template.Id);
-        var updated = new PaymentTermsTemplate(template.Id, input.Name, template.TenantId) { IsActive = template.IsActive };
-        foreach (var term in input.Terms)
+        template.SetName(trimmedName);
+        template.ReplaceTerms((input.Terms ?? [])
+            .Select(t => (t.InvoicePortion, t.CreditDays, t.Description, t.ModeOfPaymentId)));
+        await _repository.UpdateAsync(template);
+
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
         {
-            updated.AddTerm(new PaymentTerm(GuidGenerator.Create(), updated.Id,
-                term.InvoicePortion, term.CreditDays, term.Description)
-            { ModeOfPaymentId = term.ModeOfPaymentId });
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "PaymentTermsTemplate", template.Id,
+                "Updated", Guid.Empty,
+                template.Name, "Active", "Active",
+                CurrentUser.Id,
+                $"Payment terms template '{template.Name}' updated", CurrentTenant.Id));
         }
-        updated.ValidatePortions();
-        await _repository.InsertAsync(updated);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "PaymentTermsTemplate", updated.Id,
-            "Updated", Guid.Empty,
-            updated.Name, "Active", "Active",
-            CurrentUser.Id,
-            $"Payment terms template '{updated.Name}' updated", CurrentTenant.Id));
-
-        return ObjectMapper.Map<PaymentTermsTemplate, PaymentTermsTemplateDto>(updated);
+        return ObjectMapper.Map<PaymentTermsTemplate, PaymentTermsTemplateDto>(template);
     }
 
     [Authorize(MyERPPermissions.Accounts.Delete)]

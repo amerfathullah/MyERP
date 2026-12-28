@@ -1,4 +1,5 @@
 using System;
+using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
 
@@ -35,10 +36,35 @@ public class CurrencyExchange : AuditedEntity<Guid>, IMultiTenant
     public CurrencyExchange(Guid id, string fromCurrency, string toCurrency, decimal exchangeRate, DateTime date, Guid? tenantId = null)
         : base(id)
     {
-        FromCurrency = fromCurrency;
-        ToCurrency = toCurrency;
+        FromCurrency = string.IsNullOrWhiteSpace(fromCurrency) ? fromCurrency : fromCurrency.Trim().ToUpperInvariant();
+        ToCurrency = string.IsNullOrWhiteSpace(toCurrency) ? toCurrency : toCurrency.Trim().ToUpperInvariant();
         ExchangeRate = exchangeRate;
         Date = date;
         TenantId = tenantId;
+    }
+
+    /// <summary>
+    /// Validates currency pair and rate per ERPNext currency_exchange.py validate():
+    /// exchange_rate > 0 and from_currency != to_currency.
+    /// </summary>
+    public void Validate()
+    {
+        var normalizedFrom = Check.NotNullOrWhiteSpace(FromCurrency, nameof(FromCurrency), 10).Trim().ToUpperInvariant();
+        var normalizedTo = Check.NotNullOrWhiteSpace(ToCurrency, nameof(ToCurrency), 10).Trim().ToUpperInvariant();
+
+        if (string.Equals(normalizedFrom, normalizedTo, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "From Currency and To Currency cannot be same.");
+        }
+
+        if (ExchangeRate <= 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", nameof(ExchangeRate));
+        }
+
+        FromCurrency = normalizedFrom;
+        ToCurrency = normalizedTo;
     }
 }

@@ -103,4 +103,35 @@ describe('CurrencyExchangeComponent', () => {
     comp.deleteRate('ce-1');
     expect(toasterMock.error).toHaveBeenCalledWith('Rate referenced by posted entry');
   });
+
+  it('blocks same-currency pairs and uppercases currencies before create', () => {
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [] })),
+      create: vi.fn().mockReturnValue(of({ id: 'ce-1' })),
+      delete: vi.fn(),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        FormBuilder,
+        { provide: CurrencyExchangeService, useValue: serviceMock },
+        { provide: CompanyContextService, useValue: { currentCurrency: () => 'MYR' } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new CurrencyExchangeComponent());
+    comp.form.patchValue({ fromCurrency: 'myr', toCurrency: 'MYR', exchangeRate: 1 });
+    comp.addRate();
+    expect(toasterMock.error).toHaveBeenCalledWith('::ValidationFailed');
+    expect(serviceMock.create).not.toHaveBeenCalled();
+
+    comp.form.patchValue({ fromCurrency: 'sgd', toCurrency: 'myr', exchangeRate: 3.45 });
+    comp.addRate();
+    expect(serviceMock.create).toHaveBeenCalledWith(expect.objectContaining({
+      fromCurrency: 'SGD',
+      toCurrency: 'MYR',
+    }));
+  });
 });

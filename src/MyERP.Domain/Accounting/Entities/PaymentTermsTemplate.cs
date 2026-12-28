@@ -29,8 +29,13 @@ public class PaymentTermsTemplate : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public PaymentTermsTemplate(Guid id, string name, Guid? tenantId = null)
         : base(id)
     {
-        Name = Check.NotNullOrWhiteSpace(name, nameof(name), 200);
+        SetName(name);
         TenantId = tenantId;
+    }
+
+    public void SetName(string name)
+    {
+        Name = Check.NotNullOrWhiteSpace(name, nameof(name), 200).Trim();
     }
 
     public void AddTerm(PaymentTerm term)
@@ -38,9 +43,58 @@ public class PaymentTermsTemplate : FullAuditedAggregateRoot<Guid>, IMultiTenant
         _terms.Add(term);
     }
 
+    /// <summary>
+    /// Replaces all payment terms in-place, enforcing positive portions, no duplicate term entries
+    /// (per ERPNext payment_terms_template.py validate_terms), and combined portion == 100%.
+    /// </summary>
+    public void ReplaceTerms(IEnumerable<(decimal InvoicePortion, int CreditDays, string? Description, Guid? ModeOfPaymentId)> rows)
+    {
+        var list = rows.ToList();
+        var seen = new HashSet<(int CreditDays, string Description)>();
+
+        foreach (var row in list)
+        {
+            if (row.InvoicePortion <= 0)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                    .WithData("field", nameof(PaymentTerm.InvoicePortion))
+                    .WithData("detail", "Invoice portion must be greater than zero.");
+            }
+
+            if (row.CreditDays < 0)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                    .WithData("field", nameof(PaymentTerm.CreditDays))
+                    .WithData("detail", "Credit days cannot be negative.");
+            }
+
+            var key = (row.CreditDays, (row.Description ?? string.Empty).Trim().ToLowerInvariant());
+            if (!seen.Add(key))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                    .WithData("field", nameof(Terms))
+                    .WithData("detail", "Duplicate payment term row detected in template.");
+            }
+        }
+
+        _terms.Clear();
+        foreach (var row in list)
+        {
+            _terms.Add(new PaymentTerm(Guid.NewGuid(), Id, row.InvoicePortion, row.CreditDays, row.Description?.Trim())
+            {
+                ModeOfPaymentId = row.ModeOfPaymentId,
+            });
+        }
+
+        ValidatePortions();
+    }
+
     /// <summary>Validate that all term portions sum to exactly 100%.</summary>
     public void ValidatePortions()
     {
+        if (_terms.Count == 0)
+            throw new BusinessException(MyERPDomainErrorCodes.PaymentTermsPortionMustBe100);
+
         var total = _terms.Sum(t => t.InvoicePortion);
         if (Math.Abs(total - 100m) > 0.01m)
             throw new BusinessException(MyERPDomainErrorCodes.PaymentTermsPortionMustBe100);

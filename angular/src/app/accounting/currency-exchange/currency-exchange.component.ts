@@ -125,7 +125,19 @@ export class CurrencyExchangeComponent implements OnInit {
 
   addRate(): void {
     if (this.form.invalid) return;
-    this.currencyExchangeService.create(this.form.getRawValue() as any)
+    const raw = this.form.getRawValue();
+    const fromCurrency = (raw.fromCurrency ?? '').trim().toUpperCase();
+    const toCurrency = (raw.toCurrency ?? '').trim().toUpperCase();
+    if (!fromCurrency || !toCurrency) {
+      this.toaster.error('::RequiredField');
+      return;
+    }
+    if (fromCurrency === toCurrency) {
+      this.toaster.error('::ValidationFailed');
+      return;
+    }
+
+    this.currencyExchangeService.create({ ...raw, fromCurrency, toCurrency } as any)
       .subscribe({
         next: () => { this.toaster.success('::SuccessfullyCreated'); this.loadRates(); },
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreate')),

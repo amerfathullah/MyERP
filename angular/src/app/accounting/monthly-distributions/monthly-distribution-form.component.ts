@@ -45,7 +45,7 @@ const MONTH_NAMES = [
             @for (row of form.percentages; track row.month) {
               <tr>
                 <td>{{ ('::' + monthName(row.month)) | abpLocalization }}</td>
-                <td><input type="number" class="form-control form-control-sm" [(ngModel)]="row.percentageAllocation" /></td>
+                <td><input type="number" min="0" max="100" step="0.01" class="form-control form-control-sm" [(ngModel)]="row.percentageAllocation" /></td>
               </tr>
             }
           </tbody>
@@ -91,12 +91,15 @@ export class MonthlyDistributionFormComponent implements OnInit {
     if (id) {
       this.isEdit.set(true);
       this.distributionId = id;
-      this.service.get(id).subscribe(d => {
-        this.form = {
-          distributionName: d.distributionName!, fiscalYearId: d.fiscalYearId ?? '',
-          percentages: (d.percentages ?? []).slice().sort((a, b) => (a.month ?? 0) - (b.month ?? 0))
-            .map(p => ({ month: p.month!, percentageAllocation: p.percentageAllocation! })),
-        };
+      this.service.get(id).subscribe({
+        next: d => {
+          this.form = {
+            distributionName: d.distributionName!, fiscalYearId: d.fiscalYearId ?? '',
+            percentages: (d.percentages ?? []).slice().sort((a, b) => (a.month ?? 0) - (b.month ?? 0))
+              .map(p => ({ month: p.month!, percentageAllocation: p.percentageAllocation! })),
+          };
+        },
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     }
   }
@@ -112,9 +115,20 @@ export class MonthlyDistributionFormComponent implements OnInit {
   }
 
   save(): void {
+    const trimmedName = (this.form.distributionName ?? '').trim();
+    if (!trimmedName) {
+      this.toaster.error('::RequiredField');
+      return;
+    }
+
+    if (this.form.percentages.some(p => (p.percentageAllocation ?? 0) < 0) || this.total() !== 100) {
+      this.toaster.error('::ValidationFailed');
+      return;
+    }
+
     this.saving.set(true);
     const dto = {
-      distributionName: this.form.distributionName,
+      distributionName: trimmedName,
       fiscalYearId: this.form.fiscalYearId || null,
       percentages: this.form.percentages,
     };

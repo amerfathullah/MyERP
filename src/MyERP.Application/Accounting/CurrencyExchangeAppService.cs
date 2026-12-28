@@ -43,17 +43,42 @@ public class CurrencyExchangeAppService : ApplicationService, ICurrencyExchangeA
                 .WithData("field", "ExchangeRate");
         }
 
-        var ce = new CurrencyExchange(GuidGenerator.Create(), input.FromCurrency,
-            input.ToCurrency, input.ExchangeRate, input.Date, CurrentTenant.Id);
+        var normalizedFrom = Volo.Abp.Check.NotNullOrWhiteSpace(input.FromCurrency, nameof(input.FromCurrency), 10).Trim().ToUpperInvariant();
+        var normalizedTo = Volo.Abp.Check.NotNullOrWhiteSpace(input.ToCurrency, nameof(input.ToCurrency), 10).Trim().ToUpperInvariant();
+
+        if (string.Equals(normalizedFrom, normalizedTo, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "From Currency and To Currency cannot be same.");
+        }
+
+        var rateDate = input.Date.Date;
+        var nextDay = rateDate.AddDays(1);
+        var query = await _repository.GetQueryableAsync();
+        if (query != null && query.Any(c =>
+            c.FromCurrency == normalizedFrom &&
+            c.ToCurrency == normalizedTo &&
+            c.Date >= rateDate && c.Date < nextDay))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("detail", $"Currency Exchange for {normalizedFrom} -> {normalizedTo} on {rateDate:yyyy-MM-dd} already exists.");
+        }
+
+        var ce = new CurrencyExchange(GuidGenerator.Create(), normalizedFrom,
+            normalizedTo, input.ExchangeRate, input.Date, CurrentTenant.Id);
+        ce.Validate();
         await _repository.InsertAsync(ce);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "CurrencyExchange", ce.Id,
-            "Created", Guid.Empty,
-            $"{ce.FromCurrency}->{ce.ToCurrency}", "Draft", "Active",
-            CurrentUser.Id,
-            $"Currency exchange rate {ce.FromCurrency}->{ce.ToCurrency} set to {ce.ExchangeRate}", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "CurrencyExchange", ce.Id,
+                "Created", Guid.Empty,
+                $"{ce.FromCurrency}->{ce.ToCurrency}", "Draft", "Active",
+                CurrentUser.Id,
+                $"Currency exchange rate {ce.FromCurrency}->{ce.ToCurrency} set to {ce.ExchangeRate}", CurrentTenant.Id));
+        }
 
         return ObjectMapper.Map<CurrencyExchange, CurrencyExchangeDto>(ce);
     }

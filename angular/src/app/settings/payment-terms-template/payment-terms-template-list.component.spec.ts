@@ -35,4 +35,52 @@ describe('PaymentTermsTemplateListComponent', () => {
     comp.remove('ptt-1');
     expect(toasterMock.error).toHaveBeenCalledWith('Template in use');
   });
+
+  it('sends creditDays (not dueDateDays) on create and calls update when editing', () => {
+    const pttMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [] })),
+      create: vi.fn().mockReturnValue(of({ id: 'ptt-new' })),
+      update: vi.fn().mockReturnValue(of({ id: 'ptt-1' })),
+      delete: vi.fn(),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: PaymentTermsTemplateService, useValue: pttMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PaymentTermsTemplateListComponent());
+    comp.openNewForm();
+    comp.form.patchValue({ name: '  Net 45  ' });
+    comp.termsArray.at(0).patchValue({ creditDays: 45, invoicePortion: 100, description: 'Net 45' });
+    comp.save();
+
+    expect(pttMock.create).toHaveBeenCalledWith({
+      name: 'Net 45',
+      terms: [{ creditDays: 45, invoicePortion: 100, description: 'Net 45' }],
+    });
+
+    comp.edit({
+      id: 'ptt-1',
+      name: 'Split',
+      terms: [
+        { creditDays: 0, invoicePortion: 50, description: 'Advance' },
+        { creditDays: 30, invoicePortion: 50, description: 'Balance' },
+      ],
+    });
+    expect(comp.totalPortion()).toBe(100);
+    comp.save();
+    expect(pttMock.update).toHaveBeenCalledWith('ptt-1', {
+      name: 'Split',
+      terms: [
+        { creditDays: 0, invoicePortion: 50, description: 'Advance' },
+        { creditDays: 30, invoicePortion: 50, description: 'Balance' },
+      ],
+    });
+  });
 });
