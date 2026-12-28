@@ -121,9 +121,20 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
         return paged.Select(x => ObjectMapper.Map<BlanketOrder, BlanketOrderDto>(x)).ToList();
     }
 
+    private async Task<BlanketOrder> GetWithDetailsOrThrowAsync(Guid id)
+    {
+        var bo = (await _repository.WithDetailsAsync()).FirstOrDefault(b => b.Id == id);
+        if (bo == null)
+        {
+            throw new Volo.Abp.Domain.Entities.EntityNotFoundException(typeof(BlanketOrder), id);
+        }
+
+        return bo;
+    }
+
     public async Task<BlanketOrderDto> GetAsync(Guid id)
     {
-        var bo = (await _repository.WithDetailsAsync()).First(b => b.Id == id);
+        var bo = await GetWithDetailsOrThrowAsync(id);
         return ObjectMapper.Map<BlanketOrder, BlanketOrderDto>(bo);
     }
 
@@ -223,7 +234,7 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
     [Authorize(MyERPPermissions.SalesOrders.Edit)]
     public async Task<BlanketOrderDto> UpdateAsync(Guid id, UpdateBlanketOrderDto input)
     {
-        var bo = (await _repository.WithDetailsAsync()).First(b => b.Id == id);
+        var bo = await GetWithDetailsOrThrowAsync(id);
         if (bo.Status != DocumentStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
@@ -289,7 +300,7 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
     [Authorize(MyERPPermissions.SalesOrders.Submit)]
     public async Task<BlanketOrderDto> SubmitAsync(Guid id)
     {
-        var bo = (await _repository.WithDetailsAsync()).First(b => b.Id == id);
+        var bo = await GetWithDetailsOrThrowAsync(id);
         bo.Submit();
         await _repository.UpdateAsync(bo);
 
@@ -388,7 +399,7 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
     [Authorize(MyERPPermissions.SalesOrders.Edit)]
     public async Task<BlanketOrderDto> CloseItemAsync(Guid id, Guid itemId)
     {
-        var bo = (await _repository.WithDetailsAsync()).First(b => b.Id == id);
+        var bo = await GetWithDetailsOrThrowAsync(id);
         bo.CloseItem(itemId);
         await _repository.UpdateAsync(bo);
         return ObjectMapper.Map<BlanketOrder, BlanketOrderDto>(bo);
@@ -397,7 +408,7 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
     [Authorize(MyERPPermissions.SalesOrders.Edit)]
     public async Task<BlanketOrderDto> ReopenItemAsync(Guid id, Guid itemId)
     {
-        var bo = (await _repository.WithDetailsAsync()).First(b => b.Id == id);
+        var bo = await GetWithDetailsOrThrowAsync(id);
         bo.ReopenItem(itemId);
         await _repository.UpdateAsync(bo);
         return ObjectMapper.Map<BlanketOrder, BlanketOrderDto>(bo);
@@ -406,7 +417,7 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
     [Authorize(MyERPPermissions.SalesOrders.Create)]
     public async Task<CreatedBlanketChildOrderDto> CreateSalesOrderAsync(Guid id, DateTime? orderDate = null)
     {
-        var bo = (await _repository.WithDetailsAsync()).First(b => b.Id == id);
+        var bo = await GetWithDetailsOrThrowAsync(id);
         var effectiveDate = (orderDate ?? DateTime.UtcNow).Date;
         bo.ValidateCanBeOrdered(effectiveDate, expectedOrderType: "Selling", partyId: bo.PartyId, currency: bo.Currency);
 
@@ -462,7 +473,7 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
     [Authorize(MyERPPermissions.PurchaseOrders.Create)]
     public async Task<CreatedBlanketChildOrderDto> CreatePurchaseOrderAsync(Guid id, DateTime? orderDate = null)
     {
-        var bo = (await _repository.WithDetailsAsync()).First(b => b.Id == id);
+        var bo = await GetWithDetailsOrThrowAsync(id);
         var effectiveDate = (orderDate ?? DateTime.UtcNow).Date;
         bo.ValidateCanBeOrdered(effectiveDate, expectedOrderType: "Buying", partyId: bo.PartyId, currency: bo.Currency);
 

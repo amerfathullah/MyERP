@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -23,7 +23,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           <div class="row">
             <div class="col-md-6 mb-3">
               <label class="form-label">{{ '::GracePeriodDays' | abpLocalization }}</label>
-              <input type="number" class="form-control" formControlName="gracePeriod" placeholder="1">
+              <input type="number" min="0" class="form-control" formControlName="gracePeriod" placeholder="1">
               <div class="form-text">{{ '::GracePeriodHelp' | abpLocalization }}</div>
             </div>
 
@@ -40,7 +40,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             </div>
           </div>
 
-          <button type="submit" class="btn btn-primary mt-3">{{ '::SaveSettings' | abpLocalization }}</button>
+          <button type="submit" class="btn btn-primary mt-3" [disabled]="form.invalid || saving">{{ '::SaveSettings' | abpLocalization }}</button>
         </form>
       </div>
     </div>
@@ -52,27 +52,37 @@ export class SubscriptionSettingsComponent implements OnInit {
   private toaster = inject(ToasterService);
 
   form: FormGroup;
+  saving = false;
 
   constructor() {
     this.form = this.fb.group({
-      gracePeriod: [1],
+      gracePeriod: [1, [Validators.required, Validators.min(0)]],
       cancelAfterGrace: [false],
       prorate: [true],
     });
   }
 
   ngOnInit() {
-    this.service.get().subscribe(res => {
-      this.form.patchValue(res);
+    this.service.get().subscribe({
+      next: res => {
+        this.form.patchValue(res);
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
     });
   }
 
   save() {
+    if (this.form.invalid || this.saving) return;
+    this.saving = true;
     this.service.update(this.form.value).subscribe({
       next: () => {
+        this.saving = false;
         this.toaster.success('::SuccessfullySaved');
       },
-      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
+      error: (err: any) => {
+        this.saving = false;
+        this.toaster.error(extractAbpErrorMessage(err, '::Failed'));
+      },
     });
   }
 }

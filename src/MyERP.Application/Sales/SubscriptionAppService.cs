@@ -57,9 +57,20 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
         return new PagedResultDto<SubscriptionDto>(totalCount, items.Select(x => ObjectMapper.Map<Subscription, SubscriptionDto>(x)).ToList());
     }
 
+    private async Task<Subscription> GetWithDetailsOrThrowAsync(Guid id)
+    {
+        var sub = (await _repository.WithDetailsAsync()).FirstOrDefault(s => s.Id == id);
+        if (sub == null)
+        {
+            throw new Volo.Abp.Domain.Entities.EntityNotFoundException(typeof(Subscription), id);
+        }
+
+        return sub;
+    }
+
     public async Task<SubscriptionDto> GetAsync(Guid id)
     {
-        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var sub = await GetWithDetailsOrThrowAsync(id);
         return ObjectMapper.Map<Subscription, SubscriptionDto>(sub);
     }
 
@@ -77,14 +88,30 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
         }
 
         var itemIds = input.Plans.Select(p => p.ItemId).Distinct().ToArray();
-        var itemValidation = LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
-        await itemValidation.ValidateItemsForTransactionAsync(itemIds);
+        var itemValidation = LazyServiceProvider?.LazyGetService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
+        if (itemValidation != null)
+        {
+            await itemValidation.ValidateItemsForTransactionAsync(itemIds);
+        }
+
+        var isSupplier = string.Equals(input.PartyType, "Supplier", StringComparison.OrdinalIgnoreCase);
+        var companyRestriction = LazyServiceProvider?.LazyGetService<CompanyRestrictionValidationService>();
+        if (companyRestriction != null && input.CompanyId != Guid.Empty)
+        {
+            await companyRestriction.ValidateTransactionCompanyAsync(
+                "Subscription",
+                input.CompanyId,
+                itemIds: itemIds,
+                customerIds: isSupplier || input.PartyId == Guid.Empty ? null : new[] { input.PartyId },
+                supplierIds: isSupplier && input.PartyId != Guid.Empty ? new[] { input.PartyId } : null);
+        }
 
         var subscriptionNumber = await GenerateSubscriptionNumberAsync(input.CompanyId);
-        var isSupplier = string.Equals(input.PartyType, "Supplier", StringComparison.OrdinalIgnoreCase);
 
-        var sub = new Subscription(GuidGenerator.Create(), input.CompanyId, input.PartyId,
-            isSupplier ? "Supplier" : "Customer", input.StartDate, input.BillingInterval, CurrentTenant.Id)
+        var id = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+        var tenantId = LazyServiceProvider != null ? CurrentTenant.Id : null;
+        var sub = new Subscription(id, input.CompanyId, input.PartyId,
+            isSupplier ? "Supplier" : "Customer", input.StartDate, input.BillingInterval, tenantId)
         {
             SubscriptionNumber = subscriptionNumber,
             GenerateDocumentType = isSupplier ? "PurchaseInvoice" : "SalesInvoice",
@@ -125,7 +152,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
     [Authorize(MyERPPermissions.Subscriptions.Edit)]
     public async Task<SubscriptionDto> UpdateAsync(Guid id, UpdateSubscriptionDto input)
     {
-        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var sub = await GetWithDetailsOrThrowAsync(id);
         if (sub.Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Completed)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
@@ -173,7 +200,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
     [Authorize(MyERPPermissions.Subscriptions.Cancel)]
     public async Task<SubscriptionDto> CancelAsync(Guid id)
     {
-        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var sub = await GetWithDetailsOrThrowAsync(id);
         var previousStatus = sub.Status;
         var wasActive = previousStatus == SubscriptionStatus.Active;
         var today = DateTime.UtcNow.Date;
@@ -214,7 +241,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
     [Authorize(MyERPPermissions.Subscriptions.Edit)]
     public async Task<SubscriptionDto> PauseAsync(Guid id)
     {
-        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var sub = await GetWithDetailsOrThrowAsync(id);
         var previousStatus = sub.Status;
         sub.Pause();
         await _repository.UpdateAsync(sub, autoSave: true);
@@ -226,7 +253,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
     [Authorize(MyERPPermissions.Subscriptions.Edit)]
     public async Task<SubscriptionDto> ReactivateAsync(Guid id)
     {
-        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var sub = await GetWithDetailsOrThrowAsync(id);
         var previousStatus = sub.Status;
         sub.Reactivate();
         await _repository.UpdateAsync(sub, autoSave: true);
@@ -238,7 +265,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
     [Authorize(MyERPPermissions.Subscriptions.Edit)]
     public async Task<SubscriptionDto> RestartAsync(Guid id, DateTime? restartDate = null)
     {
-        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var sub = await GetWithDetailsOrThrowAsync(id);
         var previousStatus = sub.Status;
         sub.Restart(restartDate);
         await _repository.UpdateAsync(sub, autoSave: true);
@@ -250,7 +277,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
     [Authorize(MyERPPermissions.Subscriptions.Edit)]
     public async Task<SubscriptionDto> SyncStatusAsync(Guid id, DateTime? asOfDate = null)
     {
-        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var sub = await GetWithDetailsOrThrowAsync(id);
         var checkDate = (asOfDate ?? DateTime.UtcNow).Date;
         var (hasOutstanding, isFullyRefunded, earliestOverdueDueDate) = await EvaluateInvoiceStatusAsync(sub);
 
@@ -273,7 +300,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
     [Authorize(MyERPPermissions.Subscriptions.Edit)]
     public async Task<SubscriptionDto> AdvancePeriodAsync(Guid id)
     {
-        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var sub = await GetWithDetailsOrThrowAsync(id);
         sub.AdvancePeriod();
         await _repository.UpdateAsync(sub, autoSave: true);
         return ObjectMapper.Map<Subscription, SubscriptionDto>(sub);
@@ -286,7 +313,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
     [Authorize(MyERPPermissions.Subscriptions.Create)]
     public async Task<GeneratedInvoiceDto> GenerateInvoiceAsync(Guid id)
     {
-        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var sub = await GetWithDetailsOrThrowAsync(id);
 
         if (sub.Status != SubscriptionStatus.Active)
             throw new BusinessException(MyERPDomainErrorCodes.SubscriptionNotActive);
@@ -320,7 +347,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
     [Authorize(MyERPPermissions.Subscriptions.Create)]
     public async Task<List<GeneratedInvoiceDto>> GenerateCatchUpInvoicesAsync(Guid id)
     {
-        var sub = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var sub = await GetWithDetailsOrThrowAsync(id);
 
         if (sub.Status != SubscriptionStatus.Active)
             throw new BusinessException(MyERPDomainErrorCodes.SubscriptionNotActive);

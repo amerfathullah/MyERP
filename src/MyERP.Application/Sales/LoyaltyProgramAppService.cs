@@ -52,6 +52,13 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
     [Authorize(MyERPPermissions.LoyaltyPrograms.Create)]
     public async Task<LoyaltyProgramDto> CreateAsync(CreateLoyaltyProgramDto input)
     {
+        if (string.IsNullOrWhiteSpace(input.Name))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "Name")
+                .WithData("detail", "Loyalty program name is required.");
+        }
+
         if (input.Tiers == null || input.Tiers.Count == 0)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems);
@@ -69,13 +76,18 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
                 .WithData("field", "ExpiryDurationDays");
         }
 
+        var normalizedName = input.Name.Trim();
+        await EnsureUniqueProgramNameAsync(input.CompanyId, normalizedName, excludeId: null);
+
+        var id = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+        var tenantId = LazyServiceProvider != null ? CurrentTenant.Id : null;
         var program = new LoyaltyProgram(
-            GuidGenerator.Create(),
+            id,
             input.CompanyId,
-            input.Name,
+            normalizedName,
             input.ConversionFactor,
             input.ExpiryDurationDays,
-            CurrentTenant.Id)
+            tenantId)
         {
             FromDate = input.FromDate,
             ToDate = input.ToDate,
@@ -97,15 +109,18 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
         program.Validate();
         await _repository.InsertAsync(program);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "LoyaltyProgram", program.Id,
-            "Created", program.CompanyId,
-            program.Name, "Draft", "Active",
-            CurrentUser.Id,
-            $"Loyalty program '{program.Name}' created with {program.Tiers.Count} tiers", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "LoyaltyProgram", program.Id,
+                "Created", program.CompanyId,
+                program.Name, "Draft", "Active",
+                CurrentUser.Id,
+                $"Loyalty program '{program.Name}' created with {program.Tiers.Count} tiers", CurrentTenant.Id));
+        }
 
-        var dto = ObjectMapper.Map<LoyaltyProgram, LoyaltyProgramDto>(program);
+        var dto = MapProgramDto(program);
         await EnrichProgramDtosAsync(new[] { dto });
         return dto;
     }
@@ -113,6 +128,13 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
     [Authorize(MyERPPermissions.LoyaltyPrograms.Edit)]
     public async Task<LoyaltyProgramDto> UpdateAsync(Guid id, UpdateLoyaltyProgramDto input)
     {
+        if (string.IsNullOrWhiteSpace(input.Name))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "Name")
+                .WithData("detail", "Loyalty program name is required.");
+        }
+
         if (input.ConversionFactor <= 0)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
@@ -125,8 +147,11 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
                 .WithData("field", "ExpiryDurationDays");
         }
 
+        var normalizedName = input.Name.Trim();
         var program = await _repository.GetAsync(id);
-        program.Name = input.Name;
+        await EnsureUniqueProgramNameAsync(program.CompanyId, normalizedName, excludeId: id);
+
+        program.Name = normalizedName;
         program.ConversionFactor = input.ConversionFactor;
         program.ExpiryDurationDays = input.ExpiryDurationDays;
         program.IsEnabled = input.IsEnabled;
@@ -165,17 +190,56 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
         await ValidateCostCenterAsync(program.CompanyId, program.CostCenterId);
         await _repository.UpdateAsync(program);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "LoyaltyProgram", program.Id,
-            "Updated", program.CompanyId,
-            program.Name, "Active", program.IsEnabled ? "Active" : "Disabled",
-            CurrentUser.Id,
-            $"Loyalty program '{program.Name}' updated", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "LoyaltyProgram", program.Id,
+                "Updated", program.CompanyId,
+                program.Name, "Active", program.IsEnabled ? "Active" : "Disabled",
+                CurrentUser.Id,
+                $"Loyalty program '{program.Name}' updated", CurrentTenant.Id));
+        }
 
-        var dto = ObjectMapper.Map<LoyaltyProgram, LoyaltyProgramDto>(program);
+        var dto = MapProgramDto(program);
         await EnrichProgramDtosAsync(new[] { dto });
         return dto;
+    }
+
+    private LoyaltyProgramDto MapProgramDto(LoyaltyProgram program)
+        => LazyServiceProvider != null
+            ? ObjectMapper.Map<LoyaltyProgram, LoyaltyProgramDto>(program)
+            : new LoyaltyProgramDto
+            {
+                Id = program.Id,
+                CompanyId = program.CompanyId,
+                Name = program.Name,
+                ConversionFactor = program.ConversionFactor,
+                ExpiryDurationDays = program.ExpiryDurationDays,
+                IsEnabled = program.IsEnabled,
+                FromDate = program.FromDate,
+                ToDate = program.ToDate,
+                AutoOptIn = program.AutoOptIn,
+                CustomerGroupId = program.CustomerGroupId,
+                CustomerTerritoryId = program.CustomerTerritoryId,
+                ExpenseAccountId = program.ExpenseAccountId,
+                CostCenterId = program.CostCenterId,
+            };
+
+    private async Task EnsureUniqueProgramNameAsync(Guid companyId, string normalizedName, Guid? excludeId)
+    {
+        var query = await _repository.GetQueryableAsync();
+        var lower = normalizedName.ToLowerInvariant();
+        var exists = query.Any(p =>
+            p.CompanyId == companyId &&
+            p.Name.ToLower() == lower &&
+            (!excludeId.HasValue || p.Id != excludeId.Value));
+        if (exists)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("entity", "LoyaltyProgram")
+                .WithData("name", normalizedName);
+        }
     }
 
     [Authorize(MyERPPermissions.LoyaltyPrograms.Delete)]

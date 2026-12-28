@@ -114,6 +114,17 @@ public class Subscription : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void AddPlan(Guid itemId, decimal qty, decimal rate, string? itemName = null, Guid? costCenterId = null)
     {
+        if (qty <= 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", "Qty");
+        }
+        if (rate < 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", "Rate");
+        }
+
         var plan = new SubscriptionPlan(Guid.NewGuid(), Id, itemId, qty, rate, itemName);
         plan.CostCenterId = costCenterId;
         _plans.Add(plan);
@@ -167,6 +178,10 @@ public class Subscription : FullAuditedAggregateRoot<Guid>, IMultiTenant
         CancellationDate = null;
         CancelAtPeriodEnd = false;
         StartDate = (restartDate ?? DateTime.UtcNow).Date;
+        if (EndDate.HasValue && EndDate.Value.Date < StartDate.Date)
+        {
+            EndDate = null;
+        }
         CurrentInvoiceStart = null;
         CurrentInvoiceEnd = null;
         ComputeTrialEndDate();

@@ -272,11 +272,28 @@ export class LoyaltyProgramFormComponent implements OnInit {
   removeTier(index: number) { this.tiers.removeAt(index); }
 
   save() {
-    if (!this.form.valid) return;
-    this.saving = true;
+    if (!this.form.valid || this.saving) return;
     const raw = this.form.getRawValue();
+    const trimmedName = (raw.name ?? '').trim();
+    if (!trimmedName) return;
+    if (raw.fromDate && raw.toDate && raw.fromDate > raw.toDate) {
+      this.toaster.error('::MyERP:00011');
+      return;
+    }
+    const tiers = (raw.tiers ?? []).map((t: any) => ({
+      ...t,
+      tierName: (t.tierName ?? '').trim(),
+    }));
+    if (tiers.length === 0 || tiers.some((t: any) => !t.tierName)) {
+      this.toaster.error('::AddAtLeastOneTierHint');
+      return;
+    }
+
+    this.saving = true;
     const payload: any = {
       ...raw,
+      name: trimmedName,
+      tiers,
       fromDate: raw.fromDate || null,
       toDate: raw.toDate || null,
       customerGroupId: raw.customerGroupId || null,

@@ -23,12 +23,9 @@ public class SubscriptionSettingsAppService : MyERPAppService, ISubscriptionSett
         var settings = (await _repository.GetQueryableAsync()).FirstOrDefault();
         if (settings == null)
         {
-            settings = new SubscriptionSettings(
-                GuidGenerator.Create(),
-                1,
-                false,
-                true,
-                CurrentTenant.Id);
+            var id = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+            var tenantId = LazyServiceProvider != null ? CurrentTenant.Id : null;
+            settings = new SubscriptionSettings(id, 1, false, true, tenantId);
             await _repository.InsertAsync(settings);
         }
 
@@ -38,20 +35,28 @@ public class SubscriptionSettingsAppService : MyERPAppService, ISubscriptionSett
     [Authorize(MyERPPermissions.SubscriptionSettings.Edit)]
     public async Task<SubscriptionSettingsDto> UpdateAsync(UpdateSubscriptionSettingsDto input)
     {
+        if (input.GracePeriod < 0)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", "GracePeriod");
+        }
+
         var settings = (await _repository.GetQueryableAsync()).FirstOrDefault();
         if (settings == null)
         {
+            var id = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+            var tenantId = LazyServiceProvider != null ? CurrentTenant.Id : null;
             settings = new SubscriptionSettings(
-                GuidGenerator.Create(),
+                id,
                 input.GracePeriod,
                 input.CancelAfterGrace,
                 input.Prorate,
-                CurrentTenant.Id);
+                tenantId);
             await _repository.InsertAsync(settings);
         }
         else
         {
-            settings.GracePeriod = input.GracePeriod >= 0 ? input.GracePeriod : 1;
+            settings.GracePeriod = input.GracePeriod;
             settings.CancelAfterGrace = input.CancelAfterGrace;
             settings.Prorate = input.Prorate;
             await _repository.UpdateAsync(settings);

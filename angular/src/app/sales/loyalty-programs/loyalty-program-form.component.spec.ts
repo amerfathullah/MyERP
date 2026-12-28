@@ -91,4 +91,22 @@ describe('LoyaltyProgramFormComponent', () => {
     expect(lpMock.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'New Club', companyId: 'co-1' }));
     expect(routerMock.navigate).toHaveBeenCalledWith(['/sales/loyalty-programs', 'lp-new']);
   });
+
+  it('blocks inverted validity dates and empty tiers before submitting', () => {
+    const { injector, lpMock, toasterMock } = createDeps(null);
+    const comp = runInInjectionContext(injector, () => new LoyaltyProgramFormComponent());
+    comp.ngOnInit();
+
+    comp.form.patchValue({ name: '  Club  ', fromDate: '2026-12-31', toDate: '2026-01-01' });
+    comp.tiers.at(0).patchValue({ tierName: 'Base' });
+    comp.save();
+    expect(toasterMock.error).toHaveBeenCalledWith('::MyERP:00011');
+    expect(lpMock.create).not.toHaveBeenCalled();
+
+    comp.form.patchValue({ fromDate: '2026-01-01', toDate: '2026-12-31' });
+    comp.removeTier(0);
+    comp.save();
+    expect(toasterMock.error).toHaveBeenCalledWith('::AddAtLeastOneTierHint');
+    expect(lpMock.create).not.toHaveBeenCalled();
+  });
 });

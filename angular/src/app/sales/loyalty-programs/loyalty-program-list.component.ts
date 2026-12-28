@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { LoyaltyProgramService } from '../../proxy/sales/loyalty-program.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
@@ -83,6 +84,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 export class LoyaltyProgramListComponent implements OnInit {
   private service = inject(LoyaltyProgramService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService, { optional: true });
   programs: any[] = [];
   isLoading = false;
   totalCount = 0;
@@ -93,8 +95,15 @@ export class LoyaltyProgramListComponent implements OnInit {
 
   loadData() {
     this.isLoading = true;
+    const companyId = this.companyContext?.currentCompanyId?.();
     this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, sorting: '' }).subscribe({
-      next: res => { this.programs = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
+      next: res => {
+        const all = res.items ?? [];
+        const scoped = companyId ? all.filter(p => !p.companyId || p.companyId === companyId) : all;
+        this.programs = scoped;
+        this.totalCount = companyId ? scoped.length : (res.totalCount ?? 0);
+        this.isLoading = false;
+      },
       error: (err: any) => {
         this.isLoading = false;
         this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
