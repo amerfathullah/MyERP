@@ -260,9 +260,10 @@ public abstract class CustomerOverviewTests<TStartupModule> : MyERPApplicationTe
             });
 
             overview.Position.NetSales.Value.ShouldBe(600m); // (100 + 50) * 4
-            overview.Position.Overdue.Value.ShouldBe(50m);
+            // Receivables are reported in company currency, like net sales
+            overview.Position.Overdue.Value.ShouldBe(200m); // 50 * 4
             overview.Position.Overdue.Count.ShouldBe(1);
-            overview.Ageing.Overdue.ShouldBe(50m);
+            overview.Ageing.Overdue.ShouldBe(200m);
         });
     }
 
