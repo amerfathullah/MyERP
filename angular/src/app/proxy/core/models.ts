@@ -157,6 +157,7 @@ export interface CompanyDto extends FullAuditedEntityDto<string> {
   expensesAddedToStockContraAccountId?: string | null;
   depreciationExpenseAccountId?: string | null;
   accumulatedDepreciationAccountId?: string | null;
+  disposalAccountId?: string | null;
   exchangeGainLossAccountId?: string | null;
   exchangeGainAccountId?: string | null;
   exchangeLossAccountId?: string | null;
@@ -1093,6 +1094,7 @@ export interface UpdateCompanySettingsDto {
   expensesAddedToStockContraAccountId?: string | null;
   depreciationExpenseAccountId?: string | null;
   accumulatedDepreciationAccountId?: string | null;
+  disposalAccountId?: string | null;
   exchangeGainLossAccountId?: string | null;
   exchangeGainAccountId?: string | null;
   exchangeLossAccountId?: string | null;

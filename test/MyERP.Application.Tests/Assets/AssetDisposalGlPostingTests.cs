@@ -123,7 +123,6 @@ public abstract class AssetDisposalGlPostingTests<TStartupModule> : MyERPApplica
             AssetId = created.Id,
             CompanyId = company.Id,
             Date = DateTime.Today,
-            CurrentAssetValue = 500m,
             NewAssetValue = 700m,
             DifferenceAccountId = reserveAccount.Id,
         });
@@ -175,7 +174,7 @@ public abstract class AssetDisposalGlPostingTests<TStartupModule> : MyERPApplica
             DepreciationAccountId = depExpAccount.Id,
             AccumulatedDepreciationAccountId = accumDepAccount.Id,
         };
-        category.AddAccount(Guid.NewGuid(), company.Id, fixedAssetAccount.Id, depExpAccount.Id, accumDepAccount.Id);
+        category.AddAccount(Guid.NewGuid(), company.Id, fixedAssetAccount.Id, accumDepAccount.Id, depExpAccount.Id);
         await categoryRepository.InsertAsync(category, autoSave: true);
 
         var created = await assetAppService.CreateAsync(new CreateAssetDto
@@ -193,7 +192,7 @@ public abstract class AssetDisposalGlPostingTests<TStartupModule> : MyERPApplica
         });
         await assetAppService.SubmitAsync(created.Id);
 
-        // Adjustment on 2026-02-15 with CurrentAssetValue=0 and CostCenterId=null:
+        // Adjustment on 2026-02-15 with CostCenterId=null:
         // - Must inherit CostCenterId from Asset (PR #71727)
         // - Must deduct due Jan 31 depreciation (100) from CurrentAssetValue => 1100 (PR #71724)
         var adjustment = await adjustmentAppService.CreateAsync(new CreateUpdateAssetValueAdjustmentDto
@@ -201,7 +200,6 @@ public abstract class AssetDisposalGlPostingTests<TStartupModule> : MyERPApplica
             AssetId = created.Id,
             CompanyId = company.Id,
             Date = new DateTime(2026, 2, 15),
-            CurrentAssetValue = 0m,
             NewAssetValue = 900m,
             DifferenceAccountId = reserveAccount.Id,
             CostCenterId = null,

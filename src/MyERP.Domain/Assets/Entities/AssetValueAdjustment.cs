@@ -89,11 +89,17 @@ public class AssetValueAdjustment : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", "New Asset Value cannot be negative.");
 
         DifferenceAmount = NewAssetValue - CurrentAssetValue;
+        EnsureHasDifference();
+
+        Status = DocumentStatus.Submitted;
+    }
+
+    /// <summary>Per ERPNext <c>validate_difference_amount</c>, checked on save and on submit.</summary>
+    public void EnsureHasDifference()
+    {
         if (DifferenceAmount == 0)
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", "New Asset Value is the same as the current asset value.");
-
-        Status = DocumentStatus.Submitted;
     }
 
     public void Cancel()

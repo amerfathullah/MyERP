@@ -44,11 +44,16 @@ public class AssetDto : FullAuditedEntityDto<Guid>
     public DateTime? DepreciationStartDate { get; set; }
     public decimal ExpectedValueAfterUsefulLife { get; set; }
     public decimal ValueAfterDepreciation { get; set; }
+    /// <summary>Net revaluation or impairment from submitted Asset Value Adjustments.</summary>
+    public decimal ValueAdjustmentAmount { get; set; }
+    /// <summary>Total asset cost including value adjustments.</summary>
+    public decimal GrossAssetValue { get; set; }
     public bool IsFullyDepreciated { get; set; }
     public bool IsCompositeAsset { get; set; }
     public bool IsCompositeComponent { get; set; }
     public DateTime? DisposalDate { get; set; }
     public decimal? DisposalAmount { get; set; }
+    public Guid? DisposalJournalEntryId { get; set; }
     public string? Notes { get; set; }
     public List<DepreciationScheduleDto> Schedule { get; set; } = new();
 }
@@ -59,6 +64,8 @@ public class DepreciationScheduleDto : EntityDto<Guid>
     public decimal DepreciationAmount { get; set; }
     public decimal AccumulatedDepreciation { get; set; }
     public bool IsBooked { get; set; }
+    public Guid? JournalEntryId { get; set; }
+    public bool IsDisposalEntry { get; set; }
     public Guid? ShiftFactorId { get; set; }
 }
 
@@ -468,6 +475,7 @@ public class AssetValueAdjustmentDto : FullAuditedEntityDto<Guid>
     public Guid CompanyId { get; set; }
     public Guid AssetId { get; set; }
     public string? AssetName { get; set; }
+    public string? AssetNumber { get; set; }
     public Guid? FinanceBookId { get; set; }
     public DateTime Date { get; set; }
     public decimal CurrentAssetValue { get; set; }
@@ -480,16 +488,26 @@ public class AssetValueAdjustmentDto : FullAuditedEntityDto<Guid>
     public DocumentStatus Status { get; set; }
 }
 
+/// <summary>Value of an asset on a date, as an adjustment on that date would use it.</summary>
+public class AssetCurrentValueDto
+{
+    public decimal CurrentAssetValue { get; set; }
+    /// <summary>Depreciation due by the date but not posted yet, already deducted from the value.</summary>
+    public decimal DueDepreciation { get; set; }
+    public DateTime? LastDepreciationDate { get; set; }
+}
+
 public class CreateUpdateAssetValueAdjustmentDto
 {
     public Guid CompanyId { get; set; }
     public Guid AssetId { get; set; }
     public Guid? FinanceBookId { get; set; }
     public DateTime Date { get; set; } = DateTime.UtcNow;
-    public decimal CurrentAssetValue { get; set; }
+    [Range(0, double.MaxValue)]
     public decimal NewAssetValue { get; set; }
     public Guid DifferenceAccountId { get; set; }
     public Guid? CostCenterId { get; set; }
+    [StringLength(AssetValueAdjustmentConsts.MaxNotesLength)]
     public string? Notes { get; set; }
 }
 

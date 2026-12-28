@@ -39,5 +39,7 @@ describe('AssetValueAdjustmentListComponent', () => {
 
     comp.deleteAdj({ id: 'va-1' } as any);
     expect(toaster.error).toHaveBeenCalledWith('Delete adj failed');
+
+    expect([0, 1, 4].map(status => comp.getStatusLabel(status))).toEqual(['Draft', 'Submitted', 'Cancelled']);
   });
 });

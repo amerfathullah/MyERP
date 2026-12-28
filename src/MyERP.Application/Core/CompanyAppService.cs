@@ -43,6 +43,7 @@ public class UpdateCompanySettingsDto
     public Guid? ExpensesAddedToStockContraAccountId { get; set; }
     public Guid? DepreciationExpenseAccountId { get; set; }
     public Guid? AccumulatedDepreciationAccountId { get; set; }
+    public Guid? DisposalAccountId { get; set; }
     public Guid? ExchangeGainLossAccountId { get; set; }
     public Guid? ExchangeGainAccountId { get; set; }
     public Guid? ExchangeLossAccountId { get; set; }
@@ -314,6 +315,7 @@ public class CompanyAppService :
         company.ExpensesAddedToStockContraAccountId = input.ExpensesAddedToStockContraAccountId;
         company.DepreciationExpenseAccountId = input.DepreciationExpenseAccountId;
         company.AccumulatedDepreciationAccountId = input.AccumulatedDepreciationAccountId;
+        company.DisposalAccountId = input.DisposalAccountId;
         company.ExchangeGainLossAccountId = input.ExchangeGainLossAccountId;
         company.ExchangeGainAccountId = input.ExchangeGainAccountId;
         company.ExchangeLossAccountId = input.ExchangeLossAccountId;
@@ -451,6 +453,7 @@ public class CompanyAppService :
             if (lookup.TryGetValue("1140", out var inventory)) company.DefaultInventoryAccountId = inventory;
             if (lookup.TryGetValue("5500", out var depr)) company.DepreciationExpenseAccountId = depr;
             if (lookup.TryGetValue("1220", out var accDepr)) company.AccumulatedDepreciationAccountId = accDepr;
+            if (lookup.TryGetValue("4910", out var disposal)) company.DisposalAccountId = disposal;
             if (lookup.TryGetValue("4900", out var exchangeGl)) company.ExchangeGainLossAccountId = exchangeGl;
             if (lookup.TryGetValue("3900", out var stockAdj)) company.DefaultStockAdjustmentAccountId = stockAdj;
             if (lookup.TryGetValue("1145", out var wip)) company.DefaultWipAccountId = wip;

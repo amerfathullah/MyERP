@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
@@ -55,6 +55,18 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   <div class="col-md-4"><small class="text-muted d-block">{{ '::PurchaseAmount' | abpLocalization }}</small><strong>{{ asset()!.purchaseAmount | number:'1.2-2' }}</strong></div>
                   <div class="col-md-4"><small class="text-muted d-block">{{ '::AdditionalCost' | abpLocalization }}</small><strong>{{ asset()!.additionalCost | number:'1.2-2' }}</strong></div>
                   <div class="col-md-4"><small class="text-muted d-block">{{ '::TotalAssetCost' | abpLocalization }}</small><strong>{{ (asset()!.totalAssetCost || ((asset()!.purchaseAmount || 0) + (asset()!.additionalCost || 0))) | number:'1.2-2' }}</strong></div>
+                  @if (asset()!.valueAdjustmentAmount) {
+                    <div class="col-md-6"><small class="text-muted d-block">{{ '::ValueAdjustmentAmount' | abpLocalization }}</small><strong>{{ asset()!.valueAdjustmentAmount | number:'1.2-2' }}</strong></div>
+                    <div class="col-md-6"><small class="text-muted d-block">{{ '::GrossAssetValue' | abpLocalization }}</small><strong>{{ asset()!.grossAssetValue | number:'1.2-2' }}</strong></div>
+                  }
+                  @if (asset()!.disposalDate) {
+                    <div class="col-md-6"><small class="text-muted d-block">{{ '::DisposalDate' | abpLocalization }}</small><strong>{{ asset()!.disposalDate | date:'dd/MM/yyyy' }}</strong></div>
+                    <div class="col-md-6"><small class="text-muted d-block">{{ '::DisposalAmount' | abpLocalization }}</small><strong>{{ (asset()!.disposalAmount ?? 0) | number:'1.2-2' }}</strong>
+                      @if (asset()!.disposalJournalEntryId; as entryId) {
+                        <a class="ms-2 small" [routerLink]="['/accounting/journal-entries', entryId]">{{ '::JournalEntry' | abpLocalization }}</a>
+                      }
+                    </div>
+                  }
                   <div class="col-md-6"><small class="text-muted d-block">{{ '::BookValue' | abpLocalization }}</small>
                     <strong class="fs-5 text-primary" [class.text-danger]="(asset()!.valueAfterDepreciation ?? 0) <= 0">{{ asset()!.valueAfterDepreciation | number:'1.2-2' }}</strong>
                   </div>
@@ -105,8 +117,25 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     </select>
                   </div>
                   <div class="d-flex gap-2">
-                    <button class="btn btn-sm btn-success" [disabled]="sellForm.amount > 0 && !sellForm.settlementAccountId" (click)="confirmSell()">{{ '::Confirm' | abpLocalization }}</button>
+                    <button class="btn btn-sm btn-success" [disabled]="isDisposing() || (sellForm.amount > 0 && !sellForm.settlementAccountId)" (click)="confirmSell()">{{ '::Confirm' | abpLocalization }}</button>
                     <button class="btn btn-sm btn-secondary" (click)="showSellForm = false">{{ '::Cancel' | abpLocalization }}</button>
+                  </div>
+                </div>
+              </div>
+            }
+
+            @if (showScrapForm) {
+              <div class="card mt-2">
+                <div class="card-body">
+                  <h6 class="card-title">{{ '::Scrap' | abpLocalization }}</h6>
+                  <div class="mb-2">
+                    <label class="form-label" for="scrap-date">{{ '::DisposalDate' | abpLocalization }}</label>
+                    <input id="scrap-date" type="date" class="form-control form-control-sm" [(ngModel)]="scrapDate" [max]="today" />
+                    <small class="form-text text-muted">{{ '::ScrapHint' | abpLocalization }}</small>
+                  </div>
+                  <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-warning" [disabled]="!scrapDate || isDisposing()" (click)="confirmScrap()">{{ '::Confirm' | abpLocalization }}</button>
+                    <button class="btn btn-sm btn-secondary" (click)="showScrapForm = false">{{ '::Cancel' | abpLocalization }}</button>
                   </div>
                 </div>
               </div>
@@ -131,7 +160,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
         </div>
 
-        @if ((asset()!.schedule ?? []).length > 0) {
+        @if (visibleSchedule().length > 0) {
           <div class="card mb-3">
             <div class="card-header"><h6 class="mb-0">{{ '::DepreciationSchedule' | abpLocalization }}</h6></div>
             <div class="card-body p-0">
@@ -144,7 +173,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   <th>{{ '::Status' | abpLocalization }}</th>
                 </tr></thead>
                 <tbody>
-                  @for (entry of asset()!.schedule ?? []; track entry.id; let i = $index) {
+                  @for (entry of visibleSchedule(); track entry.id; let i = $index) {
                     <tr [class.table-success]="entry.isBooked">
                       <td>{{ i + 1 }}</td>
                       <td>{{ entry.scheduleDate | date:'dd/MM/yyyy' }}</td>
@@ -152,7 +181,14 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                       <td class="text-end">{{ entry.accumulatedDepreciation | number:'1.2-2' }}</td>
                       <td>
                         @if (entry.isBooked) {
-                          <span class="badge bg-success"><i class="fa fa-check me-1"></i>{{ '::Booked' | abpLocalization }}</span>
+                          @if (entry.journalEntryId) {
+                            <a class="badge bg-success text-decoration-none" [routerLink]="['/accounting/journal-entries', entry.journalEntryId]"><i class="fa fa-check me-1"></i>{{ '::Booked' | abpLocalization }}</a>
+                          } @else {
+                            <span class="badge bg-success"><i class="fa fa-check me-1"></i>{{ '::Booked' | abpLocalization }}</span>
+                          }
+                          @if (entry.isDisposalEntry) {
+                            <span class="badge bg-light text-dark border ms-1">{{ '::UpToDisposal' | abpLocalization }}</span>
+                          }
                         } @else {
                           <span class="badge bg-secondary">{{ '::Pending' | abpLocalization }}</span>
                         }
@@ -318,6 +354,15 @@ export class AssetDetailComponent implements OnInit {
   private toaster = inject(ToasterService);
 
   asset = signal<AssetDto | null>(null);
+  isDisposing = signal(false);
+  /** Rows by date. A disposed asset is not depreciated any further, so its pending rows are left out. */
+  visibleSchedule = computed(() => {
+    const asset = this.asset();
+    const disposed = [AssetStatus.Sold, AssetStatus.Scrapped, AssetStatus.Capitalized].includes(asset?.status as AssetStatus);
+    return (asset?.schedule ?? [])
+      .filter(row => row.isBooked || !disposed)
+      .sort((a, b) => (a.scheduleDate ?? '').localeCompare(b.scheduleDate ?? ''));
+  });
   assetActivities = signal<AssetActivityDto[]>([]);
   assetMaintenance = signal<AssetMaintenanceDto | null>(null);
   maintenanceLogs = signal<AssetMaintenanceLogDto[]>([]);
@@ -326,6 +371,9 @@ export class AssetDetailComponent implements OnInit {
   private allAccounts: AccountDto[] = [];
   showSellForm = false;
   sellForm = { disposalDate: todayLocalDate(), amount: 0, settlementAccountId: '' };
+  readonly today = todayLocalDate();
+  showScrapForm = false;
+  scrapDate = todayLocalDate();
   showSplitForm = false;
   splitQty = 1;
   showActivityForm = false;
@@ -420,6 +468,7 @@ export class AssetDetailComponent implements OnInit {
     if ((s === 1 || s === 2 || s === 3) && (this.asset()?.assetQuantity ?? 1) > 1) {
       actions.push({ name: 'split', label: '::Split', icon: 'code-branch', color: 'info' });
     }
+    if (s === 1 || s === 2 || s === 3) actions.push({ name: 'adjust', label: '::AdjustValue', icon: 'scale-balanced', color: 'secondary' });
     if (s === 1 || s === 2 || s === 3) actions.push({ name: 'scrap', label: '::Scrap', icon: 'trash-can', color: 'warning' });
     if (s === 1 || s === 2 || s === 3) actions.push({ name: 'cancel', label: '::Cancel', icon: 'ban', color: 'danger' });
     if (s === 5) actions.push({ name: 'restore', label: '::Restore', icon: 'rotate-left', color: 'primary' });
@@ -440,16 +489,25 @@ export class AssetDetailComponent implements OnInit {
       case 'sell':
         this.sellForm = { disposalDate: today, amount: 0, settlementAccountId: '' };
         this.showSellForm = true;
+        this.showScrapForm = false;
+        break;
+      case 'adjust':
+        this.router.navigate(['/assets/value-adjustments/new'], { queryParams: { assetId: id } });
         break;
       case 'split':
         this.splitQty = 1;
         this.showSplitForm = true;
         break;
       case 'scrap':
-        this.service.scrap(id, today).subscribe({ next: reload, error: (err: any) => this.handleError(err) });
+        this.scrapDate = today;
+        this.showScrapForm = true;
+        this.showSellForm = false;
         break;
       case 'restore':
-        this.service.restore(id).subscribe({ next: reload, error: (err: any) => this.handleError(err) });
+        this.confirmation.warn('::AssetRestoreConfirmation', '::AreYouSure').subscribe(status => {
+          if (status !== Confirmation.Status.confirm) return;
+          this.service.restore(id).subscribe({ next: reload, error: (err: any) => this.handleError(err) });
+        });
         break;
       case 'cancel':
         this.confirmation.warn('::AssetCancelConfirmation', '::AreYouSure').subscribe(status => {
@@ -460,18 +518,43 @@ export class AssetDetailComponent implements OnInit {
     }
   }
 
+  confirmScrap(): void {
+    const id = this.asset()!.id!;
+    this.isDisposing.set(true);
+    this.service.scrap(id, this.scrapDate).subscribe({
+      next: () => {
+        this.isDisposing.set(false);
+        this.showScrapForm = false;
+        this.service.get(id).subscribe({
+          next: a => this.asset.set(a),
+          error: (err: any) => this.handleError(err),
+        });
+        this.loadActivities(id);
+      },
+      error: (err: any) => {
+        this.isDisposing.set(false);
+        this.handleError(err);
+      },
+    });
+  }
+
   confirmSell(): void {
     const id = this.asset()!.id!;
     const reload = () => this.service.get(id).subscribe({
       next: a => this.asset.set(a),
       error: (err: any) => this.handleError(err),
     });
+    this.isDisposing.set(true);
     this.service.sell(id, this.sellForm.disposalDate, this.sellForm.amount, this.sellForm.settlementAccountId || null).subscribe({
       next: () => {
+        this.isDisposing.set(false);
         this.showSellForm = false;
         reload();
       },
-      error: (err: any) => this.handleError(err),
+      error: (err: any) => {
+        this.isDisposing.set(false);
+        this.handleError(err);
+      },
     });
   }
 

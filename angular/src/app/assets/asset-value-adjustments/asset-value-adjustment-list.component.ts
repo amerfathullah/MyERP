@@ -7,13 +7,15 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { AssetValueAdjustmentService } from '../../proxy/assets/asset-value-adjustment.service';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { DocumentStatus } from '../../proxy/core/document-status.enum';
+import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import type { AssetValueAdjustmentDto } from '../../proxy/assets/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-asset-value-adjustment-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, PageModule, LocalizationPipe, PaginationComponent],
+  imports: [CommonModule, RouterLink, PageModule, LocalizationPipe, PaginationComponent, StatusBadgeComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::AssetValueAdjustments' | abpLocalization">
@@ -36,8 +38,10 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               </a>
             </div>
           } @else {
+            <div class="table-responsive">
             <table class="table table-hover mb-0">
               <thead><tr>
+                <th>{{ '::Number' | abpLocalization }}</th>
                 <th>{{ '::Asset' | abpLocalization }}</th>
                 <th>{{ '::Date' | abpLocalization }}</th>
                 <th class="text-end">{{ '::CurrentValue' | abpLocalization }}</th>
@@ -49,7 +53,14 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <tbody>
                 @for (adj of items(); track adj.id) {
                   <tr>
-                    <td>{{ adj.assetName || adj.assetId || '—' }}</td>
+                    <td class="fw-semibold">
+                      @if (adj.status === draft) {
+                        <a [routerLink]="['/assets/value-adjustments', adj.id, 'edit']">{{ adj.adjustmentNumber }}</a>
+                      } @else {
+                        {{ adj.adjustmentNumber }}
+                      }
+                    </td>
+                    <td><a [routerLink]="['/assets', adj.assetId]">{{ adj.assetName || '—' }}</a></td>
                     <td>{{ adj.date ? (adj.date | date:'dd/MM/yyyy') : '—' }}</td>
                     <td class="text-end">{{ adj.currentAssetValue | number:'1.2-2' }}</td>
                     <td class="text-end fw-semibold">{{ adj.newAssetValue | number:'1.2-2' }}</td>
@@ -59,16 +70,21 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                       {{ adj.differenceAmount | number:'1.2-2' }}
                     </td>
                     <td>
-                      <span class="badge"
-                        [class.bg-secondary]="adj.status === 0"
-                        [class.bg-success]="adj.status === 1"
-                        [class.bg-danger]="adj.status === 2">
-                        {{ adj.status === 0 ? 'Draft' : adj.status === 1 ? 'Submitted' : 'Cancelled' }}
-                      </span>
+                      <app-status-badge [status]="getStatusLabel(adj.status)" />
                     </td>
                     <td>
                       <div class="btn-group btn-group-sm">
-                        @if (adj.status === 0) {
+                        @if (adj.journalEntryId) {
+                          <a class="btn btn-outline-secondary" [title]="'::JournalEntry' | abpLocalization"
+                            [routerLink]="['/accounting/journal-entries', adj.journalEntryId]">
+                            <i class="fa fa-book"></i>
+                          </a>
+                        }
+                        @if (adj.status === draft) {
+                          <a class="btn btn-outline-primary" [title]="'::Edit' | abpLocalization"
+                            [routerLink]="['/assets/value-adjustments', adj.id, 'edit']">
+                            <i class="fa fa-edit"></i>
+                          </a>
                           <button class="btn btn-outline-success" [title]="'::Submit' | abpLocalization" (click)="submitAdj(adj)">
                             <i class="fa fa-check"></i>
                           </button>
@@ -76,7 +92,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                             <i class="fa fa-trash"></i>
                           </button>
                         }
-                        @if (adj.status === 1) {
+                        @if (adj.status === submitted) {
                           <button class="btn btn-outline-warning" [title]="'::Cancel' | abpLocalization" (click)="cancelAdj(adj)">
                             <i class="fa fa-times"></i>
                           </button>
@@ -87,6 +103,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 }
               </tbody>
             </table>
+            </div>
           }
         </div>
       </div>
@@ -101,6 +118,9 @@ export class AssetValueAdjustmentListComponent implements OnInit {
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
 
+  readonly draft = DocumentStatus.Draft;
+  readonly submitted = DocumentStatus.Submitted;
+
   items = signal<AssetValueAdjustmentDto[]>([]);
   totalCount = signal(0);
   isLoading = signal(false);
@@ -108,6 +128,10 @@ export class AssetValueAdjustmentListComponent implements OnInit {
   pageSize = 20;
 
   ngOnInit(): void { this.loadData(); }
+
+  getStatusLabel(status?: DocumentStatus): string {
+    return DocumentStatus[status ?? DocumentStatus.Draft] ?? 'Draft';
+  }
 
   loadData(): void {
     this.isLoading.set(true);
@@ -125,7 +149,7 @@ export class AssetValueAdjustmentListComponent implements OnInit {
     this.confirmation.warn('::SubmitConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
       this.service.submit(adj.id!).subscribe({
-        next: () => this.loadData(),
+        next: () => { this.toaster.success('::SuccessfullySubmitted'); this.loadData(); },
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
@@ -135,7 +159,7 @@ export class AssetValueAdjustmentListComponent implements OnInit {
     this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(adj.id!).subscribe({
-        next: () => this.loadData(),
+        next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
@@ -145,7 +169,7 @@ export class AssetValueAdjustmentListComponent implements OnInit {
     this.confirmation.warn('::DeleteConfirmationMessage', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
       this.service.delete(adj.id!).subscribe({
-        next: () => this.loadData(),
+        next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
       });
     });

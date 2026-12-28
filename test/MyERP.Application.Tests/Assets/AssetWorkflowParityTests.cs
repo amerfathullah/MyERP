@@ -286,7 +286,6 @@ public abstract class AssetWorkflowParityTests<TStartupModule> : MyERPApplicatio
             CompanyId = company.Id,
             AssetId = asset.Id,
             Date = new DateTime(2026, 4, 15),
-            CurrentAssetValue = 9500m,
             NewAssetValue = 8500m,
             DifferenceAccountId = Guid.Empty,
         }));
@@ -299,7 +298,6 @@ public abstract class AssetWorkflowParityTests<TStartupModule> : MyERPApplicatio
             CompanyId = company.Id,
             AssetId = asset.Id,
             Date = new DateTime(2026, 1, 15),
-            CurrentAssetValue = 9500m,
             NewAssetValue = 8500m,
             DifferenceAccountId = diffAccount.Id,
         }));
@@ -312,7 +310,6 @@ public abstract class AssetWorkflowParityTests<TStartupModule> : MyERPApplicatio
             CompanyId = company.Id,
             AssetId = asset.Id,
             Date = new DateTime(2026, 3, 15),
-            CurrentAssetValue = 9500m,
             NewAssetValue = 8500m,
             DifferenceAccountId = diffAccount.Id,
         }));
@@ -325,7 +322,6 @@ public abstract class AssetWorkflowParityTests<TStartupModule> : MyERPApplicatio
             CompanyId = company.Id,
             AssetId = asset.Id,
             Date = new DateTime(2026, 4, 15),
-            CurrentAssetValue = 9500m,
             NewAssetValue = 8500m,
             DifferenceAccountId = diffAccount.Id,
         });
@@ -334,7 +330,7 @@ public abstract class AssetWorkflowParityTests<TStartupModule> : MyERPApplicatio
         var fetched = await adjustmentAppService.GetAsync(created.Id);
         fetched.AssetName.ShouldBe("Laser Cutter");
 
-        var list = await adjustmentAppService.GetListAsync(new PagedAndSortedResultRequestDto { MaxResultCount = 50 });
+        var list = await adjustmentAppService.GetListAsync(new CompanyFilteredPagedRequestDto { MaxResultCount = 50 });
         list.Items.Single(x => x.Id == created.Id).AssetName.ShouldBe("Laser Cutter");
     }
 }

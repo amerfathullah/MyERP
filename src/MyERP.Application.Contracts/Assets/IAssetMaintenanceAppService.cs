@@ -13,5 +13,5 @@ public interface IAssetMaintenanceAppService :
         GetAssetMaintenanceListDto,
         CreateUpdateAssetMaintenanceDto>
 {
-    Task<AssetMaintenanceDto> GetByAssetAsync(Guid assetId);
+    Task<AssetMaintenanceDto?> GetByAssetAsync(Guid assetId);
 }

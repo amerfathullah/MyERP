@@ -70,6 +70,7 @@ public class MalaysianCoaSeeder : ITransientDependency
         await CreateAccount(companyId, "4100", "Sales Revenue", AccountType.Revenue, AccountSubType.OperatingRevenue, revenue.Id, tenantId);
         await CreateAccount(companyId, "4200", "Service Revenue", AccountType.Revenue, AccountSubType.OperatingRevenue, revenue.Id, tenantId);
         await CreateAccount(companyId, "4900", "Other Income", AccountType.Revenue, AccountSubType.OtherIncome, revenue.Id, tenantId);
+        await CreateAccount(companyId, "4910", "Gain/Loss on Asset Disposal", AccountType.Revenue, AccountSubType.OtherIncome, revenue.Id, tenantId);
 
         // Expenses
         var expenses = await CreateGroup(companyId, "5000", "Expenses", AccountType.Expense, null, tenantId);

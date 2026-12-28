@@ -90,16 +90,21 @@ public class AssetLifecycleManager : DomainService
             throw new BusinessException(MyERPDomainErrorCodes.AssetDisposalAccountMissing)
                 .WithData("assetName", asset.AssetName)
                 .WithData("accountField", "AssetCategoryAccount");
+        var company = await _companyRepository.GetAsync(asset.CompanyId);
+        // Clear the same account depreciation was credited to, or the asset leaves a balance behind.
+        var accumulatedDepreciationAccountId = accounts.AccumulatedDepreciationAccountId
+            ?? category!.AccumulatedDepreciationAccountId
+            ?? company.AccumulatedDepreciationAccountId;
+        var costCenterId = asset.CostCenterId ?? company.DefaultCostCenterId;
         var grossAssetValue = asset.GrossAssetValue;
         var accumulatedDepreciation = grossAssetValue - preDisposalValueAfterDepreciation;
         // Per ERPNext PR #47427 / commit 51ea33e743:
         // Do not mandate depreciation account for assets without depreciation.
-        if (accumulatedDepreciation != 0 && !accounts.AccumulatedDepreciationAccountId.HasValue)
+        if (accumulatedDepreciation != 0 && !accumulatedDepreciationAccountId.HasValue)
             throw new BusinessException(MyERPDomainErrorCodes.AssetDisposalAccountMissing)
                 .WithData("assetName", asset.AssetName)
                 .WithData("accountField", "AccumulatedDepreciationAccountId");
 
-        var company = await _companyRepository.GetAsync(asset.CompanyId);
         var profitAmount = disposalAmount - preDisposalValueAfterDepreciation;
         if (profitAmount != 0 && !company.DisposalAccountId.HasValue)
             throw new BusinessException(MyERPDomainErrorCodes.AssetDisposalAccountMissing)
@@ -128,19 +133,19 @@ public class AssetLifecycleManager : DomainService
         };
 
         je.AddLine(accounts.FixedAssetAccountId, grossAssetValue, isDebit: false,
-            description: "Asset disposal — remove original cost");
-        if (accumulatedDepreciation != 0 && accounts.AccumulatedDepreciationAccountId.HasValue)
-            je.AddLine(accounts.AccumulatedDepreciationAccountId.Value, accumulatedDepreciation, isDebit: true,
-                description: "Asset disposal — clear accumulated depreciation");
+            description: "Asset disposal — remove original cost", costCenterId: costCenterId);
+        if (accumulatedDepreciation != 0 && accumulatedDepreciationAccountId.HasValue)
+            je.AddLine(accumulatedDepreciationAccountId.Value, accumulatedDepreciation, isDebit: true,
+                description: "Asset disposal — clear accumulated depreciation", costCenterId: costCenterId);
         if (disposalAmount != 0)
             je.AddLine(settlementAccountId!.Value, disposalAmount, isDebit: true,
-                description: "Asset disposal — proceeds received");
+                description: "Asset disposal — proceeds received", costCenterId: costCenterId);
         if (profitAmount > 0)
             je.AddLine(company.DisposalAccountId!.Value, profitAmount, isDebit: false,
-                description: "Asset disposal — gain");
+                description: "Asset disposal — gain", costCenterId: costCenterId);
         else if (profitAmount < 0)
             je.AddLine(company.DisposalAccountId!.Value, -profitAmount, isDebit: true,
-                description: "Asset disposal — loss");
+                description: "Asset disposal — loss", costCenterId: costCenterId);
 
         je.Validate();
         je.Post();
@@ -346,14 +351,14 @@ public class AssetLifecycleManager : DomainService
         // Plain GetAsync(includeDetails: true) does not eager-load DepreciationDetails (no
         // AutoInclude configured) — every split silently copied zero finance-book/depreciation-
         // detail rows onto the new asset.
-        var existingAsset = (await _assetRepository.WithDetailsAsync(a => a.DepreciationDetails))
+        var existingAsset = (await _assetRepository.WithDetailsAsync(a => a.DepreciationDetails, a => a.DepreciationSchedule))
             .First(a => a.Id == assetId);
 
         if (splitQty >= existingAsset.AssetQuantity)
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", "Split Quantity must be less than Asset Quantity.");
 
-        if (existingAsset.Status is AssetStatus.Draft or AssetStatus.Cancelled or AssetStatus.Scrapped or AssetStatus.Sold)
+        if (existingAsset.Status is AssetStatus.Draft or AssetStatus.Cancelled or AssetStatus.Scrapped or AssetStatus.Sold or AssetStatus.Capitalized)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("from", existingAsset.Status.ToString())
                 .WithData("detail", "Only active submitted assets can be split.");
@@ -400,6 +405,8 @@ public class AssetLifecycleManager : DomainService
             DepreciationRate = existingAsset.DepreciationRate,
             FrequencyMonths = existingAsset.FrequencyMonths,
             AvailableForUseDate = existingAsset.AvailableForUseDate,
+            DepreciationStartDate = existingAsset.DepreciationStartDate,
+            OpeningNumberOfBookedDepreciations = existingAsset.OpeningNumberOfBookedDepreciations,
             ExpectedValueAfterUsefulLife = existingAsset.ExpectedValueAfterUsefulLife,
             Notes = $"Split from {existingAsset.AssetNumber}",
             SplitFromAssetId = existingAsset.Id
@@ -419,6 +426,7 @@ public class AssetLifecycleManager : DomainService
                 FinanceBookId = d.FinanceBookId,
                 Rate = d.Rate,
                 OpeningAccumulatedDepreciation = d.OpeningAccumulatedDepreciation,
+                OpeningNumberOfBookedDepreciations = d.OpeningNumberOfBookedDepreciations,
                 ValueAfterDepreciation = d.ValueAfterDepreciation,
                 ValueAdjustmentAmount = d.ValueAdjustmentAmount,
                 IsRateOfDepreciationEntered = d.IsRateOfDepreciationEntered || enteredRate,
@@ -429,6 +437,25 @@ public class AssetLifecycleManager : DomainService
         }
 
         newAsset.Submit();
+
+        // The split asset keeps its share of the depreciation already booked, per ERPNext
+        // update_depreciation_terms. Both assets then point at the same Journal Entry.
+        foreach (var row in existingAsset.DepreciationSchedule.Where(r => r.IsBooked))
+        {
+            var bookedRow = new DepreciationScheduleEntry(
+                Guid.NewGuid(), newAsset.Id, row.ScheduleDate, row.DepreciationAmount, row.AccumulatedDepreciation)
+            {
+                FinanceBookId = row.FinanceBookId,
+                ShiftFactorId = row.ShiftFactorId,
+                BaseDepreciationAmount = row.BaseDepreciationAmount,
+            };
+            if (row.JournalEntryId.HasValue)
+                bookedRow.Book(row.JournalEntryId.Value);
+            else
+                bookedRow.IsBooked = true;
+            newAsset.DepreciationSchedule.Add(bookedRow);
+        }
+
         newAsset.ApplySplitScale(splitScale, splitQty);
 
         // Scale existing asset
@@ -839,7 +866,77 @@ public class AssetLifecycleManager : DomainService
         Guid? financeBookId)
     {
         var dueRows = GetUnpostedDueDepreciationEntries(asset, adjustmentDate, financeBookId);
-        if (dueRows.Count == 0)
+        return await PostDepreciationRowsAsync(asset, dueRows, "prior to value adjustment");
+    }
+
+    /// <summary>
+    /// Charges depreciation up to the disposal date before the asset leaves the books, per ERPNext
+    /// <c>depreciate_asset</c>: rows due by then are posted on their own schedule date, and the days
+    /// elapsed since are posted as one pro-rata row on the disposal date. Without it the disposal entry
+    /// clears more accumulated depreciation than was ever booked. Covers every finance book.
+    /// Returns the number of depreciation entries posted.
+    /// </summary>
+    public async Task<int> PostDepreciationOnDisposalAsync(Asset asset, DateTime disposalDate)
+    {
+        if (!asset.CalculateDepreciation)
+            return 0;
+
+        var posted = 0;
+        foreach (var financeBookId in asset.DepreciationSchedule.Select(r => r.FinanceBookId).Distinct().ToList())
+        {
+            var (dueRows, partialAmount) = asset.GetPendingDepreciationUpTo(disposalDate, financeBookId);
+            posted += await PostDepreciationRowsAsync(asset, dueRows, "on disposal");
+
+            if (partialAmount > 0m)
+            {
+                var partialRow = asset.AddDisposalDepreciation(
+                    GuidGenerator.Create(), disposalDate, partialAmount, financeBookId);
+                posted += await PostDepreciationRowsAsync(asset, new[] { partialRow }, "on disposal");
+            }
+        }
+
+        return posted;
+    }
+
+    /// <summary>
+    /// Guards selling or scrapping an asset, per ERPNext <c>validate_asset_for_scrap</c> and
+    /// <c>validate_scrap_date</c>.
+    /// </summary>
+    public static void ValidateForDisposal(Asset asset, DateTime disposalDate)
+    {
+        if (asset.Status is AssetStatus.Draft or AssetStatus.WorkInProgress or AssetStatus.Cancelled)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        if (asset.Status is AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Capitalized)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Asset {asset.AssetName} is already {asset.Status}.");
+        }
+
+        if (disposalDate.Date < asset.PurchaseDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Disposal date cannot be before the purchase date {asset.PurchaseDate:yyyy-MM-dd}.");
+        }
+
+        var lastBooked = asset.GetLastBookedDepreciationDate();
+        if (asset.CalculateDepreciation && lastBooked.HasValue && disposalDate.Date < lastBooked.Value)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Asset cannot be disposed before the last depreciation entry dated {lastBooked.Value:yyyy-MM-dd}.");
+        }
+    }
+
+    /// <summary>
+    /// Posts one Journal Entry per schedule row on the row's own date, books the row and lowers the
+    /// value of its finance book.
+    /// </summary>
+    private async Task<int> PostDepreciationRowsAsync(
+        Asset asset,
+        IReadOnlyCollection<DepreciationScheduleEntry> rows,
+        string reason)
+    {
+        if (rows.Count == 0)
             return 0;
 
         var category = asset.AssetCategoryId.HasValue
@@ -868,11 +965,10 @@ public class AssetLifecycleManager : DomainService
             .Where(fy => fy.CompanyId == asset.CompanyId && !fy.IsClosed)
             .ToList();
 
-        var detail = asset.DepreciationDetails?.FirstOrDefault(d => d.FinanceBookId == financeBookId);
         var effectiveCostCenterId = asset.CostCenterId ?? company?.DefaultCostCenterId;
         var postedCount = 0;
 
-        foreach (var entry in dueRows)
+        foreach (var entry in rows)
         {
             var entryDay = entry.ScheduleDate.Date;
             var entryNextDay = entryDay == DateTime.MaxValue.Date ? DateTime.MaxValue : entryDay.AddDays(1);
@@ -888,6 +984,7 @@ public class AssetLifecycleManager : DomainService
             if (deprAmount <= 0m)
                 continue;
 
+            var detail = asset.DepreciationDetails?.FirstOrDefault(d => d.FinanceBookId == entry.FinanceBookId);
             var jeNumber = await _numberGenerator.GenerateAsync("JE", asset.CompanyId);
             var je = new JournalEntry(
                 GuidGenerator.Create(),
@@ -899,7 +996,7 @@ public class AssetLifecycleManager : DomainService
                 EntryNumber = jeNumber,
                 ReferenceType = "Asset",
                 ReferenceId = asset.Id,
-                Narration = $"Depreciation of {asset.AssetName} prior to value adjustment",
+                Narration = $"Depreciation of {asset.AssetName} {reason}",
             };
 
             je.AddLine(depExpenseAccountId.Value, deprAmount, isDebit: true,

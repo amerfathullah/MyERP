@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -56,7 +57,33 @@ public class AssetAppService : ApplicationService, IAssetAppService
     public async Task<AssetDto> GetAsync(Guid id)
     {
         var asset = await _assetRepository.GetAsync(id, includeDetails: true);
-        return _assetMapper.Map(asset);
+        var dto = _assetMapper.Map(asset);
+        await FillReferenceNamesAsync(new[] { dto });
+        return dto;
+    }
+
+    private async Task FillReferenceNamesAsync(IReadOnlyCollection<AssetDto> assets)
+    {
+        var categoryIds = assets.Where(a => a.AssetCategoryId.HasValue).Select(a => a.AssetCategoryId!.Value).Distinct().ToList();
+        if (categoryIds.Count > 0)
+        {
+            var names = (await AsyncExecuter.ToListAsync((await _categoryRepository.GetQueryableAsync())
+                    .Where(c => categoryIds.Contains(c.Id)).Select(c => new { c.Id, c.CategoryName })))
+                .ToDictionary(c => c.Id, c => c.CategoryName);
+            foreach (var asset in assets.Where(a => a.AssetCategoryId.HasValue))
+                asset.AssetCategoryName = names.GetValueOrDefault(asset.AssetCategoryId!.Value);
+        }
+
+        var costCenterIds = assets.Where(a => a.CostCenterId.HasValue).Select(a => a.CostCenterId!.Value).Distinct().ToList();
+        if (costCenterIds.Count > 0)
+        {
+            var costCenters = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.CostCenter, Guid>>();
+            var names = (await AsyncExecuter.ToListAsync((await costCenters.GetQueryableAsync())
+                    .Where(c => costCenterIds.Contains(c.Id)).Select(c => new { c.Id, c.Name })))
+                .ToDictionary(c => c.Id, c => c.Name);
+            foreach (var asset in assets.Where(a => a.CostCenterId.HasValue))
+                asset.CostCenterName = names.GetValueOrDefault(asset.CostCenterId!.Value);
+        }
     }
 
     public async Task<PagedResultDto<AssetDto>> GetListAsync(GetAssetListDto input)
@@ -104,7 +131,9 @@ public class AssetAppService : ApplicationService, IAssetAppService
         var items = await AsyncExecuter.ToListAsync(
             query.Skip(input.SkipCount).Take(input.MaxResultCount));
 
-        return new PagedResultDto<AssetDto>(totalCount, items.Select(_assetMapper.Map).ToList());
+        var dtos = items.Select(_assetMapper.Map).ToList();
+        await FillReferenceNamesAsync(dtos);
+        return new PagedResultDto<AssetDto>(totalCount, dtos);
     }
 
     [Authorize(MyERPPermissions.Assets.Create)]
@@ -482,11 +511,14 @@ public class AssetAppService : ApplicationService, IAssetAppService
         var asset = (await _assetRepository.WithDetailsAsync(a => a.DepreciationSchedule, a => a.DepreciationDetails))
             .First(a => a.Id == id);
 
+        await EnsureNoSubmittedValueAdjustmentAsync(asset);
+
         var bookedEntries = asset.DepreciationSchedule.Where(e => e.IsBooked && e.JournalEntryId.HasValue).ToList();
         if (bookedEntries.Count > 0)
         {
             var postingOrchestrator = LazyServiceProvider
                 .LazyGetRequiredService<Accounting.DomainServices.DocumentPostingOrchestrator>();
+            await EnsureDepreciationIsNotSharedAsync(asset, bookedEntries.Select(e => e.JournalEntryId!.Value).ToList());
             foreach (var entry in bookedEntries)
             {
                 await postingOrchestrator.ReverseGlForJournalEntryAsync(entry.JournalEntryId!.Value);
@@ -514,37 +546,53 @@ public class AssetAppService : ApplicationService, IAssetAppService
         return _assetMapper.Map(asset);
     }
 
+    /// <summary>
+    /// After a split both assets share the entries of the depreciation booked before it, so reversing
+    /// them for one asset would also remove the depreciation of the other.
+    /// </summary>
+    private async Task EnsureDepreciationIsNotSharedAsync(Asset asset, List<Guid> journalEntryIds)
+    {
+        var query = await _assetRepository.GetQueryableAsync();
+        var sharedWith = await AsyncExecuter.FirstOrDefaultAsync(query
+            .Where(a => a.Id != asset.Id && a.Status != AssetStatus.Cancelled
+                && a.DepreciationSchedule.Any(r =>
+                    r.JournalEntryId.HasValue && journalEntryIds.Contains(r.JournalEntryId.Value)))
+            .Select(a => a.AssetNumber));
+        if (sharedWith != null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Asset {asset.AssetName} cannot be cancelled, as its booked depreciation is shared with Asset {sharedWith} after a split. Scrap or sell it instead.");
+        }
+    }
+
+    /// <summary>
+    /// A submitted Asset Value Adjustment has its own revaluation entry, so it must be cancelled before
+    /// the asset, as ERPNext's submitted-link check enforces.
+    /// </summary>
+    private async Task EnsureNoSubmittedValueAdjustmentAsync(Asset asset)
+    {
+        var adjustmentRepository = LazyServiceProvider
+            .LazyGetRequiredService<IRepository<AssetValueAdjustment, Guid>>();
+        var query = await adjustmentRepository.GetQueryableAsync();
+        var number = await AsyncExecuter.FirstOrDefaultAsync(query
+            .Where(a => a.AssetId == asset.Id && a.Status == Core.DocumentStatus.Submitted)
+            .Select(a => a.AdjustmentNumber));
+        if (number != null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Cancel Asset Value Adjustment {number} before cancelling Asset {asset.AssetName}.");
+        }
+    }
+
     [Authorize(MyERPPermissions.Assets.Edit)]
     public async Task<AssetDto> SellAsync(Guid id, DateTime disposalDate, decimal amount, Guid? settlementAccountId)
     {
         var asset = await _assetRepository.GetAsync(id);
+        var gainLoss = await DisposeAsync(asset, disposalDate, amount, settlementAccountId, () => asset.Sell(disposalDate, amount));
 
-        var lifecycleManager = LazyServiceProvider.LazyGetRequiredService<MyERP.Assets.DomainServices.AssetLifecycleManager>();
-        var gainLoss = lifecycleManager.CalculateDisposalGainLoss(asset, disposalDate, amount);
-        var preDisposalValue = asset.SimulateBookValueAtDate(disposalDate);
-
-        asset.Sell(disposalDate, amount);
-
-        // Remove the asset from the books: CR Fixed Asset, DR Accumulated Depreciation,
-        // DR settlement account for proceeds, DR/CR Disposal Account for gain/loss.
-        // Without this, a sold asset's cost/accumulated-depreciation stayed on the balance
-        // sheet forever and the gain/loss on sale never hit the P&L.
-        await lifecycleManager.PostDisposalJournalEntryAsync(asset, amount, preDisposalValue, settlementAccountId);
-
-        await _assetRepository.UpdateAsync(asset);
-
-        var activity = new AssetActivity(
-            GuidGenerator.Create(),
-            asset.Id,
-            AssetActivityType.Sold,
+        await LogDisposalAsync(asset, AssetActivityType.Sold, disposalDate,
             $"Asset sold: {asset.AssetNumber}",
-            disposalDate,
-            $"Disposed for {amount:N2}, Gain/Loss: {gainLoss:N2}",
-            "Asset",
-            asset.Id.ToString(),
-            CurrentTenant.Id);
-
-        await _activityRepository.InsertAsync(activity);
+            $"Disposed for {amount:N2}, Gain/Loss: {gainLoss:N2}");
 
         return _assetMapper.Map(asset);
     }
@@ -552,34 +600,50 @@ public class AssetAppService : ApplicationService, IAssetAppService
     [Authorize(MyERPPermissions.Assets.Edit)]
     public async Task<AssetDto> ScrapAsync(Guid id, DateTime disposalDate)
     {
+        // "Today" is the user's local date, which can be a day ahead of UTC.
+        if (disposalDate.Date > DateTime.UtcNow.AddHours(14).Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Scrap date cannot be in the future.");
+        }
+
         var asset = await _assetRepository.GetAsync(id);
+        var gainLoss = await DisposeAsync(asset, disposalDate, 0m, settlementAccountId: null, () => asset.Scrap(disposalDate));
 
-        var lifecycleManager = LazyServiceProvider.LazyGetRequiredService<MyERP.Assets.DomainServices.AssetLifecycleManager>();
-        var gainLoss = lifecycleManager.CalculateDisposalGainLoss(asset, disposalDate, 0);
-        var preDisposalValue = asset.SimulateBookValueAtDate(disposalDate);
-
-        asset.Scrap(disposalDate);
-
-        // Remove the asset from the books: CR Fixed Asset, DR Accumulated Depreciation,
-        // DR Disposal Account for the full remaining book value (scrap proceeds are always 0).
-        await lifecycleManager.PostDisposalJournalEntryAsync(asset, 0, preDisposalValue, settlementAccountId: null);
-
-        await _assetRepository.UpdateAsync(asset);
-
-        var activity = new AssetActivity(
-            GuidGenerator.Create(),
-            asset.Id,
-            AssetActivityType.Scrapped,
+        await LogDisposalAsync(asset, AssetActivityType.Scrapped, disposalDate,
             $"Asset scrapped: {asset.AssetNumber}",
-            disposalDate,
-            $"Scrapped. Book value loss: {Math.Abs(gainLoss):N2}",
-            "Asset",
-            asset.Id.ToString(),
-            CurrentTenant.Id);
-
-        await _activityRepository.InsertAsync(activity);
+            $"Scrapped. Book value loss: {Math.Abs(gainLoss):N2}");
 
         return _assetMapper.Map(asset);
+    }
+
+    /// <summary>
+    /// Takes an asset off the books: depreciation up to the disposal date first, then CR Fixed Asset,
+    /// DR Accumulated Depreciation, DR settlement account for proceeds and DR/CR Disposal Account for
+    /// the loss or gain. Returns the gain (positive) or loss (negative).
+    /// </summary>
+    private async Task<decimal> DisposeAsync(
+        Asset asset, DateTime disposalDate, decimal amount, Guid? settlementAccountId, Action markDisposed)
+    {
+        AssetLifecycleManager.ValidateForDisposal(asset, disposalDate);
+
+        await _lifecycleManager.PostDepreciationOnDisposalAsync(asset, disposalDate);
+        var bookValue = asset.ValueAfterDepreciation;
+
+        markDisposed();
+        asset.DisposalJournalEntryId = await _lifecycleManager.PostDisposalJournalEntryAsync(
+            asset, amount, bookValue, settlementAccountId);
+        await _assetRepository.UpdateAsync(asset);
+
+        return amount - bookValue;
+    }
+
+    private async Task LogDisposalAsync(
+        Asset asset, AssetActivityType type, DateTime date, string subject, string details)
+    {
+        await _activityRepository.InsertAsync(new AssetActivity(
+            GuidGenerator.Create(), asset.Id, type, subject, date, details,
+            "Asset", asset.Id.ToString(), CurrentTenant.Id));
     }
 
     /// <summary>
@@ -587,16 +651,28 @@ public class AssetAppService : ApplicationService, IAssetAppService
     /// of the original — per the accounts-controller "immutable audit trail" rule) and restores
     /// the asset's pre-disposal status. Sale is not reversible this way — a sold asset has real
     /// external proceeds/counterparty, matching ERPNext's restore_asset (scrap-only).
+    /// Depreciation booked on its regular schedule date stays; only the pro-rata entry made for the
+    /// disposal is reversed with it.
     /// </summary>
     [Authorize(MyERPPermissions.Assets.Edit)]
     public async Task<AssetDto> RestoreAsync(Guid id)
     {
         var asset = await _assetRepository.GetAsync(id);
 
+        if (asset.Status != AssetStatus.Scrapped)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Asset {asset.AssetName} cannot be restored, as it is not scrapped.");
+        }
+
         var postingOrchestrator = LazyServiceProvider
             .LazyGetRequiredService<Accounting.DomainServices.DocumentPostingOrchestrator>();
-        await postingOrchestrator.ReverseGlForDocumentAsync("Asset", asset.Id);
+        foreach (var journalEntryId in await GetDisposalJournalEntryIdsAsync(asset))
+        {
+            await postingOrchestrator.ReverseGlForJournalEntryAsync(journalEntryId);
+        }
 
+        asset.RemoveDisposalDepreciation();
         asset.Restore();
         await _assetRepository.UpdateAsync(asset);
 
@@ -614,6 +690,41 @@ public class AssetAppService : ApplicationService, IAssetAppService
         await _activityRepository.InsertAsync(activity);
 
         return _assetMapper.Map(asset);
+    }
+
+    /// <summary>
+    /// Entries to reverse on restore. Depreciation entries share the Asset reference with the disposal
+    /// entry, so reversing by reference would also undo depreciation whose rows remain booked.
+    /// </summary>
+    private async Task<List<Guid>> GetDisposalJournalEntryIdsAsync(Asset asset)
+    {
+        var ids = asset.DepreciationSchedule
+            .Where(r => r.IsDisposalEntry && r.JournalEntryId.HasValue)
+            .Select(r => r.JournalEntryId!.Value)
+            .ToList();
+
+        if (asset.DisposalJournalEntryId.HasValue)
+        {
+            ids.Add(asset.DisposalJournalEntryId.Value);
+            return ids;
+        }
+
+        // Assets scrapped before DisposalJournalEntryId existed: everything posted against the asset
+        // that is not one of its depreciation rows. Already reversed entries are skipped on reversal.
+        var bookedIds = asset.DepreciationSchedule
+            .Where(r => r.JournalEntryId.HasValue)
+            .Select(r => r.JournalEntryId!.Value)
+            .ToList();
+        var journalRepository = LazyServiceProvider
+            .LazyGetRequiredService<IRepository<Accounting.Entities.JournalEntry, Guid>>();
+        var query = await journalRepository.GetQueryableAsync();
+        ids.AddRange(await AsyncExecuter.ToListAsync(query
+            .Where(j => j.ReferenceType == "Asset" && j.ReferenceId == asset.Id
+                && j.Status == Core.DocumentStatus.Posted
+                && j.ReversalOfId == null
+                && !bookedIds.Contains(j.Id))
+            .Select(j => j.Id)));
+        return ids;
     }
 
     public async Task<AssetCategoryDto[]> GetCategoriesAsync()

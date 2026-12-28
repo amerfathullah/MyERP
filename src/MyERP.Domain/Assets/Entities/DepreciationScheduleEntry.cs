@@ -31,6 +31,12 @@ public class DepreciationScheduleEntry : FullAuditedEntity<Guid>
     /// </summary>
     public decimal BaseDepreciationAmount { get; set; }
 
+    /// <summary>
+    /// True for the pro-rata row booked when the asset was sold or scrapped between two schedule dates.
+    /// Restoring the asset reverses and removes it.
+    /// </summary>
+    public bool IsDisposalEntry { get; set; }
+
     protected DepreciationScheduleEntry() { }
 
     public DepreciationScheduleEntry(Guid id, Guid assetId, DateTime scheduleDate,

@@ -60,6 +60,18 @@
     "EditLandedCostVoucher": "Sunting Baucar Kos Mendarat",
     "ReceiptItems": "Item Penerimaan",
     "AddCharge": "Tambah Caj",
-    "EnterExchangeRate": "Masukkan kadar pertukaran bagi setiap caj dalam mata wang asing."
+    "EnterExchangeRate": "Masukkan kadar pertukaran bagi setiap caj dalam mata wang asing.",
+    "DifferenceAccount": "Akaun Perbezaan",
+    "DifferenceAccountHint": "Rizab penilaian semula bagi kenaikan, belanja rosot nilai bagi penurunan",
+    "DueDepreciationDeducted": "Tolak susut nilai yang perlu dicatat sehingga tarikh ini",
+    "LastDepreciationDate": "Catatan susut nilai terakhir",
+    "EditAssetValueAdjustment": "Edit Pelarasan Nilai Aset",
+    "AdjustValue": "Laras Nilai",
+    "ValueAdjustmentAmount": "Pelarasan Nilai",
+    "GrossAssetValue": "Nilai Kasar Aset",
+    "DisposalAccount": "Akaun Untung/Rugi Pelupusan Aset",
+    "ScrapHint": "Susut nilai sehingga tarikh ini dicatat dahulu. Baki nilai buku dicatat sebagai kerugian.",
+    "UpToDisposal": "Sehingga pelupusan",
+    "AssetRestoreConfirmation": "Tindakan ini membalikkan catatan pelupusan dan mengembalikan aset untuk digunakan. Teruskan?"
   }
 }

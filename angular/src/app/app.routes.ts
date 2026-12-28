@@ -5370,6 +5370,13 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.AssetValueAdjustments.Create' },
   },
   {
+    path: 'assets/value-adjustments/:id/edit',
+    loadComponent: () => import('./assets/asset-value-adjustments/asset-value-adjustment-form.component').then(c => c.AssetValueAdjustmentFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.AssetValueAdjustments.Edit' },
+  },
+  {
     path: 'assets/reports/fixed-asset-register',
     loadComponent: () => import('./assets/reports/fixed-asset-register/fixed-asset-register.component').then(c => c.FixedAssetRegisterComponent),
     canActivate: [authGuard, permissionGuard],

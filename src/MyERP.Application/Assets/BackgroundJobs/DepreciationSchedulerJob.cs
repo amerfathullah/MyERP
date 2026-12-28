@@ -243,7 +243,8 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
                         }
                         else if (asset.Status is AssetStatus.Submitted or AssetStatus.PartiallyDepreciated)
                         {
-                            asset.MarkPartiallyDepreciated();
+                            // Fully depreciated once the salvage value is reached, not only at zero.
+                            asset.RecalculateStatus();
                         }
                     }
 

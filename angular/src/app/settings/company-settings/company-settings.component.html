@@ -177,6 +177,13 @@
               </select>
             </div>
             <div class="col-md-6 mb-3">
+              <label class="form-label">{{ '::DisposalAccount' | abpLocalization }}</label>
+              <select class="form-select" formControlName="disposalAccountId">
+                <option value="">—</option>
+                @for (a of accounts(); track a.id) { <option [value]="a.id">{{ a.accountCode }} - {{ a.accountName }}</option> }
+              </select>
+            </div>
+            <div class="col-md-6 mb-3">
               <label class="form-label">{{ '::ExchangeGainLossAccount' | abpLocalization }}</label>
               <select class="form-select" formControlName="exchangeGainLossAccountId">
                 <option value="">—</option>

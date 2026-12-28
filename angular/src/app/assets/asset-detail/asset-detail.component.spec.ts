@@ -221,7 +221,19 @@ describe('AssetDetailComponent Logic', () => {
       expect(toasterMock.error).toHaveBeenCalledWith('Asset submit failed');
 
       comp.onAction('scrap');
+      expect(assetServiceMock.scrap).not.toHaveBeenCalled();
+      comp.scrapDate = '2026-03-16';
+      comp.confirmScrap();
+      expect(assetServiceMock.scrap).toHaveBeenCalledWith('asset-1', '2026-03-16');
       expect(toasterMock.error).toHaveBeenCalledWith('Asset scrap failed');
+      expect(comp.isDisposing()).toBe(false);
+
+      const row = (id: string, scheduleDate: string, isBooked: boolean) => ({ id, scheduleDate, isBooked });
+      const schedule = [row('feb', '2026-02-01', true), row('apr', '2026-04-01', false), row('upTo', '2026-03-16', true)];
+      comp.asset.set({ id: 'asset-1', status: 2, schedule } as any);
+      expect(comp.visibleSchedule().map(r => r.id)).toEqual(['feb', 'upTo', 'apr']);
+      comp.asset.set({ id: 'asset-1', status: 5, schedule } as any);
+      expect(comp.visibleSchedule().map(r => r.id)).toEqual(['feb', 'upTo']);
 
       comp.onAction('restore');
       expect(toasterMock.error).toHaveBeenCalledWith('Asset restore failed');

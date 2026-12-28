@@ -276,6 +276,7 @@ public class AssetTests
             OpeningNumberOfBookedDepreciations = 4,
             OpeningAccumulatedDepreciation = 4000m
         };
+        asset.GenerateDepreciationSchedule();
 
         // Before start date: purchase amount minus opening accumulated = 9200
         asset.SimulateBookValueAtDate(new DateTime(2026, 1, 1)).ShouldBe(9200m);

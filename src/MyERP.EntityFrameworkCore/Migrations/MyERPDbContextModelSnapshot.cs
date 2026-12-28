@@ -5827,7 +5827,7 @@ namespace MyERP.Migrations
                         .HasColumnType("integer");
 
                     b.Property<decimal>("DepreciationRate")
-                        .HasColumnType("decimal(5,2)");
+                        .HasColumnType("decimal(9,4)");
 
                     b.Property<DateTime?>("DepreciationStartDate")
                         .HasColumnType("timestamp without time zone");
@@ -5837,6 +5837,9 @@ namespace MyERP.Migrations
 
                     b.Property<DateTime?>("DisposalDate")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("DisposalJournalEntryId")
+                        .HasColumnType("uuid");
 
                     b.Property<decimal>("ExpectedValueAfterUsefulLife")
                         .HasColumnType("numeric");
@@ -5862,6 +5865,9 @@ namespace MyERP.Migrations
                         .HasColumnName("IsDeleted");
 
                     b.Property<bool>("IsFullyDepreciated")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsRateOfDepreciationEntered")
                         .HasColumnType("boolean");
 
                     b.Property<Guid?>("ItemId")
@@ -5925,6 +5931,9 @@ namespace MyERP.Migrations
 
                     b.Property<int>("UsefulLifeMonths")
                         .HasColumnType("integer");
+
+                    b.Property<decimal>("ValueAdjustmentAmount")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("ValueAfterDepreciation")
                         .HasColumnType("decimal(18,2)");
@@ -6401,6 +6410,9 @@ namespace MyERP.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("IsDeleted");
 
+                    b.Property<bool>("IsRateOfDepreciationEntered")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime?>("LastModificationTime")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("LastModificationTime");
@@ -6423,6 +6435,9 @@ namespace MyERP.Migrations
 
                     b.Property<int>("TotalNumberOfDepreciations")
                         .HasColumnType("integer");
+
+                    b.Property<decimal>("ValueAdjustmentAmount")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("ValueAfterDepreciation")
                         .HasColumnType("decimal(18,2)");
@@ -7254,6 +7269,9 @@ namespace MyERP.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
                         .HasColumnName("IsDeleted");
+
+                    b.Property<bool>("IsDisposalEntry")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid?>("JournalEntryId")
                         .HasColumnType("uuid");

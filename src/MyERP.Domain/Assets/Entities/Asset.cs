@@ -37,7 +37,6 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public decimal TotalAssetCost => PurchaseAmount + AdditionalCost;
 
     /// <summary>Cumulative revaluation/impairment adjustment amount (PR #61459 / #61462).</summary>
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public decimal ValueAdjustmentAmount { get; set; }
 
     /// <summary>Gross asset value including revaluation/impairment adjustments (PR #61462).</summary>
@@ -45,7 +44,6 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public decimal GrossAssetValue => TotalAssetCost + ValueAdjustmentAmount;
 
     /// <summary>Whether the WDV rate of depreciation was entered manually rather than derived from salvage value (PR #61473).</summary>
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public bool IsRateOfDepreciationEntered { get; set; }
 
     /// <summary>Asset quantity (default: 1). Multiple quantity assets can be split.</summary>
@@ -151,6 +149,9 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
     // Disposal
     public DateTime? DisposalDate { get; set; }
     public decimal? DisposalAmount { get; set; }
+
+    /// <summary>Journal Entry that removed the asset from the books (ERPNext <c>journal_entry_for_scrap</c>).</summary>
+    public Guid? DisposalJournalEntryId { get; set; }
 
     public string? Notes { get; set; }
 
@@ -396,6 +397,7 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         DisposalDate = null;
         DisposalAmount = null;
+        DisposalJournalEntryId = null;
         Status = AssetStatus.Submitted;
         RecalculateStatus();
     }
@@ -411,6 +413,7 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         DisposalDate = null;
         DisposalAmount = null;
+        DisposalJournalEntryId = null;
         Status = AssetStatus.Submitted;
         RecalculateStatus();
     }
@@ -622,7 +625,8 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         var initialBookValue = TotalAssetCost - OpeningAccumulatedDepreciation;
         var derivedInitialRate = CalculateWrittenDownValueRate(initialBookValue, ExpectedValueAfterUsefulLife, UsefulLifeMonths);
-        return Math.Round(DepreciationRate, 4) != derivedInitialRate;
+        // Rates saved before the column was widened hold 2 decimals, so compare at that precision.
+        return Math.Round(DepreciationRate, 2) != Math.Round(derivedInitialRate, 2);
     }
 
     /// <summary>
@@ -708,11 +712,14 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
         var remainingPeriods = totalPeriods - previouslyBookedCount;
         if (remainingPeriods <= 0) return;
 
-        var periodsToDepreciate = totalPeriods - OpeningNumberOfBookedDepreciations;
-        if (periodsToDepreciate <= 0) return;
-
         var accumulated = bookedEntries.Count > 0 ? bookedEntries[^1].AccumulatedDepreciation : OpeningAccumulatedDepreciation;
         var bookValue = GrossAssetValue - accumulated;
+
+        // Per ERPNext get_fixed_depr_amount: spread what is still depreciable over the periods still
+        // pending. Dividing the whole cost by all periods ends the schedule early after a write-down
+        // and leaves a balloon in the last row after a write-up.
+        var pendingDepreciable = Math.Max(bookValue - ExpectedValueAfterUsefulLife, 0);
+        var pendingFrom = bookedEntries.Count > 0 ? bookedEntries[^1].ScheduleDate : startDate;
 
         var useLastDay = (DepreciationStartDate.HasValue && DepreciationStartDate.Value.Day == DateTime.DaysInMonth(DepreciationStartDate.Value.Year, DepreciationStartDate.Value.Month))
             || (startDate.Day == DateTime.DaysInMonth(startDate.Year, startDate.Month));
@@ -730,7 +737,7 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
             }
             else
             {
-                amount = CalculateDepreciationAmount(depreciableAmount, remainingDepreciable, periodsToDepreciate, totalPeriods, k, startDate);
+                amount = CalculateDepreciationAmount(pendingDepreciable, remainingDepreciable, remainingPeriods, totalPeriods, k, pendingFrom);
                 amount = Math.Min(amount, remainingDepreciable); // never exceed remaining depreciable value
             }
 
@@ -769,74 +776,136 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
-    /// Simulates book value as of an arbitrary date (typically a disposal date) WITHOUT
-    /// mutating the real schedule — replicates GenerateDepreciationSchedule's period-by-period
-    /// logic up to asOfDate, prorating the final partial period by elapsed-vs-total days within
-    /// it. Per ERPNext get_value_after_depreciation_on_disposal_date: disposal gain/loss should
-    /// use this instead of the last-booked entry's ValueAfterDepreciation, which can be stale
-    /// by however long it's been since the depreciation scheduler last ran (up to a full period).
+    /// Book value on <paramref name="asOfDate"/> without changing the schedule: the value after the
+    /// last booked row, less every pending row due by that date and the elapsed days of the next one.
+    /// Per ERPNext get_value_after_depreciation_on_disposal_date, the stored ValueAfterDepreciation can
+    /// be stale by up to a full period, depending on when the depreciation scheduler last ran.
     /// </summary>
     public decimal SimulateBookValueAtDate(DateTime asOfDate)
     {
-        // Per ERPNext get_value_after_depreciation_on_disposal_date: an asset that doesn't
-        // calculate depreciation has no schedule to simulate — use the stored value as-is.
+        // An asset that doesn't calculate depreciation has no schedule to simulate.
         if (!CalculateDepreciation || UsefulLifeMonths <= 0)
             return ValueAfterDepreciation;
 
-        var startDate = AvailableForUseDate ?? PurchaseDate;
-        if (asOfDate <= startDate)
-            return GrossAssetValue - OpeningAccumulatedDepreciation;
+        var bookId = GetDefaultDepreciationDetail()?.FinanceBookId;
+        var lastBooked = GetScheduleRows(bookId).LastOrDefault(e => e.IsBooked);
+        var bookValue = GrossAssetValue - (lastBooked?.AccumulatedDepreciation ?? OpeningAccumulatedDepreciation);
+        var (dueRows, partialAmount) = GetPendingDepreciationUpTo(asOfDate, bookId);
 
-        var bookedEntries = DepreciationSchedule.Where(e => e.IsBooked).OrderBy(e => e.ScheduleDate).ToList();
-        var depreciableAmount = GrossAssetValue - ExpectedValueAfterUsefulLife - OpeningAccumulatedDepreciation;
-        var totalPeriods = FrequencyMonths > 0 ? UsefulLifeMonths / FrequencyMonths : 0;
-        if (totalPeriods <= 0 || depreciableAmount <= 0) return ValueAfterDepreciation;
+        return bookValue - dueRows.Sum(r => r.DepreciationAmount) - partialAmount;
+    }
 
-        var previouslyBookedCount = bookedEntries.Count + OpeningNumberOfBookedDepreciations;
-        var remainingPeriods = totalPeriods - previouslyBookedCount;
-        if (remainingPeriods <= 0) return ValueAfterDepreciation;
+    /// <summary>
+    /// Pending depreciation of one finance book up to <paramref name="date"/>: the rows due by then, and
+    /// the share of the following row for the days already elapsed in its period.
+    /// </summary>
+    public (List<DepreciationScheduleEntry> DueRows, decimal PartialAmount) GetPendingDepreciationUpTo(
+        DateTime date,
+        Guid? financeBookId)
+    {
+        var day = date.Date;
+        var rows = GetScheduleRows(financeBookId);
+        var dueRows = rows.Where(r => !r.IsBooked && r.ScheduleDate.Date <= day).ToList();
 
-        var periodsToDepreciate = totalPeriods - OpeningNumberOfBookedDepreciations;
-        if (periodsToDepreciate <= 0) return ValueAfterDepreciation;
+        var nextIndex = rows.FindIndex(r => !r.IsBooked && r.ScheduleDate.Date > day);
+        if (nextIndex < 0)
+            return (dueRows, 0m);
 
-        var accumulated = bookedEntries.Count > 0 ? bookedEntries[^1].AccumulatedDepreciation : OpeningAccumulatedDepreciation;
-        var bookValue = GrossAssetValue - accumulated;
+        var next = rows[nextIndex];
+        var periodStart = nextIndex > 0
+            ? rows[nextIndex - 1].ScheduleDate.Date
+            : GetFirstPeriodStart(next.ScheduleDate.Date, financeBookId);
 
-        var useLastDay = (DepreciationStartDate.HasValue && DepreciationStartDate.Value.Day == DateTime.DaysInMonth(DepreciationStartDate.Value.Year, DepreciationStartDate.Value.Month))
-            || (startDate.Day == DateTime.DaysInMonth(startDate.Year, startDate.Month));
+        var periodDays = (next.ScheduleDate.Date - periodStart).Days;
+        var elapsedDays = (day - periodStart).Days;
+        if (periodDays <= 0 || elapsedDays <= 0)
+            return (dueRows, 0m);
 
-        var periodStart = bookedEntries.Count > 0
-            ? bookedEntries[^1].ScheduleDate
-            : (DepreciationStartDate.HasValue ? DepreciationStartDate.Value.AddMonths(-FrequencyMonths) : startDate.AddMonths(previouslyBookedCount * FrequencyMonths));
+        var partial = Math.Round(
+            next.DepreciationAmount * elapsedDays / periodDays, 2, MidpointRounding.AwayFromZero);
+        return (dueRows, Math.Min(partial, next.DepreciationAmount));
+    }
 
-        for (int k = 0; k < remainingPeriods; k++)
+    /// <summary>Last day before the first scheduled period, i.e. the day depreciation has not started yet.</summary>
+    private DateTime GetFirstPeriodStart(DateTime firstScheduleDate, Guid? financeBookId)
+    {
+        var detail = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == financeBookId);
+        var frequency = detail is { FrequencyOfDepreciation: > 0 } ? detail.FrequencyOfDepreciation : FrequencyMonths;
+
+        var regularStart = firstScheduleDate.AddMonths(-frequency);
+        if (firstScheduleDate.Day == DateTime.DaysInMonth(firstScheduleDate.Year, firstScheduleDate.Month))
         {
-            var scheduleDate = GetScheduleDate(startDate, previouslyBookedCount, k, useLastDay, bookedEntries);
-            var remainingDepreciable = Math.Max(bookValue - ExpectedValueAfterUsefulLife, 0);
-            var fullPeriodAmount = k == remainingPeriods - 1
-                ? remainingDepreciable
-                : Math.Min(CalculateDepreciationAmount(depreciableAmount, remainingDepreciable, periodsToDepreciate, totalPeriods, k, startDate), remainingDepreciable);
-
-            if (fullPeriodAmount <= 0) break;
-
-            if (scheduleDate > asOfDate)
-            {
-                // asOfDate falls mid-period — prorate by elapsed days within this period only.
-                var periodDays = (scheduleDate - periodStart).TotalDays;
-                var elapsedDays = (asOfDate - periodStart).TotalDays;
-                if (periodDays > 0 && elapsedDays > 0)
-                {
-                    var prorated = Math.Round(fullPeriodAmount * (decimal)(elapsedDays / periodDays), 2);
-                    bookValue -= Math.Min(prorated, remainingDepreciable);
-                }
-                break;
-            }
-
-            bookValue -= fullPeriodAmount;
-            periodStart = scheduleDate;
+            regularStart = new DateTime(
+                regularStart.Year, regularStart.Month, DateTime.DaysInMonth(regularStart.Year, regularStart.Month));
         }
 
-        return Math.Max(bookValue, ExpectedValueAfterUsefulLife);
+        // Periods booked before the asset was imported are already covered by the opening depreciation.
+        var openingPeriods = detail?.OpeningNumberOfBookedDepreciations ?? OpeningNumberOfBookedDepreciations;
+        if (openingPeriods > 0)
+            return regularStart;
+
+        var dayBeforeUse = (AvailableForUseDate ?? PurchaseDate).Date.AddDays(-1);
+        return dayBeforeUse > regularStart ? dayBeforeUse : regularStart;
+    }
+
+    private List<DepreciationScheduleEntry> GetScheduleRows(Guid? financeBookId) =>
+        DepreciationSchedule
+            .Where(r => r.FinanceBookId == financeBookId)
+            .OrderBy(r => r.ScheduleDate)
+            .ToList();
+
+    private AssetDepreciationDetail? GetDefaultDepreciationDetail() =>
+        DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == null) ?? DepreciationDetails.FirstOrDefault();
+
+    /// <summary>Date of the last booked depreciation row, optionally limited to one finance book.</summary>
+    public DateTime? GetLastBookedDepreciationDate(Guid? financeBookId = null)
+    {
+        var booked = DepreciationSchedule
+            .Where(r => r.IsBooked && (financeBookId == null || r.FinanceBookId == financeBookId))
+            .ToList();
+        return booked.Count > 0 ? booked.Max(r => r.ScheduleDate).Date : null;
+    }
+
+    /// <summary>
+    /// Adds the row that charges depreciation from the last schedule date up to the disposal date.
+    /// Pending rows stay in place, so <see cref="RemoveDisposalDepreciation"/> brings back the exact schedule.
+    /// </summary>
+    public DepreciationScheduleEntry AddDisposalDepreciation(
+        Guid entryId, DateTime disposalDate, decimal amount, Guid? financeBookId)
+    {
+        var lastBooked = GetScheduleRows(financeBookId).LastOrDefault(r => r.IsBooked);
+        var opening = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == financeBookId)
+            ?.OpeningAccumulatedDepreciation ?? OpeningAccumulatedDepreciation;
+
+        var entry = new DepreciationScheduleEntry(
+            entryId, Id, disposalDate.Date, amount, (lastBooked?.AccumulatedDepreciation ?? opening) + amount)
+        {
+            FinanceBookId = financeBookId,
+            IsDisposalEntry = true,
+        };
+        DepreciationSchedule.Add(entry);
+        return entry;
+    }
+
+    /// <summary>
+    /// Drops the rows added on disposal and gives their amount back to the book value. The caller must
+    /// reverse their Journal Entries first. Rows booked on their regular schedule date stay booked, per
+    /// ERPNext reverse_depreciation_entry_made_on_disposal.
+    /// </summary>
+    public void RemoveDisposalDepreciation()
+    {
+        foreach (var entry in DepreciationSchedule.Where(e => e.IsDisposalEntry).ToList())
+        {
+            var detail = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == entry.FinanceBookId);
+            if (detail != null)
+                detail.ValueAfterDepreciation += entry.DepreciationAmount;
+            else
+                ValueAfterDepreciation += entry.DepreciationAmount;
+
+            DepreciationSchedule.Remove(entry);
+        }
+
+        SyncValueAfterDepreciation();
     }
 
     private decimal CalculateDepreciationAmount(decimal depreciableAmount, decimal bookValue, int periodsToDepreciate, int totalPeriods, int periodIndex, DateTime startDate)
@@ -922,6 +991,12 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
         ValueAfterDepreciation = defaultDetail.ValueAfterDepreciation;
     }
 
+    /// <summary>
+    /// Applies a revaluation or impairment and rebuilds the pending schedule. When
+    /// <paramref name="differenceAmount"/> is given it is added to the current value, as in ERPNext
+    /// update_asset_value_after_depreciation: on cancellation, depreciation booked since the adjustment
+    /// must stay deducted. <paramref name="newValue"/> is only used without a difference.
+    /// </summary>
     public void ApplyValueAdjustment(decimal newValue, Guid? financeBookId = null, decimal? differenceAmount = null)
     {
         var wasEnteredRate = IsEnteredDepreciationRate();
@@ -939,7 +1014,7 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
             {
                 var diff = differenceAmount ?? (newValue - detail.ValueAfterDepreciation);
                 detail.ValueAdjustmentAmount += diff;
-                detail.ValueAfterDepreciation = newValue;
+                detail.ValueAfterDepreciation += diff;
 
                 if (ReferenceEquals(detail, defaultDetail))
                 {
@@ -970,7 +1045,7 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         var headerDiff = differenceAmount ?? (newValue - ValueAfterDepreciation);
         ValueAdjustmentAmount += headerDiff;
-        ValueAfterDepreciation = newValue;
+        ValueAfterDepreciation += headerDiff;
 
         RecalculateWdvRateOnReschedule(wasEnteredRate);
         GenerateDepreciationSchedule();
@@ -1099,12 +1174,16 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status is AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Cancelled or AssetStatus.Draft or AssetStatus.Capitalized or AssetStatus.WorkInProgress)
             return;
 
-        if (ValueAfterDepreciation <= 0)
+        // Per ERPNext Asset.get_status: nothing is left to depreciate once the salvage value is reached.
+        var floor = CalculateDepreciation ? Math.Max(ExpectedValueAfterUsefulLife, 0m) : 0m;
+        if (ValueAfterDepreciation <= floor)
             Status = AssetStatus.FullyDepreciated;
         else if (ValueAfterDepreciation < TotalAssetCost)
             Status = AssetStatus.PartiallyDepreciated;
         else
             Status = AssetStatus.Submitted;
+
+        IsFullyDepreciated = Status == AssetStatus.FullyDepreciated;
     }
 
     public void UpdateLocationAndCustodian(string? location, Guid? custodianEmployeeId, Guid? locationId = null)
@@ -1140,8 +1219,33 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
             detail.ExpectedValueAfterUsefulLife = Math.Round(detail.ExpectedValueAfterUsefulLife * scalingFactor, 2);
         }
 
-        DepreciationSchedule.Clear();
-        GenerateDepreciationSchedule();
+        // Booked rows are already in the ledger: scale them, so only the pending part is rebuilt. Dropping
+        // them would make the depreciation scheduler post the same periods again.
+        foreach (var bookRows in DepreciationSchedule.Where(r => r.IsBooked).GroupBy(r => r.FinanceBookId))
+        {
+            var accumulated = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == bookRows.Key)
+                ?.OpeningAccumulatedDepreciation ?? OpeningAccumulatedDepreciation;
+            foreach (var row in bookRows.OrderBy(r => r.ScheduleDate))
+            {
+                row.DepreciationAmount = Math.Round(row.DepreciationAmount * scalingFactor, 2);
+                row.BaseDepreciationAmount = Math.Round(row.BaseDepreciationAmount * scalingFactor, 2);
+                accumulated += row.DepreciationAmount;
+                row.AccumulatedDepreciation = accumulated;
+            }
+        }
+
+        DepreciationSchedule.RemoveAll(r => !r.IsBooked);
+        if (DepreciationDetails.Count == 0)
+        {
+            GenerateDepreciationSchedule();
+        }
+        else
+        {
+            foreach (var detail in DepreciationDetails)
+                RescheduleDepreciationForFinanceBook(detail);
+        }
+
+        RecalculateStatus();
     }
 
     /// <summary>

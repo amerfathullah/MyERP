@@ -80,6 +80,12 @@ export interface AssetCategoryDto extends FullAuditedEntityDto<string> {
   accounts?: AssetCategoryAccountDto[];
 }
 
+export interface AssetCurrentValueDto {
+  currentAssetValue?: number;
+  dueDepreciation?: number;
+  lastDepreciationDate?: string | null;
+}
+
 export interface AssetDepreciationLedgerReportDto {
   companyId?: string;
   fromDate?: string;
@@ -191,11 +197,14 @@ export interface AssetDto extends FullAuditedEntityDto<string> {
   depreciationStartDate?: string | null;
   expectedValueAfterUsefulLife?: number;
   valueAfterDepreciation?: number;
+  valueAdjustmentAmount?: number;
+  grossAssetValue?: number;
   isFullyDepreciated?: boolean;
   isCompositeAsset?: boolean;
   isCompositeComponent?: boolean;
   disposalDate?: string | null;
   disposalAmount?: number | null;
+  disposalJournalEntryId?: string | null;
   notes?: string | null;
   schedule?: DepreciationScheduleDto[];
 }
@@ -395,6 +404,7 @@ export interface AssetValueAdjustmentDto extends FullAuditedEntityDto<string> {
   companyId?: string;
   assetId?: string;
   assetName?: string | null;
+  assetNumber?: string | null;
   financeBookId?: string | null;
   date?: string;
   currentAssetValue?: number;
@@ -661,7 +671,6 @@ export interface CreateUpdateAssetValueAdjustmentDto {
   assetId?: string;
   financeBookId?: string | null;
   date?: string;
-  currentAssetValue?: number;
   newAssetValue?: number;
   differenceAccountId?: string;
   costCenterId?: string | null;
@@ -724,6 +733,8 @@ export interface DepreciationScheduleDto extends EntityDto<string> {
   depreciationAmount?: number;
   accumulatedDepreciation?: number;
   isBooked?: boolean;
+  journalEntryId?: string | null;
+  isDisposalEntry?: boolean;
   shiftFactorId?: string | null;
 }
 

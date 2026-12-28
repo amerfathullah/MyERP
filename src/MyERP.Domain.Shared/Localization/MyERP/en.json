@@ -8310,6 +8310,17 @@
     "SelectCostCenter": "Select cost center...",
     "LoanDeduction": "Loan Deduction",
     "PayrollEntry": "Payroll Entry",
-    "ViewPayrollEntry": "View Payroll Entry"
+    "ViewPayrollEntry": "View Payroll Entry",
+    "DifferenceAccountHint": "Revaluation reserve for an increase, impairment expense for a decrease",
+    "DueDepreciationDeducted": "Less depreciation due by this date",
+    "LastDepreciationDate": "Last depreciation entry",
+    "EditAssetValueAdjustment": "Edit Asset Value Adjustment",
+    "AdjustValue": "Adjust Value",
+    "ValueAdjustmentAmount": "Value Adjustments",
+    "GrossAssetValue": "Gross Asset Value",
+    "DisposalAccount": "Gain/Loss Account on Asset Disposal",
+    "ScrapHint": "Depreciation up to this date is posted first. The remaining book value is booked as a loss.",
+    "UpToDisposal": "Up to disposal",
+    "AssetRestoreConfirmation": "This reverses the scrapping entry and puts the asset back in use. Continue?"
   }
 }

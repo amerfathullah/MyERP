@@ -355,6 +355,7 @@ public class DefaultDataSeeder : IDataSeedContributor, ITransientDependency
         company.DefaultInventoryAccountId = FindByCode("1140")?.Id;     // Inventory
         company.DepreciationExpenseAccountId = FindByCode("5500")?.Id;  // Depreciation Expense
         company.AccumulatedDepreciationAccountId = FindByCode("1220")?.Id; // Accumulated Depreciation
+        company.DisposalAccountId = FindByCode("4910")?.Id;             // Gain/Loss on Asset Disposal
         company.ExchangeGainLossAccountId = FindByCode("4900")?.Id          // Exchange Gain/Loss
             ?? FindByCode("7100")?.Id;                                        // Fallback: Other Income
         company.DefaultStockAdjustmentAccountId = FindByCode("3900")?.Id;   // Temporary Opening

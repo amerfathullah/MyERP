@@ -3208,7 +3208,9 @@ public class MyERPDbContext :
             b.Property(x => x.OpeningAccumulatedDepreciation).HasColumnType("decimal(18,2)");
             b.Property(x => x.ValueAfterDepreciation).HasColumnType("decimal(18,2)");
             b.Property(x => x.DisposalAmount).HasColumnType("decimal(18,2)");
-            b.Property(x => x.DepreciationRate).HasColumnType("decimal(5,2)");
+            b.Property(x => x.ValueAdjustmentAmount).HasColumnType("decimal(18,2)");
+            // Derived WDV rates carry 4 decimals; losing two made them look manually entered.
+            b.Property(x => x.DepreciationRate).HasColumnType("decimal(9,4)");
             b.Property(x => x.PurchaseReceiptItemId);
             b.Property(x => x.PurchaseInvoiceItemId);
             b.Property(x => x.CostCenterId);
@@ -3242,6 +3244,7 @@ public class MyERPDbContext :
             b.Property(x => x.NetPurchaseAmount).HasColumnType("decimal(18,2)");
             b.Property(x => x.OpeningAccumulatedDepreciation).HasColumnType("decimal(18,2)");
             b.Property(x => x.ValueAfterDepreciation).HasColumnType("decimal(18,2)");
+            b.Property(x => x.ValueAdjustmentAmount).HasColumnType("decimal(18,2)");
             b.Property(x => x.ExpectedValueAfterUsefulLife).HasColumnType("decimal(18,2)");
             b.HasIndex(x => new { x.AssetId, x.FinanceBookId });
         });

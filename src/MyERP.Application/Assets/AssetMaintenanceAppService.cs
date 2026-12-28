@@ -81,16 +81,13 @@ public class AssetMaintenanceAppService :
         return ObjectMapper.Map<AssetMaintenance, AssetMaintenanceDto>(entity);
     }
 
-    public async Task<AssetMaintenanceDto> GetByAssetAsync(Guid assetId)
+    /// <summary>Maintenance plan of an asset, or null: most assets have none, so that is not an error.</summary>
+    public async Task<AssetMaintenanceDto?> GetByAssetAsync(Guid assetId)
     {
         await CheckGetPolicyAsync();
         var query = await Repository.WithDetailsAsync(am => am.Tasks);
         var entity = await AsyncExecuter.FirstOrDefaultAsync(query.Where(am => am.AssetId == assetId));
-        if (entity == null)
-        {
-            throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound);
-        }
-        return ObjectMapper.Map<AssetMaintenance, AssetMaintenanceDto>(entity);
+        return entity == null ? null : ObjectMapper.Map<AssetMaintenance, AssetMaintenanceDto>(entity);
     }
 
     [Authorize(MyERPPermissions.AssetMaintenances.Create)]

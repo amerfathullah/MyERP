@@ -61,6 +61,7 @@ public class CompanyDto : FullAuditedEntityDto<Guid>
     public Guid? ExpensesAddedToStockContraAccountId { get; set; }
     public Guid? DepreciationExpenseAccountId { get; set; }
     public Guid? AccumulatedDepreciationAccountId { get; set; }
+    public Guid? DisposalAccountId { get; set; }
     public Guid? ExchangeGainLossAccountId { get; set; }
     public Guid? ExchangeGainAccountId { get; set; }
     public Guid? ExchangeLossAccountId { get; set; }

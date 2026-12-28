@@ -128,7 +128,6 @@ public class UpstreamBatch183ParityTests
             CompanyId = companyA,
             AssetId = assetId,
             Date = new DateTime(2026, 6, 15),
-            CurrentAssetValue = 50000m,
             NewAssetValue = 45000m,
             DifferenceAccountId = groupAccId,
         }));
@@ -139,7 +138,6 @@ public class UpstreamBatch183ParityTests
             CompanyId = companyA,
             AssetId = assetId,
             Date = new DateTime(2026, 6, 15),
-            CurrentAssetValue = 50000m,
             NewAssetValue = 45000m,
             DifferenceAccountId = foreignAccId,
         }));
