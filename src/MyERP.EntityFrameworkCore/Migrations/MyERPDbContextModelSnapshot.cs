@@ -24059,6 +24059,13 @@ namespace MyERP.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("CreatorId");
 
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("DeleterId")
                         .HasColumnType("uuid")
                         .HasColumnName("DeleterId");
@@ -24076,6 +24083,9 @@ namespace MyERP.Migrations
 
                     b.Property<DateTime>("EndDate")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<decimal>("ExchangeRate")
+                        .HasColumnType("decimal(18,9)");
 
                     b.Property<string>("ExtraProperties")
                         .IsRequired()
@@ -24100,6 +24110,9 @@ namespace MyERP.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<decimal>("PerBilled")
+                        .HasColumnType("decimal(5,2)");
+
                     b.Property<DateTime>("StartDate")
                         .HasColumnType("timestamp without time zone");
 
@@ -24115,7 +24128,13 @@ namespace MyERP.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.Property<decimal>("TotalBillableHours")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal>("TotalBilledAmount")
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("TotalBilledHours")
+                        .HasColumnType("decimal(18,6)");
 
                     b.Property<decimal>("TotalBillingAmount")
                         .HasColumnType("decimal(18,2)");
@@ -24124,11 +24143,13 @@ namespace MyERP.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("TotalHours")
-                        .HasColumnType("decimal(18,2)");
+                        .HasColumnType("decimal(18,6)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("CompanyId");
+
+                    b.HasIndex("CustomerId");
 
                     b.HasIndex("TenantId", "EmployeeId", "StartDate");
 
@@ -24145,6 +24166,9 @@ namespace MyERP.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<decimal>("BillingHours")
+                        .HasColumnType("decimal(18,6)");
+
                     b.Property<decimal>("BillingRate")
                         .HasColumnType("decimal(18,2)");
 
@@ -24159,9 +24183,12 @@ namespace MyERP.Migrations
                         .HasColumnType("timestamp without time zone");
 
                     b.Property<decimal>("Hours")
-                        .HasColumnType("decimal(18,2)");
+                        .HasColumnType("decimal(18,6)");
 
                     b.Property<bool>("IsBillable")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsCompleted")
                         .HasColumnType("boolean");
 
                     b.Property<Guid?>("ProjectId")
@@ -24180,6 +24207,8 @@ namespace MyERP.Migrations
                         .HasColumnType("timestamp without time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SalesInvoiceId");
 
                     b.HasIndex("TimesheetId");
 
@@ -30593,6 +30622,47 @@ namespace MyERP.Migrations
                     b.HasIndex("SalesInvoiceId");
 
                     b.ToTable("Sal_SalesInvoicePayments", (string)null);
+                });
+
+            modelBuilder.Entity("MyERP.Sales.Entities.SalesInvoiceTimesheet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ActivityType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("BillingAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("BillingHours")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("SalesInvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TimesheetDetailId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TimesheetId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TimesheetDetailId");
+
+                    b.HasIndex("TimesheetId");
+
+                    b.HasIndex("SalesInvoiceId", "TimesheetDetailId")
+                        .IsUnique();
+
+                    b.ToTable("Sal_SalesInvoiceTimesheets", (string)null);
                 });
 
             modelBuilder.Entity("MyERP.Sales.Entities.SalesOrder", b =>
@@ -38020,6 +38090,11 @@ namespace MyERP.Migrations
                         .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("MyERP.Sales.Entities.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("MyERP.Projects.Entities.TimesheetDetail", b =>
@@ -38780,6 +38855,21 @@ namespace MyERP.Migrations
                         .WithMany("Payments")
                         .HasForeignKey("SalesInvoiceId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MyERP.Sales.Entities.SalesInvoiceTimesheet", b =>
+                {
+                    b.HasOne("MyERP.Sales.Entities.SalesInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("SalesInvoiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MyERP.Projects.Entities.Timesheet", null)
+                        .WithMany()
+                        .HasForeignKey("TimesheetId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

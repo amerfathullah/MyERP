@@ -1,0 +1,189 @@
+<abp-page [title]="(timesheetId ? '::EditTimesheet' : '::NewTimesheet') | abpLocalization">
+  <form [formGroup]="form" (ngSubmit)="save()" (appSaveShortcut)="save()">
+    <div class="card mb-3">
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label" for="tsCompany">{{ '::Company' | abpLocalization }} *</label>
+            <select id="tsCompany" class="form-select" formControlName="companyId">
+              <option value="">{{ '::SelectCompany' | abpLocalization }}</option>
+              @for (c of companies(); track c.id) {
+                <option [value]="c.id">{{ c.name }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="tsEmployee">{{ '::Employee' | abpLocalization }} *</label>
+            <select id="tsEmployee" class="form-select" formControlName="employeeId" (change)="onEmployeeSelected()">
+              <option value="">—</option>
+              @for (emp of employees(); track emp.id) {
+                <option [value]="emp.id">{{ emp.fullName || emp.firstName || emp.employeeId }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="tsTitle">{{ '::Title' | abpLocalization }}</label>
+            <input id="tsTitle" type="text" class="form-control" formControlName="title" maxlength="200">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">{{ '::Customer' | abpLocalization }}</label>
+            <app-link-picker formControlName="customerId"
+              [searchFn]="customerSearchFn" [getByIdFn]="customerGetByIdFn" [displayFn]="customerDisplayFn"
+              [placeholder]="'::Placeholder:SearchCustomer' | abpLocalization" />
+            <small class="text-muted">{{ '::TimesheetCustomerHelp' | abpLocalization }}</small>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="tsCurrency">{{ '::Currency' | abpLocalization }}</label>
+            <select id="tsCurrency" class="form-select" formControlName="currency" (change)="onCurrencyChanged()">
+              <option value="">{{ companyCurrency }}</option>
+              @for (c of currencyOptions; track c) {
+                @if (c !== companyCurrency) { <option [value]="c">{{ c }}</option> }
+              }
+            </select>
+          </div>
+          @if (isForeign) {
+            <div class="col-md-4">
+              <label class="form-label" for="tsRate">{{ '::ExchangeRate' | abpLocalization }} ({{ currency }} / {{ companyCurrency }})</label>
+              <input id="tsRate" type="number" class="form-control text-end" formControlName="exchangeRate" min="0" step="any">
+              <small class="text-muted">{{ '::TimesheetExchangeRateHelp' | abpLocalization }}</small>
+            </div>
+          }
+        </div>
+        @if (hasBilledRows) {
+          <div class="alert alert-info mt-3 mb-0 py-2">{{ '::TimesheetBilledRowsLocked' | abpLocalization }}</div>
+        }
+      </div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h5 class="mb-0">{{ '::TimeEntries' | abpLocalization }}</h5>
+      <button type="button" class="btn btn-sm btn-outline-primary" (click)="addRow()">
+        <i class="fa fa-plus me-1"></i>{{ '::AddTimeLog' | abpLocalization }}
+      </button>
+    </div>
+
+    <ng-container formArrayName="details">
+      @for (row of rows; track row; let i = $index) {
+        <div class="card mb-2" [formGroupName]="i">
+          <div class="card-body py-3">
+            <div class="row g-2">
+              <div class="col-md-3">
+                <label class="form-label small mb-1" [attr.for]="'activity' + i">{{ '::ActivityType' | abpLocalization }} *</label>
+                <select [id]="'activity' + i" class="form-select form-select-sm" formControlName="activityType">
+                  <option value="">—</option>
+                  @if (row.getRawValue().activityType && !hasActivity(row.getRawValue().activityType)) {
+                    <option [value]="row.getRawValue().activityType">{{ row.getRawValue().activityType }}</option>
+                  }
+                  @for (a of activityTypes(); track a.id) {
+                    <option [value]="a.name">{{ a.name }}</option>
+                  }
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small mb-1" [attr.for]="'from' + i">{{ '::FromTime' | abpLocalization }} *</label>
+                <input [id]="'from' + i" type="datetime-local" class="form-control form-control-sm" formControlName="fromTime"
+                  (focus)="onHoursFocus(row)" (change)="onStartOrHoursChanged(row)">
+              </div>
+              <div class="col-md-2">
+                <label class="form-label small mb-1" [attr.for]="'hours' + i">{{ '::Hours' | abpLocalization }} *</label>
+                <input [id]="'hours' + i" type="number" class="form-control form-control-sm text-end" formControlName="hours" min="0" step="any"
+                  (focus)="onHoursFocus(row)" (change)="onStartOrHoursChanged(row)">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small mb-1" [attr.for]="'to' + i">{{ '::ToTime' | abpLocalization }} *</label>
+                <input [id]="'to' + i" type="datetime-local" class="form-control form-control-sm" formControlName="toTime"
+                  (focus)="onHoursFocus(row)" (change)="onEndChanged(row)">
+              </div>
+              <div class="col-md-1 d-flex align-items-end justify-content-end">
+                @if (row.getRawValue().salesInvoiceId) {
+                  <span class="badge bg-success">{{ '::Billed' | abpLocalization }}</span>
+                } @else {
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeRow(i)"
+                    [attr.aria-label]="'::Delete' | abpLocalization"><i class="fa fa-trash"></i></button>
+                }
+              </div>
+
+              <div class="col-md-3">
+                <label class="form-label small mb-1" [attr.for]="'project' + i">{{ '::Project' | abpLocalization }}</label>
+                <select [id]="'project' + i" class="form-select form-select-sm" formControlName="projectId" (change)="onProjectChanged(row)">
+                  <option [ngValue]="null">—</option>
+                  @for (p of projects(); track p.id) {
+                    <option [ngValue]="p.id">{{ p.projectName }}</option>
+                  }
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label small mb-1" [attr.for]="'task' + i">{{ '::Task' | abpLocalization }}</label>
+                <select [id]="'task' + i" class="form-select form-select-sm" formControlName="taskId">
+                  <option [ngValue]="null">—</option>
+                  @for (t of tasksOf(row); track t.id) {
+                    <option [ngValue]="t.id">{{ t.subject }}</option>
+                  }
+                </select>
+                @if (row.getRawValue().taskId) {
+                  <div class="form-check mt-1">
+                    <input [id]="'done' + i" type="checkbox" class="form-check-input" formControlName="isCompleted">
+                    <label class="form-check-label small" [attr.for]="'done' + i">{{ '::TaskCompletedByLog' | abpLocalization }}</label>
+                  </div>
+                }
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small mb-1" [attr.for]="'desc' + i">{{ '::Description' | abpLocalization }}</label>
+                <input [id]="'desc' + i" type="text" class="form-control form-control-sm" formControlName="description" maxlength="500">
+              </div>
+
+              <div class="col-md-3 d-flex align-items-end">
+                <div class="form-check mb-1">
+                  <input [id]="'billable' + i" type="checkbox" class="form-check-input" formControlName="isBillable">
+                  <label class="form-check-label" [attr.for]="'billable' + i">{{ '::Billable' | abpLocalization }}</label>
+                </div>
+              </div>
+              @if (row.getRawValue().isBillable) {
+                <div class="col-md-3">
+                  <label class="form-label small mb-1" [attr.for]="'bh' + i">{{ '::BillingHours' | abpLocalization }}</label>
+                  <input [id]="'bh' + i" type="number" class="form-control form-control-sm text-end" formControlName="billingHours" min="0" step="any">
+                  @if (+row.getRawValue().billingHours > +row.getRawValue().hours) {
+                    <small class="text-warning-emphasis">{{ '::BillingHoursAboveHours' | abpLocalization }}</small>
+                  }
+                </div>
+                <div class="col-md-3">
+                  <label class="form-label small mb-1" [attr.for]="'rate' + i">{{ '::BillingRate' | abpLocalization }} ({{ currency }})</label>
+                  <input [id]="'rate' + i" type="number" class="form-control form-control-sm text-end" formControlName="billingRate" min="0" step="any">
+                  @if (!+row.getRawValue().billingRate) {
+                    <small class="text-muted">{{ '::ActivityRateHelp' | abpLocalization }}</small>
+                  }
+                </div>
+                <div class="col-md-3 text-end">
+                  <div class="small text-muted mb-1">{{ '::Amount' | abpLocalization }}</div>
+                  <div class="fw-medium">{{ currency }} {{ amountOf(row.getRawValue()) | number:'1.2-2' }}</div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      } @empty {
+        <div class="card mb-2"><div class="card-body text-center text-muted">{{ '::NoTimeLogsYet' | abpLocalization }}</div></div>
+      }
+    </ng-container>
+
+    <div class="card my-3">
+      <div class="card-body d-flex flex-wrap gap-4">
+        <div><span class="text-muted small">{{ '::TotalHours' | abpLocalization }}</span> <strong>{{ totalHours | number:'1.0-2' }}</strong></div>
+        <div><span class="text-muted small">{{ '::BillableHours' | abpLocalization }}</span> <strong>{{ totalBillableHours | number:'1.0-2' }}</strong></div>
+        <div><span class="text-muted small">{{ '::TotalBillingAmount' | abpLocalization }}</span> <strong>{{ currency }} {{ totalBillingAmount | number:'1.2-2' }}</strong></div>
+      </div>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label" for="tsNote">{{ '::Note' | abpLocalization }}</label>
+      <textarea id="tsNote" class="form-control" rows="2" formControlName="note" maxlength="2000"></textarea>
+    </div>
+
+    <div class="d-flex justify-content-end gap-2">
+      <a class="btn btn-secondary" [routerLink]="timesheetId ? ['/projects/timesheets', timesheetId] : ['/projects/timesheets']">{{ '::Cancel' | abpLocalization }}</a>
+      <button type="submit" class="btn btn-primary" [disabled]="form.invalid || details.length === 0 || isSaving()">
+        <i class="fa fa-save me-1"></i>{{ '::Save' | abpLocalization }}
+      </button>
+    </div>
+  </form>
+</abp-page>

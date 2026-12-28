@@ -39,4 +39,7 @@ public enum TimesheetStatus
     Submitted = 1,
     Billed = 2,
     Cancelled = 3,
+
+    /// <summary>Submitted, with some billable time invoiced and some not.</summary>
+    PartiallyBilled = 4,
 }

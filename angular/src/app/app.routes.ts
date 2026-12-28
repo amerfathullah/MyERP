@@ -2370,6 +2370,13 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.Projects.Create' },
   },
   {
+    path: 'projects/timesheets/:id/edit',
+    loadComponent: () => import('./projects/timesheets/timesheet-form.component').then(c => c.TimesheetFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.Projects.Edit' },
+  },
+  {
     path: 'projects/timesheets/:id',
     loadComponent: () => import('./projects/timesheets/timesheet-detail.component').then(c => c.TimesheetDetailComponent),
     canActivate: [authGuard, permissionGuard],

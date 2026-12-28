@@ -173,6 +173,20 @@ public class SalesInvoiceItemDto
     public Guid? PurchaseInvoiceItemId { get; set; }
 }
 
+/// <summary>Employee time log charged on a Sales Invoice.</summary>
+public class SalesInvoiceTimesheetDto : EntityDto<Guid>
+{
+    public Guid TimesheetId { get; set; }
+    public string? EmployeeName { get; set; }
+    public string ActivityType { get; set; } = null!;
+    public string? Description { get; set; }
+    public DateTime? FromTime { get; set; }
+    public decimal BillingHours { get; set; }
+
+    /// <summary>In invoice currency.</summary>
+    public decimal BillingAmount { get; set; }
+}
+
 public class CreateSalesInvoiceDto
 {
     [Required]
@@ -222,7 +236,7 @@ public class CreateSalesInvoiceDto
     /// <summary>Cost center for departmental P&L attribution (per ERPNext: mandatory for P&L accounts).</summary>
     public Guid? CostCenterId { get; set; }
 
-    /// <summary>Link to project for timesheet-based billing (auto-fetches unbilled timesheets).</summary>
+    /// <summary>Project the invoice belongs to. Time logs are billed from the timesheet screens.</summary>
     public Guid? ProjectId { get; set; }
     public Guid? SalesPartnerId { get; set; }
     public decimal CommissionRate { get; set; }

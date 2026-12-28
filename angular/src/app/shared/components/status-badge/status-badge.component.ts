@@ -2,7 +2,7 @@ import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { LocalizationPipe } from '@abp/ng.core';
 
-export type DocumentStatus = 'Draft' | 'Submitted' | 'Approved' | 'Posted' | 'Cancelled' | 'Rejected' | 'Overdue' | 'Paid' | 'PartiallyPaid' | 'Active' | 'Inactive' | 'Pending' | 'ToDeliverAndBill' | 'ToDeliver' | 'ToBill' | 'Completed' | 'PartiallyCompleted' | 'Closed' | 'NotApplicable' | 'Unfulfilled' | 'PartiallyFulfilled' | 'Fulfilled' | 'Lapsed' | 'Return' | 'ReturnIssued' | 'PartiallyBilled' | 'Ordered' | 'PartiallyOrdered' | 'PartiallyReceived' | 'Partial' | 'Open' | 'Lost' | 'Converted' | 'Quotation' | 'ToPay' | 'NotStarted' | 'InProcess' | 'Stopped' | 'StockReserved' | 'StockPartiallyReserved' | 'PartiallyDepreciated' | 'FullyDepreciated' | 'Sold' | 'Scrapped' | 'InMaintenance' | 'Capitalized' | 'WorkInProgress' | 'OutOfOrder' | 'Planned';
+export type DocumentStatus = 'Draft' | 'Submitted' | 'Approved' | 'Posted' | 'Cancelled' | 'Rejected' | 'Overdue' | 'Paid' | 'PartiallyPaid' | 'Active' | 'Inactive' | 'Pending' | 'ToDeliverAndBill' | 'ToDeliver' | 'ToBill' | 'Completed' | 'PartiallyCompleted' | 'Closed' | 'NotApplicable' | 'Unfulfilled' | 'PartiallyFulfilled' | 'Fulfilled' | 'Lapsed' | 'Return' | 'ReturnIssued' | 'Billed' | 'PartiallyBilled' | 'Ordered' | 'PartiallyOrdered' | 'PartiallyReceived' | 'Partial' | 'Open' | 'Lost' | 'Converted' | 'Quotation' | 'ToPay' | 'NotStarted' | 'InProcess' | 'Stopped' | 'StockReserved' | 'StockPartiallyReserved' | 'PartiallyDepreciated' | 'FullyDepreciated' | 'Sold' | 'Scrapped' | 'InMaintenance' | 'Capitalized' | 'WorkInProgress' | 'OutOfOrder' | 'Planned';
 
 interface StatusConfig {
   icon: string;
@@ -36,6 +36,7 @@ const STATUS_MAP: Record<DocumentStatus, StatusConfig> = {
   Lapsed: { icon: 'fa fa-exclamation-triangle', badgeClass: 'bg-danger' },
   Return: { icon: 'fa fa-undo', badgeClass: 'bg-warning text-dark' },
   ReturnIssued: { icon: 'fa fa-undo', badgeClass: 'bg-info' },
+  Billed: { icon: 'fa fa-check-double', badgeClass: 'bg-success' },
   PartiallyBilled: { icon: 'fa fa-clock', badgeClass: 'bg-warning text-dark' },
   Ordered: { icon: 'fa fa-check-double', badgeClass: 'bg-success' },
   PartiallyOrdered: { icon: 'fa fa-clock', badgeClass: 'bg-info' },

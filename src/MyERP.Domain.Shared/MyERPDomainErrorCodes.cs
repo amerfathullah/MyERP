@@ -216,6 +216,12 @@ public static class MyERPDomainErrorCodes
 
     // Timesheet Billing
     public const string NoUnbilledTimesheetEntries = "MyERP:15001";
+    public const string TimeLogAlreadyBilled = "MyERP:15018";
+    public const string TimeLogNotBillable = "MyERP:15019";
+    public const string TimesheetCustomerMismatch = "MyERP:15020";
+    public const string BilledTimesheetLocked = "MyERP:15021";
+    public const string TimesheetTaskCancelled = "MyERP:15022";
+    public const string TaskNotInProject = "MyERP:15023";
     public const string AssetMissingRequiredField = "MyERP:15002";
     public const string AssetDisposalAccountMissing = "MyERP:15003";
     public const string LocationCannotBeDeleted = "MyERP:15004"; // was hardcoded "MyERP:15002" (collided with AssetMissingRequiredField)

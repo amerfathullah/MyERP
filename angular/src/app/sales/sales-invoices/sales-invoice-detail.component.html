@@ -532,6 +532,40 @@
       </div>
     }
 
+    <!-- Employee time charged on this invoice -->
+    @if (timeLogs().length > 0) {
+      <div class="card mb-3">
+        <div class="card-header"><h6 class="card-title mb-0"><i class="fa fa-clock me-2"></i>{{ '::TimeLogs' | abpLocalization }}</h6></div>
+        <div class="card-body p-0 table-responsive">
+          <table class="table table-hover mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>{{ '::ActivityType' | abpLocalization }}</th>
+                <th>{{ '::Employee' | abpLocalization }}</th>
+                <th>{{ '::FromTime' | abpLocalization }}</th>
+                <th class="text-end">{{ '::BillingHours' | abpLocalization }}</th>
+                <th class="text-end">{{ '::Amount' | abpLocalization }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (log of timeLogs(); track log.id) {
+                <tr>
+                  <td>
+                    <a [routerLink]="['/projects/timesheets', log.timesheetId]">{{ log.activityType }}</a>
+                    @if (log.description) { <div class="small text-muted">{{ log.description }}</div> }
+                  </td>
+                  <td>{{ log.employeeName || '—' }}</td>
+                  <td>{{ log.fromTime | date:'dd/MM/yyyy HH:mm' }}</td>
+                  <td class="text-end">{{ log.billingHours | number:'1.0-2' }}</td>
+                  <td class="text-end">{{ log.billingAmount | number:'1.2-2' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+
     <!-- Payment History (linked Payment Entries) -->
     @if (linkedPayments().length > 0) {
       <div class="card mb-3 border-start border-4 border-success">

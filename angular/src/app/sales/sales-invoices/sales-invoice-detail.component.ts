@@ -18,14 +18,13 @@ import { SalesPersonService } from '../../proxy/sales/sales-person.service';
 import { DunningService } from '../../proxy/sales/dunning.service';
 import { DocumentConversionService } from '../../proxy/sales/document-conversion.service';
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
-import { SalesInvoiceStore } from '../store/sales-invoice.store';
-import type { SalesInvoiceDto } from '../../proxy/sales/models';
+import type { SalesInvoiceDto, SalesInvoiceTimesheetDto } from '../../proxy/sales/models';
 import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { buildQuickPayment } from '../../shared/utils/quick-payment.util';
 import type { CreatePaymentEntryDto } from '../../proxy/accounting/models';
 import type { ModeOfPaymentLookupDto } from '../../proxy/core/models';
-import { switchMap } from 'rxjs';
+import { Observable, switchMap } from 'rxjs';
 
 export interface DetailWorkflowAction {
   name: string;
@@ -71,7 +70,6 @@ export class SalesInvoiceDetailComponent implements OnInit {
   private eInvoiceService = inject(EInvoiceService);
   private dunningService = inject(DunningService);
   private conversionService = inject(DocumentConversionService);
-  private store = inject(SalesInvoiceStore);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
   private documentPrintService = inject(DocumentPrintService);
@@ -89,6 +87,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
   itemColumns = ['description', 'quantity', 'unitPrice', 'taxAmount', 'lineTotal'];
   paymentSchedule = signal<any[]>([]);
   linkedPayments = signal<any[]>([]);
+  timeLogs = signal<SalesInvoiceTimesheetDto[]>([]);
   companyData = signal<any>(null);
 
   // Quick Payment Dialog state
@@ -232,6 +231,10 @@ export class SalesInvoiceDetailComponent implements OnInit {
       // Load payment schedule
       this.service.getPaymentSchedule(id)
         .subscribe(schedule => this.paymentSchedule.set(schedule ?? []));
+      this.service.getTimesheets(id).subscribe({
+        next: logs => this.timeLogs.set(logs ?? []),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
+      });
       // Load linked payments for posted invoices
       if (result.status === 'Posted' || result.status === 'Submitted') {
         this.loadLinkedPayments(id);
@@ -250,18 +253,15 @@ export class SalesInvoiceDetailComponent implements OnInit {
     const id = this.invoice!.id!;
     switch (action) {
       case 'submit':
-        this.store.submitInvoice(id);
-        this.reloadAfterAction();
+        this.runAction(this.service.submit(id), '::SuccessfullySubmitted', '::SubmitFailed');
         break;
       case 'post':
-        this.store.postInvoice(id);
-        this.reloadAfterAction();
+        this.runAction(this.service.post(id), '::SuccessfullyPosted', '::PostFailed');
         break;
       case 'cancel':
         this.confirmation.warn('::Sales:CancelInvoiceConfirmation', '::AreYouSure').subscribe((status) => {
           if (status === Confirmation.Status.confirm) {
-            this.store.cancelInvoice(id);
-            this.reloadAfterAction();
+            this.runAction(this.service.cancel(id), '::SuccessfullyCancelled', '::CancelFailed');
           }
         });
         break;
@@ -653,6 +653,17 @@ export class SalesInvoiceDetailComponent implements OnInit {
         companyId: inv.companyId,
         currency: inv.currencyCode || undefined,
       }
+    });
+  }
+
+  /** Reloads only once the action is done, so the page never shows the status from before it. */
+  private runAction(request: Observable<unknown>, done: string, failed: string): void {
+    request.subscribe({
+      next: () => {
+        this.toaster.success(done);
+        this.reloadAfterAction();
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, failed)),
     });
   }
 

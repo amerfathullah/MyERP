@@ -22,27 +22,20 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
 {
     private readonly IRepository<Timesheet, Guid> _repository;
     private readonly IRepository<SalesInvoice, Guid> _invoiceRepository;
-    private readonly IDocumentNumberGenerator _numberGenerator;
 
     public TimesheetAppService(
         IRepository<Timesheet, Guid> repository,
-        IRepository<SalesInvoice, Guid> invoiceRepository,
-        IDocumentNumberGenerator numberGenerator)
+        IRepository<SalesInvoice, Guid> invoiceRepository)
     {
         _repository = repository;
         _invoiceRepository = invoiceRepository;
-        _numberGenerator = numberGenerator;
     }
 
     /// <summary>
-    /// Per ERPNext timesheet.py validate_overlap_for/get_overlap_for: a time log cannot overlap
-    /// with another time log for the same employee on a *different*, non-cancelled Timesheet. The
-    /// entity's own doc-comment claims "supports overlap validation," but only the within-document
-    /// check (gotcha #2801) was ever implemented — an employee could log the same hours on two
-    /// separate timesheets, double-counting both billable revenue and the Project cost/billing
-    /// rollup this session already wired up (round-96).
+    /// Completes the times of each log the way ERPNext does on save: a missing From Time is To Time less Hours
+    /// (PR #70031), a missing To Time is From Time plus Hours, and Hours always follow the times.
     /// </summary>
-    private static void NormalizeMissingFromTimes(IEnumerable<CreateTimesheetDetailDto> details)
+    private static void NormalizeTimes(IEnumerable<CreateTimesheetDetailDto> details)
     {
         foreach (var d in details)
         {
@@ -50,9 +43,23 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
             {
                 d.FromTime = d.ToTime.AddHours(-(double)d.Hours);
             }
+            else if (d.FromTime != default && d.Hours > 0m && (d.ToTime == default || d.ToTime == d.FromTime))
+            {
+                d.ToTime = d.FromTime.AddHours((double)d.Hours);
+            }
+
+            if (d.FromTime != default && d.ToTime > d.FromTime)
+            {
+                d.Hours = Math.Round((decimal)(d.ToTime - d.FromTime).TotalHours, 6);
+            }
         }
     }
 
+    /// <summary>
+    /// Per ERPNext timesheet.py validate_overlap_for/get_overlap_for: a time log cannot overlap
+    /// with another time log for the same employee on a *different*, non-cancelled Timesheet, or
+    /// the same hours would be charged and costed twice.
+    /// </summary>
     private async Task ValidateCrossDocumentOverlapAsync(
         Guid employeeId, IEnumerable<(DateTime FromTime, DateTime ToTime, string ActivityType)> newDetails, Guid? excludeTimesheetId)
     {
@@ -84,7 +91,50 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
     public async Task<TimesheetDto> GetAsync(Guid id)
     {
         var ts = await _repository.GetAsync(id, includeDetails: true);
-        return ObjectMapper.Map<Timesheet, TimesheetDto>(ts);
+        var dto = ObjectMapper.Map<Timesheet, TimesheetDto>(ts);
+        await FillNamesAsync(new[] { dto });
+
+        var projectIds = dto.Details.Where(d => d.ProjectId.HasValue).Select(d => d.ProjectId!.Value).Distinct().ToList();
+        var taskIds = dto.Details.Where(d => d.TaskId.HasValue).Select(d => d.TaskId!.Value).Distinct().ToList();
+        var invoiceIds = dto.Details.Where(d => d.SalesInvoiceId.HasValue).Select(d => d.SalesInvoiceId!.Value).Distinct().ToList();
+
+        var projects = (await LazyServiceProvider.LazyGetRequiredService<IRepository<Project, Guid>>().GetQueryableAsync())
+            .Where(p => projectIds.Contains(p.Id)).Select(p => new { p.Id, p.ProjectName }).ToDictionary(p => p.Id, p => p.ProjectName);
+        var tasks = (await LazyServiceProvider.LazyGetRequiredService<IRepository<ProjectTask, Guid>>().GetQueryableAsync())
+            .Where(t => taskIds.Contains(t.Id)).Select(t => new { t.Id, t.Subject }).ToDictionary(t => t.Id, t => t.Subject);
+        var invoices = (await _invoiceRepository.GetQueryableAsync())
+            .Where(i => invoiceIds.Contains(i.Id)).Select(i => new { i.Id, i.InvoiceNumber }).ToDictionary(i => i.Id, i => i.InvoiceNumber);
+
+        foreach (var d in dto.Details)
+        {
+            if (d.ProjectId.HasValue) d.ProjectName = projects.GetValueOrDefault(d.ProjectId.Value);
+            if (d.TaskId.HasValue) d.TaskSubject = tasks.GetValueOrDefault(d.TaskId.Value);
+            if (d.SalesInvoiceId.HasValue) d.SalesInvoiceNumber = invoices.GetValueOrDefault(d.SalesInvoiceId.Value);
+        }
+        dto.Details = dto.Details.OrderBy(d => d.FromTime).ToList();
+        return dto;
+    }
+
+    /// <summary>Fills customer names, and employee names of timesheets saved without one.</summary>
+    private async Task FillNamesAsync(IReadOnlyCollection<TimesheetDto> timesheets)
+    {
+        var customerIds = timesheets.Where(t => t.CustomerId.HasValue).Select(t => t.CustomerId!.Value).Distinct().ToList();
+        if (customerIds.Count > 0)
+        {
+            var customers = (await LazyServiceProvider.LazyGetRequiredService<IRepository<Customer, Guid>>().GetQueryableAsync())
+                .Where(c => customerIds.Contains(c.Id)).Select(c => new { c.Id, c.Name }).ToDictionary(c => c.Id, c => c.Name);
+            foreach (var t in timesheets.Where(t => t.CustomerId.HasValue))
+                t.CustomerName = customers.GetValueOrDefault(t.CustomerId!.Value);
+        }
+
+        var employeeIds = timesheets.Where(t => string.IsNullOrWhiteSpace(t.EmployeeName)).Select(t => t.EmployeeId).Distinct().ToList();
+        if (employeeIds.Count > 0)
+        {
+            var employees = (await LazyServiceProvider.LazyGetRequiredService<IRepository<Employee, Guid>>()
+                .GetListAsync(e => employeeIds.Contains(e.Id))).ToDictionary(e => e.Id, e => e.FullName);
+            foreach (var t in timesheets.Where(t => string.IsNullOrWhiteSpace(t.EmployeeName)))
+                t.EmployeeName = employees.GetValueOrDefault(t.EmployeeId);
+        }
     }
 
     public async Task<PagedResultDto<TimesheetDto>> GetListAsync(GetTimesheetListDto input)
@@ -110,11 +160,13 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
         var items = query.OrderByDescending(t => t.StartDate)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
 
-        return new PagedResultDto<TimesheetDto>(totalCount, items.Select(x => ObjectMapper.Map<Timesheet, TimesheetDto>(x)).ToList());
+        var dtos = items.Select(x => ObjectMapper.Map<Timesheet, TimesheetDto>(x)).ToList();
+        await FillNamesAsync(dtos);
+        return new PagedResultDto<TimesheetDto>(totalCount, dtos);
     }
 
-    [Authorize(MyERPPermissions.Projects.Create)]
-    public async Task<TimesheetDto> CreateAsync(CreateTimesheetDto input)
+    /// <summary>Completes and validates timesheet input. Shared by create and update.</summary>
+    private async Task PrepareInputAsync(CreateTimesheetDto input, Guid? timesheetId)
     {
         if (input.EndDate < input.StartDate)
         {
@@ -126,153 +178,9 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems);
         }
 
+        await ApplyTaskProjectsAsync(input.Details);
         await ValidateTimesheetCompanyBoundariesAsync(input);
-
-        // Per ERPNext PR #70031: derive missing FromTime from ToTime - Hours before date/overlap checks
-        NormalizeMissingFromTimes(input.Details);
-
-        if (input.Details.Any(d => d.ToTime < d.FromTime))
-        {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
-        }
-
-        if (input.Details.Any(d => d.Hours <= 0))
-        {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
-                .WithData("field", "Hours");
-        }
-
-        // Validate internal time log overlap (gotcha #2801)
-        for (int i = 0; i < input.Details.Count; i++)
-        {
-            for (int j = i + 1; j < input.Details.Count; j++)
-            {
-                var d1 = input.Details[i];
-                var d2 = input.Details[j];
-                if (d1.FromTime < d2.ToTime && d1.ToTime > d2.FromTime)
-                {
-                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.TimesheetOverlappingTimeLog)
-                        .WithData("reason", $"Overlapping time logs between {d1.ActivityType} ({d1.FromTime:HH:mm}-{d1.ToTime:HH:mm}) and {d2.ActivityType} ({d2.FromTime:HH:mm}-{d2.ToTime:HH:mm})");
-                }
-            }
-        }
-
-        // Validate against time logs on the employee's OTHER timesheets (per ERPNext validate_overlap_for)
-        await ValidateCrossDocumentOverlapAsync(
-            input.EmployeeId,
-            input.Details.Select(d => (d.FromTime, d.ToTime, d.ActivityType)),
-            excludeTimesheetId: null);
-
-        // Validate that logged tasks are not group tasks (PR #50319 / commit 5bac896329)
-        var taskIds = input.Details.Where(d => d.TaskId.HasValue).Select(d => d.TaskId!.Value).Distinct().ToList();
-        if (taskIds.Count > 0)
-        {
-            var taskRepo = LazyServiceProvider.LazyGetRequiredService<Volo.Abp.Domain.Repositories.IRepository<MyERP.Projects.Entities.ProjectTask, Guid>>();
-            var tasks = await taskRepo.GetListAsync(t => taskIds.Contains(t.Id));
-            var groupTask = tasks.FirstOrDefault(t => t.IsGroup);
-            if (groupTask != null)
-            {
-                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", $"Cannot log timesheet against Group Task '{groupTask.Subject}'.");
-            }
-        }
-
-        var employeeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Employee, Guid>>();
-        var employee = await employeeRepo.FindAsync(input.EmployeeId);
-        if (employee != null && employee.CompanyId != input.CompanyId)
-        {
-            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
-                .WithData("employeeCompany", employee.CompanyId)
-                .WithData("timesheetCompany", input.CompanyId);
-        }
-
-        var projectIds = input.Details.Where(d => d.ProjectId.HasValue).Select(d => d.ProjectId!.Value).Distinct().ToList();
-        if (projectIds.Count > 0)
-        {
-            var projectRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Project, Guid>>();
-            var projects = await projectRepo.GetListAsync(p => projectIds.Contains(p.Id));
-            var mismatch = projects.FirstOrDefault(p => p.CompanyId != input.CompanyId);
-            if (mismatch != null)
-            {
-                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
-                    .WithData("projectCompany", mismatch.CompanyId)
-                    .WithData("timesheetCompany", input.CompanyId);
-            }
-        }
-
-        var ts = new Timesheet(GuidGenerator.Create(), input.CompanyId, input.EmployeeId,
-            input.StartDate, input.EndDate, CurrentTenant.Id)
-        { EmployeeName = input.EmployeeName, Title = input.Title, Note = input.Note };
-
-        foreach (var d in input.Details)
-        {
-            // Auto-resolve billing/costing rates if not explicitly provided
-            // Per ERPNext: Employee-specific rate → Activity Type global rate → zero
-            var billingRate = d.BillingRate;
-            var costingRate = d.CostingRate;
-
-            if ((billingRate == 0 || costingRate == 0) && !string.IsNullOrWhiteSpace(d.ActivityType))
-            {
-                try
-                {
-                    var activityCostSvc = LazyServiceProvider.LazyGetRequiredService<MyERP.Projects.DomainServices.ActivityCostResolutionService>();
-                    var activityTypeRepo = LazyServiceProvider.LazyGetRequiredService<Volo.Abp.Domain.Repositories.IRepository<MyERP.Projects.Entities.ActivityType, Guid>>();
-
-                    // Resolve ActivityType Guid from name
-                    var atQuery = await activityTypeRepo.GetQueryableAsync();
-                    var activityType = atQuery.FirstOrDefault(at => at.Name == d.ActivityType && at.IsEnabled);
-
-                    if (activityType != null)
-                    {
-                        var (resolvedBilling, resolvedCosting) = await activityCostSvc.ResolveRatesAsync(
-                            input.EmployeeId, activityType.Id);
-                        if (billingRate == 0 && resolvedBilling > 0) billingRate = resolvedBilling;
-                        if (costingRate == 0 && resolvedCosting > 0) costingRate = resolvedCosting;
-                    }
-                }
-                catch (Exception ex) { Logger.LogWarning(ex, "Activity rate resolution failed for {Activity}", d.ActivityType); }
-            }
-
-            var detail = new TimesheetDetail(GuidGenerator.Create(), ts.Id,
-                d.ActivityType, d.FromTime, d.ToTime, d.Hours)
-            {
-                ProjectId = d.ProjectId,
-                TaskId = d.TaskId,
-                IsBillable = d.IsBillable,
-                BillingRate = billingRate,
-                CostingRate = costingRate,
-                Description = d.Description,
-            };
-            ts.AddDetail(detail);
-        }
-
-        await _repository.InsertAsync(ts);
-        return ObjectMapper.Map<Timesheet, TimesheetDto>(ts);
-    }
-
-    [Authorize(MyERPPermissions.Projects.Edit)]
-    public async Task<TimesheetDto> UpdateAsync(Guid id, CreateTimesheetDto input)
-    {
-        var ts = await _repository.GetAsync(id, includeDetails: true);
-        if (ts.Status == TimesheetStatus.Cancelled)
-        {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
-        }
-
-        if (input.EndDate < input.StartDate)
-        {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
-        }
-
-        if (input.Details == null || input.Details.Count == 0)
-        {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems);
-        }
-
-        await ValidateTimesheetCompanyBoundariesAsync(input);
-
-        // Per ERPNext PR #70031: derive missing FromTime from ToTime - Hours before date/overlap checks
-        NormalizeMissingFromTimes(input.Details);
+        NormalizeTimes(input.Details);
 
         if (input.Details.Any(d => d.ToTime < d.FromTime))
         {
@@ -300,24 +208,214 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
             }
         }
 
-        // Validate against time logs on the employee's OTHER timesheets (per ERPNext validate_overlap_for)
         await ValidateCrossDocumentOverlapAsync(
             input.EmployeeId,
             input.Details.Select(d => (d.FromTime, d.ToTime, d.ActivityType)),
-            excludeTimesheetId: id);
+            excludeTimesheetId: timesheetId);
 
-        // Validate that logged tasks are not group tasks (PR #50319 / commit 5bac896329)
-        var taskIds = input.Details.Where(d => d.TaskId.HasValue).Select(d => d.TaskId!.Value).Distinct().ToList();
-        if (taskIds.Count > 0)
+        // Per ERPNext set_dates: the timesheet covers exactly the days of its time logs
+        input.StartDate = input.Details.Min(d => d.FromTime).Date;
+        input.EndDate = input.Details.Max(d => d.ToTime).Date;
+    }
+
+    /// <summary>
+    /// Task rules of ERPNext time logs: the project follows from the task, a task of another project, a
+    /// cancelled task and a group task (PR #50319 / commit 5bac896329) are refused.
+    /// </summary>
+    private async Task ApplyTaskProjectsAsync(List<CreateTimesheetDetailDto> details)
+    {
+        var taskIds = details.Where(d => d.TaskId.HasValue).Select(d => d.TaskId!.Value).Distinct().ToList();
+        if (taskIds.Count == 0) return;
+
+        var taskRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<ProjectTask, Guid>>();
+        var tasks = (await taskRepo.GetListAsync(t => taskIds.Contains(t.Id))).ToDictionary(t => t.Id);
+        foreach (var d in details.Where(d => d.TaskId.HasValue))
         {
-            var taskRepo = LazyServiceProvider.LazyGetRequiredService<Volo.Abp.Domain.Repositories.IRepository<MyERP.Projects.Entities.ProjectTask, Guid>>();
-            var tasks = await taskRepo.GetListAsync(t => taskIds.Contains(t.Id));
-            var groupTask = tasks.FirstOrDefault(t => t.IsGroup);
-            if (groupTask != null)
+            if (!tasks.TryGetValue(d.TaskId!.Value, out var task)) continue;
+
+            if (task.IsGroup)
             {
-                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", $"Cannot log timesheet against Group Task '{groupTask.Subject}'.");
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Cannot log timesheet against Group Task '{task.Subject}'.");
             }
+            if (task.Status == ProjectTaskStatus.Cancelled)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.TimesheetTaskCancelled).WithData("task", task.Subject);
+            }
+
+            d.ProjectId ??= task.ProjectId;
+            if (d.ProjectId != task.ProjectId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.TaskNotInProject).WithData("task", task.Subject);
+            }
+        }
+    }
+
+    private async Task<string?> GetCompanyCurrencyAsync(Guid companyId)
+    {
+        var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
+        var company = companyRepo != null ? await companyRepo.FindAsync(companyId) : null;
+        return company?.CurrencyCode;
+    }
+
+    /// <summary>
+    /// Sets customer, currency and exchange rate. Per ERPNext set_exchange_rate (PRs #68311, #69398, #69399,
+    /// #70526): company currency is always 1, a missing rate is looked up on the start date, and a rate that
+    /// cannot be found stays 0 so that submit is refused instead of booking foreign amounts at 1.
+    /// </summary>
+    private async Task ApplyBillingHeaderAsync(Timesheet ts, CreateTimesheetDto input, bool isNew)
+    {
+        if (input.CustomerId.HasValue && input.CustomerId != ts.CustomerId)
+        {
+            var customerRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Customer, Guid>>();
+            var customer = await customerRepo.GetAsync(input.CustomerId.Value);
+            if (customer.CompanyId != ts.CompanyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("customerCompany", customer.CompanyId)
+                    .WithData("timesheetCompany", ts.CompanyId);
+            }
+        }
+
+        var companyCurrency = await GetCompanyCurrencyAsync(ts.CompanyId);
+        var currency = string.IsNullOrWhiteSpace(input.Currency) ? null : input.Currency.Trim().ToUpperInvariant();
+        var exchangeRate = 1m;
+        if (currency != null && companyCurrency != null
+            && !string.Equals(currency, companyCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            var fetched = await FindExchangeRateAsync(currency, companyCurrency, ts.StartDate);
+            exchangeRate = Timesheet.ResolveExchangeRateOnSave(
+                currency, input.ExchangeRate,
+                isNew ? null : ts.Currency ?? companyCurrency, isNew ? null : ts.ExchangeRate,
+                companyCurrency, (_, _) => fetched);
+        }
+
+        if (ts.HasBilledDetails && (input.CustomerId != ts.CustomerId || exchangeRate != ts.ExchangeRate
+            || (currency ?? companyCurrency) != (ts.Currency ?? companyCurrency)))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.BilledTimesheetLocked);
+        }
+
+        ts.CustomerId = input.CustomerId;
+        ts.Currency = currency;
+        ts.ExchangeRate = exchangeRate;
+    }
+
+    /// <summary>Rate on the given date, or 0 when none is known.</summary>
+    private async Task<decimal> FindExchangeRateAsync(string from, string to, DateTime date)
+    {
+        try
+        {
+            return await LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.CurrencyExchangeService>()
+                .GetExchangeRateAsync(from, to, date, throwOnMissing: true);
+        }
+        catch (BusinessException ex) when (ex.Code == MyERPDomainErrorCodes.ExchangeRateMissing)
+        {
+            return 0m;
+        }
+    }
+
+    /// <summary>
+    /// Builds time log rows from input. Missing rates come from the employee's activity cost, then the activity
+    /// type, both kept in company currency and converted to timesheet currency.
+    /// </summary>
+    private async Task<List<TimesheetDetail>> BuildDetailsAsync(
+        Timesheet ts, CreateTimesheetDto input, IReadOnlyList<TimesheetDetail> previous, bool employeeChanged)
+    {
+        var result = new List<TimesheetDetail>();
+        for (int idx = 0; idx < input.Details.Count; idx++)
+        {
+            var d = input.Details[idx];
+            var prev = d.Id.HasValue ? previous.FirstOrDefault(p => p.Id == d.Id.Value) : null;
+            var billingRate = d.BillingRate;
+            var costingRate = d.CostingRate;
+
+            // Per ERPNext PR #70526: when employee changes on update, clear rates carried unchanged
+            // from the previous employee's row so ActivityCostResolutionService refetches them.
+            if (employeeChanged && !string.IsNullOrWhiteSpace(d.ActivityType))
+            {
+                var prevForRates = prev ?? previous.FirstOrDefault(p =>
+                    string.Equals(p.ActivityType, d.ActivityType, StringComparison.OrdinalIgnoreCase)
+                    && p.FromTime == d.FromTime && p.ToTime == d.ToTime)
+                    ?? (idx < previous.Count ? previous[idx] : null);
+                if (prevForRates != null)
+                {
+                    if (billingRate == prevForRates.BillingRate) billingRate = 0m;
+                    if (costingRate == prevForRates.CostingRate) costingRate = 0m;
+                }
+            }
+
+            var needsRate = costingRate == 0 || (d.IsBillable && billingRate == 0);
+            if (needsRate && ts.ExchangeRate > 0m && prev?.SalesInvoiceId == null)
+            {
+                var (resolvedBilling, resolvedCosting) = await ResolveActivityRatesAsync(input.EmployeeId, d.ActivityType);
+                if (billingRate == 0) billingRate = Math.Round(resolvedBilling / ts.ExchangeRate, 2);
+                if (costingRate == 0) costingRate = Math.Round(resolvedCosting / ts.ExchangeRate, 2);
+            }
+
+            result.Add(new TimesheetDetail(prev?.Id ?? GuidGenerator.Create(), ts.Id,
+                d.ActivityType, d.FromTime, d.ToTime, d.Hours)
+            {
+                ProjectId = d.ProjectId,
+                TaskId = d.TaskId,
+                IsCompleted = d.IsCompleted && d.TaskId.HasValue,
+                IsBillable = d.IsBillable,
+                BillingHours = Timesheet.ResolveBillingHoursOnSave(
+                    d.IsBillable, d.Hours, d.BillingHours, prev?.Hours, prev?.BillingHours),
+                BillingRate = billingRate,
+                CostingRate = costingRate,
+                Description = d.Description,
+            });
+        }
+        return result;
+    }
+
+    private async Task<(decimal BillingRate, decimal CostingRate)> ResolveActivityRatesAsync(Guid employeeId, string activityTypeName)
+    {
+        if (string.IsNullOrWhiteSpace(activityTypeName)) return (0m, 0m);
+        try
+        {
+            var activityTypeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<ActivityType, Guid>>();
+            var activityType = (await activityTypeRepo.GetQueryableAsync())
+                .FirstOrDefault(at => at.Name == activityTypeName && at.IsEnabled);
+            if (activityType == null) return (0m, 0m);
+
+            return await LazyServiceProvider.LazyGetRequiredService<DomainServices.ActivityCostResolutionService>()
+                .ResolveRatesAsync(employeeId, activityType.Id);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Activity rate resolution failed for {Activity}", activityTypeName);
+            return (0m, 0m);
+        }
+    }
+
+    [Authorize(MyERPPermissions.Projects.Create)]
+    public async Task<TimesheetDto> CreateAsync(CreateTimesheetDto input)
+    {
+        await PrepareInputAsync(input, timesheetId: null);
+
+        var ts = new Timesheet(GuidGenerator.Create(), input.CompanyId, input.EmployeeId,
+            input.StartDate, input.EndDate, CurrentTenant.Id)
+        { EmployeeName = input.EmployeeName, Title = input.Title, Note = input.Note };
+
+        await ApplyBillingHeaderAsync(ts, input, isNew: true);
+        foreach (var detail in await BuildDetailsAsync(ts, input, Array.Empty<TimesheetDetail>(), employeeChanged: false))
+        {
+            ts.AddDetail(detail);
+        }
+
+        await _repository.InsertAsync(ts);
+        return ObjectMapper.Map<Timesheet, TimesheetDto>(ts);
+    }
+
+    [Authorize(MyERPPermissions.Projects.Edit)]
+    public async Task<TimesheetDto> UpdateAsync(Guid id, CreateTimesheetDto input)
+    {
+        var ts = await _repository.GetAsync(id, includeDetails: true);
+        if (ts.Status == TimesheetStatus.Cancelled)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         }
 
         if (input.CompanyId != Guid.Empty && input.CompanyId != ts.CompanyId)
@@ -326,125 +424,61 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
                 .WithData("entityCompany", ts.CompanyId)
                 .WithData("inputCompany", input.CompanyId);
         }
+        input.CompanyId = ts.CompanyId;
+        if (input.EmployeeId == Guid.Empty) input.EmployeeId = ts.EmployeeId;
 
-        var employeeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Employee, Guid>>();
-        var employee = await employeeRepo.FindAsync(input.EmployeeId);
-        if (employee != null && employee.CompanyId != ts.CompanyId)
+        await PrepareInputAsync(input, timesheetId: id);
+
+        var employeeChanged = input.EmployeeId != ts.EmployeeId;
+        if (employeeChanged && ts.HasBilledDetails)
         {
-            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
-                .WithData("employeeCompany", employee.CompanyId)
-                .WithData("timesheetCompany", ts.CompanyId);
+            throw new BusinessException(MyERPDomainErrorCodes.BilledTimesheetLocked);
         }
 
-        var updateProjectIds = input.Details.Where(d => d.ProjectId.HasValue).Select(d => d.ProjectId!.Value).Distinct().ToList();
-        if (updateProjectIds.Count > 0)
-        {
-            var projectRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Project, Guid>>();
-            var projects = await projectRepo.GetListAsync(p => updateProjectIds.Contains(p.Id));
-            var mismatch = projects.FirstOrDefault(p => p.CompanyId != ts.CompanyId);
-            if (mismatch != null)
-            {
-                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
-                    .WithData("projectCompany", mismatch.CompanyId)
-                    .WithData("timesheetCompany", ts.CompanyId);
-            }
-        }
-
-        var wasSubmitted = ts.Status == TimesheetStatus.Submitted;
-        if (wasSubmitted)
-        {
-            // Reverse old rollups before replacing details
-            await RollupToProjectsAsync(ts, reverse: true);
-        }
-
-        var previousEmployeeId = ts.EmployeeId;
         var previousDetails = ts.Details.ToList();
-        var employeeChanged = input.EmployeeId != Guid.Empty && input.EmployeeId != previousEmployeeId;
-        if (input.EmployeeId != Guid.Empty)
-        {
-            ts.EmployeeId = input.EmployeeId;
-        }
+        var taskIds = LinkedTaskIds(ts);
+        var projectIds = LinkedProjectIds(ts);
+
+        ts.EmployeeId = input.EmployeeId;
         ts.StartDate = input.StartDate;
         ts.EndDate = input.EndDate;
         ts.EmployeeName = input.EmployeeName;
         ts.Title = input.Title;
         ts.Note = input.Note;
+        await ApplyBillingHeaderAsync(ts, input, isNew: false);
+        ts.UpdateDetails(await BuildDetailsAsync(ts, input, previousDetails, employeeChanged));
 
-        var newDetails = new List<TimesheetDetail>();
-        for (int idx = 0; idx < input.Details.Count; idx++)
+        if (ts.IsSubmitted)
         {
-            var d = input.Details[idx];
-            var billingRate = d.BillingRate;
-            var costingRate = d.CostingRate;
-
-            // Per ERPNext PR #70526: when employee changes on update, clear rates carried unchanged
-            // from the previous employee's row so ActivityCostResolutionService refetches them.
-            if (employeeChanged && !string.IsNullOrWhiteSpace(d.ActivityType))
-            {
-                var prev = previousDetails.FirstOrDefault(p =>
-                    string.Equals(p.ActivityType, d.ActivityType, StringComparison.OrdinalIgnoreCase)
-                    && p.FromTime == d.FromTime && p.ToTime == d.ToTime)
-                    ?? (idx < previousDetails.Count ? previousDetails[idx] : null);
-                if (prev != null)
-                {
-                    if (billingRate == prev.BillingRate) billingRate = 0m;
-                    if (costingRate == prev.CostingRate) costingRate = 0m;
-                }
-            }
-
-            if ((billingRate == 0 || costingRate == 0) && !string.IsNullOrWhiteSpace(d.ActivityType))
-            {
-                try
-                {
-                    var activityCostSvc = LazyServiceProvider.LazyGetRequiredService<MyERP.Projects.DomainServices.ActivityCostResolutionService>();
-                    var activityTypeRepo = LazyServiceProvider.LazyGetRequiredService<Volo.Abp.Domain.Repositories.IRepository<MyERP.Projects.Entities.ActivityType, Guid>>();
-                    var atQuery = await activityTypeRepo.GetQueryableAsync();
-                    var activityType = atQuery.FirstOrDefault(at => at.Name == d.ActivityType && at.IsEnabled);
-                    if (activityType != null)
-                    {
-                        var (resolvedBilling, resolvedCosting) = await activityCostSvc.ResolveRatesAsync(
-                            input.EmployeeId, activityType.Id);
-                        if (billingRate == 0 && resolvedBilling > 0) billingRate = resolvedBilling;
-                        if (costingRate == 0 && resolvedCosting > 0) costingRate = resolvedCosting;
-                    }
-                }
-                catch (Exception ex) { Logger.LogWarning(ex, "Activity rate resolution failed for {Activity}", d.ActivityType); }
-            }
-
-            var detail = new TimesheetDetail(GuidGenerator.Create(), ts.Id,
-                d.ActivityType, d.FromTime, d.ToTime, d.Hours)
-            {
-                ProjectId = d.ProjectId,
-                TaskId = d.TaskId,
-                IsBillable = d.IsBillable,
-                BillingRate = billingRate,
-                CostingRate = costingRate,
-                Description = d.Description,
-            };
-            newDetails.Add(detail);
-        }
-
-        if (wasSubmitted)
-        {
-            ts.UpdateSubmittedDetails(newDetails);
+            await ValidateExchangeRateAsync(ts);
+            await _repository.UpdateAsync(ts, autoSave: true);
+            taskIds.UnionWith(LinkedTaskIds(ts));
+            projectIds.UnionWith(LinkedProjectIds(ts));
+            await BillingService.UpdateTasksAndProjectsAsync(taskIds, projectIds);
         }
         else
         {
-            ts.ClearDetails();
-            foreach (var detail in newDetails)
-            {
-                ts.AddDetail(detail);
-            }
-        }
-
-        await _repository.UpdateAsync(ts);
-        if (wasSubmitted)
-        {
-            // Reapply rollups with new details
-            await RollupToProjectsAsync(ts, reverse: false);
+            await _repository.UpdateAsync(ts);
         }
 
         return ObjectMapper.Map<Timesheet, TimesheetDto>(ts);
+    }
+
+    private DomainServices.TimesheetBillingService BillingService =>
+        LazyServiceProvider.LazyGetRequiredService<DomainServices.TimesheetBillingService>();
+
+    private static HashSet<Guid> LinkedTaskIds(Timesheet ts) =>
+        ts.Details.Where(d => d.TaskId.HasValue).Select(d => d.TaskId!.Value).ToHashSet();
+
+    private static HashSet<Guid> LinkedProjectIds(Timesheet ts) =>
+        ts.Details.Where(d => d.ProjectId.HasValue).Select(d => d.ProjectId!.Value).ToHashSet();
+
+    private async Task ValidateExchangeRateAsync(Timesheet ts)
+    {
+        var companyCurrency = await GetCompanyCurrencyAsync(ts.CompanyId);
+        // Timesheets saved before currency existed have no rate; they are in company currency
+        if (string.IsNullOrWhiteSpace(ts.Currency) || companyCurrency == null) ts.ExchangeRate = 1m;
+        Timesheet.ValidateExchangeRateForSubmit(ts.Currency, companyCurrency, ts.ExchangeRate, ts.StartDate);
     }
 
     [Authorize(MyERPPermissions.Projects.Edit)]
@@ -456,9 +490,10 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", "From Time and To Time are mandatory on all timesheet rows before submission.");
         }
+        await ValidateExchangeRateAsync(ts);
         ts.Submit();
-        await _repository.UpdateAsync(ts);
-        await RollupToProjectsAsync(ts, reverse: false);
+        await _repository.UpdateAsync(ts, autoSave: true);
+        await BillingService.UpdateTasksAndProjectsAsync(LinkedTaskIds(ts), LinkedProjectIds(ts));
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
@@ -474,71 +509,33 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
     public async Task<TimesheetDto> CancelAsync(Guid id)
     {
         var ts = await _repository.GetAsync(id, includeDetails: true);
-        var wasSubmitted = ts.Status == TimesheetStatus.Submitted;
+        var previousStatus = ts.Status;
+        var wasSubmitted = ts.IsSubmitted;
         ts.Cancel();
-        await _repository.UpdateAsync(ts);
+        await _repository.UpdateAsync(ts, autoSave: true);
         if (wasSubmitted)
         {
-            await RollupToProjectsAsync(ts, reverse: true);
+            await BillingService.UpdateTasksAndProjectsAsync(LinkedTaskIds(ts), LinkedProjectIds(ts));
         }
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "Timesheet", ts.Id,
             "Cancelled", ts.CompanyId,
-            ts.EmployeeName ?? ts.Id.ToString(), "Submitted", "Cancelled", CurrentUser.Id,
+            ts.EmployeeName ?? ts.Id.ToString(), previousStatus.ToString(), "Cancelled", CurrentUser.Id,
             $"Timesheet for {ts.EmployeeName} ({ts.StartDate:yyyy-MM-dd} to {ts.EndDate:yyyy-MM-dd}) cancelled", CurrentTenant.Id));
 
         return ObjectMapper.Map<Timesheet, TimesheetDto>(ts);
     }
 
     /// <summary>
-    /// Rolls each timesheet detail's costing/billable-billing amount up onto its linked Project.
-    /// Per ERPNext project.py::update_costing() — MyERP had no equivalent anywhere, so
-    /// Project.TotalCostingAmount/TotalBillingAmount stayed at 0 forever and the Project Detail
-    /// page's billing/margin KPI cards never rendered real data. Grouped by ProjectId since a
-    /// single timesheet's detail rows can span multiple projects.
-    /// </summary>
-    private async Task RollupToProjectsAsync(Timesheet ts, bool reverse)
-    {
-        var projectGroups = ts.Details.Where(d => d.ProjectId.HasValue).GroupBy(d => d.ProjectId!.Value);
-        if (!projectGroups.Any()) return;
-
-        var projectRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Project, Guid>>();
-        foreach (var group in projectGroups)
-        {
-            var project = await projectRepo.FindAsync(group.Key);
-            if (project == null) continue;
-
-            var costing = group.Sum(d => d.CostingAmount);
-            var billing = group.Where(d => d.IsBillable).Sum(d => d.BillingAmount);
-            var sign = reverse ? -1 : 1;
-
-            project.TotalCostingAmount += sign * costing;
-            project.TotalBillingAmount += sign * billing;
-            await projectRepo.UpdateAsync(project);
-        }
-    }
-
-    /// <summary>
-    /// Creates a Sales Invoice from unbilled billable timesheet details.
-    /// Per ERPNext: fetches all submitted timesheets with unbilled billable hours for the given customer/project.
+    /// Creates a draft Sales Invoice for unbilled time, one line per activity type and rate, and lists the time
+    /// logs on it. The logs count as billed once that invoice is submitted (ERPNext make_sales_invoice and
+    /// timesheet_billing.py).
     /// </summary>
     [Authorize(MyERPPermissions.SalesInvoices.Create)]
     public async Task<TimesheetBillingResultDto> CreateInvoiceFromTimesheetsAsync(CreateTimesheetInvoiceDto input)
     {
-        var invoiceQuery = await _invoiceRepository.GetQueryableAsync();
-        var cancelledInvoiceIds = invoiceQuery
-            .Where(i => i.CompanyId == input.CompanyId && i.Status == Core.DocumentStatus.Cancelled)
-            .Select(i => i.Id)
-            .ToHashSet();
-
-        var query = await _repository.GetQueryableAsync();
-        var timesheets = query
-            .Where(t => t.CompanyId == input.CompanyId
-                && t.Status == TimesheetStatus.Submitted)
-            .ToList();
-
         var customerRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Customer, Guid>>();
         var customer = await customerRepo.FindAsync(input.CustomerId);
         if (customer != null && customer.CompanyId != input.CompanyId)
@@ -548,14 +545,9 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
                 .WithData("companyId", input.CompanyId);
         }
 
-        var companyRestriction = LazyServiceProvider.LazyGetRequiredService<CompanyRestrictionValidationService>();
-        await companyRestriction.ValidateTransactionCompanyAsync(
-            "SalesInvoice", input.CompanyId,
-            customerIds: new[] { input.CustomerId });
-
-        var projectRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Project, Guid>>();
         if (input.ProjectId.HasValue)
         {
+            var projectRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Project, Guid>>();
             var project = await projectRepo.FindAsync(input.ProjectId.Value);
             if (project != null && project.CompanyId != input.CompanyId)
             {
@@ -570,153 +562,107 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
             }
         }
 
-        var projectQuery = await projectRepo.GetQueryableAsync();
-        var customerProjectIds = projectQuery
-            .Where(p => p.CompanyId == input.CompanyId && p.CustomerId == input.CustomerId)
-            .Select(p => p.Id)
-            .ToHashSet();
-
-        // Gather unbilled billable details (ignoring cancelled invoices)
-        // Per ERPNext PR #58745 (commit f368a5b64e):
-        // Filter by specific project if requested, else restrict to projects allowed for customer (or unassigned project).
-        // If customer has no allowed projects, only unassigned project timesheets are eligible.
-        var unbilledDetails = timesheets
-            .SelectMany(ts => ts.Details.Where(d =>
-                d.IsBillable && (d.SalesInvoiceId == null || cancelledInvoiceIds.Contains(d.SalesInvoiceId.Value)) && d.BillingAmount > 0
-                && (input.ProjectId.HasValue
-                    ? d.ProjectId == input.ProjectId.Value
-                    : (customerProjectIds.Count > 0
-                        ? (d.ProjectId == null || customerProjectIds.Contains(d.ProjectId.Value))
-                        : d.ProjectId == null))))
-            .ToList();
-
-        if (!unbilledDetails.Any())
-            throw new Volo.Abp.BusinessException("MyERP:15001")
+        var logs = await BillingService.GetUnbilledLogsAsync(
+            input.CompanyId, input.CustomerId, input.ProjectId, input.TimesheetId, input.FromDate, input.ToDate);
+        if (logs.Count == 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.NoUnbilledTimesheetEntries)
                 .WithData("reason", "No unbilled timesheet entries found");
-
-        var invoiceNumber = await _numberGenerator.GenerateAsync("SalesInvoice", input.CompanyId);
-        var resolvedProjectId = input.ProjectId
-            ?? unbilledDetails.Select(d => d.ProjectId).FirstOrDefault(p => p.HasValue);
-
-        string? resolvedCurrency = null;
-        if (!string.IsNullOrWhiteSpace(customer?.DefaultCurrency))
-        {
-            resolvedCurrency = customer.DefaultCurrency;
         }
-        else if (LazyServiceProvider != null)
+
+        var item = await LazyServiceProvider.LazyGetRequiredService<IRepository<Inventory.Entities.Item, Guid>>()
+            .GetAsync(input.ItemId);
+
+        var companyCurrency = await GetCompanyCurrencyAsync(input.CompanyId) ?? "MYR";
+        var logCurrencies = logs.Select(l => l.Timesheet.Currency).Distinct().ToList();
+        var invoiceCurrency = FirstFilled(
+            input.CurrencyCode, logCurrencies.Count == 1 ? logCurrencies[0] : null, customer?.DefaultCurrency, companyCurrency);
+        var invoiceDate = DateTime.UtcNow.Date;
+
+        // Rates in invoice currency; a missing exchange rate stops the invoice instead of billing at 1
+        var exchangeService = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.CurrencyExchangeService>();
+        var toInvoiceCurrency = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var currency in logs.Select(l => FirstFilled(l.Timesheet.Currency, companyCurrency)).Distinct())
         {
-            var companyRepo = LazyServiceProvider.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
-            var company = companyRepo != null ? await companyRepo.FindAsync(input.CompanyId) : null;
-            if (!string.IsNullOrWhiteSpace(company?.CurrencyCode))
+            toInvoiceCurrency[currency] = await exchangeService.GetExchangeRateAsync(
+                currency, invoiceCurrency, invoiceDate, throwOnMissing: true);
+        }
+
+        var billed = logs.Select(l => new
+        {
+            l.Timesheet,
+            l.Detail,
+            Rate = Math.Round(l.Detail.BillingRate
+                * toInvoiceCurrency[FirstFilled(l.Timesheet.Currency, companyCurrency)], 4),
+        }).ToList();
+
+        var projectIds = logs.Select(l => l.Detail.ProjectId).Distinct().ToList();
+        var invoice = await LazyServiceProvider.LazyGetRequiredService<Sales.ISalesInvoiceAppService>()
+            .CreateAsync(new Sales.CreateSalesInvoiceDto
             {
-                resolvedCurrency = company.CurrencyCode;
-            }
-        }
+                CompanyId = input.CompanyId,
+                CustomerId = input.CustomerId,
+                IssueDate = invoiceDate,
+                FromDate = logs.Min(l => l.Detail.FromTime).Date,
+                ToDate = logs.Max(l => l.Detail.FromTime).Date,
+                CurrencyCode = invoiceCurrency,
+                ProjectId = input.ProjectId ?? (projectIds.Count == 1 ? projectIds[0] : null),
+                Items = billed
+                    .GroupBy(b => new { b.Detail.ActivityType, b.Rate })
+                    .Select(g => new Sales.CreateSalesInvoiceItemDto
+                    {
+                        ItemId = input.ItemId,
+                        Description = $"{item.ItemName} - {g.Key.ActivityType}",
+                        Quantity = g.Sum(b => b.Detail.BillingHours),
+                        UnitPrice = g.Key.Rate,
+                        Uom = FirstFilled(item.Uom, "Unit"),
+                    })
+                    .ToList(),
+            });
 
-        var invoice = new SalesInvoice(
-            GuidGenerator.Create(),
-            input.CompanyId,
-            input.CustomerId,
-            invoiceNumber,
-            DateTime.UtcNow,
-            CurrentTenant.Id)
-        {
-            ProjectId = resolvedProjectId,
-        };
-        if (!string.IsNullOrWhiteSpace(resolvedCurrency))
-        {
-            invoice.CurrencyCode = resolvedCurrency;
-        }
-
-        foreach (var detail in unbilledDetails)
-        {
-            invoice.AddItem(
-                detail.Id, // use detail ID as item ID for traceability
-                $"{detail.ActivityType} - {detail.Hours}h",
-                detail.Hours,
-                detail.BillingRate,
-                0);
-        }
-
-        await _invoiceRepository.InsertAsync(invoice, autoSave: true);
-
-        // Mark details as billed
-        foreach (var detail in unbilledDetails)
-        {
-            detail.SalesInvoiceId = invoice.Id;
-        }
-        foreach (var ts in timesheets.Where(t => t.Details.Any(d => d.SalesInvoiceId == invoice.Id)))
-        {
-            await _repository.UpdateAsync(ts);
-        }
-
-        // Roll the newly-billed amount up onto each linked Project's TotalBilledAmount — same gap
-        // as the costing/billing rollup on Submit (see RollupToProjectsAsync), just for the
-        // "actually invoiced" figure instead of the "logged" one.
-        var billedByProject = unbilledDetails.Where(d => d.ProjectId.HasValue).GroupBy(d => d.ProjectId!.Value);
-        if (billedByProject.Any())
-        {
-            foreach (var group in billedByProject)
-            {
-                var project = await projectRepo.FindAsync(group.Key);
-                if (project == null) continue;
-                project.TotalBilledAmount += group.Sum(d => d.BillingAmount);
-                await projectRepo.UpdateAsync(project);
-            }
-        }
+        var invoiceTimesheetRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoiceTimesheet, Guid>>();
+        await invoiceTimesheetRepo.InsertManyAsync(billed.Select(b => new SalesInvoiceTimesheet(
+            GuidGenerator.Create(), invoice.Id, b.Timesheet.Id, b.Detail.Id, b.Detail.ActivityType,
+            b.Detail.Description, b.Detail.BillingHours, Math.Round(b.Rate * b.Detail.BillingHours, 2))), autoSave: true);
 
         return new TimesheetBillingResultDto
         {
             InvoiceId = invoice.Id,
             InvoiceNumber = invoice.InvoiceNumber,
-            TotalHours = unbilledDetails.Sum(d => d.Hours),
+            TotalHours = billed.Sum(b => b.Detail.BillingHours),
             TotalAmount = invoice.GrandTotal,
-            DetailCount = unbilledDetails.Count,
+            DetailCount = billed.Count,
         };
     }
 
+    private static string FirstFilled(params string?[] values) => values.First(v => !string.IsNullOrWhiteSpace(v))!;
+
     /// <summary>
-    /// Returns unbilled billable hours summary for a company/project with date range filtering.
-    /// Per ERPNext PR #58355 (commit 7149df398a):
-    /// Date range filters on FromTime >= fromDate and FromTime < toDate.AddDays(1) to include
-    /// midnight-ending shift logs without truncating them.
+    /// Unbilled billable hours per activity type. Uses the same selection as
+    /// <see cref="CreateInvoiceFromTimesheetsAsync"/>, so the preview shows what will be invoiced. The date range
+    /// compares From Time, which keeps shifts ending after midnight (ERPNext PR #58355 / commit 7149df398a).
     /// </summary>
     public async Task<List<UnbilledTimesheetSummaryDto>> GetUnbilledSummaryAsync(
         Guid companyId,
         Guid? projectId,
         DateTime? fromDate = null,
-        DateTime? toDate = null)
+        DateTime? toDate = null,
+        Guid? customerId = null)
     {
-        var invoiceQuery = await _invoiceRepository.GetQueryableAsync();
-        var cancelledInvoiceIds = invoiceQuery
-            .Where(i => i.CompanyId == companyId && i.Status == Core.DocumentStatus.Cancelled)
-            .Select(i => i.Id)
-            .ToHashSet();
+        var logs = await BillingService.GetUnbilledLogsAsync(
+            companyId, customerId, projectId, fromDate: fromDate, toDate: toDate);
 
-        var query = await _repository.GetQueryableAsync();
-        var timesheets = query
-            .Where(t => t.CompanyId == companyId && t.Status == TimesheetStatus.Submitted)
-            .ToList();
-
-        var unbilled = timesheets
-            .SelectMany(ts => ts.Details.Where(d =>
-                d.IsBillable
-                && (d.SalesInvoiceId == null || cancelledInvoiceIds.Contains(d.SalesInvoiceId.Value))
-                && d.BillingAmount > 0
-                && (!projectId.HasValue || d.ProjectId == projectId)
-                && (!fromDate.HasValue || d.FromTime >= fromDate.Value.Date)
-                && (!toDate.HasValue || d.FromTime < toDate.Value.Date.AddDays(1))))
-            .GroupBy(d => d.ActivityType)
+        return logs
+            .GroupBy(l => l.Detail.ActivityType)
             .Select(g => new UnbilledTimesheetSummaryDto
             {
                 ActivityType = g.Key,
-                TotalHours = g.Sum(d => d.Hours),
-                TotalAmount = g.Sum(d => d.BillingAmount),
+                TotalHours = g.Sum(l => l.Detail.BillingHours),
+                TotalAmount = g.Sum(l => l.Timesheet.ToCompanyCurrency(l.Detail.BillingAmount)),
                 EntryCount = g.Count(),
             })
+            .OrderBy(s => s.ActivityType)
             .ToList();
-
-        return unbilled;
     }
 
     /// <summary>
@@ -808,7 +754,7 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
                 ProjectName = g.Key.ProjectName,
                 WorkingHours = Math.Round(g.Sum(x => x.Detail.Hours), 2),
                 BillingHours = Math.Round(g.Sum(x => x.Detail.BillingHours), 2),
-                BillingAmount = Math.Round(g.Sum(x => x.Detail.BillingAmount), 2),
+                BillingAmount = Math.Round(g.Sum(x => x.Timesheet.ToCompanyCurrency(x.Detail.BillingAmount)), 2),
             })
             .OrderByDescending(r => r.Date)
             .ThenBy(r => r.EmployeeName)

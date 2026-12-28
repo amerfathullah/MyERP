@@ -87,12 +87,12 @@ export class TimesheetService {
   
 
   
-  getUnbilledSummary = (companyId: string, projectId: string, fromDate?: string, toDate?: string, config?: Partial<Rest.Config>) =>
+  getUnbilledSummary = (companyId: string, projectId: string, fromDate?: string, toDate?: string, customerId?: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, UnbilledTimesheetSummaryDto[]>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/timesheet/unbilled-summary',
-      params: { companyId, projectId, fromDate, toDate },
+      params: { companyId, projectId, fromDate, toDate, customerId },
     },
       { apiName: this.apiName,...config });
   

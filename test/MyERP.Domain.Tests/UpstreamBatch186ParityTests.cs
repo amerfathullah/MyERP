@@ -102,8 +102,7 @@ public class UpstreamBatch186ParityTests
 
         var service = new TimesheetAppService(
             Substitute.For<IRepository<Timesheet, Guid>>(),
-            Substitute.For<IRepository<SalesInvoice, Guid>>(),
-            Substitute.For<IDocumentNumberGenerator>())
+            Substitute.For<IRepository<SalesInvoice, Guid>>())
         {
             LazyServiceProvider = lazy,
         };

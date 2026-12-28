@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 
@@ -153,6 +154,32 @@ public class ProjectTask : FullAuditedEntity<Guid>
 
         Status = ProjectTaskStatus.Completed;
         Progress = 100;
+    }
+
+    /// <summary>
+    /// Refreshes actual hours, dates and status from all submitted time logs of this task
+    /// (ERPNext task.py update_time_and_costing and timesheet.py get_task_status): any log marked completed
+    /// finishes the task, other logs put it in progress, none reopens it. A task already Completed or
+    /// Cancelled keeps its status and end date.
+    /// </summary>
+    public void ApplyTimeLogs(IReadOnlyCollection<TimesheetDetail> logs)
+    {
+        ActualHours = logs.Sum(l => l.Hours);
+        if (logs.Count > 0) ActualStartDate = logs.Min(l => l.FromTime);
+
+        if (Status is ProjectTaskStatus.Completed or ProjectTaskStatus.Cancelled) return;
+
+        var completed = logs.Where(l => l.IsCompleted).ToList();
+        if (completed.Count > 0)
+        {
+            ActualEndDate = null;
+            CompleteFromTimesheet(completed.Max(l => l.ToTime));
+            return;
+        }
+
+        ActualEndDate = logs.Count > 0 ? logs.Max(l => l.ToTime) : null;
+        if (logs.Count == 0) ActualStartDate = null;
+        Status = logs.Count > 0 ? ProjectTaskStatus.Working : ProjectTaskStatus.Open;
     }
 
     public void Cancel()

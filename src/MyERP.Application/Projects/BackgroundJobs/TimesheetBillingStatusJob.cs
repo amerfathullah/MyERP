@@ -52,7 +52,7 @@ public class TimesheetBillingStatusJob : AsyncBackgroundJob<TimesheetBillingStat
             : await _timesheetRepository.GetQueryableAsync();
         var submittedTimesheets = query
             .Where(t => t.CompanyId == args.CompanyId &&
-                        t.Status == TimesheetStatus.Submitted &&
+                        (t.Status == TimesheetStatus.Submitted || t.Status == TimesheetStatus.PartiallyBilled) &&
                         t.EndDate <= unbilledThreshold)
             .ToList();
 
@@ -77,8 +77,8 @@ public class TimesheetBillingStatusJob : AsyncBackgroundJob<TimesheetBillingStat
         if (!unbilledTimesheets.Any())
             return;
 
-        var totalUnbilledHours = unbilledTimesheets.Sum(t => t.Details.Where(IsUnbilledBillable).Sum(d => d.Hours));
-        var totalUnbilledAmount = unbilledTimesheets.Sum(t => t.Details.Where(IsUnbilledBillable).Sum(d => d.BillingAmount));
+        var totalUnbilledHours = unbilledTimesheets.Sum(t => t.Details.Where(IsUnbilledBillable).Sum(d => d.BillingHours));
+        var totalUnbilledAmount = unbilledTimesheets.Sum(t => t.Details.Where(IsUnbilledBillable).Sum(d => t.ToCompanyCurrency(d.BillingAmount)));
 
         var usersQuery = await _userRepository.GetQueryableAsync();
         var projectManagers = usersQuery

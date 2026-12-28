@@ -969,19 +969,25 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             ts.Submit();
             await tsRepo.InsertAsync(ts, autoSave: true);
 
+            await GetRequiredService<IRepository<MyERP.Accounting.Entities.CurrencyExchange, Guid>>().InsertAsync(
+                new MyERP.Accounting.Entities.CurrencyExchange(Guid.NewGuid(), "USD", "SGD", 1.35m, DateTime.UtcNow.Date.AddDays(-1)), autoSave: true);
             var billResult = await tsService.CreateInvoiceFromTimesheetsAsync(new MyERP.Projects.CreateTimesheetInvoiceDto
             {
                 CompanyId = company.Id,
                 CustomerId = customer.Id,
                 ProjectId = project.Id,
+                ItemId = fgItem.Id,
             });
             var billedSi = await siRepo.GetAsync(billResult.InvoiceId);
             billedSi.ProjectId.ShouldBe(project.Id);
             billedSi.CurrencyCode.ShouldBe("USD");
-            var projAfterBill = await projectRepo.GetAsync(project.Id);
-            projAfterBill.TotalBilledAmount.ShouldBe(600m);
+            billedSi.Items.Single().ItemId.ShouldBe(fgItem.Id);
+            // SGD 600 of time on a USD invoice at 1.35
+            billedSi.NetTotal.ShouldBe(444.44m, 0.01m);
 
-            billedSi.Submit();
+            // Billed only once the invoice is submitted, in company currency
+            await siService.SubmitAsync(billedSi.Id);
+            (await projectRepo.GetAsync(project.Id)).TotalBilledAmount.ShouldBe(600m);
             billedSi.Post();
             await siRepo.UpdateAsync(billedSi, autoSave: true);
 

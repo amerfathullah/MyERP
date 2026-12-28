@@ -79,8 +79,7 @@ public class UpstreamBatch110ParityTests
 
         var service = new TimesheetAppService(
             tsRepo,
-            Substitute.For<IRepository<SalesInvoice, Guid>>(),
-            Substitute.For<IDocumentNumberGenerator>())
+            Substitute.For<IRepository<SalesInvoice, Guid>>())
         { LazyServiceProvider = lazy };
 
         await service.CreateAsync(new CreateTimesheetDto
@@ -125,8 +124,7 @@ public class UpstreamBatch110ParityTests
 
         var service = new TimesheetAppService(
             tsRepo,
-            Substitute.For<IRepository<SalesInvoice, Guid>>(),
-            Substitute.For<IDocumentNumberGenerator>());
+            Substitute.For<IRepository<SalesInvoice, Guid>>());
 
         var ex = await Should.ThrowAsync<BusinessException>(() => service.SubmitAsync(tsId));
         ex.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);

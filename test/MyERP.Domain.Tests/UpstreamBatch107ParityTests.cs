@@ -288,8 +288,7 @@ public class UpstreamBatch107ParityTests
 
         var service = new TimesheetAppService(
             tsRepo,
-            Substitute.For<IRepository<SalesInvoice, Guid>>(),
-            Substitute.For<IDocumentNumberGenerator>())
+            Substitute.For<IRepository<SalesInvoice, Guid>>())
         { LazyServiceProvider = lazy };
 
         await service.UpdateAsync(tsId, new CreateTimesheetDto

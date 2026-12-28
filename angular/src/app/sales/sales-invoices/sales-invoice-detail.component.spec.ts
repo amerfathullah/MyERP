@@ -3,7 +3,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService, PermissionService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 import { SalesInvoiceDetailComponent } from './sales-invoice-detail.component';
 import { CompanyService } from '../../proxy/core/company.service';
 import { SalesInvoiceService } from '../../proxy/sales/sales-invoice.service';
@@ -11,7 +11,6 @@ import { SalesPersonService } from '../../proxy/sales/sales-person.service';
 import { DunningService } from '../../proxy/sales/dunning.service';
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
 import { DocumentConversionService } from '../../proxy/sales/document-conversion.service';
-import { SalesInvoiceStore } from '../store/sales-invoice.store';
 import { DocumentPrintService } from '../../proxy/core/document-print.service';
 import { MasterDataService } from '../../proxy/core/master-data.service';
 import { PaymentEntryService } from '../../proxy/accounting/payment-entry.service';
@@ -311,7 +310,6 @@ describe('SalesInvoiceDetailComponent Logic', () => {
           { provide: DunningService, useValue: dunningServiceMock },
           { provide: EInvoiceService, useValue: {} },
           { provide: DocumentConversionService, useValue: {} },
-          { provide: SalesInvoiceStore, useValue: {} },
           { provide: ConfirmationService, useValue: confirmationMock },
           { provide: ToasterService, useValue: toasterMock },
           { provide: DocumentPrintService, useValue: {} },
@@ -406,7 +404,6 @@ describe('SalesInvoiceDetailComponent Logic', () => {
           { provide: EInvoiceService, useValue: eInvoiceMock },
           { provide: DunningService, useValue: {} },
           { provide: DocumentConversionService, useValue: {} },
-          { provide: SalesInvoiceStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: toasterMock },
           { provide: DocumentPrintService, useValue: {} },
@@ -449,7 +446,6 @@ describe('SalesInvoiceDetailComponent Logic', () => {
           { provide: EInvoiceService, useValue: {} },
           { provide: DunningService, useValue: {} },
           { provide: DocumentConversionService, useValue: {} },
-          { provide: SalesInvoiceStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: toaster },
           { provide: DocumentPrintService, useValue: {} },
@@ -531,7 +527,6 @@ describe('SalesInvoiceDetailComponent Logic', () => {
           { provide: DunningService, useValue: {} },
           { provide: EInvoiceService, useValue: eInvoiceMock },
           { provide: DocumentConversionService, useValue: {} },
-          { provide: SalesInvoiceStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: toasterMock },
           { provide: DocumentPrintService, useValue: {} },
@@ -553,6 +548,27 @@ describe('SalesInvoiceDetailComponent Logic', () => {
 
       comp.onWorkflowAction('submitLhdn');
       expect(toasterMock.success).toHaveBeenCalledWith('::LhdnSubmissionSuccessful');
+    });
+
+    it('reloads only after submit is done, and can submit again after a refusal', () => {
+      const { comp, siServiceMock, toasterMock } = createComponent();
+      const pending = new Subject<any>();
+      const get = vi.fn().mockReturnValue(of({ id: 'si-1', status: 'Submitted' }));
+      const submit = vi.fn()
+        .mockReturnValueOnce(throwError(() => ({ error: { error: { message: 'Time log already billed' } } })))
+        .mockReturnValueOnce(pending);
+      Object.assign(siServiceMock, { submit, get, getPayments: vi.fn().mockReturnValue(of([])) });
+      comp.invoice = { id: 'si-1', status: 'Draft' } as any;
+
+      comp.onWorkflowAction('submit');
+      expect(toasterMock.error).toHaveBeenCalledWith('Time log already billed');
+
+      comp.onWorkflowAction('submit');
+      expect(submit).toHaveBeenCalledTimes(2);
+      expect(get).not.toHaveBeenCalled();
+
+      pending.next({});
+      expect(comp.invoice?.status).toBe('Submitted');
     });
   });
 });

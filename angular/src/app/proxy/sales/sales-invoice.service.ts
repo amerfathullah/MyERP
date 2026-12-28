@@ -1,4 +1,4 @@
-import type { CreateInvoiceFromDeliveryNotesDto, CreateSalesInvoiceDto, InvoicePaymentHistoryDto, PaymentScheduleDto, SalesInvoiceDto, SalesInvoiceListSummaryDto, SalesTeamAllocationInputDto, UnbilledDeliveryItemDto, UnbilledOrderItemDto } from './models';
+import type { CreateInvoiceFromDeliveryNotesDto, CreateSalesInvoiceDto, InvoicePaymentHistoryDto, PaymentScheduleDto, SalesInvoiceDto, SalesInvoiceListSummaryDto, SalesInvoiceTimesheetDto, SalesTeamAllocationInputDto, UnbilledDeliveryItemDto, UnbilledOrderItemDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -163,6 +163,16 @@ export class SalesInvoiceService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: `/api/app/sales-invoice/${id}/payments`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  getTimesheets = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, SalesInvoiceTimesheetDto[]>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/sales-invoice/${id}/timesheets`,
     },
       { apiName: this.apiName,...config });
   

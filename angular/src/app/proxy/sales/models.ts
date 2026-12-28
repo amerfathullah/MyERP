@@ -2736,6 +2736,16 @@ export interface SalesInvoiceListSummaryDto {
   postedInvoiceCount?: number;
 }
 
+export interface SalesInvoiceTimesheetDto extends EntityDto<string> {
+  timesheetId?: string;
+  employeeName?: string | null;
+  activityType?: string;
+  description?: string | null;
+  fromTime?: string | null;
+  billingHours?: number;
+  billingAmount?: number;
+}
+
 export interface SalesInvoiceTrendsChartDto {
   labels?: string[];
   datapoints?: number[];

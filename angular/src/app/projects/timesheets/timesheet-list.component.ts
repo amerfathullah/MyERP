@@ -10,6 +10,7 @@ import type { TimesheetDto } from '../../proxy/projects/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { timesheetStatusName } from './timesheet-time.util';
 
 @Component({
   selector: 'app-timesheet-list',
@@ -42,6 +43,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 <th>{{ '::EndDate' | abpLocalization }}</th>
                 <th class="text-end">{{ '::TotalHours' | abpLocalization }}</th>
                 <th class="text-end">{{ '::BillingAmount' | abpLocalization }}</th>
+                <th class="text-end">{{ '::PerBilled' | abpLocalization }}</th>
                 <th>{{ '::Status' | abpLocalization }}</th>
               </tr>
             </thead>
@@ -49,11 +51,12 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               @for (ts of items(); track ts.id) {
                 <tr>
                   <td><a [routerLink]="['/projects/timesheets', ts.id]" class="text-decoration-none fw-medium">{{ ts.title || ('::Timesheet' | abpLocalization) }}</a></td>
-                  <td>{{ ts.employeeName ?? ts.employeeId }}</td>
+                  <td>{{ ts.employeeName || '—' }}</td>
                   <td>{{ ts.startDate | date:'dd/MM/yyyy' }}</td>
                   <td>{{ ts.endDate | date:'dd/MM/yyyy' }}</td>
                   <td class="text-end">{{ ts.totalHours | number:'1.1-1' }}</td>
-                  <td class="text-end">{{ ts.totalBillingAmount | number:'1.2-2' }}</td>
+                  <td class="text-end">{{ ts.currency }} {{ ts.totalBillingAmount | number:'1.2-2' }}</td>
+                  <td class="text-end">{{ ts.perBilled | number:'1.0-0' }}%</td>
                   <td><app-status-badge [status]="getStatus(ts.status)" /></td>
                 </tr>
               }
@@ -87,9 +90,7 @@ export class TimesheetListComponent implements OnInit {
     });
   }
 
-  getStatus(s: number | undefined): string {
-    return ['Draft', 'Submitted', 'Billed', 'Cancelled'][s ?? 0] ?? 'Draft';
-  }
+  readonly getStatus = timesheetStatusName;
 
   onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.loadData(); }
 }

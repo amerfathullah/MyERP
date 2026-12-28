@@ -10,7 +10,7 @@ namespace MyERP.Projects.Entities;
 
 /// <summary>
 /// Timesheet — tracks time spent by an employee on activities/projects.
-/// Used for project billing (auto-populated on Sales Invoice when project is set).
+/// Billable time is invoiced through <see cref="DomainServices.TimesheetBillingService"/>.
 /// Supports overlap validation (configurable per Projects Settings).
 /// </summary>
 public class Timesheet : FullAuditedAggregateRoot<Guid>, IMultiTenant
@@ -45,20 +45,38 @@ public class Timesheet : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// Optional Customer owning this timesheet (ERPNext PR #69655 / commit 38fbd75b57).
     /// When set, only Sales Invoices for this Customer may fetch or bill this timesheet.
     /// </summary>
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public Guid? CustomerId { get; set; }
 
     /// <summary>
     /// Transaction currency for this timesheet (ERPNext PR #68311).
     /// </summary>
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public string? Currency { get; set; }
 
     /// <summary>
     /// Exchange rate from <see cref="Currency"/> to company currency (ERPNext PR #68311).
     /// </summary>
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public decimal ExchangeRate { get; set; }
+
+    /// <summary>Billable hours already on a submitted Sales Invoice.</summary>
+    public decimal TotalBilledHours { get; private set; }
+
+    /// <summary>Billing amount already on a submitted Sales Invoice, in <see cref="Currency"/>.</summary>
+    public decimal TotalBilledAmount { get; private set; }
+
+    /// <summary>Share of the billable amount (or hours, when no amount) that is invoiced, 0 to 100.</summary>
+    public decimal PerBilled { get; private set; }
+
+    /// <summary>True from submit until cancel, whatever the billing progress.</summary>
+    public bool IsSubmitted => Status is TimesheetStatus.Submitted
+        or TimesheetStatus.PartiallyBilled
+        or TimesheetStatus.Billed;
+
+    /// <summary>True when at least one time log is on a submitted Sales Invoice.</summary>
+    public bool HasBilledDetails => _details.Any(d => d.SalesInvoiceId.HasValue);
+
+    /// <summary>Converts an amount in timesheet currency to company currency.</summary>
+    public decimal ToCompanyCurrency(decimal amount) =>
+        Math.Round(amount * (ExchangeRate > 0m ? ExchangeRate : 1m), 2, MidpointRounding.AwayFromZero);
 
     private readonly List<TimesheetDetail> _details = new();
     public IReadOnlyList<TimesheetDetail> Details => _details.AsReadOnly();
@@ -121,15 +139,84 @@ public class Timesheet : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
-    /// Updates details on a submitted timesheet (per ERPNext allow-on-submit time log update, PR #51455 / commit f622996c48).
+    /// Replaces the time logs, keeping rows whose id matches so their invoice link survives.
+    /// Allowed on submitted timesheets too (ERPNext allow-on-submit time logs, PR #51455 / commit
+    /// f622996c48), but a time log on a submitted Sales Invoice can be neither changed nor removed.
     /// </summary>
-    public void UpdateSubmittedDetails(IEnumerable<TimesheetDetail> details)
+    public void UpdateDetails(IEnumerable<TimesheetDetail> details)
     {
-        if (Status != TimesheetStatus.Submitted)
+        if (Status == TimesheetStatus.Cancelled)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
-        _details.Clear();
-        _details.AddRange(details);
+
+        var incoming = details.ToList();
+        var incomingIds = incoming.Select(d => d.Id).ToHashSet();
+        foreach (var removed in _details.Where(d => !incomingIds.Contains(d.Id)).ToList())
+        {
+            EnsureNotBilled(removed);
+            _details.Remove(removed);
+        }
+
+        foreach (var row in incoming)
+        {
+            var existing = _details.FirstOrDefault(d => d.Id == row.Id);
+            if (existing == null)
+            {
+                _details.Add(row);
+            }
+            else
+            {
+                if (!existing.HasSameBillingValuesAs(row)) EnsureNotBilled(existing);
+                existing.CopyValuesFrom(row);
+            }
+        }
+
         RecalculateTotals();
+        UpdateBillingStatus();
+    }
+
+    /// <summary>Links a time log to the Sales Invoice that bills it and refreshes the billing status.</summary>
+    public void MarkBilled(Guid detailId, Guid salesInvoiceId)
+    {
+        if (!IsSubmitted)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        var detail = _details.First(d => d.Id == detailId);
+        if (detail.SalesInvoiceId.HasValue && detail.SalesInvoiceId != salesInvoiceId)
+            EnsureNotBilled(detail);
+
+        detail.SalesInvoiceId = salesInvoiceId;
+        RecalculateTotals();
+        UpdateBillingStatus();
+    }
+
+    /// <summary>Releases every time log billed by the given Sales Invoice so it can be billed again.</summary>
+    public void ReleaseBilling(Guid salesInvoiceId)
+    {
+        foreach (var detail in _details.Where(d => d.SalesInvoiceId == salesInvoiceId))
+        {
+            detail.SalesInvoiceId = null;
+        }
+        RecalculateTotals();
+        UpdateBillingStatus();
+    }
+
+    private static void EnsureNotBilled(TimesheetDetail detail)
+    {
+        if (detail.SalesInvoiceId.HasValue)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.TimeLogAlreadyBilled)
+                .WithData("activityType", detail.ActivityType)
+                .WithData("date", detail.FromTime.ToString("yyyy-MM-dd"));
+        }
+    }
+
+    /// <summary>Per ERPNext timesheet.py set_status: 100% is Billed, anything above 0 is Partially Billed.</summary>
+    private void UpdateBillingStatus()
+    {
+        if (!IsSubmitted) return;
+        Status = PerBilled >= 100m ? TimesheetStatus.Billed
+            : PerBilled > 0m ? TimesheetStatus.PartiallyBilled
+            : TimesheetStatus.Submitted;
     }
 
     public void Submit()
@@ -143,6 +230,8 @@ public class Timesheet : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         if (Status == TimesheetStatus.Cancelled)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+        if (_details.FirstOrDefault(d => d.SalesInvoiceId.HasValue) is { } billed)
+            EnsureNotBilled(billed);
         Status = TimesheetStatus.Cancelled;
     }
 
@@ -375,9 +464,20 @@ public class Timesheet : FullAuditedAggregateRoot<Guid>, IMultiTenant
     private void RecalculateTotals()
     {
         TotalHours = _details.Sum(d => d.Hours);
-        TotalBillableHours = _details.Where(d => d.IsBillable).Sum(d => d.Hours);
-        TotalBillingAmount = _details.Where(d => d.IsBillable).Sum(d => d.BillingAmount);
+        TotalBillableHours = _details.Sum(d => d.BillingHours);
+        TotalBillingAmount = _details.Sum(d => d.BillingAmount);
         TotalCostingAmount = _details.Sum(d => d.CostingAmount);
+
+        var billed = _details.Where(d => d.SalesInvoiceId.HasValue).ToList();
+        TotalBilledHours = billed.Sum(d => d.BillingHours);
+        TotalBilledAmount = billed.Sum(d => d.BillingAmount);
+
+        // Per ERPNext calculate_percentage_billed: by amount, else by hours
+        PerBilled = 0m;
+        if (TotalBilledAmount > 0m && TotalBillingAmount > 0m)
+            PerBilled = Math.Round(TotalBilledAmount * 100m / TotalBillingAmount, 2);
+        else if (TotalBilledHours > 0m && TotalBillableHours > 0m)
+            PerBilled = Math.Round(TotalBilledHours * 100m / TotalBillableHours, 2);
     }
 }
 
@@ -399,22 +499,34 @@ public class TimesheetDetail : Entity<Guid>
     /// <summary>Specific task within the project.</summary>
     public Guid? TaskId { get; set; }
 
+    /// <summary>This log finished its task; submitting the timesheet completes the task.</summary>
+    public bool IsCompleted { get; set; }
+
     public bool IsBillable { get; set; }
 
-    /// <summary>Billable hours for this specific activity line (per ERPNext commit b04a07fda0).</summary>
-    public decimal BillingHours => IsBillable ? Hours : 0;
+    private decimal _billingHours;
+
+    /// <summary>
+    /// Hours charged to the customer, which may differ from <see cref="Hours"/> worked
+    /// (per ERPNext commit b04a07fda0). Falls back to <see cref="Hours"/> when not set, 0 when not billable.
+    /// </summary>
+    public decimal BillingHours
+    {
+        get => !IsBillable ? 0m : _billingHours > 0m ? _billingHours : Hours;
+        set => _billingHours = value;
+    }
 
     /// <summary>Billing rate per hour.</summary>
     public decimal BillingRate { get; set; }
 
-    /// <summary>BillingRate × Hours (for billable entries).</summary>
-    public decimal BillingAmount => IsBillable ? BillingRate * Hours : 0;
+    /// <summary>BillingRate × BillingHours (for billable entries).</summary>
+    public decimal BillingAmount => Math.Round(BillingRate * BillingHours, 2, MidpointRounding.AwayFromZero);
 
     /// <summary>Costing rate per hour (internal cost).</summary>
     public decimal CostingRate { get; set; }
 
     /// <summary>CostingRate × Hours.</summary>
-    public decimal CostingAmount => CostingRate * Hours;
+    public decimal CostingAmount => Math.Round(CostingRate * Hours, 2, MidpointRounding.AwayFromZero);
 
     /// <summary>Linked Sales Invoice (set when timesheet is billed).</summary>
     public Guid? SalesInvoiceId { get; set; }
@@ -431,5 +543,33 @@ public class TimesheetDetail : Entity<Guid>
         FromTime = fromTime;
         ToTime = toTime;
         Hours = hours;
+    }
+
+    internal bool HasSameBillingValuesAs(TimesheetDetail other) =>
+        ActivityType == other.ActivityType
+        && FromTime == other.FromTime
+        && ToTime == other.ToTime
+        && Hours == other.Hours
+        && ProjectId == other.ProjectId
+        && TaskId == other.TaskId
+        && IsBillable == other.IsBillable
+        && BillingHours == other.BillingHours
+        && BillingRate == other.BillingRate
+        && CostingRate == other.CostingRate;
+
+    internal void CopyValuesFrom(TimesheetDetail other)
+    {
+        ActivityType = other.ActivityType;
+        FromTime = other.FromTime;
+        ToTime = other.ToTime;
+        Hours = other.Hours;
+        ProjectId = other.ProjectId;
+        TaskId = other.TaskId;
+        IsBillable = other.IsBillable;
+        BillingHours = other.BillingHours;
+        BillingRate = other.BillingRate;
+        CostingRate = other.CostingRate;
+        Description = other.Description;
+        IsCompleted = other.IsCompleted;
     }
 }

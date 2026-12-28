@@ -70,13 +70,16 @@ export interface CreateProjectTaskDto {
 }
 
 export interface CreateTimesheetDetailDto {
+  id?: string | null;
   activityType: string;
   fromTime: string;
   toTime: string;
   hours: number;
   projectId?: string | null;
   taskId?: string | null;
+  isCompleted?: boolean;
   isBillable?: boolean;
+  billingHours?: number;
   billingRate?: number;
   costingRate?: number;
   description?: string | null;
@@ -89,6 +92,9 @@ export interface CreateTimesheetDto {
   title?: string | null;
   startDate: string;
   endDate: string;
+  customerId?: string | null;
+  currency?: string | null;
+  exchangeRate?: number;
   note?: string | null;
   details?: CreateTimesheetDetailDto[];
 }
@@ -96,7 +102,12 @@ export interface CreateTimesheetDto {
 export interface CreateTimesheetInvoiceDto {
   companyId: string;
   customerId: string;
+  itemId: string;
   projectId?: string | null;
+  timesheetId?: string | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+  currencyCode?: string | null;
 }
 
 export interface CreateUpdateActivityCostDto {
@@ -442,7 +453,10 @@ export interface TimesheetDetailDto extends EntityDto<string> {
   toTime?: string;
   hours?: number;
   projectId?: string | null;
+  projectName?: string | null;
   taskId?: string | null;
+  taskSubject?: string | null;
+  isCompleted?: boolean;
   isBillable?: boolean;
   billingHours?: number;
   billingRate?: number;
@@ -450,6 +464,7 @@ export interface TimesheetDetailDto extends EntityDto<string> {
   costingRate?: number;
   costingAmount?: number;
   salesInvoiceId?: string | null;
+  salesInvoiceNumber?: string | null;
   description?: string | null;
 }
 
@@ -465,6 +480,13 @@ export interface TimesheetDto extends AuditedEntityDto<string> {
   totalBillableHours?: number;
   totalBillingAmount?: number;
   totalCostingAmount?: number;
+  totalBilledHours?: number;
+  totalBilledAmount?: number;
+  perBilled?: number;
+  customerId?: string | null;
+  customerName?: string | null;
+  currency?: string | null;
+  exchangeRate?: number;
   note?: string | null;
   details?: TimesheetDetailDto[];
 }

@@ -665,8 +665,13 @@ public partial class SalesForecastMapper : MapperBase<Manufacturing.Entities.Sal
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class TimesheetMapper : MapperBase<Projects.Entities.Timesheet, Projects.TimesheetDto>
 {
+    [MapperIgnoreTarget(nameof(Projects.TimesheetDto.CustomerName))]
     public override partial Projects.TimesheetDto Map(Projects.Entities.Timesheet source);
+    [MapperIgnoreTarget(nameof(Projects.TimesheetDto.CustomerName))]
     public override partial void Map(Projects.Entities.Timesheet source, Projects.TimesheetDto destination);
+    [MapperIgnoreTarget(nameof(Projects.TimesheetDetailDto.ProjectName))]
+    [MapperIgnoreTarget(nameof(Projects.TimesheetDetailDto.TaskSubject))]
+    [MapperIgnoreTarget(nameof(Projects.TimesheetDetailDto.SalesInvoiceNumber))]
     private partial Projects.TimesheetDetailDto MapChild(Projects.Entities.TimesheetDetail source);
 }
 

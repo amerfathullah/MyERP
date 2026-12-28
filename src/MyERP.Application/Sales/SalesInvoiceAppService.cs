@@ -513,6 +513,34 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         };
     }
 
+    /// <summary>Time logs charged on the invoice, oldest first.</summary>
+    public async Task<List<SalesInvoiceTimesheetDto>> GetTimesheetsAsync(Guid id)
+    {
+        var rows = await LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoiceTimesheet, Guid>>()
+            .GetListAsync(r => r.SalesInvoiceId == id);
+        if (rows.Count == 0) return new List<SalesInvoiceTimesheetDto>();
+
+        var timesheetIds = rows.Select(r => r.TimesheetId).Distinct().ToList();
+        var timesheets = (await LazyServiceProvider.LazyGetRequiredService<IRepository<Projects.Entities.Timesheet, Guid>>()
+            .GetListAsync(t => timesheetIds.Contains(t.Id), includeDetails: true)).ToDictionary(t => t.Id);
+
+        return rows.Select(r =>
+        {
+            var timesheet = timesheets.GetValueOrDefault(r.TimesheetId);
+            return new SalesInvoiceTimesheetDto
+            {
+                Id = r.Id,
+                TimesheetId = r.TimesheetId,
+                EmployeeName = timesheet?.EmployeeName,
+                ActivityType = r.ActivityType,
+                Description = r.Description,
+                FromTime = timesheet?.Details.FirstOrDefault(d => d.Id == r.TimesheetDetailId)?.FromTime,
+                BillingHours = r.BillingHours,
+                BillingAmount = r.BillingAmount,
+            };
+        }).OrderBy(r => r.FromTime).ToList();
+    }
+
     [Authorize(MyERPPermissions.SalesInvoices.Create)]
     public async Task<SalesInvoiceDto> CreateAsync(CreateSalesInvoiceDto input)
     {
@@ -1080,51 +1108,6 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         // Accounting dimensions
         invoice.CostCenterId = input.CostCenterId;
         invoice.ProjectId = input.ProjectId;
-
-        // Timesheet-in-SI auto-fetch: when project is set, populate unbilled timesheet entries
-        // Per ERPNext Projects Settings.fetch_timesheet_in_sales_invoice & PR #69655 (38fbd75b57):
-        // never fetch or bill timesheets belonging to another customer.
-        if (input.ProjectId.HasValue && !invoice.IsReturn)
-        {
-            var tsRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Projects.Entities.Timesheet, Guid>>();
-            var tsQuery = await tsRepo.GetQueryableAsync();
-            var timesheets = tsQuery
-                .Where(t => t.CompanyId == input.CompanyId
-                    && t.Status == MyERP.Projects.TimesheetStatus.Submitted)
-                .ToList()
-                .Where(t => MyERP.Projects.Entities.Timesheet.IsBillableForCustomer(t.CustomerId, input.CustomerId))
-                .ToList();
-
-            var unbilledDetails = timesheets
-                .SelectMany(ts => ts.Details.Where(d =>
-                    d.IsBillable && d.SalesInvoiceId == null && d.BillingAmount > 0
-                    && d.ProjectId == input.ProjectId))
-                .ToList();
-
-            if (unbilledDetails.Any())
-            {
-                foreach (var detail in unbilledDetails)
-                {
-                    invoice.AddItem(
-                        detail.Id, // use detail ID for traceability
-                        $"Timesheet: {detail.ActivityType} - {detail.Hours:F1}h",
-                        detail.Hours,
-                        detail.BillingRate,
-                        0,
-                        "Hour");
-                }
-
-                // Mark details as billed
-                foreach (var detail in unbilledDetails)
-                {
-                    detail.SalesInvoiceId = invoice.Id;
-                }
-                foreach (var ts in timesheets.Where(t => t.Details.Any(d => d.SalesInvoiceId == invoice.Id)))
-                {
-                    await tsRepo.UpdateAsync(ts);
-                }
-            }
-        }
 
         // Apply pricing rules (auto-discount based on configured rules)
         if (!invoice.IsReturn)
@@ -1724,6 +1707,9 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 .ValidatePutawayCapacityAsync(invoice.CompanyId, returnMovements);
         }
 
+        var timesheetBilling = LazyServiceProvider.LazyGetRequiredService<Projects.DomainServices.TimesheetBillingService>();
+        await timesheetBilling.ValidateInvoiceAsync(invoice);
+
         invoice.Submit();
 
         // Credit Note: reduce original invoice outstanding (domain service)
@@ -2155,6 +2141,9 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
         await _repository.UpdateAsync(invoice, autoSave: true);
 
+        // Mark time logs as billed (or release them on a full credit) and refresh project billing totals
+        await timesheetBilling.ApplyInvoiceAsync(invoice);
+
         // Loyalty Points: redeem points if specified on invoice (deduct from customer balance)
         if (invoice.LoyaltyPointsRedeemed > 0 && invoice.LoyaltyProgramId.HasValue && !invoice.IsReturn && !invoice.IsConsolidated)
         {
@@ -2578,43 +2567,6 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         // Per ERPNext PR #60607: recalculate settled return status for sibling DNs sharing SO rows
         await RecalculateSettledReturnsForInvoiceAsync(invoice);
 
-        // Unlink billed timesheet entries (gotcha #2247) and reverse Project.TotalBilledAmount rollup
-        var tsRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Projects.Entities.Timesheet, Guid>>();
-        var tsList = await tsRepo.GetListAsync(t => t.Details.Any(d => d.SalesInvoiceId == invoice.Id), includeDetails: true);
-        var unbilledByProject = new Dictionary<Guid, decimal>();
-        foreach (var ts in tsList)
-        {
-            var modified = false;
-            foreach (var detail in ts.Details.Where(d => d.SalesInvoiceId == invoice.Id))
-            {
-                if (detail.ProjectId.HasValue && detail.BillingAmount > 0m)
-                {
-                    unbilledByProject[detail.ProjectId.Value] =
-                        unbilledByProject.GetValueOrDefault(detail.ProjectId.Value, 0m) + detail.BillingAmount;
-                }
-                detail.SalesInvoiceId = null;
-                modified = true;
-            }
-            if (modified)
-            {
-                await tsRepo.UpdateAsync(ts);
-            }
-        }
-        if (unbilledByProject.Count > 0)
-        {
-            var projectRepo = LazyServiceProvider.LazyGetService<IRepository<Projects.Entities.Project, Guid>>();
-            if (projectRepo != null)
-            {
-                foreach (var (projId, reversedAmount) in unbilledByProject)
-                {
-                    var project = await projectRepo.FindAsync(projId);
-                    if (project == null) continue;
-                    project.TotalBilledAmount = Math.Max(0m, project.TotalBilledAmount - reversedAmount);
-                    await projectRepo.UpdateAsync(project);
-                }
-            }
-        }
-
         // Restore linked Fixed Assets when Sales Invoice is cancelled (ERPNext PR #47326 / commit 05afad78fc)
         var fixedAssetItemsOnCancel = invoice.Items.Where(i => i.IsFixedAsset && i.AssetId.HasValue).ToList();
         if (fixedAssetItemsOnCancel.Any())
@@ -2632,6 +2584,10 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         }
 
         await _repository.UpdateAsync(invoice, autoSave: true);
+
+        // Release billed time logs (gotcha #2247) and refresh project billing totals
+        await LazyServiceProvider.LazyGetRequiredService<Projects.DomainServices.TimesheetBillingService>()
+            .ApplyInvoiceAsync(invoice);
 
         // Audit trail
         await _activityLog.LogCancelledAsync("SalesInvoice", invoice.Id, invoice.CompanyId,
@@ -2853,6 +2809,8 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         }
 
         await _repository.InsertAsync(amended, autoSave: true);
+        await LazyServiceProvider.LazyGetRequiredService<Projects.DomainServices.TimesheetBillingService>()
+            .CopyRowsAsync(original.Id, amended.Id);
         return ObjectMapper.Map<SalesInvoice, SalesInvoiceDto>(amended);
     }
 

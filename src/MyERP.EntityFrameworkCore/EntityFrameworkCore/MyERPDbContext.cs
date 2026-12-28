@@ -163,6 +163,7 @@ public class MyERPDbContext :
     public DbSet<SalesInvoice> SalesInvoices { get; set; }
     public DbSet<SalesInvoiceItem> SalesInvoiceItems { get; set; }
     public DbSet<SalesInvoicePayment> SalesInvoicePayments { get; set; }
+    public DbSet<SalesInvoiceTimesheet> SalesInvoiceTimesheets { get; set; }
     public DbSet<DeliveryNote> DeliveryNotes { get; set; }
     public DbSet<DeliveryNoteItem> DeliveryNoteItems { get; set; }
     public DbSet<BlanketOrder> BlanketOrders { get; set; }
@@ -1322,6 +1323,20 @@ public class MyERPDbContext :
             b.Property(x => x.ModeName).IsRequired().HasMaxLength(100);
             b.Property(x => x.Type).IsRequired().HasMaxLength(20);
             b.Property(x => x.Amount).HasColumnType("decimal(18,4)");
+        });
+
+        builder.Entity<SalesInvoiceTimesheet>(b =>
+        {
+            b.ToTable("Sal_SalesInvoiceTimesheets", MyERPConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.ActivityType).IsRequired().HasMaxLength(100);
+            b.Property(x => x.Description).HasMaxLength(500);
+            b.Property(x => x.BillingHours).HasColumnType("decimal(18,6)");
+            b.Property(x => x.BillingAmount).HasColumnType("decimal(18,2)");
+            b.HasOne<SalesInvoice>().WithMany().HasForeignKey(x => x.SalesInvoiceId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<Timesheet>().WithMany().HasForeignKey(x => x.TimesheetId).IsRequired().OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => new { x.SalesInvoiceId, x.TimesheetDetailId }).IsUnique();
+            b.HasIndex(x => x.TimesheetDetailId);
         });
 
         // Delivery Notes
@@ -3094,12 +3109,18 @@ public class MyERPDbContext :
             b.ConfigureByConvention();
             b.Property(x => x.EmployeeName).HasMaxLength(200);
             b.Property(x => x.Title).HasMaxLength(200);
-            b.Property(x => x.TotalHours).HasColumnType("decimal(18,2)");
-            b.Property(x => x.TotalBillableHours).HasColumnType("decimal(18,2)");
+            b.Property(x => x.TotalHours).HasColumnType("decimal(18,6)");
+            b.Property(x => x.TotalBillableHours).HasColumnType("decimal(18,6)");
             b.Property(x => x.TotalBillingAmount).HasColumnType("decimal(18,2)");
             b.Property(x => x.TotalCostingAmount).HasColumnType("decimal(18,2)");
+            b.Property(x => x.TotalBilledHours).HasColumnType("decimal(18,6)");
+            b.Property(x => x.TotalBilledAmount).HasColumnType("decimal(18,2)");
+            b.Property(x => x.PerBilled).HasColumnType("decimal(5,2)");
+            b.Property(x => x.Currency).HasMaxLength(3);
+            b.Property(x => x.ExchangeRate).HasColumnType("decimal(18,9)");
             b.Property(x => x.Note).HasMaxLength(2000);
             b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).IsRequired();
+            b.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
             b.HasMany(x => x.Details).WithOne().HasForeignKey(x => x.TimesheetId).IsRequired();
             b.Navigation(x => x.Details).AutoInclude();
             b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartDate });
@@ -3110,7 +3131,10 @@ public class MyERPDbContext :
             b.ToTable("Prj_TimesheetDetails", MyERPConsts.DbSchema);
             b.ConfigureByConvention();
             b.Property(x => x.ActivityType).IsRequired().HasMaxLength(100);
-            b.Property(x => x.Hours).HasColumnType("decimal(18,2)");
+            b.Property(x => x.Hours).HasColumnType("decimal(18,6)");
+            b.Property(x => x.BillingHours).HasColumnType("decimal(18,6)")
+                .HasField("_billingHours").UsePropertyAccessMode(PropertyAccessMode.PreferFieldDuringConstruction);
+            b.HasIndex(x => x.SalesInvoiceId);
             b.Property(x => x.BillingRate).HasColumnType("decimal(18,2)");
             b.Property(x => x.CostingRate).HasColumnType("decimal(18,2)");
             b.Property(x => x.Description).HasMaxLength(500);

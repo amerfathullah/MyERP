@@ -216,6 +216,17 @@ public class TimesheetDto : AuditedEntityDto<Guid>
     public decimal TotalBillableHours { get; set; }
     public decimal TotalBillingAmount { get; set; }
     public decimal TotalCostingAmount { get; set; }
+    public decimal TotalBilledHours { get; set; }
+    public decimal TotalBilledAmount { get; set; }
+    public decimal PerBilled { get; set; }
+    public Guid? CustomerId { get; set; }
+    public string? CustomerName { get; set; }
+
+    /// <summary>Currency of the rates and amounts. Empty means company currency.</summary>
+    public string? Currency { get; set; }
+
+    /// <summary>Rate from <see cref="Currency"/> to company currency. 0 means no rate was found yet.</summary>
+    public decimal ExchangeRate { get; set; }
     public string? Note { get; set; }
     public List<TimesheetDetailDto> Details { get; set; } = new();
 }
@@ -228,7 +239,10 @@ public class TimesheetDetailDto : EntityDto<Guid>
     public DateTime ToTime { get; set; }
     public decimal Hours { get; set; }
     public Guid? ProjectId { get; set; }
+    public string? ProjectName { get; set; }
     public Guid? TaskId { get; set; }
+    public string? TaskSubject { get; set; }
+    public bool IsCompleted { get; set; }
     public bool IsBillable { get; set; }
     public decimal BillingHours { get; set; }
     public decimal BillingRate { get; set; }
@@ -236,6 +250,7 @@ public class TimesheetDetailDto : EntityDto<Guid>
     public decimal CostingRate { get; set; }
     public decimal CostingAmount { get; set; }
     public Guid? SalesInvoiceId { get; set; }
+    public string? SalesInvoiceNumber { get; set; }
     public string? Description { get; set; }
 }
 
@@ -247,22 +262,43 @@ public class CreateTimesheetDto
     public string? Title { get; set; }
     [Required] public DateTime StartDate { get; set; }
     [Required] public DateTime EndDate { get; set; }
-    public string? Note { get; set; }
+
+    /// <summary>When set, only Sales Invoices of this customer can bill the timesheet.</summary>
+    public Guid? CustomerId { get; set; }
+
+    /// <summary>Currency of the rates. Empty means company currency.</summary>
+    [StringLength(3)] public string? Currency { get; set; }
+
+    /// <summary>Rate to company currency. Leave 0 to look it up on the first log's date.</summary>
+    [Range(0, double.MaxValue)] public decimal ExchangeRate { get; set; }
+    [StringLength(2000)] public string? Note { get; set; }
     public List<CreateTimesheetDetailDto> Details { get; set; } = new();
 }
 
 public class CreateTimesheetDetailDto
 {
-    [Required] public string ActivityType { get; set; } = null!;
+    /// <summary>Id of the saved row being edited; empty for a new row.</summary>
+    public Guid? Id { get; set; }
+    [Required][StringLength(100)] public string ActivityType { get; set; } = null!;
     [Required] public DateTime FromTime { get; set; }
+
+    /// <summary>Calculated from <see cref="FromTime"/> and <see cref="Hours"/> when empty or equal to it.</summary>
     [Required] public DateTime ToTime { get; set; }
+
+    /// <summary>Recalculated from the times when both are given.</summary>
     [Required] public decimal Hours { get; set; }
     public Guid? ProjectId { get; set; }
     public Guid? TaskId { get; set; }
+
+    /// <summary>The log finished its task; submitting the timesheet completes the task.</summary>
+    public bool IsCompleted { get; set; }
     public bool IsBillable { get; set; }
-    public decimal BillingRate { get; set; }
-    public decimal CostingRate { get; set; }
-    public string? Description { get; set; }
+
+    /// <summary>Hours to charge. 0 means the hours worked.</summary>
+    [Range(0, double.MaxValue)] public decimal BillingHours { get; set; }
+    [Range(0, double.MaxValue)] public decimal BillingRate { get; set; }
+    [Range(0, double.MaxValue)] public decimal CostingRate { get; set; }
+    [StringLength(500)] public string? Description { get; set; }
 }
 
 public class GetTimesheetListDto : PagedAndSortedResultRequestDto
@@ -279,7 +315,16 @@ public class CreateTimesheetInvoiceDto
 {
     [Required] public Guid CompanyId { get; set; }
     [Required] public Guid CustomerId { get; set; }
+
+    /// <summary>Service item the hours are invoiced as.</summary>
+    [Required] public Guid ItemId { get; set; }
     public Guid? ProjectId { get; set; }
+    public Guid? TimesheetId { get; set; }
+    public DateTime? FromDate { get; set; }
+    public DateTime? ToDate { get; set; }
+
+    /// <summary>Invoice currency. Empty takes the currency of the timesheets, then of the customer.</summary>
+    [StringLength(3)] public string? CurrencyCode { get; set; }
 }
 
 public class TimesheetBillingResultDto
@@ -294,7 +339,11 @@ public class TimesheetBillingResultDto
 public class UnbilledTimesheetSummaryDto
 {
     public string ActivityType { get; set; } = null!;
+
+    /// <summary>Billing hours, which can differ from hours worked.</summary>
     public decimal TotalHours { get; set; }
+
+    /// <summary>Billing amount in company currency.</summary>
     public decimal TotalAmount { get; set; }
     public int EntryCount { get; set; }
 }

@@ -64,4 +64,28 @@ describe('TimesheetDetailComponent', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('Company lookup failed');
   });
+
+  it('offers billing and editing only while time is left to charge', () => {
+    const actionsOf = (ts: any) => {
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'ts-1' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: TimesheetService, useValue: { get: vi.fn().mockReturnValue(of({ id: 'ts-1', ...ts })) } },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        ],
+      });
+      const comp = runInInjectionContext(injector, () => new TimesheetDetailComponent());
+      comp.ngOnInit();
+      return comp.workflowActions.map(a => a.name);
+    };
+
+    expect(actionsOf({ status: 0, totalBillableHours: 4 })).toEqual(['submit', 'edit']);
+    expect(actionsOf({ status: 1, totalBillableHours: 4, totalBilledHours: 0 })).toEqual(['bill', 'edit', 'cancel']);
+    expect(actionsOf({ status: 1, totalBillableHours: 0, totalBilledHours: 0 })).toEqual(['edit', 'cancel']);
+    expect(actionsOf({ status: 4, totalBillableHours: 4, totalBilledHours: 1 })).toEqual(['bill', 'edit']);
+    expect(actionsOf({ status: 2, totalBillableHours: 4, totalBilledHours: 4 })).toEqual([]);
+    expect(actionsOf({ status: 3, totalBillableHours: 4 })).toEqual([]);
+  });
 });
