@@ -343,9 +343,6 @@ export function reconcileJobCardCompletionDialog(
                       <i class="fa fa-pause me-1"></i>{{ '::Hold' | abpLocalization }}
                     </button>
                   }
-                  <button class="btn btn-outline-danger" (click)="action('cancel')">
-                    <i class="fa fa-ban me-1"></i>{{ '::Cancel' | abpLocalization }}
-                  </button>
                 }
                 @if (d.status === 4) {
                   <button class="btn btn-info" (click)="resumeAndStartTimer()">
@@ -365,6 +362,17 @@ export function reconcileJobCardCompletionDialog(
                 }
                 <button class="btn btn-outline-success" (click)="createQualityInspection()">
                   <i class="fa fa-clipboard-check me-1"></i>{{ '::QualityInspection' | abpLocalization }}
+                </button>
+                <button class="btn btn-outline-danger" (click)="action('cancel')">
+                  <i class="fa fa-ban me-1"></i>{{ '::Cancel' | abpLocalization }}
+                </button>
+              </div>
+            </div></div>
+          } @else if (d.status === 3) {
+            <div class="card mb-3"><div class="card-body">
+              <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-outline-danger" (click)="action('cancel')">
+                  <i class="fa fa-ban me-1"></i>{{ '::Cancel' | abpLocalization }}
                 </button>
               </div>
             </div></div>
@@ -565,8 +573,8 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
 
   /** Start the live timer (begins tracking elapsed time client-side) */
   startTimer(): void {
-    if (this.d?.status === 0) {
-      // If Open, first call backend to Start, then begin timer
+    if (this.d?.status === 0 || this.d?.status === 2 || this.d?.status === 6) {
+      // If Open / MaterialTransferred / PartiallyTransferred, first call backend to Start, then begin timer
       const id = this.route.snapshot.paramMap.get('id')!;
       this.service.start(id).subscribe({
         next: () => {
@@ -811,8 +819,12 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
     return 'bg-secondary';
   }
 
-  statusLabel(s: number | undefined) { return ['Open', 'Work In Progress', 'Material Transferred', 'Completed', 'On Hold', 'Cancelled'][s ?? 0]; }
-  statusClass(s: number | undefined) { return ['bg-secondary', 'bg-primary', 'bg-info', 'bg-success', 'bg-warning', 'bg-danger'][s ?? 0]; }
+  statusLabel(s: number | undefined) {
+    return ['Open', 'Work In Progress', 'Material Transferred', 'Completed', 'On Hold', 'Cancelled', 'Partially Transferred'][s ?? 0] ?? 'Open';
+  }
+  statusClass(s: number | undefined) {
+    return ['bg-secondary', 'bg-primary', 'bg-info', 'bg-success', 'bg-warning', 'bg-danger', 'bg-info text-dark'][s ?? 0] ?? 'bg-secondary';
+  }
 
   /** Parses server ISO timestamp as UTC when timezone offset/Z is omitted (PR #66764 browser/server parity). */
   private parseServerUtcDate(value: string): Date {

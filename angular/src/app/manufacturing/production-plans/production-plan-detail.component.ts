@@ -87,10 +87,17 @@ export class ProductionPlanDetailComponent implements OnInit {
       actions.push({ name: 'calculateMaterials', label: '::CalculateMaterials', icon: 'calculator', color: 'info' });
       actions.push({ name: 'submit', label: '::Submit', icon: 'paper-plane', color: 'primary' });
     }
-    if (s === 1 || s === 2) {
+    if (s === 1 || s === 2 || s === 5) {
       actions.push({ name: 'generateWorkOrders', label: '::GenerateWorkOrders', icon: 'industry', color: 'primary' });
       actions.push({ name: 'generateMaterialRequests', label: '::GenerateMaterialRequests', icon: 'boxes-stacked', color: 'warning' });
+      actions.push({ name: 'close', label: '::Close', icon: 'lock', color: 'secondary' });
       actions.push({ name: 'cancel', label: '::Cancel', icon: 'ban', color: 'danger' });
+    }
+    if (s === 3) {
+      actions.push({ name: 'close', label: '::Close', icon: 'lock', color: 'secondary' });
+    }
+    if (s === 6) {
+      actions.push({ name: 'reopen', label: '::Reopen', icon: 'lock-open', color: 'primary' });
     }
     return actions;
   }
@@ -118,7 +125,7 @@ export class ProductionPlanDetailComponent implements OnInit {
   }
 
   getStatusLabel(status: number | undefined): string {
-    const keys = ['Draft', 'Submitted', 'InProcess', 'Completed', 'Cancelled'];
+    const keys = ['Draft', 'Submitted', 'InProcess', 'Completed', 'Cancelled', 'MaterialRequested', 'Closed'];
     return this.localization.instant('::' + (keys[status ?? 0] ?? 'Draft'));
   }
 
@@ -128,6 +135,8 @@ export class ProductionPlanDetailComponent implements OnInit {
       case 'calculateMaterials': this.calculateMaterials(); break;
       case 'generateWorkOrders': this.generateWorkOrders(); break;
       case 'generateMaterialRequests': this.generateMaterialRequests(); break;
+      case 'close': this.close(); break;
+      case 'reopen': this.reopen(); break;
       case 'cancel': this.cancel(); break;
     }
   }
@@ -171,6 +180,30 @@ export class ProductionPlanDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.actionLoading.set(true);
       this.store.cancel(planId);
+      this.actionLoading.set(false);
+      this.loadSummary();
+    });
+  }
+
+  close(): void {
+    if (!this.plan?.id || this.actionLoading()) return;
+    const planId = this.plan.id;
+    this.confirmation.warn('::CloseConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.actionLoading.set(true);
+      this.store.close(planId);
+      this.actionLoading.set(false);
+      this.loadSummary();
+    });
+  }
+
+  reopen(): void {
+    if (!this.plan?.id || this.actionLoading()) return;
+    const planId = this.plan.id;
+    this.confirmation.warn('::ReopenConfirmation', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.actionLoading.set(true);
+      this.store.reopen(planId);
       this.actionLoading.set(false);
       this.loadSummary();
     });

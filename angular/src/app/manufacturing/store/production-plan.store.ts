@@ -96,5 +96,27 @@ export const ProductionPlanStore = signalStore(
         catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CancelFailed')); return EMPTY; }),
       )
     ),
+    close: rxMethod<string>(
+      pipe(
+        switchMap((id) => service.close(id)),
+        tap((updated) => {
+          patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
+          patchState(store, { selectedPlan: updated });
+          toaster.success('::SuccessfullyClosed');
+        }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CloseFailed')); return EMPTY; }),
+      )
+    ),
+    reopen: rxMethod<string>(
+      pipe(
+        switchMap((id) => service.reopen(id)),
+        tap((updated) => {
+          patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
+          patchState(store, { selectedPlan: updated });
+          toaster.success('::SuccessfullyReopened');
+        }),
+        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::ReopenFailed')); return EMPTY; }),
+      )
+    ),
   })),
 );

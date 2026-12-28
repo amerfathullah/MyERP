@@ -25,10 +25,12 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
         <div class="card-body">
           <div class="row mb-3 align-items-center">
             <div class="col-auto">
-              <select class="form-select form-select-sm" style="width: 170px;" [(ngModel)]="statusFilter" (change)="onStatusChange()">
+              <select class="form-select form-select-sm" style="width: 190px;" [(ngModel)]="statusFilter" (change)="onStatusChange()">
                 <option value="">{{ '::AllStatuses' | abpLocalization }}</option>
                 <option value="0">{{ '::Open' | abpLocalization }}</option>
                 <option value="1">{{ '::WorkInProgress' | abpLocalization }}</option>
+                <option value="2">{{ '::MaterialTransferred' | abpLocalization }}</option>
+                <option value="6">{{ '::PartiallyTransferred' | abpLocalization }}</option>
                 <option value="3">{{ '::Completed' | abpLocalization }}</option>
                 <option value="4">{{ '::OnHold' | abpLocalization }}</option>
                 <option value="5">{{ '::Cancelled' | abpLocalization }}</option>
@@ -155,11 +157,11 @@ export class JobCardListComponent implements OnInit {
   }
 
   getStatusLabel(s: number | undefined): string {
-    return ['Open', 'Work In Progress', 'Material Transferred', 'Completed', 'On Hold', 'Cancelled'][s ?? 0] ?? 'Open';
+    return ['Open', 'Work In Progress', 'Material Transferred', 'Completed', 'On Hold', 'Cancelled', 'Partially Transferred'][s ?? 0] ?? 'Open';
   }
 
   getStatusClass(s: number | undefined): string {
-    return ['bg-secondary', 'bg-primary', 'bg-info', 'bg-success', 'bg-warning', 'bg-danger'][s ?? 0] ?? 'bg-secondary';
+    return ['bg-secondary', 'bg-primary', 'bg-info', 'bg-success', 'bg-warning', 'bg-danger', 'bg-info text-dark'][s ?? 0] ?? 'bg-secondary';
   }
 
   getProgressPct(jc: JobCardDto): number {

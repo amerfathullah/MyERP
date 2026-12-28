@@ -269,4 +269,26 @@ describe('JobCardDetailComponent', () => {
     // Zero or negative computed value clamps to 0
     expect(computeJobCardCompletionPendingQty(10, 7, 5)).toBe(0);
   });
+
+  it('maps PartiallyTransferred (6) status label and badge class', () => {
+    const comp = createComponent();
+    expect(comp.statusLabel(6)).toBe('Partially Transferred');
+    expect(comp.statusClass(6)).toBe('bg-info text-dark');
+  });
+
+  it('calls backend start() when starting timer from MaterialTransferred (2) or PartiallyTransferred (6)', () => {
+    serviceMock.start = vi.fn().mockReturnValue(of({ id: 'jc-1', status: 1 }));
+    const comp = createComponent();
+
+    comp.d = { id: 'jc-1', forQuantity: 10, completedQty: 0, status: 2 } as any;
+    comp.startTimer();
+    expect(serviceMock.start).toHaveBeenCalledWith('jc-1');
+    comp.ngOnDestroy();
+
+    serviceMock.start.mockClear();
+    comp.d = { id: 'jc-1', forQuantity: 10, completedQty: 0, status: 6 } as any;
+    comp.startTimer();
+    expect(serviceMock.start).toHaveBeenCalledWith('jc-1');
+    comp.ngOnDestroy();
+  });
 });

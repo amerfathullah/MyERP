@@ -10,12 +10,15 @@
     <div class="card-body">
       <div class="row mb-3 align-items-center">
         <div class="col-auto">
-          <select class="form-select form-select-sm" style="width: 150px;" [(ngModel)]="statusFilter" (change)="onStatusChange()">
+          <select class="form-select form-select-sm" style="width: 170px;" [(ngModel)]="statusFilter" (change)="onStatusChange()">
             <option value="">{{ '::AllStatuses' | abpLocalization }}</option>
             <option value="0">{{ '::Draft' | abpLocalization }}</option>
             <option value="1">{{ '::Submitted' | abpLocalization }}</option>
             <option value="2">{{ '::InProcess' | abpLocalization }}</option>
             <option value="3">{{ '::Completed' | abpLocalization }}</option>
+            <option value="4">{{ '::Cancelled' | abpLocalization }}</option>
+            <option value="5">{{ '::MaterialRequested' | abpLocalization }}</option>
+            <option value="6">{{ '::Closed' | abpLocalization }}</option>
           </select>
         </div>
         <div class="col-auto">

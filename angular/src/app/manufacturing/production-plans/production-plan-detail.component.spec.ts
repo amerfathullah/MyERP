@@ -46,6 +46,8 @@ describe('ProductionPlanDetailComponent', () => {
       calculateMaterials: vi.fn(),
       generateWorkOrders: vi.fn(),
       generateMaterialRequests: vi.fn(),
+      close: vi.fn(),
+      reopen: vi.fn(),
       cancel: vi.fn(),
     };
     const toasterMock = { success: vi.fn(), error: vi.fn() };
@@ -131,5 +133,46 @@ describe('ProductionPlanDetailComponent', () => {
     confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
     comp.cancel();
     expect(storeMock.cancel).toHaveBeenCalledWith('plan-1');
+  });
+
+  it('maps MaterialRequested (5) and Closed (6) status labels and workflow actions', () => {
+    const { comp, storeMock } = createComponent();
+
+    expect(comp.getStatusLabel(5)).toBe('::MaterialRequested');
+    expect(comp.getStatusLabel(6)).toBe('::Closed');
+
+    storeMock.selectedPlan.mockReturnValue({ id: 'plan-1', status: 5 });
+    expect(comp.workflowActions.map(a => a.name)).toEqual([
+      'generateWorkOrders',
+      'generateMaterialRequests',
+      'close',
+      'cancel',
+    ]);
+
+    storeMock.selectedPlan.mockReturnValue({ id: 'plan-1', status: 3 });
+    expect(comp.workflowActions.map(a => a.name)).toEqual(['close']);
+
+    storeMock.selectedPlan.mockReturnValue({ id: 'plan-1', status: 6 });
+    expect(comp.workflowActions.map(a => a.name)).toEqual(['reopen']);
+  });
+
+  it('requires confirmation before closing or reopening a production plan', () => {
+    const { comp, storeMock, confirmationMock } = createComponent();
+
+    confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.reject));
+    comp.onWorkflowAction('close');
+    expect(storeMock.close).not.toHaveBeenCalled();
+
+    confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
+    comp.onWorkflowAction('close');
+    expect(storeMock.close).toHaveBeenCalledWith('plan-1');
+
+    confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.reject));
+    comp.onWorkflowAction('reopen');
+    expect(storeMock.reopen).not.toHaveBeenCalled();
+
+    confirmationMock.warn.mockReturnValueOnce(of(Confirmation.Status.confirm));
+    comp.onWorkflowAction('reopen');
+    expect(storeMock.reopen).toHaveBeenCalledWith('plan-1');
   });
 });

@@ -8268,6 +8268,11 @@
     "InterestIncomeAccount": "Interest Income Account",
     "PaymentAccount": "Payment Account",
     "ReimburseExpenseClaim": "Reimburse Expense Claim",
-    "ConfirmReimburse": "Confirm Reimbursement"
+    "ConfirmReimburse": "Confirm Reimbursement",
+    "MaterialRequested": "Material Requested",
+    "SuccessfullyReopened": "Successfully reopened.",
+    "CloseFailed": "Failed to close.",
+    "ReopenFailed": "Failed to reopen.",
+    "ReopenConfirmation": "Are you sure you want to reopen this document?"
   }
 }

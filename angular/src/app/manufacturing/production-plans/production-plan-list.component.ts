@@ -54,7 +54,7 @@ export class ProductionPlanListComponent implements OnInit {
   }
 
   getStatusLabel(status: number | undefined): string {
-    return ['Draft', 'Submitted', 'In Progress', 'Completed', 'Cancelled'][status ?? 0] ?? 'Draft';
+    return ['Draft', 'Submitted', 'In Progress', 'Completed', 'Cancelled', 'Material Requested', 'Closed'][status ?? 0] ?? 'Draft';
   }
 
   onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.loadData(); }

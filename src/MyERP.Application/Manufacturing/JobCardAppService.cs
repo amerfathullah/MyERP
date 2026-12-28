@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using MyERP.Core;
 using MyERP.Core.DomainServices;
 using MyERP.Inventory;
 using MyERP.Inventory.DomainServices;
@@ -705,17 +706,141 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
         var jobCardManager = LazyServiceProvider.LazyGetRequiredService<JobCardManager>();
         await jobCardManager.ValidateLaterOperationsAsync(jc, targetCompletedQty: 0m);
 
+        var woRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<WorkOrder, Guid>>();
+        var wo = (await woRepo.WithDetailsAsync()).FirstOrDefault(w => w.Id == jc.WorkOrderId)
+            ?? await woRepo.FindAsync(jc.WorkOrderId);
+
+        var seRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockEntry, Guid>>();
+        var linkedManufactureEntries = (await seRepo.WithDetailsAsync())
+            .Where(s => s.JobCardId == jc.Id
+                && s.EntryType == StockEntryType.Manufacture
+                && (s.Status == DocumentStatus.Submitted || s.Status == DocumentStatus.Posted))
+            .ToList();
+        if (linkedManufactureEntries.Count == 0)
+        {
+            linkedManufactureEntries = (await seRepo.GetQueryableAsync())
+                .Where(s => s.JobCardId == jc.Id
+                    && s.EntryType == StockEntryType.Manufacture
+                    && (s.Status == DocumentStatus.Submitted || s.Status == DocumentStatus.Posted))
+                .ToList();
+        }
+
+        if (linkedManufactureEntries.Count > 0)
+        {
+            var postingOrchestrator = LazyServiceProvider
+                .LazyGetRequiredService<Accounting.DomainServices.DocumentPostingOrchestrator>();
+            var repostGuard = LazyServiceProvider.LazyGetService<StockRepostGuardService>();
+            var stockPostingService = LazyServiceProvider.LazyGetRequiredService<StockPostingService>();
+            var binService = LazyServiceProvider.LazyGetService<BinService>();
+
+            foreach (var se in linkedManufactureEntries)
+            {
+                await postingOrchestrator.ValidatePostingPeriodAsync(se.CompanyId, se.PostingDate, "StockEntry");
+                if (repostGuard != null)
+                {
+                    await repostGuard.ValidateCanCancelVoucherAsync("StockEntry", se.Id);
+                }
+            }
+
+            foreach (var se in linkedManufactureEntries)
+            {
+                if (se.WeightPerPiece > 0)
+                {
+                    var batchSplitManager = LazyServiceProvider.LazyGetRequiredService<BatchSplitManager>();
+                    await batchSplitManager.CancelBatchSplitAsync(se);
+                }
+
+                await stockPostingService.ReverseStockEntryAsync(se);
+                await FlushPendingChangesAsync();
+                await postingOrchestrator.ReverseGlForDocumentAsync("StockEntry", se.Id);
+
+                se.Cancel();
+                await seRepo.UpdateAsync(se, autoSave: true);
+
+                if (wo != null)
+                {
+                    var fgQty = se.Items
+                        .Where(i => i.IsFinishedItem && i.ItemId == wo.ItemId && i.TargetWarehouseId.HasValue)
+                        .Sum(i => i.StockQty > 0 ? i.StockQty : i.Quantity);
+
+                    if (fgQty > 0)
+                    {
+                        wo.ReverseProduction(fgQty, processLoss: se.ProcessLossQty);
+
+                        if (wo.FgWarehouseId.HasValue && binService != null)
+                        {
+                            await binService.UpdatePlannedQtyAsync(
+                                wo.ItemId, wo.FgWarehouseId.Value, fgQty, wo.TenantId);
+                        }
+
+                        if (binService != null)
+                        {
+                            foreach (var rmItem in se.Items.Where(i => i.SourceWarehouseId.HasValue && !i.IsFinishedItem && !i.TargetWarehouseId.HasValue))
+                            {
+                                var woReq = wo.RequiredItems.FirstOrDefault(r => r.ItemId == rmItem.ItemId);
+                                if (woReq != null && woReq.StockReservedQty > 0)
+                                {
+                                    var restoreQty = Math.Min(rmItem.StockQty > 0 ? rmItem.StockQty : rmItem.Quantity, woReq.StockReservedQty);
+                                    if (restoreQty > 0)
+                                    {
+                                        await binService.UpdateReservedQtyForProductionAsync(
+                                            rmItem.ItemId, rmItem.SourceWarehouseId!.Value, restoreQty, wo.TenantId);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         jc.Cancel();
         await _repository.UpdateAsync(jc);
 
-        var woRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<WorkOrder, Guid>>();
-        var wo = await woRepo.FindAsync(jc.WorkOrderId);
         if (wo != null)
         {
+            if (wo.TrackSemiFinishedGoods && jc.ProcessLossQty > 0)
+            {
+                wo.ReverseProduction(0m, processLoss: jc.ProcessLossQty);
+            }
+
             var woManager = LazyServiceProvider.LazyGetRequiredService<WorkOrderManager>();
-            var seRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockEntry, Guid>>();
             await woManager.UpdateActualDatesAsync(wo, seRepo, _repository);
             await woRepo.UpdateAsync(wo, autoSave: true);
+
+            if (wo.ProductionPlanId.HasValue && linkedManufactureEntries.Count > 0)
+            {
+                var planItemRepo = LazyServiceProvider.LazyGetService<IRepository<ProductionPlanItem, Guid>>();
+                if (planItemRepo != null)
+                {
+                    var linkedPlanItem = (await planItemRepo.GetQueryableAsync())
+                        .FirstOrDefault(p => p.WorkOrderId == wo.Id);
+                    if (linkedPlanItem != null)
+                    {
+                        linkedPlanItem.ProducedQty = wo.ProducedQuantity;
+                        await planItemRepo.UpdateAsync(linkedPlanItem, autoSave: true);
+                    }
+                }
+
+                var planRepo = LazyServiceProvider.LazyGetService<IRepository<ProductionPlan, Guid>>();
+                if (planRepo != null)
+                {
+                    var plan = await planRepo.FindAsync(wo.ProductionPlanId.Value, includeDetails: true);
+                    if (plan != null && plan.Status != ProductionPlanStatus.Closed)
+                    {
+                        var allProduced = plan.PlannedItems.All(p => p.PlannedQty - p.ProducedQty < 0.0001m);
+                        var openWos = (await woRepo.GetQueryableAsync())
+                            .Where(w => w.ProductionPlanId == plan.Id
+                                && w.Status != WorkOrderStatus.Cancelled
+                                && w.Status != WorkOrderStatus.Closed)
+                            .ToList();
+                        var allWosCompleted = openWos.Count == 0 || openWos.All(w => w.Status == WorkOrderStatus.Completed);
+                        var anyProduced = plan.PlannedItems.Any(p => p.ProducedQty > 0);
+                        plan.UpdateProducedStatus(allProduced && allWosCompleted, anyProduced);
+                        await planRepo.UpdateAsync(plan, autoSave: true);
+                    }
+                }
+            }
         }
 
         return ObjectMapper.Map<JobCard, JobCardDto>(jc);
@@ -1105,6 +1230,8 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
         var seRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Inventory.Entities.StockEntry, Guid>>();
         await seRepo.InsertAsync(entry, autoSave: true);
 
+        entry.Submit();
+        entry.Post();
         var stockPostingService = LazyServiceProvider.LazyGetRequiredService<Inventory.DomainServices.StockPostingService>();
         await stockPostingService.PostStockEntryAsync(entry);
         await FlushPendingChangesAsync();

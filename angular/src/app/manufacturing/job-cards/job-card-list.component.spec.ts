@@ -26,4 +26,18 @@ describe('JobCardListComponent', () => {
     expect(comp.isLoading).toBe(false);
     expect(toaster.error).toHaveBeenCalledWith('Job cards load failed');
   });
+
+  it('maps PartiallyTransferred (6) status label and badge class', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: JobCardService, useValue: { getList: vi.fn() } },
+        { provide: ToasterService, useValue: { error: vi.fn() } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new JobCardListComponent());
+
+    expect(comp.getStatusLabel(2)).toBe('Material Transferred');
+    expect(comp.getStatusLabel(6)).toBe('Partially Transferred');
+    expect(comp.getStatusClass(6)).toBe('bg-info text-dark');
+  });
 });
