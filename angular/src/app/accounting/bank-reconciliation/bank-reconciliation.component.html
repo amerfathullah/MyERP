@@ -80,9 +80,14 @@
   </div>
 
   <div class="card">
-    <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
       <h5 class="card-title mb-0">{{ '::BankTransactions' | abpLocalization }}</h5>
-      <div class="d-flex gap-2">
+      <div class="d-flex gap-2 align-items-center">
+        <select class="form-select form-select-sm" style="width: 150px;" [(ngModel)]="reconciledFilter" (change)="loadTransactions(0, 20)">
+          <option value="">{{ '::All' | abpLocalization }}</option>
+          <option value="false">{{ '::Unreconciled' | abpLocalization }}</option>
+          <option value="true">{{ '::Reconciled' | abpLocalization }}</option>
+        </select>
         <button class="btn btn-sm btn-outline-primary" (click)="openAddTransaction()" [disabled]="!bankAccountId">
           <i class="fa fa-plus me-1"></i>{{ '::AddTransaction' | abpLocalization }}
         </button>
@@ -267,7 +272,16 @@
         } @else {
           <p class="text-muted">{{ '::NoMirrorTransactionFound' | abpLocalization }}</p>
         }
-        <button class="btn btn-primary" (click)="confirmTransfer(bankAccountId)">
+        <div class="mb-3">
+          <label class="form-label fw-semibold">{{ '::TargetBankAccount' | abpLocalization }} <span class="text-danger">*</span></label>
+          <select class="form-select" [ngModel]="transferTargetBankAccountId()" (ngModelChange)="transferTargetBankAccountId.set($event)">
+            <option value="">{{ '::SelectBankAccount' | abpLocalization }}</option>
+            @for (acct of transferTargetBankAccounts; track acct.id) {
+              <option [value]="acct.id">{{ acct.accountName }}@if (acct.bankName) { — {{ acct.bankName }} }</option>
+            }
+          </select>
+        </div>
+        <button class="btn btn-primary" (click)="confirmTransfer()" [disabled]="!transferTargetBankAccountId()">
           <i class="fa fa-paper-plane me-1"></i>{{ '::CreateTransfer' | abpLocalization }}
         </button>
       </div>
@@ -296,7 +310,7 @@
           <div class="row g-3">
             <div class="col-md-4">
               <label class="form-label">{{ '::PartyType' | abpLocalization }}</label>
-              <select class="form-select" [ngModel]="pePartyType()" (ngModelChange)="pePartyType.set($event)">
+              <select class="form-select" [ngModel]="pePartyType()" (ngModelChange)="onPePartyTypeChange($event)">
                 <option value="Customer">{{ '::Customer' | abpLocalization }}</option>
                 <option value="Supplier">{{ '::Supplier' | abpLocalization }}</option>
               </select>
@@ -332,7 +346,7 @@
               <label class="form-label">{{ '::PartyAccount' | abpLocalization }}</label>
               <select class="form-select" [ngModel]="pePartyAccountId()" (ngModelChange)="pePartyAccountId.set($event)">
                 <option value="">{{ '::SelectAccount' | abpLocalization }}</option>
-                @for (a of partyAccounts(); track a.id) {
+                @for (a of filteredPartyAccounts; track a.id) {
                   <option [value]="a.id">{{ a.accountCode }} — {{ a.accountName }}</option>
                 }
               </select>
@@ -377,7 +391,7 @@
           <div class="row g-3">
             <div class="col-md-6">
               <label class="form-label">{{ '::SecondAccount' | abpLocalization }} <span class="text-danger">*</span></label>
-              <select class="form-select" [ngModel]="jeSecondAccountId()" (ngModelChange)="jeSecondAccountId.set($event)">
+              <select class="form-select" [ngModel]="jeSecondAccountId()" (ngModelChange)="onJeSecondAccountChange($event)">
                 <option value="">-- {{ '::SelectAccount' | abpLocalization }} --</option>
                 @for (a of allPostingAccounts(); track a.id) {
                   <option [value]="a.id">{{ a.accountCode }} — {{ a.accountName }}</option>
@@ -392,6 +406,33 @@
                 <option [ngValue]="0">{{ '::JournalEntry' | abpLocalization }}</option>
               </select>
             </div>
+            @if (jeSecondAccountRequiresParty) {
+              <div class="col-md-4">
+                <label class="form-label">{{ '::PartyType' | abpLocalization }} <span class="text-danger">*</span></label>
+                <select class="form-select" [ngModel]="jePartyType()" (ngModelChange)="jePartyType.set($event); jePartyId.set('')">
+                  <option value="Customer">{{ '::Customer' | abpLocalization }}</option>
+                  <option value="Supplier">{{ '::Supplier' | abpLocalization }}</option>
+                </select>
+              </div>
+              <div class="col-md-8">
+                <label class="form-label">{{ '::Party' | abpLocalization }} <span class="text-danger">*</span></label>
+                @if (jePartyType() === 'Customer') {
+                  <select class="form-select" [ngModel]="jePartyId()" (ngModelChange)="jePartyId.set($event)">
+                    <option value="">-- {{ '::SelectCustomer' | abpLocalization }} --</option>
+                    @for (c of customers(); track c.id) {
+                      <option [value]="c.id">{{ c.name }}</option>
+                    }
+                  </select>
+                } @else {
+                  <select class="form-select" [ngModel]="jePartyId()" (ngModelChange)="jePartyId.set($event)">
+                    <option value="">-- {{ '::SelectSupplier' | abpLocalization }} --</option>
+                    @for (s of suppliers(); track s.id) {
+                      <option [value]="s.id">{{ s.name }}</option>
+                    }
+                  </select>
+                }
+              </div>
+            }
             <div class="col-md-12">
               <label class="form-label">{{ '::Narration' | abpLocalization }}</label>
               <input type="text" class="form-control" [ngModel]="jeNarration()" (ngModelChange)="jeNarration.set($event)" />

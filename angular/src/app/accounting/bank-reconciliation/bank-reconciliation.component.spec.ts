@@ -25,6 +25,8 @@ describe('BankReconciliationComponent Opening Balance', () => {
       getSummary: vi.fn().mockReturnValue(of({ totalTransactions: 3, reconciledCount: 2, unreconciledCount: 1, unreconciledBalance: 150 })),
       getAccountOpeningBalance: vi.fn().mockReturnValue(of(12500.75)),
       searchForMirrorTransaction: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Mirror lookup failed' } } }))),
+      createInternalTransfer: vi.fn().mockReturnValue(of({ paymentEntryId: 'pe-itx-1', paymentNumber: 'PE-ITX-1' })),
+      createJournalEntryFromTransaction: vi.fn().mockReturnValue(of({ journalEntryId: 'je-1', entryNumber: 'JE-1', voucherType: 'BankEntry', amount: 100 })),
     };
     const accountServiceMock = {
       getList: vi.fn().mockReturnValue(of({
@@ -38,8 +40,8 @@ describe('BankReconciliationComponent Opening Balance', () => {
     const bankAccountServiceMock = {
       getList: vi.fn().mockReturnValue(of({
         items: [
-          { id: 'ba-1', companyId: 'comp-1', accountName: 'Maybank Main', bankName: 'Maybank', isDisabled: false },
-          { id: 'ba-2', companyId: 'comp-1', accountName: 'CIMB Ops', bankName: 'CIMB', isDisabled: false },
+          { id: 'ba-1', accountId: 'gl-bank-1', companyId: 'comp-1', accountName: 'Maybank Main', bankName: 'Maybank', isDisabled: false },
+          { id: 'ba-2', accountId: 'gl-bank-2', companyId: 'comp-1', accountName: 'CIMB Ops', bankName: 'CIMB', isDisabled: false },
         ],
       })),
     };
@@ -160,5 +162,76 @@ describe('BankReconciliationComponent Opening Balance', () => {
     }));
     expect(comp.bankAccounts().map((b: any) => b.id)).toEqual(['ba-1', 'ba-2']);
     expect(comp.partyAccounts().map((a: any) => a.id)).toEqual(['ar-1', 'ap-1']);
+  });
+
+  it('preselects mirror target bank account and sends target GL accountId on internal transfer', () => {
+    const { comp, recServiceMock } = createComponent();
+    recServiceMock.searchForMirrorTransaction.mockReturnValue(of({
+      transactionId: 'tx-mirror-1',
+      bankAccountId: 'ba-2',
+      deposit: 500,
+      withdrawal: 0,
+      currencyCode: 'MYR',
+    }));
+
+    comp.loadBankAccounts();
+    comp.bankAccountId = 'ba-1';
+    expect(comp.transferTargetBankAccounts.map(a => a.id)).toEqual(['ba-2']);
+
+    comp.createTransfer('tx-src-1');
+    expect(comp.transferTargetBankAccountId()).toBe('ba-2');
+
+    comp.confirmTransfer();
+    expect(recServiceMock.createInternalTransfer).toHaveBeenCalledWith({
+      bankTransactionId: 'tx-src-1',
+      targetBankAccountGlId: 'gl-bank-2',
+      companyId: 'comp-1',
+      mirrorTransactionId: 'tx-mirror-1',
+    });
+  });
+
+  it('filters PE party accounts by partyType and requires party on AR/AP JE creation', () => {
+    const { comp, recServiceMock, toasterMock } = createComponent();
+    comp.loadPartyAccounts();
+
+    comp.pePartyType.set('Customer');
+    expect(comp.filteredPartyAccounts.map(a => a.id)).toEqual(['ar-1']);
+    comp.pePartyId.set('cust-1');
+    comp.pePartyAccountId.set('ar-1');
+    comp.onPePartyTypeChange('Supplier');
+    expect(comp.pePartyId()).toBe('');
+    expect(comp.pePartyAccountId()).toBe('');
+    expect(comp.filteredPartyAccounts.map(a => a.id)).toEqual(['ap-1']);
+
+    comp.openCreateJournal({ id: 'tx-je-1', amount: 100, description: 'AR receipt' } as any);
+    comp.onJeSecondAccountChange('ar-1');
+    expect(comp.jeSecondAccountRequiresParty).toBe(true);
+    expect(comp.jePartyType()).toBe('Customer');
+
+    comp.confirmCreateJournal();
+    expect(toasterMock.warn).toHaveBeenCalledWith('::PleaseFillAllRequiredFields');
+    expect(recServiceMock.createJournalEntryFromTransaction).not.toHaveBeenCalled();
+
+    comp.jePartyId.set('cust-99');
+    comp.confirmCreateJournal();
+    expect(recServiceMock.createJournalEntryFromTransaction).toHaveBeenCalledWith(expect.objectContaining({
+      bankTransactionId: 'tx-je-1',
+      secondAccountId: 'ar-1',
+      partyType: 'Customer',
+      partyId: 'cust-99',
+    }));
+  });
+
+  it('forwards isReconciled filter to getTransactions', () => {
+    const { comp, recServiceMock } = createComponent();
+    comp.bankAccountId = 'ba-1';
+
+    comp.reconciledFilter = 'false';
+    comp.loadTransactions(0, 20);
+    expect(recServiceMock.getTransactions).toHaveBeenCalledWith(expect.objectContaining({ isReconciled: false }));
+
+    comp.reconciledFilter = 'true';
+    comp.loadTransactions(0, 20);
+    expect(recServiceMock.getTransactions).toHaveBeenCalledWith(expect.objectContaining({ isReconciled: true }));
   });
 });

@@ -518,4 +518,170 @@ public abstract class BankTransactionManualImportTests<TStartupModule> : MyERPAp
             pleQuery.Any(p => p.VoucherId == recvResult.PaymentEntryId && p.AgainstVoucherId == si.Id).ShouldBeTrue();
         });
     }
+
+    [Fact]
+    public async Task ReconcileAsync_RejectsDraftAndCrossCompanyVouchers()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
+            var peRepo = GetRequiredService<IRepository<PaymentEntry, Guid>>();
+            var jeRepo = GetRequiredService<IRepository<JournalEntry, Guid>>();
+            var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
+            var txRepo = GetRequiredService<IRepository<BankTransaction, Guid>>();
+            var app = GetRequiredService<IBankReconciliationAppService>();
+
+            var co1 = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Recon Guard Co 1"), autoSave: true);
+            var co2 = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Recon Guard Co 2"), autoSave: true);
+            var fy1 = await fyRepo.InsertAsync(
+                new FiscalYear(Guid.NewGuid(), co1.Id, "FY-RG1", DateTime.Today.AddDays(-30), DateTime.Today.AddDays(30)), autoSave: true);
+
+            var bank1 = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), co1.Id, "1191", "Bank 1", AccountType.Asset), autoSave: true);
+            var ar1 = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), co1.Id, "1291", "AR 1", AccountType.Asset), autoSave: true);
+            var bank2 = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), co2.Id, "1192", "Bank 2", AccountType.Asset), autoSave: true);
+            var ar2 = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), co2.Id, "1292", "AR 2", AccountType.Asset), autoSave: true);
+
+            var tx = await txRepo.InsertAsync(new BankTransaction(
+                Guid.NewGuid(), co1.Id, bank1.Id, DateTime.Today, "Guard test line", 400m), autoSave: true);
+
+            var draftPe = await peRepo.InsertAsync(new PaymentEntry(
+                Guid.NewGuid(), co1.Id, PaymentType.Receive, DateTime.Today, 400m, ar1.Id, bank1.Id), autoSave: true);
+            var draftPeEx = await Should.ThrowAsync<Volo.Abp.BusinessException>(() =>
+                app.ReconcileAsync(new ReconcileBankTransactionDto { TransactionId = tx.Id, PaymentEntryId = draftPe.Id }));
+            draftPeEx.Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+            var draftJe = new JournalEntry(Guid.NewGuid(), co1.Id, fy1.Id, DateTime.Today);
+            draftJe.AddLine(bank1.Id, 400m, true);
+            draftJe.AddLine(ar1.Id, 400m, false);
+            await jeRepo.InsertAsync(draftJe, autoSave: true);
+            var draftJeEx = await Should.ThrowAsync<Volo.Abp.BusinessException>(() =>
+                app.ReconcileAsync(new ReconcileBankTransactionDto { TransactionId = tx.Id, JournalEntryId = draftJe.Id }));
+            draftJeEx.Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+            var otherCoPe = new PaymentEntry(Guid.NewGuid(), co2.Id, PaymentType.Receive, DateTime.Today, 400m, ar2.Id, bank2.Id);
+            otherCoPe.Submit();
+            otherCoPe.Post();
+            await peRepo.InsertAsync(otherCoPe, autoSave: true);
+            var mismatchEx = await Should.ThrowAsync<Volo.Abp.BusinessException>(() =>
+                app.ReconcileAsync(new ReconcileBankTransactionDto { TransactionId = tx.Id, PaymentEntryId = otherCoPe.Id }));
+            mismatchEx.Code.ShouldBe(MyERPDomainErrorCodes.CompanyMismatch);
+        });
+    }
+
+    [Fact]
+    public async Task CreateInternalTransferAsync_ResolvesTargetBankAccountIdAndBlocksReconciledOrClosedPeriod()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
+            var bankAccountRepo = GetRequiredService<IRepository<BankAccount, Guid>>();
+            var peRepo = GetRequiredService<IRepository<PaymentEntry, Guid>>();
+            var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
+            var periodRepo = GetRequiredService<IRepository<AccountingPeriod, Guid>>();
+            var txRepo = GetRequiredService<IRepository<BankTransaction, Guid>>();
+            var app = GetRequiredService<IBankReconciliationAppService>();
+
+            var txDate = DateTime.Today;
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Transfer Target Co"), autoSave: true);
+            await fyRepo.InsertAsync(
+                new FiscalYear(Guid.NewGuid(), company.Id, "FY-TRF", txDate.AddDays(-30), txDate.AddDays(30)), autoSave: true);
+
+            var srcGl = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "1181", "Src GL", AccountType.Asset), autoSave: true);
+            var dstGl = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "1182", "Dst GL", AccountType.Asset), autoSave: true);
+            var expGl = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "5182", "Fee GL", AccountType.Expense), autoSave: true);
+
+            var srcBank = await bankAccountRepo.InsertAsync(new BankAccount(Guid.NewGuid(), company.Id, "Src Bank", srcGl.Id, "Maybank"), autoSave: true);
+            var dstBank = await bankAccountRepo.InsertAsync(new BankAccount(Guid.NewGuid(), company.Id, "Dst Bank", dstGl.Id, "CIMB"), autoSave: true);
+
+            // Passing dstBank.Id (BankAccount entity Id) resolves dstBank.AccountId (dstGl.Id) on PE
+            var tx = await txRepo.InsertAsync(new BankTransaction(
+                Guid.NewGuid(), company.Id, srcBank.Id, txDate, "Interbank transfer", -250m)
+            {
+                Withdrawal = 250m,
+                ReferenceNumber = "ITX-RESOLVE-1",
+            }, autoSave: true);
+
+            var result = await app.CreateInternalTransferAsync(new CreateInternalTransferDto
+            {
+                BankTransactionId = tx.Id,
+                TargetBankAccountGlId = dstBank.Id,
+                CompanyId = company.Id,
+            });
+
+            var pe = await peRepo.GetAsync(result.PaymentEntryId);
+            pe.PaidFromAccountId.ShouldBe(srcGl.Id);
+            pe.PaidToAccountId.ShouldBe(dstGl.Id);
+
+            // Re-running on already reconciled transaction is rejected
+            var dupEx = await Should.ThrowAsync<Volo.Abp.BusinessException>(() =>
+                app.CreateInternalTransferAsync(new CreateInternalTransferDto
+                {
+                    BankTransactionId = tx.Id,
+                    TargetBankAccountGlId = dstBank.Id,
+                    CompanyId = company.Id,
+                }));
+            dupEx.Code.ShouldBe("MyERP:02048");
+
+            // Closed AccountingPeriod blocks CreateJournalEntryFromTransactionAsync
+            var closedPeriod = new AccountingPeriod(Guid.NewGuid(), company.Id, "Closed JE Period", txDate.AddDays(-5), txDate.AddDays(5));
+            closedPeriod.CloseDocumentType("JournalEntry");
+            await periodRepo.InsertAsync(closedPeriod, autoSave: true);
+
+            var feeTx = await txRepo.InsertAsync(new BankTransaction(
+                Guid.NewGuid(), company.Id, srcBank.Id, txDate, "Bank charge", -15m)
+            {
+                Withdrawal = 15m,
+            }, autoSave: true);
+
+            await Should.ThrowAsync<Volo.Abp.BusinessException>(() =>
+                app.CreateJournalEntryFromTransactionAsync(new CreateJEFromTransactionDto
+                {
+                    BankTransactionId = feeTx.Id,
+                    CompanyId = company.Id,
+                    SecondAccountId = expGl.Id,
+                    VoucherType = JournalEntryVoucherType.BankEntry,
+                }));
+        });
+    }
+
+    [Fact]
+    public async Task ImportTransactionAsync_RejectsZeroAmountAndCrossCompanyBankAccount()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
+            var bankAccountRepo = GetRequiredService<IRepository<BankAccount, Guid>>();
+            var app = GetRequiredService<IBankReconciliationAppService>();
+
+            var co1 = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Import Guard Co 1"), autoSave: true);
+            var co2 = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Import Guard Co 2"), autoSave: true);
+            var gl2 = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), co2.Id, "1172", "Co2 Bank GL", AccountType.Asset), autoSave: true);
+            var bank2 = await bankAccountRepo.InsertAsync(new BankAccount(Guid.NewGuid(), co2.Id, "Co2 Bank", gl2.Id, "RHB"), autoSave: true);
+
+            var zeroEx = await Should.ThrowAsync<Volo.Abp.BusinessException>(() =>
+                app.ImportTransactionAsync(new ImportBankTransactionDto
+                {
+                    CompanyId = co1.Id,
+                    BankAccountId = Guid.NewGuid(),
+                    TransactionDate = DateTime.Today,
+                    Description = "Zero line",
+                    Amount = 0m,
+                }));
+            zeroEx.Code.ShouldBe(MyERPDomainErrorCodes.AmountMustBePositive);
+
+            var mismatchEx = await Should.ThrowAsync<Volo.Abp.BusinessException>(() =>
+                app.ImportTransactionAsync(new ImportBankTransactionDto
+                {
+                    CompanyId = co1.Id,
+                    BankAccountId = bank2.Id,
+                    TransactionDate = DateTime.Today,
+                    Description = "Cross company line",
+                    Amount = 100m,
+                }));
+            mismatchEx.Code.ShouldBe(MyERPDomainErrorCodes.CompanyMismatch);
+        });
+    }
 }

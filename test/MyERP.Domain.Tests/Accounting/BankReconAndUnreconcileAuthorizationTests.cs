@@ -52,6 +52,8 @@ public class BankReconAndUnreconcileAuthorizationTests
         var bankAccountId = Guid.NewGuid();
         var tx = new BankTransaction(txId, companyId, bankAccountId, DateTime.UtcNow, "Payment from client", 500m);
         var pe = new PaymentEntry(peId, companyId, PaymentType.Receive, DateTime.UtcNow, 500m, Guid.NewGuid(), Guid.NewGuid());
+        pe.Submit();
+        pe.Post();
 
         _txRepo.GetAsync(txId).Returns(Task.FromResult(tx));
         _peRepo.GetAsync(peId).Returns(Task.FromResult(pe));
@@ -86,6 +88,9 @@ public class BankReconAndUnreconcileAuthorizationTests
         var bankAccountId = Guid.NewGuid();
         var tx = new BankTransaction(txId, companyId, bankAccountId, DateTime.UtcNow, "Interest income", 120m);
         var je = new JournalEntry(jeId, companyId, fiscalYearId, DateTime.UtcNow);
+        je.AddLine(Guid.NewGuid(), 120m, true);
+        je.AddLine(Guid.NewGuid(), 120m, false);
+        je.Post();
 
         _txRepo.GetAsync(txId).Returns(Task.FromResult(tx));
         _jeRepo.GetAsync(jeId).Returns(Task.FromResult(je));

@@ -153,6 +153,9 @@ interface AccountOption {
             <small>
               <strong>{{ '::GLBalance' | abpLocalization }}</strong> ({{ stmt.glBalance | number:'1.2-2' }})
               − <strong>{{ '::NetOutstanding' | abpLocalization }}</strong> ({{ stmt.netOutstanding | number:'1.2-2' }})
+              @if ((stmt.amountsNotReflectedInSystem ?? 0) !== 0) {
+                + <strong>{{ '::AmountsNotReflectedInSystem' | abpLocalization }}</strong> ({{ stmt.amountsNotReflectedInSystem | number:'1.2-2' }})
+              }
               = <strong>{{ '::CalculatedBankBalance' | abpLocalization }}</strong> ({{ stmt.calculatedBankBalance | number:'1.2-2' }})
             </small>
           </div>
@@ -260,7 +263,7 @@ export class BankReconciliationStatementComponent implements OnInit {
   private loadBankAccounts(): void {
     // Load enabled non-group Bank/Cash accounts for the current company (PR #71537)
     const cid = this.companyContext.currentCompanyId() || '';
-    this.accountService.getList({ companyId: cid || undefined, maxResultCount: 200, skipCount: 0, sorting: '', accountType: 'Bank' } as any).subscribe({
+    this.accountService.getList({ companyId: cid || undefined, maxResultCount: 200, skipCount: 0, sorting: '', isGroup: false } as any).subscribe({
       next: (res) => {
         const items = (res.items || [])
           .filter((a: any) => this.isEligibleReconciliationAccount(a, cid))
@@ -341,6 +344,9 @@ export class BankReconciliationStatementComponent implements OnInit {
     rows.push({ 'Posting Date': '', 'Document Type': '', 'Document Number': 'GL Balance', 'Reference #': '', 'Currency': stmt.currencyCode, 'Debit': stmt.glBalance as any, 'Credit': '' });
     rows.push({ 'Posting Date': '', 'Document Type': '', 'Document Number': 'Outstanding Deposits', 'Reference #': '', 'Currency': stmt.currencyCode, 'Debit': stmt.outstandingDeposits as any, 'Credit': '' });
     rows.push({ 'Posting Date': '', 'Document Type': '', 'Document Number': 'Outstanding Payments', 'Reference #': '', 'Currency': stmt.currencyCode, 'Debit': '', 'Credit': stmt.outstandingPayments as any });
+    if ((stmt.amountsNotReflectedInSystem ?? 0) !== 0) {
+      rows.push({ 'Posting Date': '', 'Document Type': '', 'Document Number': 'Amounts Not Reflected in System', 'Reference #': '', 'Currency': stmt.currencyCode, 'Debit': stmt.amountsNotReflectedInSystem as any, 'Credit': '' });
+    }
     rows.push({ 'Posting Date': '', 'Document Type': '', 'Document Number': 'Calculated Bank Balance', 'Reference #': '', 'Currency': stmt.currencyCode, 'Debit': stmt.calculatedBankBalance as any, 'Credit': '' });
 
     exportToCsv(`bank-reconciliation-statement-${this.reportDate}.csv`, rows,

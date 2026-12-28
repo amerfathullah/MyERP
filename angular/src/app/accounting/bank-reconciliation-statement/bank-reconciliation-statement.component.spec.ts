@@ -62,7 +62,8 @@ describe('BankReconciliationStatementComponent', () => {
     const comp = runInInjectionContext(injector, () => new BankReconciliationStatementComponent());
     comp.ngOnInit();
 
-    expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1', accountType: 'Bank' }));
+    expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1', isGroup: false }));
+    expect(accountMock.getList).not.toHaveBeenCalledWith(expect.objectContaining({ accountType: 'Bank' }));
     expect(comp.bankAccounts().map(a => a.id)).toEqual(['bank-c1']);
   });
 

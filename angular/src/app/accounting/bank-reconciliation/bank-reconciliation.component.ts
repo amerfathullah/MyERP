@@ -52,6 +52,7 @@ export class BankReconciliationComponent implements OnInit {
   mirrorTransaction = signal<MirrorTransactionDto | null>(null);
   showTransferPanel = signal(false);
   transferTransactionId = signal<string | null>(null);
+  transferTargetBankAccountId = signal<string>('');
 
   // Bank account selector
   bankAccounts = signal<any[]>([]);
@@ -59,6 +60,7 @@ export class BankReconciliationComponent implements OnInit {
   allPostingAccounts = signal<any[]>([]);
   voucherTypeOptions = journalEntryVoucherTypeOptions;
   bankAccountId = '';
+  reconciledFilter: '' | 'false' | 'true' = '';
 
   // Date range filter
   fromDate = '';
@@ -161,6 +163,7 @@ export class BankReconciliationComponent implements OnInit {
     this.isLoading.set(true);
     this.service.getTransactions({
       bankAccountId: this.bankAccountId,
+      isReconciled: this.reconciledFilter === '' ? undefined : this.reconciledFilter === 'true',
       dateFrom: this.fromDate ? this.fromDate : undefined,
       dateTo: this.toDate ? this.toDate : undefined,
       skipCount,
@@ -270,36 +273,53 @@ export class BankReconciliationComponent implements OnInit {
     });
   }
 
+  /** Other active company bank accounts eligible as internal transfer target */
+  get transferTargetBankAccounts(): any[] {
+    return this.bankAccounts().filter(a => a.id !== this.bankAccountId);
+  }
+
   /** Search for mirror transaction and show internal transfer panel */
   createTransfer(transactionId: string): void {
     this.transferTransactionId.set(transactionId);
     this.mirrorTransaction.set(null);
+    this.transferTargetBankAccountId.set('');
     this.showTransferPanel.set(true);
 
     this.service.searchForMirrorTransaction(transactionId).subscribe({
       next: (mirror) => {
         this.mirrorTransaction.set(mirror ?? null);
+        if (mirror?.bankAccountId && mirror.bankAccountId !== this.bankAccountId) {
+          this.transferTargetBankAccountId.set(mirror.bankAccountId);
+        }
       },
       error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   /** Execute internal transfer creation */
-  confirmTransfer(targetBankAccountGlId: string): void {
+  confirmTransfer(targetBankAccountGlId?: string): void {
     const txId = this.transferTransactionId();
     const companyId = this.companyContext.currentCompanyId();
-    if (!txId || !companyId) return;
+    const selectedTargetId = targetBankAccountGlId || this.transferTargetBankAccountId();
+    if (!txId || !companyId || !selectedTargetId) {
+      this.toaster.warn('::PleaseFillAllRequiredFields');
+      return;
+    }
+
+    const matchedTarget = this.bankAccounts().find(a => a.id === selectedTargetId);
+    const resolvedTargetGlId = matchedTarget?.accountId || selectedTargetId;
 
     const mirror = this.mirrorTransaction();
     this.service.createInternalTransfer({
       bankTransactionId: txId,
-      targetBankAccountGlId,
+      targetBankAccountGlId: resolvedTargetGlId,
       companyId,
       mirrorTransactionId: mirror?.transactionId,
     }).subscribe({
-      next: (result) => {
+      next: () => {
         this.toaster.success('::SuccessfullyCreated');
         this.showTransferPanel.set(false);
+        this.transferTargetBankAccountId.set('');
         this.loadTransactions(0, 20);
         this.loadSummary();
       },
@@ -310,6 +330,7 @@ export class BankReconciliationComponent implements OnInit {
   closeTransferPanel(): void {
     this.showTransferPanel.set(false);
     this.transferTransactionId.set(null);
+    this.transferTargetBankAccountId.set('');
   }
 
   // --- Create Payment Entry from Transaction ---
@@ -331,6 +352,35 @@ export class BankReconciliationComponent implements OnInit {
   suppliers = signal<{ id: string; name: string }[]>([]);
   private pePartyLookupEpoch = 0;
 
+  /** Party accounts filtered by selected Party Type (AR for Customer, AP for Supplier) */
+  get filteredPartyAccounts(): any[] {
+    const expectedSubType = this.pePartyType() === 'Customer'
+      ? AccountSubType.AccountsReceivable
+      : AccountSubType.AccountsPayable;
+    return this.partyAccounts().filter(a => a.accountSubType === expectedSubType);
+  }
+
+  onPePartyTypeChange(partyType: 'Customer' | 'Supplier'): void {
+    if (this.pePartyType() === partyType) return;
+    this.pePartyLookupEpoch++;
+    this.pePartyType.set(partyType);
+    this.pePartyId.set('');
+    this.pePartyAccountId.set('');
+  }
+
+  private ensurePartiesLoaded(): void {
+    if (this.customers().length === 0) {
+      this.customerService.getList({ skipCount: 0, maxResultCount: 200 }).subscribe({
+        next: (r) => this.customers.set((r.items ?? []).map((c: any) => ({ id: c.id, name: c.customerName || c.name || c.id }))),
+      });
+    }
+    if (this.suppliers().length === 0) {
+      this.supplierService.getList({ skipCount: 0, maxResultCount: 200 }).subscribe({
+        next: (r) => this.suppliers.set((r.items ?? []).map((s: any) => ({ id: s.id, name: s.supplierName || s.name || s.id }))),
+      });
+    }
+  }
+
   /** Open the Create PE panel for an unreconciled transaction */
   openCreatePayment(tx: BankTransactionDto): void {
     this.pePartyLookupEpoch++;
@@ -349,13 +399,7 @@ export class BankReconciliationComponent implements OnInit {
     this.pePartyAccountId.set('');
     this.peAgainstInvoiceId.set('');
 
-    // Load party lists
-    this.customerService.getList({ skipCount: 0, maxResultCount: 200 }).subscribe({
-      next: (r) => this.customers.set((r.items ?? []).map((c: any) => ({ id: c.id, name: c.customerName || c.name || c.id }))),
-    });
-    this.supplierService.getList({ skipCount: 0, maxResultCount: 200 }).subscribe({
-      next: (r) => this.suppliers.set((r.items ?? []).map((s: any) => ({ id: s.id, name: s.supplierName || s.name || s.id }))),
-    });
+    this.ensurePartiesLoaded();
   }
 
   /**
@@ -441,7 +485,31 @@ export class BankReconciliationComponent implements OnInit {
   jeVoucherType = signal<JournalEntryVoucherType>(JournalEntryVoucherType.BankEntry);
   jeCostCenterId = signal<string>('');
   jeNarration = signal<string>('');
+  jePartyType = signal<'Customer' | 'Supplier'>('Customer');
+  jePartyId = signal<string>('');
   isCreatingJe = signal(false);
+
+  get jeSecondAccountRequiresParty(): boolean {
+    const acct = this.allPostingAccounts().find(a => a.id === this.jeSecondAccountId());
+    return acct?.accountSubType === AccountSubType.AccountsReceivable
+      || acct?.accountSubType === AccountSubType.AccountsPayable;
+  }
+
+  onJeSecondAccountChange(accountId: string): void {
+    this.jeSecondAccountId.set(accountId);
+    const acct = this.allPostingAccounts().find(a => a.id === accountId);
+    if (acct?.accountSubType === AccountSubType.AccountsReceivable) {
+      this.jePartyType.set('Customer');
+      this.jePartyId.set('');
+      this.ensurePartiesLoaded();
+    } else if (acct?.accountSubType === AccountSubType.AccountsPayable) {
+      this.jePartyType.set('Supplier');
+      this.jePartyId.set('');
+      this.ensurePartiesLoaded();
+    } else {
+      this.jePartyId.set('');
+    }
+  }
 
   /** Open the Create JE panel for an unreconciled transaction */
   openCreateJournal(tx: BankTransactionDto): void {
@@ -450,6 +518,8 @@ export class BankReconciliationComponent implements OnInit {
     this.jeVoucherType.set(JournalEntryVoucherType.BankEntry);
     this.jeCostCenterId.set('');
     this.jeNarration.set(tx.description || '');
+    this.jePartyType.set((tx.amount ?? 0) > 0 ? 'Customer' : 'Supplier');
+    this.jePartyId.set('');
     this.showCreatePePanel.set(false);
     this.showTransferPanel.set(false);
     this.showMatchPanel.set(false);
@@ -460,7 +530,8 @@ export class BankReconciliationComponent implements OnInit {
   confirmCreateJournal(): void {
     const tx = this.createJeTransaction();
     const companyId = this.companyContext.currentCompanyId();
-    if (!tx || !companyId || !this.jeSecondAccountId()) {
+    const requiresParty = this.jeSecondAccountRequiresParty;
+    if (!tx || !companyId || !this.jeSecondAccountId() || (requiresParty && !this.jePartyId())) {
       this.toaster.warn('::PleaseFillAllRequiredFields');
       return;
     }
@@ -473,6 +544,8 @@ export class BankReconciliationComponent implements OnInit {
       voucherType: this.jeVoucherType(),
       costCenterId: this.jeCostCenterId() || undefined,
       narration: this.jeNarration()?.trim() || undefined,
+      partyType: requiresParty ? this.jePartyType() : undefined,
+      partyId: requiresParty ? this.jePartyId() : undefined,
     }).subscribe({
       next: (result) => {
         this.isCreatingJe.set(false);
@@ -536,7 +609,7 @@ export class BankReconciliationComponent implements OnInit {
       },
       error: (err: any) => {
         this.isAddingTransaction.set(false);
-        this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreateTransfer'));
+        this.toaster.error(extractAbpErrorMessage(err, '::FailedToImportTransaction'));
       },
     });
   }

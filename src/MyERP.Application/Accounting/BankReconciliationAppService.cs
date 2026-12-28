@@ -105,6 +105,19 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         {
             await CheckPolicyAsync(MyERPPermissions.PaymentEntries.Edit);
             var pe = await _paymentEntryRepository.GetAsync(input.PaymentEntryId.Value);
+            if (pe.Status != Core.DocumentStatus.Posted)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                    .WithData("documentType", "PaymentEntry")
+                    .WithData("status", pe.Status.ToString())
+                    .WithData("detail", "Only posted Payment Entries can be reconciled against a bank transaction.");
+            }
+            if (tx.CompanyId != Guid.Empty && pe.CompanyId != Guid.Empty && pe.CompanyId != tx.CompanyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("paymentEntryCompany", pe.CompanyId)
+                    .WithData("transactionCompany", tx.CompanyId);
+            }
             var oldDate = pe.ClearanceDate;
             tx.Reconcile(pe.Id, input.MatchedDocumentRef);
             pe.SetClearanceDate(tx.TransactionDate);
@@ -117,6 +130,19 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         {
             await CheckPolicyAsync(MyERPPermissions.JournalEntries.Post);
             var je = await _journalEntryRepository.GetAsync(input.JournalEntryId!.Value);
+            if (je.Status != Core.DocumentStatus.Posted)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                    .WithData("documentType", "JournalEntry")
+                    .WithData("status", je.Status.ToString())
+                    .WithData("detail", "Only posted Journal Entries can be reconciled against a bank transaction.");
+            }
+            if (tx.CompanyId != Guid.Empty && je.CompanyId != Guid.Empty && je.CompanyId != tx.CompanyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("journalEntryCompany", je.CompanyId)
+                    .WithData("transactionCompany", tx.CompanyId);
+            }
             var oldDate = je.ClearanceDate;
             tx.ReconcileWithJournalEntry(je.Id, input.MatchedDocumentRef);
             je.SetClearanceDate(tx.TransactionDate);
@@ -214,6 +240,24 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
     [Authorize(MyERPPermissions.PaymentEntries.Edit)]
     public async Task<BankTransactionDto> ImportTransactionAsync(ImportBankTransactionDto input)
     {
+        if (input.Amount == 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", nameof(input.Amount))
+                .WithData("detail", "Transaction amount must be non-zero.");
+        }
+
+        var bankAccount = await _bankAccountRepository.FindAsync(input.BankAccountId);
+        if (bankAccount != null
+            && input.CompanyId != Guid.Empty
+            && bankAccount.CompanyId != Guid.Empty
+            && bankAccount.CompanyId != input.CompanyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("bankAccountCompany", bankAccount.CompanyId)
+                .WithData("documentCompany", input.CompanyId);
+        }
+
         var tx = new BankTransaction(
             GuidGenerator.Create(),
             input.CompanyId,
@@ -313,17 +357,45 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
     public async Task<InternalTransferResultDto> CreateInternalTransferAsync(CreateInternalTransferDto input)
     {
         var tx = await _repository.GetAsync(input.BankTransactionId);
+        if (tx.IsReconciled)
+        {
+            throw new BusinessException("MyERP:02048")
+                .WithData("transactionId", tx.Id);
+        }
 
         // tx.BankAccountId is a BankAccount.Id, not a GL Account.Id — BankAccount has its own
-        // separate AccountId linking it 1:1 to the real GL account. Using the BankAccount's own
-        // Id directly here would point the transfer's PaidFromAccountId at a non-existent GL
-        // account (this was previously left as a raw pass-through with a "resolve in production"
-        // comment — every internal transfer created through this path referenced a phantom account).
+        // separate AccountId linking it 1:1 to the real GL account.
         var sourceBankAccount = await _bankAccountRepository.GetAsync(tx.BankAccountId);
+        if (input.CompanyId != Guid.Empty
+            && sourceBankAccount.CompanyId != Guid.Empty
+            && sourceBankAccount.CompanyId != input.CompanyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("bankAccountCompany", sourceBankAccount.CompanyId)
+                .WithData("documentCompany", input.CompanyId);
+        }
         var sourceBankGlId = sourceBankAccount.AccountId;
 
+        // Caller may pass either a target BankAccount.Id (from UI dropdown) or its GL Account.Id.
+        var targetBankAccount = await _bankAccountRepository.FindAsync(input.TargetBankAccountGlId);
+        if (targetBankAccount != null
+            && input.CompanyId != Guid.Empty
+            && targetBankAccount.CompanyId != Guid.Empty
+            && targetBankAccount.CompanyId != input.CompanyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("bankAccountCompany", targetBankAccount.CompanyId)
+                .WithData("documentCompany", input.CompanyId);
+        }
+        var targetBankGlId = targetBankAccount != null
+            ? targetBankAccount.AccountId
+            : input.TargetBankAccountGlId;
+
+        await ValidateAccountForCompanyAsync(input.CompanyId, sourceBankGlId);
+        await ValidateAccountForCompanyAsync(input.CompanyId, targetBankGlId);
+
         var spec = _internalTransferService.BuildInternalTransfer(
-            tx, sourceBankGlId, input.TargetBankAccountGlId, input.CompanyId);
+            tx, sourceBankGlId, targetBankGlId, input.CompanyId);
 
         // Per ERPNext PR #58529: reject same-account internal transfers
         if (spec.PaidFromAccountId != Guid.Empty && spec.PaidFromAccountId == spec.PaidToAccountId)
@@ -653,6 +725,12 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         if (fy == null)
             return;
 
+        var postingOrchestrator = LazyServiceProvider?.LazyGetService<DocumentPostingOrchestrator>();
+        if (postingOrchestrator != null)
+        {
+            await postingOrchestrator.ValidatePostingPeriodAsync(pe.CompanyId, pe.PostingDate, "PaymentEntry");
+        }
+
         var basePaid = Math.Round(pe.PaidAmount * (pe.SourceExchangeRate > 0 ? pe.SourceExchangeRate : pe.ExchangeRate), 2);
         var baseReceived = Math.Round(pe.ReceivedAmount * (pe.TargetExchangeRate > 0 ? pe.TargetExchangeRate : pe.ExchangeRate), 2);
         var amount = basePaid > 0 ? basePaid : pe.PaidAmount;
@@ -834,6 +912,12 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         {
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
                 .WithData("fiscalYear", fy.Name);
+        }
+
+        var postingOrchestrator = LazyServiceProvider.LazyGetService<DocumentPostingOrchestrator>();
+        if (postingOrchestrator != null)
+        {
+            await postingOrchestrator.ValidatePostingPeriodAsync(input.CompanyId, tx.TransactionDate, "JournalEntry");
         }
 
         var fiscalYearId = fy.Id;
