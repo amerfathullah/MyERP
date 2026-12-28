@@ -73,12 +73,12 @@ public class InvoiceStatusUpdateJob : AsyncBackgroundJob<InvoiceStatusUpdateJobA
                 }
 
                 // Overpayment fix: cap AmountPaid so net outstanding (after write-off & advance) cannot go negative
-                var maxPaid = Math.Max(0m, si.GrandTotal - si.WriteOffAmount - si.TotalAdvance);
+                var maxPaid = Math.Max(0m, si.GrandTotal - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount);
                 if (si.AmountPaid > maxPaid)
                 {
                     _logger.LogWarning(
-                        "Overpaid SI {InvoiceNumber}: AmountPaid={Paid:N2} > MaxPayable={MaxPaid:N2} (GrandTotal={Total:N2}, WriteOff={WriteOff:N2}, Advance={Advance:N2}). Capping.",
-                        si.InvoiceNumber, si.AmountPaid, maxPaid, si.GrandTotal, si.WriteOffAmount, si.TotalAdvance);
+                        "Overpaid SI {InvoiceNumber}: AmountPaid={Paid:N2} > MaxPayable={MaxPaid:N2} (GrandTotal={Total:N2}, WriteOff={WriteOff:N2}, Advance={Advance:N2}, Loyalty={Loyalty:N2}). Capping.",
+                        si.InvoiceNumber, si.AmountPaid, maxPaid, si.GrandTotal, si.WriteOffAmount, si.TotalAdvance, si.LoyaltyRedemptionAmount);
                     si.AmountPaid = maxPaid;
                     await _siRepository.UpdateAsync(si);
                     siOverpaid++;

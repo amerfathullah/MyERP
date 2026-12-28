@@ -59,7 +59,7 @@ public class AgingBucketService : DomainService
         var query = await _salesInvoiceRepository.GetQueryableAsync();
         query = query.Where(si => si.CompanyId == companyId
                       && si.Status == Core.DocumentStatus.Posted
-                      && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0
+                      && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0
                       && !si.IsReturn);
 
         if (partyId.HasValue)

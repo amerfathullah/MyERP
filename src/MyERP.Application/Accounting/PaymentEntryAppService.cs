@@ -1414,15 +1414,15 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                         && si.CompanyId == companyId
                         && si.Status == Core.DocumentStatus.Posted
                         && !si.IsReturn
-                        && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0m)
-                    .Select(si => new { si.Id, si.InvoiceNumber, si.IssueDate, si.DueDate, si.GrandTotal, si.AmountPaid, si.WriteOffAmount, si.TotalAdvance, si.CurrencyCode })
+                        && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0m)
+                    .Select(si => new { si.Id, si.InvoiceNumber, si.IssueDate, si.DueDate, si.GrandTotal, si.AmountPaid, si.WriteOffAmount, si.TotalAdvance, si.LoyaltyRedemptionAmount, si.CurrencyCode })
                     .ToList()
-                    .Where(si => Math.Round(si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance, 2, MidpointRounding.AwayFromZero) > 0m)
+                    .Where(si => Math.Round(si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount, 2, MidpointRounding.AwayFromZero) > 0m)
                     .ToList();
 
                 invoices.AddRange(outstanding.Select(si =>
                 {
-                    var ost = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance;
+                    var ost = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount;
                     var daysOverdue = si.DueDate.HasValue ? Math.Max(0, (int)(today - si.DueDate.Value).TotalDays) : 0;
                     return new OutstandingInvoiceForPaymentDto
                     {
@@ -2192,7 +2192,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 var bankAccountId = company.DefaultBankAccountId
                     ?? Guid.Empty;
 
-                var outstanding = Math.Max(0, si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance);
+                var outstanding = Math.Max(0, si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount);
 
                 var siFx = si.ExchangeRate > 0m ? si.ExchangeRate : 1m;
                 template = new CreatePaymentEntryDto

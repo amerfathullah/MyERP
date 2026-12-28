@@ -64,6 +64,21 @@ describe('OutstandingInvoicesComponent', () => {
     expect(comp.totalOutstanding()).toBe(55);
   });
 
+  it('deducts redeemed loyalty points and hides invoices they cover in full', () => {
+    const base = { customerName: 'Acme', status: 3, isReturn: false, issueDate: '2026-01-01', amountPaid: 0 };
+    const { comp } = createComponent(of({
+      items: [
+        { ...base, id: 'si-1', invoiceNumber: 'SI-001', grandTotal: 500, loyaltyRedemptionAmount: 40 },
+        { ...base, id: 'si-2', invoiceNumber: 'SI-002', grandTotal: 200, loyaltyRedemptionAmount: 200 },
+      ],
+    }));
+
+    comp.loadData();
+
+    expect(comp.invoices().map(i => i.id)).toEqual(['si-1']);
+    expect(comp.totalOutstanding()).toBe(460);
+  });
+
   it('surfaces toaster error and resets isLoading when loadData fails', () => {
     const { comp, toaster } = createComponent(
       throwError(() => ({ error: { error: { message: 'Invoices load failed' } } }))

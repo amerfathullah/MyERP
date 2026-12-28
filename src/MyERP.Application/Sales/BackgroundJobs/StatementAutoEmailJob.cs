@@ -55,7 +55,7 @@ public class StatementAutoEmailJob : AsyncBackgroundJob<StatementAutoEmailJobArg
                         i.Status == DocumentStatus.Posted &&
                         !i.IsReturn &&
                         i.IssueDate < asOfNextDay &&
-                        (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) > 0)
+                        (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance - i.LoyaltyRedemptionAmount) > 0)
             .ToList();
 
         var customerGroups = openInvoices.GroupBy(i => i.CustomerId).ToList();

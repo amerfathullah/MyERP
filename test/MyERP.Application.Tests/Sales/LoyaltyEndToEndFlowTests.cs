@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Accounting;
+using MyERP.Accounting.DomainServices;
 using MyERP.Accounting.Entities;
 using MyERP.Core;
 using MyERP.Core.Entities;
 using MyERP.Inventory;
 using MyERP.Inventory.Entities;
+using MyERP.Sales.DomainServices;
 using MyERP.Sales.Entities;
 using Shouldly;
 using Volo.Abp;
@@ -330,6 +332,158 @@ public abstract class LoyaltyEndToEndFlowTests<TStartupModule> : MyERPApplicatio
         balance.AvailablePoints.ShouldBe(37); // 50 - 30 + 17
     }
 
+    [Fact]
+    public async Task RedeemedAmount_IsNotShownAsStillOwed_AnywhereReceivablesAreRead()
+    {
+        var setup = await SeedAsync("Loyalty Outstanding Co");
+        await CreateProgramAsync(setup, "Outstanding Rewards");
+
+        // Both overdue, 1,000 and 500 with 100 redeemed: customer owes 1,400
+        await CreateSubmitPostInvoiceAsync(setup, Today.AddDays(-50), 1000m, pointsToRedeem: 0);
+        var redeemInv = await CreateSubmitPostInvoiceAsync(setup, Today.AddDays(-40), 500m, pointsToRedeem: 100);
+        redeemInv.OutstandingAmount.ShouldBe(400m);
+
+        (await NetDebitAsync(setup.CompanyId, setup.ReceivableId)).ShouldBe(1400m);
+
+        var forPayment = await InUow<IPaymentEntryAppService, PartyOutstandingDto>(
+            s => s.GetPartyOutstandingAsync("Customer", setup.CustomerId, setup.CompanyId));
+        forPayment.Invoices.Single(i => i.InvoiceId == redeemInv.Id).Outstanding.ShouldBe(400m);
+
+        (await InUow<IDashboardAppService, OperationalMetricsDto>(s => s.GetOperationalMetricsAsync(setup.CompanyId)))
+            .TotalArOutstanding.ShouldBe(1400m);
+
+        (await InUow<AgingBucketService, AgingReport>(s => s.CalculateReceivablesAgingAsync(setup.CompanyId, Today)))
+            .TotalOutstanding.ShouldBe(1400m);
+
+        (await InUow<CreditLimitService, decimal>(s => s.GetCustomerOutstandingAsync(setup.CustomerId, setup.CompanyId)))
+            .ShouldBe(1400m);
+
+        var overdue = await InUow<DunningDraftService, List<OverduePaymentRow>>(
+            s => s.GetOverduePaymentsAsync(setup.CompanyId, Today, setup.CustomerId));
+        overdue.Where(r => r.SalesInvoiceId == redeemInv.Id).Sum(r => r.Outstanding).ShouldBe(400m);
+    }
+
+    [Fact]
+    public async Task InvoiceFullyPaidByPoints_DropsOutOfReceivables()
+    {
+        var setup = await SeedAsync("Loyalty Fully Redeemed Co");
+        await CreateProgramAsync(setup, "Full Rewards");
+
+        var earnInv = await CreateSubmitPostInvoiceAsync(setup, Today.AddDays(-50), 2000m, pointsToRedeem: 0);
+        var freeInv = await CreateSubmitPostInvoiceAsync(setup, Today.AddDays(-40), 200m, pointsToRedeem: 200);
+        freeInv.OutstandingAmount.ShouldBe(0m);
+
+        var forPayment = await InUow<IPaymentEntryAppService, PartyOutstandingDto>(
+            s => s.GetPartyOutstandingAsync("Customer", setup.CustomerId, setup.CompanyId));
+        forPayment.Invoices.Select(i => i.InvoiceId).ShouldBe([earnInv.Id]);
+
+        (await InUow<AgingBucketService, AgingReport>(s => s.CalculateReceivablesAgingAsync(setup.CompanyId, Today)))
+            .InvoiceCount.ShouldBe(1);
+        (await InUow<IDashboardAppService, OperationalMetricsDto>(s => s.GetOperationalMetricsAsync(setup.CompanyId)))
+            .OverdueInvoices.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task PurchaseTooSmallForAPoint_StillCountsTowardsTier_AndIsReplacedOnReturn()
+    {
+        var setup = await SeedAsync("Loyalty Small Spend Co");
+        // One point per 1,000 spent; Gold from 900
+        var program = await CreateProgramAsync(setup, "Small Spend", conversionFactor: 1000m, goldFrom: 900m);
+
+        var first = await CreateSubmitPostInvoiceAsync(setup, Today, 500m, pointsToRedeem: 0);
+        first.LoyaltyPointsEarned.ShouldBe(0);
+        (await BalanceAsync(setup, program.Id)).TotalSpent.ShouldBe(500m);
+
+        await CreateSubmitPostInvoiceAsync(setup, Today, 400m, pointsToRedeem: 0);
+        var balance = await BalanceAsync(setup, program.Id);
+        balance.TotalSpent.ShouldBe(900m);
+        balance.CurrentTier.ShouldBe("Gold");
+        balance.AvailablePoints.ShouldBe(0);
+
+        // Returning 200 of the first invoice replaces its entry, it must not be counted twice
+        await InUow<ISalesInvoiceAppService, SalesInvoiceDto>(async s =>
+        {
+            var created = await s.CreateAsync(new CreateSalesInvoiceDto
+            {
+                CompanyId = setup.CompanyId,
+                CustomerId = setup.CustomerId,
+                IssueDate = Today,
+                CostCenterId = setup.CostCenterId,
+                IsReturn = true,
+                ReturnAgainstId = first.Id,
+                Items =
+                [
+                    new CreateSalesInvoiceItemDto { ItemId = setup.ItemId, Description = "Goods", Quantity = -2m, UnitPrice = 100m, TaxAmount = 0m },
+                ],
+            });
+            await s.SubmitAsync(created.Id);
+            return await s.PostAsync(created.Id);
+        });
+
+        balance = await BalanceAsync(setup, program.Id);
+        balance.TotalSpent.ShouldBe(700m);
+        balance.CurrentTier.ShouldBe("Bronze");
+    }
+
+    [Fact]
+    public async Task AutoOptIn_ProgramOnParentGroup_CoversCustomersInChildGroups_ButNotSiblings()
+    {
+        var setup = await SeedAsync("Loyalty Group Co");
+        var retail = Guid.NewGuid();
+        var retailOnline = Guid.NewGuid();
+        var wholesale = Guid.NewGuid();
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var groups = GetRequiredService<IRepository<CustomerGroup, Guid>>();
+            await groups.InsertAsync(new CustomerGroup(retail, "Loyalty Retail", isGroup: true), autoSave: true);
+            await groups.InsertAsync(new CustomerGroup(retailOnline, "Loyalty Retail Online", retail), autoSave: true);
+            await groups.InsertAsync(new CustomerGroup(wholesale, "Loyalty Wholesale"), autoSave: true);
+        });
+        var program = await CreateProgramAsync(setup, "Retail Rewards", customerGroupId: retail);
+
+        (await ResolveProgramIdAsync(setup, wholesale)).ShouldBeNull();
+        (await ResolveProgramIdAsync(setup, null)).ShouldBeNull();
+        (await ResolveProgramIdAsync(setup, retail)).ShouldBe(program.Id);
+        (await ResolveProgramIdAsync(setup, retailOnline)).ShouldBe(program.Id);
+    }
+
+    private async Task<Guid?> ResolveProgramIdAsync(Setup setup, Guid? customerGroupId)
+    {
+        Guid? programId = null;
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var customer = await GetRequiredService<IRepository<Customer, Guid>>().GetAsync(setup.CustomerId);
+            customer.CustomerGroupId = customerGroupId;
+            var (program, _) = await GetRequiredService<LoyaltyPointService>()
+                .ResolveProgramForCustomerAsync(customer, setup.CompanyId, Today);
+            programId = program?.Id;
+        });
+        return programId;
+    }
+
+    private Task<LoyaltyBalanceDto> BalanceAsync(Setup setup, Guid programId)
+        => InUow<ILoyaltyProgramAppService, LoyaltyBalanceDto>(
+            s => s.GetCustomerBalanceAsync(setup.CustomerId, programId));
+
+    private Task<LoyaltyProgramDto> CreateProgramAsync(
+        Setup setup, string name, decimal conversionFactor = 10m, decimal goldFrom = 1000000m, Guid? customerGroupId = null)
+        => InUow<ILoyaltyProgramAppService, LoyaltyProgramDto>(s => s.CreateAsync(new CreateLoyaltyProgramDto
+        {
+            CompanyId = setup.CompanyId,
+            Name = name,
+            ConversionFactor = conversionFactor,
+            ExpiryDurationDays = 365,
+            AutoOptIn = true,
+            CustomerGroupId = customerGroupId,
+            ExpenseAccountId = setup.LoyaltyExpenseId,
+            CostCenterId = setup.CostCenterId,
+            Tiers =
+            [
+                new LoyaltyProgramTierDto { TierName = "Bronze", MinSpent = 0m, CollectionFactor = 1m, RedemptionFactor = 1m },
+                new LoyaltyProgramTierDto { TierName = "Gold", MinSpent = goldFrom, CollectionFactor = 1m, RedemptionFactor = 1m },
+            ],
+        }));
+
     private async Task<SalesInvoiceDto> CreateSubmitPostInvoiceAsync(
         Setup setup, DateTime issueDate, decimal amount, int pointsToRedeem)
     {
@@ -341,6 +495,7 @@ public abstract class LoyaltyEndToEndFlowTests<TStartupModule> : MyERPApplicatio
                 CompanyId = setup.CompanyId,
                 CustomerId = setup.CustomerId,
                 IssueDate = issueDate,
+                DueDate = issueDate,
                 CostCenterId = setup.CostCenterId,
                 LoyaltyPointsToRedeem = pointsToRedeem,
                 Items =

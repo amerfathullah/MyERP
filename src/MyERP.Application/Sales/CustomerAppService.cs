@@ -532,10 +532,10 @@ public class CustomerAppService :
             si.BaseNetTotal > 0 ? si.BaseNetTotal : (si.NetTotal > 0 ? si.NetTotal : si.GrandTotal) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
 
         var outstandingInvoices = customerInvoices
-            .Where(si => !si.IsReturn && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0)
+            .Where(si => !si.IsReturn && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0)
             .ToList();
         var outstandingTotal = outstandingInvoices.Sum(si =>
-            (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
+            (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
 
         // Days to pay (DSO) = outstanding / (trailing annual sales / 365)
         var trailing365Start = asOfDate.AddDays(-365);
@@ -557,14 +557,14 @@ public class CustomerAppService :
             .Where(si => si.DueDate.HasValue && si.DueDate.Value.Date < asOfDate)
             .ToList();
         var overdueTotal = overdueInvoices.Sum(si =>
-            (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
+            (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
 
         var asOf30DaysAgo = asOfDate.AddDays(-30);
         var overdue30Total = customerInvoices
             .Where(si => !si.IsReturn
-                && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0
+                && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0
                 && si.DueDate.HasValue && si.DueDate.Value.Date < asOf30DaysAgo)
-            .Sum(si => (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
+            .Sum(si => (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
 
         // Credit limit resolution
         var creditLimitRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<CustomerCreditLimit, Guid>>();
@@ -607,7 +607,7 @@ public class CustomerAppService :
         decimal notDueAmount = 0m, b1Amount = 0m, b2Amount = 0m, b3Amount = 0m, b4Amount = 0m;
         foreach (var inv in outstandingInvoices)
         {
-            var bal = (inv.GrandTotal - inv.AmountPaid - inv.WriteOffAmount - inv.TotalAdvance) * (inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m);
+            var bal = (inv.GrandTotal - inv.AmountPaid - inv.WriteOffAmount - inv.TotalAdvance - inv.LoyaltyRedemptionAmount) * (inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m);
             if (!inv.DueDate.HasValue || inv.DueDate.Value.Date >= asOfDate)
             {
                 notDueAmount += bal;
@@ -781,7 +781,7 @@ public class CustomerAppService :
 
             foreach (var si in siList)
             {
-                var outstanding = Math.Max(0m, si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance);
+                var outstanding = Math.Max(0m, si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount);
                 rows.Add(new CustomerTransactionDto
                 {
                     Id = si.Id,

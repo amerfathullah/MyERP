@@ -701,7 +701,7 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         var effectiveTotal = (!DisableRoundedTotal && RoundedTotal != 0m)
             ? RoundedTotal
             : GrandTotal;
-        var autoWriteOff = Math.Round(effectiveTotal - AmountPaid - TotalAdvance, precision, MidpointRounding.AwayFromZero);
+        var autoWriteOff = Math.Round(effectiveTotal - AmountPaid - TotalAdvance - LoyaltyRedemptionAmount, precision, MidpointRounding.AwayFromZero);
         WriteOffAmount = autoWriteOff;
         if (writeOffAccountId.HasValue)
             WriteOffAccountId = writeOffAccountId;

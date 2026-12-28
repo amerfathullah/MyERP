@@ -91,13 +91,13 @@ public class UpcomingPaymentDueAlertJob : AsyncBackgroundJob<UpcomingPaymentDueA
                 && si.DueDate != null
                 && si.DueDate >= today
                 && si.DueDate <= sevenDaysFromNow
-                && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0.01m)
+                && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0.01m)
             .Select(si => new
             {
                 si.Id,
                 si.InvoiceNumber,
                 si.DueDate,
-                Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance,
+                Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount,
                 si.ExchangeRate
             })
             .OrderBy(si => si.DueDate)

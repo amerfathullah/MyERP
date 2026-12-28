@@ -376,7 +376,7 @@ public class PartyDetailsAppService : ApplicationService, IPartyDetailsAppServic
             i.CustomerId == customerId &&
             i.Status == DocumentStatus.Posted &&
             !i.IsReturn &&
-            (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) > 0);
+            (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance - i.LoyaltyRedemptionAmount) > 0);
 
         if (companyId.HasValue)
             query = query.Where(i => i.CompanyId == companyId.Value);
@@ -384,7 +384,7 @@ public class PartyDetailsAppService : ApplicationService, IPartyDetailsAppServic
         return query
             .Select(i => new
             {
-                Outstanding = i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance,
+                Outstanding = i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance - i.LoyaltyRedemptionAmount,
                 i.ExchangeRate,
             })
             .ToList()

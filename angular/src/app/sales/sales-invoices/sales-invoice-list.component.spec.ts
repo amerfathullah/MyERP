@@ -49,6 +49,13 @@ describe('SalesInvoiceListComponent error surfacing', () => {
     return { comp, toaster, router, invoiceService, eInvoiceService };
   }
 
+  it('deducts redeemed loyalty points from the outstanding amount', () => {
+    const { comp } = setup();
+
+    expect(comp.getOutstanding({ grandTotal: 500, amountPaid: 100, loyaltyRedemptionAmount: 40 })).toBe(360);
+    expect(comp.getOutstanding({ grandTotal: 200, loyaltyRedemptionAmount: 200 })).toBe(0);
+  });
+
   it('surfaces nested ABP error details for bulkSubmit, bulkPost, batchSubmitToLhdn, and consolidatePosInvoices', () => {
     const entities = [
       { id: 'si-draft', status: 'Draft' },

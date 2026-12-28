@@ -73,7 +73,7 @@ public class DunningDraftService : DomainService
                 && !si.IsReturn
                 && (!customerId.HasValue || si.CustomerId == customerId.Value)
                 && (!salesInvoiceId.HasValue || si.Id == salesInvoiceId.Value)
-                && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0)
+                && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0)
             .ToList()
             .Where(si => si.OutstandingAmount > 0m)
             .ToList();

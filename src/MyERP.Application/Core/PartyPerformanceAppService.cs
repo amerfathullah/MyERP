@@ -76,7 +76,7 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
                 si.IssueDate,
                 si.DueDate,
                 si.ExchangeRate,
-                OutstandingAmount = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance,
+                OutstandingAmount = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount,
             })
             .ToList()
             .Select(si =>

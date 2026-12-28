@@ -445,7 +445,7 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
                 AgingBucketDto? aging = null;
                 if (input.IncludeAging)
                 {
-                    aging = CalculateAging(allInvoices.Where(i => i.CustomerId == cust.Id && !i.IsReturn && i.IssueDate < toDateExclusive).Select(i => (i.DueDate ?? i.IssueDate, Math.Max(0m, (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) * EffectiveRate(i.ExchangeRate)))).ToList(), agingAsOfDate);
+                    aging = CalculateAging(allInvoices.Where(i => i.CustomerId == cust.Id && !i.IsReturn && i.IssueDate < toDateExclusive).Select(i => (i.DueDate ?? i.IssueDate, Math.Max(0m, (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance - i.LoyaltyRedemptionAmount) * EffectiveRate(i.ExchangeRate)))).ToList(), agingAsOfDate);
                 }
 
                 result.Statements.Add(new PartyStatementSummaryDto

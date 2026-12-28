@@ -155,7 +155,7 @@ public class PaymentReminderJob : AsyncBackgroundJob<PaymentReminderJobArgs>, IT
                 && si.IsReturn == false
                 && si.DueDate != null
                 && si.DueDate < today
-                && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0.01m)
+                && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0.01m)
             .OrderBy(si => si.DueDate)
             .ToList();
     }

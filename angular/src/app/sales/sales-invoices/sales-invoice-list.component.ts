@@ -362,7 +362,7 @@ export class SalesInvoiceListComponent implements OnInit {
     // ── Outstanding & Overdue Helpers ──
 
   getOutstanding(inv: any): number {
-    const outstanding = (inv.grandTotal ?? 0) - (inv.amountPaid ?? 0) - (inv.writeOffAmount ?? 0) - (inv.totalAdvance ?? 0);
+    const outstanding = (inv.grandTotal ?? 0) - (inv.amountPaid ?? 0) - (inv.writeOffAmount ?? 0) - (inv.totalAdvance ?? 0) - (inv.loyaltyRedemptionAmount ?? 0);
     return Math.max(0, outstanding);
   }
 

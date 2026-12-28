@@ -726,12 +726,12 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
                     && si.CompanyId == input.CompanyId
                     && si.Status == Core.DocumentStatus.Posted
                     && !si.IsReturn
-                    && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0
+                    && (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0
                     && si.DueDate.HasValue
                     && si.DueDate.Value < today)
                 .Select(si => new
                 {
-                    Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance,
+                    Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount,
                     si.ExchangeRate,
                 })
                 .ToList();

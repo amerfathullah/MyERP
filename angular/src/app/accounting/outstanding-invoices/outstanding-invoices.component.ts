@@ -95,7 +95,7 @@ export class OutstandingInvoicesComponent implements OnInit {
         const today = new Date();
         const calcOutstanding = (i: any): number =>
           i.outstandingAmount ??
-          Math.max(0, (i.grandTotal ?? 0) - (i.amountPaid ?? 0) - (i.writeOffAmount ?? 0) - (i.totalAdvance ?? 0));
+          Math.max(0, (i.grandTotal ?? 0) - (i.amountPaid ?? 0) - (i.writeOffAmount ?? 0) - (i.totalAdvance ?? 0) - (i.loyaltyRedemptionAmount ?? 0));
         const outstanding = (result.items ?? [])
           .filter((i: any) => (i.status === 'Posted' || i.status === 3) && !i.isReturn && calcOutstanding(i) > 0.01)
           .map((i: any) => {

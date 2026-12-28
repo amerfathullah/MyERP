@@ -84,7 +84,7 @@ public class CustomerCreditLimitSyncJob : AsyncBackgroundJob<CustomerCreditLimit
             .Where(i => i.CompanyId == args.CompanyId &&
                         i.Status == DocumentStatus.Posted &&
                         !i.IsReturn &&
-                        (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) > 0)
+                        (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance - i.LoyaltyRedemptionAmount) > 0)
             .ToList();
 
         var breachedAccounts = 0;
@@ -98,7 +98,7 @@ public class CustomerCreditLimitSyncJob : AsyncBackgroundJob<CustomerCreditLimit
 
             var totalOutstanding = postedInvoices
                 .Where(i => i.CustomerId == customer.Id)
-                .Sum(i => (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
+                .Sum(i => (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance - i.LoyaltyRedemptionAmount) * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
 
             var utilization = Math.Round((totalOutstanding / effectiveLimit) * 100m, 1);
 

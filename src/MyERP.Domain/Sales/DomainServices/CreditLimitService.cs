@@ -144,7 +144,7 @@ public class CreditLimitService : DomainService
                     && i.DueDate < today)
                 .ToList();
             overdueAmount = overdueInvoices.Sum(i =>
-                Math.Max(0m, i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance)
+                Math.Max(0m, i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance - i.LoyaltyRedemptionAmount)
                 * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
         }
 
@@ -176,7 +176,7 @@ public class CreditLimitService : DomainService
         // Convert to company currency and deduct write-offs & advances (matching ERPNext get_customer_outstanding)
         var outstanding = query
             .ToList()
-            .Sum(i => Math.Max(0m, i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance)
+            .Sum(i => Math.Max(0m, i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance - i.LoyaltyRedemptionAmount)
                 * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
 
         // Include unbilled standalone submitted Delivery Note rows (ERPNext commit b462209445)

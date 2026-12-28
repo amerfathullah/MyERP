@@ -83,7 +83,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             OutstandingInvoices = (int)await _salesInvoiceRepo.CountAsync(i =>
                 i.Status == DocumentStatus.Posted
                 && !i.IsReturn
-                && (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance) > 0),
+                && (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance - i.LoyaltyRedemptionAmount) > 0),
             PendingPurchaseOrders = (int)await _purchaseOrderRepo.CountAsync(po =>
                 po.Status == DocumentStatus.ToDeliverAndBill || po.Status == DocumentStatus.ToDeliver || po.Status == DocumentStatus.ToBill),
             SubmittedEInvoices = (int)await _eInvoiceRepo.GetCountAsync(),
@@ -292,7 +292,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
         // AR/AP outstanding — net of write-offs & allocated advances, converted to company currency
         var arOutstanding = siQuery.Where(si =>
             si.CompanyId == companyId && si.Status == DocumentStatus.Posted && !si.IsReturn)
-            .Select(si => new { Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance, si.ExchangeRate })
+            .Select(si => new { Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount, si.ExchangeRate })
             .ToList()
             .Sum(si => si.Outstanding * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m));
 
@@ -355,13 +355,13 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
         metrics.OverdueInvoices = siQuery.Count(x =>
             x.CompanyId == companyId
             && x.Status == DocumentStatus.Posted
-            && (x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance) > 0
+            && (x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance - x.LoyaltyRedemptionAmount) > 0
             && x.DueDate < now);
 
         // AR/AP outstanding totals (net of write-offs & allocated advances, converted to company currency)
         metrics.TotalArOutstanding = siQuery
             .Where(x => x.CompanyId == companyId && x.Status == DocumentStatus.Posted && !x.IsReturn)
-            .Select(x => new { Outstanding = x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance, x.ExchangeRate })
+            .Select(x => new { Outstanding = x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance - x.LoyaltyRedemptionAmount, x.ExchangeRate })
             .ToList()
             .Sum(x => x.Outstanding * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m));
 
@@ -376,7 +376,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             .Where(x => x.CompanyId == companyId
                 && x.Status == DocumentStatus.Posted
                 && !x.IsReturn
-                && (x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance) > 0)
+                && (x.GrandTotal - x.AmountPaid - x.WriteOffAmount - x.TotalAdvance - x.LoyaltyRedemptionAmount) > 0)
             .OrderBy(x => x.DueDate)
             .FirstOrDefault();
         if (oldestUnpaid?.DueDate != null)
@@ -526,9 +526,9 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             .Where(si => si.CompanyId == companyId &&
                          si.Status == DocumentStatus.Posted &&
                          !si.IsReturn &&
-                         (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0 &&
+                         (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0 &&
                          si.DueDate.HasValue && si.DueDate.Value < now)
-            .Select(si => new { Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance, si.ExchangeRate })
+            .Select(si => new { Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount, si.ExchangeRate })
             .ToList()
             .Select(si => si.Outstanding * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m))
             .ToList();
@@ -719,8 +719,8 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             .Where(si => si.CompanyId == companyId &&
                          si.Status == DocumentStatus.Posted &&
                          !si.IsReturn &&
-                         (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0)
-            .Select(si => new { OutstandingAmount = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance, si.ExchangeRate, si.DueDate })
+                         (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0)
+            .Select(si => new { OutstandingAmount = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount, si.ExchangeRate, si.DueDate })
             .ToList();
 
         var piQuery = await _purchaseInvoiceRepo.GetQueryableAsync();
@@ -786,11 +786,11 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             .Where(si => si.CompanyId == companyId &&
                          si.Status == DocumentStatus.Posted &&
                          !si.IsReturn &&
-                         (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0 &&
+                         (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0 &&
                          si.DueDate.HasValue &&
                          si.DueDate.Value >= today &&
                          si.DueDate.Value <= thirtyDaysAhead)
-            .Select(si => new { Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance, si.ExchangeRate })
+            .Select(si => new { Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount, si.ExchangeRate })
             .ToList()
             .Select(si => si.Outstanding * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m))
             .ToList();
@@ -815,10 +815,10 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             .Where(si => si.CompanyId == companyId &&
                          si.Status == DocumentStatus.Posted &&
                          !si.IsReturn &&
-                         (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0 &&
+                         (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0 &&
                          si.DueDate.HasValue &&
                          si.DueDate.Value < today)
-            .Select(si => new { Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance, si.ExchangeRate })
+            .Select(si => new { Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount, si.ExchangeRate })
             .ToList()
             .Select(si => si.Outstanding * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m))
             .ToList();
@@ -1059,11 +1059,11 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             .Where(si => si.CompanyId == companyId &&
                          si.Status == DocumentStatus.Posted &&
                          !si.IsReturn &&
-                         (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0.01m)
+                         (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0.01m)
             .Select(si => new
             {
                 si.CustomerId,
-                Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance,
+                Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount,
                 si.ExchangeRate,
                 si.DueDate,
             })
@@ -1115,8 +1115,8 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
         var outstandingSi = siQuery
             .Where(si => si.CompanyId == companyId && si.Status == DocumentStatus.Posted &&
                          !si.IsReturn && si.DueDate.HasValue &&
-                         (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance) > 0.01m)
-            .Select(si => new { si.DueDate, Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance, si.ExchangeRate })
+                         (si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount) > 0.01m)
+            .Select(si => new { si.DueDate, Outstanding = si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount, si.ExchangeRate })
             .ToList()
             .Select(si => new { si.DueDate, Outstanding = si.Outstanding * (si.ExchangeRate > 0 ? si.ExchangeRate : 1m) })
             .ToList();

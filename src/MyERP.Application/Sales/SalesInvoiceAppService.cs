@@ -3491,7 +3491,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
         var entryQuery = await entryRepo.GetQueryableAsync();
         var oldEarnEntries = entryQuery
-            .Where(e => e.InvoiceId == original.Id && e.InvoiceType == "SalesInvoice" && e.Points > 0)
+            .Where(e => e.InvoiceId == original.Id && e.InvoiceType == "SalesInvoice" && e.Points >= 0)
             .ToList();
         foreach (var oldEntry in oldEarnEntries)
         {

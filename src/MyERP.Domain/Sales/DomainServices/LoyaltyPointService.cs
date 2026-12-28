@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using MyERP.Core.Entities;
 using MyERP.Sales.Entities;
 using Volo.Abp;
+using Volo.Abp.Domain.Entities;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
 
@@ -56,7 +58,8 @@ public class LoyaltyPointService : DomainService
         var tier = program.DetermineTier(totalSpent, eligibleAmount);
         var points = program.CalculatePointsEarned(eligibleAmount, tier);
 
-        if (points <= 0) return null;
+        // A purchase too small to earn a point still counts towards the tier (ERPNext books it with 0 points)
+        if (eligibleAmount <= 0m) return null;
 
         DateTime? expiryDate = program.ExpiryDurationDays > 0
             ? postingDate.AddDays(program.ExpiryDurationDays)
@@ -295,7 +298,7 @@ public class LoyaltyPointService : DomainService
         var earnRows = query
             .Where(e => e.CustomerId == customerId
                 && e.LoyaltyProgramId == loyaltyProgramId
-                && e.Points > 0)
+                && e.Points >= 0)
             .Select(e => new { e.Points, e.PurchaseAmount })
             .ToList();
 
@@ -327,12 +330,24 @@ public class LoyaltyPointService : DomainService
         }
 
         var query = await _programRepository.GetQueryableAsync();
-        var candidates = query
+        var active = query
             .Where(p => p.CompanyId == companyId && p.IsEnabled && p.AutoOptIn)
             .ToList()
-            .Where(p => p.IsActiveOn(postingDate)
-                && (!p.CustomerGroupId.HasValue || p.CustomerGroupId == customer.CustomerGroupId)
-                && (!p.CustomerTerritoryId.HasValue || p.CustomerTerritoryId == customer.TerritoryId))
+            .Where(p => p.IsActiveOn(postingDate))
+            .ToList();
+        if (active.Count == 0) return (null, false);
+
+        // A program set on a group or territory also covers everything below it (get_nested_links)
+        var groupIds = active.Any(p => p.CustomerGroupId.HasValue)
+            ? await GetSelfAndAncestorIdsAsync<CustomerGroup>(customer.CustomerGroupId, g => g.ParentId)
+            : [];
+        var territoryIds = active.Any(p => p.CustomerTerritoryId.HasValue)
+            ? await GetSelfAndAncestorIdsAsync<Territory>(customer.TerritoryId, t => t.ParentId)
+            : [];
+
+        var candidates = active
+            .Where(p => (!p.CustomerGroupId.HasValue || groupIds.Contains(p.CustomerGroupId.Value))
+                && (!p.CustomerTerritoryId.HasValue || territoryIds.Contains(p.CustomerTerritoryId.Value)))
             .ToList();
 
         if (candidates.Count == 1)
@@ -341,6 +356,22 @@ public class LoyaltyPointService : DomainService
         }
 
         return (null, false);
+    }
+
+    private async Task<HashSet<Guid>> GetSelfAndAncestorIdsAsync<TNode>(Guid? nodeId, Func<TNode, Guid?> parentOf)
+        where TNode : class, IEntity<Guid>
+    {
+        var ids = new HashSet<Guid>();
+        var repository = LazyServiceProvider?.LazyGetService<IRepository<TNode, Guid>>();
+
+        // Add() stops the walk if bad data makes the tree loop
+        while (nodeId.HasValue && ids.Add(nodeId.Value) && repository != null)
+        {
+            var node = await repository.FindAsync(nodeId.Value);
+            nodeId = node == null ? null : parentOf(node);
+        }
+
+        return ids;
     }
 
     /// <summary>

@@ -849,7 +849,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 var bankAccountId = company.DefaultBankAccountId
                     ?? Guid.Empty;
 
-                var outstanding = Math.Max(0, si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance);
+                var outstanding = Math.Max(0, si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount);
                 var today = DateTime.UtcNow.Date;
                 var tomorrow = today.AddDays(1);
                 var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
