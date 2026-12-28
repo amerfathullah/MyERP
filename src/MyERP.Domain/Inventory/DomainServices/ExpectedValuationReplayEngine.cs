@@ -433,6 +433,7 @@ public static class ExpectedValuationReplayEngine
             BatchLots = new Dictionary<Guid, BatchLot>();
             SerialRates = new Dictionary<string, decimal>(StringComparer.Ordinal);
             SerialsIssuedBeforeReceipt = new Dictionary<string, decimal>(StringComparer.Ordinal);
+            CarriedValue = 0m;
         }
 
         public void WriteOffLeftoverValue()
