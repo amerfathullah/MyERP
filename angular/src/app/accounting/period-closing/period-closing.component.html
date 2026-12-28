@@ -89,7 +89,7 @@
               @for (item of items(); track item.id) {
                 <tr>
                   <td>{{ item.postingDate | date:'dd/MM/yyyy' }}</td>
-                  <td>{{ getAccountName(item.closingAccountId) }}</td>
+                  <td>{{ item.closingAccountName || getAccountName(item.closingAccountId) }}</td>
                   <td class="text-end fw-bold">{{ item.totalClosingAmount | number:'1.2-2' }}</td>
                   <td class="text-end text-muted">@if (item.stockValueDifference) { {{ item.stockValueDifference | number:'1.2-2' }} } @else { — }</td>
                   <td><app-status-badge [status]="getStatusLabel(item.status)" /></td>

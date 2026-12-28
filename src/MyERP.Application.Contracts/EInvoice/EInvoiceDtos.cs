@@ -28,6 +28,12 @@ public class SubmitEInvoiceDto
     [Required][StringLength(50)] public string SourceDocumentType { get; set; } = null!;
     [Required] public Guid SourceDocumentId { get; set; }
     [StringLength(5)] public string DocumentTypeCode { get; set; } = "01";
+    /// <summary>
+    /// When true (explicit user-initiated "Submit to LHDN" action), disabled LHDN settings or
+    /// unchecked IsSubmitToLhdn throw a validation error instead of silently returning NotSubmitted
+    /// (per myinvois commit d9adf36).
+    /// </summary>
+    public bool IsExplicitManualSubmission { get; set; }
 }
 
 public class CancelEInvoiceDto

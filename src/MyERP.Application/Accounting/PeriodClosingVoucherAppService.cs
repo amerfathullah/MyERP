@@ -51,13 +51,17 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
         var totalCount = query.Count();
         var items = query.OrderByDescending(p => p.PostingDate)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
-        return new PagedResultDto<PeriodClosingVoucherDto>(totalCount, items.Select(ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>).ToList());
+        var dtos = items.Select(ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>).ToList();
+        await PopulateClosingAccountNamesAsync(dtos);
+        return new PagedResultDto<PeriodClosingVoucherDto>(totalCount, dtos);
     }
 
     public async Task<PeriodClosingVoucherDto> GetAsync(Guid id)
     {
         var pcv = (await _repository.WithDetailsAsync()).First(p => p.Id == id);
-        return ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
+        var dto = ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
+        await PopulateClosingAccountNamesAsync([dto]);
+        return dto;
     }
 
     /// <summary>
@@ -99,16 +103,23 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
     [Authorize(MyERPPermissions.Accounts.Create)]
     public async Task<PeriodClosingVoucherDto> CreateAsync(CreatePeriodClosingVoucherDto input)
     {
-        var pcv = new PeriodClosingVoucher(GuidGenerator.Create(), input.CompanyId,
-            input.FiscalYearId, input.PostingDate, input.TransactionDate,
+        var transactionDate = input.TransactionDate == default ? input.PostingDate : input.TransactionDate;
+        var pcvId = GuidGenerator.Create();
+        var pcv = new PeriodClosingVoucher(pcvId, input.CompanyId,
+            input.FiscalYearId, input.PostingDate, transactionDate,
             input.ClosingAccountId, CurrentTenant.Id)
-        { Remarks = input.Remarks };
+        {
+            VoucherNumber = $"PCV-{input.PostingDate:yyyyMMdd}-{pcvId.ToString("N")[..6].ToUpperInvariant()}",
+            Remarks = input.Remarks,
+        };
 
         var pcvPostingService = LazyServiceProvider.LazyGetRequiredService<PeriodClosingPostingService>();
         await pcvPostingService.ValidateClosingAccountAsync(pcv);
 
         await _repository.InsertAsync(pcv);
-        return ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
+        var dto = ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
+        await PopulateClosingAccountNamesAsync([dto]);
+        return dto;
     }
 
     public async Task<PeriodClosingStockDifferenceDto> GetStockValueDifferenceAsync(Guid id)
@@ -133,6 +144,8 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
     public async Task<PeriodClosingVoucherDto> SubmitAsync(Guid id, SubmitPeriodClosingVoucherDto? input = null)
     {
         var pcv = (await _repository.WithDetailsAsync()).First(p => p.Id == id);
+        if (pcv.Status != DocumentStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
         if (input?.StockValueDifference.HasValue == true)
         {
@@ -192,7 +205,20 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
             await _closingBalanceService.RebuildAsync(
                 pcv.CompanyId, pcv.PostingDate, zeroPlPeriod, CurrentTenant.Id);
 
-            return ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
+            var zeroDto = ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
+            await PopulateClosingAccountNamesAsync([zeroDto]);
+            return zeroDto;
+        }
+
+        // Persist per-account per-dimension closing entries on the PCV aggregate so
+        // TotalClosingAmount and EntryCount accurately reflect the closed P&L activity.
+        foreach (var balance in result.Balances)
+        {
+            pcv.AddEntry(
+                balance.AccountId,
+                balance.CostCenterId,
+                Math.Abs(balance.NetBalance),
+                isDebit: balance.NetBalance < 0);
         }
 
         // Create reversing JE via domain service (proper per-dimension entries)
@@ -206,13 +232,17 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
         await _closingBalanceService.RebuildAsync(
             pcv.CompanyId, pcv.PostingDate, period, CurrentTenant.Id);
 
-        return ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
+        var submittedDto = ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
+        await PopulateClosingAccountNamesAsync([submittedDto]);
+        return submittedDto;
     }
 
     [Authorize(MyERPPermissions.Accounts.Delete)]
     public async Task<PeriodClosingVoucherDto> CancelAsync(Guid id)
     {
         var pcv = await _repository.GetAsync(id);
+        if (pcv.Status != DocumentStatus.Submitted)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
         // Per PR b3c2ba5381: validate account frozen date on cancel (uses today since reversals post at current date)
         await _postingOrchestrator.ValidatePostingPeriodAsync(
@@ -237,7 +267,36 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
         var period = AccountClosingBalanceService.GetPeriodFromDate(pcv.PostingDate);
         await _closingBalanceService.DeleteForPeriodAsync(pcv.CompanyId, period);
 
-        return ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
+        var cancelledDto = ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
+        await PopulateClosingAccountNamesAsync([cancelledDto]);
+        return cancelledDto;
+    }
+
+    private async Task PopulateClosingAccountNamesAsync(System.Collections.Generic.IReadOnlyList<PeriodClosingVoucherDto> dtos)
+    {
+        if (dtos.Count == 0 || LazyServiceProvider == null) return;
+        var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Account, Guid>>();
+        if (accountRepo == null) return;
+
+        var accountIds = dtos
+            .Select(d => d.ClosingAccountId)
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToList();
+        if (accountIds.Count == 0) return;
+
+        var accounts = await accountRepo.GetListAsync(a => accountIds.Contains(a.Id));
+        var nameMap = accounts.ToDictionary(
+            a => a.Id,
+            a => string.IsNullOrWhiteSpace(a.AccountCode) ? a.AccountName : $"{a.AccountCode} - {a.AccountName}");
+
+        foreach (var dto in dtos)
+        {
+            if (nameMap.TryGetValue(dto.ClosingAccountId, out var name))
+            {
+                dto.ClosingAccountName = name;
+            }
+        }
     }
 
     /// <summary>

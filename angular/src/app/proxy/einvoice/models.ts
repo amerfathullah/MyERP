@@ -227,6 +227,7 @@ export interface SubmitEInvoiceDto {
   sourceDocumentType: string;
   sourceDocumentId: string;
   documentTypeCode?: string;
+  isExplicitManualSubmission?: boolean;
 }
 
 export interface TaxpayerSearchResultDto {

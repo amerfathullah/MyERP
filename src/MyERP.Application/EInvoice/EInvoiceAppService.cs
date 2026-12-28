@@ -83,9 +83,9 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         if (!EInvoiceValidationService.ShouldProceedWithLhdnSubmission(
             company.EnableLhdnInvoice,
             submitToLhdnChecked: true,
-            isExplicitManualSubmission: false))
+            isExplicitManualSubmission: input.IsExplicitManualSubmission))
         {
-            // Per MyInvois commit d9adf36: Gracefully bypass LHDN submission if disabled.
+            // Per MyInvois commit d9adf36: Gracefully bypass LHDN submission if disabled in automatic hooks.
             return new EInvoiceSubmissionDto { Status = "NotSubmitted" };
         }
 
@@ -102,9 +102,9 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             if (!EInvoiceValidationService.ShouldProceedWithLhdnSubmission(
                 company.EnableLhdnInvoice,
                 invoice.IsSubmitToLhdn,
-                isExplicitManualSubmission: false))
+                isExplicitManualSubmission: input.IsExplicitManualSubmission))
             {
-                // Per MyInvois commit d9adf36: Skip submission if IsSubmitToLhdn is unchecked.
+                // Per MyInvois commit d9adf36: Skip submission if IsSubmitToLhdn is unchecked in automatic hooks.
                 return new EInvoiceSubmissionDto { Status = "NotSubmitted" };
             }
             await _validationService.EnsureValidForSubmissionAsync(invoice, input.CompanyId);
@@ -121,9 +121,9 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             if (!EInvoiceValidationService.ShouldProceedWithLhdnSubmission(
                 company.EnableLhdnInvoice,
                 invoice.IsSubmitToLhdn,
-                isExplicitManualSubmission: false))
+                isExplicitManualSubmission: input.IsExplicitManualSubmission))
             {
-                // Per MyInvois commit d9adf36: Skip submission if IsSubmitToLhdn is unchecked.
+                // Per MyInvois commit d9adf36: Skip submission if IsSubmitToLhdn is unchecked in automatic hooks.
                 return new EInvoiceSubmissionDto { Status = "NotSubmitted" };
             }
             await _validationService.EnsureValidPurchaseInvoiceForSubmissionAsync(invoice, input.CompanyId);
@@ -183,8 +183,25 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 $"LHDN e-Invoice submitted. UUID: {submission.DocumentUuid}", CurrentTenant.Id));
         }
 
-        return ObjectMapper?.Map<EInvoiceSubmission, EInvoiceSubmissionDto>(submission)
-            ?? new EInvoiceSubmissionDto { Id = submission.Id, Status = submission.Status, DocumentUuid = submission.DocumentUuid, LongId = submission.LongId };
+        var mapper = LazyServiceProvider?.LazyGetService<Volo.Abp.ObjectMapping.IObjectMapper>();
+        return mapper?.Map<EInvoiceSubmission, EInvoiceSubmissionDto>(submission)
+            ?? new EInvoiceSubmissionDto
+            {
+                Id = submission.Id,
+                CompanyId = submission.CompanyId,
+                SourceDocumentType = submission.SourceDocumentType,
+                SourceDocumentId = submission.SourceDocumentId,
+                DocumentTypeCode = submission.DocumentTypeCode,
+                Status = submission.Status,
+                Reason = submission.Reason,
+                SubmissionUid = submission.SubmissionUid,
+                DocumentUuid = submission.DocumentUuid,
+                LongId = submission.LongId,
+                QrCodeUrl = submission.QrCodeUrl,
+                SubmittedAt = submission.SubmittedAt,
+                ValidatedAt = submission.ValidatedAt,
+                CancelledAt = submission.CancelledAt,
+            };
     }
 
     private async Task<EInvoiceDocumentData> BuildDocumentDataAsync(Guid companyId, string sourceDocType, Guid sourceDocId)
@@ -641,15 +658,51 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     SourceDocumentId = docId,
                 });
 
-                result.Results.Add(new BatchSubmitItemResult
+                var isRejected = string.Equals(submission.Status, "Rejected", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(submission.Status, "Invalid", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(submission.Status, "Failed", StringComparison.OrdinalIgnoreCase);
+                var isNotSubmitted = string.IsNullOrWhiteSpace(submission.Status)
+                    || string.Equals(submission.Status, "NotSubmitted", StringComparison.OrdinalIgnoreCase);
+
+                if (isRejected)
                 {
-                    DocumentId = docId,
-                    DocumentNumber = docNumber ?? docId.ToString()[..8],
-                    Success = true,
-                    LhdnUuid = submission.DocumentUuid,
-                    Status = submission.Status
-                });
-                result.SucceededCount++;
+                    result.Results.Add(new BatchSubmitItemResult
+                    {
+                        DocumentId = docId,
+                        DocumentNumber = docNumber ?? docId.ToString()[..8],
+                        Success = false,
+                        ErrorMessage = !string.IsNullOrWhiteSpace(submission.Reason)
+                            ? submission.Reason
+                            : $"LHDN returned status '{submission.Status}'.",
+                        LhdnUuid = submission.DocumentUuid,
+                        Status = submission.Status,
+                    });
+                    result.FailedCount++;
+                }
+                else if (isNotSubmitted)
+                {
+                    result.Results.Add(new BatchSubmitItemResult
+                    {
+                        DocumentId = docId,
+                        DocumentNumber = docNumber ?? docId.ToString()[..8],
+                        Success = false,
+                        ErrorMessage = "LHDN submission was skipped.",
+                        Status = submission.Status ?? "NotSubmitted",
+                    });
+                    result.SkippedCount++;
+                }
+                else
+                {
+                    result.Results.Add(new BatchSubmitItemResult
+                    {
+                        DocumentId = docId,
+                        DocumentNumber = docNumber ?? docId.ToString()[..8],
+                        Success = true,
+                        LhdnUuid = submission.DocumentUuid,
+                        Status = submission.Status,
+                    });
+                    result.SucceededCount++;
+                }
             }
             catch (Exception ex)
             {
@@ -1099,8 +1152,25 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 $"Consolidated LHDN e-Invoice submitted. UUID: {submission.DocumentUuid}", tenantId));
         }
 
-        return ObjectMapper?.Map<EInvoiceSubmission, EInvoiceSubmissionDto>(submission)
-            ?? new EInvoiceSubmissionDto { Id = submission.Id, Status = submission.Status, DocumentUuid = submission.DocumentUuid, LongId = submission.LongId };
+        var mapper = LazyServiceProvider?.LazyGetService<Volo.Abp.ObjectMapping.IObjectMapper>();
+        return mapper?.Map<EInvoiceSubmission, EInvoiceSubmissionDto>(submission)
+            ?? new EInvoiceSubmissionDto
+            {
+                Id = submission.Id,
+                CompanyId = submission.CompanyId,
+                SourceDocumentType = submission.SourceDocumentType,
+                SourceDocumentId = submission.SourceDocumentId,
+                DocumentTypeCode = submission.DocumentTypeCode,
+                Status = submission.Status,
+                Reason = submission.Reason,
+                SubmissionUid = submission.SubmissionUid,
+                DocumentUuid = submission.DocumentUuid,
+                LongId = submission.LongId,
+                QrCodeUrl = submission.QrCodeUrl,
+                SubmittedAt = submission.SubmittedAt,
+                ValidatedAt = submission.ValidatedAt,
+                CancelledAt = submission.CancelledAt,
+            };
     }
 
     [Authorize(MyERPPermissions.EInvoice.Submit)]

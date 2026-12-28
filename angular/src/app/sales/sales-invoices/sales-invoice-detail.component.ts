@@ -396,10 +396,17 @@ export class SalesInvoiceDetailComponent implements OnInit {
       companyId: this.invoice!.companyId!,
       sourceDocumentType: 'SalesInvoice',
       sourceDocumentId: this.invoice!.id!,
+      isExplicitManualSubmission: true,
     }).subscribe({
       next: (submission) => {
         if (!submission?.status || submission.status === 'NotSubmitted') {
           this.toaster.warn('::LhdnSubmissionSkipped');
+        } else if (
+          submission.status === 'Rejected' ||
+          submission.status === 'Invalid' ||
+          submission.status === 'Failed'
+        ) {
+          this.toaster.error(submission.reason || '::LhdnSubmissionFailed');
         } else {
           this.toaster.success('::LhdnSubmissionSuccessful');
         }

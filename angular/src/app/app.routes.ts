@@ -230,6 +230,11 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.Accounts' },
   },
   {
+    path: 'e-invoice',
+    redirectTo: 'e-invoice/dashboard',
+    pathMatch: 'full',
+  },
+  {
     path: 'e-invoice/dashboard',
     loadComponent: () => import('./e-invoice/dashboard/lhdn-dashboard.component').then(c => c.LhdnDashboardComponent),
     canActivate: [authGuard, permissionGuard],

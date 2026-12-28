@@ -31,6 +31,8 @@ public class CompanyLhdnSubmissionGuardTests
     private readonly IRepository<EInvoiceConsolidation, Guid> _consolidationRepo = Substitute.For<IRepository<EInvoiceConsolidation, Guid>>();
     private readonly IRepository<LhdnSuccessLog, Guid> _successLogRepo = Substitute.For<IRepository<LhdnSuccessLog, Guid>>();
 
+    private readonly ILhdnApiClient _lhdnApiClient = Substitute.For<ILhdnApiClient>();
+    private readonly ISettingProvider _settingProvider = Substitute.For<ISettingProvider>();
     private readonly EInvoiceValidationService _validationService;
     private readonly EInvoiceAppService _appService;
 
@@ -43,14 +45,12 @@ public class CompanyLhdnSubmissionGuardTests
         _validationService = new EInvoiceValidationService(
             _companyRepo, _customerRepo, _supplierRepo, _salesInvoiceRepo, _purchaseInvoiceRepo, _consolidationRepo);
 
-        var lhdnApiClient = Substitute.For<ILhdnApiClient>();
-        var settingProvider = Substitute.For<ISettingProvider>();
         var guidGenerator = Substitute.For<Volo.Abp.Guids.IGuidGenerator>();
-        var eInvoiceService = new EInvoiceService(lhdnApiClient, _submissionRepo, _successLogRepo);
+        var eInvoiceService = new EInvoiceService(_lhdnApiClient, _submissionRepo, _successLogRepo);
         var docBuilder = new InvoiceDocumentBuilder();
         var docSigner = new InvoiceDocumentSigner();
         var consolidationService = new EInvoiceConsolidationService(_salesInvoiceRepo, _consolidationRepo, _customerRepo, guidGenerator);
-        var taxpayerValidationService = new TaxpayerValidationService(lhdnApiClient, settingProvider);
+        var taxpayerValidationService = new TaxpayerValidationService(_lhdnApiClient, _settingProvider);
 
         _appService = new EInvoiceAppService(
             eInvoiceService,
@@ -67,7 +67,7 @@ public class CompanyLhdnSubmissionGuardTests
             _customerRepo,
             _supplierRepo,
             _companyRepo,
-            settingProvider);
+            _settingProvider);
     }
 
     [Fact]
@@ -286,5 +286,100 @@ public class CompanyLhdnSubmissionGuardTests
         result.SkippedCount.ShouldBe(1);
         result.Results[0].DocumentNumber.ShouldBe("PINV-001");
         result.Results[0].ErrorMessage.ShouldBe("Already submitted to LHDN");
+    }
+
+    [Fact]
+    public async Task SubmitAsync_ExplicitManualSubmission_ThrowsWhenCompanyDisabledOrInvoiceUnchecked()
+    {
+        var disabledCompany = new Company(_companyId, "Disabled Manual Co") { EnableLhdnInvoice = false };
+        _companyRepo.GetAsync(_companyId).Returns(Task.FromResult(disabledCompany));
+
+        var exDisabled = await Should.ThrowAsync<Volo.Abp.BusinessException>(() => _appService.SubmitAsync(new SubmitEInvoiceDto
+        {
+            CompanyId = _companyId,
+            SourceDocumentType = "SalesInvoice",
+            SourceDocumentId = _invoiceId,
+            IsExplicitManualSubmission = true,
+        }));
+        exDisabled.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+        (exDisabled.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("not enabled in settings");
+
+        var enabledCompany = new Company(_companyId, "Enabled Manual Co") { EnableLhdnInvoice = true };
+        var uncheckedInvoice = new SalesInvoice(_invoiceId, _companyId, _customerId, "SINV-MAN-1", DateTime.UtcNow)
+        {
+            IsSubmitToLhdn = false,
+        };
+        _companyRepo.GetAsync(_companyId).Returns(Task.FromResult(enabledCompany));
+        _salesInvoiceRepo.GetAsync(_invoiceId, includeDetails: true).Returns(Task.FromResult(uncheckedInvoice));
+
+        var exUnchecked = await Should.ThrowAsync<Volo.Abp.BusinessException>(() => _appService.SubmitAsync(new SubmitEInvoiceDto
+        {
+            CompanyId = _companyId,
+            SourceDocumentType = "SalesInvoice",
+            SourceDocumentId = _invoiceId,
+            IsExplicitManualSubmission = true,
+        }));
+        exUnchecked.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+        (exUnchecked.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("not marked for submission");
+    }
+
+    [Fact]
+    public async Task BatchSubmitAsync_WhenLhdnRejectsSubmission_CountsAsFailedWithReason()
+    {
+        var company = new Company(_companyId, "Batch Reject Co")
+        {
+            EnableLhdnInvoice = true,
+            TaxId = "C1234567890",
+            MsicCode = "62010",
+            RegistrationNumber = "202001012345",
+            Country = "MYS",
+        };
+        var customer = new Customer(_customerId, _companyId, "Buyer Sdn Bhd")
+        {
+            Tin = "C9876543210",
+            RegistrationNumber = "202101012345",
+            Country = "MYS",
+        };
+        var docId = Guid.NewGuid();
+        var invoice = new SalesInvoice(docId, _companyId, _customerId, "SINV-REJ-001", DateTime.UtcNow)
+        {
+            IsSubmitToLhdn = true,
+            CurrencyCode = "MYR",
+            ExchangeRate = 1m,
+            BuyerTin = "C9876543210",
+        };
+        invoice.AddItem(Guid.NewGuid(), "Consulting", 1m, 100m, 0m);
+        invoice.Submit();
+
+        _companyRepo.GetAsync(_companyId).Returns(Task.FromResult(company));
+        _customerRepo.GetAsync(_customerId).Returns(Task.FromResult(customer));
+        _customerRepo.FindAsync(_customerId).Returns(Task.FromResult<Customer?>(customer));
+        _salesInvoiceRepo.FindAsync(docId).Returns(Task.FromResult<SalesInvoice?>(invoice));
+        _salesInvoiceRepo.GetAsync(docId).Returns(Task.FromResult(invoice));
+        _salesInvoiceRepo.GetAsync(docId, includeDetails: true).Returns(Task.FromResult(invoice));
+        _settingProvider.GetOrNullAsync("EInvoice.Environment").Returns(Task.FromResult<string?>("Sandbox"));
+        _settingProvider.GetOrNullAsync("EInvoice.AccessToken").Returns(Task.FromResult<string?>("test-token"));
+        _settingProvider.GetOrNullAsync("EInvoice.DocumentVersion").Returns(Task.FromResult<string?>("1.0"));
+        _lhdnApiClient.SubmitDocumentAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<LhdnEnvironment>())
+            .Returns(Task.FromResult(new LhdnSubmissionResponse
+            {
+                IsSuccess = false,
+                StatusCode = 400,
+                ErrorMessage = "CF321: Buyer TIN validation failed",
+                RawJson = "{\"rejectedDocuments\":[{\"error\":{\"message\":\"Buyer TIN validation failed\"}}]}",
+            }));
+
+        var result = await _appService.BatchSubmitAsync(new BatchSubmitEInvoiceDto
+        {
+            CompanyId = _companyId,
+            SourceDocumentType = "SalesInvoice",
+            DocumentIds = new List<Guid> { docId },
+        });
+
+        result.SucceededCount.ShouldBe(0);
+        result.FailedCount.ShouldBe(1);
+        result.Results[0].Success.ShouldBeFalse();
+        result.Results[0].Status.ShouldBe("Invalid");
+        result.Results[0].ErrorMessage.ShouldBe("CF321: Buyer TIN validation failed");
     }
 }

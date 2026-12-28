@@ -11,6 +11,8 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { AccountService } from '../../proxy/accounting/account.service';
+import { AccountType } from '../../proxy/accounting/account-type.enum';
+import { DocumentStatus } from '../../proxy/core/document-status.enum';
 import { FiscalYearService } from '../../proxy/accounting/fiscal-year.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
@@ -47,6 +49,7 @@ export class PeriodClosingComponent implements OnInit {
   form: CreatePeriodClosingVoucherDto = {
     companyId: '',
     postingDate: todayLocalDate(),
+    transactionDate: todayLocalDate(),
     closingAccountId: '',
     fiscalYearId: '',
     remarks: '',
@@ -79,11 +82,11 @@ export class PeriodClosingComponent implements OnInit {
   }
 
   private loadCompanyAccounts(companyId: string): void {
-    // Load Liability/Equity accounts for closing account selection
+    // Load Liability/Equity accounts for closing account selection (AccountDto uses numeric AccountType)
     this.accountService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
       next: (res: any) => {
         const accts = (res.items ?? []).filter((a: any) =>
-          (a.rootType === 'Liability' || a.rootType === 'Equity') &&
+          (a.accountType === AccountType.Liability || a.accountType === AccountType.Equity) &&
           !a.isGroup &&
           a.isActive !== false &&
           !a.isFrozen);
@@ -125,7 +128,11 @@ export class PeriodClosingComponent implements OnInit {
 
   create() {
     if (!this.form.companyId || !this.form.closingAccountId || !this.form.fiscalYearId) return;
-    this.service.create(this.form).subscribe({
+    const payload: CreatePeriodClosingVoucherDto = {
+      ...this.form,
+      transactionDate: this.form.transactionDate || this.form.postingDate,
+    };
+    this.service.create(payload).subscribe({
       next: () => {
         this.loadData();
         this.showCreateForm.set(false);
@@ -135,8 +142,14 @@ export class PeriodClosingComponent implements OnInit {
   }
 
   getStatusLabel(status?: number): string {
-    const labels: Record<number, string> = { 0: 'Draft', 1: 'Submitted', 2: 'Cancelled' };
-    return labels[status ?? 0] ?? 'Draft';
+    const labels: Record<number, string> = {
+      [DocumentStatus.Draft]: 'Draft',
+      [DocumentStatus.Submitted]: 'Submitted',
+      [DocumentStatus.Approved]: 'Approved',
+      [DocumentStatus.Posted]: 'Posted',
+      [DocumentStatus.Cancelled]: 'Cancelled',
+    };
+    return labels[status ?? DocumentStatus.Draft] ?? 'Draft';
   }
 
   submit(id: string) {

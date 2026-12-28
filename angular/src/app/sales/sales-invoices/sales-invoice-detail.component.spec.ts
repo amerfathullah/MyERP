@@ -512,9 +512,10 @@ describe('SalesInvoiceDetailComponent Logic', () => {
       expect(comp.workflowActions.some(a => a.name === 'createPurchaseInvoice')).toBe(true);
     });
 
-    it('warns instead of showing success when LHDN submission returns NotSubmitted', () => {
+    it('warns on NotSubmitted, errors on Rejected, and sends isExplicitManualSubmission=true', () => {
       const eInvoiceMock = {
         submit: vi.fn().mockReturnValueOnce(of({ status: 'NotSubmitted' }))
+          .mockReturnValueOnce(of({ status: 'Rejected', reason: 'Invalid Buyer TIN' }))
           .mockReturnValueOnce(of({ status: 'Accepted' })),
       };
       const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
@@ -543,7 +544,17 @@ describe('SalesInvoiceDetailComponent Logic', () => {
       comp.invoice = { id: 'si-1', companyId: 'co-1', status: 'Posted' } as any;
 
       comp.onWorkflowAction('submitLhdn');
+      expect(eInvoiceMock.submit).toHaveBeenCalledWith(expect.objectContaining({
+        companyId: 'co-1',
+        sourceDocumentType: 'SalesInvoice',
+        sourceDocumentId: 'si-1',
+        isExplicitManualSubmission: true,
+      }));
       expect(toasterMock.warn).toHaveBeenCalledWith('::LhdnSubmissionSkipped');
+      expect(toasterMock.success).not.toHaveBeenCalled();
+
+      comp.onWorkflowAction('submitLhdn');
+      expect(toasterMock.error).toHaveBeenCalledWith('Invalid Buyer TIN');
       expect(toasterMock.success).not.toHaveBeenCalled();
 
       comp.onWorkflowAction('submitLhdn');
