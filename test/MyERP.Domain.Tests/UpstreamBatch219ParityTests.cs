@@ -293,7 +293,7 @@ public class UpstreamBatch219ParityTests
         var guidGen = Substitute.For<IGuidGenerator>();
         guidGen.Create().Returns(_ => Guid.NewGuid());
 
-        var service = new EInvoiceConsolidationService(siRepo, consRepo, custRepo, guidGen);
+        var service = new EInvoiceConsolidationService(siRepo, consRepo, custRepo, guidGen, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
         var createdIds = await service.ConsolidateInvoicesAsync(
             new List<Guid> { highValueOnlyInv.Id, lowValueInv.Id },
             companyId);

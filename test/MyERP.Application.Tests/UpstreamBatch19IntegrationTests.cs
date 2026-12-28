@@ -87,6 +87,8 @@ public abstract class UpstreamBatch19IntegrationTests<TStartupModule> : MyERPApp
             var consolidationService = GetRequiredService<EInvoiceConsolidationService>();
 
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Batch 19 Consol Co"), autoSave: true);
+            await GetRequiredService<IRepository<MyERP.Core.Entities.DocumentSeries, Guid>>().InsertAsync(
+                new MyERP.Core.Entities.DocumentSeries(Guid.NewGuid(), company.Id, "SI Series", "SalesInvoice", "SINV-"), autoSave: true);
             var customer = await customerRepo.InsertAsync(
                 new Customer(Guid.NewGuid(), company.Id, "B2C Consumer") { CustomerCode = "CUST-B19-01" }, autoSave: true);
 
@@ -151,8 +153,18 @@ public abstract class UpstreamBatch19IntegrationTests<TStartupModule> : MyERPApp
                     IsSuccess = true,
                     SubmissionUid = "SUB-B19-CONSOL",
                     DocumentUuid = "UUID-B19-CONSOL",
-                    LongId = "LONG-B19-CONSOL",
                     RawJson = "{\"acceptedDocuments\":[{\"uuid\":\"UUID-B19-CONSOL\"}]}",
+                }));
+            NSubstitute.SubstituteExtensions.Returns(
+                mockLhdn.GetDocumentStatusAsync(
+                    NSubstitute.Arg.Any<string>(),
+                    "SUB-B19-CONSOL",
+                    NSubstitute.Arg.Any<LhdnEnvironment>()),
+                Task.FromResult(new LhdnStatusResponse
+                {
+                    Status = "Valid",
+                    DocumentUuid = "UUID-B19-CONSOL",
+                    LongId = "LONG-B19-CONSOL",
                 }));
             NSubstitute.SubstituteExtensions.Returns(
                 mockLhdn.CancelDocumentAsync(
@@ -191,6 +203,8 @@ public abstract class UpstreamBatch19IntegrationTests<TStartupModule> : MyERPApp
                 PostalCode = "50450",
                 Country = "MYS",
             }, autoSave: true);
+            await GetRequiredService<IRepository<MyERP.Core.Entities.DocumentSeries, Guid>>().InsertAsync(
+                new MyERP.Core.Entities.DocumentSeries(Guid.NewGuid(), company.Id, "SI Series", "SalesInvoice", "SINV-"), autoSave: true);
             var customer = await customerRepo.InsertAsync(
                 new Customer(Guid.NewGuid(), company.Id, "Walk-In Consumer") { CustomerCode = "CUST-B19-VAT" }, autoSave: true);
 

@@ -156,7 +156,7 @@ public class EInvoiceConsolidationFlowTests
         consolRepo.GetListAsync(NSubstitute.Arg.Any<System.Linq.Expressions.Expression<Func<EInvoiceConsolidation, bool>>>())
             .Returns(Task.FromResult(new List<EInvoiceConsolidation>()));
 
-        var service = new MyERP.EInvoice.Services.EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen);
+        var service = new MyERP.EInvoice.Services.EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
         var result = await service.ConsolidateInvoicesAsync(new List<Guid> { inv1.Id, inv2.Id }, CompanyId);
 
         Assert.NotEmpty(result);
@@ -198,7 +198,7 @@ public class EInvoiceConsolidationFlowTests
             if (x.IsConsolidated) capturedConsolidated = x;
         }));
 
-        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen);
+        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
         var result = await service.ConsolidateInvoicesAsync(new List<Guid> { inv1.Id, inv2.Id }, CompanyId);
 
         Assert.NotEmpty(result);
@@ -229,7 +229,7 @@ public class EInvoiceConsolidationFlowTests
         consolRepo.GetListAsync(NSubstitute.Arg.Any<System.Linq.Expressions.Expression<Func<EInvoiceConsolidation, bool>>>())
             .Returns(Task.FromResult(new List<EInvoiceConsolidation>()));
 
-        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen);
+        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
 
         var ex = await Assert.ThrowsAsync<BusinessException>(() =>
             service.ConsolidateInvoicesAsync(new List<Guid> { inv1.Id, inv2.Id }, CompanyId));
@@ -323,7 +323,7 @@ public class EInvoiceConsolidationFlowTests
         consolRepo.GetListAsync(Arg.Any<System.Linq.Expressions.Expression<Func<EInvoiceConsolidation, bool>>>(), Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>())
             .Returns(Task.FromResult(new List<EInvoiceConsolidation>()));
 
-        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen);
+        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
         var createdIds = await service.ConsolidateInvoicesAsync(new List<Guid> { inv1.Id, inv2.Id }, CompanyId);
 
         Assert.Equal(2, createdIds.Count);
@@ -378,14 +378,9 @@ public class EInvoiceConsolidationFlowTests
         Assert.Equal("02", insertedLog.DocumentTypeCode);
         Assert.Equal(-106m, insertedLog.GrandTotal);
         Assert.Equal("MYR", insertedLog.CurrencyCode);
-        Assert.NotNull(insertedLog.ValidatedAt);
+        Assert.Null(insertedLog.ValidatedAt); // accepted, not validated yet
 
-        // Simulate pending log updated on RefreshStatusAsync
-        insertedLog.ValidatedAt = null;
-        insertedLog.LongId = null;
-        insertedLog.QrCodeUrl = null;
-        submission.ValidatedAt = null;
-        submission.Status = "Pending";
+        // The later status refresh completes the log
 
         subRepo.GetAsync(submission.Id, Arg.Any<bool>(), Arg.Any<System.Threading.CancellationToken>())
             .Returns(Task.FromResult(submission));

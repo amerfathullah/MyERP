@@ -197,6 +197,7 @@ public class InactiveCustomersAppService : ApplicationService, IInactiveCustomer
         {
             var siQuery = await _salesInvoiceRepository.GetQueryableAsync();
             var invoices = siQuery.Where(si => customerIds.Contains(si.CustomerId)
+                    && !si.IsEInvoiceOnly
                     && si.Status != DocumentStatus.Draft
                     && si.Status != DocumentStatus.Cancelled
                     && !si.IsReturn

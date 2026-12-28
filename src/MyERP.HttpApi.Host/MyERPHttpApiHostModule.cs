@@ -347,8 +347,9 @@ public class MyERPHttpApiHostModule : AbpModule
 
     public override async Task OnPostApplicationInitializationAsync(ApplicationInitializationContext context)
     {
-        await context.ServiceProvider
-            .GetRequiredService<Volo.Abp.BackgroundWorkers.IBackgroundWorkerManager>()
-            .AddAsync(context.ServiceProvider.GetRequiredService<MyERP.BackgroundWorkers.NightlyProcessingWorker>());
+        var workerManager = context.ServiceProvider
+            .GetRequiredService<Volo.Abp.BackgroundWorkers.IBackgroundWorkerManager>();
+        await workerManager.AddAsync(context.ServiceProvider.GetRequiredService<MyERP.BackgroundWorkers.NightlyProcessingWorker>());
+        await workerManager.AddAsync(context.ServiceProvider.GetRequiredService<MyERP.BackgroundWorkers.LhdnStatusPollingWorker>());
     }
 }

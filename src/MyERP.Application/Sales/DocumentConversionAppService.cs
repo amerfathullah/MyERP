@@ -1593,6 +1593,10 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", "Cannot create a return against a return document.");
 
+        if (original.IsEInvoiceOnly)
+            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceOnlyDocument)
+                .WithData("invoiceNumber", original.InvoiceNumber);
+
         if (original.IsConsolidated && original.IsPos)
             throw new BusinessException(MyERPDomainErrorCodes.ReturnConsolidatedPosNotAllowed)
                 .WithData("invoiceNumber", original.InvoiceNumber);

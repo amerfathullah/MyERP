@@ -342,7 +342,7 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
 
         // 1. Sales Invoice (includes POS Invoice where IsPos == true per PR #60308 / commit 21e96defdb)
         var siQuery = await _siRepo.GetQueryableAsync();
-        siQuery = siQuery.Where(si => si.Status != DocumentStatus.Draft && si.Status != DocumentStatus.Cancelled);
+        siQuery = siQuery.Where(si => !si.IsEInvoiceOnly && si.Status != DocumentStatus.Draft && si.Status != DocumentStatus.Cancelled);
         if (input.CompanyId.HasValue)
         {
             siQuery = siQuery.Where(si => si.CompanyId == input.CompanyId.Value);
@@ -579,6 +579,7 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
         var toExclusive = input.ToDate.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : input.ToDate.Date.AddDays(1);
         var siQuery = await _siRepo.GetQueryableAsync();
         siQuery = siQuery.Where(si => si.CompanyId == input.CompanyId
+            && !si.IsEInvoiceOnly
             && (si.Status == DocumentStatus.Submitted || si.Status == DocumentStatus.Posted)
             && si.IssueDate < toExclusive);
 

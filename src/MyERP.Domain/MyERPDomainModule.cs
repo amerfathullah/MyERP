@@ -1,3 +1,4 @@
+using MyERP.EInvoice.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MyERP.Accounting.DomainServices;
@@ -49,6 +50,14 @@ public class MyERPDomainModule : AbpModule
         // Explicit registration: ABP convention doesn't auto-expose ICurrencyExchangeProvider
         // because FrankfurterExchangeProvider's name doesn't match the interface naming pattern.
         context.Services.AddTransient<ICurrencyExchangeProvider, FrankfurterExchangeProvider>();
+
+        var configuration = context.Services.GetConfigurationOrNull();
+        if (configuration != null)
+        {
+            Configure<LhdnApiOptions>(configuration.GetSection(LhdnApiOptions.SectionName));
+        }
+        // Users wait on this call when they submit an invoice; the default would keep them for 100 seconds.
+        context.Services.AddHttpClient(LhdnApiOptions.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
 
 
 #if DEBUG

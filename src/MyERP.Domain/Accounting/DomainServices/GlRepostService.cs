@@ -109,7 +109,10 @@ public class GlRepostService : DomainService
             case "SalesInvoice":
                 await _postingOrchestrator.ReversePleForDocumentAsync(voucherType, voucherId);
                 await _postingOrchestrator.ReverseGlForDocumentAsync(voucherType, voucherId);
-                return await RebuildSalesInvoiceGlAsync((SalesInvoice)document);
+                // Its original invoices carry the ledger entries, so there is nothing to rebuild.
+                return ((SalesInvoice)document).IsEInvoiceOnly
+                    ? null
+                    : await RebuildSalesInvoiceGlAsync((SalesInvoice)document);
 
             case "PurchaseInvoice":
                 await _postingOrchestrator.ReversePleForDocumentAsync(voucherType, voucherId);

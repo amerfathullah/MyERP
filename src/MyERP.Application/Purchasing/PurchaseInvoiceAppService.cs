@@ -2322,9 +2322,9 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                 .WithData("amountPaid", invoice.AmountPaid);
         }
 
-        // Guard: cannot cancel while the self-billed e-Invoice is Valid with LHDN — same
+        // Guard: cannot cancel while LHDN holds the self-billed e-Invoice (Valid or Pending) — same
         // reasoning as SalesInvoiceAppService.CancelAsync.
-        if (invoice.EInvoiceStatus == MyERP.Sales.EInvoiceStatus.Valid)
+        if (invoice.EInvoiceStatus is MyERP.Sales.EInvoiceStatus.Valid or MyERP.Sales.EInvoiceStatus.Pending)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CannotCancelInvoiceWithValidEInvoice)
                 .WithData("invoiceNumber", invoice.InvoiceNumber);

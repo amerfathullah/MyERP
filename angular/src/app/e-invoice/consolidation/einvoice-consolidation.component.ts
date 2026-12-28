@@ -1,3 +1,4 @@
+import { notifyLhdnSubmission } from '../../shared/utils/lhdn-submission.util';
 import { Component, inject, OnInit, signal, computed, effect, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -250,14 +251,7 @@ export class EinvoiceConsolidationComponent implements OnInit {
         documentTypeCode: '01'
       }).subscribe({
         next: (submission) => {
-          const status = submission.status ?? '';
-          if (status === 'NotSubmitted') {
-            this.toaster.warn('::LhdnSubmissionSkipped');
-          } else if (status === 'Rejected' || status === 'Invalid') {
-            this.toaster.error('::LhdnSubmissionStatusValue', undefined, { messageLocalizationParams: [String(status)] });
-          } else {
-            this.toaster.success('::LhdnSubmissionStatusValue', undefined, { messageLocalizationParams: [String(status)] });
-          }
+          notifyLhdnSubmission(this.toaster, submission);
           this.loadHistory(this.historyPage());
         },
         error: (err: any) => {

@@ -159,7 +159,7 @@ public class EInvoiceItemClassificationTests
         var docBuilder = new InvoiceDocumentBuilder();
         var docSigner = new InvoiceDocumentSigner();
         var consolidationService = new EInvoiceConsolidationService(
-            salesInvoiceRepo, consolidationRepo, customerRepo, SimpleGuidGenerator.Instance);
+            salesInvoiceRepo, consolidationRepo, customerRepo, SimpleGuidGenerator.Instance, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
         var taxpayerValidationService = new TaxpayerValidationService(lhdnClient, settingProvider);
 
         var appService = new EInvoiceAppService(

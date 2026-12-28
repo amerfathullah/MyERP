@@ -57,7 +57,7 @@ public class EInvoiceAppServiceTaxpayerSearchTests
         var validationService = new EInvoiceValidationService(
             _companyRepo, _customerRepo, _supplierRepo, _salesInvoiceRepo, _purchaseInvoiceRepo, _consolidationRepo);
         var consolService = new EInvoiceConsolidationService(
-            _salesInvoiceRepo, _consolidationRepo, _customerRepo, Substitute.For<Volo.Abp.Guids.IGuidGenerator>());
+            _salesInvoiceRepo, _consolidationRepo, _customerRepo, Substitute.For<Volo.Abp.Guids.IGuidGenerator>(), new MyERP.EInvoice.SequentialDocumentNumberGenerator());
 
         return new EInvoiceAppService(
             eInvoiceService,

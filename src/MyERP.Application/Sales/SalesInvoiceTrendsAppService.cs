@@ -54,6 +54,7 @@ public class SalesInvoiceTrendsAppService : ApplicationService, ISalesInvoiceTre
         var invoiceQuery = await _invoiceRepo.WithDetailsAsync(i => i.Items);
         var invoices = invoiceQuery
             .Where(i => i.CompanyId == input.CompanyId
+                        && !i.IsEInvoiceOnly
                         && i.Status != DocumentStatus.Draft
                         && i.Status != DocumentStatus.Cancelled
                         && i.IssueDate >= yearStart

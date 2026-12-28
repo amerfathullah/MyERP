@@ -138,7 +138,7 @@ public class TaxpayerValidationTokenRefreshTests
             "expired-token", LhdnEnvironment.Sandbox,
             refreshTokenAsync: () => { refreshCalls++; return Task.FromResult<string?>("fresh-token"); });
 
-        sub.Status.ShouldBe("Valid");
+        sub.Status.ShouldBe("Submitted");
         sub.DocumentUuid.ShouldBe("UUID-1");
         sub.QrCodeUrl.ShouldBe("https://preprod.myinvois.hasil.gov.my/UUID-1/share/LONG-1");
         refreshCalls.ShouldBe(1);

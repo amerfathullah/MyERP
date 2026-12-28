@@ -115,6 +115,8 @@ public class SalesInvoiceDto : FullAuditedEntityDto<Guid>
     public decimal CommissionRate { get; set; }
     public bool IsPos { get; set; }
     public bool IsConsolidated { get; set; }
+    /// <summary>Created by LHDN consolidation only to be submitted to LHDN; never posted to the ledger.</summary>
+    public bool IsEInvoiceOnly { get; set; }
     public bool IsDiscounted { get; set; }
     public Guid? ConsolidatedSalesInvoiceId { get; set; }
     public string? ConsolidatedSalesInvoiceNumber { get; set; }

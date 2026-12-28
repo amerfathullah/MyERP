@@ -72,7 +72,7 @@ public class UpstreamBatch195ParityTests
             siRepo,
             Substitute.For<IRepository<EInvoiceConsolidation, Guid>>(),
             Substitute.For<IRepository<Customer, Guid>>(),
-            Substitute.For<IGuidGenerator>());
+            Substitute.For<IGuidGenerator>(), new MyERP.EInvoice.SequentialDocumentNumberGenerator());
 
         // Duplicate same ID must not consolidate 1 invoice
         var exDup = await Should.ThrowAsync<BusinessException>(() =>

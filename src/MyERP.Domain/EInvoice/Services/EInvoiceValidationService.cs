@@ -78,10 +78,14 @@ public class EInvoiceValidationService : ITransientDependency
             errors.Add("Invoice already has a Pending LHDN e-Invoice submission awaiting validation and cannot be resubmitted.");
 
         // Consolidated invoice check (MyInvois commit 0e3fc83: cannot submit individual invoice once merged into consolidated)
-        if (invoice.ConsolidatedSalesInvoiceId.HasValue ||
-            (_consolidationRepository != null && await _consolidationRepository.AnyAsync(c => c.OriginalInvoiceId == invoice.Id)))
+        if (await IsPartOfActiveConsolidationAsync(invoice))
         {
             errors.Add("This invoice has already been merged into a consolidated invoice and cannot be submitted to LHDN individually.");
+        }
+
+        if (invoice.IsEInvoiceOnly && invoice.EInvoiceStatus == Sales.EInvoiceStatus.Cancelled)
+        {
+            errors.Add("This consolidated e-Invoice was cancelled at LHDN and its original invoices were released. Consolidate or submit those instead.");
         }
 
         if (invoice.Items.Count == 0)
@@ -435,6 +439,28 @@ public class EInvoiceValidationService : ITransientDependency
             throw new BusinessException(MyERPDomainErrorCodes.EInvoiceSubmissionFailed)
                 .WithData("reason", string.Join("; ", errors));
         }
+    }
+
+    /// <summary>
+    /// A consolidation row outlives its consolidated invoice, so a cancelled parent (in MyERP or at LHDN)
+    /// no longer ties up the original.
+    /// </summary>
+    private async Task<bool> IsPartOfActiveConsolidationAsync(SalesInvoice invoice)
+    {
+        if (invoice.ConsolidatedSalesInvoiceId.HasValue)
+            return true;
+        if (_consolidationRepository == null)
+            return false;
+
+        var rows = await _consolidationRepository.GetListAsync(c => c.OriginalInvoiceId == invoice.Id);
+        if (rows is not { Count: > 0 })
+            return false;
+
+        var parentIds = rows.Select(r => r.ConsolidatedInvoiceId).Distinct().ToList();
+        var releasedCount = (await _salesInvoiceRepository.GetQueryableAsync())
+            .Count(p => parentIds.Contains(p.Id)
+                && (p.Status == Core.DocumentStatus.Cancelled || p.EInvoiceStatus == Sales.EInvoiceStatus.Cancelled));
+        return releasedCount < parentIds.Count;
     }
 
     /// <summary>

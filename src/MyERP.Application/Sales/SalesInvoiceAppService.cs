@@ -953,6 +953,12 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             }
 
             // Prohibit return or debit note for consolidated POS invoices (ERPNext PR #47251 / commit 483c4a3271)
+            if (originalInvoice.IsEInvoiceOnly)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.EInvoiceOnlyDocument)
+                    .WithData("invoiceNumber", originalInvoice.InvoiceNumber);
+            }
+
             if (originalInvoice.IsConsolidated && originalInvoice.IsPos)
             {
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
@@ -2298,13 +2304,8 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         var invoice = await _repository.GetAsync(id);
         invoice.Post();
 
-        // Per myinvois consolidate_invoice.py: non-POS consolidated LHDN wrapper invoices
-        // aggregate already-booked B2C invoices solely for LHDN submission and must never post duplicate GL.
-        if (!(EInvoice.Services.EInvoiceConsolidationService.ShouldSkipGlPostingForConsolidatedInvoice(invoice) && !invoice.IsPos))
-        {
-            var glService = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.GlRepostService>();
-            await glService.RebuildSalesInvoiceGlAsync(invoice);
-        }
+        var glService = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.GlRepostService>();
+        await glService.RebuildSalesInvoiceGlAsync(invoice);
 
         await _repository.UpdateAsync(invoice, autoSave: true);
 
@@ -2319,23 +2320,21 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
     public async Task<SalesInvoiceDto> CancelAsync(Guid id)
     {
         var invoice = await _repository.GetAsync(id);
-        var isLhdnConsolidationWrapper =
-            EInvoice.Services.EInvoiceConsolidationService.ShouldSkipGlPostingForConsolidatedInvoice(invoice) && !invoice.IsPos;
 
-        // Guard: cannot cancel invoices with payments applied (non-POS LHDN consolidation wrappers use synthetic AmountPaid)
-        if (invoice.AmountPaid > 0 && !isLhdnConsolidationWrapper)
+        // Guard: cannot cancel invoices with payments applied (e-Invoice-only documents are settled without one)
+        if (invoice.AmountPaid > 0 && !invoice.IsEInvoiceOnly)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CannotCancelWithPayments)
                 .WithData("documentType", "Sales Invoice")
                 .WithData("amountPaid", invoice.AmountPaid);
         }
 
-        // Guard: cannot cancel while the e-Invoice is Valid with LHDN — doing so would leave
-        // MyERP showing the document cancelled while LHDN still holds a legally valid,
+        // Guard: cannot cancel while LHDN holds the e-Invoice (Valid, or Pending and about to be) — doing so
+        // would leave MyERP showing the document cancelled while LHDN still has a legally valid,
         // unresolved e-Invoice. The user must cancel the LHDN submission first (via the
         // e-Invoice module, which enforces the 72-hour window and calls LHDN's cancel API),
-        // which flips EInvoiceStatus away from Valid before this cancel is allowed to proceed.
-        if (invoice.EInvoiceStatus == EInvoiceStatus.Valid)
+        // which flips EInvoiceStatus to Cancelled before this cancel is allowed to proceed.
+        if (invoice.EInvoiceStatus is EInvoiceStatus.Valid or EInvoiceStatus.Pending)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CannotCancelInvoiceWithValidEInvoice)
                 .WithData("invoiceNumber", invoice.InvoiceNumber);
@@ -2405,6 +2404,12 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
         invoice.Cancel();
 
+        if (invoice.IsEInvoiceOnly)
+        {
+            var consolidationService = LazyServiceProvider.LazyGetRequiredService<EInvoice.Services.EInvoiceConsolidationService>();
+            await consolidationService.ReleaseOriginalsAsync(invoice);
+        }
+
         // Remove earned and redeemed loyalty point entries for this invoice (ERPNext delete_loyalty_point_entry)
         // and recalculate customer tier (supports tier demotion).
         if (loyaltyProgramIdForCancel.HasValue || invoice.LoyaltyPointsRedeemed > 0 || invoice.LoyaltyPointsEarned > 0)
@@ -2456,21 +2461,15 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             await jeRepo.UpdateAsync(je, autoSave: true);
         }
 
-        // Reverse PLE entries + reverse the posted GL Journal Entry (skip for non-POS LHDN consolidation wrappers that had no GL)
-        if (!isLhdnConsolidationWrapper)
-        {
-            await _postingOrchestrator.ReversePleForDocumentAsync("SalesInvoice", invoice.Id);
-            await _postingOrchestrator.ReverseGlForDocumentAsync("SalesInvoice", invoice.Id);
-            await _postingOrchestrator.ReverseExchangeGainLossJournalEntriesAsync("SalesInvoice", invoice.Id);
-            // Recognition already booked for this invoice's deferred rows goes with it (in ERPNext those
-            // are GL entries of the invoice itself and are cancelled by the same reversal).
-            await deferredAccounting.ReverseRecognitionAsync(
-                Accounting.DomainServices.DeferredAccountingService.RevenueReferenceType, invoice.Id);
-        }
-        else
-        {
-            invoice.AmountPaid = 0m;
-        }
+        // Reverse PLE entries + reverse the posted GL Journal Entry. E-Invoice-only documents normally have none,
+        // but one posted before they were barred from the ledger still needs its entries reversed.
+        await _postingOrchestrator.ReversePleForDocumentAsync("SalesInvoice", invoice.Id);
+        await _postingOrchestrator.ReverseGlForDocumentAsync("SalesInvoice", invoice.Id);
+        await _postingOrchestrator.ReverseExchangeGainLossJournalEntriesAsync("SalesInvoice", invoice.Id);
+        // Recognition already booked for this invoice's deferred rows goes with it (in ERPNext those
+        // are GL entries of the invoice itself and are cancelled by the same reversal).
+        await deferredAccounting.ReverseRecognitionAsync(
+            Accounting.DomainServices.DeferredAccountingService.RevenueReferenceType, invoice.Id);
 
         // Reverse stock if UpdateStock was used (in stock UOM)
         if (invoice.UpdateStock && invoice.WarehouseId.HasValue)
@@ -2822,6 +2821,12 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("detail", "Cannot create debit note against draft or cancelled invoice");
+        }
+
+        if (original.IsEInvoiceOnly)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceOnlyDocument)
+                .WithData("invoiceNumber", original.InvoiceNumber);
         }
 
         if (original.IsConsolidated && original.IsPos)

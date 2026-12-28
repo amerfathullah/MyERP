@@ -144,6 +144,7 @@ public class CustomerLedgerSummaryAppService : ApplicationService, ICustomerLedg
         var invQuery = await _invoiceRepo.GetQueryableAsync();
         var invoices = invQuery
             .Where(i => i.CompanyId == input.CompanyId
+                        && !i.IsEInvoiceOnly
                         && i.Status != DocumentStatus.Draft
                         && i.Status != DocumentStatus.Cancelled
                         && customerIds.Contains(i.CustomerId)

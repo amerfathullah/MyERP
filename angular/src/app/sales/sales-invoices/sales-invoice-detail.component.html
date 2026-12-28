@@ -10,6 +10,11 @@
         <a [routerLink]="['/accounting/invoice-discounting']" class="alert-link small">{{ '::InvoiceDiscounting' | abpLocalization }}</a>
       </div>
     }
+    @if (invoice.isEInvoiceOnly) {
+      <div class="alert alert-info py-2 small">
+        <i class="fa fa-circle-info me-1"></i>{{ '::EInvoiceOnlyNotice' | abpLocalization }}
+      </div>
+    }
     @if (invoice.consolidatedSalesInvoiceId) {
       <div class="alert alert-warning d-flex align-items-center mb-3">
         <i class="fa fa-exclamation-triangle fs-4 me-2"></i>
@@ -620,7 +625,7 @@
           <h6 class="card-title mb-0">
             <i class="fa fa-file-shield me-2 text-primary"></i>{{ '::EInvoice' | abpLocalization }}
           </h6>
-          <app-lhdn-status-badge [status]="invoice.eInvoiceStatus" [isConsolidated]="invoice.isConsolidated" />
+          <app-lhdn-status-badge [status]="invoice.eInvoiceStatus" />
         </div>
         <div class="card-body">
           <div class="row align-items-center">

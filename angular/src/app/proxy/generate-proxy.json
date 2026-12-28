@@ -486903,6 +486903,22 @@
           "displayName": null
         },
         {
+          "name": "IsEInvoiceOnly",
+          "jsonName": null,
+          "type": "System.Boolean",
+          "typeSimple": "boolean",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
           "name": "IsDiscounted",
           "jsonName": null,
           "type": "System.Boolean",

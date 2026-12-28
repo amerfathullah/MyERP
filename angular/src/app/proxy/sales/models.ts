@@ -2684,6 +2684,7 @@ export interface SalesInvoiceDto extends FullAuditedEntityDto<string> {
   commissionRate?: number;
   isPos?: boolean;
   isConsolidated?: boolean;
+  isEInvoiceOnly?: boolean;
   isDiscounted?: boolean;
   consolidatedSalesInvoiceId?: string | null;
   consolidatedSalesInvoiceNumber?: string | null;

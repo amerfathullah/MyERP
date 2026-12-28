@@ -35,7 +35,14 @@ public class EInvoiceSubmission : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public string Status { get; set; } = "Pending";
 
     /// <summary>Rejection/cancellation reason.</summary>
-    public string? Reason { get; set; }
+    public string? Reason
+    {
+        get => _reason;
+        // LHDN error bodies can run to several KB; RawResponse keeps the full text.
+        set => _reason = value?.Length > EInvoiceConsts.MaxReasonLength ? value[..EInvoiceConsts.MaxReasonLength] : value;
+    }
+
+    private string? _reason;
 
     /// <summary>QR code URL returned by LHDN.</summary>
     public string? QrCodeUrl { get; set; }
@@ -63,6 +70,10 @@ public class EInvoiceSubmission : FullAuditedAggregateRoot<Guid>, IMultiTenant
         TenantId = tenantId;
     }
 
+    /// <summary>
+    /// LHDN took the document in (HTTP 202). Validation runs afterwards on their side, so the document stays
+    /// "Submitted" until a status query reports Valid or Invalid.
+    /// </summary>
     public void MarkAccepted(string submissionUid, string documentUuid, string? longId, string? qrCodeUrl, string? rawResponse)
     {
         SubmissionUid = submissionUid;
@@ -71,8 +82,15 @@ public class EInvoiceSubmission : FullAuditedAggregateRoot<Guid>, IMultiTenant
         QrCodeUrl = qrCodeUrl;
         RawResponse = rawResponse;
         SubmittedAt = DateTime.UtcNow;
-        Status = "Valid";
-        ValidatedAt = DateTime.UtcNow;
+        Status = EInvoiceConsts.SubmittedStatus;
+        ValidatedAt = null;
+    }
+
+    /// <summary>The request never got a usable answer from LHDN (timeout, connection failure).</summary>
+    public void MarkFailed(string reason)
+    {
+        Reason = reason;
+        Status = EInvoiceConsts.FailedStatus;
     }
 
     public void MarkRejected(string reason, string? rawResponse)

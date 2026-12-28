@@ -513,6 +513,7 @@ public class CustomerAppService :
             .Where(si => si.CustomerId == input.CustomerId
                 && si.CompanyId == input.CompanyId
                 && !si.IsOpening
+                && !si.IsEInvoiceOnly
                 && (si.Status == DocumentStatus.Posted || si.Status == DocumentStatus.Submitted))
             .ToList();
 

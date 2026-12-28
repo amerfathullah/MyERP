@@ -165,7 +165,7 @@ public class UpstreamBatch203ParityTests
         var guidGen = Substitute.For<IGuidGenerator>();
         guidGen.Create().Returns(_ => Guid.NewGuid());
 
-        var svc = new EInvoiceConsolidationService(siRepo, consolRepo, custRepo, guidGen);
+        var svc = new EInvoiceConsolidationService(siRepo, consolRepo, custRepo, guidGen, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
 
         // Generic B2C TIN invoices consolidate cleanly
         var created = await svc.ConsolidateInvoicesAsync(new List<Guid> { inv1.Id, inv2.Id }, companyId);

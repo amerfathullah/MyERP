@@ -10,8 +10,10 @@ using MyERP.Sales.Entities;
 using Volo.Abp.BackgroundJobs;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.MultiTenancy;
 using Volo.Abp.SettingManagement;
 using Volo.Abp.Settings;
+using Volo.Abp.Uow;
 
 namespace MyERP.EInvoice.BackgroundJobs;
 
@@ -73,6 +75,8 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
         _settingManager = settingManager;
     }
 
+    /// <remarks>Without a unit of work the query below outlives its DbContext and the job always throws.</remarks>
+    [UnitOfWork]
     public override async Task ExecuteAsync(LhdnPendingStatusSyncJobArgs args)
     {
         _logger.LogInformation("LhdnPendingStatusSyncJob: Checking pending LHDN submissions for company {CompanyId}",
@@ -81,8 +85,7 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
         var query = await _submissionRepository.GetQueryableAsync();
         var pendingSubmissions = query
             .Where(s => s.CompanyId == args.CompanyId &&
-                        (s.Status == "Pending" || s.Status == "Submitted" || s.Status == "Accepted" ||
-                         s.Status == "InProgress" || s.Status == "In Progress") &&
+                        EInvoiceConsts.AwaitingValidationStatuses.Contains(s.Status) &&
                         !string.IsNullOrEmpty(s.SubmissionUid))
             .ToList();
 
@@ -264,7 +267,11 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
     }
 }
 
-public class LhdnPendingStatusSyncJobArgs
+/// <summary>
+/// <see cref="IMultiTenant"/> makes ABP run the job inside the tenant, without which the data filter hides the
+/// tenant's submissions and its LHDN credentials are not found.
+/// </summary>
+public class LhdnPendingStatusSyncJobArgs : IMultiTenant
 {
     public Guid CompanyId { get; set; }
     public Guid? TenantId { get; set; }

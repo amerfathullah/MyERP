@@ -49,7 +49,7 @@ public class CompanyLhdnSubmissionGuardTests
         var eInvoiceService = new EInvoiceService(_lhdnApiClient, _submissionRepo, _successLogRepo);
         var docBuilder = new InvoiceDocumentBuilder();
         var docSigner = new InvoiceDocumentSigner();
-        var consolidationService = new EInvoiceConsolidationService(_salesInvoiceRepo, _consolidationRepo, _customerRepo, guidGenerator);
+        var consolidationService = new EInvoiceConsolidationService(_salesInvoiceRepo, _consolidationRepo, _customerRepo, guidGenerator, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
         var taxpayerValidationService = new TaxpayerValidationService(_lhdnApiClient, _settingProvider);
 
         _appService = new EInvoiceAppService(

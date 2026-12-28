@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Sales.Entities;
+using MyERP.Core.DomainServices;
 using MyERP.EInvoice.Entities;
 using MyERP.Sales;
 using Volo.Abp;
@@ -23,17 +24,20 @@ public class EInvoiceConsolidationService : DomainService
     private readonly IRepository<EInvoiceConsolidation, Guid> _consolidationRepository;
     private readonly IRepository<Customer, Guid> _customerRepository;
     private readonly IGuidGenerator _guidGenerator;
+    private readonly IDocumentNumberGenerator _numberGenerator;
 
     public EInvoiceConsolidationService(
         IRepository<SalesInvoice, Guid> salesInvoiceRepository,
         IRepository<EInvoiceConsolidation, Guid> consolidationRepository,
         IRepository<Customer, Guid> customerRepository,
-        IGuidGenerator guidGenerator)
+        IGuidGenerator guidGenerator,
+        IDocumentNumberGenerator numberGenerator)
     {
         _salesInvoiceRepository = salesInvoiceRepository;
         _consolidationRepository = consolidationRepository;
         _customerRepository = customerRepository;
         _guidGenerator = guidGenerator;
+        _numberGenerator = numberGenerator;
     }
 
     /// <summary>
@@ -152,7 +156,7 @@ public class EInvoiceConsolidationService : DomainService
             _guidGenerator.Create(),
             baseInvoice.CompanyId,
             baseInvoice.CustomerId, // Should be General Public customer ideally
-            _guidGenerator.Create().ToString("N"),
+            await _numberGenerator.GenerateAsync("SalesInvoice", companyId, earliestIssueDate),
             earliestIssueDate,
             tenantId
         )
@@ -185,7 +189,7 @@ public class EInvoiceConsolidationService : DomainService
                         _guidGenerator.Create(),
                         inv.CompanyId,
                         inv.CustomerId,
-                        _guidGenerator.Create().ToString("N"),
+                        await _numberGenerator.GenerateAsync("SalesInvoice", companyId, inv.IssueDate),
                         inv.IssueDate,
                         tenantId)
                     {
@@ -223,8 +227,7 @@ public class EInvoiceConsolidationService : DomainService
         consolidatedInvoice.ApplyRounding();
         // Per myinvois consolidate_invoice.py (lines 876-885): consolidated invoice carries zero AR
         // outstanding (no duplicate GL impact) and is submitted immediately for LHDN submission.
-        consolidatedInvoice.AmountPaid = consolidatedInvoice.GrandTotal;
-        consolidatedInvoice.Submit();
+        consolidatedInvoice.SubmitAsEInvoiceOnly();
 
         await _salesInvoiceRepository.InsertAsync(consolidatedInvoice);
         createdInvoiceIds.Add(consolidatedInvoice.Id);
@@ -252,8 +255,7 @@ public class EInvoiceConsolidationService : DomainService
             singleInvoice.ApplyRounding();
             // Per myinvois consolidate_invoice.py (lines 958-960): split >RM 10,000 invoice is submitted
             // immediately for individual LHDN submission while original invoice retains AR/GL impact.
-            singleInvoice.AmountPaid = singleInvoice.GrandTotal;
-            singleInvoice.Submit();
+            singleInvoice.SubmitAsEInvoiceOnly();
             await _salesInvoiceRepository.InsertAsync(singleInvoice);
             createdInvoiceIds.Add(singleInvoice.Id);
 
@@ -267,6 +269,29 @@ public class EInvoiceConsolidationService : DomainService
         }
 
         return createdInvoiceIds;
+    }
+
+    /// <summary>
+    /// Frees the original invoices of a consolidated e-Invoice that is being cancelled in MyERP, so they can be
+    /// consolidated again or submitted on their own. Whatever LHDN state they showed was the parent's.
+    /// </summary>
+    public async Task ReleaseOriginalsAsync(SalesInvoice consolidatedInvoice)
+    {
+        var originals = await _salesInvoiceRepository.GetListAsync(
+            i => i.ConsolidatedSalesInvoiceId == consolidatedInvoice.Id);
+
+        foreach (var original in originals)
+        {
+            original.ConsolidatedSalesInvoiceId = null;
+            original.EInvoiceStatus = EInvoiceStatus.NotSubmitted;
+            original.LhdnUuid = null;
+            original.LhdnLongId = null;
+            original.QrCodeUrl = null;
+            original.LhdnValidationDate = null;
+            original.LhdnSubmissionId = null;
+            original.LhdnSubmittedAt = null;
+            await _salesInvoiceRepository.UpdateAsync(original);
+        }
     }
 
     /// <summary>
@@ -299,17 +324,6 @@ public class EInvoiceConsolidationService : DomainService
         {
             added.ClassificationCode = classificationCode;
         }
-    }
-
-    /// <summary>
-    /// Determines whether GL and AR ledger impact should be skipped for a consolidated LHDN e-Invoice
-    /// per myinvois <c>consolidate_invoice.py</c> and <c>original.py: validate_before()</c>.
-    /// Consolidated invoices aggregate already-booked B2C invoices solely for LHDN submission and must
-    /// never post duplicate GL entries or hold AR outstanding balance.
-    /// </summary>
-    public static bool ShouldSkipGlPostingForConsolidatedInvoice(SalesInvoice invoice)
-    {
-        return invoice != null && invoice.IsConsolidated;
     }
 
     /// <summary>

@@ -661,7 +661,7 @@ public class UpstreamBatch41ParityTests
             NSubstitute.SubstituteExtensions.Returns(
                 consolRepo.GetListAsync(NSubstitute.Arg.Any<System.Linq.Expressions.Expression<Func<MyERP.EInvoice.Entities.EInvoiceConsolidation, bool>>>()),
                 System.Threading.Tasks.Task.FromResult(new List<MyERP.EInvoice.Entities.EInvoiceConsolidation>()));
-            return new MyERP.EInvoice.Services.EInvoiceConsolidationService(invRepo, consolRepo, custRepo, guidGen);
+            return new MyERP.EInvoice.Services.EInvoiceConsolidationService(invRepo, consolRepo, custRepo, guidGen, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
         }
 
         // 1. Cancelled invoice rejected
@@ -1117,7 +1117,7 @@ public class UpstreamBatch41ParityTests
             custRepo.GetQueryableAsync(),
             System.Threading.Tasks.Task.FromResult(new MyERP.Sales.Entities.Customer[0].AsQueryable()));
 
-        var svc = new MyERP.EInvoice.Services.EInvoiceConsolidationService(siRepo, consRepo, custRepo, guidGen);
+        var svc = new MyERP.EInvoice.Services.EInvoiceConsolidationService(siRepo, consRepo, custRepo, guidGen, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
         var ex = await Should.ThrowAsync<Volo.Abp.BusinessException>(() =>
             svc.ConsolidateInvoicesAsync(new() { ok1.Id, alreadyCons.Id }, companyId));
         ex.Code.ShouldBe(MyERP.MyERPDomainErrorCodes.EInvoiceConsolidationAlreadyConsolidated);
@@ -1655,7 +1655,7 @@ public class UpstreamBatch41ParityTests
 
         var einvSvc = new MyERP.EInvoice.Services.EInvoiceService(apiClient, subRepo, logRepo);
         var refreshed = await einvSvc.RefreshStatusAsync(subId, "tok", MyERP.EInvoice.LhdnEnvironment.Sandbox);
-        refreshed.Status.ShouldBe("valid");
+        refreshed.Status.ShouldBe("Valid");
         refreshed.ValidatedAt.ShouldNotBeNull();
         refreshed.QrCodeUrl.ShouldBe("https://preprod.myinvois.hasil.gov.my/UUID-11/share/LONG-11");
 
@@ -3283,18 +3283,7 @@ public class UpstreamBatch41ParityTests
         remOrderAB.ShouldBe(new[] { 0m, 0m });
         remOrderBA.ShouldBe(new[] { 0m, 0m });
 
-        // 4. MyInvois consolidate_invoice.py: Consolidated invoice skips GL posting and merges taxes by (AccountHead, ChargeType)
-        var consInv = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "CONS-1", baseDate)
-        {
-            IsConsolidated = true
-        };
-        var stdInv = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "SI-1", baseDate)
-        {
-            IsConsolidated = false
-        };
-        MyERP.EInvoice.Services.EInvoiceConsolidationService.ShouldSkipGlPostingForConsolidatedInvoice(consInv).ShouldBeTrue();
-        MyERP.EInvoice.Services.EInvoiceConsolidationService.ShouldSkipGlPostingForConsolidatedInvoice(stdInv).ShouldBeFalse();
-
+        // 4. MyInvois consolidate_invoice.py: merges taxes by (AccountHead, ChargeType)
         var mergedTaxes = MyERP.EInvoice.Services.EInvoiceConsolidationService.MergeConsolidatedTaxes(new[]
         {
             ("SST Output", "On Net Total", 12m),

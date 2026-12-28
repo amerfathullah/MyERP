@@ -31,13 +31,13 @@ public class EInvoiceTests
         
         sub.MarkAccepted("SUB-123", "UUID-456", "LONG-789", "https://qr.example.com", "{\"ok\":true}");
         
-        Assert.Equal("Valid", sub.Status);
+        Assert.Equal("Submitted", sub.Status);
         Assert.Equal("SUB-123", sub.SubmissionUid);
         Assert.Equal("UUID-456", sub.DocumentUuid);
         Assert.Equal("LONG-789", sub.LongId);
         Assert.Equal("https://qr.example.com", sub.QrCodeUrl);
         Assert.NotNull(sub.SubmittedAt);
-        Assert.NotNull(sub.ValidatedAt);
+        Assert.Null(sub.ValidatedAt); // only a status query can tell
     }
 
     [Fact]

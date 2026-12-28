@@ -1,5 +1,9 @@
 using System;
+using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using MyERP.EInvoice.Entities;
 using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
@@ -69,21 +73,30 @@ public class EInvoiceService : DomainService
             submission.DocumentTypeCode = documentTypeCode;
         }
 
-        // Persist before the network call so a transport-layer failure (timeout, DNS,
-        // connection reset) still leaves an audit trail — the row stays "Pending" instead
-        // of the submission attempt vanishing with no trace.
         await _submissionRepository.InsertAsync(submission);
 
-        var response = await _lhdnApiClient.SubmitDocumentAsync(accessToken, xmlDocument, environment);
-
-        // Per myinvois original.py lines 408-415: retry once with refreshed bearer token on 401/500
-        if (!response.IsSuccess && (response.StatusCode == 401 || response.StatusCode == 500) && refreshTokenAsync != null)
+        LhdnSubmissionResponse response;
+        try
         {
-            var refreshedToken = await refreshTokenAsync();
-            if (!string.IsNullOrWhiteSpace(refreshedToken))
+            response = await _lhdnApiClient.SubmitDocumentAsync(accessToken, xmlDocument, environment);
+
+            // Per myinvois original.py lines 408-415: retry once with refreshed bearer token on 401/500
+            if (!response.IsSuccess && (response.StatusCode == 401 || response.StatusCode == 500) && refreshTokenAsync != null)
             {
-                response = await _lhdnApiClient.SubmitDocumentAsync(refreshedToken, xmlDocument, environment);
+                var refreshedToken = await refreshTokenAsync();
+                if (!string.IsNullOrWhiteSpace(refreshedToken))
+                {
+                    accessToken = refreshedToken;
+                    response = await _lhdnApiClient.SubmitDocumentAsync(refreshedToken, xmlDocument, environment);
+                }
             }
+        }
+        catch (Exception ex) when (IsTransportFailure(ex))
+        {
+            // Throwing here would roll back the unit of work and with it the only trace of the attempt.
+            submission.MarkFailed($"LHDN could not be reached: {ex.Message}");
+            await _submissionRepository.UpdateAsync(submission);
+            return submission;
         }
 
         if (response.IsSuccess && !string.IsNullOrWhiteSpace(response.DocumentUuid))
@@ -98,6 +111,8 @@ public class EInvoiceService : DomainService
                 qrCodeUrl,
                 response.RawJson);
 
+            await TryReadInitialStatusAsync(submission, accessToken, environment);
+
             var logId = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
             var log = new LhdnSuccessLog(
                 logId,
@@ -110,8 +125,8 @@ public class EInvoiceService : DomainService
             {
                 SourceDocumentNumber = sourceDocumentNumber,
                 DocumentTypeCode = !string.IsNullOrWhiteSpace(documentTypeCode) ? documentTypeCode : submission.DocumentTypeCode,
-                LongId = response.LongId,
-                QrCodeUrl = qrCodeUrl,
+                LongId = submission.LongId,
+                QrCodeUrl = submission.QrCodeUrl,
                 ResponseJson = response.RawJson,
                 ValidatedAt = submission.ValidatedAt,
                 GrandTotal = grandTotal,
@@ -126,6 +141,66 @@ public class EInvoiceService : DomainService
 
         await _submissionRepository.UpdateAsync(submission);
         return submission;
+    }
+
+    private static bool IsTransportFailure(Exception ex) =>
+        ex is HttpRequestException or TaskCanceledException or JsonException;
+
+    /// <summary>
+    /// Per myinvois original.py <c>status_submission</c>: ask for the status once straight after submitting.
+    /// LHDN is often still validating at this point, and the document is already theirs, so no answer here is
+    /// not an error; the periodic sync picks it up.
+    /// </summary>
+    private async Task TryReadInitialStatusAsync(
+        EInvoiceSubmission submission, string accessToken, LhdnEnvironment environment)
+    {
+        if (string.IsNullOrWhiteSpace(submission.SubmissionUid))
+            return;
+
+        try
+        {
+            var response = await _lhdnApiClient.GetDocumentStatusAsync(accessToken, submission.SubmissionUid, environment);
+            if (response is { IsSuccess: true } && !string.IsNullOrWhiteSpace(response.Status))
+                ApplyStatus(submission, response, environment);
+        }
+        catch (Exception ex) when (IsTransportFailure(ex))
+        {
+            if (LazyServiceProvider != null)
+                Logger.LogWarning(ex, "LHDN accepted submission {SubmissionUid} but its status could not be read yet.", submission.SubmissionUid);
+        }
+    }
+
+    private static void ApplyStatus(EInvoiceSubmission submission, LhdnStatusResponse response, LhdnEnvironment environment)
+    {
+        // Per myinvois get_status.py: case-insensitive status match
+        var previousStatus = submission.Status;
+        var status = EInvoiceConsts.NormalizeStatus(response.Status);
+        submission.Status = status;
+        if (response.DocumentUuid != null) submission.DocumentUuid = response.DocumentUuid;
+        if (!string.IsNullOrWhiteSpace(response.LongId)) submission.LongId = response.LongId;
+        if (response.QrCodeUrl != null)
+        {
+            submission.QrCodeUrl = response.QrCodeUrl;
+        }
+        else if (string.IsNullOrWhiteSpace(submission.QrCodeUrl))
+        {
+            submission.QrCodeUrl = LhdnApiClient.BuildQrVerificationUrl(
+                environment, submission.DocumentUuid, submission.LongId);
+        }
+
+        // Per myinvois get_status.py line 92: mark validated timestamp when LHDN confirms "Valid"
+        if (status == EInvoiceConsts.ValidStatus && submission.ValidatedAt == null)
+            submission.ValidatedAt = DateTime.UtcNow;
+
+        // Per myinvois: detect cancellation by LHDN (counter-party reject)
+        if (status == EInvoiceConsts.CancelledStatus && previousStatus != EInvoiceConsts.CancelledStatus)
+            submission.CancelledAt = DateTime.UtcNow;
+
+        if (status is EInvoiceConsts.InvalidStatus or EInvoiceConsts.RejectedStatus or EInvoiceConsts.CancelledStatus
+            && !string.IsNullOrWhiteSpace(response.ErrorMessage))
+        {
+            submission.Reason = response.ErrorMessage;
+        }
     }
 
     /// <summary>
@@ -170,38 +245,7 @@ public class EInvoiceService : DomainService
                 .WithData("reason", response.ErrorMessage ?? $"Failed to retrieve LHDN status (HTTP {response.StatusCode}).");
         }
 
-        // Update all fields from LHDN response (per myinvois get_status.py: case-insensitive status match)
-        var previousStatus = submission.Status;
-        var normalizedStatus = string.IsNullOrWhiteSpace(response.Status) ? "Unknown" : response.Status.Trim();
-        submission.Status = normalizedStatus;
-        if (response.DocumentUuid != null) submission.DocumentUuid = response.DocumentUuid;
-        if (response.LongId != null) submission.LongId = response.LongId;
-        if (response.QrCodeUrl != null)
-        {
-            submission.QrCodeUrl = response.QrCodeUrl;
-        }
-        else if (string.IsNullOrWhiteSpace(submission.QrCodeUrl))
-        {
-            submission.QrCodeUrl = LhdnApiClient.BuildQrVerificationUrl(
-                environment, submission.DocumentUuid, submission.LongId);
-        }
-
-        // Per myinvois get_status.py line 92: mark validated timestamp when LHDN confirms "Valid" (case-insensitive)
-        if (string.Equals(normalizedStatus, "Valid", StringComparison.OrdinalIgnoreCase) && submission.ValidatedAt == null)
-            submission.ValidatedAt = DateTime.UtcNow;
-
-        // Per myinvois: detect cancellation by LHDN (counter-party reject, case-insensitive)
-        if (string.Equals(normalizedStatus, "Cancelled", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(previousStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
-            submission.CancelledAt = DateTime.UtcNow;
-
-        if ((string.Equals(normalizedStatus, "Invalid", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(normalizedStatus, "Rejected", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(normalizedStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
-            && !string.IsNullOrWhiteSpace(response.ErrorMessage))
-        {
-            submission.Reason = response.ErrorMessage;
-        }
+        ApplyStatus(submission, response, environment);
 
         await _submissionRepository.UpdateAsync(submission);
 
@@ -269,12 +313,8 @@ public class EInvoiceService : DomainService
                 .WithData("reason", "Document is already cancelled.");
         }
 
-        if (!string.Equals(submission.Status, "Valid", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(submission.Status, "Submitted", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(submission.Status, "Accepted", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(submission.Status, "Pending", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(submission.Status, "InProgress", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(submission.Status, "In Progress", StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(submission.Status, EInvoiceConsts.ValidStatus, StringComparison.OrdinalIgnoreCase)
+            && !EInvoiceConsts.AwaitingValidationStatuses.Contains(submission.Status, StringComparer.OrdinalIgnoreCase))
         {
             throw new BusinessException(MyERPDomainErrorCodes.EInvoiceCancellationFailed)
                 .WithData("reason", $"Cannot cancel e-Invoice with status '{submission.Status}'. Only submitted, accepted, pending, in-progress, or valid documents can be cancelled.");

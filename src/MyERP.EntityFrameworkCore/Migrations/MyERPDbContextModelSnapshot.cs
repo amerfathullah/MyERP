@@ -30416,6 +30416,9 @@ namespace MyERP.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<bool>("IsEInvoiceOnly")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsOpening")
                         .HasColumnType("boolean");
 
@@ -35982,8 +35985,8 @@ namespace MyERP.Migrations
 
                     b.Property<string>("Value")
                         .IsRequired()
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
+                        .HasMaxLength(65536)
+                        .HasColumnType("character varying(65536)");
 
                     b.HasKey("Id");
 
@@ -36000,8 +36003,8 @@ namespace MyERP.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("DefaultValue")
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
+                        .HasMaxLength(65536)
+                        .HasColumnType("character varying(65536)");
 
                     b.Property<string>("Description")
                         .HasMaxLength(512)

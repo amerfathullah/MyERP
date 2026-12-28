@@ -4279,7 +4279,7 @@ public abstract class UpstreamBatch5IntegrationTests<TStartupModule> : MyERPAppl
                 new MyERP.EInvoice.Services.InvoiceDocumentBuilder(),
                 new MyERP.EInvoice.Services.InvoiceDocumentSigner(),
                 new MyERP.EInvoice.Services.EInvoiceValidationService(companyRepo, custRepo, suppRepo, siRepo, piRepo),
-                new MyERP.EInvoice.Services.EInvoiceConsolidationService(siRepo, consRepo, custRepo, GetRequiredService<Volo.Abp.Guids.IGuidGenerator>()),
+                new MyERP.EInvoice.Services.EInvoiceConsolidationService(siRepo, consRepo, custRepo, GetRequiredService<Volo.Abp.Guids.IGuidGenerator>(), new MyERP.EInvoice.SequentialDocumentNumberGenerator()),
                 new MyERP.EInvoice.Services.TaxpayerValidationService(mockLhdn, mockSettings),
                 subRepo, consRepo, logRepo, siRepo, piRepo, custRepo, suppRepo, companyRepo, mockSettings, itemRepo)
             {
@@ -4419,7 +4419,7 @@ public abstract class UpstreamBatch5IntegrationTests<TStartupModule> : MyERPAppl
                 new MyERP.EInvoice.Services.InvoiceDocumentBuilder(),
                 new MyERP.EInvoice.Services.InvoiceDocumentSigner(),
                 new MyERP.EInvoice.Services.EInvoiceValidationService(companyRepo, custRepo, suppRepo, siRepo, piRepo),
-                new MyERP.EInvoice.Services.EInvoiceConsolidationService(siRepo, consRepo, custRepo, GetRequiredService<Volo.Abp.Guids.IGuidGenerator>()),
+                new MyERP.EInvoice.Services.EInvoiceConsolidationService(siRepo, consRepo, custRepo, GetRequiredService<Volo.Abp.Guids.IGuidGenerator>(), new MyERP.EInvoice.SequentialDocumentNumberGenerator()),
                 new MyERP.EInvoice.Services.TaxpayerValidationService(mockLhdn, mockSettings),
                 subRepo, consRepo, logRepo, siRepo, piRepo, custRepo, suppRepo, companyRepo, mockSettings, itemRepo)
             {

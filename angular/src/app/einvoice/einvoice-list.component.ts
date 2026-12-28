@@ -1,3 +1,4 @@
+import { isAwaitingLhdnValidation } from '../shared/utils/lhdn-submission.util';
 import { Component, inject, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -21,25 +22,31 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
     <abp-page [title]="'::EInvoiceSubmissions' | abpLocalization">
       <!-- Summary strip -->
       <div class="row g-3 mb-4">
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-md">
+          <div class="card border-0 bg-body-tertiary text-center p-3">
+            <div class="fs-2 fw-bold text-info">{{ awaitingCount() }}</div>
+            <div class="small text-muted">{{ '::AwaitingValidation' | abpLocalization }}</div>
+          </div>
+        </div>
+        <div class="col-6 col-md order-first">
           <div class="card border-0 bg-body-tertiary text-center p-3">
             <div class="fs-2 fw-bold text-primary">{{ scopedTotalCount() }}</div>
             <div class="small text-muted">{{ '::Total' | abpLocalization }}</div>
           </div>
         </div>
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-md">
           <div class="card border-0 bg-body-tertiary text-center p-3">
             <div class="fs-2 fw-bold text-success">{{ validCount() }}</div>
             <div class="small text-muted">{{ '::Valid' | abpLocalization }}</div>
           </div>
         </div>
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-md">
           <div class="card border-0 bg-body-tertiary text-center p-3">
             <div class="fs-2 fw-bold text-danger">{{ invalidCount() }}</div>
             <div class="small text-muted">{{ '::Invalid' | abpLocalization }}</div>
           </div>
         </div>
-        <div class="col-6 col-md-3">
+        <div class="col-6 col-md">
           <div class="card border-0 bg-body-tertiary text-center p-3">
             <div class="fs-2 fw-bold text-secondary">{{ cancelledCount() }}</div>
             <div class="small text-muted">{{ '::Cancelled' | abpLocalization }}</div>
@@ -69,7 +76,7 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                 [class.btn-secondary]="filterStatus() !== s"
                 [class.btn-primary]="filterStatus() === s"
                 (click)="setFilter(s)">
-                {{ s || ('::All' | abpLocalization) }}
+                {{ (s ? '::' + s : '::All') | abpLocalization }}
               </button>
             }
           </div>
@@ -108,6 +115,9 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                     </td>
                     <td>
                       <app-lhdn-status-badge [status]="inv.status || 'NotSubmitted'" />
+                      @if (inv.reason && inv.status !== 'Valid') {
+                        <div class="small text-muted text-truncate" style="max-width:260px" [title]="inv.reason">{{ inv.reason }}</div>
+                      }
                     </td>
                     <td>
                       @if (inv.qrCodeUrl) {
@@ -122,7 +132,7 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                         <button class="btn btn-outline-primary" [disabled]="refreshingId() === inv.id" [title]="'::RefreshStatus' | abpLocalization" (click)="refreshStatus(inv)">
                           <i class="fa fa-refresh" [class.fa-spin]="refreshingId() === inv.id"></i>
                         </button>
-                        @if (inv.status === 'Valid' || inv.status === 'Submitted' || inv.status === 'Accepted' || inv.status === 'Pending' || inv.status === 'InProgress' || inv.status === 'In Progress') {
+                        @if (inv.status === 'Valid' || isAwaiting(inv.status)) {
                           <button
                             class="btn btn-outline-danger"
                             [disabled]="isCancellationWindowExpired(inv)"
@@ -208,7 +218,9 @@ export class EInvoiceListComponent implements OnInit {
   currentPage = 0;
   pageSize = 50;
 
-  statuses = ['', 'Pending', 'Submitted', 'Valid', 'Invalid', 'Cancelled'];
+  readonly awaitingFilter = 'AwaitingValidation';
+  readonly isAwaiting = isAwaitingLhdnValidation;
+  statuses = ['', this.awaitingFilter, 'Valid', 'Invalid', 'Failed', 'Cancelled'];
   cancelPresets = ['Wrong buyer details', 'Incorrect invoice amount', 'Duplicate submission', 'Order cancelled'];
 
   companyItems = computed(() => {
@@ -220,6 +232,7 @@ export class EInvoiceListComponent implements OnInit {
   filtered = computed(() => {
     const s = this.filterStatus();
     if (!s) return this.companyItems();
+    if (s === this.awaitingFilter) return this.companyItems().filter(i => isAwaitingLhdnValidation(i.status));
     return this.companyItems().filter(i => i.status === s);
   });
 
@@ -228,6 +241,7 @@ export class EInvoiceListComponent implements OnInit {
     return cid ? this.companyItems().length : this.totalCount();
   });
 
+  awaitingCount = computed(() => this.companyItems().filter(i => isAwaitingLhdnValidation(i.status)).length);
   validCount = computed(() => this.companyItems().filter(i => i.status === 'Valid').length);
   invalidCount = computed(() => this.companyItems().filter(i => i.status === 'Invalid').length);
   cancelledCount = computed(() => this.companyItems().filter(i => i.status === 'Cancelled').length);

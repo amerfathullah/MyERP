@@ -805,6 +805,8 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             var siService = GetRequiredService<ISalesInvoiceAppService>();
 
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Cons Cancel Co") { EnableLhdnInvoice = true }, autoSave: true);
+            await GetRequiredService<IRepository<MyERP.Core.Entities.DocumentSeries, Guid>>().InsertAsync(
+                new MyERP.Core.Entities.DocumentSeries(Guid.NewGuid(), company.Id, "SI Series", "SalesInvoice", "SINV-"), autoSave: true);
             var customer = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), company.Id, "Walk-In"), autoSave: true);
             var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "Vendor"), autoSave: true);
 
@@ -824,8 +826,9 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             await GetRequiredService<Volo.Abp.Uow.IUnitOfWorkManager>().Current!.SaveChangesAsync();
             var wrapperId = createdIds.Single();
 
-            // PostAsync on non-POS LHDN consolidated wrapper must NOT create GL Journal Entries
-            await siService.PostAsync(wrapperId);
+            // The wrapper repeats sales its originals already booked: posting it is refused, with no GL left behind
+            (await Should.ThrowAsync<BusinessException>(() => siService.PostAsync(wrapperId)))
+                .Code.ShouldBe(MyERPDomainErrorCodes.EInvoiceOnlyDocument);
             var wrapperJes = await glRepo.GetListAsync(j => j.ReferenceType == "SalesInvoice" && j.ReferenceId == wrapperId);
             wrapperJes.ShouldBeEmpty();
 

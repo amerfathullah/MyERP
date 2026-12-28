@@ -652,7 +652,7 @@ public class PosShiftClosingService : DomainService
         if (!isOurs)
             return;
 
-        if (consolidated!.EInvoiceStatus == EInvoiceStatus.Valid)
+        if (consolidated!.EInvoiceStatus is EInvoiceStatus.Valid or EInvoiceStatus.Pending)
         {
             throw new BusinessException(MyERPDomainErrorCodes.CannotCancelInvoiceWithValidEInvoice)
                 .WithData("invoiceNumber", consolidated.InvoiceNumber);

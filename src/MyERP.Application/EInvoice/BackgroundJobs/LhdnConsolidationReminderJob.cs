@@ -13,6 +13,7 @@ using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Emailing;
 using Volo.Abp.Identity;
+using Volo.Abp.Uow;
 
 namespace MyERP.EInvoice.BackgroundJobs;
 
@@ -49,6 +50,7 @@ public class LhdnConsolidationReminderJob : AsyncBackgroundJob<LhdnConsolidation
         _logger = logger;
     }
 
+    [UnitOfWork]
     public override async Task ExecuteAsync(LhdnConsolidationReminderJobArgs args)
     {
         var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
@@ -75,6 +77,7 @@ public class LhdnConsolidationReminderJob : AsyncBackgroundJob<LhdnConsolidation
                         !i.IsReturn &&
                         !i.IsDebitNote &&
                         !i.IsConsolidated &&
+                        !i.IsEInvoiceOnly &&
                         !i.ConsolidatedSalesInvoiceId.HasValue &&
                         // Already submitted individually or awaiting LHDN validation — nothing left to consolidate.
                         i.EInvoiceStatus != EInvoiceStatus.Valid &&

@@ -297,6 +297,7 @@ public class SalesPersonWiseTransactionSummaryAppService : ApplicationService, I
             var siQuery = await _salesInvoiceRepo.WithDetailsAsync(si => si.Items);
             var invoices = siQuery.Where(si =>
                 si.CompanyId == input.CompanyId &&
+                !si.IsEInvoiceOnly &&
                 si.Status != DocumentStatus.Cancelled &&
                 si.Status != DocumentStatus.Draft).ToList();
 

@@ -221,6 +221,24 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     public bool IsConsolidated { get; set; }
 
     /// <summary>
+    /// True for documents created by LHDN B2C consolidation (<c>consolidate_invoice.py</c>): the consolidated
+    /// e-Invoice and the separate e-Invoices for lines above RM 10,000. The original invoices already carry the
+    /// revenue and receivable, so these exist only to be submitted to LHDN and never reach the ledger.
+    /// Unlike <see cref="IsConsolidated"/> this is never taken from client input.
+    /// </summary>
+    public bool IsEInvoiceOnly { get; private set; }
+
+    /// <summary>
+    /// Submits this document for LHDN only: fully settled, so it holds no receivable, and never postable.
+    /// </summary>
+    public void SubmitAsEInvoiceOnly()
+    {
+        IsEInvoiceOnly = true;
+        AmountPaid = GrandTotal;
+        Submit();
+    }
+
+    /// <summary>
     /// Checks whether batch validation is required for this sales invoice.
     /// Per ERPNext PR #65127 (commits 260f861238, 5fd78f5a90, b3c2658f7f):
     /// - An invoice without UpdateStock moves no stock, so its batches were checked when they moved (e.g. Delivery Note).
@@ -542,15 +560,23 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         if (Status != DocumentStatus.Submitted)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
+        if (IsEInvoiceOnly)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceOnlyDocument)
+                .WithData("invoiceNumber", InvoiceNumber);
+        }
+
         Status = DocumentStatus.Posted;
         AddLocalEvent(new SalesInvoicePostedEvent(this));
     }
 
     public void Cancel()
     {
-        var isLhdnConsolidationWrapper = IsConsolidated && !IsPos;
-        if (Status != DocumentStatus.Posted && !(isLhdnConsolidationWrapper && Status == DocumentStatus.Submitted))
+        if (Status != DocumentStatus.Posted && !(IsEInvoiceOnly && Status == DocumentStatus.Submitted))
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        if (IsEInvoiceOnly)
+            AmountPaid = 0m;
 
         Status = DocumentStatus.Cancelled;
         AddLocalEvent(new SalesInvoiceCancelledEvent(this));

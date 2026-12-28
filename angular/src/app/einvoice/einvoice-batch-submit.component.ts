@@ -275,6 +275,7 @@ export class EInvoiceBatchSubmitComponent {
       Rejected: 'bg-danger',
       Failed: 'bg-danger',
       Submitted: 'bg-primary',
+      InProgress: 'bg-primary',
       Cancelled: 'bg-secondary',
     };
     return m[status] ?? 'bg-warning text-dark';
@@ -297,7 +298,7 @@ export class EInvoiceBatchSubmitComponent {
         const succeededMap = new Map<string, string>();
         for (const item of r.results ?? []) {
           if (item.success && item.documentId) {
-            succeededMap.set(item.documentId, item.status || 'Valid');
+            succeededMap.set(item.documentId, item.status || 'Submitted');
           }
         }
         if (succeededMap.size > 0) {

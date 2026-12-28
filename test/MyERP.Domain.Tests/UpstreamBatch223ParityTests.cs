@@ -270,7 +270,7 @@ public class UpstreamBatch223ParityTests
 
         var eInvoiceService = new EInvoiceService(lhdnClient, subRepo, logRepo) { LazyServiceProvider = lazy };
         var validationService = new EInvoiceValidationService(compRepo, custRepo, suppRepo, siRepo, piRepo, consRepo);
-        var consolidationService = new EInvoiceConsolidationService(siRepo, consRepo, custRepo, Substitute.For<IGuidGenerator>());
+        var consolidationService = new EInvoiceConsolidationService(siRepo, consRepo, custRepo, Substitute.For<IGuidGenerator>(), new MyERP.EInvoice.SequentialDocumentNumberGenerator());
         var taxpayerService = new TaxpayerValidationService(lhdnClient, settings);
 
         var appService = new EInvoiceAppService(

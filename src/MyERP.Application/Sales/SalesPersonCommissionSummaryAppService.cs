@@ -151,6 +151,7 @@ public class SalesPersonCommissionSummaryAppService : ApplicationService, ISales
             var siQuery = await _salesInvoiceRepo.GetQueryableAsync();
             var invoicesQueryable = siQuery.Where(si =>
                 si.CompanyId == input.CompanyId &&
+                !si.IsEInvoiceOnly &&
                 si.Status != DocumentStatus.Draft &&
                 si.Status != DocumentStatus.Cancelled);
 

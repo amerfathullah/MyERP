@@ -1,3 +1,4 @@
+import { isAwaitingLhdnValidation, notifyLhdnSubmission } from '../../shared/utils/lhdn-submission.util';
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -146,6 +147,14 @@ export class SalesInvoiceDetailComponent implements OnInit {
         }
         break;
       case 'Submitted':
+        if (this.invoice.isEInvoiceOnly) {
+          // Never reaches Posted, so its LHDN actions belong here
+          this.addLhdnActions(actions);
+          if (canCancelSI) {
+            actions.push({ name: 'cancel', label: '::Cancel', icon: 'fa fa-ban', btnClass: 'btn-outline-danger' });
+          }
+          break;
+        }
         actions.push({ name: 'post', label: '::Post', icon: 'fa fa-check-double', btnClass: 'btn-success' });
         break;
       case 'Posted':
@@ -189,29 +198,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
         if (canCancelSI) {
           actions.push({ name: 'cancel', label: '::Cancel', icon: 'fa fa-ban', btnClass: 'btn-outline-danger' });
         }
-        // Per MyInvois commit 0e3fc83 & 37d716d: allow submit/resubmit for NotSubmitted, Invalid, Rejected, or Failed (unless already consolidated)
-        const canSubmitLhdn = !this.invoice.eInvoiceStatus
-          || this.invoice.eInvoiceStatus === 'NotSubmitted'
-          || this.invoice.eInvoiceStatus === 'Invalid'
-          || this.invoice.eInvoiceStatus === 'Rejected'
-          || this.invoice.eInvoiceStatus === 'Failed';
-        if (canSubmitLhdn && !(this.invoice as any).consolidatedSalesInvoiceId) {
-          const isResubmit = this.invoice.eInvoiceStatus === 'Invalid'
-            || this.invoice.eInvoiceStatus === 'Rejected'
-            || this.invoice.eInvoiceStatus === 'Failed';
-          actions.push({ name: 'submitLhdn', label: isResubmit ? '::ResubmitToLhdn' : '::SubmitToLhdn', icon: 'fa fa-cloud-arrow-up', btnClass: 'btn-outline-primary' });
-        }
-        // Per MyInvois public/js/sales.js (custom_check_customer_tin): allow on-demand LHDN TIN lookup from Sales Invoice
-        if (this.invoice.customerId) {
-          actions.push({ name: 'checkCustomerTin', label: '::CheckCustomerTin', icon: 'fa fa-id-card', btnClass: 'btn-outline-info' });
-        }
-        if (this.invoice.eInvoiceStatus === 'Pending' || this.invoice.eInvoiceStatus === 'Valid' || this.invoice.eInvoiceStatus === 'Submitted') {
-          actions.push({ name: 'refreshLhdn', label: '::RefreshStatus', icon: 'fa fa-rotate', btnClass: 'btn-outline-info' });
-
-        }
-        if (this.invoice.eInvoiceStatus === 'Valid' && this.isWithin72HourWindow()) {
-          actions.push({ name: 'cancelLhdn', label: '::CancelEInvoice', icon: 'fa fa-cloud-xmark', btnClass: 'btn-outline-warning' });
-        }
+        this.addLhdnActions(actions);
         actions.push({ name: 'sendEmail', label: '::SendEmail', icon: 'fa fa-envelope', btnClass: 'btn-outline-secondary' });
         actions.push({ name: 'setRecurring', label: '::SetRecurring', icon: 'fa fa-repeat', btnClass: 'btn-outline-info' });
         break;
@@ -222,6 +209,26 @@ export class SalesInvoiceDetailComponent implements OnInit {
         break;
     }
     return actions;
+  }
+
+  private addLhdnActions(actions: DetailWorkflowAction[]): void {
+    const invoice = this.invoice!;
+    const status = invoice.eInvoiceStatus;
+    // Per MyInvois commit 0e3fc83 & 37d716d: allow submit/resubmit for NotSubmitted, Invalid, Rejected, or Failed (unless already consolidated)
+    const isResubmit = status === 'Invalid' || status === 'Rejected' || status === 'Failed';
+    if ((!status || status === 'NotSubmitted' || isResubmit) && !invoice.consolidatedSalesInvoiceId) {
+      actions.push({ name: 'submitLhdn', label: isResubmit ? '::ResubmitToLhdn' : '::SubmitToLhdn', icon: 'fa fa-cloud-arrow-up', btnClass: 'btn-outline-primary' });
+    }
+    // Per MyInvois public/js/sales.js (custom_check_customer_tin): allow on-demand LHDN TIN lookup from Sales Invoice
+    if (invoice.customerId && !invoice.isEInvoiceOnly) {
+      actions.push({ name: 'checkCustomerTin', label: '::CheckCustomerTin', icon: 'fa fa-id-card', btnClass: 'btn-outline-info' });
+    }
+    if (status === 'Valid' || isAwaitingLhdnValidation(status)) {
+      actions.push({ name: 'refreshLhdn', label: '::RefreshStatus', icon: 'fa fa-rotate', btnClass: 'btn-outline-info' });
+    }
+    if (status === 'Valid' && this.isWithin72HourWindow()) {
+      actions.push({ name: 'cancelLhdn', label: '::CancelEInvoice', icon: 'fa fa-cloud-xmark', btnClass: 'btn-outline-warning' });
+    }
   }
 
   ngOnInit(): void {
@@ -399,17 +406,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
       isExplicitManualSubmission: true,
     }).subscribe({
       next: (submission) => {
-        if (!submission?.status || submission.status === 'NotSubmitted') {
-          this.toaster.warn('::LhdnSubmissionSkipped');
-        } else if (
-          submission.status === 'Rejected' ||
-          submission.status === 'Invalid' ||
-          submission.status === 'Failed'
-        ) {
-          this.toaster.error(submission.reason || '::LhdnSubmissionFailed');
-        } else {
-          this.toaster.success('::LhdnSubmissionSuccessful');
-        }
+        notifyLhdnSubmission(this.toaster, submission);
         this.reloadAfterAction();
       },
       error: (err: any) => {

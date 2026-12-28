@@ -154,13 +154,13 @@ describe('E-Invoice B2C Consolidation Logic', () => {
     expect(toasterMock.warn).toHaveBeenCalledWith('::LhdnSubmissionSkipped');
     expect(toasterMock.success).not.toHaveBeenCalled();
 
-    eInvoiceMock.submitConsolidated.mockReturnValueOnce(of({ status: 'Rejected' }));
+    eInvoiceMock.submitConsolidated.mockReturnValueOnce(of({ status: 'Rejected', reason: 'Buyer TIN mismatch' }));
     comp.submitConsolidatedToLhdn(consol);
-    expect(toasterMock.error).toHaveBeenCalledWith('::LhdnSubmissionStatusValue', undefined, { messageLocalizationParams: ['Rejected'] });
+    expect(toasterMock.error).toHaveBeenCalledWith('Buyer TIN mismatch');
 
     eInvoiceMock.submitConsolidated.mockReturnValueOnce(of({ status: 'Valid' }));
     comp.submitConsolidatedToLhdn(consol);
-    expect(toasterMock.success).toHaveBeenCalledWith('::LhdnSubmissionStatusValue', undefined, { messageLocalizationParams: ['Valid'] });
+    expect(toasterMock.success).toHaveBeenCalledWith('::LhdnSubmissionValidated');
 
     comp.candidates.set([
       { invoiceId: 'i1', invoiceNumber: 'SI-1', grandTotal: 100, isEligible: true, customerId: 'c1', customerName: 'A', issueDate: '2026-08-01', itemCount: 1, currencyCode: 'SGD' },

@@ -518,7 +518,7 @@ describe('SalesInvoiceDetailComponent Logic', () => {
           .mockReturnValueOnce(of({ status: 'Rejected', reason: 'Invalid Buyer TIN' }))
           .mockReturnValueOnce(of({ status: 'Accepted' })),
       };
-      const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
+      const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() };
       const injector = Injector.create({
         providers: [
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'si-1' } } } },
@@ -558,7 +558,22 @@ describe('SalesInvoiceDetailComponent Logic', () => {
       expect(toasterMock.success).not.toHaveBeenCalled();
 
       comp.onWorkflowAction('submitLhdn');
-      expect(toasterMock.success).toHaveBeenCalledWith('::LhdnSubmissionSuccessful');
+      expect(toasterMock.info).toHaveBeenCalledWith('::LhdnSubmissionAwaitingValidation');
+      expect(toasterMock.success).not.toHaveBeenCalled();
+    });
+
+    it('offers only LHDN actions and cancel on a document that exists for LHDN only', () => {
+      const { comp } = createComponent();
+      const names = () => comp.workflowActions.map(a => a.name);
+
+      comp.invoice = { id: 'si-1', status: 'Submitted', isEInvoiceOnly: true, eInvoiceStatus: 'NotSubmitted' } as any;
+      expect(names()).toEqual(['submitLhdn', 'cancel']);
+
+      comp.invoice = { id: 'si-1', status: 'Submitted', isEInvoiceOnly: true, eInvoiceStatus: 'InProgress' } as any;
+      expect(names()).toEqual(['refreshLhdn', 'cancel']);
+
+      comp.invoice = { id: 'si-1', status: 'Submitted' } as any;
+      expect(names()).toContain('post');
     });
 
     it('reloads only after submit is done, and can submit again after a refusal', () => {

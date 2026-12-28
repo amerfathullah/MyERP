@@ -245,6 +245,7 @@ public static class MyERPDomainErrorCodes
     public const string EInvoiceConsolidationAlreadyConsolidated = "MyERP:EInvoice:00013";
     public const string EInvoiceConsolidationB2BNotAllowed = "MyERP:EInvoice:00014";
     public const string EInvoiceAllItemsExceedConsolidationThreshold = "MyERP:EInvoice:00015";
+    public const string EInvoiceOnlyDocument = "MyERP:EInvoice:00016";
 
     // Purchasing — Buying Controller Validations
     public const string PostingDateBeforePODate = "MyERP:04011";

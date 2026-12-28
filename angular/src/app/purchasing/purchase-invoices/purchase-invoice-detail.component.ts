@@ -1,3 +1,4 @@
+import { notifyLhdnSubmission } from '../../shared/utils/lhdn-submission.util';
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PageModule } from '@abp/ng.components/page';
@@ -390,17 +391,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
       isExplicitManualSubmission: true,
     }).subscribe({
       next: (submission: any) => {
-        if (!submission?.status || submission.status === 'NotSubmitted') {
-          this.toaster.warn('::LhdnSubmissionSkipped');
-        } else if (
-          submission.status === 'Rejected' ||
-          submission.status === 'Invalid' ||
-          submission.status === 'Failed'
-        ) {
-          this.toaster.error(submission.reason || '::LhdnSubmissionFailed');
-        } else {
-          this.toaster.success('::SuccessfullySubmittedToLhdn');
-        }
+        notifyLhdnSubmission(this.toaster, submission);
         this.reloadAfterAction();
       },
       error: (err: any) => {

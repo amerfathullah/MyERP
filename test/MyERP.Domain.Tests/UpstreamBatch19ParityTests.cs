@@ -55,7 +55,7 @@ public class UpstreamBatch19ParityTests
         SalesInvoice? savedConsolidatedInvoice = null;
         await invoiceRepo.InsertAsync(Arg.Do<SalesInvoice>(si => savedConsolidatedInvoice = si));
 
-        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen);
+        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
         var result = await service.ConsolidateInvoicesAsync(new List<Guid> { inv1.Id, inv2.Id }, CompanyId);
 
         result.ShouldNotBeEmpty();
@@ -93,7 +93,7 @@ public class UpstreamBatch19ParityTests
         var insertedInvoices = new List<SalesInvoice>();
         await invoiceRepo.InsertAsync(Arg.Do<SalesInvoice>(si => insertedInvoices.Add(si)));
 
-        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen);
+        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
         var result = await service.ConsolidateInvoicesAsync(new List<Guid> { inv1.Id, inv2.Id }, CompanyId);
 
         result.Count.ShouldBe(2); // 1 single split invoice + 1 consolidated invoice for remainder
@@ -150,7 +150,7 @@ public class UpstreamBatch19ParityTests
         var inserted = new List<SalesInvoice>();
         await invoiceRepo.InsertAsync(Arg.Do<SalesInvoice>(si => inserted.Add(si)));
 
-        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen);
+        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
         var result = await service.ConsolidateInvoicesAsync(new List<Guid> { inv1.Id, inv2.Id }, CompanyId);
 
         result.Count.ShouldBe(2);
@@ -188,7 +188,7 @@ public class UpstreamBatch19ParityTests
             .Returns(Task.FromResult(invoices.AsQueryable()));
         customerRepo.GetQueryableAsync().Returns(Task.FromResult(new List<Customer>().AsQueryable()));
 
-        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen);
+        var service = new EInvoiceConsolidationService(invoiceRepo, consolRepo, customerRepo, guidGen, new MyERP.EInvoice.SequentialDocumentNumberGenerator());
         var ex = await Should.ThrowAsync<BusinessException>(async () =>
             await service.ConsolidateInvoicesAsync(new List<Guid> { inv1.Id, inv2.Id }, CompanyId));
 

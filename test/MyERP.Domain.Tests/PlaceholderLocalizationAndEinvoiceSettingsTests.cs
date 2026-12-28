@@ -133,7 +133,7 @@ public class PlaceholderLocalizationAndEinvoiceSettingsTests
             Guid.NewGuid(), CompanyId,
             "SalesInvoice", Guid.NewGuid());
         submission.MarkAccepted(Guid.NewGuid().ToString(), "docUuid", "longIdValue", null, null);
-        Assert.Equal("Valid", submission.Status);
+        Assert.Equal("Submitted", submission.Status); // LHDN validates afterwards
     }
 
     [Fact]

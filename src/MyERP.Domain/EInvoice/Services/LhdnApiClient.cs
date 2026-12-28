@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Volo.Abp.DependencyInjection;
 
 namespace MyERP.EInvoice.Services;
@@ -21,19 +22,23 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<LhdnApiClient> _logger;
 
-    private const string SandboxBaseUrl = "https://preprod-api.myinvois.hasil.gov.my";
-    private const string ProductionBaseUrl = "https://api.myinvois.hasil.gov.my";
+    private readonly LhdnApiOptions _options;
+
     private const string SandboxPortalBaseUrl = "https://preprod.myinvois.hasil.gov.my";
     private const string ProductionPortalBaseUrl = "https://myinvois.hasil.gov.my";
 
-    public LhdnApiClient(IHttpClientFactory httpClientFactory, ILogger<LhdnApiClient> logger)
+    public LhdnApiClient(
+        IHttpClientFactory httpClientFactory,
+        ILogger<LhdnApiClient> logger,
+        IOptions<LhdnApiOptions>? options = null)
     {
+        _options = options?.Value ?? new LhdnApiOptions();
         _httpClientFactory = httpClientFactory;
         _logger = logger;
     }
 
     private string GetBaseUrl(LhdnEnvironment environment) =>
-        environment == LhdnEnvironment.Production ? ProductionBaseUrl : SandboxBaseUrl;
+        (environment == LhdnEnvironment.Production ? _options.ProductionBaseUrl : _options.SandboxBaseUrl).TrimEnd('/');
 
     /// <summary>
     /// Builds the official LHDN MyInvois QR verification URL when both DocumentUuid and LongId are available.
@@ -50,7 +55,7 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
 
     public async Task<string> GetAccessTokenAsync(string clientId, string clientSecret, LhdnEnvironment environment)
     {
-        var client = _httpClientFactory.CreateClient("LhdnApi");
+        var client = _httpClientFactory.CreateClient(LhdnApiOptions.HttpClientName);
         var url = $"{GetBaseUrl(environment)}/connect/token";
 
         var content = new FormUrlEncodedContent(new[]
@@ -127,7 +132,7 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
 
     public async Task<LhdnSubmissionResponse> SubmitDocumentAsync(string accessToken, string xmlDocument, LhdnEnvironment environment)
     {
-        var client = _httpClientFactory.CreateClient("LhdnApi");
+        var client = _httpClientFactory.CreateClient(LhdnApiOptions.HttpClientName);
         var url = $"{GetBaseUrl(environment)}/api/v1.0/documentsubmissions";
 
         var payloadJson = BuildSubmissionPayloadJson(xmlDocument);
@@ -234,7 +239,7 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
 
     public async Task<LhdnStatusResponse> GetDocumentStatusAsync(string accessToken, string submissionUid, LhdnEnvironment environment)
     {
-        var client = _httpClientFactory.CreateClient("LhdnApi");
+        var client = _httpClientFactory.CreateClient(LhdnApiOptions.HttpClientName);
         var url = $"{GetBaseUrl(environment)}/api/v1.0/documentsubmissions/{submissionUid}";
 
         var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -299,7 +304,7 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
 
     public async Task<LhdnCancelResponse> CancelDocumentAsync(string accessToken, string documentUuid, string reason, LhdnEnvironment environment)
     {
-        var client = _httpClientFactory.CreateClient("LhdnApi");
+        var client = _httpClientFactory.CreateClient(LhdnApiOptions.HttpClientName);
         var url = $"{GetBaseUrl(environment)}/api/v1.0/documents/state/{documentUuid}/state";
 
         // Per myinvois cancel_doc.py:94 — default reason when blank
@@ -324,7 +329,7 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
     public async Task<LhdnTaxpayerSearchResponse> SearchTaxpayerAsync(
         string accessToken, string? idType, string? idValue, LhdnEnvironment environment, string? taxpayerName = null)
     {
-        var client = _httpClientFactory.CreateClient("LhdnApi");
+        var client = _httpClientFactory.CreateClient(LhdnApiOptions.HttpClientName);
         string url;
         if (!string.IsNullOrWhiteSpace(idType) && !string.IsNullOrWhiteSpace(idValue))
         {

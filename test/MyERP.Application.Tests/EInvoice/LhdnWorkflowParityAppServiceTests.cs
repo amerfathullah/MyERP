@@ -56,7 +56,7 @@ public abstract class LhdnWorkflowParityAppServiceTests<TStartupModule> : MyERPA
                 new InvoiceDocumentBuilder(),
                 new InvoiceDocumentSigner(),
                 new EInvoiceValidationService(companyRepo, customerRepo, supplierRepo, siRepo, piRepo, consRepo),
-                new EInvoiceConsolidationService(siRepo, consRepo, customerRepo, GetRequiredService<IGuidGenerator>()),
+                new EInvoiceConsolidationService(siRepo, consRepo, customerRepo, GetRequiredService<IGuidGenerator>(), new MyERP.EInvoice.SequentialDocumentNumberGenerator()),
                 new TaxpayerValidationService(mockLhdn, mockSettings),
                 subRepo, consRepo, logRepo, siRepo, piRepo, customerRepo, supplierRepo, companyRepo, mockSettings, itemRepo)
             {

@@ -383,7 +383,7 @@ describe('PurchaseInvoiceDetailComponent', () => {
           .mockReturnValueOnce(of({ status: 'Rejected', reason: 'Invalid Supplier TIN' }))
           .mockReturnValueOnce(of({ status: 'Accepted' })),
       };
-      const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
+      const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() };
       const injector = Injector.create({
         providers: [
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pi-1' } } } },
@@ -421,7 +421,8 @@ describe('PurchaseInvoiceDetailComponent', () => {
       expect(toasterMock.success).not.toHaveBeenCalled();
 
       comp.onWorkflowAction('submitLhdn');
-      expect(toasterMock.success).toHaveBeenCalledWith('::SuccessfullySubmittedToLhdn');
+      expect(toasterMock.info).toHaveBeenCalledWith('::LhdnSubmissionAwaitingValidation');
+      expect(toasterMock.success).not.toHaveBeenCalled();
     });
   });
 });

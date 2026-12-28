@@ -107,6 +107,10 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 // Per MyInvois commit d9adf36: Skip submission if IsSubmitToLhdn is unchecked in automatic hooks.
                 return new EInvoiceSubmissionDto { Status = "NotSubmitted" };
             }
+            // The consolidated document has its own buyer block, period and classification code.
+            if (invoice.IsEInvoiceOnly && invoice.IsConsolidated)
+                return await SubmitConsolidatedAsync(input);
+
             await _validationService.EnsureValidForSubmissionAsync(invoice, input.CompanyId);
         }
         else if (input.SourceDocumentType == "PurchaseInvoice")
@@ -330,7 +334,10 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             };
         }).ToList();
 
-        var prepaidTotal = Math.Max(0m, invoice.TotalAdvance) + Math.Max(0m, invoice.AmountPaid);
+        // An e-Invoice-only document is marked settled to keep it out of receivables; nobody prepaid it.
+        var prepaidTotal = invoice.IsEInvoiceOnly
+            ? 0m
+            : Math.Max(0m, invoice.TotalAdvance) + Math.Max(0m, invoice.AmountPaid);
 
         var buyerParty = invoice.IsConsolidated
             ? new EInvoicePartyData
@@ -966,6 +973,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 .WithData("requestedCompany", input.CompanyId);
         }
 
+        // A line above RM 10,000 was split off precisely because it may not go out as consolidated: it needs
+        // the individual document with its own buyer and classification code (consolidate_invoice.py:829).
+        if (invoice.IsEInvoiceOnly && !invoice.IsConsolidated)
+            return await SubmitAsync(input);
+
         // Build document with generic buyer for walk-in POS customers
         var company = await _companyRepository.GetAsync(input.CompanyId);
         if (!company.EnableLhdnInvoice)
@@ -990,6 +1002,10 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         if (invoice.EInvoiceStatus == Sales.EInvoiceStatus.Pending)
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
                 .WithData("reason", "Consolidated invoice already has a Pending LHDN e-Invoice submission awaiting validation and cannot be resubmitted.");
+
+        if (invoice.IsEInvoiceOnly && invoice.EInvoiceStatus == Sales.EInvoiceStatus.Cancelled)
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "This consolidated e-Invoice was cancelled at LHDN and its original invoices were released. Consolidate them again instead.");
 
         if (invoice.ConsolidatedSalesInvoiceId.HasValue)
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
@@ -1851,6 +1867,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                                            !x.IsReturn &&
                                            !x.IsDebitNote &&
                                            !x.IsConsolidated &&
+                                           !x.IsEInvoiceOnly &&
                                            !x.ConsolidatedSalesInvoiceId.HasValue);
 
         var allSalesQuery = await _salesInvoiceRepository.GetQueryableAsync();

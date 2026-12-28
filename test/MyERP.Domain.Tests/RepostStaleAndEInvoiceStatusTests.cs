@@ -81,7 +81,7 @@ public class RepostStaleAndEInvoiceStatusTests
 
         submission.MarkAccepted("sub-uid-001", uuid, longId, qrUrl, null);
 
-        Assert.Equal("Valid", submission.Status); // LHDN "Accepted" maps to entity "Valid"
+        Assert.Equal("Submitted", submission.Status); // accepted is not validated yet
         Assert.Equal("sub-uid-001", submission.SubmissionUid);
         Assert.Equal(uuid, submission.DocumentUuid);
         Assert.Equal(longId, submission.LongId);

@@ -269,7 +269,7 @@ public class LhdnWorkflowAndSyncParityTests
             new InvoiceDocumentBuilder(),
             new InvoiceDocumentSigner(),
             new EInvoiceValidationService(companyRepo, custRepo, suppRepo, siRepo, piRepo, consRepo),
-            new EInvoiceConsolidationService(siRepo, consRepo, custRepo, Substitute.For<Volo.Abp.Guids.IGuidGenerator>()),
+            new EInvoiceConsolidationService(siRepo, consRepo, custRepo, Substitute.For<Volo.Abp.Guids.IGuidGenerator>(), new MyERP.EInvoice.SequentialDocumentNumberGenerator()),
             new TaxpayerValidationService(apiClient, settingProvider),
             subRepo, consRepo, logRepo, siRepo, piRepo, custRepo, suppRepo, companyRepo, settingProvider);
 

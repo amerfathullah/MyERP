@@ -16,6 +16,42 @@ public static class EInvoiceConsts
     public const int MaxClassificationCodeLength = 10;
     public const int MaxClassificationInputLength = 200;
 
+    public const string ValidStatus = "Valid";
+    public const string InvalidStatus = "Invalid";
+    public const string SubmittedStatus = "Submitted";
+    public const string InProgressStatus = "InProgress";
+    public const string CancelledStatus = "Cancelled";
+    public const string RejectedStatus = "Rejected";
+
+    /// <summary>Not an LHDN status: the request to LHDN got no usable answer.</summary>
+    public const string FailedStatus = "Failed";
+
+    /// <summary>Statuses LHDN has not decided on yet; these are the ones worth polling.</summary>
+    public static readonly string[] AwaitingValidationStatuses =
+        { "Pending", SubmittedStatus, "Accepted", InProgressStatus, "In Progress" };
+
+    /// <summary>
+    /// LHDN spells the same status differently per field ("Valid" in documentSummary, "valid" or "in progress"
+    /// in overallStatus). Returns the spelling stored and filtered on in MyERP; unknown values pass through trimmed.
+    /// </summary>
+    public static string NormalizeStatus(string? status)
+    {
+        if (string.IsNullOrWhiteSpace(status))
+            return "Unknown";
+
+        var trimmed = status.Trim();
+        return trimmed.Replace(" ", string.Empty).ToUpperInvariant() switch
+        {
+            "VALID" => ValidStatus,
+            "INVALID" => InvalidStatus,
+            "SUBMITTED" => SubmittedStatus,
+            "INPROGRESS" => InProgressStatus,
+            "CANCELLED" => CancelledStatus,
+            "REJECTED" => RejectedStatus,
+            _ => trimmed,
+        };
+    }
+
     /// <summary>Generic buyer TIN for Malaysian general public / walk-in consumers without individual TIN.</summary>
     public const string GenericBuyerTin = "EI00000000020";
 

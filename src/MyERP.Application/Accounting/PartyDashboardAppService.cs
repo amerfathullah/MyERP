@@ -46,7 +46,7 @@ public class PartyDashboardAppService : MyERPAppService, IPartyDashboardAppServi
         // so the user only sees invoices for companies they have access to.
         var query = await _salesInvoiceRepository.GetQueryableAsync();
         var invoices = query
-            .Where(x => x.CustomerId == customerId && (x.Status == DocumentStatus.Submitted || x.Status == DocumentStatus.Posted))
+            .Where(x => x.CustomerId == customerId && !x.IsEInvoiceOnly && (x.Status == DocumentStatus.Submitted || x.Status == DocumentStatus.Posted))
             .ToList();
 
         var thisYear = DateTime.Today.Year;

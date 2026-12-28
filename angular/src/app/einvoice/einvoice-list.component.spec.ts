@@ -96,8 +96,9 @@ describe('EInvoiceListComponent', () => {
         items: [
           { id: 'sub-a', companyId: 'comp-a', status: 'Valid' },
           { id: 'sub-b', companyId: 'comp-b', status: 'Invalid' },
+          { id: 'sub-c', companyId: 'comp-a', status: 'InProgress' },
         ],
-        totalCount: 2,
+        totalCount: 3,
       })),
       getStatus: vi.fn().mockReturnValue(throwError(() => ({
         error: { error: { data: { detail: 'LHDN token expired' }, message: 'Failed' } },
@@ -116,8 +117,9 @@ describe('EInvoiceListComponent', () => {
     const comp = runInInjectionContext(injector, () => new EInvoiceListComponent());
     comp.ngOnInit();
 
-    expect(comp.filtered().map(i => i.id)).toEqual(['sub-a']);
-    expect(comp.scopedTotalCount()).toBe(1);
+    expect(comp.filtered().map(i => i.id)).toEqual(['sub-a', 'sub-c']);
+    expect(comp.scopedTotalCount()).toBe(2);
+    expect(comp.awaitingCount()).toBe(1);
     expect(comp.validCount()).toBe(1);
     expect(comp.invalidCount()).toBe(0);
 

@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using Volo.Abp.Identity;
 using Volo.Abp.ObjectExtending;
+using Volo.Abp.SettingManagement;
 using Volo.Abp.Threading;
 
 namespace MyERP;
@@ -33,6 +34,10 @@ public static class MyERPModuleExtensionConfigurator
          *
          * If you are using EF Core, you will need to run the add-migration command after your changes.
          */
+
+        // The default 2048 cannot hold the LHDN signing certificate: a PFX with its chain is several KB
+        // before Base64 and setting encryption.
+        SettingConsts.MaxValueLengthValue = 65536;
     }
 
     private static void ConfigureExtraProperties()
