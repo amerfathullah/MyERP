@@ -130,6 +130,33 @@ export class QualityManagementService {
   
 
   
+  deleteAction = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, void>({
+      method: 'DELETE',
+      url: `/api/app/quality-management/${id}/action`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  deleteFeedback = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, void>({
+      method: 'DELETE',
+      url: `/api/app/quality-management/${id}/feedback`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  deleteFeedbackTemplate = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, void>({
+      method: 'DELETE',
+      url: `/api/app/quality-management/${id}/feedback-template`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   deleteGoal = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, void>({
       method: 'DELETE',
@@ -139,10 +166,28 @@ export class QualityManagementService {
   
 
   
+  deleteMeeting = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, void>({
+      method: 'DELETE',
+      url: `/api/app/quality-management/${id}/meeting`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   deleteProcedure = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, void>({
       method: 'DELETE',
       url: `/api/app/quality-management/${id}/procedure`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  deleteReview = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, void>({
+      method: 'DELETE',
+      url: `/api/app/quality-management/${id}/review`,
     },
       { apiName: this.apiName,...config });
   
@@ -348,6 +393,26 @@ export class QualityManagementService {
   
 
   
+  reopenAction = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, QualityActionDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/quality-management/${id}/reopen-action`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  reopenMeeting = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, QualityMeetingDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/quality-management/${id}/reopen-meeting`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   resolveAction = (id: string, input: ResolveQualityActionDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, QualityActionDto>({
       method: 'POST',
@@ -381,11 +446,44 @@ export class QualityManagementService {
   
 
   
+  updateFeedback = (id: string, input: CreateQualityFeedbackDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, QualityFeedbackDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/quality-management/${id}/feedback`,
+      body: input,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  updateFeedbackTemplate = (id: string, input: CreateUpdateQualityFeedbackTemplateDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, QualityFeedbackTemplateDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/quality-management/${id}/feedback-template`,
+      body: input,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   updateGoal = (id: string, input: CreateUpdateQualityGoalDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, QualityGoalDto>({
       method: 'PUT',
       headers: { Accept: 'application/json' },
       url: `/api/app/quality-management/${id}/goal`,
+      body: input,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  updateMeeting = (id: string, input: CreateUpdateQualityMeetingDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, QualityMeetingDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/quality-management/${id}/meeting`,
       body: input,
     },
       { apiName: this.apiName,...config });
@@ -408,6 +506,17 @@ export class QualityManagementService {
       method: 'PUT',
       headers: { Accept: 'application/json' },
       url: `/api/app/quality-management/${id}/procedure`,
+      body: input,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  updateReview = (id: string, input: CreateQualityReviewDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, QualityReviewDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/quality-management/${id}/review`,
       body: input,
     },
       { apiName: this.apiName,...config });

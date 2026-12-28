@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import type { QualityFeedbackTemplateDto } from '../../proxy/inventory/models';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -37,13 +37,26 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   <tr>
                     <th>{{ '::Name' | abpLocalization }}</th>
                     <th>{{ '::Parameters' | abpLocalization }}</th>
+                    <th class="text-end">{{ '::Actions' | abpLocalization }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (t of templates; track t.id) {
                     <tr>
-                      <td class="fw-semibold">{{ t.templateName }}</td>
-                      <td>{{ (t.parameters ?? []).length }}</td>
+                      <td class="fw-semibold">
+                        <a [routerLink]="['/inventory/quality-feedback-templates', t.id]">{{ t.templateName }}</a>
+                      </td>
+                      <td><span class="badge bg-secondary">{{ (t.parameters ?? []).length }}</span></td>
+                      <td class="text-end">
+                        <div class="btn-group btn-group-sm">
+                          <a class="btn btn-outline-primary" [routerLink]="['/inventory/quality-feedback-templates', t.id]">
+                            <i class="fa fa-edit"></i>
+                          </a>
+                          <button type="button" class="btn btn-outline-danger" (click)="delete(t)">
+                            <i class="fa fa-trash"></i>
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   }
                 </tbody>
@@ -62,6 +75,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 })
 export class QualityFeedbackTemplateListComponent implements OnInit {
   private service = inject(QualityManagementService);
+  private confirmation = inject(ConfirmationService, { optional: true });
   private toaster = inject(ToasterService);
 
   templates: QualityFeedbackTemplateDto[] = [];
@@ -80,6 +94,22 @@ export class QualityFeedbackTemplateListComponent implements OnInit {
       next: (res) => { this.templates = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
       error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.isLoading = false; },
     });
+  }
+
+  delete(t: QualityFeedbackTemplateDto) {
+    const run = () => {
+      this.service.deleteFeedbackTemplate(t.id!).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyDeleted'); this.load(); },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
+      });
+    };
+    if (this.confirmation) {
+      this.confirmation.warn('::AreYouSureToDelete', '::AreYouSure').subscribe((status) => {
+        if (status === Confirmation.Status.confirm) run();
+      });
+      return;
+    }
+    run();
   }
 
   onPageChange(e: PageEvent) {

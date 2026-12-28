@@ -25,7 +25,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
             <div class="row g-3 mb-3">
               <div class="col-md-6">
                 <label class="form-label">{{ '::QualityGoal' | abpLocalization }} *</label>
-                <select class="form-select form-select-sm" formControlName="qualityGoalId">
+                <select class="form-select form-select-sm" formControlName="qualityGoalId" (change)="onGoalChange()">
                   <option value="">{{ '::Select' | abpLocalization }}</option>
                   @for (goal of goalStore.entities(); track goal.id) {
                     <option [value]="goal.id">{{ goal.name }}</option>
@@ -43,8 +43,8 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
               <div class="col-md-6">
                 <label class="form-label">{{ '::Status' | abpLocalization }}</label>
                 <div>
-                  <span class="badge py-2 px-3" [ngClass]="getStatusBadgeClass($safeNavigationMigration(form.get('status')?.value))">
-                    {{ getStatusLabel($safeNavigationMigration(form.get('status')?.value)) }}
+                  <span class="badge py-2 px-3" [ngClass]="getStatusBadgeClass(form.get('status')?.value)">
+                    {{ getStatusLabel(form.get('status')?.value) }}
                   </span>
                 </div>
               </div>
@@ -87,9 +87,9 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
                         </td>
                         <td>
                           <select class="form-select form-select-sm" formControlName="status">
-                            <option [value]="QualityReviewStatus.Open">Open</option>
-                            <option [value]="QualityReviewStatus.Passed">Passed</option>
-                            <option [value]="QualityReviewStatus.Failed">Failed</option>
+                            <option [ngValue]="QualityReviewStatus.Open">Open</option>
+                            <option [ngValue]="QualityReviewStatus.Passed">Passed</option>
+                            <option [ngValue]="QualityReviewStatus.Failed">Failed</option>
                           </select>
                         </td>
                         <td class="text-center">
@@ -210,13 +210,41 @@ export class QualityReviewFormComponent implements OnInit {
     this.objectivesArray.removeAt(index);
   }
 
+  onGoalChange() {
+    const goalId = this.form.get('qualityGoalId')?.value;
+    if (!goalId || this.objectivesArray.length > 0) return;
+    const goal = this.goalStore.entities().find((g) => g.id === goalId);
+    if (!goal?.objectives?.length) return;
+    goal.objectives.forEach((obj) => {
+      this.objectivesArray.push(
+        this.fb.group({
+          objective: [obj.objective ?? '', Validators.required],
+          target: [obj.target ?? 0, Validators.required],
+          actual: [null],
+          status: [QualityReviewStatus.Open],
+        })
+      );
+    });
+  }
+
   save() {
     if (this.form.invalid) return;
 
     const val = this.form.value;
+    const payload = {
+      ...val,
+      objectives: (val.objectives ?? []).map((o: any) => ({
+        ...o,
+        status: Number(o.status ?? QualityReviewStatus.Open),
+      })),
+    };
     const onSuccess = () => this.router.navigate(['/inventory/quality-reviews']);
 
-    this.store.create({ input: val, onSuccess });
+    if (this.isEdit && this.id) {
+      this.store.update({ id: this.id, input: payload, onSuccess });
+    } else {
+      this.store.create({ input: payload, onSuccess });
+    }
   }
 
   canAutoEvaluate(): boolean {

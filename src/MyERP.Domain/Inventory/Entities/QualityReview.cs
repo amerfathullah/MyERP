@@ -77,23 +77,17 @@ public class QualityReview : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void EvaluateStatus()
     {
-        if (_objectives.Count == 0)
+        // Per ERPNext quality_review.py set_status():
+        // Open if no objectives or any objective is still Open; else Failed if any Failed; else Passed.
+        if (_objectives.Count == 0 || _objectives.Any(o => o.Status != QualityReviewStatus.Passed && o.Status != QualityReviewStatus.Failed))
         {
+            Status = QualityReviewStatus.Open;
             return;
         }
 
-        if (_objectives.Any(o => o.Status == QualityReviewStatus.Failed))
-        {
-            Status = QualityReviewStatus.Failed;
-        }
-        else if (_objectives.All(o => o.Status == QualityReviewStatus.Passed))
-        {
-            Status = QualityReviewStatus.Passed;
-        }
-        else
-        {
-            Status = QualityReviewStatus.Open;
-        }
+        Status = _objectives.Any(o => o.Status == QualityReviewStatus.Failed)
+            ? QualityReviewStatus.Failed
+            : QualityReviewStatus.Passed;
     }
 }
 

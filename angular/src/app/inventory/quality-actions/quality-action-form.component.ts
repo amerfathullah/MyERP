@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, ActivatedRoute, RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import { QualityActionStatus } from '../../proxy/inventory/quality-action-status.enum';
 import { QualityActionType } from '../../proxy/inventory/quality-action-type.enum';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
@@ -24,8 +25,8 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <div class="col-md-6">
                 <label class="form-label">{{ '::Type' | abpLocalization }} *</label>
                 <select class="form-select form-select-sm" formControlName="actionType">
-                  <option [value]="QualityActionType.Corrective">Corrective</option>
-                  <option [value]="QualityActionType.Preventive">Preventive</option>
+                  <option [ngValue]="QualityActionType.Corrective">Corrective</option>
+                  <option [ngValue]="QualityActionType.Preventive">Preventive</option>
                 </select>
               </div>
               <div class="col-md-6">
@@ -46,6 +47,50 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               </div>
             </div>
 
+            <!-- Resolutions Child Table (ERPNext Quality Action Resolutions roll-up) -->
+            <div class="card bg-light mb-3">
+              <div class="card-header d-flex justify-content-between align-items-center py-2">
+                <span class="fw-semibold">{{ '::Resolutions' | abpLocalization }}</span>
+                <button type="button" class="btn btn-outline-primary btn-sm" (click)="addResolution()">
+                  <i class="fa fa-plus me-1"></i>{{ '::Add' | abpLocalization }}
+                </button>
+              </div>
+              <div class="card-body p-0">
+                <table class="table table-sm mb-0">
+                  <thead>
+                    <tr>
+                      <th>{{ '::Problem' | abpLocalization }} *</th>
+                      <th>{{ '::ResolutionDetails' | abpLocalization }} *</th>
+                      <th style="width: 140px">{{ '::Status' | abpLocalization }}</th>
+                      <th style="width: 60px"></th>
+                    </tr>
+                  </thead>
+                  <tbody formArrayName="resolutions">
+                    @for (row of resolutionsArray.controls; track row; let i = $index) {
+                      <tr [formGroupName]="i">
+                        <td><input type="text" class="form-control form-control-sm" formControlName="problem" /></td>
+                        <td><input type="text" class="form-control form-control-sm" formControlName="resolutionDetails" /></td>
+                        <td>
+                          <select class="form-select form-select-sm" formControlName="status">
+                            <option [ngValue]="QualityActionStatus.Open">Open</option>
+                            <option [ngValue]="QualityActionStatus.Resolved">Resolved</option>
+                            <option [ngValue]="QualityActionStatus.Closed">Closed</option>
+                          </select>
+                        </td>
+                        <td class="text-center">
+                          <button type="button" class="btn btn-outline-danger btn-sm" (click)="removeResolution(i)">
+                            <i class="fa fa-trash"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr><td colspan="4" class="text-center text-muted py-2">{{ '::NoData' | abpLocalization }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
             <div class="d-flex justify-content-between align-items-center">
               <div class="d-flex gap-2">
                 @if (isEdit && id && status !== QualityActionStatus.Closed) {
@@ -54,6 +99,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   </button>
                   <button type="button" class="btn btn-secondary btn-sm" (click)="close()">
                     <i class="fa fa-archive me-1"></i>Close
+                  </button>
+                }
+                @if (isEdit && id && status !== QualityActionStatus.Open) {
+                  <button type="button" class="btn btn-outline-warning btn-sm" (click)="reopen()">
+                    <i class="fa fa-undo me-1"></i>{{ '::Reopen' | abpLocalization }}
                   </button>
                 }
               </div>
@@ -76,6 +126,7 @@ export class QualityActionFormComponent implements OnInit {
   private readonly toaster = inject(ToasterService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly companyContext = inject(CompanyContextService, { optional: true });
 
   readonly QualityActionStatus = QualityActionStatus;
   readonly QualityActionType = QualityActionType;
@@ -86,27 +137,54 @@ export class QualityActionFormComponent implements OnInit {
   id: string | null = null;
   status: QualityActionStatus = QualityActionStatus.Open;
 
+  get resolutionsArray(): FormArray {
+    return this.form.get('resolutions') as FormArray;
+  }
+
   ngOnInit() {
+    const defaultCompanyId = this.companyContext?.currentCompanyId() ?? '00000000-0000-0000-0000-000000000000';
     this.form = this.fb.group({
-      companyId: ['00000000-0000-0000-0000-000000000000'],
+      companyId: [defaultCompanyId],
       actionType: [QualityActionType.Corrective, Validators.required],
       problemDescription: ['', Validators.required],
       resolution: [''],
+      resolutions: this.fb.array([]),
     });
 
     this.id = this.route.snapshot.paramMap.get('id');
     if (this.id && this.id !== 'new') {
       this.isEdit = true;
-      this.service.getAction(this.id).subscribe((res) => {
-        this.status = res.status ?? QualityActionStatus.Open;
-        this.form.patchValue({
-          companyId: res.companyId ?? '00000000-0000-0000-0000-000000000000',
-          actionType: res.actionType ?? QualityActionType.Corrective,
-          problemDescription: res.problemDescription ?? '',
-          resolution: res.resolution ?? '',
-        });
+      this.service.getAction(this.id).subscribe({
+        next: (res) => {
+          this.status = res.status ?? QualityActionStatus.Open;
+          this.form.patchValue({
+            companyId: res.companyId ?? defaultCompanyId,
+            actionType: res.actionType ?? QualityActionType.Corrective,
+            problemDescription: res.problemDescription ?? '',
+            resolution: res.resolution ?? '',
+          });
+          this.resolutionsArray.clear();
+          (res.resolutions ?? []).forEach((r) =>
+            this.addResolution(r.problem ?? '', r.resolutionDetails ?? '', r.status ?? QualityActionStatus.Open),
+          );
+        },
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
       });
     }
+  }
+
+  addResolution(problem = '', resolutionDetails = '', status: QualityActionStatus = QualityActionStatus.Open) {
+    this.resolutionsArray.push(
+      this.fb.group({
+        problem: [problem, Validators.required],
+        resolutionDetails: [resolutionDetails, Validators.required],
+        status: [status],
+      }),
+    );
+  }
+
+  removeResolution(index: number) {
+    this.resolutionsArray.removeAt(index);
   }
 
   save() {
@@ -114,10 +192,19 @@ export class QualityActionFormComponent implements OnInit {
 
     this.isSaving = true;
     const val = this.form.value;
+    const payload = {
+      ...val,
+      actionType: Number(val.actionType),
+      resolutions: (val.resolutions ?? []).map((r: any) => ({
+        problem: r.problem,
+        resolutionDetails: r.resolutionDetails,
+        status: Number(r.status ?? QualityActionStatus.Open),
+      })),
+    };
 
     const op = this.isEdit && this.id
-      ? this.service.updateAction(this.id, val)
-      : this.service.createAction(val);
+      ? this.service.updateAction(this.id, payload)
+      : this.service.createAction(payload);
 
     op.subscribe({
       next: () => {
@@ -139,17 +226,34 @@ export class QualityActionFormComponent implements OnInit {
       this.toaster.warn('::EnterResolutionTextFirst');
       return;
     }
-    this.service.resolveAction(this.id, { resolution: res }).subscribe(() => {
-      this.status = QualityActionStatus.Resolved;
-      this.toaster.success('::ActionMarkedAsResolved');
+    this.service.resolveAction(this.id, { resolution: res }).subscribe({
+      next: () => {
+        this.status = QualityActionStatus.Resolved;
+        this.toaster.success('::ActionMarkedAsResolved');
+      },
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   close() {
     if (!this.id) return;
-    this.service.closeAction(this.id).subscribe(() => {
-      this.status = QualityActionStatus.Closed;
-      this.toaster.success('::ActionClosed');
+    this.service.closeAction(this.id).subscribe({
+      next: () => {
+        this.status = QualityActionStatus.Closed;
+        this.toaster.success('::ActionClosed');
+      },
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
+  }
+
+  reopen() {
+    if (!this.id) return;
+    this.service.reopenAction(this.id).subscribe({
+      next: () => {
+        this.status = QualityActionStatus.Open;
+        this.toaster.success('::ActionReopened');
+      },
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 

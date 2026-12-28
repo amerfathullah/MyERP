@@ -4480,6 +4480,12 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.QualityFeedbacks.Create' },
   },
   {
+    path: 'inventory/quality-feedback-templates/:id',
+    loadComponent: () => import('./inventory/quality-feedback-templates/quality-feedback-template-form.component').then(c => c.QualityFeedbackTemplateFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    data: { requiredPolicy: 'MyERP.QualityFeedbacks.Edit' },
+  },
+  {
     path: 'inventory/quality-feedback',
     loadComponent: () => import('./inventory/quality-feedback/quality-feedback-list.component').then(c => c.QualityFeedbackListComponent),
     canActivate: [authGuard, permissionGuard],

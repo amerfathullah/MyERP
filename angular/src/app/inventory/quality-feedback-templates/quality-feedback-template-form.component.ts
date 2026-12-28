@@ -1,7 +1,7 @@
-import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -62,14 +62,30 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
     </abp-page>
   `,
 })
-export class QualityFeedbackTemplateFormComponent {
+export class QualityFeedbackTemplateFormComponent implements OnInit {
   private service = inject(QualityManagementService);
+  private route = inject(ActivatedRoute, { optional: true });
   private router = inject(Router);
   private toaster = inject(ToasterService);
 
+  id: string | null = null;
   templateName = '';
   parameters: string[] = [];
   saving = false;
+
+  ngOnInit() {
+    const paramId = this.route?.snapshot.paramMap.get('id');
+    if (paramId && paramId !== 'new') {
+      this.id = paramId;
+      this.service.getFeedbackTemplate(paramId).subscribe({
+        next: (res) => {
+          this.templateName = res.templateName ?? '';
+          this.parameters = (res.parameters ?? []).map((p) => p.parameter ?? '').filter((p) => !!p);
+        },
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
+      });
+    }
+  }
 
   save() {
     if (!this.templateName) return;
@@ -78,8 +94,15 @@ export class QualityFeedbackTemplateFormComponent {
       templateName: this.templateName,
       parameters: this.parameters.filter((p) => !!p),
     };
-    this.service.createFeedbackTemplate(input).subscribe({
-      next: () => this.router.navigate(['/inventory/quality-feedback-templates']),
+    const req$ = this.id
+      ? this.service.updateFeedbackTemplate(this.id, input)
+      : this.service.createFeedbackTemplate(input);
+
+    req$.subscribe({
+      next: () => {
+        this.toaster.success(this.id ? '::SuccessfullyUpdated' : '::SuccessfullyCreated');
+        this.router.navigate(['/inventory/quality-feedback-templates']);
+      },
       error: (err) => {
         this.saving = false;
         this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveQualityFeedbackTemplate'));

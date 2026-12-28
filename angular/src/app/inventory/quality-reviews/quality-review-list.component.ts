@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
+import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
 import { QualityReviewStore } from '../store/quality-review.store';
 import { QualityReviewStatus } from '../../proxy/inventory/quality-review-status.enum';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -68,9 +69,14 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
                       </td>
                       <td class="text-truncate" style="max-width: 250px">{{ review.notes ?? '-' }}</td>
                       <td class="text-end">
-                        <a [routerLink]="['/inventory/quality-reviews', review.id]" class="btn btn-outline-secondary btn-sm">
-                          <i class="fa fa-eye"></i>
-                        </a>
+                        <div class="btn-group btn-group-sm">
+                          <a [routerLink]="['/inventory/quality-reviews', review.id]" class="btn btn-outline-secondary">
+                            <i class="fa fa-eye"></i>
+                          </a>
+                          <button type="button" class="btn btn-outline-danger" (click)="deleteReview(review.id!)">
+                            <i class="fa fa-trash"></i>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   }
@@ -94,6 +100,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 })
 export class QualityReviewListComponent implements OnInit {
   protected readonly store = inject(QualityReviewStore);
+  private readonly confirmation = inject(ConfirmationService, { optional: true });
   readonly QualityReviewStatus = QualityReviewStatus;
 
   currentPage = 0;
@@ -120,6 +127,17 @@ export class QualityReviewListComponent implements OnInit {
     this.currentPage = event.pageIndex;
     this.pageSize = event.pageSize;
     this.loadReviews();
+  }
+
+  deleteReview(id: string) {
+    const run = () => this.store.delete({ id });
+    if (this.confirmation) {
+      this.confirmation.warn('::AreYouSureToDelete', '::AreYouSure').subscribe((status) => {
+        if (status === Confirmation.Status.confirm) run();
+      });
+      return;
+    }
+    run();
   }
 
   filteredReviews() {

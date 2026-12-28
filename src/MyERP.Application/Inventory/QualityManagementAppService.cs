@@ -170,17 +170,74 @@ public class QualityManagementAppService : MyERPAppService, IQualityManagementAp
     [Authorize(MyERPPermissions.QualityReviews.Create)]
     public async Task<QualityReviewDto> CreateReviewAsync(CreateQualityReviewDto input)
     {
+        var goal = await _goalRepository.FindAsync(input.QualityGoalId)
+            ?? throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound)
+                .WithData("detail", "Selected Quality Goal does not exist.");
+
         var entity = new QualityReview(GuidGenerator.Create(), input.QualityGoalId, input.ReviewDate, CurrentTenant.Id)
         {
-            ProcedureId = input.ProcedureId,
+            ProcedureId = input.ProcedureId ?? goal.ProcedureId,
             ActualValue = input.ActualValue,
             Notes = input.Notes,
             ReviewedByUserId = input.ReviewedByUserId
         };
 
-        if (input.Objectives != null && input.Objectives.Count > 0)
+        ApplyReviewObjectives(entity, goal, input.Objectives);
+
+        await _reviewRepository.InsertAsync(entity);
+        return new QualityReviewMapper().Map(entity);
+    }
+
+    [Authorize(MyERPPermissions.QualityReviews.Edit)]
+    public async Task<QualityReviewDto> UpdateReviewAsync(Guid id, CreateQualityReviewDto input)
+    {
+        var entity = await _reviewRepository.GetAsync(id);
+        var goal = await _goalRepository.FindAsync(input.QualityGoalId)
+            ?? throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound)
+                .WithData("detail", "Selected Quality Goal does not exist.");
+
+        entity.QualityGoalId = input.QualityGoalId;
+        entity.ProcedureId = input.ProcedureId ?? goal.ProcedureId;
+        entity.ReviewDate = input.ReviewDate;
+        entity.ActualValue = input.ActualValue;
+        entity.Notes = input.Notes;
+        entity.ReviewedByUserId = input.ReviewedByUserId;
+
+        entity.ClearObjectives();
+        ApplyReviewObjectives(entity, goal, input.Objectives);
+
+        await _reviewRepository.UpdateAsync(entity);
+        return new QualityReviewMapper().Map(entity);
+    }
+
+    [Authorize(MyERPPermissions.QualityReviews.Delete)]
+    public async Task DeleteReviewAsync(Guid id)
+    {
+        await _reviewRepository.DeleteAsync(id);
+    }
+
+    private void ApplyReviewObjectives(QualityReview entity, QualityGoal goal, List<CreateQualityReviewObjectiveDto>? objectives)
+    {
+        if (objectives != null && objectives.Count > 0)
         {
-            foreach (var obj in input.Objectives)
+            // Per ERPNext quality_review.py validate_objectives(): objective names must belong to parent Goal when defined
+            if (goal.Objectives.Count > 0)
+            {
+                var allowed = goal.Objectives
+                    .Select(o => o.Objective.Trim())
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var obj in objectives)
+                {
+                    if (!allowed.Contains((obj.Objective ?? string.Empty).Trim()))
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                            .WithData("detail", $"Objective '{obj.Objective}' is not part of Quality Goal '{goal.Name}'.");
+                    }
+                }
+            }
+
+            foreach (var obj in objectives)
             {
                 var reviewObj = new QualityReviewObjective(GuidGenerator.Create(), entity.Id, obj.Objective, obj.Target, obj.Uom)
                 {
@@ -191,21 +248,15 @@ public class QualityManagementAppService : MyERPAppService, IQualityManagementAp
                 entity.AddObjective(reviewObj);
             }
         }
-        else
+        else if (goal.Objectives.Count > 0)
         {
-            // Auto-fetch objectives from parent QualityGoal if available
-            var goal = await _goalRepository.FindAsync(input.QualityGoalId);
-            if (goal != null && goal.Objectives != null)
+            foreach (var obj in goal.Objectives)
             {
-                foreach (var obj in goal.Objectives)
-                {
-                    entity.AddObjective(new QualityReviewObjective(GuidGenerator.Create(), entity.Id, obj.Objective, obj.Target, obj.Uom));
-                }
+                entity.AddObjective(new QualityReviewObjective(GuidGenerator.Create(), entity.Id, obj.Objective, obj.Target, obj.Uom));
             }
         }
 
-        await _reviewRepository.InsertAsync(entity);
-        return new QualityReviewMapper().Map(entity);
+        entity.EvaluateStatus();
     }
 
     [Authorize(MyERPPermissions.QualityReviews.Edit)]
@@ -264,7 +315,11 @@ public class QualityManagementAppService : MyERPAppService, IQualityManagementAp
         {
             foreach (var res in input.Resolutions)
             {
-                entity.AddResolution(new QualityActionResolution(GuidGenerator.Create(), entity.Id, res.Problem, res.ResolutionDetails));
+                var item = new QualityActionResolution(GuidGenerator.Create(), entity.Id, res.Problem, res.ResolutionDetails)
+                {
+                    Status = res.Status
+                };
+                entity.AddResolution(item);
             }
         }
 
@@ -290,7 +345,11 @@ public class QualityManagementAppService : MyERPAppService, IQualityManagementAp
         {
             foreach (var res in input.Resolutions)
             {
-                entity.AddResolution(new QualityActionResolution(GuidGenerator.Create(), entity.Id, res.Problem, res.ResolutionDetails));
+                var item = new QualityActionResolution(GuidGenerator.Create(), entity.Id, res.Problem, res.ResolutionDetails)
+                {
+                    Status = res.Status
+                };
+                entity.AddResolution(item);
             }
         }
 
@@ -314,6 +373,21 @@ public class QualityManagementAppService : MyERPAppService, IQualityManagementAp
         entity.Close();
         await _actionRepository.UpdateAsync(entity);
         return new QualityActionMapper().Map(entity);
+    }
+
+    [Authorize(MyERPPermissions.QualityActions.Edit)]
+    public async Task<QualityActionDto> ReopenActionAsync(Guid id)
+    {
+        var entity = await _actionRepository.GetAsync(id);
+        entity.Reopen();
+        await _actionRepository.UpdateAsync(entity);
+        return new QualityActionMapper().Map(entity);
+    }
+
+    [Authorize(MyERPPermissions.QualityActions.Delete)]
+    public async Task DeleteActionAsync(Guid id)
+    {
+        await _actionRepository.DeleteAsync(id);
     }
 
     // ─── Quality Procedure ─────────────────────────────────────────────
@@ -655,12 +729,64 @@ public class QualityManagementAppService : MyERPAppService, IQualityManagementAp
     }
 
     [Authorize(MyERPPermissions.QualityMeetings.Edit)]
+    public async Task<QualityMeetingDto> UpdateMeetingAsync(Guid id, CreateUpdateQualityMeetingDto input)
+    {
+        var entity = await _meetingRepository.GetAsync(id);
+        if (entity.Status == QualityMeetingStatus.Closed)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Closed Quality Meetings cannot be edited. Reopen the meeting first.");
+        }
+
+        entity.CompanyId = input.CompanyId;
+        entity.MeetingDate = input.MeetingDate;
+        entity.Chairperson = input.Chairperson;
+        entity.Attendees = input.Attendees;
+
+        entity.ClearAgendas();
+        if (input.Agendas != null)
+        {
+            foreach (var a in input.Agendas)
+            {
+                entity.AddAgenda(new QualityMeetingAgenda(GuidGenerator.Create(), entity.Id, a));
+            }
+        }
+
+        entity.ClearMinutes();
+        if (input.Minutes != null)
+        {
+            foreach (var m in input.Minutes)
+            {
+                entity.AddMinute(new QualityMeetingMinutes(GuidGenerator.Create(), entity.Id, m.Discussion, m.ActionPlan, m.AssignedUserId));
+            }
+        }
+
+        await _meetingRepository.UpdateAsync(entity);
+        return new QualityMeetingMapper().Map(entity);
+    }
+
+    [Authorize(MyERPPermissions.QualityMeetings.Edit)]
     public async Task<QualityMeetingDto> CloseMeetingAsync(Guid id)
     {
         var entity = await _meetingRepository.GetAsync(id);
         entity.Close();
         await _meetingRepository.UpdateAsync(entity);
         return new QualityMeetingMapper().Map(entity);
+    }
+
+    [Authorize(MyERPPermissions.QualityMeetings.Edit)]
+    public async Task<QualityMeetingDto> ReopenMeetingAsync(Guid id)
+    {
+        var entity = await _meetingRepository.GetAsync(id);
+        entity.Reopen();
+        await _meetingRepository.UpdateAsync(entity);
+        return new QualityMeetingMapper().Map(entity);
+    }
+
+    [Authorize(MyERPPermissions.QualityMeetings.Delete)]
+    public async Task DeleteMeetingAsync(Guid id)
+    {
+        await _meetingRepository.DeleteAsync(id);
     }
 
     // ─── Quality Feedback Template & Feedback ─────────────────────────
@@ -690,6 +816,8 @@ public class QualityManagementAppService : MyERPAppService, IQualityManagementAp
     [Authorize(MyERPPermissions.QualityFeedbacks.Create)]
     public async Task<QualityFeedbackTemplateDto> CreateFeedbackTemplateAsync(CreateUpdateQualityFeedbackTemplateDto input)
     {
+        await GuardUniqueFeedbackTemplateNameAsync(input.TemplateName, null);
+
         var entity = new QualityFeedbackTemplate(GuidGenerator.Create(), input.TemplateName, CurrentTenant.Id);
         if (input.Parameters != null)
         {
@@ -700,6 +828,57 @@ public class QualityManagementAppService : MyERPAppService, IQualityManagementAp
         }
         await _feedbackTemplateRepository.InsertAsync(entity);
         return new QualityFeedbackTemplateMapper().Map(entity);
+    }
+
+    [Authorize(MyERPPermissions.QualityFeedbacks.Edit)]
+    public async Task<QualityFeedbackTemplateDto> UpdateFeedbackTemplateAsync(Guid id, CreateUpdateQualityFeedbackTemplateDto input)
+    {
+        await GuardUniqueFeedbackTemplateNameAsync(input.TemplateName, id);
+
+        var entity = await _feedbackTemplateRepository.GetAsync(id);
+        entity.TemplateName = Check.NotNullOrWhiteSpace(input.TemplateName, nameof(input.TemplateName), QualityManagementConsts.MaxNameLength);
+        entity.ClearParameters();
+        if (input.Parameters != null)
+        {
+            foreach (var p in input.Parameters)
+            {
+                entity.AddParameter(new QualityFeedbackTemplateParameter(GuidGenerator.Create(), entity.Id, p));
+            }
+        }
+
+        await _feedbackTemplateRepository.UpdateAsync(entity);
+        return new QualityFeedbackTemplateMapper().Map(entity);
+    }
+
+    [Authorize(MyERPPermissions.QualityFeedbacks.Delete)]
+    public async Task DeleteFeedbackTemplateAsync(Guid id)
+    {
+        var fbQuery = await _feedbackRepository.GetQueryableAsync();
+        if (fbQuery != null && fbQuery.Any(f => f.TemplateId == id))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Cannot delete a Quality Feedback Template that is referenced by existing Quality Feedback records.");
+        }
+
+        await _feedbackTemplateRepository.DeleteAsync(id);
+    }
+
+    private async Task GuardUniqueFeedbackTemplateNameAsync(string templateName, Guid? excludeId)
+    {
+        var trimmed = Check.NotNullOrWhiteSpace(templateName, nameof(templateName), QualityManagementConsts.MaxNameLength).Trim();
+        var query = await _feedbackTemplateRepository.GetQueryableAsync();
+        if (query == null) return;
+
+        var existingNames = query
+            .Where(t => !excludeId.HasValue || t.Id != excludeId.Value)
+            .Select(t => t.TemplateName)
+            .ToList();
+
+        if (existingNames.Any(n => string.Equals(n?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("detail", $"Quality Feedback Template '{trimmed}' already exists.");
+        }
     }
 
     [Authorize(MyERPPermissions.QualityFeedbacks.Default)]
@@ -728,20 +907,100 @@ public class QualityManagementAppService : MyERPAppService, IQualityManagementAp
     [Authorize(MyERPPermissions.QualityFeedbacks.Create)]
     public async Task<QualityFeedbackDto> CreateFeedbackAsync(CreateQualityFeedbackDto input)
     {
-        var entity = new QualityFeedback(GuidGenerator.Create(), input.CompanyId, input.DocumentType, input.DocumentName, input.TemplateId, CurrentTenant.Id)
+        var template = await _feedbackTemplateRepository.FindAsync(input.TemplateId)
+            ?? throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound)
+                .WithData("detail", "Selected Quality Feedback Template does not exist.");
+
+        // Per ERPNext quality_feedback.py validate(): default to current user when document_name is blank
+        var docType = input.DocumentType;
+        var docName = input.DocumentName;
+        if (string.IsNullOrWhiteSpace(docName))
+        {
+            docType = QualityFeedbackDocumentType.User;
+            docName = CurrentUser?.UserName ?? "System";
+        }
+
+        var entity = new QualityFeedback(GuidGenerator.Create(), input.CompanyId, docType, docName, input.TemplateId, CurrentTenant.Id)
         {
             Remarks = input.Remarks
         };
 
-        if (input.Parameters != null)
+        ApplyFeedbackParameters(entity, template, input.Parameters);
+
+        await _feedbackRepository.InsertAsync(entity);
+        return new QualityFeedbackMapper().Map(entity);
+    }
+
+    [Authorize(MyERPPermissions.QualityFeedbacks.Edit)]
+    public async Task<QualityFeedbackDto> UpdateFeedbackAsync(Guid id, CreateQualityFeedbackDto input)
+    {
+        var entity = await _feedbackRepository.GetAsync(id);
+        var template = await _feedbackTemplateRepository.FindAsync(input.TemplateId)
+            ?? throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound)
+                .WithData("detail", "Selected Quality Feedback Template does not exist.");
+
+        var docType = input.DocumentType;
+        var docName = input.DocumentName;
+        if (string.IsNullOrWhiteSpace(docName))
         {
-            foreach (var p in input.Parameters)
+            docType = QualityFeedbackDocumentType.User;
+            docName = CurrentUser?.UserName ?? "System";
+        }
+
+        entity.CompanyId = input.CompanyId;
+        entity.DocumentType = docType;
+        entity.DocumentName = Check.NotNullOrWhiteSpace(docName, nameof(docName), QualityManagementConsts.MaxDocumentNameLength);
+        entity.TemplateId = input.TemplateId;
+        entity.Remarks = input.Remarks;
+
+        entity.ClearParameters();
+        ApplyFeedbackParameters(entity, template, input.Parameters);
+
+        await _feedbackRepository.UpdateAsync(entity);
+        return new QualityFeedbackMapper().Map(entity);
+    }
+
+    [Authorize(MyERPPermissions.QualityFeedbacks.Delete)]
+    public async Task DeleteFeedbackAsync(Guid id)
+    {
+        await _feedbackRepository.DeleteAsync(id);
+    }
+
+    private void ApplyFeedbackParameters(
+        QualityFeedback entity,
+        QualityFeedbackTemplate template,
+        List<CreateQualityFeedbackParameterDto>? parameters)
+    {
+        if (parameters != null && parameters.Count > 0)
+        {
+            // Per ERPNext quality_feedback.py validate_parameters(): parameter must belong to selected template
+            if (template.Parameters.Count > 0)
+            {
+                var allowed = template.Parameters
+                    .Select(p => p.Parameter.Trim())
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var p in parameters)
+                {
+                    if (!allowed.Contains((p.Parameter ?? string.Empty).Trim()))
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                            .WithData("detail", $"Parameter '{p.Parameter}' is not part of Quality Feedback Template '{template.TemplateName}'.");
+                    }
+                }
+            }
+
+            foreach (var p in parameters)
             {
                 entity.AddParameter(new QualityFeedbackParameter(GuidGenerator.Create(), entity.Id, p.Parameter, p.Rating, p.Remarks));
             }
         }
-
-        await _feedbackRepository.InsertAsync(entity);
-        return new QualityFeedbackMapper().Map(entity);
+        else if (template.Parameters.Count > 0)
+        {
+            foreach (var tp in template.Parameters)
+            {
+                entity.AddParameter(new QualityFeedbackParameter(GuidGenerator.Create(), entity.Id, tp.Parameter, 3));
+            }
+        }
     }
 }

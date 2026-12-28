@@ -577,6 +577,7 @@ export interface CreateQiTemplateParameterDto {
 export interface CreateQualityActionResolutionDto {
   problem?: string;
   resolutionDetails?: string;
+  status?: QualityActionStatus;
 }
 
 export interface CreateQualityFeedbackDto {

@@ -20,6 +20,8 @@ public interface IQualityManagementAppService : IApplicationService
     Task<QualityReviewDto> GetReviewAsync(Guid id);
     Task<PagedResultDto<QualityReviewDto>> GetReviewListAsync(PagedAndSortedResultRequestDto input);
     Task<QualityReviewDto> CreateReviewAsync(CreateQualityReviewDto input);
+    Task<QualityReviewDto> UpdateReviewAsync(Guid id, CreateQualityReviewDto input);
+    Task DeleteReviewAsync(Guid id);
     Task<QualityReviewDto> EvaluateReviewAsync(Guid id, EvaluateQualityReviewDto input);
 
     // Quality Action
@@ -29,6 +31,8 @@ public interface IQualityManagementAppService : IApplicationService
     Task<QualityActionDto> UpdateActionAsync(Guid id, CreateUpdateQualityActionDto input);
     Task<QualityActionDto> ResolveActionAsync(Guid id, ResolveQualityActionDto input);
     Task<QualityActionDto> CloseActionAsync(Guid id);
+    Task<QualityActionDto> ReopenActionAsync(Guid id);
+    Task DeleteActionAsync(Guid id);
 
     // Quality Procedure
     Task<QualityProcedureDto> GetProcedureAsync(Guid id);
@@ -50,13 +54,20 @@ public interface IQualityManagementAppService : IApplicationService
     Task<QualityMeetingDto> GetMeetingAsync(Guid id);
     Task<PagedResultDto<QualityMeetingDto>> GetMeetingListAsync(PagedAndSortedResultRequestDto input);
     Task<QualityMeetingDto> CreateMeetingAsync(CreateUpdateQualityMeetingDto input);
+    Task<QualityMeetingDto> UpdateMeetingAsync(Guid id, CreateUpdateQualityMeetingDto input);
     Task<QualityMeetingDto> CloseMeetingAsync(Guid id);
+    Task<QualityMeetingDto> ReopenMeetingAsync(Guid id);
+    Task DeleteMeetingAsync(Guid id);
 
     // Quality Feedback Template & Feedback
     Task<QualityFeedbackTemplateDto> GetFeedbackTemplateAsync(Guid id);
     Task<PagedResultDto<QualityFeedbackTemplateDto>> GetFeedbackTemplateListAsync(PagedAndSortedResultRequestDto input);
     Task<QualityFeedbackTemplateDto> CreateFeedbackTemplateAsync(CreateUpdateQualityFeedbackTemplateDto input);
+    Task<QualityFeedbackTemplateDto> UpdateFeedbackTemplateAsync(Guid id, CreateUpdateQualityFeedbackTemplateDto input);
+    Task DeleteFeedbackTemplateAsync(Guid id);
     Task<QualityFeedbackDto> GetFeedbackAsync(Guid id);
     Task<PagedResultDto<QualityFeedbackDto>> GetFeedbackListAsync(PagedAndSortedResultRequestDto input);
     Task<QualityFeedbackDto> CreateFeedbackAsync(CreateQualityFeedbackDto input);
+    Task<QualityFeedbackDto> UpdateFeedbackAsync(Guid id, CreateQualityFeedbackDto input);
+    Task DeleteFeedbackAsync(Guid id);
 }

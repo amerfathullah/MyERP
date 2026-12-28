@@ -1,5 +1,5 @@
 import { signalStore, withState, withComputed, withMethods, patchState } from '@ngrx/signals';
-import { withEntities, setAllEntities, addEntity, updateEntity, type EntityId } from '@ngrx/signals/entities';
+import { withEntities, setAllEntities, addEntity, updateEntity, removeEntity, type EntityId } from '@ngrx/signals/entities';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { computed, inject } from '@angular/core';
 import { pipe, switchMap, tap, catchError, EMPTY } from 'rxjs';
@@ -78,6 +78,48 @@ export const QualityReviewStore = signalStore(
             catchError((err) => {
               patchState(store, { isLoading: false });
               toaster.error(extractAbpErrorMessage(err, '::EvaluationFailed'));
+              return EMPTY;
+            })
+          )
+        )
+      )
+    ),
+
+    update: rxMethod<{ id: string; input: CreateQualityReviewDto; onSuccess?: () => void }>(
+      pipe(
+        tap(() => patchState(store, { isLoading: true })),
+        switchMap(({ id, input, onSuccess }) =>
+          service.updateReview(id, input).pipe(
+            tap((updated) => {
+              patchState(store, updateEntity({ id, changes: updated as QualityReviewEntity }));
+              patchState(store, { isLoading: false });
+              toaster.success('::SuccessfullyUpdated');
+              onSuccess?.();
+            }),
+            catchError((err) => {
+              patchState(store, { isLoading: false });
+              toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));
+              return EMPTY;
+            })
+          )
+        )
+      )
+    ),
+
+    delete: rxMethod<{ id: string; onSuccess?: () => void }>(
+      pipe(
+        tap(() => patchState(store, { isLoading: true })),
+        switchMap(({ id, onSuccess }) =>
+          service.deleteReview(id).pipe(
+            tap(() => {
+              patchState(store, removeEntity(id));
+              patchState(store, { totalCount: Math.max(0, store.totalCount() - 1), isLoading: false });
+              toaster.success('::SuccessfullyDeleted');
+              onSuccess?.();
+            }),
+            catchError((err) => {
+              patchState(store, { isLoading: false });
+              toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
               return EMPTY;
             })
           )

@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { QualityManagementService } from '../../proxy/inventory/quality-management.service';
 import type { QualityMeetingDto } from '../../proxy/inventory/models';
 import { QualityMeetingStatus } from '../../proxy/inventory/quality-meeting-status.enum';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
@@ -20,14 +21,12 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
     <abp-page [title]="(isEdit ? '::QualityMeeting' : '::NewQualityMeeting') | abpLocalization">
       <div class="card">
         <div class="card-body">
-          @if (isEdit) {
+          @if (isEdit && meeting?.status === QualityMeetingStatus.Closed) {
             <div class="row g-3 mb-3">
-              <div class="col-md-4"><strong>{{ '::MeetingDate' | abpLocalization }}:</strong> {{ $safeNavigationMigration(meeting?.meetingDate) | date:'mediumDate' }}</div>
+              <div class="col-md-4"><strong>{{ '::MeetingDate' | abpLocalization }}:</strong> {{ meeting?.meetingDate | date:'mediumDate' }}</div>
               <div class="col-md-4"><strong>{{ '::Chairperson' | abpLocalization }}:</strong> {{ meeting?.chairperson ?? '-' }}</div>
               <div class="col-md-4">
-                <span class="badge" [ngClass]="meeting?.status === QualityMeetingStatus.Closed ? 'bg-secondary' : 'bg-success'">
-                  {{ meeting?.status === QualityMeetingStatus.Closed ? 'Closed' : 'Open' }}
-                </span>
+                <span class="badge bg-secondary">Closed</span>
               </div>
               <div class="col-12"><strong>{{ '::Attendees' | abpLocalization }}:</strong> {{ meeting?.attendees ?? '-' }}</div>
             </div>
@@ -69,13 +68,9 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
             </div>
 
             <div class="d-flex justify-content-between align-items-center">
-              <div>
-                @if (meeting?.status === QualityMeetingStatus.Open) {
-                  <button type="button" class="btn btn-danger btn-sm" (click)="closeMeeting()" [disabled]="isSaving">
-                    <i class="fa fa-lock me-1"></i>{{ '::CloseMeeting' | abpLocalization }}
-                  </button>
-                }
-              </div>
+              <button type="button" class="btn btn-outline-warning btn-sm" (click)="reopenMeeting()" [disabled]="isSaving">
+                <i class="fa fa-undo me-1"></i>{{ '::ReopenMeeting' | abpLocalization }}
+              </button>
               <a routerLink="/inventory/quality-meetings" class="btn btn-secondary btn-sm">{{ '::Cancel' | abpLocalization }}</a>
             </div>
           } @else {
@@ -153,11 +148,20 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
                 </div>
               </div>
 
-              <div class="d-flex justify-content-end gap-2">
-                <a routerLink="/inventory/quality-meetings" class="btn btn-secondary btn-sm">{{ '::Cancel' | abpLocalization }}</a>
-                <button type="submit" class="btn btn-primary btn-sm" [disabled]="form.invalid || isSaving">
-                  <i class="fa fa-save me-1"></i>{{ '::Save' | abpLocalization }}
-                </button>
+              <div class="d-flex justify-content-between align-items-center">
+                <div>
+                  @if (isEdit && id) {
+                    <button type="button" class="btn btn-danger btn-sm" (click)="closeMeeting()" [disabled]="isSaving">
+                      <i class="fa fa-lock me-1"></i>{{ '::CloseMeeting' | abpLocalization }}
+                    </button>
+                  }
+                </div>
+                <div class="d-flex gap-2">
+                  <a routerLink="/inventory/quality-meetings" class="btn btn-secondary btn-sm">{{ '::Cancel' | abpLocalization }}</a>
+                  <button type="submit" class="btn btn-primary btn-sm" [disabled]="form.invalid || isSaving">
+                    <i class="fa fa-save me-1"></i>{{ '::Save' | abpLocalization }}
+                  </button>
+                </div>
               </div>
             </form>
           }
@@ -172,6 +176,7 @@ export class QualityMeetingFormComponent implements OnInit {
   private readonly toaster = inject(ToasterService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly companyContext = inject(CompanyContextService, { optional: true });
 
   readonly QualityMeetingStatus = QualityMeetingStatus;
 
@@ -190,8 +195,9 @@ export class QualityMeetingFormComponent implements OnInit {
   }
 
   ngOnInit() {
+    const defaultCompanyId = this.companyContext?.currentCompanyId() ?? '00000000-0000-0000-0000-000000000000';
     this.form = this.fb.group({
-      companyId: ['00000000-0000-0000-0000-000000000000'],
+      companyId: [defaultCompanyId],
       meetingDate: [todayLocalDate(), Validators.required],
       chairperson: [''],
       attendees: [''],
@@ -208,19 +214,34 @@ export class QualityMeetingFormComponent implements OnInit {
 
   load() {
     if (!this.id) return;
-    this.service.getMeeting(this.id).subscribe((res) => (this.meeting = res));
+    this.service.getMeeting(this.id).subscribe({
+      next: (res) => {
+        this.meeting = res;
+        this.form.patchValue({
+          companyId: res.companyId ?? this.form.value.companyId,
+          meetingDate: res.meetingDate ? res.meetingDate.substring(0, 10) : todayLocalDate(),
+          chairperson: res.chairperson ?? '',
+          attendees: res.attendees ?? '',
+        });
+        this.agendasArray.clear();
+        (res.agendas ?? []).forEach((a) => this.addAgenda(a.agenda ?? ''));
+        this.minutesArray.clear();
+        (res.minutes ?? []).forEach((m) => this.addMinute(m.discussion ?? '', m.actionPlan ?? ''));
+      },
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
+    });
   }
 
-  addAgenda() {
-    this.agendasArray.push(this.fb.group({ agenda: ['', Validators.required] }));
+  addAgenda(agenda = '') {
+    this.agendasArray.push(this.fb.group({ agenda: [agenda, Validators.required] }));
   }
 
   removeAgenda(index: number) {
     this.agendasArray.removeAt(index);
   }
 
-  addMinute() {
-    this.minutesArray.push(this.fb.group({ discussion: ['', Validators.required], actionPlan: [''] }));
+  addMinute(discussion = '', actionPlan = '') {
+    this.minutesArray.push(this.fb.group({ discussion: [discussion, Validators.required], actionPlan: [actionPlan] }));
   }
 
   removeMinute(index: number) {
@@ -241,7 +262,11 @@ export class QualityMeetingFormComponent implements OnInit {
       minutes: val.minutes ?? [],
     };
 
-    this.service.createMeeting(input).subscribe({
+    const req$ = this.isEdit && this.id
+      ? this.service.updateMeeting(this.id, input)
+      : this.service.createMeeting(input);
+
+    req$.subscribe({
       next: () => {
         this.isSaving = false;
         this.toaster.success('::SuccessfullySaved');
@@ -261,6 +286,22 @@ export class QualityMeetingFormComponent implements OnInit {
       next: () => {
         this.isSaving = false;
         this.toaster.success('::MeetingClosed');
+        this.load();
+      },
+      error: (err) => {
+        this.isSaving = false;
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+      },
+    });
+  }
+
+  reopenMeeting() {
+    if (!this.id) return;
+    this.isSaving = true;
+    this.service.reopenMeeting(this.id).subscribe({
+      next: () => {
+        this.isSaving = false;
+        this.toaster.success('::MeetingReopened');
         this.load();
       },
       error: (err) => {

@@ -155,6 +155,7 @@ public class CreateQualityActionResolutionDto
 {
     public string Problem { get; set; } = null!;
     public string ResolutionDetails { get; set; } = null!;
+    public QualityActionStatus Status { get; set; } = QualityActionStatus.Open;
 }
 
 public class ResolveQualityActionDto

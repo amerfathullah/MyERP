@@ -77,9 +77,19 @@ public class QualityAction : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void EvaluateStatus()
     {
+        if (Status == QualityActionStatus.Closed)
+        {
+            return;
+        }
+
+        // Per ERPNext quality_action.py validate(): completed/resolved iff resolutions exist and all are resolved/closed
         if (_resolutions.Count > 0 && _resolutions.All(r => r.Status == QualityActionStatus.Resolved || r.Status == QualityActionStatus.Closed))
         {
             Status = QualityActionStatus.Resolved;
+        }
+        else if (_resolutions.Count > 0)
+        {
+            Status = QualityActionStatus.Open;
         }
     }
 }
