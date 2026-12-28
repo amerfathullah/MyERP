@@ -67,18 +67,33 @@ public class Workstation : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void AddCost(string component, decimal operatingCost)
     {
-        if (_costs.Any(c => c.OperatingComponent == component))
+        var trimmed = Check.NotNullOrWhiteSpace(component, nameof(component), 100).Trim();
+        if (_costs.Any(c => string.Equals(c.OperatingComponent, trimmed, StringComparison.OrdinalIgnoreCase)))
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                .WithData("detail", $"Duplicate cost component: {component}");
-        _costs.Add(new WorkstationCost(Guid.NewGuid(), Id, component, operatingCost));
+                .WithData("detail", $"Duplicate cost component: {trimmed}");
+        _costs.Add(new WorkstationCost(Guid.NewGuid(), Id, trimmed, operatingCost));
         RecalculateHourRate();
     }
 
     /// <summary>Replaces the full cost-component breakdown and recalculates HourRate.</summary>
     public void ReplaceCosts(IEnumerable<(string Component, decimal OperatingCost)> rows)
     {
-        _costs.Clear();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var normalized = new List<(string Component, decimal OperatingCost)>();
         foreach (var row in rows)
+        {
+            var trimmed = Check.NotNullOrWhiteSpace(row.Component, nameof(row.Component), 100).Trim();
+            if (!seen.Add(trimmed))
+                throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                    .WithData("detail", $"Duplicate cost component: {trimmed}");
+            if (row.OperatingCost < 0)
+                throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                    .WithData("field", nameof(row.OperatingCost));
+            normalized.Add((trimmed, row.OperatingCost));
+        }
+
+        _costs.Clear();
+        foreach (var row in normalized)
             _costs.Add(new WorkstationCost(Guid.NewGuid(), Id, row.Component, row.OperatingCost));
         RecalculateHourRate();
     }

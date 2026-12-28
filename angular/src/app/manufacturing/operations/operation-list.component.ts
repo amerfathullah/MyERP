@@ -87,7 +87,13 @@ export class OperationListComponent implements OnInit {
   delete(op: OperationDto) {
     this.confirmation.warn('::AreYouSureToDelete', '::AreYouSure').subscribe((status) => {
       if (status === Confirmation.Status.confirm && op.id) {
-        this.service.deleteOperation(op.id).subscribe(() => this.loadData());
+        this.service.deleteOperation(op.id).subscribe({
+          next: () => {
+            this.toaster.success('::SuccessfullyDeleted');
+            this.loadData();
+          },
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+        });
       }
     });
   }

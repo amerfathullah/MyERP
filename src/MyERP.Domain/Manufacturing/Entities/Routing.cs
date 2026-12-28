@@ -26,21 +26,26 @@ public class Routing : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public Routing(Guid id, string name, Guid? tenantId = null) : base(id)
     {
-        Name = Check.NotNullOrWhiteSpace(name, nameof(name), 200);
+        Name = Check.NotNullOrWhiteSpace(name, nameof(name), 200).Trim();
         TenantId = tenantId;
+    }
+
+    public void SetName(string name)
+    {
+        Name = Check.NotNullOrWhiteSpace(name, nameof(name), 200).Trim();
     }
 
     public void AddOperation(Guid operationId, int sequenceId, decimal timeInMins,
         Guid? workstationId = null, string? description = null,
         bool batchSplit = false, decimal? weightPerPiece = null)
     {
-        // Sequence ID must be monotonically increasing
-        if (_operations.Any() && sequenceId < _operations.Max(o => o.SequenceId))
-            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                .WithData("detail", "Routing sequence_id must be monotonically increasing");
+        ValidateOperationInputs(operationId, timeInMins, weightPerPiece);
+
+        var lastSequence = _operations.Count > 0 ? _operations.Max(o => o.SequenceId) : 0;
+        var resolvedSequenceId = ResolveSequenceId(sequenceId, lastSequence);
 
         _operations.Add(new RoutingOperation(Guid.NewGuid(), Id, operationId,
-            sequenceId, timeInMins, workstationId, description, batchSplit, weightPerPiece));
+            resolvedSequenceId, timeInMins, workstationId, description, batchSplit, weightPerPiece));
     }
 
     public decimal GetTotalOperatingCost()
@@ -51,17 +56,55 @@ public class Routing : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Replaces the full operations list (used by Update).</summary>
     public void ReplaceOperations(IEnumerable<(Guid OperationId, int SequenceId, decimal TimeInMins, Guid? WorkstationId, string? Description, bool BatchSplit, decimal? WeightPerPiece)> rows)
     {
-        _operations.Clear();
-        var lastSequence = -1;
-        foreach (var row in rows)
+        var list = rows.ToList();
+        var validated = new List<(Guid OperationId, int SequenceId, decimal TimeInMins, Guid? WorkstationId, string? Description, bool BatchSplit, decimal? WeightPerPiece)>(list.Count);
+        var lastSequence = 0;
+        foreach (var row in list)
         {
-            if (row.SequenceId < lastSequence)
-                throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                    .WithData("detail", "Routing sequence_id must be monotonically increasing");
+            ValidateOperationInputs(row.OperationId, row.TimeInMins, row.WeightPerPiece);
+            var resolvedSequenceId = ResolveSequenceId(row.SequenceId, lastSequence);
+            validated.Add((row.OperationId, resolvedSequenceId, row.TimeInMins, row.WorkstationId, row.Description, row.BatchSplit, row.WeightPerPiece));
+            lastSequence = resolvedSequenceId;
+        }
+
+        _operations.Clear();
+        foreach (var row in validated)
+        {
             _operations.Add(new RoutingOperation(Guid.NewGuid(), Id, row.OperationId,
                 row.SequenceId, row.TimeInMins, row.WorkstationId, row.Description, row.BatchSplit, row.WeightPerPiece));
-            lastSequence = row.SequenceId;
         }
+    }
+
+    private static void ValidateOperationInputs(Guid operationId, decimal timeInMins, decimal? weightPerPiece)
+    {
+        if (operationId == Guid.Empty)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", nameof(RoutingOperation.OperationId))
+                .WithData("detail", "Operation is required for each routing row.");
+
+        if (timeInMins < 0)
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", nameof(RoutingOperation.TimeInMins));
+
+        if (weightPerPiece.HasValue && weightPerPiece.Value < 0)
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", nameof(RoutingOperation.WeightPerPiece));
+    }
+
+    /// <summary>
+    /// Enforces ERPNext routing.py set_routing_id(): auto-assigns lastSequence + 1 when sequenceId &lt;= 0,
+    /// otherwise rejects any sequenceId less than the previous row's sequenceId.
+    /// </summary>
+    private static int ResolveSequenceId(int sequenceId, int lastSequence)
+    {
+        if (sequenceId <= 0)
+            return lastSequence + 1;
+
+        if (lastSequence > 0 && sequenceId < lastSequence)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", $"Routing sequence_id {sequenceId} cannot be less than previous sequence_id {lastSequence}");
+
+        return sequenceId;
     }
 
     public void ReplaceOperations(IEnumerable<(Guid OperationId, int SequenceId, decimal TimeInMins, Guid? WorkstationId, string? Description)> rows)

@@ -56,6 +56,8 @@ public class DowntimeEntryAppService : ApplicationService, IDowntimeEntryAppServ
     [Authorize(MyERPPermissions.Manufacturing.Create)]
     public async Task<DowntimeEntryDto> CreateAsync(CreateUpdateDowntimeEntryDto input)
     {
+        ValidateRequiredReferences(input);
+
         if (input.ToTime <= input.FromTime)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DowntimeEntryToTimeBeforeFromTime);
@@ -70,12 +72,15 @@ public class DowntimeEntryAppService : ApplicationService, IDowntimeEntryAppServ
         };
         await _repository.InsertAsync(entry);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "DowntimeEntry", entry.Id,
-            "Created", entry.CompanyId,
-            entry.Id.ToString()[..8], "Draft", "Active", CurrentUser.Id,
-            $"Downtime entry created ({entry.DowntimeMinutes} mins, Reason: {entry.StopReason})", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "DowntimeEntry", entry.Id,
+                "Created", entry.CompanyId,
+                entry.Id.ToString()[..8], "Draft", "Active", CurrentUser.Id,
+                $"Downtime entry created ({entry.DowntimeMinutes} mins, Reason: {entry.StopReason})", CurrentTenant.Id));
+        }
 
         return ObjectMapper.Map<DowntimeEntry, DowntimeEntryDto>(entry);
     }
@@ -83,6 +88,8 @@ public class DowntimeEntryAppService : ApplicationService, IDowntimeEntryAppServ
     [Authorize(MyERPPermissions.Manufacturing.Edit)]
     public async Task<DowntimeEntryDto> UpdateAsync(Guid id, CreateUpdateDowntimeEntryDto input)
     {
+        ValidateRequiredReferences(input);
+
         if (input.ToTime <= input.FromTime)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DowntimeEntryToTimeBeforeFromTime);
@@ -94,18 +101,38 @@ public class DowntimeEntryAppService : ApplicationService, IDowntimeEntryAppServ
         entry.WorkstationId = input.WorkstationId;
         entry.OperatorId = input.OperatorId;
         entry.SetTimeRange(input.FromTime, input.ToTime);
-        entry.StopReason = input.StopReason;
+        entry.SetStopReason(input.StopReason);
         entry.Remarks = input.Remarks;
         await _repository.UpdateAsync(entry);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "DowntimeEntry", entry.Id,
-            "Updated", entry.CompanyId,
-            entry.Id.ToString()[..8], "Active", "Active", CurrentUser.Id,
-            $"Downtime entry updated ({entry.DowntimeMinutes} mins)", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "DowntimeEntry", entry.Id,
+                "Updated", entry.CompanyId,
+                entry.Id.ToString()[..8], "Active", "Active", CurrentUser.Id,
+                $"Downtime entry updated ({entry.DowntimeMinutes} mins)", CurrentTenant.Id));
+        }
 
         return ObjectMapper.Map<DowntimeEntry, DowntimeEntryDto>(entry);
+    }
+
+    private static void ValidateRequiredReferences(CreateUpdateDowntimeEntryDto input)
+    {
+        if (input.WorkstationId == Guid.Empty)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", nameof(input.WorkstationId))
+                .WithData("detail", "Workstation is required.");
+        }
+
+        if (input.OperatorId == Guid.Empty)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", nameof(input.OperatorId))
+                .WithData("detail", "Operator is required.");
+        }
     }
 
     [Authorize(MyERPPermissions.Manufacturing.Delete)]

@@ -1,6 +1,6 @@
 import { Injector, runInInjectionContext, signal } from '@angular/core';
-import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { DowntimeEntryListComponent } from './downtime-entry-list.component';
 import { DowntimeEntryService } from '../../proxy/manufacturing/downtime-entry.service';
@@ -32,5 +32,27 @@ describe('DowntimeEntryListComponent', () => {
     expect(downtimeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-mfg-2' }));
     expect(employeeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-mfg-2' }));
     expect(comp.operatorName('emp-2')).toBe('Hafiz Razak');
+  });
+
+  it('shows error toast when deleting a downtime entry fails', () => {
+    const downtimeMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+      delete: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Delete blocked' } } }))),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: DowntimeEntryService, useValue: downtimeMock },
+        { provide: ManufacturingService, useValue: { getWorkstationList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: EmployeeService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-mfg-2') } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new DowntimeEntryListComponent());
+    comp.remove({ id: 'dt-1' });
+    expect(toasterMock.error).toHaveBeenCalledWith('Delete blocked');
   });
 });

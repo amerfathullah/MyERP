@@ -133,9 +133,12 @@ export class DowntimeEntryListComponent implements OnInit {
   remove(e: DowntimeEntryDto): void {
     this.confirmation.warn('::AreYouSure', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(e.id!).subscribe(() => {
-        this.toaster.success('::SuccessfullyDeleted');
-        this.load();
+      this.service.delete(e.id!).subscribe({
+        next: () => {
+          this.toaster.success('::SuccessfullyDeleted');
+          this.load();
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

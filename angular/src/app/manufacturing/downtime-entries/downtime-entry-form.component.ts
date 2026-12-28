@@ -123,10 +123,20 @@ export class DowntimeEntryFormComponent implements OnInit {
   computedDowntime(): string {
     if (!this.form.fromTime || !this.form.toTime) return '—';
     const mins = (new Date(this.form.toTime).getTime() - new Date(this.form.fromTime).getTime()) / 60000;
-    return mins >= 0 ? mins.toFixed(1) : '—';
+    return mins > 0 ? mins.toFixed(1) : '—';
   }
 
   save(): void {
+    if (!this.form.workstationId || !this.form.operatorId || !this.form.fromTime || !this.form.toTime || !(this.form.stopReason ?? '').trim()) {
+      this.toaster.error('::RequiredField');
+      return;
+    }
+
+    if (new Date(this.form.toTime).getTime() <= new Date(this.form.fromTime).getTime()) {
+      this.toaster.error('::MyERP:10022');
+      return;
+    }
+
     this.saving.set(true);
     const dto = {
       companyId: this.companyContext.currentCompanyId(),

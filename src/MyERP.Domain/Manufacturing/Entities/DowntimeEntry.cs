@@ -35,9 +35,14 @@ public class DowntimeEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
         CompanyId = companyId;
         WorkstationId = workstationId;
         OperatorId = operatorId;
-        StopReason = Check.NotNullOrWhiteSpace(stopReason, nameof(stopReason), 100);
+        StopReason = Check.NotNullOrWhiteSpace(stopReason, nameof(stopReason), 100).Trim();
         TenantId = tenantId;
         SetTimeRange(fromTime, toTime);
+    }
+
+    public void SetStopReason(string stopReason)
+    {
+        StopReason = Check.NotNullOrWhiteSpace(stopReason, nameof(stopReason), 100).Trim();
     }
 
     public void SetTimeRange(DateTime fromTime, DateTime toTime)

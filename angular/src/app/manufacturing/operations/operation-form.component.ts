@@ -79,14 +79,15 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <tr>
                 <td>
                   <select class="form-select form-select-sm" (ngModelChange)="isDirty=true" [(ngModel)]="s.operationId">
-                    @for (o of allOperations; track o.id) {
+                    <option [ngValue]="null">—</option>
+                    @for (o of availableSubOperations; track o.id) {
                       <option [ngValue]="o.id">{{ o.name }}</option>
                     }
                   </select>
                 </td>
-                <td><input type="number" class="form-control form-control-sm" (ngModelChange)="isDirty=true" [(ngModel)]="s.timeInMins" /></td>
+                <td><input type="number" min="0" class="form-control form-control-sm" (ngModelChange)="isDirty=true" [(ngModel)]="s.timeInMins" /></td>
                 <td><input class="form-control form-control-sm" (ngModelChange)="isDirty=true" [(ngModel)]="s.description" /></td>
-                <td><button class="btn btn-sm btn-outline-danger" (click)="form.subOperations.splice($index,1)"><i class="fa fa-trash"></i></button></td>
+                <td><button type="button" class="btn btn-sm btn-outline-danger" (click)="removeSubOperation($index)"><i class="fa fa-trash"></i></button></td>
               </tr>
             }
           </tbody>
@@ -149,8 +150,18 @@ export class OperationFormComponent implements OnInit {
     }
   }
 
+  get availableSubOperations(): OperationDto[] {
+    return this.allOperations.filter(o => !this.operationId || o.id !== this.operationId);
+  }
+
   addSubOperation() {
-    this.form.subOperations.push({ operationId: this.operationId ?? null, timeInMins: 0, description: '' });
+    this.isDirty = true;
+    this.form.subOperations.push({ operationId: null, timeInMins: 0, description: '' });
+  }
+
+  removeSubOperation(index: number) {
+    this.isDirty = true;
+    this.form.subOperations.splice(index, 1);
   }
 
   getTotalTime(): number {
@@ -158,12 +169,48 @@ export class OperationFormComponent implements OnInit {
   }
 
   save() {
+    const trimmedName = (this.form.name ?? '').trim();
+    if (!trimmedName) {
+      this.toaster.error('::RequiredField');
+      return;
+    }
+
+    const seenSubOps = new Set<string>();
+    for (const row of this.form.subOperations ?? []) {
+      if (!row.operationId) {
+        this.toaster.error('::RequiredField');
+        return;
+      }
+      if (this.operationId && row.operationId === this.operationId) {
+        this.toaster.error('::ValidationFailed');
+        return;
+      }
+      if (seenSubOps.has(row.operationId)) {
+        this.toaster.error('::ValidationFailed');
+        return;
+      }
+      seenSubOps.add(row.operationId);
+      if ((row.timeInMins ?? 0) < 0) {
+        this.toaster.error('::ValidationFailed');
+        return;
+      }
+    }
+
     this.saving = true;
+    const payload: CreateOperationDto = {
+      ...this.form,
+      name: trimmedName,
+      description: (this.form.description ?? '').trim() || trimmedName,
+    };
     const request = this.isEdit && this.operationId
-      ? this.service.updateOperation(this.operationId, this.form)
-      : this.service.createOperation(this.form);
+      ? this.service.updateOperation(this.operationId, payload)
+      : this.service.createOperation(payload);
     request.subscribe({
-      next: () => { this.isDirty = false; this.router.navigate(['/manufacturing/operations']); },
+      next: () => {
+        this.isDirty = false;
+        this.toaster.success(this.isEdit ? '::SuccessfullyUpdated' : '::SuccessfullySaved');
+        this.router.navigate(['/manufacturing/operations']);
+      },
       error: (err) => {
         this.saving = false;
         this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveOperation'));

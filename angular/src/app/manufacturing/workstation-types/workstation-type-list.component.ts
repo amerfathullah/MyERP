@@ -91,7 +91,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   @for (c of costs.controls; track c) {
                     <tr [formGroupName]="$index">
                       <td><input class="form-control form-control-sm" formControlName="component" /></td>
-                      <td><input type="number" class="form-control form-control-sm" formControlName="operatingCost" /></td>
+                      <td><input type="number" min="0" class="form-control form-control-sm" formControlName="operatingCost" /></td>
                       <td><button type="button" class="btn btn-sm btn-outline-danger" (click)="costs.removeAt($index)"><i class="fa fa-trash"></i></button></td>
                     </tr>
                   }
@@ -153,7 +153,10 @@ export class WorkstationTypeListComponent implements OnInit {
   }
 
   newCostGroup(component = '', operatingCost = 0): FormGroup {
-    return this.fb.group({ component: [component, Validators.required], operatingCost: [operatingCost] });
+    return this.fb.group({
+      component: [component, Validators.required],
+      operatingCost: [operatingCost, [Validators.min(0)]],
+    });
   }
 
   addCost(): void {
@@ -183,12 +186,32 @@ export class WorkstationTypeListComponent implements OnInit {
 
   save(): void {
     if (this.form.invalid) return;
+    const trimmedName = (this.form.value.name ?? '').trim();
+    if (!trimmedName) {
+      this.toaster.error('::RequiredField');
+      return;
+    }
+
+    const normalizedCosts = this.costs.value
+      .map((c: any) => ({ component: (c.component ?? '').trim(), operatingCost: Number(c.operatingCost ?? 0) }))
+      .filter((c: any) => c.component.length > 0);
+
+    const seen = new Set<string>();
+    for (const c of normalizedCosts) {
+      const key = c.component.toLowerCase();
+      if (seen.has(key) || c.operatingCost < 0) {
+        this.toaster.error('::ValidationFailed');
+        return;
+      }
+      seen.add(key);
+    }
+
     this.saving = true;
 
     const payload = {
-      name: this.form.value.name!,
-      description: this.form.value.description || null,
-      costs: this.costs.value.filter((c: any) => c.component),
+      name: trimmedName,
+      description: (this.form.value.description ?? '').trim() || null,
+      costs: normalizedCosts,
     };
 
     const request$ = this.editingId

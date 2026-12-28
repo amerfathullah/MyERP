@@ -91,7 +91,13 @@ export class RoutingListComponent implements OnInit {
   delete(r: RoutingDto) {
     this.confirmation.warn('::AreYouSureToDelete', '::AreYouSure').subscribe((status) => {
       if (status === Confirmation.Status.confirm && r.id) {
-        this.service.deleteRouting(r.id).subscribe(() => this.loadData());
+        this.service.deleteRouting(r.id).subscribe({
+          next: () => {
+            this.toaster.success('::SuccessfullyDeleted');
+            this.loadData();
+          },
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+        });
       }
     });
   }

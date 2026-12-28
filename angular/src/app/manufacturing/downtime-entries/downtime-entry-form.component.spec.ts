@@ -33,4 +33,35 @@ describe('DowntimeEntryFormComponent', () => {
     expect(employeeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-mfg-1' }));
     expect(comp.employees()).toEqual([{ id: 'emp-1', name: 'Siti Noor' }]);
   });
+
+  it('rejects equal or inverted fromTime/toTime before submitting', () => {
+    const downtimeMock = { get: vi.fn(), create: vi.fn(), update: vi.fn() };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: DowntimeEntryService, useValue: downtimeMock },
+        { provide: ManufacturingService, useValue: { getWorkstationList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: EmployeeService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-mfg-1') } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new DowntimeEntryFormComponent());
+    comp.form = {
+      workstationId: 'ws-1',
+      operatorId: 'emp-1',
+      fromTime: '2026-07-01T10:00',
+      toTime: '2026-07-01T10:00',
+      stopReason: 'Other',
+      remarks: '',
+    };
+
+    expect(comp.computedDowntime()).toBe('—');
+    comp.save();
+    expect(toasterMock.error).toHaveBeenCalledWith('::MyERP:10022');
+    expect(downtimeMock.create).not.toHaveBeenCalled();
+  });
 });
