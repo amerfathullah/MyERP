@@ -118,7 +118,7 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
                         .WithData("referenceId", r.ReferenceId);
                 }
                 // Per ERPNext payment_order.py validate_reference: must be submitted/initiated and not already paid
-                if (pr.Status != PaymentRequestStatus.Initiated)
+                if (!pr.IsOpen)
                 {
                     throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                         .WithData("detail", $"Payment Request {r.ReferenceId} must be Initiated (not Draft, Paid, or Cancelled).");
@@ -266,7 +266,7 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
             if (string.Equals(r.ReferenceType, "PaymentRequest", StringComparison.OrdinalIgnoreCase))
             {
                 var pr = await _paymentRequestRepository.FindAsync(r.ReferenceId);
-                if (pr == null || pr.Status != PaymentRequestStatus.Initiated)
+                if (pr == null || !pr.IsOpen)
                 {
                     throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                         .WithData("detail", $"Payment Request {r.ReferenceId} must be Initiated to amend this Payment Order.");
@@ -718,7 +718,7 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         var prQuery = await _paymentRequestRepository.GetQueryableAsync();
         var candidates = prQuery
             .Where(pr => pr.CompanyId == companyId
-                && pr.Status == PaymentRequestStatus.Initiated
+                && (pr.Status == PaymentRequestStatus.Initiated || pr.Status == PaymentRequestStatus.PartiallyPaid)
                 && pr.PaymentRequestType == "Outward"
                 && !existingOrderRefs.Contains(pr.Id))
             .OrderByDescending(pr => pr.CreationTime)

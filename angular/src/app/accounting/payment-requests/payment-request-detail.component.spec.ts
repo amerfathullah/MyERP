@@ -10,6 +10,7 @@ import { PaymentRequestService } from '../../proxy/accounting/payment-request.se
 describe('PaymentRequestDetailComponent Subscription Details', () => {
   function createComponent(isSubscription: boolean) {
     const prServiceMock = {
+      getPayments: vi.fn().mockReturnValue(of([])),
       get: vi.fn().mockReturnValue(of({
         id: 'pr-1',
         status: 1,
@@ -54,6 +55,7 @@ describe('PaymentRequestDetailComponent Subscription Details', () => {
   it('surfaces backend error via ToasterService on submit and cancel failures', () => {
     const toasterMock = { success: vi.fn(), error: vi.fn() };
     const prServiceMock = {
+      getPayments: vi.fn().mockReturnValue(of([])),
       get: vi.fn().mockReturnValue(of({ id: 'pr-1', status: 0, isASubscription: false })),
       submit: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Gateway inactive' } } }))),
       cancel: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { data: { detail: 'Already paid' } } } }))),
@@ -80,6 +82,7 @@ describe('PaymentRequestDetailComponent Subscription Details', () => {
   it('prefers nested ABP data.reason on pay and resendEmail failures', () => {
     const toasterMock = { success: vi.fn(), error: vi.fn() };
     const prServiceMock = {
+      getPayments: vi.fn().mockReturnValue(of([])),
       get: vi.fn().mockReturnValue(of({ id: 'pr-1', status: 1, isASubscription: false })),
       pay: vi.fn().mockReturnValue(
         throwError(() => ({ error: { error: { message: 'Generic', data: { reason: 'No default bank account configured' } } } }))
@@ -112,6 +115,7 @@ describe('PaymentRequestDetailComponent Subscription Details', () => {
   it('resolves reference routes and handles markFailed, retry, and deleteDraft transitions', () => {
     const toasterMock = { success: vi.fn(), error: vi.fn() };
     const prServiceMock = {
+      getPayments: vi.fn().mockReturnValue(of([])),
       get: vi.fn().mockReturnValue(of({ id: 'pr-1', status: 4, isASubscription: false })),
       markFailed: vi.fn().mockReturnValue(of({ id: 'pr-1', status: 4 })),
       retry: vi.fn().mockReturnValue(of({ id: 'pr-1', status: 1 })),
@@ -141,5 +145,27 @@ describe('PaymentRequestDetailComponent Subscription Details', () => {
 
     comp.deleteDraft();
     expect(prServiceMock.delete).toHaveBeenCalledWith('pr-1');
+  });
+
+  it('offers payment for a partly paid request and prefills the payment form with what is left', () => {
+    const { comp } = createComponent(false);
+    comp.statusNum.set(5);
+    expect(comp.statusLabel()).toBe('Partially Paid');
+    expect(comp.isOpen()).toBe(true);
+    expect(
+      comp.paymentParams({ id: 'pr-1', partyType: 'Customer', partyId: 'c-1', referenceDoctype: 'SalesInvoice', referenceId: 'si-1', outstandingAmount: 600, currency: 'MYR' } as any)
+    ).toMatchObject({ paymentRequestId: 'pr-1', amount: 600, againstInvoiceId: 'si-1', againstInvoiceType: 'SalesInvoice' });
+    comp.statusNum.set(2);
+    expect(comp.isOpen()).toBe(false);
+  });
+
+  it('warns when the request was submitted but the customer was not emailed', () => {
+    const { comp, prServiceMock } = createComponent(false);
+    const toaster = (comp as any).toaster;
+    toaster.warn = vi.fn();
+    (prServiceMock as any).submit = vi.fn().mockReturnValue(of({ id: 'pr-1', status: 1, emailWarning: 'No outgoing email account' }));
+    comp.submit();
+    expect(toaster.warn).toHaveBeenCalled();
+    expect(toaster.success).not.toHaveBeenCalled();
   });
 });

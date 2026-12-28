@@ -388,6 +388,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         pe.Notes = input.Notes;
         pe.AgainstOrderId = input.AgainstOrderId;
         pe.AgainstOrderType = input.AgainstOrderType;
+        pe.PaymentRequestId = input.PaymentRequestId;
         pe.ReceivedAmount = input.ReceivedAmount.HasValue && input.ReceivedAmount.Value > 0
             ? input.ReceivedAmount.Value
             : input.PaidAmount;
@@ -500,6 +501,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         await ValidateBlockedPurchaseInvoicesAsync(pe);
         await ValidateDunningDeductionsAsync(pe);
         await ValidateCumulativeReferencesAsync(pe);
+        pe.ValidateAllocationCoveredByPayment();
         pe.Submit();
         await _repository.UpdateAsync(pe, autoSave: true);
         return ObjectMapper.Map<PaymentEntry, PaymentEntryDto>(pe);
@@ -513,6 +515,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         await ValidateEnabledModeOfPaymentAsync(pe.ModeOfPaymentId, pe.ModeOfPayment);
         await ValidateDunningDeductionsAsync(pe);
         await ValidateCumulativeReferencesAsync(pe);
+        pe.ValidateAllocationCoveredByPayment();
         await ValidatePartyDetailsAsync(
             pe.PartyType,
             pe.PartyId,
@@ -738,8 +741,8 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
             }
         }
 
-        // Advance payment against order (no invoice linked yet)
-        if (pe.IsAdvance && pe.AgainstOrderId.HasValue)
+        // Advance payment against order (no invoice linked yet). A reference row for it is counted below.
+        if (pe.IsAdvance && pe.AgainstOrderId.HasValue && !HasReferenceTo(pe, pe.AgainstOrderId.Value))
         {
             if (pe.AgainstOrderType == "SalesOrder")
             {
@@ -876,8 +879,9 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 }
             }
 
-            // Create PLE entries for multi-ref allocations (was missing — payment ledger was incomplete)
-            if (multiAllocations.Any() && pe.PartyType != null && pe.PartyId.HasValue)
+            // Create PLE entries for multi-ref allocations (was missing — payment ledger was incomplete).
+            // Rows on orders have no allocation, but the money still moved, so the journal is always posted.
+            if (!pe.AgainstInvoiceId.HasValue && pe.PartyType != null && pe.PartyId.HasValue)
             {
                 // Same party-account fix as the single-ref path above: PaidFrom for Receive.
                 var partyAccountId = pe.PaymentType == PaymentType.Receive ? pe.PaidFromAccountId : pe.PaidToAccountId;
@@ -1107,6 +1111,10 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
 
         await _repository.UpdateAsync(pe, autoSave: true);
 
+        var requestSettlement = LazyServiceProvider?.LazyGetService<PaymentRequestSettlementService>();
+        if (requestSettlement != null)
+            await requestSettlement.SettleAsync(pe);
+
         // Audit trail
         await _activityLogRepository.InsertAsync(new DocumentActivityLog(
             GuidGenerator.Create(), "PaymentEntry", pe.Id, "Posted",
@@ -1184,7 +1192,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         }
 
         // Reverse advance payment on SO/PO
-        if (pe.IsAdvance && pe.AgainstOrderId.HasValue)
+        if (pe.IsAdvance && pe.AgainstOrderId.HasValue && !HasReferenceTo(pe, pe.AgainstOrderId.Value))
         {
             if (pe.AgainstOrderType == "SalesOrder")
             {
@@ -1311,7 +1319,11 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
 
         await _repository.UpdateAsync(pe, autoSave: true);
 
-        // Reopen any Payment Request that was settled by this Payment Entry (ERPNext commits 389206f2dc, 97de257a13)
+        var requestSettlement = LazyServiceProvider?.LazyGetService<PaymentRequestSettlementService>();
+        var reopenedRequests = requestSettlement != null ? await requestSettlement.ReverseAsync(pe) : [];
+
+        // Reopen any Payment Request that was settled by this Payment Entry (ERPNext commits 389206f2dc, 97de257a13).
+        // Requests paid before settlements were recorded have no settlement row, only the link.
         var prRepo = LazyServiceProvider?.LazyGetService<IRepository<PaymentRequest, Guid>>();
         if (prRepo != null)
         {
@@ -1328,9 +1340,10 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                     .ToList();
                 var poRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Purchasing.Entities.PurchaseOrder, Guid>>();
                 var soRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>();
-                foreach (var pr in paidRequests)
+                foreach (var pr in reopenedRequests.UnionBy(paidRequests, p => p.Id))
                 {
-                    pr.ReopenOnPaymentCancelled();
+                    if (!reopenedRequests.Contains(pr))
+                        pr.ReopenOnPaymentCancelled();
                     await prRepo.UpdateAsync(pr);
 
                     if (poRepo != null && string.Equals(pr.ReferenceDoctype, "PurchaseOrder", StringComparison.OrdinalIgnoreCase))
@@ -1757,6 +1770,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
             entry.PaymentType, entry.PaidFromAccountId, entry.PaidToAccountId, input.ReferenceNumber, input.ReferenceDate);
         entry.ReferenceNumber = input.ReferenceNumber;
         entry.ReferenceDate = input.ReferenceDate;
+        entry.PaymentRequestId = input.PaymentRequestId ?? entry.PaymentRequestId;
 
         if (input.PartyType != null)
             entry.PartyType = input.PartyType;
@@ -1986,7 +2000,8 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
             AgainstInvoiceId = original.AgainstInvoiceId,
             AgainstInvoiceType = original.AgainstInvoiceType,
             AgainstOrderId = original.AgainstOrderId,
-            AgainstOrderType = original.AgainstOrderType
+            AgainstOrderType = original.AgainstOrderType,
+            PaymentRequestId = original.PaymentRequestId
         };
 
         // Explicitly ensure ClearanceDate is null (stale clearance date prevention per gotcha #11/#265)
@@ -2979,6 +2994,9 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
             MyERP.Accounting.DomainServices.PaymentEntryManager.ValidateCumulativeReferenceAllocations(snapshots);
         }
     }
+
+    private static bool HasReferenceTo(PaymentEntry pe, Guid documentId) =>
+        pe.References?.Any(r => r.ReferenceId == documentId) == true;
 
     private static decimal ConvertAllocatedToInvoiceCurrency(
         decimal allocatedAmount,

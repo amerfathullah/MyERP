@@ -314,14 +314,24 @@ public class UpstreamParityBatch20261025Tests
         var validCompanyAcc = new BankAccount(Guid.NewGuid(), companyId, "Valid Bank", glAccountId, "Bank D");
         pr.ValidateBankAccount(validCompanyAcc, validCompanyAcc.Id);
 
-        // 6. Valid matching party bank account passes
-        var validPartyAcc = new BankAccount(Guid.NewGuid(), companyId, "Valid Party Bank", glAccountId, "Bank E")
+        // 6. The party's own account is where an Outward request pays to, never where a customer pays into
+        var ownPartyAcc = new BankAccount(Guid.NewGuid(), companyId, "Own Party Bank", glAccountId, "Bank E")
         {
             IsCompanyAccount = false,
             PartyType = "Customer",
             PartyId = partyId
         };
-        pr.ValidateBankAccount(validPartyAcc, validPartyAcc.Id);
+        Assert.Throws<BusinessException>(() => pr.ValidateBankAccount(ownPartyAcc, ownPartyAcc.Id));
+
+        var outward = new PaymentRequest(Guid.NewGuid(), companyId, "PurchaseInvoice", Guid.NewGuid(), partyId, "Supplier", 100m);
+        var supplierAcc = new BankAccount(Guid.NewGuid(), companyId, "Supplier Bank", glAccountId, "Bank F")
+        {
+            IsCompanyAccount = false,
+            PartyType = "Supplier",
+            PartyId = partyId
+        };
+        outward.ValidateBankAccount(supplierAcc, supplierAcc.Id);
+        Assert.Throws<BusinessException>(() => outward.ValidateBankAccount(validCompanyAcc, validCompanyAcc.Id));
     }
 
     [Fact]

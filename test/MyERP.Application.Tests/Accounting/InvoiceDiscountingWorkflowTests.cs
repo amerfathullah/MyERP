@@ -254,6 +254,7 @@ public abstract class InvoiceDiscountingWorkflowTests<TStartupModule> : MyERPApp
             ReferenceId = si.Id,
             PartyId = setup.CustomerId,
             GrandTotal = 1000m,
+            PaymentGateway = "FPX",
         }));
         await WithUnitOfWorkAsync(() => GetRequiredService<IPaymentRequestAppService>().SubmitAsync(request.Id));
         await WithUnitOfWorkAsync(() => GetRequiredService<IPaymentRequestAppService>().PayAsync(request.Id));

@@ -153,6 +153,9 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     public Guid? AgainstInvoiceId { get; set; }
     public string? AgainstInvoiceType { get; set; } // "SalesInvoice" or "PurchaseInvoice"
 
+    /// <summary>Payment Request this payment was made for. It is settled first when it is posted.</summary>
+    public Guid? PaymentRequestId { get; set; }
+
     // Advance payment against order (when no invoice exists yet)
     /// <summary>Linked Sales Order or Purchase Order for advance payments.</summary>
     public Guid? AgainstOrderId { get; set; }
@@ -285,6 +288,24 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     /// Total outstanding amount across reference rows per ERPNext PR #69626 (<c>total_outstanding_amount</c>).
     /// </summary>
     public decimal TotalOutstandingAmount => Math.Round(References.Sum(r => r.OutstandingAmount), 2);
+
+    /// <summary>
+    /// Refuses to settle more on documents than the money that moved, plus what deduction and tax rows
+    /// explain. ERPNext reaches the same with "Difference Amount must be zero" on submit.
+    /// </summary>
+    public void ValidateAllocationCoveredByPayment()
+    {
+        if (PaymentType == PaymentType.InternalTransfer)
+            return;
+
+        var allocated = References.Sum(r => r.AllocatedAmount);
+        var available = Math.Max(PaidAmount, ReceivedAmount) + Taxes.Sum(t => Math.Abs(t.TaxAmount));
+        if (allocated > available + 0.01m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"The allocated amount {allocated:0.00} is more than the paid amount {available:0.00}. Lower the allocation or raise the payment.");
+        }
+    }
 
     /// <summary>
     /// Total amount allocated across reference lines (rounded per ERPNext PR #52997).

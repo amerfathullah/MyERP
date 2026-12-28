@@ -72,7 +72,8 @@ public abstract class UpstreamBatch21IntegrationTests<TStartupModule> : MyERPApp
                 PartyType = "Customer",
                 PartyId = customer.Id,
                 GrandTotal = 500m,
-                Currency = "MYR"
+                Currency = "MYR",
+                PaymentGateway = "FPX"
             });
 
             // Submit Payment Request -> SO advance payment status becomes "Requested"

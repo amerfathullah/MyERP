@@ -8,7 +8,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { PaymentRequestService } from '../../proxy/accounting/payment-request.service';
-import type { PaymentRequestDto, PaymentRequestSubscriptionPlanDto } from '../../proxy/accounting/models';
+import type { PaymentRequestDto, PaymentRequestPaymentDto, PaymentRequestSubscriptionPlanDto } from '../../proxy/accounting/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
@@ -75,18 +75,25 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   <i class="fas fa-trash me-1"></i>{{ '::Delete' | abpLocalization }}
                 </button>
               }
-              @if (statusNum() === 1) {
-                <button class="btn btn-outline-primary" (click)="pay()" [disabled]="paying()">
-                  @if (paying()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+              @if (isOpen()) {
+                <a class="btn btn-outline-primary" routerLink="/accounting/payments/new" [queryParams]="paymentParams(pr)">
                   <i class="fas fa-money-check-alt me-1"></i>{{ '::CreatePaymentEntry' | abpLocalization }}
+                </a>
+                <button class="btn btn-outline-success" (click)="pay()" [disabled]="paying()">
+                  @if (paying()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                  <i class="fas fa-check-double me-1"></i>{{ '::PayInFull' | abpLocalization }}
                 </button>
-                <button class="btn btn-outline-secondary" (click)="resendEmail()" [disabled]="resendingEmail()">
-                  @if (resendingEmail()) { <span class="spinner-border spinner-border-sm me-1"></span> }
-                  <i class="fas fa-envelope me-1"></i>{{ '::ResendPaymentEmail' | abpLocalization }}
-                </button>
-                <button class="btn btn-outline-warning" (click)="markFailed()">
-                  <i class="fas fa-exclamation-triangle me-1"></i>{{ '::MarkFailed' | abpLocalization }}
-                </button>
+                @if (pr.paymentRequestType === 'Inward') {
+                  <button class="btn btn-outline-secondary" (click)="resendEmail()" [disabled]="resendingEmail()">
+                    @if (resendingEmail()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                    <i class="fas fa-envelope me-1"></i>{{ (pr.lastEmailSentAt ? '::ResendPaymentEmail' : '::SendPaymentEmail') | abpLocalization }}
+                  </button>
+                }
+                @if (statusNum() === 1) {
+                  <button class="btn btn-outline-warning" (click)="markFailed()">
+                    <i class="fas fa-exclamation-triangle me-1"></i>{{ '::MarkFailed' | abpLocalization }}
+                  </button>
+                }
                 <button class="btn btn-outline-danger" (click)="cancel()">
                   <i class="fas fa-ban me-1"></i>{{ '::Cancel' | abpLocalization }}
                 </button>
@@ -152,6 +159,12 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   <div class="fw-semibold">{{ pr.emailTo }}</div>
                 </div>
               }
+              @if (pr.lastEmailSentAt) {
+                <div class="col-md-4">
+                  <div class="text-muted small">{{ '::LastEmailSentAt' | abpLocalization }}</div>
+                  <div class="fw-semibold">{{ pr.lastEmailSentAt | date:'yyyy-MM-dd HH:mm' }}</div>
+                </div>
+              }
               @if (pr.subject) {
                 <div class="col-md-8">
                   <div class="text-muted small">{{ '::Subject' | abpLocalization }}</div>
@@ -172,7 +185,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   </a>
                 </div>
               }
-              @if (pr.paymentEntryId) {
+              @if (pr.paymentEntryId && payments().length === 0) {
                 <div class="col-md-4">
                   <div class="text-muted small">{{ '::PaymentEntry' | abpLocalization }}</div>
                   <a class="fw-semibold text-success text-decoration-none" [routerLink]="['/accounting/payments', pr.paymentEntryId]">
@@ -184,6 +197,46 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             </div>
           </div>
         </div>
+
+        <!-- Payments -->
+        @if (isOpen() || payments().length > 0) {
+          <div class="card mb-3">
+            <div class="card-header"><h6 class="mb-0"><i class="fas fa-coins me-2"></i>{{ '::Payments' | abpLocalization }}</h6></div>
+            <div class="card-body p-0">
+              @if (payments().length === 0) {
+                <p class="text-muted small m-3">{{ '::NoPaymentsOnRequest' | abpLocalization }}</p>
+              } @else {
+                <div class="table-responsive">
+                  <table class="table table-sm mb-0">
+                    <thead>
+                      <tr>
+                        <th>{{ '::PaymentEntry' | abpLocalization }}</th>
+                        <th>{{ '::Date' | abpLocalization }}</th>
+                        <th class="text-end">{{ '::Amount' | abpLocalization }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (payment of payments(); track payment.id) {
+                        <tr [class.text-muted]="payment.isReversed">
+                          <td>
+                            <a [routerLink]="['/accounting/payments', payment.paymentEntryId]">{{ payment.paymentNumber || ('::PaymentEntry' | abpLocalization) }}</a>
+                            @if (payment.isReversed) {
+                              <span class="badge bg-secondary ms-2">{{ '::PaymentCancelled' | abpLocalization }}</span>
+                            }
+                          </td>
+                          <td>{{ payment.postingDate | date:'yyyy-MM-dd' }}</td>
+                          <td class="text-end font-monospace" [class.text-decoration-line-through]="payment.isReversed">
+                            {{ pr.currency || 'MYR' }} {{ payment.amount | number:'1.2-2' }}
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </div>
+          </div>
+        }
 
         <!-- Subscription Plans -->
         @if (subscriptionPlans().length > 0) {
@@ -238,13 +291,35 @@ export class PaymentRequestDetailComponent implements OnInit {
 
   entity = signal<PaymentRequestDto | null>(null);
   subscriptionPlans = signal<PaymentRequestSubscriptionPlanDto[]>([]);
+  payments = signal<PaymentRequestPaymentDto[]>([]);
   statusNum = signal(0);
   paying = signal(false);
   resendingEmail = signal(false);
 
   statusLabel(): string {
-    const labels: Record<number, string> = { 0: 'Draft', 1: 'Initiated', 2: 'Paid', 3: 'Cancelled', 4: 'Failed' };
+    const labels: Record<number, string> = { 0: 'Draft', 1: 'Initiated', 2: 'Paid', 3: 'Cancelled', 4: 'Failed', 5: 'Partially Paid' };
     return labels[this.statusNum()] ?? 'Draft';
+  }
+
+  /** Submitted and still waiting for money. */
+  isOpen(): boolean {
+    return this.statusNum() === 1 || this.statusNum() === 5;
+  }
+
+  /** Prefills the payment form, where part of the amount or other accounts can be chosen. */
+  paymentParams(pr: PaymentRequestDto): Record<string, string | number | undefined> {
+    const isInvoice = pr.referenceDoctype === 'SalesInvoice' || pr.referenceDoctype === 'PurchaseInvoice';
+    const isOrder = pr.referenceDoctype === 'SalesOrder' || pr.referenceDoctype === 'PurchaseOrder';
+    return {
+      paymentRequestId: pr.id,
+      companyId: pr.companyId,
+      partyType: pr.partyType,
+      partyId: pr.partyId,
+      amount: pr.outstandingAmount,
+      currency: pr.currency,
+      ...(isInvoice ? { againstInvoiceId: pr.referenceId, againstInvoiceType: pr.referenceDoctype } : {}),
+      ...(isOrder ? { againstOrderId: pr.referenceId, againstOrderType: pr.referenceDoctype } : {}),
+    };
   }
 
   referenceRoute(pr: PaymentRequestDto): string[] | null {
@@ -270,6 +345,7 @@ export class PaymentRequestDetailComponent implements OnInit {
       next: (r) => {
         this.entity.set(r);
         this.statusNum.set(r.status ?? 0);
+        this.loadPayments(id);
         if (r.isASubscription && r.referenceDoctype && r.referenceId) {
           this.service.getSubscriptionDetails(r.referenceDoctype, r.referenceId).subscribe({
             next: plans => this.subscriptionPlans.set(plans ?? []),
@@ -286,8 +362,12 @@ export class PaymentRequestDetailComponent implements OnInit {
 
   submit(): void {
     this.service.submit(this.entity()!.id!).subscribe({
-      next: () => {
-        this.toaster.success(this.l.instant('::SuccessfullySubmitted'));
+      next: (result) => {
+        if (result?.emailWarning) {
+          this.toaster.warn(this.l.instant('::PaymentRequestSubmittedWithoutEmail', result.emailWarning));
+        } else {
+          this.toaster.success(this.l.instant('::SuccessfullySubmitted'));
+        }
         this.reload();
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
@@ -329,6 +409,7 @@ export class PaymentRequestDetailComponent implements OnInit {
         this.resendingEmail.set(false);
         if (result.success) {
           this.toaster.success(result.message ?? this.l.instant('::SuccessfullySent'));
+          this.reload();
         } else {
           this.toaster.error(result.message ?? '::OperationFailed');
         }
@@ -376,7 +457,15 @@ export class PaymentRequestDetailComponent implements OnInit {
     });
   }
 
+  private loadPayments(id: string): void {
+    this.service.getPayments(id).subscribe({
+      next: payments => this.payments.set(payments ?? []),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
+  }
+
   private reload(): void {
+    this.loadPayments(this.entity()!.id!);
     this.service.get(this.entity()!.id!).subscribe({
       next: (r) => {
         this.entity.set(r);

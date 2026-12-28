@@ -375,9 +375,18 @@ public partial class TaxRuleMapper : MapperBase<Tax.Entities.TaxRule, Tax.TaxRul
 // ━━━ Enum-cast-only mappers (Mapperly auto-handles enum→int and enum→string) ━━━
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public partial class PaymentRequestSettlementMapper : MapperBase<Accounting.Entities.PaymentRequestSettlement, Accounting.PaymentRequestPaymentDto>
+{
+    public override partial Accounting.PaymentRequestPaymentDto Map(Accounting.Entities.PaymentRequestSettlement source);
+    public override partial void Map(Accounting.Entities.PaymentRequestSettlement source, Accounting.PaymentRequestPaymentDto destination);
+}
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class PaymentRequestMapper : MapperBase<Accounting.Entities.PaymentRequest, Accounting.PaymentRequestDto>
 {
+    [MapperIgnoreTarget(nameof(Accounting.PaymentRequestDto.EmailWarning))]
     public override partial Accounting.PaymentRequestDto Map(Accounting.Entities.PaymentRequest source);
+    [MapperIgnoreTarget(nameof(Accounting.PaymentRequestDto.EmailWarning))]
     public override partial void Map(Accounting.Entities.PaymentRequest source, Accounting.PaymentRequestDto destination);
 }
 

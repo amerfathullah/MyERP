@@ -29,28 +29,6 @@ public class PaymentRequestWorkflowTests
     }
 
     [Fact]
-    public async Task ResendPaymentEmailAsync_InitiatedRequest_Succeeds()
-    {
-        var prId = Guid.NewGuid();
-        var pr = new PaymentRequest(prId, _companyId, "SalesInvoice", _referenceId, _partyId, "Customer", 500m)
-        {
-            PartyName = "Global Tech Corp",
-            EmailTo = "billing@globaltech.com"
-        };
-        pr.Submit();
-
-        Assert.Equal(PaymentRequestStatus.Initiated, pr.Status);
-
-        _prRepo.GetAsync(prId).Returns(Task.FromResult(pr));
-
-        var result = await _appService.ResendPaymentEmailAsync(prId);
-
-        Assert.NotNull(result);
-        Assert.True(result.Success);
-        Assert.Equal("billing@globaltech.com", result.SentTo);
-    }
-
-    [Fact]
     public async Task ResendPaymentEmailAsync_DraftRequest_ThrowsValidationException()
     {
         var prId = Guid.NewGuid();

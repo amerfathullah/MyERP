@@ -1191,6 +1191,7 @@ export interface CreatePaymentEntryDto {
   references?: PaymentReferenceDto[] | null;
   againstOrderId?: string | null;
   againstOrderType?: string | null;
+  paymentRequestId?: string | null;
   exchangeRate?: number;
   sourceExchangeRate?: number;
   targetExchangeRate?: number;
@@ -1235,6 +1236,7 @@ export interface CreatePaymentRequestDto {
   paymentGateway?: string | null;
   paymentUrl?: string | null;
   message?: string | null;
+  muteEmail?: boolean;
 }
 
 export interface CreatePaymentTermDto {
@@ -2736,7 +2738,18 @@ export interface PaymentRequestDto extends EntityDto<string> {
   isASubscription?: boolean;
   subscriptionId?: string | null;
   paymentEntryId?: string | null;
+  muteEmail?: boolean;
+  lastEmailSentAt?: string | null;
   creationTime?: string;
+  emailWarning?: string | null;
+}
+
+export interface PaymentRequestPaymentDto extends EntityDto<string> {
+  paymentEntryId?: string;
+  paymentNumber?: string | null;
+  postingDate?: string;
+  amount?: number;
+  isReversed?: boolean;
 }
 
 export interface PaymentRequestReferenceDefaultsDto {
@@ -3470,6 +3483,7 @@ export interface UpdateLedgerHealthMonitorSettingsDto {
 }
 
 export interface UpdatePaymentRequestDto {
+  muteEmail?: boolean;
   grandTotal?: number;
   currency?: string;
   bankAccountId?: string | null;

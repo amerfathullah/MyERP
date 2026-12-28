@@ -130,6 +130,7 @@ public class MyERPDbContext :
     public DbSet<PeriodClosingVoucher> PeriodClosingVouchers { get; set; }
     public DbSet<PeriodClosingEntry> PeriodClosingEntries { get; set; }
     public DbSet<PaymentRequest> PaymentRequests { get; set; }
+    public DbSet<PaymentRequestSettlement> PaymentRequestSettlements { get; set; }
     public DbSet<PaymentScheduleEntry> PaymentScheduleEntries { get; set; }
     public DbSet<ExchangeRateRevaluation> ExchangeRateRevaluations { get; set; }
     public DbSet<ExchangeRateRevaluationEntry> ExchangeRateRevaluationEntries { get; set; }
@@ -4383,6 +4384,17 @@ public class MyERPDbContext :
             b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).IsRequired();
             b.HasIndex(x => new { x.TenantId, x.ReferenceDoctype, x.ReferenceId });
             b.HasIndex(x => new { x.TenantId, x.PartyType, x.PartyId, x.Status });
+        });
+
+        builder.Entity<PaymentRequestSettlement>(b =>
+        {
+            b.ToTable("Acc_PaymentRequestSettlements", MyERPConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.PaymentNumber).HasMaxLength(PaymentEntryConsts.MaxPaymentNumberLength);
+            b.Property(x => x.AgainstVoucherType).IsRequired().HasMaxLength(50);
+            b.Property(x => x.Amount).HasColumnType("decimal(18,2)");
+            b.HasOne<PaymentRequest>().WithMany().HasForeignKey(x => x.PaymentRequestId).IsRequired().OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PaymentEntry>().WithMany().HasForeignKey(x => x.PaymentEntryId).IsRequired().OnDelete(DeleteBehavior.Restrict);
         });
 
         // Salary Slip

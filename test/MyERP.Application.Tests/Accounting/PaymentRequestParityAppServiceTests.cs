@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Accounting;
 using MyERP.Accounting.Entities;
@@ -328,6 +329,258 @@ public abstract class PaymentRequestParityAppServiceTests<TStartupModule> : MyER
             paid.Status.ShouldBe((int)PaymentRequestStatus.Paid);
             paid.OutstandingAmount.ShouldBe(0m);
             paid.PaymentEntryId.ShouldNotBeNull();
+        });
+    }
+
+    private async Task<(PaymentRequestDto Request, SalesInvoice Invoice)> SubmitInvoiceRequestAsync(
+        Company company, Customer customer, BankAccount bank, string number, decimal amount)
+    {
+        var si = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, number, DateTime.UtcNow.Date) { CurrencyCode = "MYR" };
+        si.AddItem(Guid.NewGuid(), "Service", 1m, amount, 0m);
+        si.Submit();
+        si.Post();
+        await _siRepo.InsertAsync(si, autoSave: true);
+
+        var pr = await _prAppService.CreateAsync(new CreatePaymentRequestDto
+        {
+            CompanyId = company.Id,
+            ReferenceDoctype = "SalesInvoice",
+            ReferenceId = si.Id,
+            PartyType = "Customer",
+            PartyId = customer.Id,
+            GrandTotal = amount,
+            Currency = "MYR",
+            BankAccountId = bank.Id,
+        });
+        return (await _prAppService.SubmitAsync(pr.Id), si);
+    }
+
+    private static CreatePaymentEntryDto Receipt(Company company, Customer customer, Account ar, Account bank, decimal amount) => new()
+    {
+        CompanyId = company.Id,
+        PaymentType = PaymentType.Receive,
+        PostingDate = DateTime.UtcNow.Date,
+        PaidAmount = amount,
+        PaidFromAccountId = ar.Id,
+        PaidToAccountId = bank.Id,
+        PartyType = "Customer",
+        PartyId = customer.Id,
+        ReferenceNumber = "TRX-1",
+        ReferenceDate = DateTime.UtcNow.Date,
+        PaymentCurrency = "MYR",
+    };
+
+    private async Task<Guid> PostPaymentAsync(CreatePaymentEntryDto input)
+    {
+        var payments = GetRequiredService<IPaymentEntryAppService>();
+        var payment = await payments.CreateAsync(input);
+        await payments.SubmitAsync(payment.Id);
+        await payments.PostAsync(payment.Id);
+        return payment.Id;
+    }
+
+    [Fact]
+    public async Task PostedPayments_SettleTheRequestInParts_AndCancellingGivesBackOnlyTheirPart()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var seed = await SeedAsync("PART");
+            var (pr, si) = await SubmitInvoiceRequestAsync(seed.Company, seed.Customer, seed.CompanyBank, "SI-PART", 1000m);
+
+            var first = Receipt(seed.Company, seed.Customer, seed.ArGl, seed.BankGl, 400m);
+            first.AgainstInvoiceId = si.Id;
+            first.AgainstInvoiceType = "SalesInvoice";
+            var firstId = await PostPaymentAsync(first);
+
+            var afterFirst = await _prAppService.GetAsync(pr.Id);
+            afterFirst.Status.ShouldBe((int)PaymentRequestStatus.PartiallyPaid);
+            afterFirst.OutstandingAmount.ShouldBe(600m);
+            (await _prAppService.GetSummaryAsync(pr.Id)).CanPay.ShouldBeTrue();
+
+            var paid = await _prAppService.PayAsync(pr.Id);
+            paid.Status.ShouldBe((int)PaymentRequestStatus.Paid);
+            paid.OutstandingAmount.ShouldBe(0m);
+
+            await GetRequiredService<IPaymentReconciliationAppService>().UnreconcileAsync(new UnreconcileDto
+            {
+                PaymentVoucherType = "PaymentEntry",
+                PaymentVoucherId = firstId,
+                InvoiceVoucherType = "SalesInvoice",
+                InvoiceVoucherId = si.Id,
+            });
+            await GetRequiredService<IPaymentEntryAppService>().CancelAsync(firstId);
+
+            var afterCancel = await _prAppService.GetAsync(pr.Id);
+            afterCancel.Status.ShouldBe((int)PaymentRequestStatus.PartiallyPaid);
+            afterCancel.OutstandingAmount.ShouldBe(400m);
+            afterCancel.PaymentEntryId.ShouldBe(paid.PaymentEntryId);
+
+            var payments = await _prAppService.GetPaymentsAsync(pr.Id);
+            payments.Count.ShouldBe(2);
+            payments.ShouldContain(p => p.PaymentEntryId == firstId && p.IsReversed && p.Amount == 400m);
+            payments.ShouldContain(p => p.PaymentEntryId == paid.PaymentEntryId && !p.IsReversed && p.Amount == 600m);
+        });
+    }
+
+    [Fact]
+    public async Task PaymentNamingARequest_CannotPayMoreThanItsOutstanding()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var seed = await SeedAsync("OVER");
+            var (pr, _) = await SubmitInvoiceRequestAsync(seed.Company, seed.Customer, seed.CompanyBank, "SI-OVER-1", 300m);
+            var (_, other) = await SubmitInvoiceRequestAsync(seed.Company, seed.Customer, seed.CompanyBank, "SI-OVER-2", 500m);
+
+            var input = Receipt(seed.Company, seed.Customer, seed.ArGl, seed.BankGl, 500m);
+            input.References =
+            [
+                new PaymentReferenceDto { ReferenceType = "SalesInvoice", ReferenceId = other.Id, AllocatedAmount = 500m, PaymentRequestId = pr.Id }
+            ];
+
+            var ex = await Should.ThrowAsync<BusinessException>(() => PostPaymentAsync(input));
+            ex.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+        });
+    }
+
+    [Fact]
+    public async Task Payment_CannotSettleMoreThanItsAmount()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var seed = await SeedAsync("FIT");
+            var (_, si) = await SubmitInvoiceRequestAsync(seed.Company, seed.Customer, seed.CompanyBank, "SI-FIT", 1000m);
+
+            var input = Receipt(seed.Company, seed.Customer, seed.ArGl, seed.BankGl, 250m);
+            input.References = [new PaymentReferenceDto { ReferenceType = "SalesInvoice", ReferenceId = si.Id, AllocatedAmount = 600m }];
+            var payments = GetRequiredService<IPaymentEntryAppService>();
+            var draft = await payments.CreateAsync(input);
+
+            var ex = await Should.ThrowAsync<BusinessException>(() => payments.SubmitAsync(draft.Id));
+            ex.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+        });
+    }
+
+    [Fact]
+    public async Task PaymentWithOnlyOrderRows_PostsTheJournalAndSettlesTheOrderRequest()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var seed = await SeedAsync("ORD");
+            var soRepo = GetRequiredService<IRepository<SalesOrder, Guid>>();
+            var so = new SalesOrder(Guid.NewGuid(), seed.Company.Id, seed.Customer.Id, "SO-ORD", DateTime.UtcNow.Date) { CurrencyCode = "MYR" };
+            so.AddItem(Guid.NewGuid(), "Machine", 1m, 800m, 0m);
+            so.Submit();
+            await soRepo.InsertAsync(so, autoSave: true);
+
+            var pr = await _prAppService.CreateAsync(new CreatePaymentRequestDto
+            {
+                CompanyId = seed.Company.Id,
+                ReferenceDoctype = "SalesOrder",
+                ReferenceId = so.Id,
+                PartyType = "Customer",
+                PartyId = seed.Customer.Id,
+                GrandTotal = 800m,
+                Currency = "MYR",
+                BankAccountId = seed.CompanyBank.Id,
+            });
+            await _prAppService.SubmitAsync(pr.Id);
+
+            var input = Receipt(seed.Company, seed.Customer, seed.ArGl, seed.BankGl, 300m);
+            input.References = [new PaymentReferenceDto { ReferenceType = "SalesOrder", ReferenceId = so.Id, AllocatedAmount = 300m }];
+            var paymentId = await PostPaymentAsync(input);
+
+            var journals = await GetRequiredService<IRepository<JournalEntry, Guid>>().GetListAsync(j => j.ReferenceId == paymentId);
+            journals.Count.ShouldBe(1);
+            journals[0].TotalDebit.ShouldBe(300m);
+            journals[0].TotalCredit.ShouldBe(300m);
+
+            (await soRepo.GetAsync(so.Id)).AdvancePaid.ShouldBe(300m);
+            var after = await _prAppService.GetAsync(pr.Id);
+            after.Status.ShouldBe((int)PaymentRequestStatus.PartiallyPaid);
+            after.OutstandingAmount.ShouldBe(500m);
+        });
+    }
+
+    [Fact]
+    public async Task PayingTheInvoiceBilledFromAnOrder_SettlesTheOrderRequest_AndItIsNotRequestedAgain()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var seed = await SeedAsync("BILL");
+            var soRepo = GetRequiredService<IRepository<SalesOrder, Guid>>();
+            var so = new SalesOrder(Guid.NewGuid(), seed.Company.Id, seed.Customer.Id, "SO-BILL", DateTime.UtcNow.Date) { CurrencyCode = "MYR" };
+            so.AddItem(Guid.NewGuid(), "Machine", 1m, 500m, 0m);
+            so.Submit();
+            await soRepo.InsertAsync(so, autoSave: true);
+
+            var pr = await _prAppService.CreateAsync(new CreatePaymentRequestDto
+            {
+                CompanyId = seed.Company.Id,
+                ReferenceDoctype = "SalesOrder",
+                ReferenceId = so.Id,
+                PartyType = "Customer",
+                PartyId = seed.Customer.Id,
+                GrandTotal = 200m,
+                Currency = "MYR",
+                BankAccountId = seed.CompanyBank.Id,
+            });
+            await _prAppService.SubmitAsync(pr.Id);
+
+            var si = new SalesInvoice(Guid.NewGuid(), seed.Company.Id, seed.Customer.Id, "SI-BILL", DateTime.UtcNow.Date) { CurrencyCode = "MYR" };
+            si.AddItem(Guid.NewGuid(), "Machine", 1m, 500m, 0m);
+            si.Items.First().SalesOrderItemId = so.Items.First().Id;
+            si.Submit();
+            si.Post();
+            await _siRepo.InsertAsync(si, autoSave: true);
+
+            var input = Receipt(seed.Company, seed.Customer, seed.ArGl, seed.BankGl, 200m);
+            input.AgainstInvoiceId = si.Id;
+            input.AgainstInvoiceType = "SalesInvoice";
+            await PostPaymentAsync(input);
+
+            (await _prAppService.GetAsync(pr.Id)).Status.ShouldBe((int)PaymentRequestStatus.Paid);
+            (await _prAppService.GetReferenceDefaultsAsync("SalesOrder", so.Id)).RemainingRequestableAmount.ShouldBe(300m);
+        });
+    }
+
+    [Fact]
+    public async Task Create_And_Submit_RefuseWhatErpNextRefuses()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var seed = await SeedAsync("RULE");
+            var si = new SalesInvoice(Guid.NewGuid(), seed.Company.Id, seed.Customer.Id, "SI-RULE", DateTime.UtcNow.Date) { CurrencyCode = "MYR" };
+            si.AddItem(Guid.NewGuid(), "Service", 1m, 400m, 0m);
+            si.Submit();
+            si.Post();
+            await _siRepo.InsertAsync(si, autoSave: true);
+
+            CreatePaymentRequestDto Request(Guid referenceId, decimal amount, Guid? bankAccountId) => new()
+            {
+                CompanyId = seed.Company.Id,
+                ReferenceDoctype = "SalesInvoice",
+                ReferenceId = referenceId,
+                PartyType = "Customer",
+                PartyId = seed.Customer.Id,
+                GrandTotal = amount,
+                Currency = "MYR",
+                BankAccountId = bankAccountId,
+            };
+
+            await Should.ThrowAsync<BusinessException>(() => _prAppService.CreateAsync(Request(Guid.NewGuid(), 100m, seed.CompanyBank.Id)));
+            await Should.ThrowAsync<BusinessException>(() => _prAppService.CreateAsync(Request(si.Id, 400.01m, seed.CompanyBank.Id)));
+            await Should.ThrowAsync<BusinessException>(() => _prAppService.CreateAsync(Request(si.Id, 100m, seed.SupplierBank.Id)));
+
+            var withoutRoute = await _prAppService.CreateAsync(Request(si.Id, 100m, null));
+            withoutRoute.Subject.ShouldBe("Payment Request for SI-RULE");
+            await Should.ThrowAsync<BusinessException>(() => _prAppService.SubmitAsync(withoutRoute.Id));
+
+            // Debug builds have no mail server: the request is submitted and the user is told
+            var submitted = await _prAppService.SubmitAsync((await _prAppService.CreateAsync(Request(si.Id, 100m, seed.CompanyBank.Id))).Id);
+            submitted.Status.ShouldBe((int)PaymentRequestStatus.Initiated);
+            submitted.EmailWarning.ShouldNotBeNullOrWhiteSpace();
+            submitted.LastEmailSentAt.ShouldBeNull();
+            await Should.ThrowAsync<BusinessException>(() => _prAppService.ResendPaymentEmailAsync(submitted.Id));
         });
     }
 }

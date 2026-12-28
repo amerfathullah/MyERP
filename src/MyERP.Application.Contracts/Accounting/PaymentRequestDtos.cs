@@ -26,7 +26,12 @@ public class PaymentRequestDto : EntityDto<Guid>
     public bool IsASubscription { get; set; }
     public Guid? SubscriptionId { get; set; }
     public Guid? PaymentEntryId { get; set; }
+    public bool MuteEmail { get; set; }
+    public DateTime? LastEmailSentAt { get; set; }
     public DateTime CreationTime { get; set; }
+
+    /// <summary>Set by submit when the payment email did not go out. The request is submitted all the same.</summary>
+    public string? EmailWarning { get; set; }
 }
 
 public class CreatePaymentRequestDto
@@ -48,10 +53,22 @@ public class CreatePaymentRequestDto
     public string? PaymentGateway { get; set; }
     public string? PaymentUrl { get; set; }
     public string? Message { get; set; }
+    public bool MuteEmail { get; set; }
+}
+
+/// <summary>One payment on a Payment Request.</summary>
+public class PaymentRequestPaymentDto : EntityDto<Guid>
+{
+    public Guid PaymentEntryId { get; set; }
+    public string? PaymentNumber { get; set; }
+    public DateTime PostingDate { get; set; }
+    public decimal Amount { get; set; }
+    public bool IsReversed { get; set; }
 }
 
 public class UpdatePaymentRequestDto
 {
+    public bool MuteEmail { get; set; }
     public decimal GrandTotal { get; set; }
     public string Currency { get; set; } = "MYR";
     public Guid? BankAccountId { get; set; }

@@ -162,7 +162,7 @@ export interface ReferenceDocumentOption {
               <div class="row g-3 mb-4">
                 <div class="col-md-4">
                   <label class="form-label">{{ '::EmailTo' | abpLocalization }}</label>
-                  <input type="email" class="form-control" formControlName="emailTo" />
+                  <input type="email" multiple class="form-control" formControlName="emailTo" />
                 </div>
                 <div class="col-md-8">
                   <label class="form-label">{{ '::Subject' | abpLocalization }}</label>
@@ -172,6 +172,14 @@ export interface ReferenceDocumentOption {
                   <label class="form-label">{{ '::Message' | abpLocalization }}</label>
                   <textarea rows="3" class="form-control" formControlName="message"></textarea>
                 </div>
+                @if (!isOutward()) {
+                  <div class="col-12">
+                    <div class="form-check">
+                      <input type="checkbox" class="form-check-input" id="muteEmail" formControlName="muteEmail" />
+                      <label class="form-check-label" for="muteEmail">{{ '::MuteEmail' | abpLocalization }}</label>
+                    </div>
+                  </div>
+                }
               </div>
 
               <div class="d-flex justify-content-end gap-2">
@@ -231,6 +239,7 @@ export class PaymentRequestFormComponent implements OnInit {
     emailTo: [''],
     subject: [''],
     message: [''],
+    muteEmail: [false],
     isASubscription: [false],
     subscriptionId: [null],
   });
@@ -301,6 +310,7 @@ export class PaymentRequestFormComponent implements OnInit {
           emailTo: pr.emailTo || '',
           subject: pr.subject || '',
           message: pr.message || '',
+          muteEmail: pr.muteEmail ?? false,
           isASubscription: pr.isASubscription ?? false,
           subscriptionId: pr.subscriptionId ?? null,
         });
@@ -495,6 +505,7 @@ export class PaymentRequestFormComponent implements OnInit {
         emailTo: raw.emailTo || null,
         subject: raw.subject || null,
         message: raw.message || null,
+        muteEmail: !!raw.muteEmail,
       };
       this.service.update(this.editId()!, input).subscribe({
         next: res => {
@@ -526,6 +537,7 @@ export class PaymentRequestFormComponent implements OnInit {
       emailTo: raw.emailTo || null,
       subject: raw.subject || null,
       message: raw.message || null,
+      muteEmail: !!raw.muteEmail,
       isASubscription: !!raw.isASubscription,
       subscriptionId: raw.subscriptionId || null,
     };

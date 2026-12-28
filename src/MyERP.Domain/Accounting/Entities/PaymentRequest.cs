@@ -53,9 +53,18 @@ public class PaymentRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public string? Subject { get; set; }
     public string? Message { get; set; }
 
+    /// <summary>Do not email the customer when the request is submitted. It can still be sent by hand.</summary>
+    public bool MuteEmail { get; set; }
+
+    /// <summary>When the payment email last went out; null when it never did.</summary>
+    public DateTime? LastEmailSentAt { get; set; }
+
     public PaymentRequestStatus Status { get; private set; } = PaymentRequestStatus.Draft;
 
-    /// <summary>Created Payment Entry (after payment received).</summary>
+    /// <summary>Submitted and still waiting for money.</summary>
+    public bool IsOpen => Status is PaymentRequestStatus.Initiated or PaymentRequestStatus.PartiallyPaid;
+
+    /// <summary>Latest Payment Entry that paid on this request.</summary>
     public Guid? PaymentEntryId { get; set; }
 
     protected PaymentRequest() { }
@@ -191,9 +200,53 @@ public class PaymentRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
         Status = PaymentRequestStatus.Initiated;
     }
 
+    /// <summary>
+    /// Takes a payment off the outstanding amount. Per ERPNext <c>update_payment_requests_as_per_pe_references</c>:
+    /// Paid once nothing is left, Partially Paid before that, and never more than what is outstanding.
+    /// </summary>
+    public void ApplyPayment(decimal amount, Guid paymentEntryId)
+    {
+        if (amount <= 0m)
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive).WithData("field", nameof(amount));
+
+        if (!IsOpen || amount > OutstandingAmount)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"The allocated amount {amount:0.00} is greater than the outstanding amount {OutstandingAmount:0.00} of the Payment Request for {ReferenceNumber ?? ReferenceDoctype}.");
+        }
+
+        OutstandingAmount -= amount;
+        PaymentEntryId = paymentEntryId;
+        Status = OutstandingAmount <= 0m ? PaymentRequestStatus.Paid : PaymentRequestStatus.PartiallyPaid;
+    }
+
+    /// <summary>Gives back what a cancelled payment had paid. A cancelled request stays cancelled.</summary>
+    public void ReversePayment(decimal amount, Guid? remainingPaymentEntryId)
+    {
+        if (Status is not (PaymentRequestStatus.Paid or PaymentRequestStatus.PartiallyPaid))
+            return;
+
+        OutstandingAmount = Math.Min(GrandTotal, OutstandingAmount + amount);
+        PaymentEntryId = remainingPaymentEntryId;
+        Status = OutstandingAmount >= GrandTotal ? PaymentRequestStatus.Initiated : PaymentRequestStatus.PartiallyPaid;
+    }
+
+    /// <summary>
+    /// A submitted Inward request asks the customer to pay, so it must say where
+    /// (ERPNext <c>validate_payment_destination</c>).
+    /// </summary>
+    public void ValidatePaymentDestination()
+    {
+        if (PaymentRequestType == "Inward" && !BankAccountId.HasValue && string.IsNullOrWhiteSpace(PaymentGateway))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Select the company Bank Account the customer pays into, or the Payment Gateway they pay through.");
+        }
+    }
+
     public void MarkPaid(Guid paymentEntryId)
     {
-        if (Status != PaymentRequestStatus.Initiated)
+        if (!IsOpen)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         PaymentEntryId = paymentEntryId;
         Status = PaymentRequestStatus.Paid;
@@ -210,7 +263,7 @@ public class PaymentRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
             return false;
         }
 
-        if (Status != PaymentRequestStatus.Initiated)
+        if (!IsOpen)
         {
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         }
@@ -237,7 +290,17 @@ public class PaymentRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", $"Bank Account {bankAccountId.Value} is missing or disabled.");
         }
 
-        if (bankAccount.IsCompanyAccount)
+        // Inward is paid into an account of the company, Outward into the party's own account
+        var isInward = string.Equals(PaymentRequestType, "Inward", StringComparison.OrdinalIgnoreCase);
+        if (isInward != bankAccount.IsCompanyAccount)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", isInward
+                    ? $"Bank Account {bankAccount.AccountName} is not a company account. The customer must pay into an account of the company."
+                    : $"Bank Account {bankAccount.AccountName} is a company account. Select the account of the {PartyType} to pay into.");
+        }
+
+        if (isInward)
         {
             if (bankAccount.CompanyId != CompanyId)
             {
@@ -245,13 +308,10 @@ public class PaymentRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
                     .WithData("detail", $"Bank Account {bankAccount.AccountName} does not belong to Company {CompanyId}.");
             }
         }
-        else
+        else if (!string.Equals(bankAccount.PartyType, PartyType, StringComparison.OrdinalIgnoreCase) || bankAccount.PartyId != PartyId)
         {
-            if (!string.Equals(bankAccount.PartyType, PartyType, StringComparison.OrdinalIgnoreCase) || bankAccount.PartyId != PartyId)
-            {
-                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", $"Bank Account {bankAccount.AccountName} does not belong to {PartyType} {PartyId}.");
-            }
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Bank Account {bankAccount.AccountName} does not belong to {PartyType} {PartyId}.");
         }
     }
 
@@ -547,5 +607,6 @@ public enum PaymentRequestStatus
     Initiated = 1,
     Paid = 2,
     Cancelled = 3,
-    Failed = 4
+    Failed = 4,
+    PartiallyPaid = 5
 }

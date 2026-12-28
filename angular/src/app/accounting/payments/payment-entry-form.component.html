@@ -110,7 +110,7 @@
             <label class="form-label">{{ '::Amount' | abpLocalization }}</label>
             <div class="input-group">
               <span class="input-group-text"><i class="fa fa-money-bill"></i></span>
-              <input type="number" class="form-control" formControlName="amount" (input)="onManualAmountInput()" [class.is-invalid]="form.get('amount')?.invalid && form.get('amount')?.touched" />
+              <input type="number" class="form-control" formControlName="amount" (input)="onManualAmountInput()" (change)="fitAllocationsToAmount()" [class.is-invalid]="form.get('amount')?.invalid && form.get('amount')?.touched" />
               <select class="form-select" formControlName="currency" style="max-width: 90px;">
                 <option value="MYR">MYR</option>
                 <option value="USD">USD</option>

@@ -530,6 +530,15 @@ describe('PaymentEntry form validation', () => {
       expect(comp.allocations().get('si-2')).toBe(250);
       expect(comp.allocations().has('si-3')).toBe(false);
       expect(comp.form.get('amount')?.value).toBe(350);
+
+      // A lower amount takes the difference off the last invoice; a single invoice follows the amount
+      comp.form.patchValue({ amount: 120 });
+      comp.fitAllocationsToAmount();
+      expect(Array.from(comp.allocations())).toEqual([['si-1', 100], ['si-2', 20]]);
+      comp.allocations.set(new Map([['si-2', 20]]));
+      comp.form.patchValue({ amount: 400 });
+      comp.fitAllocationsToAmount();
+      expect(Array.from(comp.allocations())).toEqual([['si-2', 250]]);
     });
 
     it('takes the accounts of the linked invoice from the server template', () => {

@@ -34,6 +34,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 <option value="">{{ '::AllStatuses' | abpLocalization }}</option>
                 <option value="Draft">Draft</option>
                 <option value="Initiated">Initiated</option>
+                <option value="PartiallyPaid">{{ '::PartiallyPaid' | abpLocalization }}</option>
                 <option value="Paid">Paid</option>
                 <option value="Failed">Failed</option>
                 <option value="Cancelled">Cancelled</option>
@@ -184,7 +185,7 @@ export class PaymentRequestListComponent implements OnInit {
     if (s === 0) return 'bg-secondary';
     if (s === 1) return 'bg-info';
     if (s === 2) return 'bg-success';
-    if (s === 4) return 'bg-warning text-dark';
+    if (s === 4 || s === 5) return 'bg-warning text-dark';
     return 'bg-danger';
   }
 
@@ -193,6 +194,7 @@ export class PaymentRequestListComponent implements OnInit {
     if (s === 1) return 'Initiated';
     if (s === 2) return 'Paid';
     if (s === 4) return 'Failed';
+    if (s === 5) return 'Partially Paid';
     return 'Cancelled';
   }
 }

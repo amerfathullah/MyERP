@@ -190,6 +190,7 @@ export class PaymentEntryFormComponent implements OnInit {
     againstInvoiceId: [''],
     againstOrderId: [''],
     againstOrderType: [''],
+    paymentRequestId: [null as string | null],
     currency: [this.companyContext.currentCurrency?.() || 'MYR'],
     exchangeRate: [1, [Validators.min(0.0001)]],
   });
@@ -383,6 +384,9 @@ export class PaymentEntryFormComponent implements OnInit {
     if (params['currency'] && params['currency'] !== (this.companyContext.currentCurrency?.() || 'MYR')) {
       this.form.patchValue({ currency: params['currency'] });
     }
+    if (params['paymentRequestId']) {
+      this.form.patchValue({ paymentRequestId: params['paymentRequestId'] });
+    }
     if (params['againstInvoiceId']) {
       this.form.patchValue({ againstInvoiceId: params['againstInvoiceId'] });
       this.linkedDocLabel.set(`Against ${params['againstInvoiceType'] ?? 'Invoice'}: ${params['againstInvoiceId']?.substring(0, 8)}...`);
@@ -465,10 +469,11 @@ export class PaymentEntryFormComponent implements OnInit {
     const match = invoices.find((inv: any) => inv.invoiceId === invoiceId);
     if (match) {
       const newMap = new Map<string, number>();
-      newMap.set(match.invoiceId, match.outstanding);
-      this.allocations.set(newMap);
       // Auto-fill amount if not already set by user or query param
       const currentAmount = this.form.get('amount')?.value ?? 0;
+      // A payment request can ask for part of the invoice: never allocate more than is paid
+      newMap.set(match.invoiceId, currentAmount > 0 ? Math.min(currentAmount, match.outstanding) : match.outstanding);
+      this.allocations.set(newMap);
       if (currentAmount <= 0) {
         this.form.patchValue({ amount: match.outstanding });
       }
@@ -533,6 +538,32 @@ export class PaymentEntryFormComponent implements OnInit {
   onManualAmountInput(): void {
     // Per ERPNext PR #69626: typing a manual amount detaches amount from reference-derived mode
     this.amountFromReferences.set(false);
+  }
+
+  /**
+   * Keeps allocations within a changed payment amount: a single document takes as much of it as it
+   * can, several are lowered from the last one. The server refuses to submit anything above it.
+   */
+  fitAllocationsToAmount(): void {
+    const amount = Number(this.form.get('amount')?.value) || 0;
+    const entries = Array.from(this.allocations().entries());
+    if (amount <= 0 || entries.length === 0) return;
+
+    if (entries.length === 1) {
+      const [id, allocated] = entries[0];
+      const outstanding = this.outstandingInvoices().find((inv: any) => inv.invoiceId === id)?.outstanding ?? allocated;
+      this.allocations.set(new Map([[id, Math.min(amount, outstanding)]]));
+      return;
+    }
+
+    let remaining = amount;
+    const fitted = new Map<string, number>();
+    for (const [id, allocated] of entries) {
+      const next = Math.round(Math.min(allocated, Math.max(remaining, 0)) * 100) / 100;
+      remaining -= next;
+      if (next !== 0) fitted.set(id, next);
+    }
+    this.allocations.set(fitted);
   }
 
   toggleInvoice(inv: any, event: Event): void {

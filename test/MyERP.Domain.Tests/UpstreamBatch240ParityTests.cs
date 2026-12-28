@@ -112,6 +112,7 @@ public class UpstreamBatch240ParityTests
             });
 
         var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<IRepository<PaymentRequestSettlement, Guid>>().Returns((IRepository<PaymentRequestSettlement, Guid>?)null);
         lazy.LazyGetRequiredService<IRepository<SalesOrder, Guid>>().Returns(soRepo);
         lazy.LazyGetService<IRepository<PaymentEntryReference, Guid>>().Returns(peRefRepo);
         lazy.LazyGetService<IRepository<PaymentEntry, Guid>>().Returns(peRepo);
@@ -124,8 +125,8 @@ public class UpstreamBatch240ParityTests
 
         var svc = new PaymentRequestAppService(prRepo) { LazyServiceProvider = lazy };
 
-        // Request 800m: maxPayable = 1000 - 200 = 800; paidOnInvoices = 300 => capped at 500m
-        var created = await svc.CreateAsync(new CreatePaymentRequestDto
+        // maxPayable = 1000 - 200 = 800; paidOnInvoices = 300 => 500m is left, and 800m is refused
+        CreatePaymentRequestDto Request(decimal amount) => new()
         {
             CompanyId = companyId,
             ReferenceDoctype = "SalesOrder",
@@ -133,10 +134,15 @@ public class UpstreamBatch240ParityTests
             PartyId = customerId,
             PartyType = "Customer",
             PartyName = "Acme Corp",
-            GrandTotal = 800m,
+            GrandTotal = amount,
             Currency = "MYR",
             EmailTo = "ap@acme.test",
-        });
+        };
+        var tooMuch = await Should.ThrowAsync<BusinessException>(() => svc.CreateAsync(Request(800m)));
+        tooMuch.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+        insertedPr.ShouldBeNull();
+
+        var created = await svc.CreateAsync(Request(500m));
 
         insertedPr.ShouldNotBeNull();
         insertedPr!.GrandTotal.ShouldBe(500m);

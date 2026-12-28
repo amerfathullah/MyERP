@@ -22,7 +22,10 @@ public interface IPaymentRequestAppService : IApplicationService
     /// outstanding amount against Company default accounts, then marks the request Paid.</summary>
     Task<PaymentRequestDto> PayAsync(Guid id);
 
-    /// <summary>Resends payment link email for an initiated Payment Request (Gotcha #6012).</summary>
+    /// <summary>Payments booked on the request, newest first, cancelled ones included.</summary>
+    Task<System.Collections.Generic.List<PaymentRequestPaymentDto>> GetPaymentsAsync(Guid id);
+
+    /// <summary>Emails the bank details or the payment link of an open Inward request to the customer.</summary>
     Task<ResendPaymentEmailResultDto> ResendPaymentEmailAsync(Guid id);
 
     /// <summary>Gets comprehensive summary metrics and capability flags for Payment Request.</summary>

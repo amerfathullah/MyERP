@@ -102,6 +102,9 @@ public class CreatePaymentEntryDto
     public Guid? AgainstOrderId { get; set; }
     public string? AgainstOrderType { get; set; }
 
+    /// <summary>Payment Request this payment is made for. Its outstanding amount is paid first.</summary>
+    public Guid? PaymentRequestId { get; set; }
+
     /// <summary>Exchange rate for multi-currency payments.</summary>
     public decimal ExchangeRate { get; set; } = 1m;
 

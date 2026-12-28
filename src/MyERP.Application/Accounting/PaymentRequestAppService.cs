@@ -91,6 +91,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         {
             var siRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.SalesInvoice, Guid>>();
             var si = await siRepo.FindAsync(input.ReferenceId);
+            EnsureReferenceUsable(si, si?.Status == Core.DocumentStatus.Cancelled, input.ReferenceDoctype);
             if (si != null)
             {
                 if (input.CompanyId != Guid.Empty && si.CompanyId != Guid.Empty && si.CompanyId != input.CompanyId)
@@ -114,6 +115,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         {
             var piRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Purchasing.Entities.PurchaseInvoice, Guid>>();
             var pi = await piRepo.FindAsync(input.ReferenceId);
+            EnsureReferenceUsable(pi, pi?.Status == Core.DocumentStatus.Cancelled, input.ReferenceDoctype);
             if (pi != null)
             {
                 if (input.CompanyId != Guid.Empty && pi.CompanyId != Guid.Empty && pi.CompanyId != input.CompanyId)
@@ -137,6 +139,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         {
             var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.SalesOrder, Guid>>();
             var so = await soRepo.FindAsync(input.ReferenceId);
+            EnsureReferenceUsable(so, so?.Status == Core.DocumentStatus.Cancelled, input.ReferenceDoctype);
             if (so != null)
             {
                 if (input.CompanyId != Guid.Empty && so.CompanyId != Guid.Empty && so.CompanyId != input.CompanyId)
@@ -169,6 +172,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         {
             var poRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Purchasing.Entities.PurchaseOrder, Guid>>();
             var po = await poRepo.FindAsync(input.ReferenceId);
+            EnsureReferenceUsable(po, po?.Status == Core.DocumentStatus.Cancelled, input.ReferenceDoctype);
             if (po != null)
             {
                 if (input.CompanyId != Guid.Empty && po.CompanyId != Guid.Empty && po.CompanyId != input.CompanyId)
@@ -220,16 +224,11 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             if (string.Equals(input.ReferenceDoctype, "SalesOrder", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(input.ReferenceDoctype, "PurchaseOrder", StringComparison.OrdinalIgnoreCase))
             {
-                var paidOnInvoices = await GetRequestedAmountPaidOnInvoicesAsync(
+                existingPrAmount += await GetRequestedAmountPaidOnInvoicesAsync(
                     input.ReferenceDoctype,
                     input.ReferenceId,
-                    existingPrQuery);
-                if (orderExchangeRate > 0m && orderExchangeRate != 1m
-                    && !string.Equals(orderCurrency, input.Currency, StringComparison.OrdinalIgnoreCase))
-                {
-                    paidOnInvoices = Math.Round(paidOnInvoices / orderExchangeRate, 2, MidpointRounding.AwayFromZero);
-                }
-                existingPrAmount += paidOnInvoices;
+                    existingPrQuery,
+                    string.Equals(orderCurrency, input.Currency, StringComparison.OrdinalIgnoreCase) ? 1m : orderExchangeRate);
             }
 
             var remainingAllowed = Math.Round(maxPayable - existingPrAmount, 2, MidpointRounding.AwayFromZero);
@@ -238,9 +237,10 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
                 throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.PaymentRequestAlreadyCreated);
             }
 
+            // ERPNext validate_payment_request_amount: refuse the excess, never lower it silently
             if (input.GrandTotal > remainingAllowed)
             {
-                input.GrandTotal = remainingAllowed;
+                throw ExceedsRemaining(input.GrandTotal, remainingAllowed, input.ReferenceDoctype);
             }
         }
 
@@ -299,6 +299,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             IsASubscription = isSubscription,
             SubscriptionId = subscriptionId,
             BankAccountId = input.BankAccountId,
+            MuteEmail = input.MuteEmail,
         };
 
         if (input.BankAccountId.HasValue)
@@ -306,6 +307,14 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             var bankAccountRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<BankAccount, Guid>>();
             var bankAccount = await bankAccountRepo.FindAsync(input.BankAccountId.Value);
             pr.ValidateBankAccount(bankAccount, input.BankAccountId);
+        }
+
+        if (!isOutward)
+        {
+            // Without a subject or message the customer could not be emailed
+            var (subject, message) = SuggestEmailText(pr.PaymentRequestType, pr.PartyName, pr.Currency, pr.GrandTotal, pr.ReferenceNumber ?? pr.ReferenceDoctype);
+            pr.Subject ??= subject;
+            pr.Message ??= message;
         }
 
         await _repository.InsertAsync(pr);
@@ -347,8 +356,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             }
             if (input.GrandTotal > remainingAllowed.Value)
             {
-                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("detail", $"Requested amount {input.GrandTotal:0.00} exceeds remaining payable amount {remainingAllowed.Value:0.00} for {pr.ReferenceDoctype}.");
+                throw ExceedsRemaining(input.GrandTotal, remainingAllowed.Value, pr.ReferenceDoctype);
             }
         }
 
@@ -368,6 +376,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             input.EmailTo,
             input.Subject,
             input.Message);
+        pr.MuteEmail = input.MuteEmail;
 
         await _repository.UpdateAsync(pr);
 
@@ -402,7 +411,18 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
     public async Task<PaymentRequestDto> SubmitAsync(Guid id)
     {
         var pr = await _repository.GetAsync(id);
+        pr.ValidatePaymentDestination();
         pr.Submit();
+
+        // The request stands even when the email cannot go out: the user is told and can send it again
+        string? emailWarning = null;
+        if (pr.PaymentRequestType == "Inward" && !pr.MuteEmail)
+        {
+            emailWarning = await EmailSender.TrySendAsync(pr);
+            if (emailWarning == null)
+                pr.LastEmailSentAt = Clock.Now;
+        }
+
         await _repository.UpdateAsync(pr);
         await SyncReferenceAdvancePaymentStatusAsync(pr);
 
@@ -414,8 +434,44 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             CurrentUser.Id,
             $"Payment request submitted for party '{pr.PartyName}'", CurrentTenant.Id));
 
-        return ObjectMapper.Map<PaymentRequest, PaymentRequestDto>(pr);
+        var dto = ObjectMapper.Map<PaymentRequest, PaymentRequestDto>(pr);
+        dto.EmailWarning = emailWarning;
+        return dto;
     }
+
+    public async Task<List<PaymentRequestPaymentDto>> GetPaymentsAsync(Guid id)
+    {
+        var settlementRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PaymentRequestSettlement, Guid>>();
+        var settlements = await settlementRepo.GetListAsync(s => s.PaymentRequestId == id);
+        return settlements
+            .OrderByDescending(s => s.CreationTime)
+            .Select(ObjectMapper.Map<PaymentRequestSettlement, PaymentRequestPaymentDto>)
+            .ToList();
+    }
+
+    private static (string Subject, string Message) SuggestEmailText(
+        string paymentRequestType, string? partyName, string currency, decimal amount, string referenceLabel) =>
+        ($"Payment Request for {referenceLabel}", paymentRequestType == "Inward"
+            ? $"Dear {partyName ?? "Customer"}, please process payment of {currency} {amount:0.00} for {referenceLabel}."
+            : $"Payment request of {currency} {amount:0.00} for {referenceLabel} to {partyName ?? "Supplier"}.");
+
+    private PaymentRequestEmailSender EmailSender =>
+        LazyServiceProvider.LazyGetRequiredService<PaymentRequestEmailSender>();
+
+    private static void EnsureReferenceUsable(object? reference, bool isCancelled, string referenceDoctype)
+    {
+        if (reference == null || isCancelled)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", reference == null
+                    ? $"The {referenceDoctype} to request payment for does not exist."
+                    : $"Payment cannot be requested for a cancelled {referenceDoctype}.");
+        }
+    }
+
+    private static Volo.Abp.BusinessException ExceedsRemaining(decimal requested, decimal remaining, string referenceDoctype) =>
+        new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("detail", $"Requested amount {requested:0.00} exceeds remaining payable amount {remaining:0.00} for {referenceDoctype}.");
 
     [Authorize(MyERPPermissions.PaymentEntries.Submit)]
     public async Task<PaymentRequestDto> CancelAsync(Guid id)
@@ -484,13 +540,9 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
     }
 
     /// <summary>
-    /// Creates, submits, and posts a real Payment Entry for this request's full outstanding amount,
-    /// then marks the request Paid. Closes the gap where <see cref="PaymentRequest.MarkPaid"/> existed
-    /// with zero callers anywhere — a submitted Payment Request had no path to ever reach Paid status,
-    /// regardless of whether the customer/supplier actually paid. Full-payment only (no partial/
-    /// multi-PE-per-request tracking) — a deliberate MVP scope-down, matching how <c>WriteOffAsync</c>
-    /// elsewhere in this codebase also reuses Company defaults instead of a fully general account
-    /// picker.
+    /// Creates, submits, and posts a real Payment Entry for everything still outstanding on this request.
+    /// Posting settles the request. For part of the amount, or other accounts, a Payment Entry is made
+    /// from the payment form with <see cref="CreatePaymentEntryDto.PaymentRequestId"/>.
     /// </summary>
     [Authorize(MyERPPermissions.PaymentEntries.Create)]
     public async Task<PaymentRequestDto> PayAsync(Guid id)
@@ -505,9 +557,9 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             return ObjectMapper.Map<PaymentRequest, PaymentRequestDto>(pr);
         }
 
-        if (pr.Status != PaymentRequestStatus.Initiated)
+        if (!pr.IsOpen)
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                .WithData("detail", "Only an Initiated Payment Request can create a Payment Entry.");
+                .WithData("detail", "Only an Initiated or Partially Paid Payment Request can create a Payment Entry.");
 
         if (pr.OutstandingAmount <= 0)
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
@@ -517,7 +569,8 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         var company = await companyRepo.GetAsync(pr.CompanyId);
 
         // Per ERPNext PR #72137 (commit 4c2ef737fe): pay into the bank account named on the Payment Request
-        // when configured, falling back to the company default bank account.
+        // when configured, falling back to the company default bank account. An Outward request names the
+        // supplier's account, which the money goes to, not the one it leaves.
         Guid? bankGlAccountId = null;
         if (pr.BankAccountId.HasValue)
         {
@@ -525,7 +578,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             if (bankAccountRepo != null)
             {
                 var prBankAccount = await bankAccountRepo.FindAsync(pr.BankAccountId.Value);
-                if (prBankAccount != null && prBankAccount.AccountId != Guid.Empty)
+                if (prBankAccount is { IsCompanyAccount: true } && prBankAccount.AccountId != Guid.Empty)
                 {
                     bankGlAccountId = prBankAccount.AccountId;
                 }
@@ -585,6 +638,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             ReferenceDate = DateTime.UtcNow.Date,
             PaymentCurrency = pr.Currency,
             ExchangeRate = exchangeRate,
+            PaymentRequestId = pr.Id,
         };
 
         if (pr.ReferenceDoctype is "SalesInvoice" or "PurchaseInvoice")
@@ -619,17 +673,27 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
     }
 
     /// <summary>
-    /// Resends payment link email for an initiated Payment Request (Gotcha #6012).
+    /// Emails the bank details or the payment link of an open Inward request, and fails when it cannot be sent.
     /// </summary>
-    [Authorize(MyERPPermissions.PaymentEntries.Default)]
+    [Authorize(MyERPPermissions.PaymentEntries.Submit)]
     public async Task<ResendPaymentEmailResultDto> ResendPaymentEmailAsync(Guid id)
     {
         var pr = await _repository.GetAsync(id);
-        if (pr.Status != PaymentRequestStatus.Initiated)
+        if (!pr.IsOpen || pr.PaymentRequestType != "Inward")
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                .WithData("detail", "Cannot resend email for a payment request that is not in Initiated status.");
+                .WithData("detail", "Payment emails can only be sent for a submitted Inward Payment Request that is not fully paid.");
         }
+
+        var problem = await EmailSender.TrySendAsync(pr);
+        if (problem != null)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", problem);
+        }
+
+        pr.LastEmailSentAt = Clock.Now;
+        await _repository.UpdateAsync(pr);
 
         var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
         if (activityLogRepo != null)
@@ -637,15 +701,15 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator?.Create() ?? Guid.NewGuid(), "PaymentRequest", pr.Id,
                 "ResentEmail", pr.CompanyId,
-                pr.PartyName ?? pr.Id.ToString()[..8], "Initiated", "Initiated",
+                pr.PartyName ?? pr.Id.ToString()[..8], pr.Status.ToString(), pr.Status.ToString(),
                 CurrentUser?.Id,
-                $"Payment link email resent to {pr.EmailTo ?? pr.PartyName}", CurrentTenant?.Id));
+                $"Payment email sent to {pr.EmailTo}", CurrentTenant?.Id));
         }
 
         return new ResendPaymentEmailResultDto
         {
             Success = true,
-            Message = $"Payment link email successfully resent to {pr.EmailTo ?? pr.PartyName}",
+            Message = $"Payment email sent to {pr.EmailTo}",
             SentTo = pr.EmailTo
         };
     }
@@ -676,11 +740,11 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             CanEdit = pr.Status == PaymentRequestStatus.Draft,
             CanDelete = pr.Status == PaymentRequestStatus.Draft,
             CanSubmit = pr.Status == PaymentRequestStatus.Draft,
-            CanPay = pr.Status == PaymentRequestStatus.Initiated && pr.OutstandingAmount > 0,
-            CanResendEmail = pr.Status == PaymentRequestStatus.Initiated,
+            CanPay = pr.IsOpen && pr.OutstandingAmount > 0,
+            CanResendEmail = pr.IsOpen && pr.PaymentRequestType == "Inward",
             CanMarkFailed = pr.Status == PaymentRequestStatus.Initiated,
             CanRetry = pr.Status == PaymentRequestStatus.Failed,
-            CanCancel = pr.Status is PaymentRequestStatus.Draft or PaymentRequestStatus.Initiated or PaymentRequestStatus.Failed
+            CanCancel = pr.Status is PaymentRequestStatus.Draft or PaymentRequestStatus.Failed || pr.IsOpen
         };
     }
 
@@ -780,12 +844,8 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         if (string.Equals(referenceDoctype, "SalesOrder", StringComparison.OrdinalIgnoreCase)
             || string.Equals(referenceDoctype, "PurchaseOrder", StringComparison.OrdinalIgnoreCase))
         {
-            var paidOnInvoices = await GetRequestedAmountPaidOnInvoicesAsync(referenceDoctype, referenceId, existingPrQuery);
-            if (exchangeRate > 0m && exchangeRate != 1m)
-            {
-                paidOnInvoices = Math.Round(paidOnInvoices / exchangeRate, 2, MidpointRounding.AwayFromZero);
-            }
-            existingPrAmount += paidOnInvoices;
+            existingPrAmount += await GetRequestedAmountPaidOnInvoicesAsync(
+                referenceDoctype, referenceId, existingPrQuery, exchangeRate);
         }
 
         var remaining = Math.Max(0m, Math.Round(maxPayable - existingPrAmount, 2, MidpointRounding.AwayFromZero));
@@ -793,10 +853,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         var defaultBankAccountId = await ResolveDefaultBankAccountIdAsync(companyId, paymentRequestType, partyType, partyId);
 
         var refLabel = !string.IsNullOrWhiteSpace(referenceNumber) ? referenceNumber : referenceDoctype;
-        var suggestedSubject = $"Payment Request for {refLabel}";
-        var suggestedMessage = paymentRequestType == "Inward"
-            ? $"Dear {partyName ?? "Customer"}, please process payment of {currency} {remaining:0.00} for {refLabel}."
-            : $"Payment request of {currency} {remaining:0.00} for {refLabel} to {partyName ?? "Supplier"}.";
+        var (suggestedSubject, suggestedMessage) = SuggestEmailText(paymentRequestType, partyName, currency, remaining, refLabel);
 
         return new PaymentRequestReferenceDefaultsDto
         {
@@ -903,7 +960,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
                     var hasOtherInitiated = prQuery.Any(p => p.Id != pr.Id
                         && p.ReferenceDoctype == pr.ReferenceDoctype
                         && p.ReferenceId == pr.ReferenceId
-                        && p.Status == PaymentRequestStatus.Initiated);
+                        && (p.Status == PaymentRequestStatus.Initiated || p.Status == PaymentRequestStatus.PartiallyPaid));
 
                     po.SetAdvancePaymentStatus(hasOtherInitiated ? "Initiated" : "Not Initiated");
                 }
@@ -944,7 +1001,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
                     var hasOtherInitiated = prQuery.Any(p => p.Id != pr.Id
                         && p.ReferenceDoctype == pr.ReferenceDoctype
                         && p.ReferenceId == pr.ReferenceId
-                        && (p.Status == PaymentRequestStatus.Initiated || p.Status == PaymentRequestStatus.Paid));
+                        && (p.Status == PaymentRequestStatus.Initiated || p.Status == PaymentRequestStatus.PartiallyPaid || p.Status == PaymentRequestStatus.Paid));
 
                     so.SetAdvancePaymentStatus(hasOtherInitiated ? "Requested" : "Not Requested");
                 }
@@ -992,12 +1049,14 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
     /// Computes the total amount already requested against <paramref name="orderDoctype"/>/<paramref name="orderId"/>
     /// and paid via submitted/posted Payment Entry references allocated to invoices rather than the order itself,
     /// excluding advances moved from the order (which are already counted in <c>order.AdvancePaid</c>).
-    /// Per ERPNext PR #72137 (commit 77ffa99d51).
+    /// Per ERPNext PR #72137 (commit 77ffa99d51). Settlements are in the currency of the request; payments
+    /// made before settlements were recorded are read from their references and divided by <paramref name="referenceRate"/>.
     /// </summary>
     private async Task<decimal> GetRequestedAmountPaidOnInvoicesAsync(
         string orderDoctype,
         Guid orderId,
-        IQueryable<PaymentRequest> prQuery)
+        IQueryable<PaymentRequest> prQuery,
+        decimal referenceRate)
     {
         var peRefRepo = LazyServiceProvider?.LazyGetService<IRepository<PaymentEntryReference, Guid>>();
         if (peRefRepo == null)
@@ -1008,13 +1067,25 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         var submittedPrIds = prQuery
             .Where(p => p.ReferenceDoctype == orderDoctype
                         && p.ReferenceId == orderId
-                        && (p.Status == PaymentRequestStatus.Initiated || p.Status == PaymentRequestStatus.Paid))
+                        && (p.Status == PaymentRequestStatus.Initiated || p.Status == PaymentRequestStatus.PartiallyPaid || p.Status == PaymentRequestStatus.Paid))
             .Select(p => p.Id)
             .ToList();
 
         if (submittedPrIds.Count == 0)
         {
             return 0m;
+        }
+
+        var settledAmount = 0m;
+        var settledPaymentIds = new HashSet<Guid>();
+        var settlementRepo = LazyServiceProvider?.LazyGetService<IRepository<PaymentRequestSettlement, Guid>>();
+        if (settlementRepo != null)
+        {
+            var settlements = await settlementRepo.GetListAsync(s => submittedPrIds.Contains(s.PaymentRequestId));
+            settledPaymentIds = settlements.Select(s => s.PaymentEntryId).ToHashSet();
+            settledAmount = settlements
+                .Where(s => !s.IsReversed && !string.Equals(s.AgainstVoucherType, orderDoctype, StringComparison.OrdinalIgnoreCase))
+                .Sum(s => s.Amount);
         }
 
         var peRefQuery = await peRefRepo.GetQueryableAsync();
@@ -1024,13 +1095,18 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
                         && (r.AdvanceVoucherId == null || r.AdvanceVoucherId != orderId))
             .Select(r => new { r.PaymentEntryId, r.ReferenceType, r.AllocatedAmount })
             .ToList()
-            .Where(r => !string.Equals(r.ReferenceType, orderDoctype, StringComparison.OrdinalIgnoreCase))
+            .Where(r => !settledPaymentIds.Contains(r.PaymentEntryId)
+                        && !string.Equals(r.ReferenceType, orderDoctype, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
         if (matchingRefs.Count == 0)
         {
-            return 0m;
+            return settledAmount;
         }
+
+        decimal InRequestCurrency(decimal amount) => referenceRate > 0m && referenceRate != 1m
+            ? Math.Round(amount / referenceRate, 2, MidpointRounding.AwayFromZero)
+            : amount;
 
         var peRepo = LazyServiceProvider?.LazyGetService<IRepository<PaymentEntry, Guid>>();
         if (peRepo != null)
@@ -1043,12 +1119,12 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
                 .Select(pe => pe.Id)
                 .ToHashSet();
 
-            return matchingRefs
+            return settledAmount + InRequestCurrency(matchingRefs
                 .Where(r => activePeIds.Contains(r.PaymentEntryId))
-                .Sum(r => r.AllocatedAmount);
+                .Sum(r => r.AllocatedAmount));
         }
 
-        return matchingRefs.Sum(r => r.AllocatedAmount);
+        return settledAmount + InRequestCurrency(matchingRefs.Sum(r => r.AllocatedAmount));
     }
 
     private async Task<decimal?> CalculateRemainingAllowedForReferenceAsync(
@@ -1124,13 +1200,9 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         if (string.Equals(referenceDoctype, "SalesOrder", StringComparison.OrdinalIgnoreCase)
             || string.Equals(referenceDoctype, "PurchaseOrder", StringComparison.OrdinalIgnoreCase))
         {
-            var paidOnInvoices = await GetRequestedAmountPaidOnInvoicesAsync(referenceDoctype, referenceId, existingPrQuery);
-            if (orderExchangeRate > 0m && orderExchangeRate != 1m
-                && !string.Equals(orderCurrency, currency, StringComparison.OrdinalIgnoreCase))
-            {
-                paidOnInvoices = Math.Round(paidOnInvoices / orderExchangeRate, 2, MidpointRounding.AwayFromZero);
-            }
-            existingPrAmount += paidOnInvoices;
+            existingPrAmount += await GetRequestedAmountPaidOnInvoicesAsync(
+                referenceDoctype, referenceId, existingPrQuery,
+                string.Equals(orderCurrency, currency, StringComparison.OrdinalIgnoreCase) ? 1m : orderExchangeRate);
         }
 
         return Math.Round(maxPayable - existingPrAmount, 2, MidpointRounding.AwayFromZero);
