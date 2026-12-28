@@ -50,8 +50,9 @@ export class LoyaltyProgramService {
       params: { customerId, programId },
     },
       { apiName: this.apiName,...config });
+  
 
-
+  
   getCustomerProgramDetails = (customerId: string, companyId?: string, asOfDate?: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, CustomerLoyaltyDetailsDto>({
       method: 'GET',

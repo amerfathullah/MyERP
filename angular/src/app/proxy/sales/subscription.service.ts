@@ -1,11 +1,4 @@
-import type {
-  CreateSubscriptionDto,
-  GeneratedInvoiceDto,
-  PlanDimensionsDto,
-  SubscriptionDto,
-  SubscriptionInvoiceListItemDto,
-  UpdateSubscriptionDto,
-} from './models';
+import type { CreateSubscriptionDto, GeneratedInvoiceDto, PlanDimensionsDto, SubscriptionDto, SubscriptionInvoiceListItemDto, UpdateSubscriptionDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';

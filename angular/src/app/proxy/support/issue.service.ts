@@ -19,8 +19,9 @@ export class IssueService {
       url: `/api/app/issue/${id}/cancel`,
     },
       { apiName: this.apiName,...config });
+  
 
-
+  
   create = (input: CreateIssueDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, IssueDto>({
       method: 'POST',
@@ -38,8 +39,9 @@ export class IssueService {
       url: `/api/app/issue/${id}`,
     },
       { apiName: this.apiName,...config });
+  
 
-
+  
   get = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, IssueDto>({
       method: 'GET',
@@ -121,8 +123,9 @@ export class IssueService {
       body: input,
     },
       { apiName: this.apiName,...config });
+  
 
-
+  
   update = (id: string, input: UpdateIssueDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, IssueDto>({
       method: 'PUT',

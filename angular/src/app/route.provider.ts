@@ -3328,7 +3328,7 @@ function configureRoutes() {
         order: 22,
         parentName: '::Menu:Accounting',
         layout: eLayoutType.application,
-        requiredPolicy: 'MyERP.SalesInvoices',
+        requiredPolicy: 'MyERP.InvoiceDiscounting',
       },
       {
         path: '/accounting/repost-accounting-ledger',

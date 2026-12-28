@@ -85,6 +85,23 @@ describe('InvoiceDiscountingComponent', () => {
     expect(comp.accounts.map((a: any) => a.id)).toEqual(['acc-c1-leaf']);
   });
 
+  it('offers each account field only accounts of its kind', () => {
+    const { comp, accountService } = createComponent();
+    const account = (id: string, accountType: number, accountSubType?: number) =>
+      ({ id, accountType, accountSubType, companyId: 'comp-1', isGroup: false });
+    accountService.getList.mockReturnValueOnce(of({
+      items: [account('bank', 0, 12), account('ar', 0, 14), account('loan', 1), account('fee', 4), account('sales', 3)],
+    }));
+
+    comp.ngOnInit();
+
+    const ids = (list: any[]) => list.map(a => a.id);
+    expect(ids(comp.bankAccounts)).toEqual(['bank']);
+    expect(ids(comp.receivableAccounts)).toEqual(['ar']);
+    expect(ids(comp.loanAccounts)).toEqual(['loan']);
+    expect(ids(comp.expenseAccounts)).toEqual(['fee']);
+  });
+
   it('pre-opens create form and preselects invoice when salesInvoiceId query param is present', () => {
     const { comp, discountingService } = createComponent('si-42');
     discountingService.getEligibleInvoices.mockReturnValueOnce(of([

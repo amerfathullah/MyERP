@@ -705,6 +705,8 @@ export interface ModeOfPaymentLookupDto {
   id?: string;
   name?: string;
   type?: string;
+  defaultAccountId?: string | null;
+  companyId?: string | null;
 }
 
 export interface MonthlyRevenuePoint {

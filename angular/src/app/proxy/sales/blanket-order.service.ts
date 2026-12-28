@@ -1,11 +1,4 @@
-import type {
-  BlanketOrderDto,
-  BlanketOrderLinkedOrderDto,
-  CreateBlanketOrderDto,
-  CreatedBlanketChildOrderDto,
-  GetActiveBlanketOrdersInput,
-  UpdateBlanketOrderDto,
-} from './models';
+import type { BlanketOrderDto, BlanketOrderLinkedOrderDto, CreateBlanketOrderDto, CreatedBlanketChildOrderDto, GetActiveBlanketOrdersInput, UpdateBlanketOrderDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';

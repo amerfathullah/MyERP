@@ -4031,7 +4031,7 @@ export const APP_ROUTES: Routes = [
     path: 'accounting/invoice-discounting',
     loadComponent: () => import('./accounting/invoice-discounting/invoice-discounting.component').then(c => c.InvoiceDiscountingComponent),
     canActivate: [authGuard, permissionGuard],
-    data: { requiredPolicy: 'MyERP.SalesInvoices' },
+    data: { requiredPolicy: 'MyERP.InvoiceDiscounting' },
   },
   {
     path: 'accounting/repost-accounting-ledger',

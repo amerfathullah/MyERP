@@ -511,6 +511,12 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         {
             pe.AgainstInvoiceId = input.AgainstInvoiceId.Value;
             pe.AgainstInvoiceType = input.PartyType == "Customer" ? "SalesInvoice" : "PurchaseInvoice";
+            if (pe.AgainstInvoiceType == "SalesInvoice")
+            {
+                var discountingAccounts = LazyServiceProvider?.LazyGetService<InvoiceDiscountingAccountResolver>();
+                if (discountingAccounts != null)
+                    await discountingAccounts.ValidatePartyAccountAsync([input.AgainstInvoiceId.Value], input.PartyAccountId);
+            }
         }
 
         // Submit + Post the PE atomically (bank reconciliation creates posted entries)

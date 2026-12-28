@@ -426,6 +426,61 @@ describe('SalesInvoiceDetailComponent Logic', () => {
       expect(toasterMock.error).toHaveBeenCalledWith('LHDN submission UUID missing.');
     });
 
+    it('takes quick payment accounts from the server template and reports why posting failed', () => {
+      const template = {
+        companyId: 'co-1', paymentType: 0, postingDate: '2026-01-01', paidAmount: 1000, receivedAmount: 1000,
+        paidFromAccountId: 'ar-discounted', paidToAccountId: 'bank',
+        references: [{ referenceType: 'SalesInvoice', referenceId: 'si-1', allocatedAmount: 1000 }],
+      };
+      const payments = {
+        getPaymentEntryTemplate: vi.fn().mockReturnValue(of(template)),
+        create: vi.fn().mockReturnValue(of({ id: 'pe-1' })),
+        submit: vi.fn().mockReturnValue(of({})),
+        post: vi.fn().mockReturnValueOnce(of({}))
+          .mockReturnValueOnce(throwError(() => ({ error: { error: { data: { detail: 'Period closed' } } } }))),
+      };
+      const toaster = { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() };
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'si-1' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: CompanyService, useValue: {} },
+          { provide: SalesInvoiceService, useValue: { get: vi.fn().mockReturnValue(of({ id: 'si-1' })), getPayments: vi.fn().mockReturnValue(of([])), getPaymentSchedule: vi.fn().mockReturnValue(of([])) } },
+          { provide: EInvoiceService, useValue: {} },
+          { provide: DunningService, useValue: {} },
+          { provide: DocumentConversionService, useValue: {} },
+          { provide: SalesInvoiceStore, useValue: {} },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: ToasterService, useValue: toaster },
+          { provide: DocumentPrintService, useValue: {} },
+          { provide: MasterDataService, useValue: {} },
+          { provide: PaymentEntryService, useValue: payments },
+          { provide: DocumentEmailService, useValue: {} },
+          { provide: SalesPersonService, useValue: {} },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: PermissionService, useValue: { getGrantedPolicy: () => true } },
+        ],
+      });
+      const comp = runInInjectionContext(injector, () => new SalesInvoiceDetailComponent());
+      comp.invoice = { id: 'si-1', status: 'Posted' } as any;
+      comp.quickPaymentAmount.set(400);
+      comp.quickPaymentReference.set('TRF-1');
+
+      comp.submitQuickPayment();
+      expect(payments.getPaymentEntryTemplate).toHaveBeenCalledWith('SalesInvoice', 'si-1');
+      expect(payments.create).toHaveBeenCalledWith(expect.objectContaining({
+        paidFromAccountId: 'ar-discounted', paidToAccountId: 'bank', paidAmount: 400, referenceNumber: 'TRF-1',
+      }));
+      expect(payments.post).toHaveBeenCalledWith('pe-1');
+      expect(toaster.success).toHaveBeenCalledWith('::PaymentReceivedSuccessfully');
+
+      comp.invoice = { id: 'si-1', status: 'Posted' } as any;
+      comp.submitQuickPayment();
+      expect(toaster.error).toHaveBeenCalledWith('Period closed');
+      expect(toaster.info).toHaveBeenCalledWith('::PaymentCreatedAsDraft');
+      expect(comp.isProcessingPayment()).toBe(false);
+    });
+
     it('rejects negative or over-100 commissionRate in saveSalesTeam and clamps to valid bounds (ERPNext #67436)', () => {
       const { comp, siServiceMock, toasterMock } = createComponent();
       comp.invoice = { id: 'si-1', status: 'Posted' } as any;

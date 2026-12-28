@@ -520,6 +520,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
             pe.PaidFromAccountId,
             pe.PaidToAccountId,
             pe.CompanyId);
+        await ValidateDiscountedInvoiceAccountAsync(pe);
 
         // Supplier hold enforcement: HoldType.All or HoldType.Payments blocks PE
         if (pe.PartyType == "Supplier" && pe.PartyId.HasValue)
@@ -2171,22 +2172,8 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 // or AR Credit (Sanctioned) rather than the normal receivable account.
                 if (si.IsDiscounted)
                 {
-                    var discRepo = LazyServiceProvider.LazyGetService<IRepository<InvoiceDiscounting, Guid>>();
-                    if (discRepo != null)
-                    {
-                        var discQuery = await discRepo.WithDetailsAsync(d => d.Invoices);
-                        var latestDisc = discQuery
-                            .Where(d => d.Status != InvoiceDiscountingStatus.Draft
-                                && d.Status != InvoiceDiscountingStatus.Cancelled
-                                && d.Invoices.Any(i => i.SalesInvoiceId == si.Id))
-                            .OrderByDescending(d => d.CreationTime)
-                            .FirstOrDefault();
-                        var discountedAccount = InvoiceDiscountingService.ResolvePartyAccountForDiscounting(latestDisc);
-                        if (discountedAccount.HasValue && discountedAccount.Value != Guid.Empty)
-                        {
-                            partyAccountId = discountedAccount.Value;
-                        }
-                    }
+                    partyAccountId = await LazyServiceProvider.LazyGetRequiredService<InvoiceDiscountingAccountResolver>()
+                        .GetPartyAccountAsync(si.Id) ?? partyAccountId;
                 }
 
                 var bankAccountId = company.DefaultBankAccountId
@@ -2699,6 +2686,25 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
             await partyValidation.ValidatePartyEntityExistsAsync(trimmedPartyType, partyId.Value);
             await ValidatePartyUsableAsync(trimmedPartyType, partyId.Value, companyId);
         }
+    }
+
+    /// <summary>A payment of a discounted Sales Invoice must credit the account the discounting moved it to.</summary>
+    private async Task ValidateDiscountedInvoiceAccountAsync(PaymentEntry pe)
+    {
+        if (!string.Equals(pe.PartyType, "Customer", StringComparison.OrdinalIgnoreCase)
+            || pe.PaymentType == PaymentType.InternalTransfer)
+            return;
+
+        var invoiceIds = (pe.References ?? [])
+            .Where(r => r.ReferenceType == "SalesInvoice")
+            .Select(r => r.ReferenceId)
+            .ToList();
+        if (pe.AgainstInvoiceType == "SalesInvoice" && pe.AgainstInvoiceId.HasValue)
+            invoiceIds.Add(pe.AgainstInvoiceId.Value);
+        if (invoiceIds.Count == 0) return;
+
+        await LazyServiceProvider.LazyGetRequiredService<InvoiceDiscountingAccountResolver>().ValidatePartyAccountAsync(
+            invoiceIds, pe.PaymentType == PaymentType.Receive ? pe.PaidFromAccountId : pe.PaidToAccountId);
     }
 
     /// <summary>

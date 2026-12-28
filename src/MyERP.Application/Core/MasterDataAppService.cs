@@ -47,7 +47,10 @@ public class MasterDataAppService : ApplicationService, IMasterDataAppService
         var items = await _mopRepository.GetListAsync();
         return items.Where(m => m.IsActive)
             .OrderBy(m => m.Name)
-            .Select(m => new ModeOfPaymentLookupDto { Id = m.Id, Name = m.Name, Type = m.Type })
+            .Select(m => new ModeOfPaymentLookupDto
+            {
+                Id = m.Id, Name = m.Name, Type = m.Type, DefaultAccountId = m.DefaultAccountId, CompanyId = m.CompanyId,
+            })
             .ToList();
     }
 

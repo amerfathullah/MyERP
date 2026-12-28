@@ -173,6 +173,34 @@ public class InvoiceDiscounting : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
+    /// Steps the status back when one of this document's journals is cancelled on its own, per ERPNext
+    /// journal_entry.py update_invoice_discounting(): settlement journal -&gt; Disbursed, disbursement
+    /// journal -&gt; Sanctioned. Any other journal can only be undone by cancelling this document.
+    /// </summary>
+    public void RevertCancelledJournal(Guid journalEntryId)
+    {
+        if (Status == InvoiceDiscountingStatus.Settled && SettlementJournalEntryId == journalEntryId)
+        {
+            SettlementJournalEntryId = null;
+            Status = InvoiceDiscountingStatus.Disbursed;
+            return;
+        }
+
+        if (Status == InvoiceDiscountingStatus.Disbursed && DisbursementJournalEntryId == journalEntryId)
+        {
+            DisbursementJournalEntryId = null;
+            BankCharges = 0m;
+            Status = InvoiceDiscountingStatus.Sanctioned;
+            return;
+        }
+
+        var detail = Status == InvoiceDiscountingStatus.Settled && DisbursementJournalEntryId == journalEntryId
+            ? "Cancel the settlement Journal Entry of the Invoice Discounting first."
+            : "This Journal Entry belongs to an Invoice Discounting. Cancel the Invoice Discounting instead.";
+        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed).WithData("detail", detail);
+    }
+
+    /// <summary>
     /// Cancel from Draft, Sanctioned, or Disbursed (not Settled — matches every other document type's
     /// "cannot cancel a fully-realized document" rule in this codebase, e.g. PaymentOrder/SalesInvoice).
     /// </summary>

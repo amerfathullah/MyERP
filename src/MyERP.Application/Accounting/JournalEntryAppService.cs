@@ -404,6 +404,14 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
 
     private async Task ValidateBeforePostAsync(JournalEntry entry)
     {
+        // Loan journals are booked by the Invoice Discounting itself. A reversal, amendment or hand-made
+        // journal pointing at one would move the balances without moving the document's status.
+        if (entry.ReferenceType == "InvoiceDiscounting")
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Journal Entries of an Invoice Discounting are posted from the Invoice Discounting. To undo one, cancel it.");
+        }
+
         // Validate accounting period is not closed/frozen
         var company = await _companyRepository.GetAsync(entry.CompanyId);
         if (company.AccountsFrozenTillDate.HasValue && entry.PostingDate.Date <= company.AccountsFrozenTillDate.Value.Date)
@@ -557,6 +565,20 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
             {
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                     .WithData("detail", $"Cannot cancel this document as it is linked with the submitted Asset Value Adjustment '{adj.AdjustmentNumber}'. Please cancel the Asset Value Adjustment to continue.");
+            }
+        }
+
+        // Loan journal of an Invoice Discounting: step its status back (throws when that is not allowed).
+        // Only a posted journal can be cancelled, so check that before touching the document.
+        if (entry.ReferenceType == "InvoiceDiscounting" && entry.ReferenceId.HasValue
+            && entry.Status == Core.DocumentStatus.Posted)
+        {
+            var discountingRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<InvoiceDiscounting, Guid>>();
+            var discounting = await discountingRepo.FindAsync(entry.ReferenceId.Value);
+            if (discounting != null)
+            {
+                discounting.RevertCancelledJournal(entry.Id);
+                await discountingRepo.UpdateAsync(discounting);
             }
         }
 

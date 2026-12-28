@@ -23,6 +23,7 @@ import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.dir
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { hasAccount } from '../../shared/utils/quick-payment.util';
 
 @Component({
   selector: 'app-payment-entry-form',
@@ -385,6 +386,9 @@ export class PaymentEntryFormComponent implements OnInit {
     if (params['againstInvoiceId']) {
       this.form.patchValue({ againstInvoiceId: params['againstInvoiceId'] });
       this.linkedDocLabel.set(`Against ${params['againstInvoiceType'] ?? 'Invoice'}: ${params['againstInvoiceId']?.substring(0, 8)}...`);
+      if (params['againstInvoiceType']) {
+        this.applyInvoiceAccounts(params['againstInvoiceType'], params['againstInvoiceId']);
+      }
     }
     const rawBatchIds = params['batchInvoiceIds'] || params['invoiceIds'];
     if (rawBatchIds) {
@@ -409,6 +413,20 @@ export class PaymentEntryFormComponent implements OnInit {
     if (params['partyType'] && params['partyId'] && params['partyType'] !== 'InternalTransfer') {
       this.loadOutstandingInvoices(params['partyType']);
     }
+  }
+
+  /**
+   * Takes the accounts from the server's template: the party's own account, or the one a discounted
+   * invoice was moved to, instead of the first receivable or payable account of the company.
+   */
+  private applyInvoiceAccounts(invoiceType: string, invoiceId: string): void {
+    this.paymentService.getPaymentEntryTemplate(invoiceType, invoiceId).subscribe({
+      next: (tpl) => {
+        if (hasAccount(tpl.paidFromAccountId)) this.form.patchValue({ paidFromAccount: tpl.paidFromAccountId });
+        if (hasAccount(tpl.paidToAccountId)) this.form.patchValue({ paidToAccount: tpl.paidToAccountId });
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
   }
 
   private pendingBatchInvoiceIds: string[] = [];

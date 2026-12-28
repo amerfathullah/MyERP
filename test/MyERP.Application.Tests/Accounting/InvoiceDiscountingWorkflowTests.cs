@@ -208,6 +208,141 @@ public abstract class InvoiceDiscountingWorkflowTests<TStartupModule> : MyERPApp
         siAfterCancel.IsDiscounted.ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task SettledInvoice_StaysPledged_AndIsPaidFromTheAccountItSitsIn()
+    {
+        var setup = await SeedAsync("Discounting Settled Co");
+        var si = await CreatePostInvoiceAsync(setup, Today, 1000m);
+
+        // A draft reserves nothing: the invoice is still offered elsewhere
+        var doc = await CreateDraftAsync(setup, si.Id, 1000m);
+        (await EligibleIdsAsync(setup)).ShouldContain(si.Id);
+
+        await SubmitAndDisburseAsync(doc.Id);
+        await WithUnitOfWorkAsync(() => GetRequiredService<IInvoiceDiscountingAppService>().SettleAsync(doc.Id, Today));
+
+        (await EligibleIdsAsync(setup)).ShouldNotContain(si.Id);
+        await RejectedAsync<IInvoiceDiscountingAppService>(s => s.CreateAsync(DraftInput(setup, si.Id, 1000m)));
+        await RejectedAsync<ISalesInvoiceAppService>(s => s.CancelAsync(si.Id));
+
+        // Crediting the invoice's own receivable would leave AR Unpaid open for good
+        var wrong = await PaymentFromTemplateAsync(si.Id);
+        wrong.PaidFromAccountId = setup.ReceivableId;
+        var error = await RejectedAsync<IPaymentEntryAppService>(s => CreateSubmitPostAsync(s, wrong));
+        error.Data["detail"]!.ToString()!.ShouldContain("AR Unpaid");
+
+        var payment = await PaymentFromTemplateAsync(si.Id);
+        await WithUnitOfWorkAsync(() => CreateSubmitPostAsync(GetRequiredService<IPaymentEntryAppService>(), payment));
+
+        (await NetDebitAsync(setup.CompanyId, setup.ArUnpaidId)).ShouldBe(0m);
+        (await NetDebitAsync(setup.CompanyId, setup.ReceivableId)).ShouldBe(0m);
+        (await InUow<ISalesInvoiceAppService, SalesInvoiceDto>(s => s.GetAsync(si.Id))).AmountPaid.ShouldBe(1000m);
+    }
+
+    [Fact]
+    public async Task PaymentRequest_OfDisbursedInvoice_ClearsArDiscounted()
+    {
+        var setup = await SeedAsync("Discounting Request Co");
+        var si = await CreatePostInvoiceAsync(setup, Today, 1000m);
+        var doc = await CreateDraftAsync(setup, si.Id, 1000m);
+        await SubmitAndDisburseAsync(doc.Id);
+
+        var request = await InUow<IPaymentRequestAppService, PaymentRequestDto>(s => s.CreateAsync(new CreatePaymentRequestDto
+        {
+            CompanyId = setup.CompanyId,
+            ReferenceDoctype = "SalesInvoice",
+            ReferenceId = si.Id,
+            PartyId = setup.CustomerId,
+            GrandTotal = 1000m,
+        }));
+        await WithUnitOfWorkAsync(() => GetRequiredService<IPaymentRequestAppService>().SubmitAsync(request.Id));
+        await WithUnitOfWorkAsync(() => GetRequiredService<IPaymentRequestAppService>().PayAsync(request.Id));
+
+        (await NetDebitAsync(setup.CompanyId, setup.ArDiscountedId)).ShouldBe(0m);
+        (await NetDebitAsync(setup.CompanyId, setup.ReceivableId)).ShouldBe(0m);
+    }
+
+    [Fact]
+    public async Task CancellingLoanJournals_StepsStatusBack_OneAtATime()
+    {
+        var setup = await SeedAsync("Discounting Journal Cancel Co");
+        var si = await CreatePostInvoiceAsync(setup, Today, 1000m);
+        var doc = await CreateDraftAsync(setup, si.Id, 1000m);
+        await SubmitAndDisburseAsync(doc.Id);
+        var settled = await InUow<IInvoiceDiscountingAppService, InvoiceDiscountingDto>(s => s.SettleAsync(doc.Id, Today));
+
+        // Out of order, or undone by a reversal the document would not know about
+        await RejectedAsync<IJournalEntryAppService>(s => s.CancelAsync(settled.SanctionJournalEntryId!.Value));
+        await RejectedAsync<IJournalEntryAppService>(s => s.CancelAsync(settled.DisbursementJournalEntryId!.Value));
+        await RejectedAsync<IJournalEntryAppService>(s => s.CreateReversalAsync(settled.SettlementJournalEntryId!.Value));
+        (await NetDebitAsync(setup.CompanyId, setup.ArUnpaidId)).ShouldBe(1000m);
+
+        await WithUnitOfWorkAsync(() => GetRequiredService<IJournalEntryAppService>().CancelAsync(settled.SettlementJournalEntryId!.Value));
+        var disbursed = await InUow<IInvoiceDiscountingAppService, InvoiceDiscountingDto>(s => s.GetAsync(doc.Id));
+        disbursed.Status.ShouldBe((int)InvoiceDiscountingStatus.Disbursed);
+        disbursed.SettlementJournalEntryId.ShouldBeNull();
+        (await NetDebitAsync(setup.CompanyId, setup.ArDiscountedId)).ShouldBe(1000m);
+        (await PaymentFromTemplateAsync(si.Id)).PaidFromAccountId.ShouldBe(setup.ArDiscountedId);
+
+        await WithUnitOfWorkAsync(() => GetRequiredService<IJournalEntryAppService>().CancelAsync(settled.DisbursementJournalEntryId!.Value));
+        var sanctioned = await InUow<IInvoiceDiscountingAppService, InvoiceDiscountingDto>(s => s.GetAsync(doc.Id));
+        sanctioned.Status.ShouldBe((int)InvoiceDiscountingStatus.Sanctioned);
+        sanctioned.BankCharges.ShouldBe(0m);
+        (await NetDebitAsync(setup.CompanyId, setup.ArCreditId)).ShouldBe(1000m);
+        (await NetDebitAsync(setup.CompanyId, setup.BankId)).ShouldBe(0m);
+
+        await WithUnitOfWorkAsync(() => GetRequiredService<IInvoiceDiscountingAppService>().CancelAsync(doc.Id));
+        (await NetDebitAsync(setup.CompanyId, setup.ReceivableId)).ShouldBe(1000m);
+        await WithUnitOfWorkAsync(() => GetRequiredService<ISalesInvoiceAppService>().CancelAsync(si.Id));
+        (await NetDebitAsync(setup.CompanyId, setup.ReceivableId)).ShouldBe(0m);
+    }
+
+    private static CreateInvoiceDiscountingDto DraftInput(Setup setup, Guid invoiceId, decimal amount) => new()
+    {
+        CompanyId = setup.CompanyId,
+        PostingDate = Today,
+        ShortTermLoanAccountId = setup.ShortTermLoanId,
+        BankAccountId = setup.BankId,
+        BankChargesAccountId = setup.BankChargesId,
+        AccountsReceivableCreditAccountId = setup.ArCreditId,
+        AccountsReceivableDiscountedAccountId = setup.ArDiscountedId,
+        AccountsReceivableUnpaidAccountId = setup.ArUnpaidId,
+        Invoices = [new CreateInvoiceDiscountingInvoiceDto { SalesInvoiceId = invoiceId, OutstandingAmount = amount }],
+    };
+
+    private Task<InvoiceDiscountingDto> CreateDraftAsync(Setup setup, Guid invoiceId, decimal amount)
+        => InUow<IInvoiceDiscountingAppService, InvoiceDiscountingDto>(s => s.CreateAsync(DraftInput(setup, invoiceId, amount)));
+
+    private async Task SubmitAndDisburseAsync(Guid id)
+    {
+        await WithUnitOfWorkAsync(() => GetRequiredService<IInvoiceDiscountingAppService>().SubmitAsync(
+            id, new SubmitInvoiceDiscountingDto { LoanStartDate = Today, LoanPeriodDays = 60 }));
+        await WithUnitOfWorkAsync(() => GetRequiredService<IInvoiceDiscountingAppService>().DisburseAsync(
+            id, new DisburseInvoiceDiscountingDto { BankCharges = 50m, DisbursementDate = Today }));
+    }
+
+    private async Task<List<Guid>> EligibleIdsAsync(Setup setup)
+        => (await InUow<IInvoiceDiscountingAppService, List<InvoiceForDiscountingDto>>(s => s.GetEligibleInvoicesAsync(setup.CompanyId)))
+            .Select(e => e.InvoiceId).ToList();
+
+    private async Task<CreatePaymentEntryDto> PaymentFromTemplateAsync(Guid invoiceId)
+    {
+        var template = await InUow<IPaymentEntryAppService, CreatePaymentEntryDto>(s => s.GetPaymentEntryTemplateAsync("SalesInvoice", invoiceId));
+        template.ReferenceNumber = "TRF-1";
+        template.ReferenceDate = Today;
+        return template;
+    }
+
+    private static async Task CreateSubmitPostAsync(IPaymentEntryAppService service, CreatePaymentEntryDto input)
+    {
+        var created = await service.CreateAsync(input);
+        await service.SubmitAsync(created.Id);
+        await service.PostAsync(created.Id);
+    }
+
+    private Task<BusinessException> RejectedAsync<TService>(Func<TService, Task> action) where TService : notnull
+        => Should.ThrowAsync<BusinessException>(() => WithUnitOfWorkAsync(() => action(GetRequiredService<TService>())));
+
     private async Task<SalesInvoiceDto> CreatePostInvoiceAsync(Setup setup, DateTime issueDate, decimal amount)
     {
         return await InUow<ISalesInvoiceAppService, SalesInvoiceDto>(async s =>
@@ -244,6 +379,8 @@ public abstract class InvoiceDiscountingWorkflowTests<TStartupModule> : MyERPApp
                 new FiscalYear(Guid.NewGuid(), company.Id, "FY", Today.AddYears(-1), Today.AddYears(1)), autoSave: true);
             await GetRequiredService<IRepository<DocumentSeries, Guid>>().InsertAsync(
                 new DocumentSeries(Guid.NewGuid(), company.Id, "SI Series", "SalesInvoice", "SI-ID-"), autoSave: true);
+            await GetRequiredService<IRepository<DocumentSeries, Guid>>().InsertAsync(
+                new DocumentSeries(Guid.NewGuid(), company.Id, "PE Series", "PaymentEntry", "PE-ID-"), autoSave: true);
 
             async Task<Guid> AddAccountAsync(string code, string name, AccountType type, AccountSubType? subType = null)
             {

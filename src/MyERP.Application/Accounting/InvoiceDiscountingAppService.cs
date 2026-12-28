@@ -513,8 +513,10 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
     private async Task<HashSet<Guid>> GetPledgedInvoiceIdsAsync(Guid? excludeInvoiceDiscountingId = null)
     {
         var query = await _repository.WithDetailsAsync(x => x.Invoices);
+        // Per ERPNext get_invoices()/validate_invoices(): every submitted discounting counts, settled ones too;
+        // drafts do not, they are checked again on submit.
         var active = query.Where(x =>
-            x.Status != InvoiceDiscountingStatus.Cancelled && x.Status != InvoiceDiscountingStatus.Settled);
+            x.Status != InvoiceDiscountingStatus.Cancelled && x.Status != InvoiceDiscountingStatus.Draft);
         if (excludeInvoiceDiscountingId.HasValue)
             active = active.Where(x => x.Id != excludeInvoiceDiscountingId.Value);
 

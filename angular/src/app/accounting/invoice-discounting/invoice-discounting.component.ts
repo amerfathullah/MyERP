@@ -9,6 +9,8 @@ import { LoadingOverlayComponent } from '../../shared/components/loading-overlay
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { InvoiceDiscountingService } from '../../proxy/accounting/invoice-discounting.service';
 import { AccountService } from '../../proxy/accounting/account.service';
+import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
+import { AccountType } from '../../proxy/accounting/account-type.enum';
 import type { AccountDto, InvoiceDiscountingDto, InvoiceForDiscountingDto } from '../../proxy/accounting/models';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
@@ -55,42 +57,42 @@ interface PledgeRow extends InvoiceForDiscountingDto {
                 <label class="form-label">{{ '::ShortTermLoanAccount' | abpLocalization }}</label>
                 <select class="form-select" [(ngModel)]="draft.shortTermLoanAccountId">
                   <option value="">-</option>
-                  @for (a of accounts; track a.id) { <option [value]="a.id">{{ formatAccount(a) }}</option> }
+                  @for (a of loanAccounts; track a.id) { <option [value]="a.id">{{ formatAccount(a) }}</option> }
                 </select>
               </div>
               <div class="col-md-3">
                 <label class="form-label">{{ '::BankAccount' | abpLocalization }}</label>
                 <select class="form-select" [(ngModel)]="draft.bankAccountId">
                   <option value="">-</option>
-                  @for (a of accounts; track a.id) { <option [value]="a.id">{{ formatAccount(a) }}</option> }
+                  @for (a of bankAccounts; track a.id) { <option [value]="a.id">{{ formatAccount(a) }}</option> }
                 </select>
               </div>
               <div class="col-md-3">
                 <label class="form-label">{{ '::BankChargesAccount' | abpLocalization }}</label>
                 <select class="form-select" [(ngModel)]="draft.bankChargesAccountId">
                   <option value="">-</option>
-                  @for (a of accounts; track a.id) { <option [value]="a.id">{{ formatAccount(a) }}</option> }
+                  @for (a of expenseAccounts; track a.id) { <option [value]="a.id">{{ formatAccount(a) }}</option> }
                 </select>
               </div>
               <div class="col-md-4">
                 <label class="form-label">{{ '::AccountsReceivableCreditAccount' | abpLocalization }}</label>
                 <select class="form-select" [(ngModel)]="draft.accountsReceivableCreditAccountId">
                   <option value="">-</option>
-                  @for (a of accounts; track a.id) { <option [value]="a.id">{{ formatAccount(a) }}</option> }
+                  @for (a of receivableAccounts; track a.id) { <option [value]="a.id">{{ formatAccount(a) }}</option> }
                 </select>
               </div>
               <div class="col-md-4">
                 <label class="form-label">{{ '::AccountsReceivableDiscountedAccount' | abpLocalization }}</label>
                 <select class="form-select" [(ngModel)]="draft.accountsReceivableDiscountedAccountId">
                   <option value="">-</option>
-                  @for (a of accounts; track a.id) { <option [value]="a.id">{{ formatAccount(a) }}</option> }
+                  @for (a of receivableAccounts; track a.id) { <option [value]="a.id">{{ formatAccount(a) }}</option> }
                 </select>
               </div>
               <div class="col-md-4">
                 <label class="form-label">{{ '::AccountsReceivableUnpaidAccount' | abpLocalization }}</label>
                 <select class="form-select" [(ngModel)]="draft.accountsReceivableUnpaidAccountId">
                   <option value="">-</option>
-                  @for (a of accounts; track a.id) { <option [value]="a.id">{{ formatAccount(a) }}</option> }
+                  @for (a of receivableAccounts; track a.id) { <option [value]="a.id">{{ formatAccount(a) }}</option> }
                 </select>
               </div>
             </div>
@@ -192,7 +194,7 @@ interface PledgeRow extends InvoiceForDiscountingDto {
                   <td class="text-end">{{ item.totalAmount | number:'1.2-2' }}</td>
                   <td class="text-end">{{ item.bankCharges ? (item.bankCharges | number:'1.2-2') : '—' }}</td>
                   <td>{{ item.loanStartDate ? (item.loanStartDate | date:'dd/MM/yyyy') + ' - ' + (item.loanEndDate | date:'dd/MM/yyyy') : '-' }}</td>
-                  <td><span class="badge" [ngClass]="statusClass(item.status)">{{ STATUS[item.status ?? 0] }}</span></td>
+                  <td><span class="badge" [ngClass]="statusClass(item.status)">{{ '::' + STATUS[item.status ?? 0] | abpLocalization }}</span></td>
                   <td (click)="$event.stopPropagation()">
                     <div class="btn-group btn-group-sm">
                       @if (item.status === 0) {
@@ -338,6 +340,10 @@ export class InvoiceDiscountingComponent implements OnInit {
 
   items: InvoiceDiscountingDto[] = [];
   accounts: AccountDto[] = [];
+  loanAccounts: AccountDto[] = [];
+  bankAccounts: AccountDto[] = [];
+  expenseAccounts: AccountDto[] = [];
+  receivableAccounts: AccountDto[] = [];
   eligibleInvoices: PledgeRow[] = [];
   isLoading = false;
   loadingEligible = false;
@@ -381,6 +387,11 @@ export class InvoiceDiscountingComponent implements OnInit {
         this.accounts = (res.items ?? []).filter(
           (a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid)
         );
+        // Same account filters as ERPNext invoice_discounting.js
+        this.loanAccounts = this.accounts.filter(a => a.accountType === AccountType.Liability);
+        this.bankAccounts = this.accounts.filter(a => a.accountSubType === AccountSubType.BankAccount);
+        this.expenseAccounts = this.accounts.filter(a => a.accountType === AccountType.Expense);
+        this.receivableAccounts = this.accounts.filter(a => a.accountSubType === AccountSubType.AccountsReceivable);
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
@@ -621,7 +632,7 @@ export class InvoiceDiscountingComponent implements OnInit {
   }
 
   cancelDoc(item: InvoiceDiscountingDto) {
-    this.confirmation.warn('::DeleteConfirmation', '::AreYouSure').subscribe(status => {
+    this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
       this.invoiceDiscountingService.cancel(item.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using MyERP.Accounting.DomainServices;
 using MyERP.Accounting.Entities;
 using MyERP.Permissions;
 using MyERP.Shared;
@@ -544,6 +545,13 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
                 throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
                     .WithData("reason", "No default receivable account configured. Set Default Receivable Account in Company settings.");
             partyAccountId = company.DefaultReceivableAccountId.Value;
+            if (pr.ReferenceDoctype == "SalesInvoice")
+            {
+                // A discounted invoice no longer sits in the default receivable account
+                var discountingAccounts = LazyServiceProvider.LazyGetService<InvoiceDiscountingAccountResolver>();
+                if (discountingAccounts != null)
+                    partyAccountId = await discountingAccounts.GetPartyAccountAsync(pr.ReferenceId) ?? partyAccountId;
+            }
         }
         else
         {

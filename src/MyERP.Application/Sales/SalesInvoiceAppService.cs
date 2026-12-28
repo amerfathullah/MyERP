@@ -2364,7 +2364,8 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             }
         }
 
-        // Guard: cannot cancel a Sales Invoice while actively pledged in a Sanctioned/Disbursed Invoice Discounting
+        // Guard: cannot cancel a Sales Invoice while pledged in a submitted Invoice Discounting.
+        // Settled counts too: its unpaid balance sits in AR Unpaid, not in the account this cancel would reverse.
         if (invoice.IsDiscounted)
         {
             var discRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.InvoiceDiscounting, Guid>>();
@@ -2372,12 +2373,12 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             {
                 var discQuery = await discRepo.WithDetailsAsync(d => d.Invoices);
                 var hasActiveDiscounting = discQuery.Any(d =>
-                    (d.Status == Accounting.InvoiceDiscountingStatus.Sanctioned || d.Status == Accounting.InvoiceDiscountingStatus.Disbursed)
+                    d.Status != Accounting.InvoiceDiscountingStatus.Draft && d.Status != Accounting.InvoiceDiscountingStatus.Cancelled
                     && d.Invoices.Any(i => i.SalesInvoiceId == invoice.Id));
                 if (hasActiveDiscounting)
                 {
                     throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("detail", $"Cannot cancel Sales Invoice {invoice.InvoiceNumber} while it is pledged in an active Invoice Discounting. Cancel or settle the Invoice Discounting first.");
+                        .WithData("detail", $"Cannot cancel Sales Invoice {invoice.InvoiceNumber} while it is pledged in an Invoice Discounting. Cancel the Invoice Discounting first (if it is settled, cancel its settlement Journal Entry before that).");
                 }
             }
         }

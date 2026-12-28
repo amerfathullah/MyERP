@@ -13,16 +13,6 @@ export interface CreateIssueDto {
   raisedVia?: string | null;
 }
 
-export interface UpdateIssueDto {
-  subject: string;
-  description?: string | null;
-  priority?: string | null;
-  issueType?: string | null;
-  customerId?: string | null;
-  assignedToId?: string | null;
-  raisedVia?: string | null;
-}
-
 export interface CreateServiceDayDto {
   dayOfWeek?: any;
   startTime?: string;
@@ -264,4 +254,14 @@ export interface SupportSettingsDto extends EntityDto<string> {
   trackServiceLevelAgreement?: boolean;
   allowResettingServiceLevelAgreement?: boolean;
   closeIssueAfterDays?: number | null;
+}
+
+export interface UpdateIssueDto {
+  subject: string;
+  description?: string | null;
+  priority?: string | null;
+  issueType?: string | null;
+  customerId?: string | null;
+  assignedToId?: string | null;
+  raisedVia?: string | null;
 }

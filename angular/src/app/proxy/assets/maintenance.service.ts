@@ -19,8 +19,9 @@ export class MaintenanceService {
       url: `/api/app/maintenance/${id}/cancel-schedule`,
     },
       { apiName: this.apiName,...config });
+  
 
-
+  
   cancelVisit = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, MaintenanceVisitDto>({
       method: 'POST',
@@ -69,8 +70,9 @@ export class MaintenanceService {
       url: `/api/app/maintenance/${id}/schedule`,
     },
       { apiName: this.apiName,...config });
+  
 
-
+  
   deleteVisit = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, void>({
       method: 'DELETE',
@@ -150,8 +152,9 @@ export class MaintenanceService {
       body: input,
     },
       { apiName: this.apiName,...config });
+  
 
-
+  
   updateVisit = (id: string, input: CreateMaintenanceVisitDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, MaintenanceVisitDto>({
       method: 'PUT',

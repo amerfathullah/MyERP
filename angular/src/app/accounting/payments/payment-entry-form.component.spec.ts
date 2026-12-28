@@ -531,5 +531,63 @@ describe('PaymentEntry form validation', () => {
       expect(comp.allocations().has('si-3')).toBe(false);
       expect(comp.form.get('amount')?.value).toBe(350);
     });
+
+    it('takes the accounts of the linked invoice from the server template', () => {
+      const paymentServiceMock = {
+        getPaymentEntryTemplate: vi.fn().mockReturnValue(of({
+          paidFromAccountId: 'ar-discounted', paidToAccountId: '00000000-0000-0000-0000-000000000000',
+        })),
+        getPartyOutstanding: vi.fn().mockReturnValue(of({
+          invoices: [
+            { invoiceId: 'si-1', invoiceNumber: 'SI-001', invoiceType: 'SalesInvoice', outstanding: 100 },
+            { invoiceId: 'si-2', invoiceNumber: 'SI-002', invoiceType: 'SalesInvoice', outstanding: 250 },
+            { invoiceId: 'si-3', invoiceNumber: 'SI-003', invoiceType: 'SalesInvoice', outstanding: 90 },
+          ],
+          orders: [],
+          totalInvoiceOutstanding: 440,
+          totalOrderPending: 0,
+        })),
+      };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          {
+            provide: ActivatedRoute,
+            useValue: {
+              snapshot: {
+                paramMap: { get: () => null },
+                queryParams: {
+                  partyType: 'Customer',
+                  partyId: 'cust-1',
+                  companyId: 'comp-1',
+                  againstInvoiceId: 'si-1',
+                  againstInvoiceType: 'SalesInvoice',
+                },
+              },
+            },
+          },
+          { provide: PaymentEntryService, useValue: paymentServiceMock },
+          { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CustomerService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+          { provide: CurrencyExchangeService, useValue: { getRate: vi.fn().mockReturnValue(of({ rate: 1 })) } },
+          { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CostCenterService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: BankAccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PaymentEntryFormComponent());
+      comp.ngOnInit();
+
+      expect(paymentServiceMock.getPaymentEntryTemplate).toHaveBeenCalledWith('SalesInvoice', 'si-1');
+      expect(comp.form.get('paidFromAccount')?.value).toBe('ar-discounted');
+      // No default bank account at the company: the field keeps what the form chose
+      expect(comp.form.get('paidToAccount')?.value).toBeFalsy();
+    });
   });
 });

@@ -1,11 +1,4 @@
-import type {
-  CalculateShippingRuleInput,
-  CalculatedShippingChargeDto,
-  CreateShippingRuleDto,
-  GetShippingRuleListDto,
-  ShippingRuleDto,
-  UpdateShippingRuleDto,
-} from './models';
+import type { CalculateShippingRuleInput, CalculatedShippingChargeDto, CreateShippingRuleDto, GetShippingRuleListDto, ShippingRuleDto, UpdateShippingRuleDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -76,15 +69,7 @@ export class ShippingRuleService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/shipping-rule',
-      params: {
-        companyId: input.companyId,
-        filter: input.filter,
-        ruleType: input.ruleType,
-        isEnabled: input.isEnabled,
-        sorting: input.sorting,
-        skipCount: input.skipCount,
-        maxResultCount: input.maxResultCount,
-      },
+      params: { companyId: input.companyId, filter: input.filter, ruleType: input.ruleType, isEnabled: input.isEnabled, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
       { apiName: this.apiName,...config });
   

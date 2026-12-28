@@ -22,6 +22,10 @@ import { SalesInvoiceStore } from '../store/sales-invoice.store';
 import type { SalesInvoiceDto } from '../../proxy/sales/models';
 import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { buildQuickPayment } from '../../shared/utils/quick-payment.util';
+import type { CreatePaymentEntryDto } from '../../proxy/accounting/models';
+import type { ModeOfPaymentLookupDto } from '../../proxy/core/models';
+import { switchMap } from 'rxjs';
 
 export interface DetailWorkflowAction {
   name: string;
@@ -94,7 +98,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
   quickPaymentReference = signal('');
   quickPaymentMode = signal('');
   isProcessingPayment = signal(false);
-  modesOfPayment = signal<any[]>([]);
+  modesOfPayment = signal<ModeOfPaymentLookupDto[]>([]);
 
   canEdit(): boolean {
     return this.permissionService.getGrantedPolicy('MyERP.SalesInvoices.Edit');
@@ -527,59 +531,63 @@ export class SalesInvoiceDetailComponent implements OnInit {
 
   submitQuickPayment(): void {
     const inv = this.invoice;
-    if (!inv) return;
+    if (!inv?.id) return;
     const amount = this.quickPaymentAmount();
     if (amount <= 0) {
       this.toaster.warn('::AmountMustBePositive');
       return;
     }
     this.isProcessingPayment.set(true);
-    const dto = {
-      companyId: (inv as any).companyId,
-      paymentType: 'Receive',
-      partyType: 'Customer',
-      partyId: inv.customerId,
-      paidAmount: amount,
-      postingDate: this.quickPaymentDate(),
-      referenceNumber: this.quickPaymentReference() || undefined,
-      modeOfPaymentId: this.quickPaymentMode() || undefined,
-      againstInvoiceType: 'SalesInvoice',
-      againstInvoiceId: inv.id,
-      paidFromAccountId: undefined,
-      paidToAccountId: undefined,
-    };
-    this.paymentEntryService.create(dto as any).subscribe({
-      next: (pe: any) => {
-        this.paymentEntryService.submit(pe.id).subscribe({
+    this.paymentEntryService.getPaymentEntryTemplate('SalesInvoice', inv.id).subscribe({
+      next: (template) => {
+        const payment = buildQuickPayment(template, {
+          amount,
+          date: this.quickPaymentDate(),
+          reference: this.quickPaymentReference().trim(),
+          mode: this.modesOfPayment().find(m => m.id === this.quickPaymentMode()),
+        });
+        if (!payment) {
+          this.isProcessingPayment.set(false);
+          this.toaster.warn('::QuickPaymentNeedsBankAccount');
+          return;
+        }
+        this.createQuickPayment(payment);
+      },
+      error: (err: any) => this.quickPaymentNotCreated(err),
+    });
+  }
+
+  private createQuickPayment(payment: CreatePaymentEntryDto): void {
+    this.paymentEntryService.create(payment).subscribe({
+      next: (created) => {
+        this.paymentEntryService.submit(created.id!).pipe(
+          switchMap(() => this.paymentEntryService.post(created.id!)),
+        ).subscribe({
           next: () => {
-            this.paymentEntryService.post(pe.id).subscribe({
-              next: () => {
-                this.isProcessingPayment.set(false);
-                this.showQuickPayment.set(false);
-                this.toaster.success(this.localization.instant('::PaymentReceivedSuccessfully'));
-                this.reloadAfterAction();
-              },
-              error: () => {
-                this.isProcessingPayment.set(false);
-                this.showQuickPayment.set(false);
-                this.toaster.info('::PaymentCreatedAsDraft');
-                this.reloadAfterAction();
-              },
-            });
+            this.closeQuickPayment();
+            this.toaster.success('::PaymentReceivedSuccessfully');
           },
-          error: () => {
-            this.isProcessingPayment.set(false);
-            this.showQuickPayment.set(false);
+          error: (err: any) => {
+            // The payment exists by now: say why it was not posted and where that leaves it
+            this.closeQuickPayment();
+            this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
             this.toaster.info('::PaymentCreatedAsDraft');
-            this.reloadAfterAction();
           },
         });
       },
-      error: (err) => {
-        this.isProcessingPayment.set(false);
-        this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreatePaymentEntry'));
-      },
+      error: (err: any) => this.quickPaymentNotCreated(err),
     });
+  }
+
+  private closeQuickPayment(): void {
+    this.isProcessingPayment.set(false);
+    this.showQuickPayment.set(false);
+    this.reloadAfterAction();
+  }
+
+  private quickPaymentNotCreated(err: any): void {
+    this.isProcessingPayment.set(false);
+    this.toaster.error(extractAbpErrorMessage(err, '::FailedToCreatePaymentEntry'));
   }
 
   isMultiCurrency(): boolean {
