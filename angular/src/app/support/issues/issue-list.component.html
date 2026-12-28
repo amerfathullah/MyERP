@@ -1,7 +1,24 @@
 <abp-page [title]="'::Issues' | abpLocalization">
-  <div class="d-flex justify-content-between gap-2 mb-3">
-    <input type="text" class="form-control form-control-sm" style="width:200px"
-      [(ngModel)]="searchTerm" (keyup.enter)="onSearch()" [placeholder]="'::Placeholder:Search' | abpLocalization">
+  <div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
+    <div class="d-flex flex-wrap gap-2">
+      <input type="text" class="form-control form-control-sm" style="width:200px"
+        [(ngModel)]="searchTerm" (keyup.enter)="onSearch()" [placeholder]="'::Placeholder:Search' | abpLocalization">
+      <select class="form-select form-select-sm" style="width:150px" [(ngModel)]="filterStatus" (change)="onSearch()">
+        <option [ngValue]="null">{{ '::AllStatuses' | abpLocalization }}</option>
+        <option [ngValue]="0">Open</option>
+        <option [ngValue]="1">Replied</option>
+        <option [ngValue]="2">On Hold</option>
+        <option [ngValue]="3">Closed</option>
+        <option [ngValue]="4">Cancelled</option>
+      </select>
+      <select class="form-select form-select-sm" style="width:150px" [(ngModel)]="filterPriority" (change)="onSearch()">
+        <option value="">{{ '::AllPriorities' | abpLocalization }}</option>
+        <option value="Low">{{ '::Low' | abpLocalization }}</option>
+        <option value="Medium">{{ '::Medium' | abpLocalization }}</option>
+        <option value="High">{{ '::High' | abpLocalization }}</option>
+        <option value="Urgent">{{ '::Urgent' | abpLocalization }}</option>
+      </select>
+    </div>
     <button class="btn btn-primary btn-sm" routerLink="/support/issues/new">
       <i class="fa fa-plus me-1"></i>{{ '::NewIssue' | abpLocalization }}
     </button>
@@ -27,22 +44,37 @@
             <th>{{ '::Subject' | abpLocalization }}</th>
             <th>{{ '::Status' | abpLocalization }}</th>
             <th>{{ '::Priority' | abpLocalization }}</th>
+            <th>{{ '::AgreementStatus' | abpLocalization }}</th>
             <th>{{ '::OpeningDate' | abpLocalization }}</th>
-            <th></th>
+            <th class="text-end">{{ '::Actions' | abpLocalization }}</th>
           </tr>
         </thead>
         <tbody>
           @for (issue of store.entities(); track issue.id) {
             <tr>
-              <td class="text-truncate" style="max-width: 300px;">{{ issue.subject }}</td>
+              <td class="text-truncate" style="max-width: 300px;">
+                <a [routerLink]="'/support/issues/' + issue.id" class="text-decoration-none fw-medium">{{ issue.subject }}</a>
+              </td>
               <td><app-status-badge [status]="getStatusLabel(issue.status)" /></td>
               <td [class]="getPriorityClass(issue.priority)">{{ issue.priority }}</td>
-              <td>{{ issue.openingDate | date:'dd/MM/yyyy' }}</td>
               <td>
+                @if (issue.serviceLevelAgreementId) {
+                  <span [class]="getAgreementStatusClass(issue.agreementStatus)">{{ getAgreementStatusLabel(issue.agreementStatus) }}</span>
+                } @else {
+                  <span class="text-muted">—</span>
+                }
+              </td>
+              <td>{{ issue.openingDate | date:'dd/MM/yyyy' }}</td>
+              <td class="text-end">
                 <div class="btn-group btn-group-sm">
-                  <a class="btn btn-outline-primary" [routerLink]="'/support/issues/' + issue.id">
+                  <a class="btn btn-outline-primary" [routerLink]="'/support/issues/' + issue.id" [title]="'::View' | abpLocalization">
                     <i class="fa fa-eye"></i>
                   </a>
+                  @if ((issue.status ?? 0) < 3) {
+                    <a class="btn btn-outline-secondary" [routerLink]="['/support/issues', issue.id, 'edit']" [title]="'::Edit' | abpLocalization">
+                      <i class="fa fa-pen"></i>
+                    </a>
+                  }
                 </div>
               </td>
             </tr>

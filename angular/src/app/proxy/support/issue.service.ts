@@ -1,4 +1,4 @@
-import type { CreateIssueDto, GetIssueListDto, IssueDto, ResetIssueSlaDto, ResolveIssueDto, SplitIssueDto } from './models';
+import type { CreateIssueDto, GetIssueListDto, IssueDto, ResetIssueSlaDto, ResolveIssueDto, SplitIssueDto, UpdateIssueDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -12,6 +12,15 @@ export class IssueService {
   
 
   
+  cancel = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, IssueDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/issue/${id}/cancel`,
+    },
+      { apiName: this.apiName,...config });
+
+
   create = (input: CreateIssueDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, IssueDto>({
       method: 'POST',
@@ -23,6 +32,14 @@ export class IssueService {
   
 
   
+  delete = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, void>({
+      method: 'DELETE',
+      url: `/api/app/issue/${id}`,
+    },
+      { apiName: this.apiName,...config });
+
+
   get = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, IssueDto>({
       method: 'GET',
@@ -38,7 +55,7 @@ export class IssueService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/issue',
-      params: { status: input.status, companyId: input.companyId, filter: input.filter, priority: input.priority, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+      params: { status: input.status, companyId: input.companyId, filter: input.filter, priority: input.priority, customerId: input.customerId, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
       { apiName: this.apiName,...config });
   
@@ -101,6 +118,16 @@ export class IssueService {
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/issue/${id}/split`,
+      body: input,
+    },
+      { apiName: this.apiName,...config });
+
+
+  update = (id: string, input: UpdateIssueDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, IssueDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/issue/${id}`,
       body: input,
     },
       { apiName: this.apiName,...config });

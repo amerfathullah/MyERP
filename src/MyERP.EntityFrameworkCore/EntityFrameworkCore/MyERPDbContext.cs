@@ -2794,6 +2794,7 @@ public class MyERPDbContext :
             b.ConfigureByConvention();
             b.Property(x => x.Name).IsRequired().HasMaxLength(ServiceLevelAgreementConsts.MaxNameLength);
             b.Property(x => x.EntityType).HasMaxLength(ServiceLevelAgreementConsts.MaxEntityTypeLength);
+            b.Property(x => x.DefaultPriority).HasMaxLength(ServiceLevelPriorityConsts.MaxPriorityNameLength);
             b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).IsRequired();
             b.HasMany(x => x.Priorities).WithOne().HasForeignKey(x => x.ServiceLevelAgreementId).IsRequired();
             b.Navigation(x => x.Priorities).AutoInclude();

@@ -12,6 +12,9 @@ public class ServiceLevelAgreementDto : AuditedEntityDto<Guid>
     public string? EntityType { get; set; }
     public Guid? EntityId { get; set; }
     public Guid? HolidayListId { get; set; }
+    public DateTime? StartDate { get; set; }
+    public DateTime? EndDate { get; set; }
+    public string? DefaultPriority { get; set; }
     public int ResolutionTimeHours { get; set; }
     public int ResponseTimeHours { get; set; }
     public bool IsDefault { get; set; }
@@ -45,10 +48,13 @@ public class CreateServiceLevelAgreementDto
     [StringLength(ServiceLevelAgreementConsts.MaxEntityTypeLength)] public string? EntityType { get; set; }
     public Guid? EntityId { get; set; }
     public Guid? HolidayListId { get; set; }
+    public DateTime? StartDate { get; set; }
+    public DateTime? EndDate { get; set; }
     public int ResolutionTimeHours { get; set; }
     public int ResponseTimeHours { get; set; }
     public bool IsDefault { get; set; }
     public bool ApplyOnResolution { get; set; } = true;
+    public bool IsActive { get; set; } = true;
     public List<CreateServiceLevelPriorityDto> Priorities { get; set; } = new();
     public List<CreateServiceDayDto> ServiceDays { get; set; } = new();
 }
@@ -72,4 +78,6 @@ public class GetServiceLevelAgreementListDto : PagedAndSortedResultRequestDto
 {
     public Guid? CompanyId { get; set; }
     public string? Filter { get; set; }
+    public bool? IsActive { get; set; }
+    public string? EntityType { get; set; }
 }

@@ -47,7 +47,7 @@ export class ServiceLevelAgreementService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/service-level-agreement',
-      params: { companyId: input.companyId, filter: input.filter, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+      params: { companyId: input.companyId, filter: input.filter, isActive: input.isActive, entityType: input.entityType, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
       { apiName: this.apiName,...config });
   

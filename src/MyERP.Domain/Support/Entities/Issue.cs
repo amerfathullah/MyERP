@@ -139,6 +139,38 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
         ResolutionByDate = resolutionByDate;
     }
 
+    /// <summary>Updates editable fields on an active (non-closed, non-cancelled) Issue. Returns true if Priority or Customer changed.</summary>
+    public bool UpdateDetails(
+        string subject,
+        string? description,
+        string? priority,
+        string? issueType,
+        Guid? customerId,
+        Guid? assignedToId,
+        string? raisedVia)
+    {
+        if (Status is IssueStatus.Closed or IssueStatus.Cancelled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Closed or cancelled Issues cannot be edited.");
+        }
+
+        var nextSubject = Check.NotNullOrWhiteSpace(subject, nameof(subject), 500);
+        var nextPriority = string.IsNullOrWhiteSpace(priority) ? Priority : priority.Trim();
+        var slaScopeChanged = !string.Equals(Priority, nextPriority, StringComparison.OrdinalIgnoreCase)
+            || CustomerId != customerId;
+
+        Subject = nextSubject;
+        Description = description;
+        Priority = nextPriority;
+        IssueType = issueType;
+        CustomerId = customerId;
+        AssignedToId = assignedToId;
+        RaisedVia = raisedVia;
+
+        return slaScopeChanged;
+    }
+
     /// <summary>
     /// Resets SLA tracking metrics and recalculates deadlines.
     /// Per ERPNext service_level_agreement.reset_service_level_agreement (#6007).

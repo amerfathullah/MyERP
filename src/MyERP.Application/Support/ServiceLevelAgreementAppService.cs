@@ -32,6 +32,10 @@ public class ServiceLevelAgreementAppService : ApplicationService, IServiceLevel
         var query = (await _repository.WithDetailsAsync()).AsQueryable();
         if (input.CompanyId.HasValue)
             query = query.Where(s => s.CompanyId == input.CompanyId.Value);
+        if (input.IsActive.HasValue)
+            query = query.Where(s => s.IsActive == input.IsActive.Value);
+        if (!string.IsNullOrWhiteSpace(input.EntityType))
+            query = query.Where(s => s.EntityType == input.EntityType);
         if (!string.IsNullOrWhiteSpace(input.Filter))
         {
             var f = input.Filter;
@@ -49,20 +53,100 @@ public class ServiceLevelAgreementAppService : ApplicationService, IServiceLevel
     public async Task<ServiceLevelAgreementDto> CreateAsync(CreateServiceLevelAgreementDto input)
     {
         await GuardSingleDefaultAsync(input.CompanyId, input.IsDefault, null);
+        await GuardUniqueEntityScopeAsync(input.CompanyId, input.EntityType, input.EntityId, null);
 
         var entity = new ServiceLevelAgreement(GuidGenerator.Create(), input.CompanyId, input.Name,
             input.ResolutionTimeHours, input.ResponseTimeHours, CurrentTenant.Id)
         {
-            EntityType = input.EntityType,
+            EntityType = string.IsNullOrWhiteSpace(input.EntityType) ? null : input.EntityType.Trim(),
             EntityId = input.EntityId,
             HolidayListId = input.HolidayListId,
+            StartDate = input.StartDate?.Date,
+            EndDate = input.EndDate?.Date,
             IsDefault = input.IsDefault,
             ApplyOnResolution = input.ApplyOnResolution,
+            IsActive = input.IsActive,
         };
 
-        foreach (var p in input.Priorities)
+        PopulateChildrenAndValidate(entity, input);
+
+        await _repository.InsertAsync(entity, autoSave: true);
+
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
         {
-            if (p.ResponseTimeHours <= 0 || p.ResolutionTimeHours <= 0)
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "ServiceLevelAgreement", entity.Id,
+                "Created", entity.CompanyId,
+                entity.Name, "Draft", entity.IsActive ? "Active" : "Inactive", CurrentUser?.Id,
+                $"Service Level Agreement '{entity.Name}' created", CurrentTenant?.Id));
+        }
+
+        return MapToDto(entity);
+    }
+
+    [Authorize(MyERPPermissions.ServiceLevelAgreements.Edit)]
+    public async Task<ServiceLevelAgreementDto> UpdateAsync(Guid id, CreateServiceLevelAgreementDto input)
+    {
+        var entity = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        await GuardSingleDefaultAsync(entity.CompanyId, input.IsDefault, id);
+        await GuardUniqueEntityScopeAsync(entity.CompanyId, input.EntityType, input.EntityId, id);
+
+        entity.Name = Check.NotNullOrWhiteSpace(input.Name, nameof(input.Name), ServiceLevelAgreementConsts.MaxNameLength);
+        entity.EntityType = string.IsNullOrWhiteSpace(input.EntityType) ? null : input.EntityType.Trim();
+        entity.EntityId = input.EntityId;
+        entity.HolidayListId = input.HolidayListId;
+        entity.StartDate = input.StartDate?.Date;
+        entity.EndDate = input.EndDate?.Date;
+        entity.ResolutionTimeHours = input.ResolutionTimeHours;
+        entity.ResponseTimeHours = input.ResponseTimeHours;
+        entity.IsDefault = input.IsDefault;
+        entity.ApplyOnResolution = input.ApplyOnResolution;
+        entity.IsActive = input.IsActive;
+
+        entity.ClearPriorities();
+        entity.ClearServiceDays();
+        PopulateChildrenAndValidate(entity, input);
+
+        await _repository.UpdateAsync(entity, autoSave: true);
+
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "ServiceLevelAgreement", entity.Id,
+                "Updated", entity.CompanyId,
+                entity.Name, entity.IsActive ? "Active" : "Inactive", entity.IsActive ? "Active" : "Inactive", CurrentUser?.Id,
+                $"Service Level Agreement '{entity.Name}' updated", CurrentTenant?.Id));
+        }
+
+        return MapToDto(entity);
+    }
+
+    [Authorize(MyERPPermissions.ServiceLevelAgreements.Delete)]
+    public async Task DeleteAsync(Guid id)
+    {
+        var issueRepo = LazyServiceProvider?.LazyGetService<IRepository<Issue, Guid>>();
+        if (issueRepo != null)
+        {
+            var issueQuery = await issueRepo.GetQueryableAsync();
+            if (issueQuery != null && issueQuery.Any(i =>
+                i.ServiceLevelAgreementId == id
+                && (i.Status == IssueStatus.Open || i.Status == IssueStatus.Replied || i.Status == IssueStatus.OnHold)))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Cannot delete a Service Level Agreement linked to active Issues. Disable it instead.");
+            }
+        }
+
+        await _repository.DeleteAsync(id);
+    }
+
+    private void PopulateChildrenAndValidate(ServiceLevelAgreement entity, CreateServiceLevelAgreementDto input)
+    {
+        foreach (var p in input.Priorities ?? Enumerable.Empty<CreateServiceLevelPriorityDto>())
+        {
+            if (p.ResponseTimeHours <= 0 || (input.ApplyOnResolution && p.ResolutionTimeHours <= 0))
             {
                 throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
                     .WithData("field", "ResponseTimeHours/ResolutionTimeHours");
@@ -72,59 +156,13 @@ public class ServiceLevelAgreementAppService : ApplicationService, IServiceLevel
                 p.PriorityName, p.ResponseTimeHours, p.ResolutionTimeHours) { IsDefault = p.IsDefault });
         }
 
-        foreach (var d in input.ServiceDays)
+        foreach (var d in input.ServiceDays ?? Enumerable.Empty<CreateServiceDayDto>())
         {
-            if (d.EndTime < d.StartTime)
-            {
-                throw new BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
-            }
-
             entity.AddServiceDay(new ServiceDay(GuidGenerator.Create(), entity.Id, d.DayOfWeek, d.StartTime, d.EndTime));
         }
 
-        await _repository.InsertAsync(entity);
-
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "ServiceLevelAgreement", entity.Id,
-            "Created", entity.CompanyId,
-            entity.Name, "Draft", "Active", CurrentUser.Id,
-            $"Service Level Agreement '{entity.Name}' created", CurrentTenant.Id));
-
-        return MapToDto(entity);
-    }
-
-    [Authorize(MyERPPermissions.ServiceLevelAgreements.Edit)]
-    public async Task<ServiceLevelAgreementDto> UpdateAsync(Guid id, CreateServiceLevelAgreementDto input)
-    {
-        await GuardSingleDefaultAsync(input.CompanyId, input.IsDefault, id);
-
-        var entity = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
-        entity.Name = input.Name;
-        entity.EntityType = input.EntityType;
-        entity.EntityId = input.EntityId;
-        entity.HolidayListId = input.HolidayListId;
-        entity.ResolutionTimeHours = input.ResolutionTimeHours;
-        entity.ResponseTimeHours = input.ResponseTimeHours;
-        entity.IsDefault = input.IsDefault;
-        entity.ApplyOnResolution = input.ApplyOnResolution;
-
-        await _repository.UpdateAsync(entity);
-
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "ServiceLevelAgreement", entity.Id,
-            "Updated", entity.CompanyId,
-            entity.Name, "Active", "Active", CurrentUser.Id,
-            $"Service Level Agreement '{entity.Name}' updated", CurrentTenant.Id));
-
-        return MapToDto(entity);
-    }
-
-    [Authorize(MyERPPermissions.ServiceLevelAgreements.Delete)]
-    public async Task DeleteAsync(Guid id)
-    {
-        await _repository.DeleteAsync(id);
+        entity.ValidatePriorities();
+        entity.ValidateScheduleAndDates();
     }
 
     /// <summary>Only one default SLA is allowed per company (matches ERPNext's default-scoping rule).</summary>
@@ -138,6 +176,29 @@ public class ServiceLevelAgreementAppService : ApplicationService, IServiceLevel
             throw new BusinessException(MyERPDomainErrorCodes.DuplicateDefaultServiceLevelAgreement);
     }
 
+    /// <summary>Only one SLA per (CompanyId, EntityType, EntityId) per ERPNext service_level_agreement.py validate_doc.</summary>
+    private async Task GuardUniqueEntityScopeAsync(Guid companyId, string? entityType, Guid? entityId, Guid? excludingId)
+    {
+        if (string.IsNullOrWhiteSpace(entityType) || !entityId.HasValue || entityId.Value == Guid.Empty)
+            return;
+
+        var normalizedType = entityType.Trim();
+        var query = await _repository.GetQueryableAsync();
+        if (query == null) return;
+
+        var duplicate = query.Any(s =>
+            s.CompanyId == companyId
+            && s.EntityType == normalizedType
+            && s.EntityId == entityId.Value
+            && s.Id != excludingId);
+
+        if (duplicate)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("detail", $"A Service Level Agreement for {normalizedType} already exists.");
+        }
+    }
+
     private static ServiceLevelAgreementDto MapToDto(ServiceLevelAgreement entity) => new()
     {
         Id = entity.Id,
@@ -146,6 +207,9 @@ public class ServiceLevelAgreementAppService : ApplicationService, IServiceLevel
         EntityType = entity.EntityType,
         EntityId = entity.EntityId,
         HolidayListId = entity.HolidayListId,
+        StartDate = entity.StartDate,
+        EndDate = entity.EndDate,
+        DefaultPriority = entity.DefaultPriority,
         ResolutionTimeHours = entity.ResolutionTimeHours,
         ResponseTimeHours = entity.ResponseTimeHours,
         IsDefault = entity.IsDefault,

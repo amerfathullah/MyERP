@@ -1,6 +1,6 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -9,6 +9,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { CompanyService } from '../../proxy/core/company.service';
+import { EmployeeService } from '../../proxy/human-resources/employee.service';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
@@ -20,7 +21,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
   imports: [AutoValidationDirective, SaveShortcutDirective, CommonModule, RouterModule, ReactiveFormsModule, PageModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
-    <abp-page [title]="'::NewIssue' | abpLocalization">
+    <abp-page [title]="(isEditMode() ? '::EditIssue' : '::NewIssue') | abpLocalization">
       <form [formGroup]="form" (ngSubmit)="save()" (appSaveShortcut)="save()">
         <div class="card mb-3">
           <div class="card-body">
@@ -85,12 +86,21 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   }
                 </select>
               </div>
+              <div class="col-md-6">
+                <label class="form-label">{{ '::AssignedTo' | abpLocalization }}</label>
+                <select class="form-select" formControlName="assignedToId">
+                  <option value="">{{ '::SelectEmployee' | abpLocalization }}</option>
+                  @for (emp of employees(); track emp.id) {
+                    <option [value]="emp.id">{{ emp.name }}</option>
+                  }
+                </select>
+              </div>
             </div>
           </div>
         </div>
 
         <div class="d-flex justify-content-end gap-2">
-          <a class="btn btn-secondary" routerLink="/support/issues">{{ '::Cancel' | abpLocalization }}</a>
+          <a class="btn btn-secondary" [routerLink]="isEditMode() && editId ? ['/support/issues', editId] : ['/support/issues']">{{ '::Cancel' | abpLocalization }}</a>
           <button type="submit" class="btn btn-primary" [disabled]="form.invalid">
             <i class="fa fa-save me-1"></i>{{ '::Save' | abpLocalization }}
           </button>
@@ -101,15 +111,20 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 })
 export class IssueFormComponent implements OnInit {
   private fb = inject(FormBuilder);
+  private route = inject(ActivatedRoute, { optional: true });
   private router = inject(Router);
   private service = inject(IssueService);
   private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
   private customerService = inject(CustomerService);
   private companyService = inject(CompanyService);
+  private employeeService = inject(EmployeeService, { optional: true });
 
   companies = signal<any[]>([]);
   customers = signal<any[]>([]);
+  employees = signal<{ id: string; name: string }[]>([]);
+  isEditMode = signal(false);
+  editId: string | null = null;
 
   form = this.fb.group({
     companyId: ['', Validators.required],
@@ -119,6 +134,7 @@ export class IssueFormComponent implements OnInit {
     issueType: [''],
     raisedVia: [''],
     customerId: [''],
+    assignedToId: [''],
   });
 
   ngOnInit() {
@@ -132,11 +148,62 @@ export class IssueFormComponent implements OnInit {
     });
     const cid = this.companyContext.currentCompanyId();
     if (cid) this.form.patchValue({ companyId: cid });
+
+    if (this.employeeService) {
+      this.employeeService.getList({ companyId: cid || undefined, maxResultCount: 200 } as any).subscribe({
+        next: (r: any) => this.employees.set((r.items ?? []).map((e: any) => ({
+          id: e.id,
+          name: e.fullName || [e.firstName, e.lastName].filter(Boolean).join(' ') || e.employeeId || e.id,
+        }))),
+      });
+    }
+
+    this.editId = this.route?.snapshot?.paramMap?.get('id') ?? null;
+    if (this.editId) {
+      this.isEditMode.set(true);
+      this.form.get('companyId')?.disable();
+      this.service.get(this.editId).subscribe({
+        next: (issue) => {
+          this.form.patchValue({
+            companyId: issue.companyId ?? cid ?? '',
+            subject: issue.subject ?? '',
+            description: issue.description ?? '',
+            priority: issue.priority ?? 'Medium',
+            issueType: issue.issueType ?? '',
+            raisedVia: issue.raisedVia ?? '',
+            customerId: issue.customerId ?? '',
+            assignedToId: issue.assignedToId ?? '',
+          });
+          this.form.markAsPristine();
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+      });
+    }
   }
 
   save(): void {
     if (this.form.invalid) return;
     const val = this.form.getRawValue();
+    if (this.isEditMode() && this.editId) {
+      this.service.update(this.editId, {
+        subject: val.subject!,
+        description: val.description || undefined,
+        priority: val.priority || undefined,
+        issueType: val.issueType || undefined,
+        raisedVia: val.raisedVia || undefined,
+        customerId: val.customerId || undefined,
+        assignedToId: val.assignedToId || undefined,
+      }).subscribe({
+        next: () => {
+          this.form.markAsPristine();
+          this.toaster.success('::SuccessfullyUpdated');
+          this.router.navigate(['/support/issues', this.editId]);
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed')),
+      });
+      return;
+    }
+
     this.service.create({
       companyId: val.companyId!,
       subject: val.subject!,
@@ -145,11 +212,12 @@ export class IssueFormComponent implements OnInit {
       issueType: val.issueType || undefined,
       raisedVia: val.raisedVia || undefined,
       customerId: val.customerId || undefined,
+      assignedToId: val.assignedToId || undefined,
     }).subscribe({
       next: (created) => {
         this.form.markAsPristine();
         this.toaster.success('::SuccessfullyCreated');
-        this.router.navigate(['/support/issues']);
+        this.router.navigate(['/support/issues', created.id]);
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::CreateFailed')),
     });

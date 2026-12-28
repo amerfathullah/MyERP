@@ -9,6 +9,17 @@ export interface CreateIssueDto {
   priority?: string | null;
   issueType?: string | null;
   customerId?: string | null;
+  assignedToId?: string | null;
+  raisedVia?: string | null;
+}
+
+export interface UpdateIssueDto {
+  subject: string;
+  description?: string | null;
+  priority?: string | null;
+  issueType?: string | null;
+  customerId?: string | null;
+  assignedToId?: string | null;
   raisedVia?: string | null;
 }
 
@@ -24,10 +35,13 @@ export interface CreateServiceLevelAgreementDto {
   entityType?: string | null;
   entityId?: string | null;
   holidayListId?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
   resolutionTimeHours?: number;
   responseTimeHours?: number;
   isDefault?: boolean;
   applyOnResolution?: boolean;
+  isActive?: boolean;
   priorities?: CreateServiceLevelPriorityDto[];
   serviceDays?: CreateServiceDayDto[];
 }
@@ -66,6 +80,7 @@ export interface GetIssueListDto extends PagedAndSortedResultRequestDto {
   companyId?: string | null;
   filter?: string | null;
   priority?: string | null;
+  customerId?: string | null;
 }
 
 export interface GetIssuePriorityListDto extends PagedAndSortedResultRequestDto {
@@ -79,6 +94,8 @@ export interface GetIssueTypeListDto extends PagedAndSortedResultRequestDto {
 export interface GetServiceLevelAgreementListDto extends PagedAndSortedResultRequestDto {
   companyId?: string | null;
   filter?: string | null;
+  isActive?: boolean | null;
+  entityType?: string | null;
 }
 
 export interface IssueAnalyticsReportDto {
@@ -193,6 +210,9 @@ export interface ServiceLevelAgreementDto extends AuditedEntityDto<string> {
   entityType?: string | null;
   entityId?: string | null;
   holidayListId?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  defaultPriority?: string | null;
   resolutionTimeHours?: number;
   responseTimeHours?: number;
   isDefault?: boolean;

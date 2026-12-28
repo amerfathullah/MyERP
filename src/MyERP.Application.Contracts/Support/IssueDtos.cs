@@ -44,6 +44,19 @@ public class CreateIssueDto
     [StringLength(IssueConsts.MaxPriorityLength)] public string? Priority { get; set; }
     [StringLength(IssueConsts.MaxIssueTypeLength)] public string? IssueType { get; set; }
     public Guid? CustomerId { get; set; }
+    public Guid? AssignedToId { get; set; }
+    [StringLength(IssueConsts.MaxRaisedViaLength)] public string? RaisedVia { get; set; }
+}
+
+/// <summary>DTO for updating an active issue.</summary>
+public class UpdateIssueDto
+{
+    [Required][StringLength(IssueConsts.MaxSubjectLength)] public string Subject { get; set; } = null!;
+    [StringLength(IssueConsts.MaxDescriptionLength)] public string? Description { get; set; }
+    [StringLength(IssueConsts.MaxPriorityLength)] public string? Priority { get; set; }
+    [StringLength(IssueConsts.MaxIssueTypeLength)] public string? IssueType { get; set; }
+    public Guid? CustomerId { get; set; }
+    public Guid? AssignedToId { get; set; }
     [StringLength(IssueConsts.MaxRaisedViaLength)] public string? RaisedVia { get; set; }
 }
 
@@ -54,6 +67,7 @@ public class GetIssueListDto : PagedAndSortedResultRequestDto
     public Guid? CompanyId { get; set; }
     public string? Filter { get; set; }
     public string? Priority { get; set; }
+    public Guid? CustomerId { get; set; }
 }
 
 /// <summary>DTO for resolving an issue.</summary>

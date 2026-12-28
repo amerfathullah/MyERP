@@ -32145,6 +32145,10 @@ namespace MyERP.Migrations
                     b.Property<Guid?>("CustomerGroupId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("DefaultPriority")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<Guid?>("DeleterId")
                         .HasColumnType("uuid")
                         .HasColumnName("DeleterId");
@@ -32152,6 +32156,9 @@ namespace MyERP.Migrations
                     b.Property<DateTime?>("DeletionTime")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("DeletionTime");
+
+                    b.Property<DateTime?>("EndDate")
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<Guid?>("EntityId")
                         .HasColumnType("uuid");
@@ -32198,6 +32205,9 @@ namespace MyERP.Migrations
 
                     b.Property<int>("ResponseTimeHours")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("StartDate")
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<Guid?>("TenantId")
                         .HasColumnType("uuid")

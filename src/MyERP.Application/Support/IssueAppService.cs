@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using MyERP.HumanResources.Entities;
 using MyERP.Permissions;
+using MyERP.Sales.Entities;
 using MyERP.Support.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
@@ -28,7 +29,7 @@ public class IssueAppService : ApplicationService, IIssueAppService
     public async Task<IssueDto> GetAsync(Guid id)
     {
         var issue = await _issueRepository.GetAsync(id);
-        return ObjectMapper.Map<Issue, IssueDto>(issue);
+        return MapToDto(issue);
     }
 
     public async Task<PagedResultDto<IssueDto>> GetListAsync(GetIssueListDto input)
@@ -38,6 +39,10 @@ public class IssueAppService : ApplicationService, IIssueAppService
             query = query.Where(i => i.Status == input.Status.Value);
         if (input.CompanyId.HasValue)
             query = query.Where(i => i.CompanyId == input.CompanyId.Value);
+        if (!string.IsNullOrWhiteSpace(input.Priority))
+            query = query.Where(i => i.Priority == input.Priority);
+        if (input.CustomerId.HasValue)
+            query = query.Where(i => i.CustomerId == input.CustomerId.Value);
         if (!string.IsNullOrWhiteSpace(input.Filter))
         {
             var f = input.Filter;
@@ -48,7 +53,7 @@ public class IssueAppService : ApplicationService, IIssueAppService
         var items = query.OrderByDescending(i => i.CreationTime)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
 
-        return new PagedResultDto<IssueDto>(totalCount, items.Select(ObjectMapper.Map<Issue, IssueDto>).ToList());
+        return new PagedResultDto<IssueDto>(totalCount, items.Select(MapToDto).ToList());
     }
 
     [Authorize(MyERPPermissions.Issues.Create)]
@@ -56,21 +61,29 @@ public class IssueAppService : ApplicationService, IIssueAppService
     {
         if (input.CustomerId.HasValue)
         {
-            var companyRestriction = LazyServiceProvider.LazyGetRequiredService<MyERP.Core.DomainServices.CompanyRestrictionValidationService>();
-            await companyRestriction.ValidateTransactionCompanyAsync(
-                "Issue", input.CompanyId, customerIds: new[] { input.CustomerId.Value });
+            var companyRestriction = LazyServiceProvider?.LazyGetService<MyERP.Core.DomainServices.CompanyRestrictionValidationService>();
+            if (companyRestriction != null)
+            {
+                await companyRestriction.ValidateTransactionCompanyAsync(
+                    "Issue", input.CompanyId, customerIds: new[] { input.CustomerId.Value });
+            }
         }
+
+        var sla = await FindApplicableSlaAsync(input.CompanyId, input.CustomerId);
+        var effectivePriority = !string.IsNullOrWhiteSpace(input.Priority)
+            ? input.Priority.Trim()
+            : (!string.IsNullOrWhiteSpace(sla?.DefaultPriority) ? sla!.DefaultPriority! : "Medium");
 
         var issue = new Issue(GuidGenerator.Create(), input.CompanyId, input.Subject, CurrentTenant.Id)
         {
             Description = input.Description,
-            Priority = input.Priority ?? "Medium",
+            Priority = effectivePriority,
             IssueType = input.IssueType,
             CustomerId = input.CustomerId,
+            AssignedToId = input.AssignedToId,
             RaisedVia = input.RaisedVia,
         };
 
-        var sla = await FindApplicableSlaAsync(input.CompanyId, input.CustomerId);
         if (sla != null)
         {
             var holidays = await LoadSlaHolidayDatesAsync(sla);
@@ -80,34 +93,135 @@ public class IssueAppService : ApplicationService, IIssueAppService
                 sla.ComputeDeadline(issue.OpeningDate, resolutionHours, holidays));
         }
 
-        await _issueRepository.InsertAsync(issue);
+        await _issueRepository.InsertAsync(issue, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "Issue", issue.Id,
-            "Created", issue.CompanyId,
-            issue.Subject, "Draft", issue.Status.ToString(), CurrentUser.Id,
-            $"Issue '{issue.Subject}' created with priority {issue.Priority}", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "Issue", issue.Id,
+                "Created", issue.CompanyId,
+                issue.Subject, "Draft", issue.Status.ToString(), CurrentUser?.Id,
+                $"Issue '{issue.Subject}' created with priority {issue.Priority}", CurrentTenant?.Id));
+        }
 
-        return ObjectMapper.Map<Issue, IssueDto>(issue);
+        return MapToDto(issue);
+    }
+
+    [Authorize(MyERPPermissions.Issues.Edit)]
+    public async Task<IssueDto> UpdateAsync(Guid id, UpdateIssueDto input)
+    {
+        var issue = await _issueRepository.GetAsync(id);
+        if (input.CustomerId.HasValue)
+        {
+            var companyRestriction = LazyServiceProvider?.LazyGetService<MyERP.Core.DomainServices.CompanyRestrictionValidationService>();
+            if (companyRestriction != null)
+            {
+                await companyRestriction.ValidateTransactionCompanyAsync(
+                    "Issue", issue.CompanyId, customerIds: new[] { input.CustomerId.Value });
+            }
+        }
+
+        var slaScopeChanged = issue.UpdateDetails(
+            input.Subject,
+            input.Description,
+            input.Priority,
+            input.IssueType,
+            input.CustomerId,
+            input.AssignedToId,
+            input.RaisedVia);
+
+        if (slaScopeChanged)
+        {
+            var sla = await FindApplicableSlaAsync(issue.CompanyId, issue.CustomerId);
+            if (sla != null)
+            {
+                var holidays = await LoadSlaHolidayDatesAsync(sla);
+                var (responseHours, resolutionHours) = sla.GetTargets(issue.Priority);
+                issue.ApplySla(sla.Id, responseHours, resolutionHours,
+                    sla.ComputeDeadline(issue.OpeningDate, responseHours, holidays),
+                    sla.ComputeDeadline(issue.OpeningDate, resolutionHours, holidays));
+                issue.UpdateAgreementStatus();
+            }
+        }
+
+        await _issueRepository.UpdateAsync(issue, autoSave: true);
+
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "Issue", issue.Id,
+                "Updated", issue.CompanyId,
+                issue.Subject, issue.Status.ToString(), issue.Status.ToString(), CurrentUser?.Id,
+                $"Issue '{issue.Subject}' updated", CurrentTenant?.Id));
+        }
+
+        return MapToDto(issue);
     }
 
     /// <summary>
-    /// Resolves the applicable SLA: a Customer-scoped agreement takes precedence over the company default.
-    /// Mirrors ERPNext's get_active_service_level_agreement_for entity-priority lookup.
+    /// Resolves the applicable SLA respecting SupportSettings.TrackServiceLevelAgreement,
+    /// validity window (StartDate..EndDate), and ERPNext entity hierarchy precedence:
+    /// Customer > Customer Group > Territory > Company Default.
     /// </summary>
     private async Task<ServiceLevelAgreement?> FindApplicableSlaAsync(Guid companyId, Guid? customerId)
     {
-        var query = (await _slaRepository.WithDetailsAsync())
-            .Where(s => s.CompanyId == companyId && s.IsActive);
+        var settings = await LoadSupportSettingsAsync(companyId);
+        if (settings != null && !settings.TrackServiceLevelAgreement)
+        {
+            return null;
+        }
+
+        var nowUtc = DateTime.UtcNow;
+        var candidates = (await _slaRepository.WithDetailsAsync())
+            .Where(s => s.CompanyId == companyId && s.IsActive)
+            .ToList()
+            .Where(s => s.IsValidOn(nowUtc))
+            .ToList();
+
+        if (candidates.Count == 0)
+            return null;
 
         if (customerId.HasValue)
         {
-            var scoped = query.FirstOrDefault(s => s.EntityType == "Customer" && s.EntityId == customerId.Value);
-            if (scoped != null) return scoped;
+            var customerScoped = candidates.FirstOrDefault(s =>
+                string.Equals(s.EntityType, "Customer", StringComparison.OrdinalIgnoreCase)
+                && s.EntityId == customerId.Value);
+            if (customerScoped != null) return customerScoped;
+
+            var customerRepo = LazyServiceProvider?.LazyGetService<IRepository<Customer, Guid>>();
+            var customer = customerRepo != null ? await customerRepo.FindAsync(customerId.Value) : null;
+            if (customer != null)
+            {
+                if (customer.CustomerGroupId.HasValue)
+                {
+                    var groupScoped = candidates.FirstOrDefault(s =>
+                        string.Equals(s.EntityType, "Customer Group", StringComparison.OrdinalIgnoreCase)
+                        && s.EntityId == customer.CustomerGroupId.Value);
+                    if (groupScoped != null) return groupScoped;
+                }
+
+                if (customer.TerritoryId.HasValue)
+                {
+                    var territoryScoped = candidates.FirstOrDefault(s =>
+                        string.Equals(s.EntityType, "Territory", StringComparison.OrdinalIgnoreCase)
+                        && s.EntityId == customer.TerritoryId.Value);
+                    if (territoryScoped != null) return territoryScoped;
+                }
+            }
         }
 
-        return query.FirstOrDefault(s => s.IsDefault);
+        return candidates.FirstOrDefault(s => s.IsDefault);
+    }
+
+    private async Task<SupportSettings?> LoadSupportSettingsAsync(Guid companyId)
+    {
+        var settingsRepo = LazyServiceProvider?.LazyGetService<IRepository<SupportSettings, Guid>>();
+        if (settingsRepo == null) return null;
+
+        var query = await settingsRepo.GetQueryableAsync();
+        return query?.FirstOrDefault(s => s.CompanyId == companyId);
     }
 
     private async Task<IReadOnlyList<DateTime>?> LoadSlaHolidayDatesAsync(ServiceLevelAgreement? sla)
@@ -131,16 +245,19 @@ public class IssueAppService : ApplicationService, IIssueAppService
     {
         var issue = await _issueRepository.GetAsync(id);
         issue.Reply();
-        await _issueRepository.UpdateAsync(issue);
+        await _issueRepository.UpdateAsync(issue, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "Issue", issue.Id,
-            "Replied", issue.CompanyId,
-            issue.Subject, issue.Status.ToString(), issue.Status.ToString(), CurrentUser.Id,
-            $"Reply added to issue '{issue.Subject}'", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "Issue", issue.Id,
+                "Replied", issue.CompanyId,
+                issue.Subject, issue.Status.ToString(), issue.Status.ToString(), CurrentUser?.Id,
+                $"Reply added to issue '{issue.Subject}'", CurrentTenant?.Id));
+        }
 
-        return ObjectMapper.Map<Issue, IssueDto>(issue);
+        return MapToDto(issue);
     }
 
     [Authorize(MyERPPermissions.Issues.Edit)]
@@ -152,16 +269,19 @@ public class IssueAppService : ApplicationService, IIssueAppService
             : null;
         var holidays = await LoadSlaHolidayDatesAsync(sla);
         issue.Resolve(input.Resolution, sla, holidays);
-        await _issueRepository.UpdateAsync(issue);
+        await _issueRepository.UpdateAsync(issue, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "Issue", issue.Id,
-            "Resolved", issue.CompanyId,
-            issue.Subject, issue.Status.ToString(), "Resolved", CurrentUser.Id,
-            $"Issue {issue.Subject} resolved. Resolution: {input.Resolution}", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "Issue", issue.Id,
+                "Resolved", issue.CompanyId,
+                issue.Subject, issue.Status.ToString(), "Resolved", CurrentUser?.Id,
+                $"Issue {issue.Subject} resolved. Resolution: {input.Resolution}", CurrentTenant?.Id));
+        }
 
-        return ObjectMapper.Map<Issue, IssueDto>(issue);
+        return MapToDto(issue);
     }
 
     [Authorize(MyERPPermissions.Issues.Edit)]
@@ -173,16 +293,19 @@ public class IssueAppService : ApplicationService, IIssueAppService
             : null;
         var holidays = await LoadSlaHolidayDatesAsync(sla);
         issue.Reopen(sla, holidays);
-        await _issueRepository.UpdateAsync(issue);
+        await _issueRepository.UpdateAsync(issue, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "Issue", issue.Id,
-            "Reopened", issue.CompanyId,
-            issue.Subject, issue.Status.ToString(), "Open", CurrentUser.Id,
-            $"Issue {issue.Subject} reopened", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "Issue", issue.Id,
+                "Reopened", issue.CompanyId,
+                issue.Subject, issue.Status.ToString(), "Open", CurrentUser?.Id,
+                $"Issue {issue.Subject} reopened", CurrentTenant?.Id));
+        }
 
-        return ObjectMapper.Map<Issue, IssueDto>(issue);
+        return MapToDto(issue);
     }
 
     [Authorize(MyERPPermissions.Issues.Edit)]
@@ -190,16 +313,53 @@ public class IssueAppService : ApplicationService, IIssueAppService
     {
         var issue = await _issueRepository.GetAsync(id);
         issue.Hold();
-        await _issueRepository.UpdateAsync(issue);
+        await _issueRepository.UpdateAsync(issue, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "Issue", issue.Id,
-            "OnHold", issue.CompanyId,
-            issue.Subject, issue.Status.ToString(), "OnHold", CurrentUser.Id,
-            $"Issue {issue.Subject} put on hold", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "Issue", issue.Id,
+                "OnHold", issue.CompanyId,
+                issue.Subject, issue.Status.ToString(), "OnHold", CurrentUser?.Id,
+                $"Issue {issue.Subject} put on hold", CurrentTenant?.Id));
+        }
 
-        return ObjectMapper.Map<Issue, IssueDto>(issue);
+        return MapToDto(issue);
+    }
+
+    [Authorize(MyERPPermissions.Issues.Edit)]
+    public async Task<IssueDto> CancelAsync(Guid id)
+    {
+        var issue = await _issueRepository.GetAsync(id);
+        var previousStatus = issue.Status.ToString();
+        issue.Cancel();
+        await _issueRepository.UpdateAsync(issue, autoSave: true);
+
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "Issue", issue.Id,
+                "Cancelled", issue.CompanyId,
+                issue.Subject, previousStatus, "Cancelled", CurrentUser?.Id,
+                $"Issue '{issue.Subject}' cancelled", CurrentTenant?.Id));
+        }
+
+        return MapToDto(issue);
+    }
+
+    [Authorize(MyERPPermissions.Issues.Delete)]
+    public async Task DeleteAsync(Guid id)
+    {
+        var issue = await _issueRepository.GetAsync(id);
+        if (issue.Status == IssueStatus.Closed)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Closed Issues cannot be deleted. Reopen or cancel instead.");
+        }
+
+        await _issueRepository.DeleteAsync(issue);
     }
 
     [Authorize(MyERPPermissions.Issues.Create)]
@@ -254,6 +414,13 @@ public class IssueAppService : ApplicationService, IIssueAppService
         }
 
         var issue = await _issueRepository.GetAsync(id);
+
+        var settings = await LoadSupportSettingsAsync(issue.CompanyId);
+        if (settings != null && !settings.AllowResettingServiceLevelAgreement)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Resetting Service Level Agreement is disabled in Support Settings.");
+        }
 
         var effectivePriority = input.NewPriority ?? issue.Priority;
         ServiceLevelAgreement? sla = null;
@@ -335,7 +502,10 @@ public class IssueAppService : ApplicationService, IIssueAppService
         ResponseByDate = issue.ResponseByDate,
         ResolutionByDate = issue.ResolutionByDate,
         AgreementStatus = issue.AgreementStatus,
-        SplitFromIssueId = issue.SplitFromIssueId
+        SplitFromIssueId = issue.SplitFromIssueId,
+        CreationTime = issue.CreationTime,
+        CreatorId = issue.CreatorId,
+        LastModificationTime = issue.LastModificationTime,
+        LastModifierId = issue.LastModifierId,
     };
 }
-

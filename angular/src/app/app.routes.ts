@@ -2899,6 +2899,13 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.Issues.Create' },
   },
   {
+    path: 'support/issues/:id/edit',
+    loadComponent: () => import('./support/issues/issue-form.component').then(c => c.IssueFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.Issues.Edit' },
+  },
+  {
     path: 'support/service-level-agreements',
     loadComponent: () => import('./support/service-level-agreements/service-level-agreement-list.component').then(c => c.ServiceLevelAgreementListComponent),
     canActivate: [authGuard, permissionGuard],

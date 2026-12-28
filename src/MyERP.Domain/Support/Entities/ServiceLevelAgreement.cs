@@ -29,6 +29,15 @@ public class ServiceLevelAgreement : FullAuditedAggregateRoot<Guid>, IMultiTenan
     public Guid? CustomerGroupId { get; set; }
     public Guid? HolidayListId { get; set; }
 
+    /// <summary>Optional validity window start date (ERPNext start_date).</summary>
+    public DateTime? StartDate { get; set; }
+
+    /// <summary>Optional validity window end date (ERPNext end_date).</summary>
+    public DateTime? EndDate { get; set; }
+
+    /// <summary>Default priority name resolved from Priorities rows (ERPNext default_priority).</summary>
+    public string? DefaultPriority { get; set; }
+
     /// <summary>Fallback resolution target (hours) when no per-priority row matches.</summary>
     public int ResolutionTimeHours { get; set; }
 
@@ -65,11 +74,37 @@ public class ServiceLevelAgreement : FullAuditedAggregateRoot<Guid>, IMultiTenan
     {
         priority.Validate(ApplyOnResolution);
         _priorities.Add(priority);
+        if (priority.IsDefault)
+        {
+            DefaultPriority = priority.PriorityName;
+        }
+    }
+
+    public void ClearPriorities()
+    {
+        _priorities.Clear();
+        DefaultPriority = null;
+    }
+
+    public void ClearServiceDays()
+    {
+        _serviceDays.Clear();
+    }
+
+    /// <summary>Returns true when this SLA is active and within its optional StartDate..EndDate window.</summary>
+    public bool IsValidOn(DateTime asOfUtc)
+    {
+        if (!IsActive) return false;
+        var date = asOfUtc.Date;
+        if (StartDate.HasValue && StartDate.Value.Date > date) return false;
+        if (EndDate.HasValue && EndDate.Value.Date < date) return false;
+        return true;
     }
 
     /// <summary>
-    /// Validates all priorities in this SLA (gotcha #827).
-    /// Enforces: response_time must be positive; if apply_on_resolution enabled, resolution_time must be >= response_time.
+    /// Validates all priorities in this SLA (gotcha #827 &amp; ERPNext check_priorities).
+    /// Enforces: response_time &gt; 0, resolution_time &gt;= response_time when ApplyOnResolution,
+    /// and no duplicate priority names.
     /// </summary>
     public void ValidatePriorities()
     {
@@ -79,9 +114,50 @@ public class ServiceLevelAgreement : FullAuditedAggregateRoot<Guid>, IMultiTenan
                 .WithData("detail", "Default Resolution Time must be greater than or equal to Response Time.");
         }
 
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? defaultPriority = null;
+
         foreach (var p in _priorities)
         {
             p.Validate(ApplyOnResolution);
+            if (!seen.Add(p.PriorityName.Trim()))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Priority '{p.PriorityName}' has been repeated.");
+            }
+            if (p.IsDefault)
+            {
+                defaultPriority = p.PriorityName;
+            }
+        }
+
+        DefaultPriority = defaultPriority ?? _priorities.FirstOrDefault()?.PriorityName;
+    }
+
+    /// <summary>
+    /// Validates StartDate/EndDate range and ServiceDays windows per ERPNext validate_doc &amp; check_support_and_resolution.
+    /// </summary>
+    public void ValidateScheduleAndDates()
+    {
+        if (StartDate.HasValue && EndDate.HasValue && EndDate.Value.Date < StartDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidDateRange)
+                .WithData("detail", "Service Level Agreement End Date cannot be before Start Date.");
+        }
+
+        var seenDays = new HashSet<DayOfWeek>();
+        foreach (var d in _serviceDays)
+        {
+            if (d.EndTime <= d.StartTime)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.InvalidDateRange)
+                    .WithData("detail", $"Start Time cannot be greater than or equal to End Time for {d.DayOfWeek}.");
+            }
+            if (!seenDays.Add(d.DayOfWeek))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Workday {d.DayOfWeek} has been repeated.");
+            }
         }
     }
 
