@@ -4,11 +4,14 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { switchMap } from 'rxjs';
 import { LocalizationPipe } from '@abp/ng.core';
 import { MaintenanceService } from '../../proxy/assets/maintenance.service';
-import { MaintenanceScheduleDto } from '../../proxy/assets/models';
+import { MaintenanceScheduleDetailDto, MaintenanceScheduleDto } from '../../proxy/assets/models';
 import { MaintenanceScheduleService } from '../../proxy/maintenance/maintenance-schedule.service';
 import { MaintenanceVisitService } from '../../proxy/maintenance/maintenance-visit.service';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { SerialNoService } from '../../proxy/inventory/serial-no.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
+import { SalesPersonService } from '../../proxy/sales/sales-person.service';
+import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
@@ -29,6 +32,9 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
   private visitService = inject(MaintenanceVisitService);
   private itemService = inject(ItemService);
   private customerService = inject(CustomerService);
+  private serialNoService = inject(SerialNoService, { optional: true });
+  private salesPersonService = inject(SalesPersonService, { optional: true });
+  private salesOrderService = inject(SalesOrderService, { optional: true });
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService);
 
@@ -37,6 +43,9 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
   actionLoading = signal(false);
   itemName = signal('—');
   customerName = signal('—');
+  serialNumber = signal('—');
+  salesPersonName = signal('—');
+  salesOrderNumber = signal('—');
 
   get id(): string {
     return this.route.snapshot.paramMap.get('id') ?? '';
@@ -74,17 +83,65 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     }
+    if (s.serialNoId && this.serialNoService) {
+      this.serialNoService.get(s.serialNoId).subscribe({
+        next: (sn: any) => this.serialNumber.set(sn.serialNumber || '—'),
+      });
+    }
+    if (s.salesPersonId && this.salesPersonService) {
+      this.salesPersonService.get(s.salesPersonId).subscribe({
+        next: (sp: any) => this.salesPersonName.set(sp.name || '—'),
+      });
+    }
+    if (s.salesOrderId && this.salesOrderService) {
+      this.salesOrderService.get(s.salesOrderId).subscribe({
+        next: (so: any) => this.salesOrderNumber.set(so.orderNumber || '—'),
+      });
+    }
   }
 
   submit() {
     this.actionLoading.set(true);
     this.service.submitSchedule(this.id).subscribe({
-      next: () => {
+      next: (res) => {
+        if (res?.serialNoOwnershipWarning) {
+          this.toaster.warn(res.serialNoOwnershipWarning);
+        }
         this.toaster.success('::SuccessfullySubmitted');
         this.actionLoading.set(false);
         this.load();
       },
       error: (err: any) => { this.actionLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
+    });
+  }
+
+  cancel() {
+    this.confirmation.warn('::CancelScheduleConfirmation', '::AreYouSure').subscribe((res) => {
+      if (res !== Confirmation.Status.confirm) return;
+      this.actionLoading.set(true);
+      this.service.cancelSchedule(this.id).subscribe({
+        next: () => {
+          this.actionLoading.set(false);
+          this.toaster.success('::SuccessfullyCancelled');
+          this.load();
+        },
+        error: (err: any) => { this.actionLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
+      });
+    });
+  }
+
+  deleteSchedule() {
+    this.confirmation.warn('::DeleteConfirmation', '::AreYouSure').subscribe((res) => {
+      if (res !== Confirmation.Status.confirm) return;
+      this.actionLoading.set(true);
+      this.service.deleteSchedule(this.id).subscribe({
+        next: () => {
+          this.actionLoading.set(false);
+          this.toaster.success('::SuccessfullyDeleted');
+          this.router.navigate(['/maintenance/schedules']);
+        },
+        error: (err: any) => { this.actionLoading.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
+      });
     });
   }
 
@@ -118,6 +175,10 @@ export class MaintenanceScheduleDetailComponent implements OnInit {
         this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
+  }
+
+  isPartiallyCompleted(d: MaintenanceScheduleDetailDto): boolean {
+    return !d.isCompleted && (d.completionStatus === 'Partially Completed');
   }
 
   getStatusLabel(status: number): string {

@@ -1,6 +1,6 @@
-import type { CreateMaintenanceScheduleDto, CreateMaintenanceVisitDto, GetMaintenanceVisitListDto, MaintenanceScheduleDto, MaintenanceVisitDto } from './models';
+import type { CreateMaintenanceScheduleDto, CreateMaintenanceVisitDto, GetMaintenanceScheduleListDto, GetMaintenanceVisitListDto, MaintenanceScheduleDto, MaintenanceVisitDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
-import type { PagedAndSortedResultRequestDto, PagedResultDto } from '@abp/ng.core';
+import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
 
 @Injectable({
@@ -12,6 +12,15 @@ export class MaintenanceService {
   
 
   
+  cancelSchedule = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, MaintenanceScheduleDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/maintenance/${id}/cancel-schedule`,
+    },
+      { apiName: this.apiName,...config });
+
+
   cancelVisit = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, MaintenanceVisitDto>({
       method: 'POST',
@@ -54,6 +63,14 @@ export class MaintenanceService {
   
 
   
+  deleteSchedule = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, void>({
+      method: 'DELETE',
+      url: `/api/app/maintenance/${id}/schedule`,
+    },
+      { apiName: this.apiName,...config });
+
+
   deleteVisit = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, void>({
       method: 'DELETE',
@@ -73,12 +90,12 @@ export class MaintenanceService {
   
 
   
-  getScheduleList = (input: PagedAndSortedResultRequestDto, config?: Partial<Rest.Config>) =>
+  getScheduleList = (input: GetMaintenanceScheduleListDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PagedResultDto<MaintenanceScheduleDto>>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/maintenance/schedule-list',
-      params: { sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+      params: { companyId: input.companyId, customerId: input.customerId, itemId: input.itemId, status: input.status, filter: input.filter, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
       { apiName: this.apiName,...config });
   
@@ -125,6 +142,16 @@ export class MaintenanceService {
   
 
   
+  updateSchedule = (id: string, input: CreateMaintenanceScheduleDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, MaintenanceScheduleDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/maintenance/${id}/schedule`,
+      body: input,
+    },
+      { apiName: this.apiName,...config });
+
+
   updateVisit = (id: string, input: CreateMaintenanceVisitDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, MaintenanceVisitDto>({
       method: 'PUT',

@@ -1,6 +1,6 @@
 <div class="container-fluid py-3">
   <div class="d-flex justify-content-between align-items-center mb-3">
-    <h4 class="mb-0">{{ '::NewMaintenanceSchedule' | abpLocalization }}</h4>
+    <h4 class="mb-0">{{ (isEditMode() ? '::EditMaintenanceSchedule' : '::NewMaintenanceSchedule') | abpLocalization }}</h4>
   </div>
 
   <form [formGroup]="form" (appSaveShortcut)="save()">
@@ -8,15 +8,6 @@
       <div class="card-header fw-medium">{{ '::ScheduleDetails' | abpLocalization }}</div>
       <div class="card-body">
         <div class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label">{{ '::Item' | abpLocalization }}</label>
-            <select class="form-select" formControlName="itemId">
-              <option value="">{{ '::SelectItem' | abpLocalization }}</option>
-              @for (item of items(); track item.id) {
-                <option [value]="item.id">{{ item.name }}</option>
-              }
-            </select>
-          </div>
           <div class="col-md-6">
             <label class="form-label">{{ '::Customer' | abpLocalization }}</label>
             <select class="form-select" formControlName="customerId">
@@ -26,21 +17,67 @@
               }
             </select>
           </div>
+          <div class="col-md-6">
+            <label class="form-label">{{ '::SalesOrder' | abpLocalization }}</label>
+            <select class="form-select" formControlName="salesOrderId">
+              <option value="">{{ '::SelectSalesOrder' | abpLocalization }}</option>
+              @for (so of salesOrders(); track so.id) {
+                <option [value]="so.id">{{ so.orderNumber }}</option>
+              }
+            </select>
+          </div>
           <div class="col-md-4">
+            <label class="form-label">{{ '::Item' | abpLocalization }}</label>
+            <select class="form-select" formControlName="itemId">
+              <option value="">{{ '::SelectItem' | abpLocalization }}</option>
+              @for (item of items(); track item.id) {
+                <option [value]="item.id">{{ item.name }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">{{ '::SerialNo' | abpLocalization }}</label>
+            <select class="form-select" formControlName="serialNoId">
+              <option value="">{{ '::SelectSerialNo' | abpLocalization }}</option>
+              @for (sn of filteredSerialNos(); track sn.id) {
+                <option [value]="sn.id">{{ sn.serialNumber }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">{{ '::SalesPerson' | abpLocalization }}</label>
+            <select class="form-select" formControlName="salesPersonId">
+              <option value="">{{ '::SelectSalesPerson' | abpLocalization }}</option>
+              @for (sp of salesPersons(); track sp.id) {
+                <option [value]="sp.id">{{ sp.name }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-3">
             <label class="form-label">{{ '::StartDate' | abpLocalization }} *</label>
             <input type="date" class="form-control" formControlName="startDate">
           </div>
-          <div class="col-md-4">
+          <div class="col-md-3">
             <label class="form-label">{{ '::EndDate' | abpLocalization }} *</label>
             <input type="date" class="form-control" formControlName="endDate">
           </div>
-          <div class="col-md-4">
+          <div class="col-md-3">
             <label class="form-label">{{ '::Periodicity' | abpLocalization }} *</label>
             <select class="form-select" formControlName="periodicity">
               @for (opt of periodicityOptions; track opt.value) {
                 <option [value]="opt.value">{{ opt.label | abpLocalization }}</option>
               }
             </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">{{ '::NoOfVisits' | abpLocalization }}</label>
+            <input
+              type="number"
+              min="1"
+              max="365"
+              class="form-control"
+              formControlName="noOfVisits"
+              (change)="recalculateEndDateFromVisits()">
           </div>
         </div>
       </div>

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -6,6 +7,8 @@ using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
+using MyERP.Inventory.Entities;
+using MyERP.Maintenance.DomainServices;
 using MyERP.Maintenance.Entities;
 using MyERP.Permissions;
 
@@ -43,7 +46,7 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
             .ToList();
 
         return new PagedResultDto<MaintenanceScheduleDto>(
-            totalCount, items.Select(MapToDto).ToList());
+            totalCount, items.Select(e => MapToDto(e)).ToList());
     }
 
     [Authorize(MyERPPermissions.MaintenanceSchedules.Create)]
@@ -51,14 +54,13 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
     {
         if (input.Items == null || input.Items.Count == 0)
         {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems);
+            throw new BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems);
         }
 
         var firstItem = input.Items.First();
-        if (firstItem.EndDate < firstItem.StartDate)
-        {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
-        }
+        var periodicity = firstItem.Periodicity.ToString();
+        int? noOfVisits = firstItem.NoOfVisits > 0 ? firstItem.NoOfVisits : null;
+        MaintenanceSchedule.ValidateEndDateVisits(firstItem.StartDate, firstItem.EndDate, periodicity, noOfVisits);
 
         var customerRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.Customer, Guid>>();
         var customer = await customerRepo.FindAsync(input.CustomerId);
@@ -79,6 +81,8 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
                     .WithData("salesOrderCompany", so.CompanyId)
                     .WithData("scheduleCompany", input.CompanyId);
             }
+
+            await MaintenanceParityHelper.ValidateNoDuplicateSubmittedScheduleForSalesOrderAsync(_repository, input.SalesOrderId);
         }
 
         var itemIds = input.Items.Select(i => i.ItemId).Distinct().ToArray();
@@ -94,27 +98,33 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
         var entity = new MaintenanceSchedule(
             GuidGenerator.Create(), input.CompanyId,
             firstItem.StartDate, firstItem.EndDate,
-            firstItem.Periodicity.ToString(), CurrentTenant.Id)
+            periodicity, CurrentTenant.Id)
         {
             CustomerId = input.CustomerId,
-            SalesOrderId = input.SalesOrderId
+            SalesOrderId = input.SalesOrderId,
+            ItemId = firstItem.ItemId,
+            SerialNoId = firstItem.SerialNoId,
+            SalesPersonId = firstItem.SalesPersonId,
+            NoOfVisits = noOfVisits,
         };
 
-        if (input.Items.Any())
+        var generator = LazyServiceProvider?.LazyGetService<MaintenanceScheduleGenerator>();
+        if (generator != null)
         {
-            entity.ItemId = firstItem.ItemId;
-            entity.SerialNoId = firstItem.SerialNoId;
-            entity.SalesPersonId = firstItem.SalesPersonId;
+            await generator.GenerateAsync(entity);
         }
 
         await _repository.InsertAsync(entity, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "MaintenanceSchedule", entity.Id,
-            "Created", entity.CompanyId,
-            entity.Id.ToString()[..8], "Draft", "Draft", CurrentUser.Id,
-            $"Maintenance Schedule {entity.Id.ToString()[..8]} created", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "MaintenanceSchedule", entity.Id,
+                "Created", entity.CompanyId,
+                entity.Id.ToString()[..8], "Draft", "Draft", CurrentUser.Id,
+                $"Maintenance Schedule {entity.Id.ToString()[..8]} created", CurrentTenant.Id));
+        }
 
         return MapToDto(entity);
     }
@@ -131,38 +141,100 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
 
         if (input.CustomerId != Guid.Empty)
         {
-            var customerRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.Customer, Guid>>();
-            var customer = await customerRepo.FindAsync(input.CustomerId);
-            if (customer != null && customer.CompanyId != entity.CompanyId)
+            var customerRepo = LazyServiceProvider?.LazyGetService<IRepository<Sales.Entities.Customer, Guid>>();
+            if (customerRepo != null)
             {
-                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
-                    .WithData("customerCompany", customer.CompanyId)
-                    .WithData("scheduleCompany", entity.CompanyId);
+                var customer = await customerRepo.FindAsync(input.CustomerId);
+                if (customer != null && customer.CompanyId != entity.CompanyId)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("customerCompany", customer.CompanyId)
+                        .WithData("scheduleCompany", entity.CompanyId);
+                }
             }
         }
 
         if (input.SalesOrderId.HasValue)
         {
-            var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.SalesOrder, Guid>>();
-            var so = await soRepo.FindAsync(input.SalesOrderId.Value);
-            if (so != null && so.CompanyId != entity.CompanyId)
+            var soRepo = LazyServiceProvider?.LazyGetService<IRepository<Sales.Entities.SalesOrder, Guid>>();
+            if (soRepo != null)
             {
-                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
-                    .WithData("salesOrderCompany", so.CompanyId)
-                    .WithData("scheduleCompany", entity.CompanyId);
+                var so = await soRepo.FindAsync(input.SalesOrderId.Value);
+                if (so != null && so.CompanyId != entity.CompanyId)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("salesOrderCompany", so.CompanyId)
+                        .WithData("scheduleCompany", entity.CompanyId);
+                }
+            }
+
+            await MaintenanceParityHelper.ValidateNoDuplicateSubmittedScheduleForSalesOrderAsync(_repository, input.SalesOrderId, entity.Id);
+        }
+
+        var firstItem = input.Items?.FirstOrDefault();
+        if (firstItem != null)
+        {
+            var itemIds = input.Items!.Select(i => i.ItemId).Where(x => x != Guid.Empty).Distinct().ToArray();
+            if (itemIds.Length > 0)
+            {
+                var itemValidation = LazyServiceProvider?.LazyGetService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
+                if (itemValidation != null)
+                {
+                    await itemValidation.ValidateItemsForTransactionAsync(itemIds);
+                }
+            }
+
+            if (input.CustomerId != Guid.Empty || itemIds.Length > 0)
+            {
+                var companyRestriction = LazyServiceProvider?.LazyGetService<MyERP.Core.DomainServices.CompanyRestrictionValidationService>();
+                if (companyRestriction != null)
+                {
+                    await companyRestriction.ValidateTransactionCompanyAsync(
+                        "MaintenanceSchedule", entity.CompanyId,
+                        itemIds: itemIds.Length > 0 ? itemIds : null,
+                        customerIds: input.CustomerId != Guid.Empty ? new[] { input.CustomerId } : null);
+                }
+            }
+
+            var periodicity = firstItem.Periodicity.ToString();
+            int? noOfVisits = firstItem.NoOfVisits > 0 ? firstItem.NoOfVisits : null;
+            var scheduleChanged = entity.UpdateDetails(
+                input.CustomerId != Guid.Empty ? input.CustomerId : entity.CustomerId,
+                firstItem.ItemId != Guid.Empty ? firstItem.ItemId : entity.ItemId,
+                firstItem.SerialNoId,
+                input.SalesOrderId,
+                entity.AssetId,
+                firstItem.SalesPersonId,
+                firstItem.StartDate,
+                firstItem.EndDate,
+                periodicity,
+                noOfVisits);
+
+            if (scheduleChanged || entity.Details.Count == 0)
+            {
+                var generator = LazyServiceProvider?.LazyGetService<MaintenanceScheduleGenerator>();
+                if (generator != null)
+                {
+                    await generator.GenerateAsync(entity);
+                }
             }
         }
-
-        if (input.CustomerId != Guid.Empty)
+        else
         {
-            var companyRestriction = LazyServiceProvider.LazyGetRequiredService<MyERP.Core.DomainServices.CompanyRestrictionValidationService>();
-            await companyRestriction.ValidateTransactionCompanyAsync(
-                "MaintenanceSchedule", entity.CompanyId,
-                customerIds: new[] { input.CustomerId });
+            if (input.CustomerId != Guid.Empty)
+            {
+                var companyRestriction = LazyServiceProvider?.LazyGetService<MyERP.Core.DomainServices.CompanyRestrictionValidationService>();
+                if (companyRestriction != null)
+                {
+                    await companyRestriction.ValidateTransactionCompanyAsync(
+                        "MaintenanceSchedule", entity.CompanyId,
+                        customerIds: new[] { input.CustomerId });
+                }
+                entity.CustomerId = input.CustomerId;
+            }
+            entity.SalesOrderId = input.SalesOrderId;
         }
 
-        entity.CustomerId = input.CustomerId;
-        entity.SalesOrderId = input.SalesOrderId;
         await _repository.UpdateAsync(entity, autoSave: true);
         return MapToDto(entity);
     }
@@ -184,18 +256,26 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
     public async Task<MaintenanceScheduleDto> GenerateScheduleAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        if (entity.Status != MaintenanceScheduleStatus.Draft)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Schedule can only be generated for Draft Maintenance Schedules.");
+        }
 
-        var generator = LazyServiceProvider.LazyGetRequiredService<MyERP.Maintenance.DomainServices.MaintenanceScheduleGenerator>();
+        var generator = LazyServiceProvider.LazyGetRequiredService<MaintenanceScheduleGenerator>();
         var noOfVisits = await generator.GenerateAsync(entity);
 
         await _repository.UpdateAsync(entity, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "MaintenanceSchedule", entity.Id,
-            "ScheduleGenerated", entity.CompanyId,
-            entity.Id.ToString()[..8], "Draft", "Draft", CurrentUser.Id,
-            $"Maintenance Schedule {entity.Id.ToString()[..8]} generated {noOfVisits} visits", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "MaintenanceSchedule", entity.Id,
+                "ScheduleGenerated", entity.CompanyId,
+                entity.Id.ToString()[..8], "Draft", "Draft", CurrentUser.Id,
+                $"Maintenance Schedule {entity.Id.ToString()[..8]} generated {noOfVisits} visits", CurrentTenant.Id));
+        }
 
         return MapToDto(entity);
     }
@@ -204,17 +284,31 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
     public async Task<MaintenanceScheduleDto> SubmitAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        if (entity.Details.Count == 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Please click on 'Generate Schedule' to generate scheduled visits before submitting.");
+        }
+
+        await MaintenanceParityHelper.ValidateNoDuplicateSubmittedScheduleForSalesOrderAsync(_repository, entity.SalesOrderId, entity.Id);
+
+        var serialNoRepo = LazyServiceProvider?.LazyGetService<IRepository<SerialNo, Guid>>();
+        var ownershipWarning = await MaintenanceParityHelper.ValidateAndApplySerialNoOnScheduleSubmitAsync(serialNoRepo, entity);
+
         entity.Submit();
         await _repository.UpdateAsync(entity, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "MaintenanceSchedule", entity.Id,
-            "Submitted", entity.CompanyId,
-            entity.Id.ToString()[..8], "Draft", "Submitted", CurrentUser.Id,
-            $"Maintenance Schedule {entity.Id.ToString()[..8]} submitted", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "MaintenanceSchedule", entity.Id,
+                "Submitted", entity.CompanyId,
+                entity.Id.ToString()[..8], "Draft", "Submitted", CurrentUser?.Id,
+                $"Maintenance Schedule {entity.Id.ToString()[..8]} submitted", CurrentTenant?.Id));
+        }
 
-        return MapToDto(entity);
+        return MapToDto(entity, ownershipWarning);
     }
 
     [Authorize(MyERPPermissions.MaintenanceSchedules.Submit)]
@@ -224,6 +318,9 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
         var previousStatus = entity.Status.ToString();
         entity.Cancel();
         await _repository.UpdateAsync(entity, autoSave: true);
+
+        var serialNoRepo = LazyServiceProvider?.LazyGetService<IRepository<SerialNo, Guid>>();
+        await MaintenanceParityHelper.RestoreSerialNoAmcOnScheduleCancelAsync(serialNoRepo, _repository, entity);
 
         var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
         if (activityLogRepo != null)
@@ -246,7 +343,7 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
         var schedule = await _repository.GetAsync(id);
         if (schedule.Status != MaintenanceScheduleStatus.Submitted)
         {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", "Maintenance visits can only be generated from submitted Maintenance Schedules.");
         }
 
@@ -254,14 +351,24 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
         if (input?.ScheduleDetailId.HasValue == true)
         {
             targetDetail = schedule.Details.FirstOrDefault(d => d.Id == input.ScheduleDetailId.Value);
+            if (targetDetail == null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Selected schedule row does not belong to this Maintenance Schedule.");
+            }
+            if (targetDetail.IsCompleted)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Cannot create a Maintenance Visit for a schedule row that is already Fully Completed.");
+            }
         }
         else
         {
-            targetDetail = schedule.Details.FirstOrDefault(d => !d.IsCompleted);
+            targetDetail = schedule.Details.Where(d => !d.IsCompleted).OrderBy(d => d.ScheduledDate).FirstOrDefault();
         }
 
-        var visitDate = input?.VisitDate 
-            ?? targetDetail?.ScheduledDate 
+        var visitDate = input?.VisitDate
+            ?? targetDetail?.ScheduledDate
             ?? DateTime.UtcNow;
 
         var result = new CreateMaintenanceVisitDto
@@ -272,15 +379,16 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
             MaintenanceType = input?.MaintenanceType ?? 0, // 0 = Scheduled
             MaintenanceScheduleId = schedule.Id,
             MaintenanceScheduleDetailId = targetDetail?.Id,
-            Purposes = new System.Collections.Generic.List<CreateMaintenanceVisitPurposeDto>
+            Purposes = new List<CreateMaintenanceVisitPurposeDto>
             {
                 new()
                 {
                     ItemId = schedule.ItemId ?? Guid.Empty,
                     SerialNoId = schedule.SerialNoId,
                     ServicePersonId = schedule.SalesPersonId,
-                    WorkDone = targetDetail != null 
-                        ? $"Scheduled visit on {targetDetail.ScheduledDate:yyyy-MM-dd}" 
+                    MaintenanceScheduleDetailId = targetDetail?.Id,
+                    WorkDone = targetDetail != null
+                        ? $"Scheduled visit on {targetDetail.ScheduledDate:yyyy-MM-dd}"
                         : "Preventive maintenance visit",
                     Status = 0 // Pending
                 }
@@ -301,16 +409,18 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
         var so = soQuery.FirstOrDefault(s => s.Id == salesOrderId);
         if (so == null)
         {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EntityNotFound);
+            throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound);
         }
 
         if (so.Status == Core.DocumentStatus.Draft
             || so.Status == Core.DocumentStatus.Cancelled
             || so.Status == Core.DocumentStatus.Closed)
         {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", $"Sales Order '{so.OrderNumber}' must be submitted to create Maintenance Schedule.");
         }
+
+        await MaintenanceParityHelper.ValidateNoDuplicateSubmittedScheduleForSalesOrderAsync(_repository, salesOrderId);
 
         var startDate = DateTime.UtcNow.Date;
         var endDate = startDate.AddYears(1);
@@ -360,13 +470,15 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
         };
     }
 
-    private static MaintenanceScheduleDto MapToDto(MaintenanceSchedule entity) => new()
+    private static MaintenanceScheduleDto MapToDto(MaintenanceSchedule entity, string? ownershipWarning = null) => new()
     {
         Id = entity.Id,
         CompanyId = entity.CompanyId,
+        ScheduleNumber = $"MS-{entity.Id.ToString("N")[..8].ToUpper()}",
         CustomerId = entity.CustomerId ?? Guid.Empty,
         SalesOrderId = entity.SalesOrderId,
         Status = (int)entity.Status,
+        SerialNoOwnershipWarning = ownershipWarning,
         Items = new()
         {
             new MaintenanceScheduleItemDto
@@ -377,18 +489,21 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
                 SalesPersonId = entity.SalesPersonId,
                 StartDate = entity.StartDate,
                 EndDate = entity.EndDate,
-                NoOfVisits = entity.Details.Count,
-                Periodicity = 0
+                NoOfVisits = entity.NoOfVisits ?? entity.Details.Count,
+                Periodicity = MaintenanceParityHelper.ParsePeriodicityEnumValue(entity.Periodicity)
             }
         },
-        ScheduleDetails = entity.Details.Select(d => new MaintenanceScheduleDetailDto
-        {
-            Id = d.Id,
-            ItemId = entity.ItemId ?? Guid.Empty,
-            ScheduledDate = d.ScheduledDate,
-            ActualDate = d.ActualDate,
-            SalesPersonId = entity.SalesPersonId,
-            Status = d.IsCompleted ? 1 : 0
-        }).ToList()
+        ScheduleDetails = entity.Details
+            .OrderBy(d => d.ScheduledDate)
+            .Select(d => new MaintenanceScheduleDetailDto
+            {
+                Id = d.Id,
+                ItemId = entity.ItemId ?? Guid.Empty,
+                ScheduledDate = d.ScheduledDate,
+                ActualDate = d.ActualDate,
+                SalesPersonId = entity.SalesPersonId,
+                Status = d.IsCompleted ? 1 : (string.Equals(d.CompletionStatus, "Partially Completed", StringComparison.OrdinalIgnoreCase) ? 2 : 0),
+                CompletionStatus = d.CompletionStatus,
+            }).ToList()
     };
 }

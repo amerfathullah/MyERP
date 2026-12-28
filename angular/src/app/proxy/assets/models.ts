@@ -475,20 +475,27 @@ export interface CreateMaintenanceScheduleDto {
   companyId?: string;
   assetId?: string | null;
   itemId?: string | null;
+  serialNoId?: string | null;
   customerId?: string | null;
+  salesOrderId?: string | null;
+  salesPersonId?: string | null;
   startDate?: string;
   endDate?: string;
   periodicity?: string;
+  noOfVisits?: number | null;
 }
 
 export interface CreateMaintenanceVisitDto {
   companyId?: string;
   visitDate?: string;
+  visitTime?: string | null;
   maintenanceType?: string;
   maintenanceScheduleId?: string | null;
+  maintenanceScheduleDetailId?: string | null;
   warrantyClaimId?: string | null;
   customerId?: string | null;
   contactId?: string | null;
+  customerFeedback?: string | null;
   purposes?: CreateMaintenanceVisitPurposeDto[];
 }
 
@@ -496,6 +503,8 @@ export interface CreateMaintenanceVisitPurposeDto {
   itemId?: string | null;
   itemName?: string | null;
   serialNoId?: string | null;
+  servicePersonId?: string | null;
+  maintenanceScheduleDetailId?: string | null;
   workDone?: string;
   workDetails?: string | null;
 }
@@ -850,6 +859,14 @@ export interface GetAssetRepairConsumedItemRateInput {
   serialAndBatchBundleId?: string | null;
 }
 
+export interface GetMaintenanceScheduleListDto extends PagedAndSortedResultRequestDto {
+  companyId?: string | null;
+  customerId?: string | null;
+  itemId?: string | null;
+  status?: number | null;
+  filter?: string | null;
+}
+
 export interface GetMaintenanceVisitListDto extends PagedAndSortedResultRequestDto {
   completionStatus?: MaintenanceVisitStatus | null;
   maintenanceScheduleId?: string | null;
@@ -872,28 +889,38 @@ export interface MaintenanceScheduleDetailDto {
   scheduledDate?: string;
   actualDate?: string | null;
   isCompleted?: boolean;
+  completionStatus?: string;
+  notes?: string | null;
 }
 
 export interface MaintenanceScheduleDto extends EntityDto<string> {
   companyId?: string;
   assetId?: string | null;
   itemId?: string | null;
+  serialNoId?: string | null;
   customerId?: string | null;
+  salesOrderId?: string | null;
+  salesPersonId?: string | null;
   startDate?: string;
   endDate?: string;
   periodicity?: string;
+  noOfVisits?: number | null;
   status?: number;
+  serialNoOwnershipWarning?: string | null;
   details?: MaintenanceScheduleDetailDto[];
 }
 
 export interface MaintenanceVisitDto extends EntityDto<string> {
   companyId?: string;
   visitDate?: string;
+  visitTime?: string | null;
   maintenanceType?: string;
   maintenanceScheduleId?: string | null;
+  maintenanceScheduleDetailId?: string | null;
   warrantyClaimId?: string | null;
   customerId?: string | null;
   contactId?: string | null;
+  customerFeedback?: string | null;
   completionStatus?: MaintenanceVisitStatus;
   purposes?: MaintenanceVisitPurposeDto[];
   creationTime?: string;
@@ -904,6 +931,8 @@ export interface MaintenanceVisitPurposeDto {
   itemId?: string | null;
   itemName?: string | null;
   serialNoId?: string | null;
+  servicePersonId?: string | null;
+  maintenanceScheduleDetailId?: string | null;
   workDone?: string;
   workDetails?: string | null;
 }

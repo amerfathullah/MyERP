@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
 import { MaintenanceScheduleDetailComponent } from './maintenance-schedule-detail.component';
 import { MaintenanceService } from '../../proxy/assets/maintenance.service';
@@ -104,5 +104,45 @@ describe('MaintenanceScheduleDetailComponent', () => {
     comp.ngOnInit();
 
     expect(toasterMock.error).toHaveBeenCalledWith('Schedule archived');
+  });
+
+  it('cancels submitted schedule, deletes draft schedule, and surfaces serial ownership warning on submit', () => {
+    const maintMock = {
+      getSchedule: vi.fn().mockReturnValue(of({ id: 'ms-1', status: 1, details: [{ id: 'd1', isCompleted: false, completionStatus: 'Partially Completed' }] })),
+      submitSchedule: vi.fn().mockReturnValue(of({ id: 'ms-1', status: 1, serialNoOwnershipWarning: 'Different customer warning' })),
+      cancelSchedule: vi.fn().mockReturnValue(of({ id: 'ms-1', status: 2 })),
+      deleteSchedule: vi.fn().mockReturnValue(of(void 0)),
+    };
+    const routerMock = { navigate: vi.fn() };
+    const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'ms-1' } } } },
+        { provide: Router, useValue: routerMock },
+        { provide: MaintenanceService, useValue: maintMock },
+        { provide: MaintenanceScheduleService, useValue: { generateSchedule: vi.fn(), makeMaintenanceVisit: vi.fn() } },
+        { provide: MaintenanceVisitService, useValue: { create: vi.fn() } },
+        { provide: ItemService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+        { provide: CustomerService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new MaintenanceScheduleDetailComponent());
+    comp.ngOnInit();
+    expect(comp.isPartiallyCompleted(comp.schedule()!.details![0])).toBe(true);
+
+    comp.submit();
+    expect(toasterMock.warn).toHaveBeenCalledWith('Different customer warning');
+
+    comp.cancel();
+    expect(maintMock.cancelSchedule).toHaveBeenCalledWith('ms-1');
+    expect(toasterMock.success).toHaveBeenCalledWith('::SuccessfullyCancelled');
+
+    comp.deleteSchedule();
+    expect(maintMock.deleteSchedule).toHaveBeenCalledWith('ms-1');
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/maintenance/schedules']);
   });
 });

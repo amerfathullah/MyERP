@@ -6,6 +6,42 @@
     </a>
   </div>
 
+  <div class="card mb-3">
+    <div class="card-body py-2">
+      <div class="row g-2 align-items-center">
+        <div class="col-md-3">
+          <select class="form-select form-select-sm" [(ngModel)]="filterStatus" (change)="onSearch()">
+            <option [ngValue]="null">{{ '::AllStatuses' | abpLocalization }}</option>
+            <option [ngValue]="0">{{ '::Draft' | abpLocalization }}</option>
+            <option [ngValue]="1">{{ '::Submitted' | abpLocalization }}</option>
+            <option [ngValue]="2">{{ '::Cancelled' | abpLocalization }}</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <select class="form-select form-select-sm" [(ngModel)]="filterCustomerId" (change)="onSearch()">
+            <option value="">{{ '::AllCustomers' | abpLocalization }}</option>
+            @for (c of customers(); track c.id) {
+              <option [value]="c.id">{{ c.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-md-5">
+          <div class="input-group input-group-sm">
+            <input
+              type="text"
+              class="form-control"
+              [(ngModel)]="searchTerm"
+              [placeholder]="'::Periodicity' | abpLocalization"
+              (keyup.enter)="onSearch()" />
+            <button type="button" class="btn btn-outline-secondary" (click)="onSearch()">
+              <i class="fa fa-search"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   @if (loading()) {
     <div class="text-center py-5">
       <div class="spinner-border text-primary" role="status"></div>
@@ -34,7 +70,7 @@
                 <th>{{ '::EndDate' | abpLocalization }}</th>
                 <th>{{ '::Visits' | abpLocalization }}</th>
                 <th>{{ '::Status' | abpLocalization }}</th>
-                <th></th>
+                <th class="text-end">{{ '::Actions' | abpLocalization }}</th>
               </tr>
             </thead>
             <tbody>
@@ -50,15 +86,30 @@
                   <td>{{ s.startDate | date:'dd/MM/yyyy' }}</td>
                   <td>{{ s.endDate | date:'dd/MM/yyyy' }}</td>
                   <td>
-                    <span class="badge bg-secondary">{{ s.details?.length || 0 }}</span>
+                    <span class="badge bg-secondary">
+                      {{ getCompletedVisitsCount(s) }} / {{ s.details?.length || 0 }}
+                    </span>
                   </td>
                   <td><app-status-badge [status]="getStatusLabel(s.status ?? 0)"></app-status-badge></td>
-                  <td>
-                    @if ((s.status ?? 0) === 0) {
-                      <button class="btn btn-outline-success btn-sm" (click)="submitSchedule(s.id!)">
-                        <i class="fa fa-paper-plane me-1"></i>{{ '::Submit' | abpLocalization }}
-                      </button>
-                    }
+                  <td class="text-end">
+                    <div class="btn-group btn-group-sm">
+                      @if ((s.status ?? 0) === 0) {
+                        <a [routerLink]="[s.id, 'edit']" class="btn btn-outline-primary" [title]="'::Edit' | abpLocalization">
+                          <i class="fa fa-pen"></i>
+                        </a>
+                        <button type="button" class="btn btn-outline-success" (click)="submitSchedule(s.id!)" [title]="'::Submit' | abpLocalization">
+                          <i class="fa fa-paper-plane"></i>
+                        </button>
+                        <button type="button" class="btn btn-outline-danger" (click)="deleteSchedule(s.id!)" [title]="'::Delete' | abpLocalization">
+                          <i class="fa fa-trash"></i>
+                        </button>
+                      }
+                      @if ((s.status ?? 0) === 1) {
+                        <button type="button" class="btn btn-outline-danger" (click)="cancelSchedule(s.id!)" [title]="'::Cancel' | abpLocalization">
+                          <i class="fa fa-ban"></i>
+                        </button>
+                      }
+                    </div>
                   </td>
                 </tr>
               }

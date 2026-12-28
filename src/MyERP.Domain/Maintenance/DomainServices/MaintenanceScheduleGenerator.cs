@@ -42,19 +42,27 @@ public class MaintenanceScheduleGenerator : DomainService
 
         schedule.ClearDetails();
 
-        var dateDiff = (schedule.EndDate - schedule.StartDate).Days;
+        var dateDiff = (schedule.EndDate.Date - schedule.StartDate.Date).Days;
         var daysInPeriod = GetDaysInPeriod(schedule.Periodicity);
-        var noOfVisits = daysInPeriod > 0 ? Math.Max(1, dateDiff / daysInPeriod) : 1;
-        var interval = dateDiff > 0 ? Math.Max(1, dateDiff / noOfVisits) : 0;
+        var noOfVisits = schedule.NoOfVisits is > 0
+            ? schedule.NoOfVisits.Value
+            : (daysInPeriod > 0 ? Math.Max(1, dateDiff / daysInPeriod) : 1);
+
+        if (dateDiff > 0 && noOfVisits > dateDiff)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Number of visits ({noOfVisits}) cannot exceed the {dateDiff} days between Start Date and End Date.");
+        }
+
+        var addBy = dateDiff > 0 ? (double)dateDiff / noOfVisits : 0d;
 
         var holidayLists = await _holidayListRepository.GetListAsync(h => h.CompanyId == schedule.CompanyId, includeDetails: true);
 
         for (int i = 0; i < noOfVisits; i++)
         {
             // Advance BEFORE recording — visit 1 is start_date + interval, never the bare start date.
-            var scheduledDate = schedule.StartDate.AddDays((i + 1) * interval);
-            if (scheduledDate > schedule.EndDate)
-                scheduledDate = schedule.EndDate;
+            var rawDate = schedule.StartDate.Date.AddDays((int)Math.Round((i + 1) * addBy, MidpointRounding.AwayFromZero));
+            var scheduledDate = rawDate > schedule.EndDate.Date ? schedule.EndDate.Date : rawDate;
 
             var holidayList = holidayLists.FirstOrDefault(h => h.Year == scheduledDate.Year)
                 ?? holidayLists.FirstOrDefault(h => h.IsDefault);
@@ -70,7 +78,7 @@ public class MaintenanceScheduleGenerator : DomainService
                     workingDate = workingDate.AddDays(-1);
                 }
 
-                if (workingDate < schedule.StartDate)
+                if (workingDate < schedule.StartDate.Date)
                 {
                     workingDate = scheduledDate;
                     for (int iter = 0; iter < maxIterations && holidayList.IsHoliday(workingDate); iter++)
@@ -79,7 +87,13 @@ public class MaintenanceScheduleGenerator : DomainService
                     }
                 }
 
-                scheduledDate = workingDate;
+                if (workingDate > schedule.EndDate.Date && workingDate != scheduledDate)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Every day from {schedule.StartDate:yyyy-MM-dd} to {schedule.EndDate:yyyy-MM-dd} is a holiday.");
+                }
+
+                scheduledDate = workingDate > schedule.EndDate.Date ? schedule.EndDate.Date : workingDate;
             }
 
             schedule.AddDetail(new MaintenanceScheduleDetail(GuidGenerator.Create(), schedule.Id, scheduledDate));

@@ -7,10 +7,13 @@ namespace MyERP.Assets;
 
 public interface IMaintenanceAppService : IApplicationService
 {
-    Task<PagedResultDto<MaintenanceScheduleDto>> GetScheduleListAsync(PagedAndSortedResultRequestDto input);
+    Task<PagedResultDto<MaintenanceScheduleDto>> GetScheduleListAsync(GetMaintenanceScheduleListDto input);
     Task<MaintenanceScheduleDto> GetScheduleAsync(Guid id);
     Task<MaintenanceScheduleDto> CreateScheduleAsync(CreateMaintenanceScheduleDto input);
+    Task<MaintenanceScheduleDto> UpdateScheduleAsync(Guid id, CreateMaintenanceScheduleDto input);
     Task<MaintenanceScheduleDto> SubmitScheduleAsync(Guid id);
+    Task<MaintenanceScheduleDto> CancelScheduleAsync(Guid id);
+    Task DeleteScheduleAsync(Guid id);
     Task<PagedResultDto<MaintenanceVisitDto>> GetVisitListAsync(GetMaintenanceVisitListDto input);
     Task<MaintenanceVisitDto> GetVisitAsync(Guid id);
     Task<MaintenanceVisitDto> CreateVisitAsync(CreateMaintenanceVisitDto input);

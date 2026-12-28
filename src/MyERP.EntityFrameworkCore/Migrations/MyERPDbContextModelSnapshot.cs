@@ -20090,6 +20090,9 @@ namespace MyERP.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("LastModifierId");
 
+                    b.Property<int?>("NoOfVisits")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Periodicity")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -20130,6 +20133,13 @@ namespace MyERP.Migrations
 
                     b.Property<DateTime?>("ActualDate")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("CompletionStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("Pending");
 
                     b.Property<bool>("IsCompleted")
                         .HasColumnType("boolean");
@@ -20180,6 +20190,10 @@ namespace MyERP.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("CreatorId");
 
+                    b.Property<string>("CustomerFeedback")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<Guid?>("CustomerId")
                         .HasColumnType("uuid");
 
@@ -20210,6 +20224,9 @@ namespace MyERP.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("LastModifierId");
 
+                    b.Property<Guid?>("MaintenanceScheduleDetailId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("MaintenanceScheduleId")
                         .HasColumnType("uuid");
 
@@ -20224,6 +20241,10 @@ namespace MyERP.Migrations
 
                     b.Property<DateTime>("VisitDate")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("VisitTime")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<Guid?>("WarrantyClaimId")
                         .HasColumnType("uuid");
@@ -20249,10 +20270,16 @@ namespace MyERP.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("MaintenanceScheduleDetailId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("MaintenanceVisitId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("SerialNoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ServicePersonId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("WorkDetails")
@@ -20261,8 +20288,8 @@ namespace MyERP.Migrations
 
                     b.Property<string>("WorkDone")
                         .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.HasKey("Id");
 

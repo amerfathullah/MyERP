@@ -26,18 +26,23 @@ export interface CreateMaintenanceVisitDto {
   contactId?: string | null;
   addressId?: string | null;
   visitDate: string;
+  visitTime?: string | null;
   maintenanceType?: number;
   maintenanceScheduleId?: string | null;
   maintenanceScheduleDetailId?: string | null;
   warrantyClaimId?: string | null;
+  customerFeedback?: string | null;
   purposes: CreateMaintenanceVisitPurposeDto[];
 }
 
 export interface CreateMaintenanceVisitPurposeDto {
   itemId: string;
+  itemName?: string | null;
   serialNoId?: string | null;
   servicePersonId?: string | null;
+  maintenanceScheduleDetailId?: string | null;
   workDone?: string | null;
+  workDetails?: string | null;
   status?: number;
 }
 
@@ -80,6 +85,7 @@ export interface MaintenanceScheduleDetailDto extends EntityDto<string> {
   salesPersonId?: string | null;
   salesPersonName?: string | null;
   status?: number;
+  completionStatus?: string;
 }
 
 export interface MaintenanceScheduleDto extends EntityDto<string> {
@@ -90,6 +96,7 @@ export interface MaintenanceScheduleDto extends EntityDto<string> {
   salesOrderId?: string | null;
   salesOrderNumber?: string | null;
   status?: number;
+  serialNoOwnershipWarning?: string | null;
   items?: MaintenanceScheduleItemDto[];
   scheduleDetails?: MaintenanceScheduleDetailDto[];
 }
@@ -120,13 +127,17 @@ export interface MaintenanceVisitDto extends EntityDto<string> {
   visitNumber?: string;
   customerId?: string;
   customerName?: string | null;
+  contactId?: string | null;
   maintenanceType?: number;
   visitDate?: string;
+  visitTime?: string | null;
   completionStatus?: number;
   maintenanceScheduleId?: string | null;
+  maintenanceScheduleDetailId?: string | null;
   maintenanceScheduleNumber?: string | null;
   warrantyClaimId?: string | null;
   warrantyClaimNumber?: string | null;
+  customerFeedback?: string | null;
   isSubmitted?: boolean;
   isCancelled?: boolean;
   purposes?: MaintenanceVisitPurposeDto[];
@@ -137,9 +148,11 @@ export interface MaintenanceVisitPurposeDto extends EntityDto<string> {
   itemName?: string | null;
   serialNoId?: string | null;
   workDone?: string | null;
+  workDetails?: string | null;
   status?: number;
   servicePersonId?: string | null;
   servicePersonName?: string | null;
+  maintenanceScheduleDetailId?: string | null;
 }
 
 export interface MaintenanceVisitSummaryDto {

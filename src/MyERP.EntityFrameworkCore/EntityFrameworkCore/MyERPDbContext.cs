@@ -3228,6 +3228,7 @@ public class MyERPDbContext :
         {
             b.ToTable("Ast_MaintenanceScheduleDetails", MyERPConsts.DbSchema);
             b.ConfigureByConvention();
+            b.Property(x => x.CompletionStatus).IsRequired().HasMaxLength(30).HasDefaultValue("Pending");
             b.Property(x => x.Notes).HasMaxLength(500);
         });
 
@@ -3236,6 +3237,8 @@ public class MyERPDbContext :
             b.ToTable("Ast_MaintenanceVisits", MyERPConsts.DbSchema);
             b.ConfigureByConvention();
             b.Property(x => x.MaintenanceType).IsRequired().HasMaxLength(30);
+            b.Property(x => x.VisitTime).HasMaxLength(16);
+            b.Property(x => x.CustomerFeedback).HasMaxLength(2000);
             b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).IsRequired();
             b.HasMany(x => x.Purposes).WithOne().HasForeignKey(x => x.MaintenanceVisitId).IsRequired();
             b.Navigation(x => x.Purposes).AutoInclude();
@@ -3247,7 +3250,7 @@ public class MyERPDbContext :
             b.ToTable("Ast_MaintenanceVisitPurposes", MyERPConsts.DbSchema);
             b.ConfigureByConvention();
             b.Property(x => x.ItemName).HasMaxLength(200);
-            b.Property(x => x.WorkDone).IsRequired().HasMaxLength(200);
+            b.Property(x => x.WorkDone).IsRequired().HasMaxLength(4000);
             b.Property(x => x.WorkDetails).HasMaxLength(2000);
         });
 

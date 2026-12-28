@@ -5373,7 +5373,15 @@ export const APP_ROUTES: Routes = [
     path: 'maintenance/schedules/new',
     loadComponent: () => import('./maintenance/maintenance-schedules/maintenance-schedule-form.component').then(c => c.MaintenanceScheduleFormComponent),
     canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
     data: { requiredPolicy: 'MyERP.MaintenanceSchedules.Create' },
+  },
+  {
+    path: 'maintenance/schedules/:id/edit',
+    loadComponent: () => import('./maintenance/maintenance-schedules/maintenance-schedule-form.component').then(c => c.MaintenanceScheduleFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.MaintenanceSchedules.Edit' },
   },
   {
     path: 'maintenance/schedules/:id',

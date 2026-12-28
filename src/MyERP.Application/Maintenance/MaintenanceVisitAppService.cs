@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
+using MyERP.Inventory.Entities;
 using MyERP.Maintenance.Entities;
 using MyERP.Permissions;
 
@@ -56,20 +58,34 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
     [Authorize(MyERPPermissions.MaintenanceVisits.Create)]
     public async Task<MaintenanceVisitDto> CreateAsync(CreateMaintenanceVisitDto input)
     {
-        var itemIds = input.Purposes.Where(p => p.ItemId != Guid.Empty).Select(p => p.ItemId).Distinct().ToArray();
+        var purposes = input.Purposes ?? new List<CreateMaintenanceVisitPurposeDto>();
+        var itemIds = purposes.Where(p => p.ItemId != Guid.Empty).Select(p => p.ItemId).Distinct().ToArray();
         if (itemIds.Length > 0)
         {
-            var itemValidation = LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
-            await itemValidation.ValidateItemsForTransactionAsync(itemIds);
+            var itemValidation = LazyServiceProvider?.LazyGetService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
+            if (itemValidation != null)
+            {
+                await itemValidation.ValidateItemsForTransactionAsync(itemIds);
+            }
         }
 
-        var companyRestriction = LazyServiceProvider.LazyGetRequiredService<MyERP.Core.DomainServices.CompanyRestrictionValidationService>();
-        await companyRestriction.ValidateTransactionCompanyAsync(
-            "MaintenanceVisit", input.CompanyId,
-            itemIds: itemIds.Length > 0 ? itemIds : null,
-            customerIds: new[] { input.CustomerId });
+        var companyRestriction = LazyServiceProvider?.LazyGetService<MyERP.Core.DomainServices.CompanyRestrictionValidationService>();
+        if (companyRestriction != null)
+        {
+            await companyRestriction.ValidateTransactionCompanyAsync(
+                "MaintenanceVisit", input.CompanyId,
+                itemIds: itemIds.Length > 0 ? itemIds : null,
+                customerIds: input.CustomerId != Guid.Empty ? new[] { input.CustomerId } : null);
+        }
 
-        await ValidateVisitReferencesAsync(input.CompanyId, input.CustomerId, input.MaintenanceScheduleId, input.WarrantyClaimId);
+        await ValidateVisitReferencesAsync(
+            input.CompanyId,
+            input.CustomerId,
+            input.MaintenanceScheduleId,
+            input.MaintenanceScheduleDetailId,
+            input.VisitDate,
+            input.WarrantyClaimId,
+            purposes);
 
         var typeStr = input.MaintenanceType switch
         {
@@ -83,19 +99,26 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
             GuidGenerator.Create(), input.CompanyId,
             input.VisitDate, typeStr, CurrentTenant.Id)
         {
+            VisitTime = input.VisitTime,
             CustomerId = input.CustomerId,
             ContactId = input.ContactId,
             MaintenanceScheduleId = input.MaintenanceScheduleId,
-            WarrantyClaimId = input.WarrantyClaimId
+            MaintenanceScheduleDetailId = input.MaintenanceScheduleDetailId,
+            WarrantyClaimId = input.WarrantyClaimId,
+            CustomerFeedback = input.CustomerFeedback,
         };
 
-        foreach (var purposeDto in input.Purposes)
+        foreach (var purposeDto in purposes)
         {
             entity.AddPurpose(new MaintenanceVisitPurpose(
                 GuidGenerator.Create(), entity.Id, purposeDto.WorkDone ?? string.Empty)
             {
-                ItemId = purposeDto.ItemId,
-                SerialNoId = purposeDto.SerialNoId
+                ItemId = purposeDto.ItemId != Guid.Empty ? purposeDto.ItemId : null,
+                ItemName = purposeDto.ItemName,
+                SerialNoId = purposeDto.SerialNoId,
+                ServicePersonId = purposeDto.ServicePersonId,
+                MaintenanceScheduleDetailId = purposeDto.MaintenanceScheduleDetailId ?? input.MaintenanceScheduleDetailId,
+                WorkDetails = purposeDto.WorkDetails,
             });
         }
 
@@ -120,49 +143,87 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
         var entity = await _visitRepository.GetAsync(id);
         if (entity.CompletionStatus is MaintenanceVisitStatus.Completed or MaintenanceVisitStatus.Cancelled)
         {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("detail", "Completed or cancelled Maintenance Visits cannot be updated.");
         }
-        await ValidateVisitReferencesAsync(entity.CompanyId, input.CustomerId, input.MaintenanceScheduleId, input.WarrantyClaimId);
+
+        var purposes = input.Purposes ?? new List<CreateMaintenanceVisitPurposeDto>();
+        await ValidateVisitReferencesAsync(
+            entity.CompanyId,
+            input.CustomerId,
+            input.MaintenanceScheduleId,
+            input.MaintenanceScheduleDetailId,
+            input.VisitDate,
+            input.WarrantyClaimId,
+            purposes);
+
         entity.VisitDate = input.VisitDate;
+        entity.VisitTime = input.VisitTime;
+        entity.MaintenanceType = input.MaintenanceType switch
+        {
+            0 => "Scheduled",
+            1 => "Unscheduled",
+            2 => "Breakdown",
+            _ => entity.MaintenanceType,
+        };
         entity.ContactId = input.ContactId;
         entity.CustomerId = input.CustomerId;
         entity.MaintenanceScheduleId = input.MaintenanceScheduleId;
+        entity.MaintenanceScheduleDetailId = input.MaintenanceScheduleDetailId;
         entity.WarrantyClaimId = input.WarrantyClaimId;
+        entity.CustomerFeedback = input.CustomerFeedback;
+
+        if (input.Purposes != null)
+        {
+            entity.ClearPurposes();
+            foreach (var purposeDto in input.Purposes)
+            {
+                entity.AddPurpose(new MaintenanceVisitPurpose(
+                    GuidGenerator.Create(), entity.Id, purposeDto.WorkDone ?? string.Empty)
+                {
+                    ItemId = purposeDto.ItemId != Guid.Empty ? purposeDto.ItemId : null,
+                    ItemName = purposeDto.ItemName,
+                    SerialNoId = purposeDto.SerialNoId,
+                    ServicePersonId = purposeDto.ServicePersonId,
+                    MaintenanceScheduleDetailId = purposeDto.MaintenanceScheduleDetailId ?? input.MaintenanceScheduleDetailId,
+                    WorkDetails = purposeDto.WorkDetails,
+                });
+            }
+        }
+
         await _visitRepository.UpdateAsync(entity, autoSave: true);
         return MapToDto(entity);
     }
 
     /// <summary>
-    /// Ensures linked Maintenance Schedule and Warranty Claim belong to the same Company and Customer.
-    /// Per ERPNext PR #65964.
+    /// Ensures linked Maintenance Schedule, Schedule Detail rows, Warranty Claim, and Serial Nos are valid.
+    /// Per ERPNext maintenance_visit.py &amp; PR #65964.
     /// </summary>
     private async Task ValidateVisitReferencesAsync(
         Guid companyId,
         Guid customerId,
         Guid? maintenanceScheduleId,
-        Guid? warrantyClaimId)
+        Guid? maintenanceScheduleDetailId,
+        DateTime visitDate,
+        Guid? warrantyClaimId,
+        IEnumerable<CreateMaintenanceVisitPurposeDto> purposes)
     {
-        if (maintenanceScheduleId.HasValue)
-        {
-            var scheduleRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MaintenanceSchedule, Guid>>();
-            var schedule = await scheduleRepo.FindAsync(maintenanceScheduleId.Value);
-            if (schedule != null)
-            {
-                if (schedule.CompanyId != companyId)
-                {
-                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
-                        .WithData("scheduleCompany", schedule.CompanyId)
-                        .WithData("visitCompany", companyId);
-                }
+        var purposeList = purposes.ToList();
+        var scheduleRepo = LazyServiceProvider?.LazyGetService<IRepository<MaintenanceSchedule, Guid>>();
+        await MaintenanceParityHelper.ValidateVisitScheduleLinkAsync(
+            scheduleRepo,
+            companyId,
+            customerId != Guid.Empty ? customerId : null,
+            maintenanceScheduleId,
+            maintenanceScheduleDetailId,
+            visitDate,
+            purposeList.Select(p => p.MaintenanceScheduleDetailId));
 
-                if (schedule.CustomerId.HasValue && schedule.CustomerId.Value != customerId)
-                {
-                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("detail", "Customer does not match the Maintenance Schedule customer.");
-                }
-            }
-        }
+        var serialNoRepo = LazyServiceProvider?.LazyGetService<IRepository<SerialNo, Guid>>();
+        await MaintenanceParityHelper.ValidateVisitSerialNosAsync(
+            serialNoRepo,
+            customerId != Guid.Empty ? customerId : null,
+            purposeList.Select(p => ((Guid?)(p.ItemId != Guid.Empty ? p.ItemId : null), p.SerialNoId)));
 
         if (warrantyClaimId.HasValue)
         {
@@ -171,14 +232,14 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
             {
                 if (claim.CompanyId != companyId)
                 {
-                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                         .WithData("warrantyClaimCompany", claim.CompanyId)
                         .WithData("visitCompany", companyId);
                 }
 
                 if (claim.CustomerId != customerId)
                 {
-                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                         .WithData("detail", "Warranty Claim does not belong to the selected Customer.");
                 }
             }
@@ -191,7 +252,7 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
         var entity = await _visitRepository.GetAsync(id);
         if (entity.CompletionStatus == MaintenanceVisitStatus.Completed)
         {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("detail", "Completed Maintenance Visits cannot be deleted; cancel instead.");
         }
 
@@ -205,18 +266,12 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
         entity.Complete();
         await _visitRepository.UpdateAsync(entity, autoSave: true);
 
+        // Sync linked Maintenance Schedule Detail status & actual date (ERPNext update_status_and_actual_date)
+        var scheduleRepo = LazyServiceProvider?.LazyGetService<IRepository<MaintenanceSchedule, Guid>>();
+        await MaintenanceParityHelper.SyncScheduleDetailsForVisitAsync(scheduleRepo, _visitRepository, entity);
+
         // Cascade resolution to linked Warranty Claim (Gotcha #4171 / #5974)
-        if (entity.WarrantyClaimId.HasValue)
-        {
-            var claim = await _warrantyClaimRepository.FindAsync(entity.WarrantyClaimId.Value);
-            if (claim != null && claim.Status != WarrantyClaimStatus.Cancelled)
-            {
-                var resolutionText = entity.Purposes.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.WorkDone))?.WorkDone
-                    ?? $"Completed via Maintenance Visit {entity.Id.ToString()[..8]}";
-                claim.Close(resolutionText);
-                await _warrantyClaimRepository.UpdateAsync(claim);
-            }
-        }
+        await MaintenanceParityHelper.SyncWarrantyClaimForVisitAsync(_warrantyClaimRepository, _visitRepository, entity);
 
         var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
         if (activityLogRepo != null)
@@ -235,70 +290,20 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
     public async Task<MaintenanceVisitDto> CancelAsync(Guid id)
     {
         var entity = await _visitRepository.GetAsync(id);
+        var previousStatus = entity.CompletionStatus.ToString();
 
-        // Guard 1: must cancel newer visits first for the same Maintenance Schedule (Gotcha #2199 / #2998)
-        if (entity.MaintenanceScheduleId.HasValue)
-        {
-            var query = await _visitRepository.GetQueryableAsync();
-            var laterVisits = query
-                .Where(v => v.MaintenanceScheduleId == entity.MaintenanceScheduleId.Value
-                    && v.Id != entity.Id
-                    && v.CompletionStatus != MaintenanceVisitStatus.Cancelled
-                    && (v.VisitDate > entity.VisitDate || (v.VisitDate == entity.VisitDate && v.CreationTime > entity.CreationTime)))
-                .ToList();
-
-            if (laterVisits.Any())
-            {
-                throw new Volo.Abp.BusinessException("MyERP:14002")
-                    .WithData("reason", $"Cannot cancel Maintenance Visit {entity.Id.ToString()[..8]} because later active visit(s) exist for the same schedule. Cancel later visits first.");
-            }
-        }
-
-        // Guard 2: must cancel newer visits first for the same Warranty Claim (Gotcha #4171 / #5974)
-        if (entity.WarrantyClaimId.HasValue)
-        {
-            var query = await _visitRepository.GetQueryableAsync();
-            var laterClaimVisits = query
-                .Where(v => v.WarrantyClaimId == entity.WarrantyClaimId.Value
-                    && v.Id != entity.Id
-                    && v.CompletionStatus != MaintenanceVisitStatus.Cancelled
-                    && (v.VisitDate > entity.VisitDate || (v.VisitDate == entity.VisitDate && v.CreationTime > entity.CreationTime)))
-                .ToList();
-
-            if (laterClaimVisits.Any())
-            {
-                throw new Volo.Abp.BusinessException("MyERP:14003")
-                    .WithData("reason", $"Cannot cancel Maintenance Visit {entity.Id.ToString()[..8]} because later active visit(s) exist for the same Warranty Claim. Cancel later visits first.");
-            }
-        }
+        // Guards: must cancel newer active visits first for the same Schedule or Warranty Claim (ERPNext check_if_last_visit)
+        await MaintenanceParityHelper.EnsureNoLaterActiveVisitsBeforeCancelAsync(_visitRepository, entity);
 
         entity.Cancel();
         await _visitRepository.UpdateAsync(entity, autoSave: true);
 
-        // Cascade restoration to linked Warranty Claim (Gotcha #4171 / #5974)
-        if (entity.WarrantyClaimId.HasValue)
-        {
-            var claim = await _warrantyClaimRepository.FindAsync(entity.WarrantyClaimId.Value);
-            if (claim != null && claim.Status != WarrantyClaimStatus.Cancelled)
-            {
-                var query = await _visitRepository.GetQueryableAsync();
-                var otherActiveVisits = query
-                    .Where(v => v.WarrantyClaimId == entity.WarrantyClaimId.Value
-                        && v.Id != entity.Id
-                        && v.CompletionStatus != MaintenanceVisitStatus.Cancelled)
-                    .ToList();
+        // Recalculate linked Maintenance Schedule Detail status & actual date
+        var scheduleRepo = LazyServiceProvider?.LazyGetService<IRepository<MaintenanceSchedule, Guid>>();
+        await MaintenanceParityHelper.SyncScheduleDetailsForVisitAsync(scheduleRepo, _visitRepository, entity);
 
-                if (otherActiveVisits.Any())
-                {
-                    claim.SetWorkInProgress();
-                }
-                else
-                {
-                    claim.Reopen();
-                }
-                await _warrantyClaimRepository.UpdateAsync(claim);
-            }
-        }
+        // Cascade restoration to linked Warranty Claim (respecting is_superseded_by_completed_visit)
+        await MaintenanceParityHelper.SyncWarrantyClaimForVisitAsync(_warrantyClaimRepository, _visitRepository, entity);
 
         var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
         if (activityLogRepo != null)
@@ -306,7 +311,7 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator.Create(), "MaintenanceVisit", entity.Id,
                 "Cancelled", entity.CompanyId,
-                entity.Id.ToString()[..8], entity.CompletionStatus.ToString(), "Cancelled", CurrentUser?.Id,
+                entity.Id.ToString()[..8], previousStatus, "Cancelled", CurrentUser?.Id,
                 $"Maintenance Visit {entity.Id.ToString()[..8]} cancelled", CurrentTenant?.Id));
         }
 
@@ -320,10 +325,17 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
     public async Task<CreateMaintenanceVisitDto> MakeFromWarrantyClaimAsync(Guid warrantyClaimId)
     {
         var claim = await _warrantyClaimRepository.GetAsync(warrantyClaimId);
-        if (claim.Status == WarrantyClaimStatus.Cancelled)
+        if (claim.Status is WarrantyClaimStatus.Cancelled or WarrantyClaimStatus.Closed)
         {
-            throw new Volo.Abp.BusinessException(MyERP.MyERPDomainErrorCodes.InvalidStatusTransition)
-                .WithData("reason", "Cannot create Maintenance Visit for a cancelled Warranty Claim.");
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("reason", $"Cannot create Maintenance Visit for a {claim.Status} Warranty Claim.");
+        }
+
+        var query = await _visitRepository.GetQueryableAsync();
+        if (query != null && query.Any(v => v.WarrantyClaimId == warrantyClaimId && v.CompletionStatus == MaintenanceVisitStatus.Completed))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("reason", "A completed Maintenance Visit already exists for this Warranty Claim.");
         }
 
         return new CreateMaintenanceVisitDto
@@ -364,8 +376,8 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
             MaintenanceScheduleId = entity.MaintenanceScheduleId,
             WarrantyClaimId = entity.WarrantyClaimId,
             TotalPurposesCount = entity.Purposes.Count,
-            CanSubmit = entity.CompletionStatus == MaintenanceVisitStatus.Open,
-            CanCancel = entity.CompletionStatus == MaintenanceVisitStatus.Completed
+            CanSubmit = entity.CompletionStatus is MaintenanceVisitStatus.Open or MaintenanceVisitStatus.PartiallyCompleted,
+            CanCancel = entity.CompletionStatus is MaintenanceVisitStatus.Completed or MaintenanceVisitStatus.PartiallyCompleted,
         };
     }
 
@@ -375,6 +387,7 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
         CompanyId = entity.CompanyId,
         VisitNumber = entity.Id.ToString("N")[..8].ToUpper(),
         CustomerId = entity.CustomerId ?? Guid.Empty,
+        ContactId = entity.ContactId,
         MaintenanceType = entity.MaintenanceType switch
         {
             "Scheduled" => 0,
@@ -383,17 +396,26 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
             _ => 0
         },
         VisitDate = entity.VisitDate,
+        VisitTime = entity.VisitTime,
         CompletionStatus = (int)entity.CompletionStatus,
         MaintenanceScheduleId = entity.MaintenanceScheduleId,
+        MaintenanceScheduleDetailId = entity.MaintenanceScheduleDetailId,
+        WarrantyClaimId = entity.WarrantyClaimId,
+        CustomerFeedback = entity.CustomerFeedback,
         IsSubmitted = entity.CompletionStatus == MaintenanceVisitStatus.Completed,
         IsCancelled = entity.CompletionStatus == MaintenanceVisitStatus.Cancelled,
         Purposes = entity.Purposes.Select(p => new MaintenanceVisitPurposeDto
         {
             Id = p.Id,
             ItemId = p.ItemId ?? Guid.Empty,
+            ItemName = p.ItemName,
             SerialNoId = p.SerialNoId,
+            ServicePersonId = p.ServicePersonId,
+            MaintenanceScheduleDetailId = p.MaintenanceScheduleDetailId,
             WorkDone = p.WorkDone,
-            Status = 0
+            WorkDetails = p.WorkDetails,
+            Status = entity.CompletionStatus == MaintenanceVisitStatus.Completed ? 2
+                : entity.CompletionStatus == MaintenanceVisitStatus.PartiallyCompleted ? 1 : 0,
         }).ToList()
     };
 }

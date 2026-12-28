@@ -501,7 +501,9 @@ public partial class AssetMapper : MapperBase<Assets.Entities.Asset, Assets.Asse
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class MaintenanceScheduleMapper : MapperBase<Maintenance.Entities.MaintenanceSchedule, Assets.MaintenanceScheduleDto>
 {
+    [MapperIgnoreTarget(nameof(Assets.MaintenanceScheduleDto.SerialNoOwnershipWarning))]
     public override partial Assets.MaintenanceScheduleDto Map(Maintenance.Entities.MaintenanceSchedule source);
+    [MapperIgnoreTarget(nameof(Assets.MaintenanceScheduleDto.SerialNoOwnershipWarning))]
     public override partial void Map(Maintenance.Entities.MaintenanceSchedule source, Assets.MaintenanceScheduleDto destination);
     private partial Assets.MaintenanceScheduleDetailDto MapChild(Maintenance.Entities.MaintenanceScheduleDetail source);
 }

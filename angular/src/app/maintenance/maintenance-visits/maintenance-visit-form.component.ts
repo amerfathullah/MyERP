@@ -1,12 +1,17 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { MaintenanceService } from '../../proxy/assets/maintenance.service';
+import type { MaintenanceScheduleDetailDto, MaintenanceScheduleDto } from '../../proxy/assets/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CustomerService } from '../../proxy/sales/customer.service';
+import { ItemService } from '../../proxy/inventory/item.service';
+import { SerialNoService } from '../../proxy/inventory/serial-no.service';
+import { SalesPersonService } from '../../proxy/sales/sales-person.service';
+import { WarrantyClaimService } from '../../proxy/maintenance/warranty-claim.service';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
@@ -22,12 +27,16 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
       </div>
       <div class="card-body">
         <form [formGroup]="form" (ngSubmit)="save()">
-          <div class="row mb-3">
-            <div class="col-md-4">
+          <div class="row mb-3 g-3">
+            <div class="col-md-3">
               <label class="form-label">{{ 'MyERP::VisitDate' | abpLocalization }} *</label>
               <input type="date" class="form-control" formControlName="visitDate" />
             </div>
-            <div class="col-md-4">
+            <div class="col-md-2">
+              <label class="form-label">{{ 'MyERP::VisitTime' | abpLocalization }}</label>
+              <input type="time" class="form-control" formControlName="visitTime" />
+            </div>
+            <div class="col-md-3">
               <label class="form-label">{{ 'MyERP::MaintenanceType' | abpLocalization }} *</label>
               <select class="form-select" formControlName="maintenanceType">
                 <option value="Scheduled">Scheduled</option>
@@ -38,7 +47,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <div class="col-md-4">
               <label class="form-label">{{ 'MyERP::Customer' | abpLocalization }}</label>
               <select class="form-select" formControlName="customerId">
-                <option value="">{{ '::SelectCustomer' | abpLocalization }}</option>
+                <option [ngValue]="null">{{ '::SelectCustomer' | abpLocalization }}</option>
                 @for (c of customers(); track c.id) {
                   <option [value]="c.id">{{ c.name }}</option>
                 }
@@ -46,13 +55,31 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             </div>
           </div>
 
-          <div class="row mb-3">
+          <div class="row mb-3 g-3">
             <div class="col-md-4">
               <label class="form-label">{{ 'MyERP::MaintenanceSchedule' | abpLocalization }}</label>
               <select class="form-select" formControlName="maintenanceScheduleId">
-                <option value="">{{ '::Select' | abpLocalization }}</option>
+                <option [ngValue]="null">{{ '::Select' | abpLocalization }}</option>
                 @for (s of schedules(); track s.id) {
-                  <option [value]="s.id">{{ s.scheduleName || s.id }}</option>
+                  <option [value]="s.id">{{ formatScheduleOption(s) }}</option>
+                }
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">{{ 'MyERP::ScheduleRow' | abpLocalization }}</label>
+              <select class="form-select" formControlName="maintenanceScheduleDetailId">
+                <option [ngValue]="null">{{ '::SelectScheduleRow' | abpLocalization }}</option>
+                @for (d of availableScheduleDetails(); track d.id) {
+                  <option [value]="d.id">{{ d.scheduledDate | date:'yyyy-MM-dd' }} ({{ d.completionStatus || (d.isCompleted ? 'Completed' : 'Pending') }})</option>
+                }
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">{{ 'MyERP::WarrantyClaim' | abpLocalization }}</label>
+              <select class="form-select" formControlName="warrantyClaimId">
+                <option [ngValue]="null">{{ '::SelectWarrantyClaim' | abpLocalization }}</option>
+                @for (wc of warrantyClaims(); track wc.id) {
+                  <option [value]="wc.id">{{ wc.claimNumber || wc.id }}</option>
                 }
               </select>
             </div>
@@ -63,16 +90,43 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <table class="table table-sm table-bordered">
               <thead class="table-light">
                 <tr>
-                  <th>{{ 'MyERP::ItemName' | abpLocalization }}</th>
-                  <th>{{ 'MyERP::WorkDone' | abpLocalization }} *</th>
-                  <th>{{ 'MyERP::Details' | abpLocalization }}</th>
-                  <th style="width: 50px;"></th>
+                  <th style="min-width: 150px;">{{ 'MyERP::Item' | abpLocalization }}</th>
+                  <th style="min-width: 140px;">{{ 'MyERP::ItemName' | abpLocalization }}</th>
+                  <th style="min-width: 140px;">{{ 'MyERP::SerialNo' | abpLocalization }}</th>
+                  <th style="min-width: 140px;">{{ 'MyERP::ServicePerson' | abpLocalization }}</th>
+                  <th style="min-width: 160px;">{{ 'MyERP::WorkDone' | abpLocalization }} *</th>
+                  <th style="min-width: 140px;">{{ 'MyERP::Details' | abpLocalization }}</th>
+                  <th style="width: 44px;"></th>
                 </tr>
               </thead>
               <tbody formArrayName="purposes">
                 @for (purpose of purposes.controls; track purpose) {
                   <tr [formGroupName]="$index">
+                    <td>
+                      <select class="form-select form-select-sm" formControlName="itemId" (change)="onPurposeItemChange($index)">
+                        <option [ngValue]="null">{{ '::SelectItem' | abpLocalization }}</option>
+                        @for (itm of items(); track itm.id) {
+                          <option [value]="itm.id">{{ itm.name }}</option>
+                        }
+                      </select>
+                    </td>
                     <td><input type="text" class="form-control form-control-sm" formControlName="itemName" /></td>
+                    <td>
+                      <select class="form-select form-select-sm" formControlName="serialNoId">
+                        <option [ngValue]="null">{{ '::SelectSerialNo' | abpLocalization }}</option>
+                        @for (sn of getSerialNosForRow($index); track sn.id) {
+                          <option [value]="sn.id">{{ sn.serialNumber }}</option>
+                        }
+                      </select>
+                    </td>
+                    <td>
+                      <select class="form-select form-select-sm" formControlName="servicePersonId">
+                        <option [ngValue]="null">{{ '::SelectSalesPerson' | abpLocalization }}</option>
+                        @for (sp of salesPersons(); track sp.id) {
+                          <option [value]="sp.id">{{ sp.name }}</option>
+                        }
+                      </select>
+                    </td>
                     <td><input type="text" class="form-control form-control-sm" formControlName="workDone" /></td>
                     <td><input type="text" class="form-control form-control-sm" formControlName="workDetails" /></td>
                     <td>
@@ -88,6 +142,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           <button type="button" class="btn btn-sm btn-outline-secondary mb-3" (click)="addPurpose()">
             <i class="bi bi-plus-lg me-1"></i>{{ 'MyERP::AddRow' | abpLocalization }}
           </button>
+
+          <div class="mb-3">
+            <label class="form-label">{{ 'MyERP::CustomerFeedback' | abpLocalization }}</label>
+            <textarea class="form-control" rows="2" formControlName="customerFeedback"></textarea>
+          </div>
 
           <div class="d-flex justify-content-end gap-2">
             <a routerLink=".." class="btn btn-secondary">{{ 'MyERP::Cancel' | abpLocalization }}</a>
@@ -108,9 +167,26 @@ export class MaintenanceVisitFormComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
   private customerService = inject(CustomerService);
+  private itemService = inject(ItemService, { optional: true });
+  private serialNoService = inject(SerialNoService, { optional: true });
+  private salesPersonService = inject(SalesPersonService, { optional: true });
+  private warrantyClaimService = inject(WarrantyClaimService, { optional: true });
 
   customers = signal<any[]>([]);
-  schedules = signal<any[]>([]);
+  schedules = signal<MaintenanceScheduleDto[]>([]);
+  items = signal<{ id: string; name: string }[]>([]);
+  serialNos = signal<{ id: string; serialNumber: string; itemId?: string }[]>([]);
+  salesPersons = signal<{ id: string; name: string }[]>([]);
+  warrantyClaims = signal<{ id: string; claimNumber?: string }[]>([]);
+  selectedScheduleId = signal<string | null>(null);
+
+  availableScheduleDetails = computed<MaintenanceScheduleDetailDto[]>(() => {
+    const sid = this.selectedScheduleId();
+    if (!sid) return [];
+    const sched = this.schedules().find(s => s.id === sid);
+    return sched?.details ?? [];
+  });
+
   form!: FormGroup;
   saving = false;
   isEditMode = false;
@@ -128,12 +204,22 @@ export class MaintenanceVisitFormComponent implements OnInit {
     this.service.getScheduleList({ skipCount: 0, maxResultCount: 100, sorting: '' } as any).subscribe({
       next: (r: any) => this.schedules.set(r.items ?? []), error: onError
     });
+    this.loadOptionalLookups();
+
     this.form = this.fb.group({
       visitDate: [todayLocalDate(), Validators.required],
+      visitTime: [''],
       maintenanceType: ['Scheduled', Validators.required],
       customerId: [null],
       maintenanceScheduleId: [null],
+      maintenanceScheduleDetailId: [null],
+      warrantyClaimId: [null],
+      customerFeedback: [''],
       purposes: this.fb.array([]),
+    });
+
+    this.form.get('maintenanceScheduleId')?.valueChanges.subscribe((val: string | null) => {
+      this.selectedScheduleId.set(val || null);
     });
 
     this.editId = this.route.snapshot.paramMap.get('id');
@@ -141,27 +227,95 @@ export class MaintenanceVisitFormComponent implements OnInit {
       this.isEditMode = true;
       this.service.getVisit(this.editId).subscribe({
         next: (v) => {
+          this.selectedScheduleId.set(v.maintenanceScheduleId ?? null);
           this.form.patchValue({
             visitDate: v.visitDate?.substring(0, 10),
+            visitTime: v.visitTime ?? '',
             maintenanceType: v.maintenanceType,
-            customerId: v.customerId,
-            maintenanceScheduleId: v.maintenanceScheduleId,
+            customerId: v.customerId ?? null,
+            maintenanceScheduleId: v.maintenanceScheduleId ?? null,
+            maintenanceScheduleDetailId: v.maintenanceScheduleDetailId ?? null,
+            warrantyClaimId: v.warrantyClaimId ?? null,
+            customerFeedback: v.customerFeedback ?? '',
           });
           (v.purposes ?? []).forEach((p: any) => this.addPurpose(p));
+          if ((v.purposes ?? []).length === 0) this.addPurpose();
         },
+        error: onError,
       });
     } else {
+      const qp = this.route.snapshot.queryParams ?? {};
+      if (qp['customerId']) this.form.patchValue({ customerId: qp['customerId'] });
+      if (qp['maintenanceScheduleId']) {
+        this.form.patchValue({ maintenanceScheduleId: qp['maintenanceScheduleId'], maintenanceType: 'Scheduled' });
+        this.selectedScheduleId.set(qp['maintenanceScheduleId']);
+      }
+      if (qp['scheduleDetailId']) this.form.patchValue({ maintenanceScheduleDetailId: qp['scheduleDetailId'] });
+      if (qp['warrantyClaimId']) this.form.patchValue({ warrantyClaimId: qp['warrantyClaimId'], maintenanceType: 'Breakdown' });
       this.addPurpose();
     }
   }
 
+  private loadOptionalLookups() {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
+    if (this.itemService) {
+      this.itemService.getList({ companyId, maxResultCount: 500 } as any).subscribe({
+        next: (r: any) => this.items.set((r.items ?? []).map((i: any) => ({ id: i.id, name: i.itemName || i.itemCode || i.id }))),
+      });
+    }
+    if (this.serialNoService) {
+      this.serialNoService.getList({ companyId, maxResultCount: 500 } as any).subscribe({
+        next: (r: any) => this.serialNos.set((r.items ?? []).map((s: any) => ({
+          id: s.id,
+          serialNumber: s.serialNumber || s.id,
+          itemId: s.itemId,
+        }))),
+      });
+    }
+    if (this.salesPersonService) {
+      this.salesPersonService.getList({ maxResultCount: 200 } as any).subscribe({
+        next: (r: any) => this.salesPersons.set((r.items ?? []).map((sp: any) => ({ id: sp.id, name: sp.name || sp.id }))),
+      });
+    }
+    if (this.warrantyClaimService) {
+      this.warrantyClaimService.getList({ companyId, maxResultCount: 200 } as any).subscribe({
+        next: (r: any) => this.warrantyClaims.set((r.items ?? []).map((wc: any) => ({ id: wc.id, claimNumber: wc.claimNumber || wc.id }))),
+      });
+    }
+  }
+
+  formatScheduleOption(s: MaintenanceScheduleDto): string {
+    const start = s.startDate ? s.startDate.substring(0, 10) : '';
+    const end = s.endDate ? s.endDate.substring(0, 10) : '';
+    const period = s.periodicity || 'Schedule';
+    return start && end ? `${period} (${start} - ${end})` : (s.id ?? '');
+  }
+
+  onPurposeItemChange(idx: number) {
+    const row = this.purposes.at(idx);
+    const itemId = row?.get('itemId')?.value;
+    if (!itemId) return;
+    const found = this.items().find(i => i.id === itemId);
+    if (found && !row.get('itemName')?.value) {
+      row.patchValue({ itemName: found.name });
+    }
+  }
+
+  getSerialNosForRow(idx: number) {
+    const itemId = this.purposes.at(idx)?.get('itemId')?.value;
+    const all = this.serialNos();
+    return itemId ? all.filter(s => !s.itemId || s.itemId === itemId) : all;
+  }
+
   addPurpose(data?: any) {
     this.purposes.push(this.fb.group({
+      itemId: [data?.itemId || null],
       itemName: [data?.itemName || ''],
+      serialNoId: [data?.serialNoId || null],
+      servicePersonId: [data?.servicePersonId || null],
+      maintenanceScheduleDetailId: [data?.maintenanceScheduleDetailId || null],
       workDone: [data?.workDone || '', Validators.required],
       workDetails: [data?.workDetails || ''],
-      itemId: [data?.itemId || null],
-      serialNoId: [data?.serialNoId || null],
     }));
   }
 
@@ -173,15 +327,25 @@ export class MaintenanceVisitFormComponent implements OnInit {
     if (!this.form.valid) return;
     this.saving = true;
 
+    const val = this.form.value;
     const payload = {
-      ...this.form.value,
       companyId: this.companyContext.currentCompanyId(),
+      visitDate: val.visitDate,
+      visitTime: val.visitTime || undefined,
+      maintenanceType: val.maintenanceType,
+      customerId: val.customerId || undefined,
+      maintenanceScheduleId: val.maintenanceScheduleId || undefined,
+      maintenanceScheduleDetailId: val.maintenanceScheduleDetailId || undefined,
+      warrantyClaimId: val.warrantyClaimId || undefined,
+      customerFeedback: val.customerFeedback || undefined,
       purposes: this.purposes.value.map((p: any) => ({
-        itemName: p.itemName,
-        workDone: p.workDone,
-        workDetails: p.workDetails,
         itemId: p.itemId || undefined,
+        itemName: p.itemName || undefined,
         serialNoId: p.serialNoId || undefined,
+        servicePersonId: p.servicePersonId || undefined,
+        maintenanceScheduleDetailId: p.maintenanceScheduleDetailId || val.maintenanceScheduleDetailId || undefined,
+        workDone: p.workDone,
+        workDetails: p.workDetails || undefined,
       })),
     };
 
@@ -191,10 +355,16 @@ export class MaintenanceVisitFormComponent implements OnInit {
 
     action$.subscribe({
       next: () => {
+        this.saving = false;
+        this.form.markAsPristine();
         this.toaster.success('MyERP::SuccessfullySaved');
         this.router.navigate(['../'], { relativeTo: this.route });
       },
       error: (err) => { this.saving = false; this.toaster.error(extractAbpErrorMessage(err, '::FailedToSaveMaintenanceVisit')); },
     });
+  }
+
+  hasUnsavedChanges(): boolean {
+    return this.form?.dirty && !this.saving;
   }
 }

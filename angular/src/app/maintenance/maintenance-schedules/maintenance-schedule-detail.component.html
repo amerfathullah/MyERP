@@ -12,11 +12,22 @@
       </div>
       <div class="btn-group">
         @if ((s.status ?? 0) === 0) {
+          <a [routerLink]="['/maintenance/schedules', s.id, 'edit']" class="btn btn-outline-primary btn-sm">
+            <i class="fa fa-pen me-1"></i>{{ '::Edit' | abpLocalization }}
+          </a>
           <button class="btn btn-outline-primary btn-sm" (click)="generateSchedule()" [disabled]="actionLoading()">
             <i class="fa fa-calendar-days me-1"></i>{{ '::GenerateSchedule' | abpLocalization }}
           </button>
           <button class="btn btn-outline-success btn-sm" (click)="submit()" [disabled]="actionLoading()">
             <i class="fa fa-paper-plane me-1"></i>{{ '::Submit' | abpLocalization }}
+          </button>
+          <button class="btn btn-outline-danger btn-sm" (click)="deleteSchedule()" [disabled]="actionLoading()">
+            <i class="fa fa-trash me-1"></i>{{ '::Delete' | abpLocalization }}
+          </button>
+        }
+        @if ((s.status ?? 0) === 1) {
+          <button class="btn btn-outline-danger btn-sm" (click)="cancel()" [disabled]="actionLoading()">
+            <i class="fa fa-ban me-1"></i>{{ '::Cancel' | abpLocalization }}
           </button>
         }
         <a routerLink="/maintenance/schedules" class="btn btn-outline-secondary btn-sm">
@@ -90,6 +101,12 @@
               <div class="col-5 text-muted">{{ '::Periodicity' | abpLocalization }}</div>
               <div class="col-7"><span class="badge bg-info-subtle text-info">{{ s.periodicity }}</span></div>
             </div>
+            @if (s.salesPersonId) {
+              <div class="row mb-2">
+                <div class="col-5 text-muted">{{ '::SalesPerson' | abpLocalization }}</div>
+                <div class="col-7">{{ salesPersonName() }}</div>
+              </div>
+            }
           </div>
         </div>
       </div>
@@ -105,6 +122,20 @@
               <div class="col-5 text-muted">{{ '::Customer' | abpLocalization }}</div>
               <div class="col-7">{{ customerName() }}</div>
             </div>
+            @if (s.serialNoId) {
+              <div class="row mb-2">
+                <div class="col-5 text-muted">{{ '::SerialNo' | abpLocalization }}</div>
+                <div class="col-7">{{ serialNumber() }}</div>
+              </div>
+            }
+            @if (s.salesOrderId) {
+              <div class="row mb-2">
+                <div class="col-5 text-muted">{{ '::SalesOrder' | abpLocalization }}</div>
+                <div class="col-7">
+                  <a [routerLink]="['/sales/orders', s.salesOrderId]">{{ salesOrderNumber() }}</a>
+                </div>
+              </div>
+            }
           </div>
         </div>
       </div>
@@ -133,13 +164,15 @@
               </thead>
               <tbody>
                 @for (d of s.details; track d.id; let i = $index) {
-                  <tr [class.table-success]="d.isCompleted">
+                  <tr [class.table-success]="d.isCompleted" [class.table-info]="isPartiallyCompleted(d)">
                     <td>{{ i + 1 }}</td>
                     <td>{{ d.scheduledDate | date:'dd/MM/yyyy' }}</td>
                     <td>{{ d.actualDate ? (d.actualDate | date:'dd/MM/yyyy') : '—' }}</td>
                     <td>
                       @if (d.isCompleted) {
                         <span class="badge bg-success"><i class="fa fa-check me-1"></i>{{ '::Completed' | abpLocalization }}</span>
+                      } @else if (isPartiallyCompleted(d)) {
+                        <span class="badge bg-info text-dark"><i class="fa fa-hourglass-half me-1"></i>{{ '::PartiallyCompleted' | abpLocalization }}</span>
                       } @else {
                         <span class="badge bg-warning text-dark"><i class="fa fa-clock me-1"></i>{{ '::Pending' | abpLocalization }}</span>
                       }

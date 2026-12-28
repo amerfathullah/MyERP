@@ -16,6 +16,7 @@ public class MaintenanceScheduleDto : EntityDto<Guid>
     public Guid? SalesOrderId { get; set; }
     public string? SalesOrderNumber { get; set; }
     public int Status { get; set; }
+    public string? SerialNoOwnershipWarning { get; set; }
     public List<MaintenanceScheduleItemDto> Items { get; set; } = new();
     public List<MaintenanceScheduleDetailDto> ScheduleDetails { get; set; } = new();
 }
@@ -42,6 +43,7 @@ public class MaintenanceScheduleDetailDto : EntityDto<Guid>
     public Guid? SalesPersonId { get; set; }
     public string? SalesPersonName { get; set; }
     public int Status { get; set; }
+    public string CompletionStatus { get; set; } = "Pending";
 }
 
 public class CreateMaintenanceScheduleDto
@@ -95,13 +97,17 @@ public class MaintenanceVisitDto : EntityDto<Guid>
     public string VisitNumber { get; set; } = null!;
     public Guid CustomerId { get; set; }
     public string? CustomerName { get; set; }
+    public Guid? ContactId { get; set; }
     public int MaintenanceType { get; set; }
     public DateTime VisitDate { get; set; }
+    public string? VisitTime { get; set; }
     public int CompletionStatus { get; set; }
     public Guid? MaintenanceScheduleId { get; set; }
+    public Guid? MaintenanceScheduleDetailId { get; set; }
     public string? MaintenanceScheduleNumber { get; set; }
     public Guid? WarrantyClaimId { get; set; }
     public string? WarrantyClaimNumber { get; set; }
+    public string? CustomerFeedback { get; set; }
     public bool IsSubmitted { get; set; }
     public bool IsCancelled { get; set; }
     public List<MaintenanceVisitPurposeDto> Purposes { get; set; } = new();
@@ -113,9 +119,11 @@ public class MaintenanceVisitPurposeDto : EntityDto<Guid>
     public string? ItemName { get; set; }
     public Guid? SerialNoId { get; set; }
     public string? WorkDone { get; set; }
+    public string? WorkDetails { get; set; }
     public int Status { get; set; }
     public Guid? ServicePersonId { get; set; }
     public string? ServicePersonName { get; set; }
+    public Guid? MaintenanceScheduleDetailId { get; set; }
 }
 
 public class CreateMaintenanceVisitDto
@@ -132,11 +140,17 @@ public class CreateMaintenanceVisitDto
     [Required]
     public DateTime VisitDate { get; set; }
 
+    [StringLength(16)]
+    public string? VisitTime { get; set; }
+
     /// <summary>0=Scheduled, 1=Unscheduled, 2=Breakdown</summary>
     public int MaintenanceType { get; set; }
     public Guid? MaintenanceScheduleId { get; set; }
     public Guid? MaintenanceScheduleDetailId { get; set; }
     public Guid? WarrantyClaimId { get; set; }
+
+    [StringLength(MaintenanceConsts.MaxRemarksLength)]
+    public string? CustomerFeedback { get; set; }
 
     [Required]
     public List<CreateMaintenanceVisitPurposeDto> Purposes { get; set; } = new();
@@ -147,11 +161,16 @@ public class CreateMaintenanceVisitPurposeDto
     [Required]
     public Guid ItemId { get; set; }
 
+    public string? ItemName { get; set; }
     public Guid? SerialNoId { get; set; }
     public Guid? ServicePersonId { get; set; }
+    public Guid? MaintenanceScheduleDetailId { get; set; }
 
     [StringLength(MaintenanceConsts.MaxWorkDoneLength)]
     public string? WorkDone { get; set; }
+
+    [StringLength(MaintenanceConsts.MaxRemarksLength)]
+    public string? WorkDetails { get; set; }
 
     /// <summary>0=Pending, 1=PartiallyCompleted, 2=FullyCompleted</summary>
     public int Status { get; set; }

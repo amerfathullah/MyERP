@@ -10,7 +10,7 @@ import { CustomerService } from '../../proxy/sales/customer.service';
 import { PaginationComponent, PageEvent } from '../../shared/components/pagination/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
@@ -26,13 +26,17 @@ export class MaintenanceScheduleListComponent implements OnInit {
   private customerService = inject(CustomerService);
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService, { optional: true });
 
   schedules = signal<MaintenanceScheduleDto[]>([]);
   totalCount = signal(0);
   loading = signal(false);
   itemNames = signal<Record<string, string>>({});
   customerNames = signal<Record<string, string>>({});
+  customers = signal<{ id: string; name: string }[]>([]);
   searchTerm = '';
+  filterStatus: number | null = null;
+  filterCustomerId = '';
   currentPage = 0;
   pageSize = 20;
 
@@ -54,8 +58,14 @@ export class MaintenanceScheduleListComponent implements OnInit {
     this.customerService.getList({ maxResultCount: 200 } as any).subscribe({
       next: (res) => {
         const map: Record<string, string> = {};
-        (res.items ?? []).forEach((c: any) => { map[c.id] = c.customerName || c.name || c.id; });
+        const list: { id: string; name: string }[] = [];
+        (res.items ?? []).forEach((c: any) => {
+          const name = c.customerName || c.name || c.id;
+          map[c.id] = name;
+          list.push({ id: c.id, name });
+        });
         this.customerNames.set(map);
+        this.customers.set(list);
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
@@ -73,7 +83,12 @@ export class MaintenanceScheduleListComponent implements OnInit {
 
   loadData() {
     this.loading.set(true);
+    const companyId = this.companyContext.currentCompanyId() || undefined;
     this.service.getScheduleList({
+      companyId,
+      customerId: this.filterCustomerId || undefined,
+      status: this.filterStatus ?? undefined,
+      filter: this.searchTerm.trim() || undefined,
       skipCount: this.currentPage * this.pageSize,
       maxResultCount: this.pageSize,
       sorting: 'startDate desc',
@@ -102,12 +117,57 @@ export class MaintenanceScheduleListComponent implements OnInit {
 
   submitSchedule(id: string) {
     this.service.submitSchedule(id).subscribe({
-      next: () => {
+      next: (res) => {
+        if (res?.serialNoOwnershipWarning) {
+          this.toaster.warn(res.serialNoOwnershipWarning);
+        }
         this.toaster.success('::SuccessfullySubmitted');
         this.loadData();
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
+  }
+
+  cancelSchedule(id: string) {
+    const run = () => {
+      this.service.cancelSchedule(id).subscribe({
+        next: () => {
+          this.toaster.success('::SuccessfullyCancelled');
+          this.loadData();
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
+      });
+    };
+    if (this.confirmation) {
+      this.confirmation.warn('::CancelScheduleConfirmation', '::AreYouSure').subscribe((status) => {
+        if (status === Confirmation.Status.confirm) run();
+      });
+    } else {
+      run();
+    }
+  }
+
+  deleteSchedule(id: string) {
+    const run = () => {
+      this.service.deleteSchedule(id).subscribe({
+        next: () => {
+          this.toaster.success('::SuccessfullyDeleted');
+          this.loadData();
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
+      });
+    };
+    if (this.confirmation) {
+      this.confirmation.warn('::DeleteConfirmation', '::AreYouSure').subscribe((status) => {
+        if (status === Confirmation.Status.confirm) run();
+      });
+    } else {
+      run();
+    }
+  }
+
+  getCompletedVisitsCount(s: MaintenanceScheduleDto): number {
+    return (s.details ?? []).filter(d => d.isCompleted).length;
   }
 
   getStatusLabel(status: number): string {
