@@ -25,5 +25,5 @@ public class Designation : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     public void Rename(string name)
-        => Name = Check.NotNullOrWhiteSpace(name, nameof(name), 200);
+        => Name = Check.NotNullOrWhiteSpace(name, nameof(name), 200).Trim();
 }

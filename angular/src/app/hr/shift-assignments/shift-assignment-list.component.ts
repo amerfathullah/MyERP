@@ -149,12 +149,15 @@ export class ShiftAssignmentListComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    const companyId = this.companyContext.currentCompanyId() || undefined;
     this.loadAssignments();
     this.shiftTypeService.getList({ skipCount: 0, maxResultCount: 1000, sorting: '' }).subscribe({
-      next: r => this.shiftTypes.set(r.items ?? []),
+      next: r => {
+        const all = r.items ?? [];
+        this.shiftTypes.set(companyId ? all.filter(s => !s.companyId || s.companyId === companyId) : all);
+      },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
-    const companyId = this.companyContext.currentCompanyId() || undefined;
     this.employeeService.getList({ companyId, skipCount: 0, maxResultCount: 1000, sorting: '' } as any).subscribe({
       next: (r: any) => this.employees.set(r.items ?? []),
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
@@ -191,15 +194,22 @@ export class ShiftAssignmentListComponent implements OnInit {
   }
 
   save(): void {
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.saving()) return;
+    const startDate = this.form.value.startDate ?? '';
+    const endDate = this.form.value.endDate || null;
+    if (endDate && startDate && endDate < startDate) {
+      this.toaster.error('::MyERP:00011');
+      return;
+    }
+
     this.saving.set(true);
 
     const payload = {
       companyId: this.companyContext.currentCompanyId() ?? '',
       employeeId: this.form.value.employeeId!,
       shiftTypeId: this.form.value.shiftTypeId!,
-      startDate: this.form.value.startDate!,
-      endDate: this.form.value.endDate || null,
+      startDate,
+      endDate,
     };
 
     const request$ = this.editingId()

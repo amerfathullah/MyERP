@@ -40,4 +40,40 @@ describe('ShiftAssignmentListComponent', () => {
     comp.deleteAssignment('sa-1');
     expect(toasterMock.error).toHaveBeenCalledWith('Shift in use');
   });
+
+  it('filters shift types to active company and blocks inverted endDate before startDate', () => {
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [] })),
+      create: vi.fn().mockReturnValue(of({})),
+    };
+    const shiftTypeMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'st-1', companyId: 'co-1', name: 'Day' },
+          { id: 'st-2', companyId: 'co-2', name: 'Foreign' },
+        ],
+      })),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: ShiftAssignmentService, useValue: serviceMock },
+        { provide: ShiftTypeService, useValue: shiftTypeMock },
+        { provide: EmployeeService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new ShiftAssignmentListComponent());
+    comp.ngOnInit();
+    expect(comp.shiftTypes().map(s => s.id)).toEqual(['st-1']);
+
+    comp.form.setValue({ employeeId: 'e-1', shiftTypeId: 'st-1', startDate: '2026-08-20', endDate: '2026-08-10' });
+    comp.save();
+    expect(toasterMock.error).toHaveBeenCalledWith('::MyERP:00011');
+    expect(serviceMock.create).not.toHaveBeenCalled();
+  });
 });

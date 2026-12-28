@@ -50,4 +50,36 @@ describe('LeaveTypeListComponent', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('Leave types load failed');
   });
+
+  it('supports editing existing leave types and rejects blank name or negative max days', () => {
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [] })),
+      create: vi.fn().mockReturnValue(of({})),
+      update: vi.fn().mockReturnValue(of({})),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: LeaveTypeService, useValue: serviceMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new LeaveTypeListComponent());
+    comp.newItem = { name: '   ', maxDaysAllowed: 10, isPaidLeave: true, allowCarryForward: false };
+    comp.save();
+    expect(serviceMock.create).not.toHaveBeenCalled();
+
+    comp.newItem = { name: 'Sick', maxDaysAllowed: -1, isPaidLeave: true, allowCarryForward: false };
+    comp.save();
+    expect(toasterMock.error).toHaveBeenCalledWith('::AmountMustBePositive');
+    expect(serviceMock.create).not.toHaveBeenCalled();
+
+    comp.edit({ id: 'lt-1', name: 'Annual', maxDaysAllowed: 14, isPaidLeave: true, allowCarryForward: true } as any);
+    comp.newItem.name = '  Annual Leave  ';
+    comp.save();
+    expect(serviceMock.update).toHaveBeenCalledWith('lt-1', expect.objectContaining({ name: 'Annual Leave', maxDaysAllowed: 14 }));
+  });
 });

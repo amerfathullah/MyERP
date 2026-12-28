@@ -77,8 +77,11 @@ export class EmployeeGroupListComponent implements OnInit {
 
   load(): void {
     const companyId = this.companyContext.currentCompanyId() || undefined;
-    this.service.getList({ companyId, maxResultCount: 100, skipCount: 0 } as any).subscribe(res => {
-      this.items = res.items ?? [];
+    this.service.getList({ companyId, maxResultCount: 100, skipCount: 0 } as any).subscribe({
+      next: res => {
+        this.items = res.items ?? [];
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 

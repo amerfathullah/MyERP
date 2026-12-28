@@ -128,8 +128,14 @@ export class ShiftTypeListComponent implements OnInit {
 
   loadShiftTypes(): void {
     this.loading.set(true);
+    const companyId = this.companyContext.currentCompanyId();
     this.service.getList({ skipCount: 0, maxResultCount: 100, sorting: '' }).subscribe({
-      next: res => { this.shiftTypes.set(res.items ?? []); this.loading.set(false); },
+      next: res => {
+        const all = res.items ?? [];
+        const scoped = companyId ? all.filter(s => !s.companyId || s.companyId === companyId) : all;
+        this.shiftTypes.set(scoped);
+        this.loading.set(false);
+      },
       error: (err: any) => {
         this.loading.set(false);
         this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
@@ -150,14 +156,23 @@ export class ShiftTypeListComponent implements OnInit {
   }
 
   save(): void {
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.saving()) return;
+    const trimmedName = (this.form.value.name ?? '').trim();
+    const startTime = this.form.value.startTime ?? '';
+    const endTime = this.form.value.endTime ?? '';
+    if (!trimmedName) return;
+    if (startTime === endTime) {
+      this.toaster.error('::InvalidDateRange');
+      return;
+    }
+
     this.saving.set(true);
 
     const payload = {
       companyId: this.companyContext.currentCompanyId() ?? '',
-      name: this.form.value.name!,
-      startTime: this.form.value.startTime! + ':00',
-      endTime: this.form.value.endTime! + ':00',
+      name: trimmedName,
+      startTime: startTime + ':00',
+      endTime: endTime + ':00',
     };
 
     const request$ = this.editingId()

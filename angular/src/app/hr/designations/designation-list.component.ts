@@ -146,12 +146,14 @@ export class DesignationListComponent implements OnInit {
   }
 
   save(): void {
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.saving()) return;
+    const trimmedName = (this.form.value.name ?? '').trim();
+    if (!trimmedName) return;
     this.saving.set(true);
 
     const payload = {
-      name: this.form.value.name!,
-      description: this.form.value.description || null,
+      name: trimmedName,
+      description: this.form.value.description?.trim() || null,
     };
 
     const request$ = this.editingId()

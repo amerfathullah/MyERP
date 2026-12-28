@@ -32,38 +32,89 @@ public class DesignationAppService : ApplicationService, IDesignationAppService
     [Authorize(MyERPPermissions.Employees.Create)]
     public async Task<DesignationDto> CreateAsync(CreateUpdateDesignationDto input)
     {
-        var designation = new Designation(GuidGenerator.Create(), input.Name, CurrentTenant.Id)
+        var normalizedName = ValidateName(input.Name);
+        await EnsureUniqueNameAsync(normalizedName, excludeId: null);
+
+        var id = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+        var tenantId = LazyServiceProvider != null ? CurrentTenant.Id : null;
+        var designation = new Designation(id, normalizedName, tenantId)
         {
-            Description = input.Description,
+            Description = input.Description?.Trim(),
         };
         await _repository.InsertAsync(designation);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "Designation", designation.Id,
-            "Created", Guid.Empty,
-            designation.Name, "Draft", "Active", CurrentUser.Id,
-            $"Designation '{designation.Name}' created", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "Designation", designation.Id,
+                "Created", Guid.Empty,
+                designation.Name, "Draft", "Active", CurrentUser.Id,
+                $"Designation '{designation.Name}' created", CurrentTenant.Id));
+        }
 
-        return ObjectMapper.Map<Designation, DesignationDto>(designation);
+        return MapDto(designation);
     }
 
     [Authorize(MyERPPermissions.Employees.Edit)]
     public async Task<DesignationDto> UpdateAsync(Guid id, CreateUpdateDesignationDto input)
     {
+        var normalizedName = ValidateName(input.Name);
+        await EnsureUniqueNameAsync(normalizedName, excludeId: id);
+
         var designation = await _repository.GetAsync(id);
-        designation.Rename(input.Name);
-        designation.Description = input.Description;
+        designation.Rename(normalizedName);
+        designation.Description = input.Description?.Trim();
         await _repository.UpdateAsync(designation);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "Designation", designation.Id,
-            "Updated", Guid.Empty,
-            designation.Name, "Active", "Active", CurrentUser.Id,
-            $"Designation '{designation.Name}' updated", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "Designation", designation.Id,
+                "Updated", Guid.Empty,
+                designation.Name, "Active", "Active", CurrentUser.Id,
+                $"Designation '{designation.Name}' updated", CurrentTenant.Id));
+        }
 
-        return ObjectMapper.Map<Designation, DesignationDto>(designation);
+        return MapDto(designation);
+    }
+
+    private DesignationDto MapDto(Designation designation)
+        => LazyServiceProvider != null
+            ? ObjectMapper.Map<Designation, DesignationDto>(designation)
+            : new DesignationDto
+            {
+                Id = designation.Id,
+                Name = designation.Name,
+                Description = designation.Description,
+            };
+
+    private static string ValidateName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", "Name")
+                .WithData("detail", "Designation name is required.");
+        }
+
+        return name.Trim();
+    }
+
+    private async Task EnsureUniqueNameAsync(string normalizedName, Guid? excludeId)
+    {
+        var query = await _repository.GetQueryableAsync();
+        var lower = normalizedName.ToLowerInvariant();
+        var exists = query.Any(d =>
+            d.Name.ToLower() == lower &&
+            (!excludeId.HasValue || d.Id != excludeId.Value));
+        if (exists)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("entity", "Designation")
+                .WithData("name", normalizedName);
+        }
     }
 
     [Authorize(MyERPPermissions.Employees.Delete)]
