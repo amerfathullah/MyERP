@@ -91,7 +91,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
                       <td>
                         <select class="form-select form-select-sm" formControlName="periodicity">
                           @for (opt of periodicityOptions; track opt.value) {
-                            <option [value]="opt.value">{{ opt.key }}</option>
+                            <option [ngValue]="opt.value">{{ opt.key }}</option>
                           }
                         </select>
                       </td>
@@ -154,6 +154,13 @@ export class AssetMaintenanceFormComponent implements OnInit {
   isSaving = signal(false);
   maintenanceId = signal<string | null>(null);
   assetDisplayName = signal('');
+  loadedMeta = signal<{
+    assetName?: string | null;
+    itemId?: string | null;
+    itemCode?: string | null;
+    itemName?: string | null;
+    maintenanceManagerId?: string | null;
+  }>({});
   assets = signal<AssetDto[]>([]);
   teams = signal<AssetMaintenanceTeamDto[]>([]);
   periodicityOptions = maintenancePeriodicityOptions;
@@ -204,17 +211,32 @@ export class AssetMaintenanceFormComponent implements OnInit {
         maintenanceTeamId: res.maintenanceTeamId,
       });
       this.assetDisplayName.set(res.assetName || res.assetId);
+      this.loadedMeta.set({
+        assetName: res.assetName ?? null,
+        itemId: res.itemId ?? null,
+        itemCode: res.itemCode ?? null,
+        itemName: res.itemName ?? null,
+        maintenanceManagerId: res.maintenanceManagerId ?? null,
+      });
 
       this.tasksArray.clear();
       (res.tasks || []).forEach((t) => {
         this.tasksArray.push(
           this.fb.group({
+            id: [t.id ?? null],
             maintenanceTask: [t.maintenanceTask, Validators.required],
             periodicity: [t.periodicity, Validators.required],
             startDate: [t.startDate ? t.startDate.substring(0, 10) : '', Validators.required],
             endDate: [t.endDate ? t.endDate.substring(0, 10) : ''],
+            nextDueDate: [t.nextDueDate ?? null],
+            maintenanceStatus: [t.maintenanceStatus ?? 0],
+            maintenanceType: [t.maintenanceType ?? null],
+            assignToEmployeeId: [t.assignToEmployeeId ?? null],
+            assignTo: [t.assignTo ?? null],
             assignToName: [t.assignToName || ''],
             certificateRequired: [t.certificateRequired || false],
+            description: [t.description ?? null],
+            certificateNo: [t.certificateNo ?? null],
           })
         );
       });
@@ -225,12 +247,20 @@ export class AssetMaintenanceFormComponent implements OnInit {
     const today = todayLocalDate();
     this.tasksArray.push(
       this.fb.group({
+        id: [null],
         maintenanceTask: ['', Validators.required],
         periodicity: [MaintenancePeriodicity.Monthly, Validators.required],
         startDate: [today, Validators.required],
         endDate: [''],
+        nextDueDate: [null],
+        maintenanceStatus: [0],
+        maintenanceType: [null],
+        assignToEmployeeId: [null],
+        assignTo: [null],
         assignToName: [''],
         certificateRequired: [false],
+        description: [null],
+        certificateNo: [null],
       })
     );
   }
@@ -245,26 +275,42 @@ export class AssetMaintenanceFormComponent implements OnInit {
 
     const val = this.form.value;
     const tasks = (val.tasks || []).map((t: any) => ({
+      ...(t.id ? { id: t.id } : {}),
       maintenanceTask: t.maintenanceTask,
       periodicity: Number(t.periodicity),
       startDate: new Date(t.startDate).toISOString(),
       endDate: t.endDate ? new Date(t.endDate).toISOString() : null,
+      nextDueDate: t.nextDueDate || null,
+      maintenanceStatus: t.maintenanceStatus ?? 0,
+      maintenanceType: t.maintenanceType || null,
+      assignToEmployeeId: t.assignToEmployeeId || null,
+      assignTo: t.assignTo || null,
       assignToName: t.assignToName || null,
       certificateRequired: !!t.certificateRequired,
+      description: t.description || null,
+      certificateNo: t.certificateNo || null,
     }));
 
     const team = this.teams().find((t) => t.id === val.maintenanceTeamId);
+    const selectedAsset = this.assets().find((a) => a.id === val.assetId);
+    const meta = this.loadedMeta();
+    const payload = {
+      companyId: val.companyId,
+      assetId: val.assetId,
+      assetName: meta.assetName || selectedAsset?.assetName || null,
+      itemId: meta.itemId || selectedAsset?.itemId || null,
+      itemCode: meta.itemCode || null,
+      itemName: meta.itemName || null,
+      maintenanceManagerId: meta.maintenanceManagerId || null,
+      maintenanceManagerName: val.maintenanceManagerName || null,
+      maintenanceTeamId: val.maintenanceTeamId || null,
+      maintenanceTeamName: team?.teamName ?? null,
+      tasks,
+    };
 
     if (this.isEdit()) {
       this.service
-        .update(this.maintenanceId()!, {
-          companyId: val.companyId,
-          assetId: val.assetId,
-          maintenanceManagerName: val.maintenanceManagerName || null,
-          maintenanceTeamId: val.maintenanceTeamId || null,
-          maintenanceTeamName: team?.teamName ?? null,
-          tasks,
-        })
+        .update(this.maintenanceId()!, payload)
         .subscribe({
           next: () => {
             this.toaster.success('::SuccessfullyUpdated');
@@ -277,14 +323,7 @@ export class AssetMaintenanceFormComponent implements OnInit {
         });
     } else {
       this.service
-        .create({
-          companyId: val.companyId,
-          assetId: val.assetId,
-          maintenanceManagerName: val.maintenanceManagerName || null,
-          maintenanceTeamId: val.maintenanceTeamId || null,
-          maintenanceTeamName: team?.teamName ?? null,
-          tasks,
-        })
+        .create(payload)
         .subscribe({
           next: () => {
             this.toaster.success('::SuccessfullyCreated');

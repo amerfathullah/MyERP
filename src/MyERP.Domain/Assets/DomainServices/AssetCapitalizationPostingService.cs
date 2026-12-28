@@ -149,14 +149,15 @@ public class AssetCapitalizationPostingService : DomainService
                     .WithData("assetName", sourceAsset.AssetName)
                     .WithData("accountField", "AssetCategoryAccount (consumed asset)");
 
+            var grossAssetValue = sourceAsset.GrossAssetValue;
             var currentValue = sourceAsset.ValueAfterDepreciation;
-            var accumulatedDepreciation = sourceAsset.PurchaseAmount - currentValue;
+            var accumulatedDepreciation = grossAssetValue - currentValue;
 
             trueTotal += currentValue;
-            creditLines.Add((sourceAccounts.FixedAssetAccountId, sourceAsset.PurchaseAmount,
+            creditLines.Add((sourceAccounts.FixedAssetAccountId, grossAssetValue,
                 $"Asset capitalization — consumed asset: {sourceAsset.AssetName}"));
 
-            if (accumulatedDepreciation != 0)
+            if (accumulatedDepreciation > 0)
             {
                 if (!sourceAccounts.AccumulatedDepreciationAccountId.HasValue)
                     throw new BusinessException(MyERPDomainErrorCodes.AssetCapitalizationAccountMissing)
@@ -165,6 +166,16 @@ public class AssetCapitalizationPostingService : DomainService
 
                 extraDebitLines.Add((sourceAccounts.AccumulatedDepreciationAccountId.Value, accumulatedDepreciation,
                     $"Asset capitalization — clear accumulated depreciation: {sourceAsset.AssetName}"));
+            }
+            else if (accumulatedDepreciation < 0)
+            {
+                if (!sourceAccounts.AccumulatedDepreciationAccountId.HasValue)
+                    throw new BusinessException(MyERPDomainErrorCodes.AssetCapitalizationAccountMissing)
+                        .WithData("assetName", sourceAsset.AssetName)
+                        .WithData("accountField", "AccumulatedDepreciationAccountId (consumed asset)");
+
+                creditLines.Add((sourceAccounts.AccumulatedDepreciationAccountId.Value, -accumulatedDepreciation,
+                    $"Asset capitalization — adjust accumulated depreciation: {sourceAsset.AssetName}"));
             }
         }
 
@@ -215,7 +226,7 @@ public class AssetCapitalizationPostingService : DomainService
 
             var before = await _valuationService.GetCurrentBalanceAsync(item.ItemId, item.WarehouseId.Value);
             var sle = await _valuationService.CreateLedgerEntryAsync(
-                cap.CompanyId, item.ItemId, item.WarehouseId.Value, DateTime.UtcNow,
+                cap.CompanyId, item.ItemId, item.WarehouseId.Value, cap.PostingDate,
                 item.Qty, item.Rate, "AssetCapitalization", cap.Id, tenantId);
             var restoredValue = sle.BalanceValue - before.Value;
 

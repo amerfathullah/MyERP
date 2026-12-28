@@ -159,6 +159,11 @@ public class AssetLifecycleManager : DomainService
         if (adjustment.DifferenceAmount == 0)
             return null;
 
+        if (adjustment.DifferenceAccountId == Guid.Empty)
+            throw new BusinessException(MyERPDomainErrorCodes.AssetValueAdjustmentAccountMissing)
+                .WithData("assetName", asset.AssetName)
+                .WithData("accountField", "DifferenceAccountId");
+
         var category = asset.AssetCategoryId.HasValue
             ? (await _categoryRepository.WithDetailsAsync(c => c.Accounts))
                 .FirstOrDefault(c => c.Id == asset.AssetCategoryId.Value)

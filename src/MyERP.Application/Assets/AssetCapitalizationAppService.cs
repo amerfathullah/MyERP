@@ -118,7 +118,7 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
             input.TargetAssetId,
             CurrentTenant.Id)
         {
-            TargetAssetName = input.TargetAssetName,
+            TargetAssetName = string.IsNullOrWhiteSpace(input.TargetAssetName) ? targetAsset.AssetName : input.TargetAssetName,
         };
 
         if (input.StockItems != null)
@@ -286,9 +286,16 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
         // saw them as empty and threw DocumentMustHaveItems for every capitalization, regardless of
         // its real content. Submitting one had never actually worked.
         var cap = (await _repository.WithDetailsAsync(c => c.ConsumedAssets)).First(c => c.Id == id);
+        if (cap.Status != AssetCapitalizationStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         if (!cap.StockItems.Any() && !cap.ServiceItems.Any() && !cap.ConsumedAssets.Any())
         {
             throw new BusinessException(MyERPDomainErrorCodes.DocumentMustHaveItems);
+        }
+
+        if (_postingOrchestrator != null)
+        {
+            await _postingOrchestrator.ValidatePostingPeriodAsync(cap.CompanyId, cap.PostingDate, "AssetCapitalization");
         }
 
         cap.Submit();
@@ -353,10 +360,20 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
     [Authorize(MyERPPermissions.AssetCapitalizations.Edit)]
     public async Task<AssetCapitalizationDto> CancelAsync(Guid id)
     {
-        var cap = (await _repository.WithDetailsAsync(c => c.ConsumedAssets, c => c.StockItems)).First(c => c.Id == id);
+        // StockItems is a computed view over _items (configured with AutoInclude and Ignored in EF Core);
+        // passing it to WithDetailsAsync throws InvalidOperationException on EF Core.
+        var cap = (await _repository.WithDetailsAsync(c => c.ConsumedAssets)).First(c => c.Id == id);
+        if (cap.Status != AssetCapitalizationStatus.Submitted)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        if (_postingOrchestrator != null)
+        {
+            await _postingOrchestrator.ValidatePostingPeriodAsync(cap.CompanyId, cap.PostingDate, "AssetCapitalization");
+        }
+
         cap.Cancel();
 
-        if (cap.JournalEntryId.HasValue)
+        if (cap.JournalEntryId.HasValue && _postingOrchestrator != null)
         {
             await _postingOrchestrator.ReverseGlForJournalEntryAsync(cap.JournalEntryId.Value);
         }

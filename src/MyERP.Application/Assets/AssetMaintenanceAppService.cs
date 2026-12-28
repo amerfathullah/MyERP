@@ -99,13 +99,16 @@ public class AssetMaintenanceAppService :
         var asset = await _assetRepository.GetAsync(input.AssetId);
         var (teamMemberNames, teamMemberEmployeeIds) = await GetTeamMembersAsync(input.MaintenanceTeamId);
 
+        var resolvedAssetName = string.IsNullOrWhiteSpace(input.AssetName) ? asset.AssetName : input.AssetName;
+        var resolvedItemId = input.ItemId ?? asset.ItemId;
+
         var entity = new AssetMaintenance(
             GuidGenerator.Create(),
             input.CompanyId,
             input.AssetId)
         {
-            AssetName = input.AssetName,
-            ItemId = input.ItemId,
+            AssetName = resolvedAssetName,
+            ItemId = resolvedItemId,
             ItemCode = input.ItemCode,
             ItemName = input.ItemName,
             MaintenanceManagerId = input.MaintenanceManagerId,
@@ -150,8 +153,8 @@ public class AssetMaintenanceAppService :
                 task.NextDueDate!.Value,
                 task.Periodicity)
             {
-                AssetName = input.AssetName,
-                ItemId = input.ItemId,
+                AssetName = resolvedAssetName,
+                ItemId = resolvedItemId,
                 ItemCode = input.ItemCode,
                 ItemName = input.ItemName,
                 MaintenanceType = task.MaintenanceType,
@@ -191,11 +194,11 @@ public class AssetMaintenanceAppService :
         var teamId = input.MaintenanceTeamId ?? entity.MaintenanceTeamId;
         var (teamMemberNames, teamMemberEmployeeIds) = await GetTeamMembersAsync(teamId);
 
-        entity.AssetName = input.AssetName;
-        entity.ItemId = input.ItemId;
-        entity.ItemCode = input.ItemCode;
-        entity.ItemName = input.ItemName;
-        entity.MaintenanceManagerId = input.MaintenanceManagerId;
+        entity.AssetName = string.IsNullOrWhiteSpace(input.AssetName) ? (entity.AssetName ?? asset.AssetName) : input.AssetName;
+        entity.ItemId = input.ItemId ?? entity.ItemId ?? asset.ItemId;
+        entity.ItemCode = input.ItemCode ?? entity.ItemCode;
+        entity.ItemName = input.ItemName ?? entity.ItemName;
+        entity.MaintenanceManagerId = input.MaintenanceManagerId ?? entity.MaintenanceManagerId;
         entity.MaintenanceManagerName = input.MaintenanceManagerName;
         entity.MaintenanceTeamId = input.MaintenanceTeamId;
         entity.MaintenanceTeamName = input.MaintenanceTeamName;
@@ -325,10 +328,10 @@ public class AssetMaintenanceAppService :
                         newTask.NextDueDate.Value,
                         newTask.Periodicity)
                     {
-                        AssetName = input.AssetName,
-                        ItemId = input.ItemId,
-                        ItemCode = input.ItemCode,
-                        ItemName = input.ItemName,
+                        AssetName = entity.AssetName,
+                        ItemId = entity.ItemId,
+                        ItemCode = entity.ItemCode,
+                        ItemName = entity.ItemName,
                         MaintenanceType = newTask.MaintenanceType,
                         AssignToEmployeeId = newTask.AssignToEmployeeId,
                         AssignTo = newTask.AssignTo,

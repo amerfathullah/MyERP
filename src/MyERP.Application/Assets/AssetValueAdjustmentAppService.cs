@@ -48,13 +48,31 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
                 .Skip(input.SkipCount)
                 .Take(input.MaxResultCount));
 
-        return new PagedResultDto<AssetValueAdjustmentDto>(totalCount, items.Select(_mapper.Map).ToList());
+        var dtos = items.Select(_mapper.Map).ToList();
+        var assetIds = dtos.Select(d => d.AssetId).Distinct().ToList();
+        if (assetIds.Count > 0)
+        {
+            var assets = await _assetRepository.GetListAsync(a => assetIds.Contains(a.Id));
+            var nameMap = assets.ToDictionary(a => a.Id, a => a.AssetName);
+            foreach (var dto in dtos)
+            {
+                if (nameMap.TryGetValue(dto.AssetId, out var name))
+                {
+                    dto.AssetName = name;
+                }
+            }
+        }
+
+        return new PagedResultDto<AssetValueAdjustmentDto>(totalCount, dtos);
     }
 
     public async Task<AssetValueAdjustmentDto> GetAsync(Guid id)
     {
         var adj = await _repository.GetAsync(id);
-        return _mapper.Map(adj);
+        var dto = _mapper.Map(adj);
+        var asset = await _assetRepository.FindAsync(adj.AssetId);
+        dto.AssetName = asset?.AssetName;
+        return dto;
     }
 
     [Authorize(MyERPPermissions.AssetValueAdjustments.Create)]
@@ -62,6 +80,7 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
     {
         var asset = await GetAssetWithDepreciationDetailsAsync(input.AssetId);
         ValidateAssetForAdjustment(asset, input.CompanyId);
+        ValidateDate(asset, input.Date, input.FinanceBookId);
         ValidateFinanceBook(asset, input.FinanceBookId);
         await ValidateDueDepreciationIsPostedAsync(asset, input.Date, input.FinanceBookId);
 
@@ -70,8 +89,8 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
             ? input.CostCenterId
             : asset.CostCenterId;
 
-        await ValidateDifferenceAccountAsync(input.CompanyId, input.DifferenceAccountId);
         await ValidateCostCenterAsync(input.CompanyId, effectiveCostCenterId);
+        await ValidateDifferenceAccountAsync(input.CompanyId, input.DifferenceAccountId);
 
         // Per ERPNext PR #71724: deduct unposted due depreciation when computing current asset value
         var dueDepreciation = AssetLifecycleManager
@@ -99,7 +118,9 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
         };
 
         await _repository.InsertAsync(adj);
-        return _mapper.Map(adj);
+        var dto = _mapper.Map(adj);
+        dto.AssetName = asset.AssetName;
+        return dto;
     }
 
     [Authorize(MyERPPermissions.AssetValueAdjustments.Edit)]
@@ -111,6 +132,7 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
 
         var asset = await GetAssetWithDepreciationDetailsAsync(input.AssetId);
         ValidateAssetForAdjustment(asset, adj.CompanyId);
+        ValidateDate(asset, input.Date, input.FinanceBookId);
         ValidateFinanceBook(asset, input.FinanceBookId);
         await ValidateDueDepreciationIsPostedAsync(asset, input.Date, input.FinanceBookId);
 
@@ -119,8 +141,8 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
             ? input.CostCenterId
             : asset.CostCenterId;
 
-        await ValidateDifferenceAccountAsync(adj.CompanyId, input.DifferenceAccountId);
         await ValidateCostCenterAsync(adj.CompanyId, effectiveCostCenterId);
+        await ValidateDifferenceAccountAsync(adj.CompanyId, input.DifferenceAccountId);
 
         adj.Date = input.Date;
         adj.UpdateValues(input.CurrentAssetValue, input.NewAssetValue);
@@ -130,7 +152,9 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
         adj.Notes = input.Notes;
 
         await _repository.UpdateAsync(adj);
-        return _mapper.Map(adj);
+        var dto = _mapper.Map(adj);
+        dto.AssetName = asset.AssetName;
+        return dto;
     }
 
     [Authorize(MyERPPermissions.AssetValueAdjustments.Delete)]
@@ -149,12 +173,20 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
         var adj = await _repository.GetAsync(id);
         var asset = await GetAssetWithDepreciationDetailsAsync(adj.AssetId);
         ValidateAssetForAdjustment(asset, adj.CompanyId);
+        ValidateDate(asset, adj.Date, adj.FinanceBookId);
         ValidateFinanceBook(asset, adj.FinanceBookId);
 
         // Per ERPNext PR #71727: inherit missing cost center from Asset before posting
         if (!adj.CostCenterId.HasValue || adj.CostCenterId.Value == Guid.Empty)
         {
             adj.CostCenterId = asset.CostCenterId;
+        }
+
+        await ValidateCostCenterAsync(adj.CompanyId, adj.CostCenterId);
+        await ValidateDifferenceAccountAsync(adj.CompanyId, adj.DifferenceAccountId);
+        if (_postingOrchestrator != null)
+        {
+            await _postingOrchestrator.ValidatePostingPeriodAsync(adj.CompanyId, adj.Date, "AssetValueAdjustment");
         }
 
         // Per ERPNext PR #71724: post due depreciation entries on submit (or throw if manual booking / still unposted)
@@ -190,7 +222,9 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
 
         await _activityRepository.InsertAsync(activity);
         await _repository.UpdateAsync(adj);
-        return _mapper.Map(adj);
+        var dto = _mapper.Map(adj);
+        dto.AssetName = asset.AssetName;
+        return dto;
     }
 
     [Authorize(MyERPPermissions.AssetValueAdjustments.Edit)]
@@ -214,9 +248,14 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
                 .WithData("detail", $"Cannot cancel Asset Value Adjustment because Asset {asset.AssetNumber} was split after this adjustment.");
         }
 
+        if (_postingOrchestrator != null)
+        {
+            await _postingOrchestrator.ValidatePostingPeriodAsync(adj.CompanyId, adj.Date, "AssetValueAdjustment");
+        }
+
         adj.Cancel();
 
-        if (adj.JournalEntryId.HasValue)
+        if (adj.JournalEntryId.HasValue && _postingOrchestrator != null)
         {
             await _postingOrchestrator.ReverseGlForJournalEntryAsync(adj.JournalEntryId.Value);
         }
@@ -237,7 +276,9 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
 
         await _activityRepository.InsertAsync(activity);
         await _repository.UpdateAsync(adj);
-        return _mapper.Map(adj);
+        var dto = _mapper.Map(adj);
+        dto.AssetName = asset.AssetName;
+        return dto;
     }
 
     private async Task<Asset> GetAssetWithDepreciationDetailsAsync(Guid assetId)
@@ -333,9 +374,40 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
         }
     }
 
+    /// <summary>
+    /// Per ERPNext asset_value_adjustment.py validate_date: adjustment date cannot precede the
+    /// asset's purchase date or the last booked depreciation entry for the selected finance book.
+    /// </summary>
+    private static void ValidateDate(Asset asset, DateTime adjustmentDate, Guid? financeBookId)
+    {
+        if (adjustmentDate.Date < asset.PurchaseDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("title", "Incorrect Date")
+                .WithData("detail", $"Asset Value Adjustment cannot be posted before Asset's purchase date {asset.PurchaseDate:yyyy-MM-dd}.");
+        }
+
+        var lastBookedDate = asset.DepreciationSchedule
+            .Where(s => s.IsBooked && (!financeBookId.HasValue || s.FinanceBookId == financeBookId.Value))
+            .Select(s => (DateTime?)s.ScheduleDate)
+            .Max();
+        if (lastBookedDate.HasValue && adjustmentDate.Date < lastBookedDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("title", "Incorrect Date")
+                .WithData("detail", $"Asset Value Adjustment cannot be posted before the last depreciation entry dated {lastBookedDate.Value:yyyy-MM-dd}.");
+        }
+    }
+
     private async Task ValidateDifferenceAccountAsync(Guid companyId, Guid? differenceAccountId)
     {
-        if (!differenceAccountId.HasValue || differenceAccountId.Value == Guid.Empty || LazyServiceProvider == null)
+        if (!differenceAccountId.HasValue || differenceAccountId.Value == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Difference Account is required for Asset Value Adjustment.");
+        }
+
+        if (LazyServiceProvider == null)
             return;
 
         var accountRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.Account, Guid>>();

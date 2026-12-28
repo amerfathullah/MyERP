@@ -113,10 +113,11 @@ public class AssetMovementAppService : ApplicationService, IAssetMovementAppServ
         }
         else if (input.AssetId.HasValue)
         {
+            var asset = await _assetRepository.FindAsync(input.AssetId.Value);
             am.AddItem(
                 GuidGenerator.Create(),
                 input.AssetId.Value,
-                null,
+                asset?.AssetName,
                 sourceLocationName,
                 targetLocationName,
                 input.SourceEmployeeId,
@@ -229,9 +230,44 @@ public class AssetMovementAppService : ApplicationService, IAssetMovementAppServ
                     .WithData("status", asset.Status.ToString());
             }
 
-            if (item.SourceLocationId.HasValue && item.TargetLocationId.HasValue &&
-                item.SourceLocationId == item.TargetLocationId &&
-                item.FromEmployeeId == item.ToEmployeeId)
+            // Per ERPNext asset_movement.py validate_location / validate_employee:
+            // enforce required target location and/or custodian per movement purpose so Submit never
+            // silently wipes an asset's Location or CustodianEmployeeId to null.
+            var hasTargetLocation = item.TargetLocationId.HasValue || !string.IsNullOrWhiteSpace(item.TargetLocation);
+            if (am.Purpose is AssetMovementPurpose.Transfer or AssetMovementPurpose.TransferAndIssue)
+            {
+                if (!item.SourceLocationId.HasValue && string.IsNullOrWhiteSpace(item.SourceLocation)
+                    && (asset.LocationId.HasValue || !string.IsNullOrWhiteSpace(asset.Location)))
+                {
+                    item.SourceLocationId = asset.LocationId;
+                    item.SourceLocation = asset.Location;
+                }
+
+                if (!hasTargetLocation)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Target Location is required for transferring Asset '{asset.AssetName}'.");
+                }
+            }
+            else if (am.Purpose == AssetMovementPurpose.Receipt && !hasTargetLocation)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Target Location is required while receiving Asset '{asset.AssetName}'.");
+            }
+
+            if (am.Purpose is AssetMovementPurpose.Issue or AssetMovementPurpose.TransferAndIssue
+                && !item.ToEmployeeId.HasValue)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Employee is required while issuing Asset '{asset.AssetName}'.");
+            }
+
+            var sameLocation = (item.SourceLocationId.HasValue && item.TargetLocationId.HasValue && item.SourceLocationId == item.TargetLocationId)
+                || (!item.SourceLocationId.HasValue && !item.TargetLocationId.HasValue
+                    && !string.IsNullOrWhiteSpace(item.SourceLocation) && !string.IsNullOrWhiteSpace(item.TargetLocation)
+                    && string.Equals(item.SourceLocation, item.TargetLocation, StringComparison.OrdinalIgnoreCase));
+
+            if (sameLocation && item.FromEmployeeId == item.ToEmployeeId)
             {
                 throw new BusinessException(MyERPDomainErrorCodes.AssetMovementSameLocationAndCustodian)
                     .WithData("assetName", asset.AssetName);
@@ -292,9 +328,11 @@ public class AssetMovementAppService : ApplicationService, IAssetMovementAppServ
                 Guid? previousCustodian = null;
                 Guid? changedCustodian = null;
 
-                // Location update (Receipt, Transfer, TransferAndIssue, or explicit target location)
-                if (am.Purpose is AssetMovementPurpose.Receipt or AssetMovementPurpose.Transfer or AssetMovementPurpose.TransferAndIssue
-                    || item.TargetLocationId.HasValue || !string.IsNullOrWhiteSpace(item.TargetLocation))
+                // Location update: per ERPNext update_asset_location_and_custodian, only update when
+                // a target location is actually specified so asset.Location is never wiped to null.
+                var hasTargetLocation = item.TargetLocationId.HasValue || !string.IsNullOrWhiteSpace(item.TargetLocation);
+                if (hasTargetLocation && (am.Purpose is AssetMovementPurpose.Receipt or AssetMovementPurpose.Transfer or AssetMovementPurpose.TransferAndIssue
+                    || item.TargetLocationId.HasValue || !string.IsNullOrWhiteSpace(item.TargetLocation)))
                 {
                     if (item.TargetLocationId != asset.LocationId || item.TargetLocation != asset.Location)
                     {
@@ -305,8 +343,10 @@ public class AssetMovementAppService : ApplicationService, IAssetMovementAppServ
                     }
                 }
 
-                // Custodian update (Issue, Receipt, TransferAndIssue, or row with employee)
-                if (am.Purpose is AssetMovementPurpose.Issue or AssetMovementPurpose.Receipt or AssetMovementPurpose.TransferAndIssue
+                // Custodian update: Issue / TransferAndIssue require ToEmployeeId; Receipt with null ToEmployeeId
+                // clears custodian ("Asset returned by Employee"); Transfer only updates if explicitly specified.
+                if ((am.Purpose is AssetMovementPurpose.Issue or AssetMovementPurpose.TransferAndIssue && item.ToEmployeeId.HasValue)
+                    || am.Purpose == AssetMovementPurpose.Receipt
                     || item.ToEmployeeId.HasValue)
                 {
                     if (item.ToEmployeeId != asset.CustodianEmployeeId)
