@@ -1,5 +1,6 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -16,10 +17,27 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 @Component({
   selector: 'app-subcontracting-list',
   standalone: true,
-  imports: [PaginationComponent, CommonModule, RouterModule, PageModule, LocalizationPipe, LoadingOverlayComponent, StatusBadgeComponent],
+  imports: [PaginationComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, LoadingOverlayComponent, StatusBadgeComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::SubcontractingOrders' | abpLocalization">
+      <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+          <select class="form-select form-select-sm" style="width: 190px;" [(ngModel)]="statusFilter" (change)="onStatusChange()">
+            <option value="">{{ '::AllStatuses' | abpLocalization }}</option>
+            <option value="0">{{ '::Draft' | abpLocalization }}</option>
+            <option value="1">{{ '::Open' | abpLocalization }}</option>
+            <option value="2">{{ '::PartiallyReceived' | abpLocalization }}</option>
+            <option value="3">{{ '::Completed' | abpLocalization }}</option>
+            <option value="4">{{ '::Closed' | abpLocalization }}</option>
+            <option value="5">{{ '::Cancelled' | abpLocalization }}</option>
+          </select>
+          <span class="text-muted small">{{ totalCount }} {{ '::Results' | abpLocalization }}</span>
+        </div>
+        <button class="btn btn-primary btn-sm" routerLink="/purchasing/subcontracting/new">
+          <i class="fa fa-plus me-1"></i>{{ '::NewSubcontractingOrder' | abpLocalization }}
+        </button>
+      </div>
       @if (isLoading) { <app-loading-overlay /> }
       @if (!isLoading && orders.length === 0) {
         <div class="text-center py-5">
@@ -40,9 +58,9 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
               @for (o of orders; track o.id) {
                 <tr>
                   <td><a [routerLink]="['/purchasing/subcontracting', o.id]">{{ o.orderNumber ?? '—' }}</a></td>
-                  <td>{{ supplierNames()[o.supplierId ?? ''] || o.supplierId || '—' }}</td>
+                  <td>{{ o.supplierName || supplierNames()[o.supplierId ?? ''] || o.supplierId || '—' }}</td>
                   <td>{{ o.orderDate | date:'dd/MM/yyyy' }}</td>
-                  <td class="text-end fw-bold">{{ o.grandTotal }}</td>
+                  <td class="text-end fw-bold font-monospace">{{ o.grandTotal | number:'1.2-2' }}</td>
                   <td><app-status-badge [status]="getStatus(o.status)"></app-status-badge></td>
                 </tr>
               }
@@ -61,6 +79,7 @@ export class SubcontractingListComponent implements OnInit {
   orders: SubcontractingOrderDto[] = [];
   isLoading = false;
   totalCount = 0;
+  statusFilter = '';
   supplierNames = signal<Record<string, string>>({});
 
   currentPage = 0;
@@ -77,11 +96,17 @@ export class SubcontractingListComponent implements OnInit {
 
   load(): void {
     this.isLoading = true;
-    this.service.getOrderList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize })
+    this.service.getOrderList({
+      skipCount: this.currentPage * this.pageSize,
+      maxResultCount: this.pageSize,
+      status: this.statusFilter !== '' ? Number(this.statusFilter) as any : undefined,
+    })
       .subscribe({ next: (r) => { this.orders = r.items ?? []; this.totalCount = r.totalCount ?? 0; this.isLoading = false; }, error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); } });
   }
 
-  getStatus(s: number | undefined): string { return ['Draft', 'Open', 'Partial', 'Completed', 'Closed', 'Cancelled'][s ?? 0] ?? 'Draft'; }
+  onStatusChange(): void { this.currentPage = 0; this.load(); }
+
+  getStatus(s: number | undefined): string { return ['Draft', 'Open', 'Partially Received', 'Completed', 'Closed', 'Cancelled'][s ?? 0] ?? 'Draft'; }
 
   onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.load(); }
 }

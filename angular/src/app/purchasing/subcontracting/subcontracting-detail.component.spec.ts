@@ -124,6 +124,13 @@ describe('SubcontractingDetailComponent Order Summary', () => {
     expect(comp.returnItems()[0].returnQty).toBe(2);
     expect(comp.returnItems()[0].returnQtyFromRejectedWarehouse).toBe(true);
     expect(comp.returnItems()[0].warehouseId).toBe('rej-1');
+
+    // Unchecking restores original accepted warehouseId ('wh-1') instead of leaving 'rej-1'
+    comp.toggleReturnFromRejectedWarehouse(false);
+    expect(comp.returnFromRejectedWarehouse()).toBe(false);
+    expect(comp.returnItems()[0].returnQty).toBe(8);
+    expect(comp.returnItems()[0].returnQtyFromRejectedWarehouse).toBe(false);
+    expect(comp.returnItems()[0].warehouseId).toBe('wh-1');
   });
 
   it('scopes receipt warehouses to non-group warehouses of the subcontracting order company', () => {
@@ -276,5 +283,41 @@ describe('SubcontractingDetailComponent Order Summary', () => {
     expect(serviceMock.cancelReceipt).toHaveBeenCalledWith('scr-1');
     expect(toaster.success).toHaveBeenCalledWith('::SuccessfullyCancelled');
     expect(serviceMock.getOrder).toHaveBeenCalledTimes(2);
+  });
+
+  it('hides Cancel action on Completed (3) and Closed (4) orders and confirms Close/Reopen with toasts', () => {
+    const completed = createWith({ id: 'sub-1', status: 3, items: [] });
+    expect(completed.comp.getActions().map(a => a.name)).not.toContain('cancel');
+
+    const closed = createWith({ id: 'sub-1', status: 4, items: [] }, {
+      reopenOrder: vi.fn().mockReturnValue(of({})),
+    });
+    expect(closed.comp.getActions().map(a => a.name)).toEqual(['reopen']);
+    closed.comp.onAction('reopen');
+    expect(closed.serviceMock.reopenOrder).toHaveBeenCalledWith('sub-1');
+    expect(closed.toaster.success).toHaveBeenCalledWith('::SuccessfullyReopened');
+
+    const open = createWith({ id: 'sub-1', status: 1, items: [] }, {
+      closeOrder: vi.fn().mockReturnValue(of({})),
+    });
+    open.comp.onAction('close');
+    expect(open.serviceMock.closeOrder).toHaveBeenCalledWith('sub-1');
+    expect(open.toaster.success).toHaveBeenCalledWith('::SuccessfullyClosed');
+  });
+
+  it('sets loadError and toasts when initial getOrder fails and resolves supplied item name', () => {
+    const { comp, toaster } = createWith({ id: 'sub-1', status: 1, items: [] }, {
+      getOrder: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Order missing' } } }))),
+    });
+    expect(comp.loadError()).toBe('Order missing');
+    expect(toaster.error).toHaveBeenCalledWith('Order missing');
+
+    const loaded = createWith({
+      id: 'sub-1',
+      status: 1,
+      items: [],
+      suppliedItems: [{ itemId: 'rm-1', itemName: 'Copper Wire' }],
+    });
+    expect(loaded.comp.getSuppliedItemName('rm-1')).toBe('Copper Wire');
   });
 });

@@ -28,7 +28,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
     <app-breadcrumb />
     <abp-page [title]="order()?.orderNumber ?? 'Subcontracting Order'">
       @if (!order()) {
-        <div class="text-center py-5"><i class="fa fa-spinner fa-spin fa-2x"></i></div>
+        @if (loadError()) {
+          <div class="alert alert-danger">{{ loadError() }}</div>
+        } @else {
+          <div class="text-center py-5"><i class="fa fa-spinner fa-spin fa-2x"></i></div>
+        }
       } @else {
         <div class="row mb-3">
           <div class="col-md-8">
@@ -370,7 +374,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   <tbody>
                     @for (sre of heldStockReservations; track sre.id) {
                       <tr>
-                        <td>{{ sre.itemId }}</td>
+                        <td>{{ getSuppliedItemName(sre.itemId) }}</td>
                         <td class="text-end">{{ sre.reservedQty | number:'1.2-2' }}</td>
                         <td class="text-end fw-bold">{{ getHeldQty(sre) | number:'1.2-2' }}</td>
                         <td class="text-end">
@@ -405,6 +409,7 @@ export class SubcontractingDetailComponent implements OnInit {
   private companyContext = inject(CompanyContextService, { optional: true });
   private permissionService = inject(PermissionService, { optional: true });
   order = signal<SubcontractingOrderDto | null>(null);
+  loadError = signal<string | null>(null);
   orderSummary = signal<SubcontractingOrderSummaryDto | null>(null);
   stockReservations = signal<StockReservationEntryDto[]>([]);
   showUnreserveModal = signal(false);
@@ -429,15 +434,23 @@ export class SubcontractingDetailComponent implements OnInit {
   showReturnDialog = signal(false);
   returnAgainst = signal<any>(null);
   returnFromRejectedWarehouse = signal(false);
-  returnItems = signal<{ itemId: string; itemName: string; qty: number; rejectedQty: number; rate: number; returnQty: number; warehouseId?: string; rejectedWarehouseId?: string; returnQtyFromRejectedWarehouse?: boolean }[]>([]);
+  returnItems = signal<{ itemId: string; itemName: string; qty: number; rejectedQty: number; rate: number; returnQty: number; acceptedWarehouseId?: string; warehouseId?: string; rejectedWarehouseId?: string; returnQtyFromRejectedWarehouse?: boolean }[]>([]);
   isReturning = signal(false);
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
-      this.service.getOrder(id).subscribe(o => {
-        this.setOrder(o);
-        this.refreshWarehouses();
+      this.service.getOrder(id).subscribe({
+        next: o => {
+          this.loadError.set(null);
+          this.setOrder(o);
+          this.refreshWarehouses();
+        },
+        error: (err: any) => {
+          const msg = extractAbpErrorMessage(err, '::FailedToLoad');
+          this.loadError.set(msg);
+          this.toaster.error(msg);
+        },
       });
       this.loadOrderSummary(id);
       this.loadReceipts(id);
@@ -490,6 +503,14 @@ export class SubcontractingDetailComponent implements OnInit {
   getWarehouseName(id?: string | null): string {
     if (!id) return '—';
     return this.allWarehouses.find((w: any) => w.id === id)?.name ?? id;
+  }
+
+  getSuppliedItemName(itemId?: string | null): string {
+    if (!itemId) return '—';
+    const supplied = (this.order()?.suppliedItems ?? []).find(s => s.itemId === itemId);
+    if (supplied?.itemName) return supplied.itemName;
+    const fg = (this.order()?.items ?? []).find(i => i.itemId === itemId);
+    return fg?.itemName || itemId;
   }
 
   get materialTransferStatusKey(): string {
@@ -658,7 +679,7 @@ export class SubcontractingDetailComponent implements OnInit {
       ...i,
       returnQtyFromRejectedWarehouse: effective,
       returnQty: effective ? i.rejectedQty : i.qty,
-      warehouseId: effective ? (i.rejectedWarehouseId || i.warehouseId) : i.warehouseId,
+      warehouseId: effective ? (i.rejectedWarehouseId || i.acceptedWarehouseId) : i.acceptedWarehouseId,
     })));
   }
 
@@ -675,6 +696,7 @@ export class SubcontractingDetailComponent implements OnInit {
         rejectedQty: i.rejectedQty ?? 0,
         rate: i.rate,
         returnQty: i.qty,
+        acceptedWarehouseId: i.warehouseId ?? '',
         warehouseId: i.warehouseId ?? '',
         rejectedWarehouseId: i.rejectedWarehouseId ?? '',
         returnQtyFromRejectedWarehouse: false,
@@ -740,17 +762,20 @@ export class SubcontractingDetailComponent implements OnInit {
     if (this.canUnreserveStock) actions.push({ name: 'unreserveStock', label: '::UnreserveStock', icon: 'ban', color: 'warning' });
     if (s === 1 || s === 2) actions.push({ name: 'close', label: '::Close', icon: 'lock', color: 'dark' });
     if (s === 4) actions.push({ name: 'reopen', label: '::Reopen', icon: 'lock-open', color: 'warning' });
-    if (s !== 0 && s !== 5) actions.push({ name: 'cancel', label: '::Cancel', icon: 'ban', color: 'danger' });
+    if (s === 1 || s === 2) actions.push({ name: 'cancel', label: '::Cancel', icon: 'ban', color: 'danger' });
     return actions;
   }
 
   onAction(name: string): void {
     const id = this.order()!.id!;
-    const reload = () => this.reloadOrder(id);
+    const reload = (successKey?: string) => () => {
+      if (successKey) this.toaster.success(successKey);
+      this.reloadOrder(id);
+    };
     const onErr = (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
     switch (name) {
       case 'submit': {
-        const submit = () => this.service.submitOrder(id).subscribe({ next: reload, error: onErr });
+        const submit = () => this.service.submitOrder(id).subscribe({ next: reload('::SuccessfullySubmitted'), error: onErr });
         // Submit what is on screen, not the warehouses saved earlier
         if (this.warehousesChanged) this.saveWarehouses(submit);
         else submit();
@@ -759,10 +784,14 @@ export class SubcontractingDetailComponent implements OnInit {
       case 'transferMaterials': this.createRmTransfer(id); break;
       case 'receiveFinishedGoods': this.openReceiptDialog(); break;
       case 'unreserveStock': this.openUnreserveModal(); break;
-      case 'close': this.service.closeOrder(id).subscribe({ next: reload, error: onErr }); break;
-      case 'reopen': this.service.reopenOrder(id).subscribe({ next: reload, error: onErr }); break;
+      case 'close': this.confirmation.warn('::CloseConfirmation', '::AreYouSure').subscribe(s => {
+        if (s === Confirmation.Status.confirm) this.service.closeOrder(id).subscribe({ next: reload('::SuccessfullyClosed'), error: onErr });
+      }); break;
+      case 'reopen': this.confirmation.warn('::ReopenConfirmation', '::AreYouSure').subscribe(s => {
+        if (s === Confirmation.Status.confirm) this.service.reopenOrder(id).subscribe({ next: reload('::SuccessfullyReopened'), error: onErr });
+      }); break;
       case 'cancel': this.confirmation.warn('::CancelConfirmationMessage', '::Confirm').subscribe(s => {
-        if (s === Confirmation.Status.confirm) this.service.cancelOrder(id).subscribe({ next: reload, error: onErr });
+        if (s === Confirmation.Status.confirm) this.service.cancelOrder(id).subscribe({ next: reload('::SuccessfullyCancelled'), error: onErr });
       }); break;
     }
   }

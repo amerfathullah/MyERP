@@ -414,6 +414,29 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                 .WithData("dependent", "SubcontractingReceipt");
         }
 
+        // Guard: cannot cancel Subcontracting Order while submitted/posted RM transfer Stock Entries exist
+        var seRepo = LazyServiceProvider.LazyGetService<IRepository<StockEntry, Guid>>();
+        if (seRepo != null)
+        {
+            var seQuery = await seRepo.GetQueryableAsync();
+            var hasActiveTransfer = seQuery.Any(se =>
+                se.SubcontractingOrderId == sco.Id
+                && (se.Status == Core.DocumentStatus.Submitted || se.Status == Core.DocumentStatus.Posted));
+            if (hasActiveTransfer)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CannotCancelWithSubmittedDependents)
+                    .WithData("documentType", "SubcontractingOrder")
+                    .WithData("dependent", "StockEntry");
+            }
+        }
+
+        if (sco.Status == SubcontractingOrderStatus.Completed)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "SubcontractingOrder")
+                .WithData("status", sco.Status.ToString());
+        }
+
         var previousStatus = sco.Status.ToString();
         sco.Cancel();
         await _scoRepository.UpdateAsync(sco);
@@ -986,6 +1009,15 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         // Per ERPNext PR #70601: ensure BOM secondary items are populated with accounting defaults and validated before submit
         await PopulateMissingBomSecondaryItemsAsync(scr, null);
 
+        // Validate posting period and stock frozen date before mutating receipt/stock/SCO
+        var postingOrchestrator = LazyServiceProvider
+            .LazyGetRequiredService<MyERP.Accounting.DomainServices.DocumentPostingOrchestrator>();
+        await postingOrchestrator.ValidatePostingPeriodAsync(scr.CompanyId, scr.PostingDate, "SubcontractingReceipt");
+
+        var receiptPostingService = LazyServiceProvider
+            .LazyGetRequiredService<MyERP.Purchasing.DomainServices.SubcontractingReceiptPostingService>();
+        await receiptPostingService.ValidateStockFrozenDateAsync(scr.CompanyId, scr.PostingDate);
+
         // Validate receipt against SCO (qty caps, status guard) via domain service
         var scManager = LazyServiceProvider.LazyGetRequiredService<MyERP.Purchasing.DomainServices.SubcontractingManager>();
         await scManager.ValidateReceiptAgainstOrderAsync(scr);
@@ -1105,15 +1137,32 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                 .WithData("detail", $"Subcontracting Order {sco.OrderNumber} is closed. Reopen it before cancelling its receipt.");
         }
 
+        MyERP.Accounting.DomainServices.DocumentPostingOrchestrator? cancelPostingOrchestrator = null;
+        MyERP.Purchasing.DomainServices.SubcontractingReceiptPostingService? cancelReceiptPostingService = null;
+        if (previousStatus == SubcontractingReceiptStatus.Submitted)
+        {
+            cancelPostingOrchestrator = LazyServiceProvider
+                .LazyGetRequiredService<MyERP.Accounting.DomainServices.DocumentPostingOrchestrator>();
+            await cancelPostingOrchestrator.ValidatePostingPeriodAsync(scr.CompanyId, scr.PostingDate, "SubcontractingReceipt");
+
+            cancelReceiptPostingService = LazyServiceProvider
+                .LazyGetRequiredService<MyERP.Purchasing.DomainServices.SubcontractingReceiptPostingService>();
+            await cancelReceiptPostingService.ValidateStockFrozenDateAsync(scr.CompanyId, scr.PostingDate);
+
+            var repostGuard = LazyServiceProvider.LazyGetService<StockRepostGuardService>();
+            if (repostGuard != null)
+            {
+                await repostGuard.ValidateCanCancelVoucherAsync("SubcontractingReceipt", scr.Id);
+            }
+        }
+
         scr.Cancel();
 
         // A draft never touched stock, GL or the order.
         if (previousStatus == SubcontractingReceiptStatus.Submitted)
         {
             var reservedBefore = MyERP.Purchasing.DomainServices.SubcontractingRmTransferService.SnapshotReservedQty(sco);
-            await LazyServiceProvider
-                .LazyGetRequiredService<MyERP.Purchasing.DomainServices.SubcontractingReceiptPostingService>()
-                .ReverseAsync(scr, sco);
+            await cancelReceiptPostingService!.ReverseAsync(scr, sco);
 
             var scManager = LazyServiceProvider.LazyGetRequiredService<MyERP.Purchasing.DomainServices.SubcontractingManager>();
             await scManager.UpdateOrderOnReceiptAsync(scr, reverse: true);
@@ -1122,8 +1171,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                 .ApplyReservedQtyChangeAsync(sco, reservedBefore);
             await _scoRepository.UpdateAsync(sco);
 
-            var postingOrchestrator = LazyServiceProvider.LazyGetRequiredService<MyERP.Accounting.DomainServices.DocumentPostingOrchestrator>();
-            await postingOrchestrator.ReverseGlForDocumentAsync("SubcontractingReceipt", scr.Id);
+            await cancelPostingOrchestrator!.ReverseGlForDocumentAsync("SubcontractingReceipt", scr.Id);
         }
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();

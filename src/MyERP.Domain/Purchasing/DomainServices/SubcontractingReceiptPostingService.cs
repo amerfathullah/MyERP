@@ -54,6 +54,8 @@ public class SubcontractingReceiptPostingService : DomainService
         SubcontractingOrder order,
         IReadOnlyList<SubcontractingRmConsumption> consumptions)
     {
+        await ValidateStockFrozenDateAsync(receipt.CompanyId, receipt.PostingDate);
+
         var consumed = await PostRawMaterialsAsync(receipt, order, consumptions);
         var finishedRows = receipt.Items.Where(i => !SubcontractingManager.IsSecondaryItem(i)).ToList();
         var consumedByRow = AllocateConsumedValue(receipt, order, finishedRows, consumed);
@@ -122,6 +124,8 @@ public class SubcontractingReceiptPostingService : DomainService
     /// </summary>
     public async Task ReverseAsync(SubcontractingReceipt receipt, SubcontractingOrder order)
     {
+        await ValidateStockFrozenDateAsync(receipt.CompanyId, receipt.PostingDate);
+
         var entries = await _sleRepository.GetListAsync(s =>
             s.VoucherType == VoucherType && s.VoucherId == receipt.Id && !s.IsCancelled);
         if (entries.Count == 0) return;
@@ -434,6 +438,28 @@ public class SubcontractingReceiptPostingService : DomainService
                 .WithData("warehouseId", warehouseId)
                 .WithData("requested", Math.Abs(lowest.Value))
                 .WithData("available", 0m);
+        }
+    }
+
+    public async Task ValidateStockFrozenDateAsync(Guid companyId, DateTime postingDate)
+    {
+        var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
+        if (companyRepo == null) return;
+
+        var company = await companyRepo.FindAsync(companyId);
+        if (company == null) return;
+
+        DateTime? effectiveFrozenDate = company.StockFrozenUpto;
+        if (!effectiveFrozenDate.HasValue && company.StockFrozenUptoDays > 0)
+        {
+            effectiveFrozenDate = DateTime.UtcNow.Date.AddDays(-company.StockFrozenUptoDays);
+        }
+
+        if (effectiveFrozenDate.HasValue && postingDate.Date <= effectiveFrozenDate.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.StockFrozenPeriod)
+                .WithData("frozenUpto", effectiveFrozenDate.Value.ToString("yyyy-MM-dd"))
+                .WithData("postingDate", postingDate.ToString("yyyy-MM-dd"));
         }
     }
 

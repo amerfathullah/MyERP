@@ -328,4 +328,76 @@ public abstract class SubcontractingFlowTests<TStartupModule> : MyERPApplication
         await Service.CancelOrderAsync(order.Id);
         (await GetReservedQtyAsync(s)).ShouldBe(0m);
     }
+
+    [Fact]
+    public async Task CancelOrderAsync_WithPostedRmTransferStockEntry_ThrowsUntilTransferCancelled()
+    {
+        var s = await SeedAsync();
+        var order = await CreateOrderAsync(s, s.AtSupplier);
+        await Service.SubmitOrderAsync(order.Id);
+        var transfer = await Service.CreateRmTransferStockEntryAsync(order.Id);
+        var stockEntries = GetRequiredService<IStockEntryAppService>();
+        await stockEntries.SubmitAsync(transfer.StockEntryId);
+        await stockEntries.PostAsync(transfer.StockEntryId);
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => Service.CancelOrderAsync(order.Id));
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.CannotCancelWithSubmittedDependents);
+        ex.Data["dependent"]!.ToString()!.ShouldBe("StockEntry");
+
+        await stockEntries.CancelAsync(transfer.StockEntryId);
+        await Service.CancelOrderAsync(order.Id);
+        (await GetReservedQtyAsync(s)).ShouldBe(0m);
+    }
+
+    [Fact]
+    public async Task SubmitAndCancelReceiptAsync_BlocksWhenStockOrAccountsPeriodIsFrozen()
+    {
+        var s = await SeedAsync();
+        var order = await SubmitOrderAndSendMaterialsAsync(s);
+        var receipt = await CreateReceiptAsync(s, order.Id, accepted: 5m, rejected: 0m);
+        var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+
+        // Freeze stock up to Today -> SubmitReceiptAsync blocked
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var company = await companyRepo.GetAsync(s.CompanyId);
+            company.StockFrozenUpto = Today;
+            await companyRepo.UpdateAsync(company, autoSave: true);
+        });
+
+        var submitFrozenEx = await Should.ThrowAsync<BusinessException>(() => Service.SubmitReceiptAsync(receipt.Id));
+        submitFrozenEx.Code.ShouldBe(MyERPDomainErrorCodes.StockFrozenPeriod);
+
+        // Unfreeze stock, submit receipt
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var company = await companyRepo.GetAsync(s.CompanyId);
+            company.StockFrozenUpto = null;
+            await companyRepo.UpdateAsync(company, autoSave: true);
+        });
+        await Service.SubmitReceiptAsync(receipt.Id);
+
+        // Freeze stock up to Today -> CancelReceiptAsync blocked
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var company = await companyRepo.GetAsync(s.CompanyId);
+            company.StockFrozenUpto = Today;
+            await companyRepo.UpdateAsync(company, autoSave: true);
+        });
+        var cancelStockFrozenEx = await Should.ThrowAsync<BusinessException>(() => Service.CancelReceiptAsync(receipt.Id));
+        cancelStockFrozenEx.Code.ShouldBe(MyERPDomainErrorCodes.StockFrozenPeriod);
+
+        // Unfreeze stock, close accounting period for SubcontractingReceipt -> CancelReceiptAsync blocked
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var company = await companyRepo.GetAsync(s.CompanyId);
+            company.StockFrozenUpto = null;
+            await companyRepo.UpdateAsync(company, autoSave: true);
+
+            var period = new AccountingPeriod(Guid.NewGuid(), s.CompanyId, "Closed Period", Today.AddDays(-5), Today.AddDays(5));
+            period.CloseDocumentType("SubcontractingReceipt");
+            await GetRequiredService<IRepository<AccountingPeriod, Guid>>().InsertAsync(period, autoSave: true);
+        });
+        await Should.ThrowAsync<BusinessException>(() => Service.CancelReceiptAsync(receipt.Id));
+    }
 }

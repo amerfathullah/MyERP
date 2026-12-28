@@ -29,4 +29,28 @@ describe('SubcontractingListComponent', () => {
     expect(comp.isLoading).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Subcontracting load failed');
   });
+
+  it('maps PartiallyReceived status label and forwards numeric status filter to getOrderList', () => {
+    const serviceMock = {
+      getOrderList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: SubcontractingService, useValue: serviceMock },
+        { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: { error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new SubcontractingListComponent());
+    expect(comp.getStatus(2)).toBe('Partially Received');
+
+    comp.statusFilter = '0';
+    comp.onStatusChange();
+    expect(serviceMock.getOrderList).toHaveBeenCalledWith(expect.objectContaining({ status: 0 }));
+
+    comp.statusFilter = '2';
+    comp.onStatusChange();
+    expect(serviceMock.getOrderList).toHaveBeenCalledWith(expect.objectContaining({ status: 2 }));
+  });
 });
