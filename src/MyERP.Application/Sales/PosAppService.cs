@@ -412,19 +412,77 @@ public class PosAppService : ApplicationService, IPosAppService
                 .Select(i => i.Id)
                 .ToHashSet();
 
+            decimal totalCogsAmount = 0m;
             foreach (var item in input.Items)
             {
                 if (!stockItemIds.Contains(item.ItemId)) continue;
 
+                // Outward stock issues pass incomingRate = 0 so valuation always uses inventory cost
+                // (FIFO/LIFO/Moving Average/Standard Cost), never the selling price.
                 var sle = await _stockValuationService.CreateLedgerEntryAsync(
                     input.CompanyId, item.ItemId, effectiveWarehouseId,
-                    invoice.IssueDate, -item.Quantity, GetDiscountedRate(item),
+                    invoice.IssueDate, -item.Quantity, 0m,
                     "SalesInvoice", invoice.Id, CurrentTenant.Id);
 
                 // Use SLE valuation cost (not selling price) to update Bin.StockValue
                 var stockValueDelta = sle.StockValueDifference != 0 ? sle.StockValueDifference : sle.StockValue;
                 await _binService.ApplyStockMovementAsync(
                     item.ItemId, effectiveWarehouseId, -item.Quantity, stockValueDelta);
+
+                if (stockValueDelta < 0m)
+                {
+                    totalCogsAmount += Math.Abs(stockValueDelta);
+                }
+            }
+
+            // Perpetual inventory COGS GL: DR Cost of Goods Sold / CR Stock-in-Hand when sale posts GL immediately
+            if (totalCogsAmount > 0m
+                && company.EnablePerpetualInventory
+                && (profile == null || profile.PostsLedgerOnSale)
+                && company.DefaultExpenseAccountId.HasValue
+                && company.DefaultExpenseAccountId.Value != Guid.Empty)
+            {
+                var warehouseRepo = LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+                var warehouse = warehouseRepo != null ? await warehouseRepo.FindAsync(effectiveWarehouseId) : null;
+                var stockAccountId = warehouse?.DefaultAccountId ?? company.DefaultInventoryAccountId;
+                if (stockAccountId.HasValue && stockAccountId.Value != Guid.Empty)
+                {
+                    var fyRepo = LazyServiceProvider?.LazyGetService<IRepository<Accounting.Entities.FiscalYear, Guid>>();
+                    var jeRepo = LazyServiceProvider?.LazyGetService<IRepository<Accounting.Entities.JournalEntry, Guid>>();
+                    if (fyRepo != null && jeRepo != null)
+                    {
+                        var postingDay = invoice.IssueDate.Date;
+                        var nextDay = postingDay.AddDays(1);
+                        var fiscalYear = (await fyRepo.GetQueryableAsync()).FirstOrDefault(fy =>
+                            fy.CompanyId == input.CompanyId
+                            && !fy.IsClosed
+                            && fy.StartDate < nextDay
+                            && fy.EndDate >= postingDay);
+                        if (fiscalYear != null)
+                        {
+                            var cogsJe = new Accounting.Entities.JournalEntry(
+                                GuidGenerator.Create(),
+                                input.CompanyId,
+                                fiscalYear.Id,
+                                invoice.IssueDate,
+                                CurrentTenant.Id)
+                            {
+                                ReferenceType = "SalesInvoice",
+                                ReferenceId = invoice.Id,
+                                Narration = $"POS COGS - {invoice.InvoiceNumber}",
+                            };
+                            cogsJe.AddLine(company.DefaultExpenseAccountId.Value, totalCogsAmount, isDebit: true,
+                                costCenterId: invoice.CostCenterId,
+                                description: $"Cost of Goods Sold - {invoice.InvoiceNumber}");
+                            cogsJe.AddLine(stockAccountId.Value, totalCogsAmount, isDebit: false,
+                                costCenterId: invoice.CostCenterId,
+                                description: $"Stock issued - {invoice.InvoiceNumber}");
+                            cogsJe.Validate();
+                            cogsJe.Post();
+                            await jeRepo.InsertAsync(cogsJe, autoSave: true);
+                        }
+                    }
+                }
             }
         }
 

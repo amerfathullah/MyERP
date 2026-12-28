@@ -46,7 +46,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     <td>{{ e.postingDate | date:'dd/MM/yyyy' }}</td>
                     <td>{{ e.invoices?.length ?? 0 }}</td>
                     <td>{{ e.grandTotal | number:'1.2-2' }}</td>
-                    <td [class.text-danger]="e.totalDifference > 0" [class.text-success]="e.totalDifference < 0">
+                    <td [class.text-success]="(e.totalDifference ?? 0) >= 0" [class.text-danger]="(e.totalDifference ?? 0) < 0">
                       {{ e.totalDifference | number:'1.2-2' }}
                     </td>
                     <td><app-status-badge [status]="e.status" /></td>

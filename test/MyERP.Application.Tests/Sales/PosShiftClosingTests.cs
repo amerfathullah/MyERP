@@ -228,6 +228,58 @@ public abstract class PosShiftClosingTests<TStartupModule> : MyERPApplicationTes
         ex.Code.ShouldBe(MyERPDomainErrorCodes.PosOpeningHasUnconsolidatedInvoices);
     }
 
+    [Fact]
+    public async Task CreateClosing_ExplicitZeroClosingAmount_PreservesShortage_AndEnforcesCashierAndProfileMatch()
+    {
+        var shift = await OpenShiftAsync("POS Invoice");
+
+        // Mismatched cashier UserId rejected
+        var badCashierEx = await Should.ThrowAsync<BusinessException>(() => WithUnitOfWorkAsync(() => Closings.CreateAsync(new CreatePosClosingDto
+        {
+            CompanyId = shift.CompanyId,
+            PosProfileId = shift.ProfileId,
+            PosOpeningEntryId = shift.OpeningId,
+            UserId = Guid.NewGuid(),
+        })));
+        badCashierEx.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+        (badCashierEx.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("cashier must match");
+
+        // Mismatched POS Profile rejected
+        var badProfileEx = await Should.ThrowAsync<BusinessException>(() => WithUnitOfWorkAsync(() => Closings.CreateAsync(new CreatePosClosingDto
+        {
+            CompanyId = shift.CompanyId,
+            PosProfileId = Guid.NewGuid(),
+            PosOpeningEntryId = shift.OpeningId,
+            UserId = shift.CashierId,
+        })));
+        badProfileEx.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+        (badProfileEx.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("POS Profile must match");
+
+        // Explicit 0 closing amount preserves full cash shortage instead of snapping to ExpectedAmount
+        var closing = await WithUnitOfWorkAsync(() => Closings.CreateAsync(new CreatePosClosingDto
+        {
+            CompanyId = shift.CompanyId,
+            PosProfileId = shift.ProfileId,
+            PosOpeningEntryId = shift.OpeningId,
+            UserId = shift.CashierId,
+            Payments =
+            {
+                new CreatePosClosingPaymentDto
+                {
+                    ModeOfPaymentId = shift.CashMode,
+                    ModeName = "Cash",
+                    ExpectedAmount = 500m,
+                    ClosingAmount = 0m,
+                    IsClosingAmountExplicit = true,
+                },
+            },
+        }));
+
+        closing.Payments.Single().ClosingAmount.ShouldBe(0m);
+        closing.Payments.Single().Difference.ShouldBe(-500m);
+        closing.TotalDifference.ShouldBe(-500m);
+    }
+
     private IPosClosingAppService Closings => GetRequiredService<IPosClosingAppService>();
 
     private Task<PosInvoiceDto> SellAsync(

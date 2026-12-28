@@ -309,4 +309,111 @@ public abstract class PosCompleteSaleGlPostingTests<TStartupModule> : MyERPAppli
             updatedBin.ActualQty.ShouldBe(8m);
         });
     }
+
+    [Fact]
+    public async Task CompleteSaleAsync_PerpetualInventory_PostsBalancedCogsGlAtValuationCost_NotSellingPrice()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepository = GetRequiredService<IRepository<Company, Guid>>();
+            var customerRepository = GetRequiredService<IRepository<Customer, Guid>>();
+            var itemRepository = GetRequiredService<IRepository<Item, Guid>>();
+            var warehouseRepository = GetRequiredService<IRepository<Warehouse, Guid>>();
+            var accountRepository = GetRequiredService<IRepository<Account, Guid>>();
+            var fiscalYearRepository = GetRequiredService<IRepository<FiscalYear, Guid>>();
+            var ruleRepository = GetRequiredService<IRepository<AccountingRule, Guid>>();
+            var costCenterRepository = GetRequiredService<IRepository<CostCenter, Guid>>();
+            var posProfileRepository = GetRequiredService<IRepository<PosProfile, Guid>>();
+            var posOpeningRepository = GetRequiredService<IRepository<PosOpeningEntry, Guid>>();
+            var seriesRepository = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+            var sleRepository = GetRequiredService<IRepository<StockLedgerEntry, Guid>>();
+            var binRepository = GetRequiredService<IRepository<Bin, Guid>>();
+            var journalRepository = GetRequiredService<IRepository<JournalEntry, Guid>>();
+            var posAppService = GetRequiredService<IPosAppService>();
+
+            var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "POS COGS Co")
+            {
+                EnablePerpetualInventory = true,
+            }, autoSave: true);
+            var customer = await customerRepository.InsertAsync(new Customer(Guid.NewGuid(), company.Id, "POS COGS Cust"), autoSave: true);
+            var stockAccount = await accountRepository.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "1410-POSC", "Stock In Hand", AccountType.Asset), autoSave: true);
+            var cogsAccount = await accountRepository.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "5110-POSC", "Cost of Goods Sold", AccountType.Expense), autoSave: true);
+            var receivableAccount = await accountRepository.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "1130-POSC", "Receivable", AccountType.Asset), autoSave: true);
+            var incomeAccount = await accountRepository.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "4000-POSC", "Revenue", AccountType.Revenue), autoSave: true);
+            var costCenter = await costCenterRepository.InsertAsync(
+                new CostCenter(Guid.NewGuid(), company.Id, "POS COGS CC"), autoSave: true);
+
+            company.DefaultReceivableAccountId = receivableAccount.Id;
+            company.DefaultIncomeAccountId = incomeAccount.Id;
+            company.DefaultExpenseAccountId = cogsAccount.Id;
+            company.DefaultInventoryAccountId = stockAccount.Id;
+            company.DefaultCostCenterId = costCenter.Id;
+            await companyRepository.UpdateAsync(company, autoSave: true);
+
+            var warehouse = await warehouseRepository.InsertAsync(
+                new Warehouse(Guid.NewGuid(), company.Id, "POS COGS WH") { DefaultAccountId = stockAccount.Id }, autoSave: true);
+            var item = await itemRepository.InsertAsync(
+                new Item(Guid.NewGuid(), company.Id, "POSCOGS-1", "Widget", ItemType.Goods) { MaintainStock = true }, autoSave: true);
+
+            await fiscalYearRepository.InsertAsync(
+                new FiscalYear(Guid.NewGuid(), company.Id, "FY COGS", DateTime.UtcNow.Date.AddYears(-1), DateTime.UtcNow.Date.AddYears(1)),
+                autoSave: true);
+            await ruleRepository.InsertAsync(
+                new AccountingRule(Guid.NewGuid(), company.Id, "SI DR Receivable", "SalesInvoice", true, AccountSource.CustomerReceivable, AmountSource.GrandTotal) { SortOrder = 1 },
+                autoSave: true);
+            await ruleRepository.InsertAsync(
+                new AccountingRule(Guid.NewGuid(), company.Id, "SI CR Revenue", "SalesInvoice", false, AccountSource.ItemIncome, AmountSource.NetTotal) { SortOrder = 2 },
+                autoSave: true);
+
+            var profile = await posProfileRepository.InsertAsync(
+                new PosProfile(Guid.NewGuid(), company.Id, "COGS Profile", warehouse.Id) { InvoiceType = "Sales Invoice" }, autoSave: true);
+            await posOpeningRepository.InsertAsync(
+                new PosOpeningEntry(Guid.NewGuid(), company.Id, profile.Id, Guid.NewGuid()), autoSave: true);
+            await seriesRepository.InsertAsync(
+                new DocumentSeries(Guid.NewGuid(), company.Id, "POS COGS Series", "POS", "POSC-"), autoSave: true);
+
+            // Seed opening stock: 10 units @ 20 MYR cost (value = 200)
+            await sleRepository.InsertAsync(
+                new StockLedgerEntry(Guid.NewGuid(), company.Id, item.Id, warehouse.Id,
+                    DateTime.UtcNow.Date.AddDays(-1), TimeSpan.Zero, 10m, 20m, 10m, 200m, "StockEntry", Guid.NewGuid())
+                {
+                    StockQueue = "[[10, 20]]",
+                },
+                autoSave: true);
+            await binRepository.InsertAsync(
+                new Bin(Guid.NewGuid(), item.Id, warehouse.Id) { ActualQty = 10m, StockValue = 200m }, autoSave: true);
+
+            // Sell 2 units @ 50 MYR selling price (revenue = 100, COGS = 2 * 20 = 40)
+            var result = await posAppService.CompleteSaleAsync(new CreatePosInvoiceDto
+            {
+                CompanyId = company.Id,
+                CustomerId = customer.Id,
+                PosProfileId = profile.Id,
+                Items =
+                {
+                    new PosLineItemDto { ItemId = item.Id, Description = "Widget", Quantity = 2, UnitPrice = 50m, TaxAmount = 0m },
+                },
+                AmountReceived = 100m,
+            });
+
+            var saleSle = (await sleRepository.GetQueryableAsync())
+                .Single(s => s.VoucherType == "SalesInvoice" && s.VoucherId == result.Id && s.ItemId == item.Id);
+            saleSle.IncomingRate.ShouldBe(0m);
+            saleSle.ValuationRate.ShouldBe(20m);
+            saleSle.StockValueDifference.ShouldBe(-40m);
+
+            var journals = (await journalRepository.WithDetailsAsync(j => j.Lines))
+                .Where(j => j.ReferenceType == "SalesInvoice" && j.ReferenceId == result.Id)
+                .ToList();
+            journals.Count.ShouldBe(2);
+
+            var cogsJe = journals.Single(j => j.Lines.Any(l => l.AccountId == cogsAccount.Id));
+            cogsJe.Lines.Single(l => l.AccountId == cogsAccount.Id && l.IsDebit).Amount.ShouldBe(40m);
+            cogsJe.Lines.Single(l => l.AccountId == stockAccount.Id && !l.IsDebit).Amount.ShouldBe(40m);
+        });
+    }
 }

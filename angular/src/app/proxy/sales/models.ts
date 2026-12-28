@@ -364,6 +364,7 @@ export interface CreatePosClosingPaymentDto {
   modeName?: string;
   expectedAmount?: number;
   closingAmount?: number;
+  isClosingAmountExplicit?: boolean;
 }
 
 export interface CreatePosInvoiceDto {

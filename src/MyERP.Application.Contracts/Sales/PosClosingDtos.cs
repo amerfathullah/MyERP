@@ -62,6 +62,11 @@ public class CreatePosClosingPaymentDto
     public string ModeName { get; set; } = null!;
     public decimal ExpectedAmount { get; set; }
     public decimal ClosingAmount { get; set; }
+    /// <summary>
+    /// True when the cashier explicitly entered a closing amount (including 0 for a full cash shortage),
+    /// preventing the backend from replacing 0 with ExpectedAmount.
+    /// </summary>
+    public bool IsClosingAmountExplicit { get; set; }
 }
 
 /// <summary>

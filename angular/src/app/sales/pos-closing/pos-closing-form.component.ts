@@ -300,6 +300,7 @@ export class PosClosingFormComponent implements OnInit {
         modeName: modeNameById.get(p.modeOfPaymentId) ?? '',
         expectedAmount: p.expectedAmount || 0,
         closingAmount: p.closingAmount || 0,
+        isClosingAmountExplicit: p.closingAmount !== null && p.closingAmount !== undefined && p.closingAmount !== '',
       })),
       invoices: this.shiftInvoices(),
     };

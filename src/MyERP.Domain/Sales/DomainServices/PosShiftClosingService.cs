@@ -118,6 +118,20 @@ public class PosShiftClosingService : DomainService
                 .WithData("status", opening.Status.ToString());
         }
 
+        if (opening.PosProfileId != Guid.Empty && entry.PosProfileId != Guid.Empty
+            && opening.PosProfileId != entry.PosProfileId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "POS Closing Entry POS Profile must match the selected POS Opening Entry.");
+        }
+
+        if (opening.UserId != Guid.Empty && entry.UserId != Guid.Empty
+            && opening.UserId != entry.UserId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "POS Closing Entry cashier must match the selected POS Opening Entry's cashier.");
+        }
+
         // Consolidated by an earlier version that left the shift open: only the opening needs closing.
         if (entry.ConsolidatedSalesInvoiceId.HasValue)
             return;

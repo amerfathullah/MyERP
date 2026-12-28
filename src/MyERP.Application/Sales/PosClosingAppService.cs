@@ -97,8 +97,9 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
 
         foreach (var pay in input.Payments)
         {
-            // Per ERPNext PR #59426 (commit ec775eb782): default closing amount to expected amount for modes added during closing
-            var closingAmount = pay.ClosingAmount > 0 || pay.ExpectedAmount == 0
+            // Per ERPNext PR #59426 (commit ec775eb782): default blank closing amount to expected amount
+            // for modes added during closing, while preserving an explicit 0 entered by the cashier (cash shortage).
+            var closingAmount = pay.IsClosingAmountExplicit || pay.ClosingAmount > 0 || pay.ExpectedAmount == 0
                 ? pay.ClosingAmount
                 : pay.ExpectedAmount;
             entry.AddPayment(pay.ModeOfPaymentId, pay.ModeName, pay.ExpectedAmount, closingAmount);
@@ -302,6 +303,21 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
                 {
                     throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.PosClosingOpeningNotOpen)
                         .WithData("status", opening.Status.ToString());
+                }
+
+                // Per ERPNext pos_closing_entry.py: POS Profile and Cashier must match the Opening Entry
+                if (opening != null && opening.PosProfileId != Guid.Empty && input.PosProfileId != Guid.Empty
+                    && opening.PosProfileId != input.PosProfileId)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", "POS Closing Entry POS Profile must match the selected POS Opening Entry.");
+                }
+
+                if (opening != null && opening.UserId != Guid.Empty && input.UserId != Guid.Empty
+                    && opening.UserId != input.UserId)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", "POS Closing Entry cashier must match the selected POS Opening Entry's cashier.");
                 }
             }
         }

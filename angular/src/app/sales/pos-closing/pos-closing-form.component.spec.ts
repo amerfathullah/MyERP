@@ -61,5 +61,18 @@ describe('PosClosingFormComponent error surfacing', () => {
     comp.updateDifference(0);
     expect(comp.paymentsArray.at(0).get('closingAmount')?.value).toBe(0);
     expect(comp.paymentsArray.at(0).get('difference')?.value).toBe(-250);
+
+    // Save sends isClosingAmountExplicit: true so backend preserves 0 shortage
+    comp.save();
+    expect(closingService.create).toHaveBeenLastCalledWith(expect.objectContaining({
+      payments: [
+        expect.objectContaining({
+          modeOfPaymentId: 'mop-cash',
+          expectedAmount: 250,
+          closingAmount: 0,
+          isClosingAmountExplicit: true,
+        }),
+      ],
+    }));
   });
 });
