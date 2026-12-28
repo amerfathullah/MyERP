@@ -227,5 +227,42 @@ describe('ExpenseClaimFormComponent', () => {
 
       expect(employeeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-1' }));
     });
+
+    it('sends employeeName, payableAccountId, and per-line expenseAccountId on save', () => {
+      const createMock = vi.fn().mockReturnValue(of({ id: 'ec-1' }));
+      const injector = Injector.create({
+        providers: [
+          { provide: ExpenseClaimService, useValue: { create: createMock } },
+          { provide: EmployeeService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'emp-1', firstName: 'Siti', lastName: 'Nur' }] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new ExpenseClaimFormComponent());
+      comp.ngOnInit();
+      comp.form.employeeId = 'emp-1';
+      comp.form.payableAccountId = 'acc-pay';
+      comp.form.expenses = [
+        { expenseDate: '2026-07-20', description: 'Flight', amount: 450, expenseAccountId: 'acc-travel' },
+      ];
+      comp.save();
+
+      expect(createMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          employeeId: 'emp-1',
+          employeeName: 'Siti Nur',
+          payableAccountId: 'acc-pay',
+          expenses: [
+            expect.objectContaining({
+              description: 'Flight',
+              amount: 450,
+              expenseAccountId: 'acc-travel',
+            }),
+          ],
+        })
+      );
+    });
   });
 });

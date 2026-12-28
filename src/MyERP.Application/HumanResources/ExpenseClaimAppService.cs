@@ -69,10 +69,11 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
                 .WithData("field", "Amount");
         }
 
-        if (input.CompanyId != Guid.Empty && input.EmployeeId != Guid.Empty)
+        Employee? employee = null;
+        if (input.EmployeeId != Guid.Empty)
         {
-            var employee = await _employeeRepository.FindAsync(input.EmployeeId);
-            if (employee != null && employee.CompanyId != Guid.Empty && employee.CompanyId != input.CompanyId)
+            employee = await _employeeRepository.FindAsync(input.EmployeeId);
+            if (input.CompanyId != Guid.Empty && employee != null && employee.CompanyId != Guid.Empty && employee.CompanyId != input.CompanyId)
             {
                 throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                     .WithData("employeeCompany", employee.CompanyId)
@@ -80,11 +81,23 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
             }
         }
 
+        var employeeName = !string.IsNullOrWhiteSpace(input.EmployeeName)
+            ? input.EmployeeName
+            : employee != null
+                ? $"{employee.FirstName} {employee.LastName}".Trim()
+                : null;
+
         var ec = new ExpenseClaim(GuidGenerator.Create(), input.CompanyId, input.EmployeeId,
             input.PostingDate, CurrentTenant.Id)
-        { EmployeeName = input.EmployeeName, ExpenseType = input.ExpenseType };
+        {
+            EmployeeName = employeeName,
+            ExpenseType = input.ExpenseType,
+            PayableAccountId = input.PayableAccountId,
+            AdvancePaymentEntryId = input.AdvancePaymentEntryId,
+            AdvanceAmount = input.AdvanceAmount,
+        };
         foreach (var e in input.Expenses)
-            ec.AddExpense(e.ExpenseDate, e.Description, e.Amount);
+            ec.AddExpense(e.ExpenseDate, e.Description, e.Amount, e.ExpenseAccountId);
         await _repository.InsertAsync(ec);
         return ObjectMapper.Map<ExpenseClaim, ExpenseClaimDto>(ec);
     }
@@ -118,7 +131,7 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "ExpenseClaim", ec.Id,
             "Submitted", ec.CompanyId,
-            ec.EmployeeName ?? ec.Id.ToString(), "Draft", "Submitted", CurrentUser.Id,
+            ec.EmployeeName ?? ec.Id.ToString(), "Approved", "Submitted", CurrentUser.Id,
             $"Expense Claim for {ec.EmployeeName} ({ec.TotalClaimedAmount:C}) submitted", CurrentTenant.Id));
 
         return ObjectMapper.Map<ExpenseClaim, ExpenseClaimDto>(ec);
@@ -213,19 +226,39 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
         // Calculate reimbursable via domain service (single source of truth)
         var reimbursableAmount = claimManager.CalculateReimbursableAmount(ec);
 
+        var companyRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Core.Entities.Company, Guid>>();
+        var company = companyRepo != null ? await companyRepo.FindAsync(ec.CompanyId) : null;
+
+        var effectivePaidFromAccountId = paidFromAccountId != Guid.Empty
+            ? paidFromAccountId
+            : (company?.DefaultBankAccountId ?? Guid.Empty);
+        if (effectivePaidFromAccountId == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Please select a bank or cash account (or configure a Default Bank Account on the Company) to reimburse this expense claim.");
+        }
+
+        // Validate posting period is not frozen/closed before creating Payment Entry / GL
+        var postingOrchestrator = LazyServiceProvider.LazyGetService<MyERP.Accounting.DomainServices.DocumentPostingOrchestrator>();
+        if (postingOrchestrator != null)
+        {
+            await postingOrchestrator.ValidatePostingPeriodAsync(ec.CompanyId, DateTime.UtcNow.Date, "ExpenseClaim");
+        }
+
         // Create Payment Entry (company pays employee)
         var numberGenerator = LazyServiceProvider.LazyGetRequiredService<IDocumentNumberGenerator>();
         var peRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Accounting.Entities.PaymentEntry, Guid>>();
         var paymentNumber = await numberGenerator.GenerateAsync("PaymentEntry", ec.CompanyId);
 
+        var defaultDebitAccountId = ec.PayableAccountId ?? company?.DefaultExpenseAccountId;
         var pe = new MyERP.Accounting.Entities.PaymentEntry(
             GuidGenerator.Create(),
             ec.CompanyId,
             MyERP.Accounting.PaymentType.Pay,
             DateTime.UtcNow.Date,
             reimbursableAmount,
-            paidFromAccountId,
-            ec.PayableAccountId ?? paidFromAccountId);
+            effectivePaidFromAccountId,
+            defaultDebitAccountId ?? effectivePaidFromAccountId);
 
         pe.PaymentNumber = paymentNumber;
         pe.PartyType = "Employee";
@@ -233,9 +266,7 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
         pe.Notes = $"Reimbursement for expense claim {ec.ExpenseType} (Posted: {ec.PostingDate:yyyy-MM-dd})";
 
         // Reference row: this is what ExpenseClaimPaymentStatusJob matches on (ReferenceType ==
-        // "ExpenseClaim") to keep TotalAmountReimbursed in sync — without it the nightly job finds
-        // zero matching references for this claim and resets TotalAmountReimbursed back to 0,
-        // silently un-reimbursing it even though this (now-posted) Payment Entry still exists.
+        // "ExpenseClaim") to keep TotalAmountReimbursed in sync.
         pe.References.Add(new MyERP.Accounting.Entities.PaymentEntryReference(
             GuidGenerator.Create(), pe.Id, "ExpenseClaim", ec.Id,
             totalAmount: ec.TotalSanctionedAmount, outstandingAmount: reimbursableAmount,
@@ -243,14 +274,6 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
 
         await peRepo.InsertAsync(pe, autoSave: true);
 
-        // Per DO-NOT / the class's own doc comment: reimbursement must actually post GL, not just
-        // flip status. PaymentEntryAppService.PostAsync's GL block only fires for payments against
-        // a specific invoice/order — a standalone employee reimbursement has neither, so calling it
-        // would silently post nothing either. Build the accrual+payment JE directly instead: DR
-        // each claim line's expense account (there's no earlier accrual JE anywhere in this
-        // entity's lifecycle — Approve/Submit don't post GL — so expense recognition happens here,
-        // at reimbursement, same as the cash-basis Payment-Entry-only flow ERPNext uses when no
-        // separate Journal Entry accrual exists), CR the bank/cash account actually paid from.
         pe.Submit();
         pe.Post();
         await peRepo.UpdateAsync(pe, autoSave: true);
@@ -268,9 +291,20 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
                 .WithData("fiscalYear", fy?.Name ?? "None");
         var fiscalYearId = fy.Id;
 
+        string? jeNumber = null;
+        try
+        {
+            jeNumber = await numberGenerator.GenerateAsync("JE", ec.CompanyId);
+        }
+        catch
+        {
+            jeNumber = $"EC-{postingDate:yyyyMMdd}-{pe.Id.ToString("N")[..6].ToUpperInvariant()}";
+        }
+
         var je = new MyERP.Accounting.Entities.JournalEntry(
             GuidGenerator.Create(), ec.CompanyId, fiscalYearId, pe.PostingDate, ec.TenantId)
         {
+            EntryNumber = jeNumber,
             ReferenceType = "PaymentEntry",
             ReferenceId = pe.Id,
             Narration = $"Expense claim reimbursement for {ec.EmployeeName} ({paymentNumber})",
@@ -279,9 +313,6 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
         var claimedTotal = ec.Expenses.Sum(e => e.Amount);
         if (claimedTotal > 0)
         {
-            // Last line absorbs the rounding remainder so the sum of debit lines is exactly
-            // reimbursableAmount — per-line proportional rounding alone can leave the JE a cent
-            // short/over and Validate() rejects anything but an exact debit/credit match.
             var expenses = ec.Expenses.ToList();
             decimal allocated = 0;
             for (int i = 0; i < expenses.Count; i++)
@@ -292,25 +323,40 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
                     : Math.Round(expense.Amount / claimedTotal * reimbursableAmount, 2);
                 allocated += share;
                 if (share <= 0) continue;
+
+                // Never fall back to effectivePaidFromAccountId — DR Bank / CR Bank recognizes RM 0 expense.
+                var lineDebitAccountId = expense.ExpenseAccountId ?? ec.PayableAccountId ?? company?.DefaultExpenseAccountId;
+                if (!lineDebitAccountId.HasValue || lineDebitAccountId.Value == effectivePaidFromAccountId)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", "Configure an Expense Account on each expense line, a Payable Account on the claim, or a Default Expense Account on the Company before reimbursing.");
+                }
+
                 je.AddLine(
-                    accountId: expense.ExpenseAccountId ?? ec.PayableAccountId ?? paidFromAccountId,
+                    accountId: lineDebitAccountId.Value,
                     amount: share,
                     isDebit: true,
-                    description: expense.Description);
+                    description: expense.Description,
+                    costCenterId: company?.DefaultCostCenterId);
             }
         }
         else
         {
-            var companyRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Core.Entities.Company, Guid>>();
-            var company = companyRepo != null ? await companyRepo.FindAsync(ec.CompanyId) : null;
-            var fallbackDebitAccountId = ec.PayableAccountId ?? company?.DefaultExpenseAccountId ?? paidFromAccountId;
+            var fallbackDebitAccountId = ec.PayableAccountId ?? company?.DefaultExpenseAccountId;
+            if (!fallbackDebitAccountId.HasValue || fallbackDebitAccountId.Value == effectivePaidFromAccountId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Configure a Payable Account on the claim or a Default Expense Account on the Company before reimbursing.");
+            }
+
             je.AddLine(
-                accountId: fallbackDebitAccountId,
+                accountId: fallbackDebitAccountId.Value,
                 amount: reimbursableAmount,
                 isDebit: true,
-                description: $"Expense claim reimbursement ({paymentNumber})");
+                description: $"Expense claim reimbursement ({paymentNumber})",
+                costCenterId: company?.DefaultCostCenterId);
         }
-        je.AddLine(paidFromAccountId, reimbursableAmount, isDebit: false, description: "Expense claim reimbursement");
+        je.AddLine(effectivePaidFromAccountId, reimbursableAmount, isDebit: false, description: "Expense claim reimbursement");
 
         je.Post();
         var jeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Accounting.Entities.JournalEntry, Guid>>();

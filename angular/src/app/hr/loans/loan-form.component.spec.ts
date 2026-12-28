@@ -181,4 +181,50 @@ describe('LoanFormComponent', () => {
     expect(employeeMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-hr-2' }));
     expect(comp.employees).toHaveLength(1);
   });
+
+  it('submits CreateLoanDto matching exact backend field names', () => {
+    const createMock = vi.fn().mockReturnValue(of({ id: 'loan-99' }));
+    const routerMock = { navigate: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: FormBuilder, useValue: new FormBuilder() },
+        { provide: Router, useValue: routerMock },
+        { provide: LoanService, useValue: { create: createMock } },
+        { provide: EmployeeService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-hr-2') } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new LoanFormComponent());
+    comp.form.patchValue({
+      employeeId: 'emp-1',
+      loanType: 0,
+      loanAmount: 12000,
+      annualInterestRate: 5.5,
+      interestMethod: 1,
+      tenureMonths: 24,
+      gracePeriodMonths: 1,
+      penaltyRate: 2,
+      loanAccountId: 'acc-loan',
+      interestIncomeAccountId: 'acc-int',
+    });
+
+    comp.save();
+
+    expect(createMock).toHaveBeenCalledWith({
+      companyId: 'comp-hr-2',
+      employeeId: 'emp-1',
+      loanType: 0,
+      interestMethod: 1,
+      loanAmount: 12000,
+      annualInterestRate: 5.5,
+      tenureMonths: 24,
+      gracePeriodMonths: 1,
+      penaltyRate: 2,
+      loanAccountId: 'acc-loan',
+      interestIncomeAccountId: 'acc-int',
+    });
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/hr/loans', 'loan-99']);
+  });
 });

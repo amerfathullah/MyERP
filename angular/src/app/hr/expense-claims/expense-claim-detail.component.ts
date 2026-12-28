@@ -1,11 +1,15 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { ExpenseClaimService } from '../../proxy/human-resources/expense-claim.service';
 import type { ExpenseClaimDto } from '../../proxy/human-resources/models';
+import { AccountService } from '../../proxy/accounting/account.service';
+import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
+import { DocumentStatus } from '../../proxy/core/document-status.enum';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
@@ -14,7 +18,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
 @Component({
   selector: 'app-expense-claim-detail',
   standalone: true,
-  imports: [BreadcrumbComponent, CommonModule, RouterModule, PageModule, LocalizationPipe, ActivityLogComponent],
+  imports: [BreadcrumbComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, ActivityLogComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::ExpenseClaims' | abpLocalization">
@@ -56,8 +60,8 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
           </div>
         </div>
 
-        <!-- Reimbursement Progress Bar (visible after approval) -->
-        @if ((claim.status ?? 0) >= 2 && (claim.totalClaimedAmount ?? 0) > 0) {
+        <!-- Reimbursement Progress Bar (visible once Approved or Submitted) -->
+        @if ((claim.status === Status.Approved || claim.status === Status.Submitted) && (claim.totalClaimedAmount ?? 0) > 0) {
           <div class="card mb-3">
             <div class="card-body py-2">
               <div class="d-flex justify-content-between mb-1">
@@ -126,14 +130,9 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
           </div>
         </div>
 
-        <!-- Workflow Actions -->
+        <!-- Workflow Actions (matches ExpenseClaim domain: Draft -> Approve/Reject -> Approved -> Submit -> Submitted -> Reimburse) -->
         <div class="d-flex gap-2 mb-4">
-          @if (claim.status === 0) {
-            <button class="btn btn-primary btn-sm" (click)="submit()" [disabled]="actionLoading()">
-              <i class="fa fa-paper-plane me-1"></i>{{ '::Submit' | abpLocalization }}
-            </button>
-          }
-          @if (claim.status === 1) {
+          @if (claim.status === Status.Draft) {
             <button class="btn btn-success btn-sm" (click)="approve()" [disabled]="actionLoading()">
               <i class="fa fa-check me-1"></i>{{ '::Approve' | abpLocalization }}
             </button>
@@ -141,18 +140,52 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
               <i class="fa fa-times me-1"></i>{{ '::Reject' | abpLocalization }}
             </button>
           }
-          @if (claim.status === 2 && reimbursablePending() > 0.01) {
-            <button class="btn btn-success btn-sm" (click)="reimburse()" [disabled]="actionLoading()">
+          @if (claim.status === Status.Approved) {
+            <button class="btn btn-primary btn-sm" (click)="submit()" [disabled]="actionLoading()">
+              <i class="fa fa-paper-plane me-1"></i>{{ '::Submit' | abpLocalization }}
+            </button>
+          }
+          @if (canReimburse()) {
+            <button class="btn btn-success btn-sm" (click)="openReimburseModal()" [disabled]="actionLoading()">
               @if (actionLoading()) { <span class="spinner-border spinner-border-sm me-1"></span> }
               <i class="fa fa-money-bill-transfer me-1"></i>{{ '::Reimburse' | abpLocalization }}
             </button>
           }
-          @if (claim.status !== 4 && claim.status !== 5) {
+          @if (claim.status === Status.Approved || claim.status === Status.Submitted) {
             <button class="btn btn-outline-danger btn-sm" (click)="cancel()" [disabled]="actionLoading()">
               <i class="fa fa-ban me-1"></i>{{ '::Cancel' | abpLocalization }}
             </button>
           }
         </div>
+
+        <!-- Reimburse Modal -->
+        @if (showReimburseModal) {
+          <div class="modal show d-block" style="background: rgba(0,0,0,0.5)">
+            <div class="modal-dialog"><div class="modal-content">
+              <div class="modal-header">
+                <h5 class="modal-title">{{ '::ReimburseExpenseClaim' | abpLocalization }}</h5>
+                <button class="btn-close" (click)="showReimburseModal = false"></button>
+              </div>
+              <div class="modal-body">
+                <div class="mb-3">
+                  <label class="form-label">{{ '::PaidFromAccount' | abpLocalization }}</label>
+                  <select class="form-select" [(ngModel)]="selectedPaidFromAccountId">
+                    <option value="">-- {{ '::SelectAccount' | abpLocalization }} --</option>
+                    @for (a of paymentAccounts(); track a.id) {
+                      <option [value]="a.id">{{ a.accountCode }} — {{ a.accountName }}</option>
+                    }
+                  </select>
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button class="btn btn-secondary btn-sm" (click)="showReimburseModal = false">{{ '::Close' | abpLocalization }}</button>
+                <button class="btn btn-success btn-sm" (click)="reimburse()" [disabled]="actionLoading()">
+                  {{ '::ConfirmReimburse' | abpLocalization }}
+                </button>
+              </div>
+            </div></div>
+          </div>
+        }
 
         <app-activity-log documentType="ExpenseClaim" [documentId]="claim.id!" />
       }
@@ -163,12 +196,18 @@ export class ExpenseClaimDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private service = inject(ExpenseClaimService);
+  private accountService = inject(AccountService, { optional: true });
   private toaster = inject(ToasterService);
   private localization = inject(LocalizationService);
   private confirmation = inject(ConfirmationService);
 
+  readonly Status = DocumentStatus;
+
   claim: ExpenseClaimDto | null = null;
   actionLoading = signal(false);
+  paymentAccounts = signal<{ id: string; accountCode: string; accountName: string }[]>([]);
+  showReimburseModal = false;
+  selectedPaidFromAccountId = '';
 
   private get id() { return this.route.snapshot.paramMap.get('id')!; }
 
@@ -176,20 +215,49 @@ export class ExpenseClaimDetailComponent implements OnInit {
 
   load() {
     this.service.get(this.id).subscribe({
-      next: (r) => this.claim = r,
+      next: (r) => {
+        this.claim = r;
+        if (r?.companyId) {
+          this.loadPaymentAccounts(r.companyId);
+        }
+      },
       error: (err: { error?: { error?: { message?: string } } }) =>
         this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 
+  private loadPaymentAccounts(companyId: string) {
+    this.accountService?.getList({ companyId, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe(r => {
+      const bankCash = (r.items ?? [])
+        .filter((a: any) =>
+          !a.isGroup
+          && (a.accountSubType === AccountSubType.BankAccount || a.accountSubType === AccountSubType.CashAccount)
+          && (!a.companyId || a.companyId === companyId))
+        .map((a: any) => ({ id: a.id, accountCode: a.accountCode ?? '', accountName: a.accountName ?? '' }));
+      this.paymentAccounts.set(bankCash);
+      if (!this.selectedPaidFromAccountId && bankCash.length > 0) {
+        this.selectedPaidFromAccountId = bankCash[0].id;
+      }
+    });
+  }
+
+  canReimburse(): boolean {
+    return this.claim?.status === DocumentStatus.Submitted && this.reimbursablePending() > 0.01;
+  }
+
   reimbursablePending(): number {
     if (!this.claim) return 0;
-    return Math.max(0, (this.claim.totalClaimedAmount ?? 0) - (this.claim.totalAmountReimbursed ?? 0));
+    const base = (this.claim.totalSanctionedAmount || this.claim.totalClaimedAmount || 0) - (this.claim.advanceAmount ?? 0);
+    return Math.max(0, base - (this.claim.totalAmountReimbursed ?? 0));
   }
 
   reimbursementPct(): number {
     if (!this.claim || !this.claim.totalClaimedAmount) return 0;
     return Math.min(100, ((this.claim.totalAmountReimbursed ?? 0) / this.claim.totalClaimedAmount) * 100);
+  }
+
+  openReimburseModal() {
+    this.showReimburseModal = true;
   }
 
   submit() {
@@ -217,10 +285,11 @@ export class ExpenseClaimDetailComponent implements OnInit {
   }
 
   reimburse() {
+    const accountId = this.selectedPaidFromAccountId || '00000000-0000-0000-0000-000000000000';
     this.actionLoading.set(true);
-    // Use company default bank account - backend resolves the appropriate account
-    this.service.reimburse(this.id, '').subscribe({
+    this.service.reimburse(this.id, accountId).subscribe({
       next: () => {
+        this.showReimburseModal = false;
         this.toaster.success('::ReimbursementCreated');
         this.load();
         this.actionLoading.set(false);

@@ -957,8 +957,10 @@ public partial class NotificationLogMapper : MapperBase<Core.Entities.Notificati
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class LoanMapper : MapperBase<HumanResources.Entities.Loan, HumanResources.LoanDto>
 {
+    [MapperIgnoreTarget(nameof(HumanResources.LoanDto.EmployeeName))]
     [MapProperty(nameof(HumanResources.Entities.Loan.RepaymentSchedule), nameof(HumanResources.LoanDto.Schedule))]
     public override partial HumanResources.LoanDto Map(HumanResources.Entities.Loan source);
+    [MapperIgnoreTarget(nameof(HumanResources.LoanDto.EmployeeName))]
     [MapProperty(nameof(HumanResources.Entities.Loan.RepaymentSchedule), nameof(HumanResources.LoanDto.Schedule))]
     public override partial void Map(HumanResources.Entities.Loan source, HumanResources.LoanDto destination);
 

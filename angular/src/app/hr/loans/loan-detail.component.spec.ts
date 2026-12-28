@@ -60,4 +60,47 @@ describe('LoanDetailComponent', () => {
     expect(comp.isLoading).toBe(false);
     expect(toasterMock.error).toHaveBeenCalledWith('Loan load failed');
   });
+
+  it('sends repaymentStartDate on disburse and totalAmount on recordRepayment', () => {
+    const loanServiceMock = {
+      get: vi.fn().mockReturnValue(of({ id: 'loan-1', companyId: 'comp-1', emi: 1060 })),
+      disburse: vi.fn().mockReturnValue(of({ id: 'loan-1' })),
+      recordRepayment: vi.fn().mockReturnValue(of({ id: 'loan-1' })),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'loan-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: LoanService, useValue: loanServiceMock },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new LoanDetailComponent());
+    comp.ngOnInit();
+    comp.disburseDate = '2026-03-01';
+    comp.repaymentStartDate = '2026-04-01';
+    comp.paymentAccountId = 'acc-bank';
+    comp.disburse();
+
+    expect(loanServiceMock.disburse).toHaveBeenCalledWith('loan-1', {
+      disbursementDate: '2026-03-01',
+      repaymentStartDate: '2026-04-01',
+      paymentAccountId: 'acc-bank',
+    });
+
+    comp.repaymentDate = '2026-04-01';
+    comp.repaymentAmount = 1060;
+    comp.recordRepayment();
+
+    expect(loanServiceMock.recordRepayment).toHaveBeenCalledWith('loan-1', {
+      paymentDate: '2026-04-01',
+      principalAmount: 0,
+      interestAmount: 0,
+      totalAmount: 1060,
+      paymentAccountId: 'acc-bank',
+    });
+  });
 });

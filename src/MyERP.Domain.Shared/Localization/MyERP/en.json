@@ -8258,6 +8258,12 @@
     "NoEligibleAccountsForRevaluation": "No foreign-currency Balance Sheet accounts have unrealized exchange gain or loss for this date.",
     "RoundingLossAllowanceRangeError": "Rounding Loss Allowance must be at least 0 and less than 1.",
     "SubcontractingReceipt": "Subcontracting Receipt",
-    "TotalDistributed": "Total Distributed"
+    "TotalDistributed": "Total Distributed",
+    "PayableAccount": "Payable Account",
+    "LoanAccount": "Loan Account",
+    "InterestIncomeAccount": "Interest Income Account",
+    "PaymentAccount": "Payment Account",
+    "ReimburseExpenseClaim": "Reimburse Expense Claim",
+    "ConfirmReimburse": "Confirm Reimbursement"
   }
 }

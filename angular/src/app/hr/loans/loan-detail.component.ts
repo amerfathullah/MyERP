@@ -7,6 +7,8 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { LoanService } from '../../proxy/human-resources/loan.service';
 import type { LoanDto } from '../../proxy/human-resources/models';
+import { AccountService } from '../../proxy/accounting/account.service';
+import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
 import { FormsModule } from '@angular/forms';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
@@ -17,6 +19,16 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 const LOAN_STATUS = ['Draft', 'Sanctioned', 'Disbursed', 'PartiallyRepaid', 'FullyRepaid', 'Cancelled'] as const;
 const LOAN_TYPE = ['Term Loan', 'Demand Loan'] as const;
 const INTEREST_METHOD = ['Diminishing Balance', 'Flat Rate'] as const;
+
+function addOneMonth(isoDate: string): string {
+  const parts = isoDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return isoDate;
+  const d = new Date(parts[0], parts[1], parts[2]);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 @Component({
   selector: 'app-loan-detail',
@@ -42,6 +54,9 @@ const INTEREST_METHOD = ['Diminishing Balance', 'Flat Rate'] as const;
             }
             @if (loan.status === 2 || loan.status === 3) {
               <button class="btn btn-outline-success" (click)="showRepaymentModal = true"><i class="fa fa-hand-holding-dollar me-1"></i>{{ '::RecordRepayment' | abpLocalization }}</button>
+            }
+            @if (loan.status === 2 && (loan.totalAmountRepaid ?? 0) === 0) {
+              <button class="btn btn-outline-danger" (click)="cancel()"><i class="fa fa-times me-1"></i>{{ '::Cancel' | abpLocalization }}</button>
             }
           </div>
         </div>
@@ -70,7 +85,7 @@ const INTEREST_METHOD = ['Diminishing Balance', 'Flat Rate'] as const;
         <div class="card mb-4"><div class="card-body">
           <h6 class="card-title">{{ '::LoanDetails' | abpLocalization }}</h6>
           <div class="row">
-            <div class="col-md-4"><strong>{{ '::Employee' | abpLocalization }}:</strong> {{ loan.employeeId ?? '—' }}</div>
+            <div class="col-md-4"><strong>{{ '::Employee' | abpLocalization }}:</strong> {{ loan.employeeName || loan.employeeId || '—' }}</div>
             <div class="col-md-4"><strong>{{ '::LoanType' | abpLocalization }}:</strong> {{ LOAN_TYPE[loan.loanType ?? 0] }}</div>
             <div class="col-md-4"><strong>{{ '::InterestMethod' | abpLocalization }}:</strong> {{ INTEREST_METHOD[loan.interestMethod ?? 0] }}</div>
           </div>
@@ -132,6 +147,19 @@ const INTEREST_METHOD = ['Diminishing Balance', 'Flat Rate'] as const;
                   <label class="form-label">{{ '::DisbursementDate' | abpLocalization }}</label>
                   <input type="date" class="form-control" [(ngModel)]="disburseDate" />
                 </div>
+                <div class="mb-3">
+                  <label class="form-label">{{ '::RepaymentStartDate' | abpLocalization }}</label>
+                  <input type="date" class="form-control" [(ngModel)]="repaymentStartDate" />
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">{{ '::PaymentAccount' | abpLocalization }}</label>
+                  <select class="form-select" [(ngModel)]="paymentAccountId">
+                    <option value="">-- {{ '::SelectAccount' | abpLocalization }} --</option>
+                    @for (a of paymentAccounts; track a.id) {
+                      <option [value]="a.id">{{ a.accountCode }} — {{ a.accountName }}</option>
+                    }
+                  </select>
+                </div>
               </div>
               <div class="modal-footer">
                 <button class="btn btn-secondary btn-sm" (click)="showDisburseModal = false">{{ '::Close' | abpLocalization }}</button>
@@ -155,7 +183,16 @@ const INTEREST_METHOD = ['Diminishing Balance', 'Flat Rate'] as const;
                 </div>
                 <div class="mb-3">
                   <label class="form-label">{{ '::Amount' | abpLocalization }}</label>
-                  <input type="number" class="form-control" [(ngModel)]="repaymentAmount" step="0.01" />
+                  <input type="number" class="form-control" [(ngModel)]="repaymentAmount" min="0.01" step="0.01" />
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">{{ '::PaymentAccount' | abpLocalization }}</label>
+                  <select class="form-select" [(ngModel)]="paymentAccountId">
+                    <option value="">-- {{ '::SelectAccount' | abpLocalization }} --</option>
+                    @for (a of paymentAccounts; track a.id) {
+                      <option [value]="a.id">{{ a.accountCode }} — {{ a.accountName }}</option>
+                    }
+                  </select>
                 </div>
               </div>
               <div class="modal-footer">
@@ -173,6 +210,7 @@ export class LoanDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private loanService = inject(LoanService);
+  private accountService = inject(AccountService, { optional: true });
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
 
@@ -181,8 +219,11 @@ export class LoanDetailComponent implements OnInit {
   showDisburseModal = false;
   showRepaymentModal = false;
   disburseDate = todayLocalDate();
+  repaymentStartDate = addOneMonth(todayLocalDate());
   repaymentDate = todayLocalDate();
   repaymentAmount = 0;
+  paymentAccountId = '';
+  paymentAccounts: { id: string; accountCode: string; accountName: string }[] = [];
 
   LOAN_TYPE = LOAN_TYPE;
   INTEREST_METHOD = INTEREST_METHOD;
@@ -195,10 +236,31 @@ export class LoanDetailComponent implements OnInit {
   load(id: string) {
     this.isLoading = true;
     this.loanService.get(id).subscribe({
-      next: loan => { this.loan = loan; this.isLoading = false; this.repaymentAmount = loan.emi ?? 0; },
+      next: loan => {
+        this.loan = loan;
+        this.isLoading = false;
+        this.repaymentAmount = loan.emi ?? 0;
+        if (loan.companyId) {
+          this.loadPaymentAccounts(loan.companyId);
+        }
+      },
       error: (err: any) => {
         this.isLoading = false;
         this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+      }
+    });
+  }
+
+  private loadPaymentAccounts(companyId: string) {
+    this.accountService?.getList({ companyId, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe(r => {
+      this.paymentAccounts = (r.items ?? [])
+        .filter((a: any) =>
+          !a.isGroup
+          && (a.accountSubType === AccountSubType.BankAccount || a.accountSubType === AccountSubType.CashAccount)
+          && (!a.companyId || a.companyId === companyId))
+        .map((a: any) => ({ id: a.id, accountCode: a.accountCode ?? '', accountName: a.accountName ?? '' }));
+      if (!this.paymentAccountId && this.paymentAccounts.length > 0) {
+        this.paymentAccountId = this.paymentAccounts[0].id;
       }
     });
   }
@@ -213,14 +275,24 @@ export class LoanDetailComponent implements OnInit {
   }
 
   disburse() {
-    this.loanService.disburse(this.loan!.id!, { disbursementDate: this.disburseDate } as any).subscribe({
+    this.loanService.disburse(this.loan!.id!, {
+      disbursementDate: this.disburseDate,
+      repaymentStartDate: this.repaymentStartDate || addOneMonth(this.disburseDate),
+      paymentAccountId: this.paymentAccountId || null,
+    }).subscribe({
       next: () => { this.showDisburseModal = false; this.toaster.success('::SuccessfullyDisbursed'); this.load(this.loan!.id!); },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
   recordRepayment() {
-    this.loanService.recordRepayment(this.loan!.id!, { paymentDate: this.repaymentDate, amount: this.repaymentAmount } as any).subscribe({
+    this.loanService.recordRepayment(this.loan!.id!, {
+      paymentDate: this.repaymentDate,
+      principalAmount: 0,
+      interestAmount: 0,
+      totalAmount: Number(this.repaymentAmount ?? 0),
+      paymentAccountId: this.paymentAccountId || null,
+    }).subscribe({
       next: () => { this.showRepaymentModal = false; this.toaster.success('::SuccessfullyCreated'); this.load(this.loan!.id!); },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });

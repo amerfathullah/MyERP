@@ -45,6 +45,9 @@ export interface CreateExpenseClaimDto {
   employeeName?: string | null;
   postingDate?: string;
   expenseType?: string | null;
+  payableAccountId?: string | null;
+  advancePaymentEntryId?: string | null;
+  advanceAmount?: number;
   expenses?: CreateExpenseDetailDto[];
 }
 
@@ -52,6 +55,7 @@ export interface CreateExpenseDetailDto {
   expenseDate?: string;
   description?: string;
   amount?: number;
+  expenseAccountId?: string | null;
 }
 
 export interface CreateHolidayDto {
@@ -112,6 +116,9 @@ export interface CreateLoanDto {
   annualInterestRate?: number;
   tenureMonths?: number;
   gracePeriodMonths?: number;
+  penaltyRate?: number;
+  loanAccountId?: string | null;
+  interestIncomeAccountId?: string | null;
 }
 
 export interface CreatePayrollBankEntryDto {
@@ -255,6 +262,7 @@ export interface DesignationDto extends EntityDto<string> {
 export interface DisburseLoanDto {
   disbursementDate?: string;
   repaymentStartDate?: string;
+  paymentAccountId?: string | null;
 }
 
 export interface EmployeeDto extends FullAuditedEntityDto<string> {
@@ -300,6 +308,7 @@ export interface ExpenseClaimDetailDto {
   expenseDate?: string;
   description?: string;
   amount?: number;
+  expenseAccountId?: string | null;
 }
 
 export interface ExpenseClaimDto extends EntityDto<string> {
@@ -308,6 +317,9 @@ export interface ExpenseClaimDto extends EntityDto<string> {
   employeeName?: string | null;
   postingDate?: string;
   expenseType?: string | null;
+  payableAccountId?: string | null;
+  advancePaymentEntryId?: string | null;
+  advanceAmount?: number;
   totalClaimedAmount?: number;
   totalSanctionedAmount?: number;
   totalAmountReimbursed?: number;
@@ -426,6 +438,7 @@ export interface LeaveTypeDto extends EntityDto<string> {
 export interface LoanDto extends EntityDto<string> {
   companyId?: string;
   employeeId?: string;
+  employeeName?: string | null;
   loanNumber?: string;
   loanType?: number;
   interestMethod?: number;
@@ -434,8 +447,13 @@ export interface LoanDto extends EntityDto<string> {
   annualInterestRate?: number;
   tenureMonths?: number;
   gracePeriodMonths?: number;
+  penaltyRate?: number;
+  loanAccountId?: string | null;
+  interestIncomeAccountId?: string | null;
   emi?: number;
   totalAmountRepaid?: number;
+  totalPrincipalRepaid?: number;
+  totalInterestCharged?: number;
   outstandingBalance?: number;
   disbursementDate?: string | null;
   repaymentStartDate?: string | null;
@@ -504,9 +522,11 @@ export interface PayrollPreviewDto {
 }
 
 export interface RecordRepaymentDto {
+  paymentDate?: string | null;
   principalAmount?: number;
   interestAmount?: number;
   totalAmount?: number;
+  paymentAccountId?: string | null;
 }
 
 export interface SalaryComponentDto extends EntityDto<string> {

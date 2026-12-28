@@ -10,6 +10,9 @@ public class ExpenseClaimDto : EntityDto<Guid>
     public string? EmployeeName { get; set; }
     public DateTime PostingDate { get; set; }
     public string? ExpenseType { get; set; }
+    public Guid? PayableAccountId { get; set; }
+    public Guid? AdvancePaymentEntryId { get; set; }
+    public decimal AdvanceAmount { get; set; }
     public decimal TotalClaimedAmount { get; set; }
     public decimal TotalSanctionedAmount { get; set; }
     public decimal TotalAmountReimbursed { get; set; }
@@ -23,6 +26,7 @@ public class ExpenseClaimDetailDto
     public DateTime ExpenseDate { get; set; }
     public string Description { get; set; } = null!;
     public decimal Amount { get; set; }
+    public Guid? ExpenseAccountId { get; set; }
 }
 
 public class CreateExpenseClaimDto
@@ -32,6 +36,9 @@ public class CreateExpenseClaimDto
     public string? EmployeeName { get; set; }
     public DateTime PostingDate { get; set; }
     public string? ExpenseType { get; set; }
+    public Guid? PayableAccountId { get; set; }
+    public Guid? AdvancePaymentEntryId { get; set; }
+    public decimal AdvanceAmount { get; set; }
     public CreateExpenseDetailDto[] Expenses { get; set; } = [];
 }
 
@@ -40,4 +47,5 @@ public class CreateExpenseDetailDto
     public DateTime ExpenseDate { get; set; }
     public string Description { get; set; } = null!;
     public decimal Amount { get; set; }
+    public Guid? ExpenseAccountId { get; set; }
 }
