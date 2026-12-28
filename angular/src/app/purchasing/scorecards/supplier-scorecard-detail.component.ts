@@ -8,7 +8,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { SupplierScorecardService } from '../../proxy/purchasing/supplier-scorecard.service';
-import type { ScorecardDto, ScorecardStandingDto } from '../../proxy/purchasing/models';
+import type { ScorecardDto, ScorecardPeriodDto, ScorecardStandingDto } from '../../proxy/purchasing/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
@@ -18,7 +18,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
-    <abp-page [title]="scorecard?.currentStanding ?? ('::SupplierScorecard' | abpLocalization)">
+    <abp-page [title]="scorecard?.supplierName || scorecard?.currentStanding || ('::SupplierScorecard' | abpLocalization)">
       @if (isLoading) {
         <div class="text-center py-5"><i class="fa fa-spinner fa-spin fa-2x"></i></div>
       } @else if (scorecard) {
@@ -109,7 +109,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
         </div>
 
-        <div class="card">
+        <div class="card mb-4">
           <div class="card-header d-flex justify-content-between align-items-center">
             <h6 class="mb-0">{{ '::SubmitPeriodEvaluation' | abpLocalization }}</h6>
             <button type="button" class="btn btn-primary btn-sm" (click)="showSubmitPanel = !showSubmitPanel">
@@ -142,6 +142,30 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           }
         </div>
 
+        <div class="card mb-4">
+          <div class="card-header"><h6 class="mb-0">{{ '::PeriodHistory' | abpLocalization }}</h6></div>
+          <div class="card-body p-0">
+            <table class="table table-sm table-hover mb-0">
+              <thead><tr>
+                <th>{{ '::StartDate' | abpLocalization }}</th>
+                <th>{{ '::EndDate' | abpLocalization }}</th>
+                <th class="text-end">{{ '::Score' | abpLocalization }}</th>
+              </tr></thead>
+              <tbody>
+                @for (p of periods; track p.id) {
+                  <tr>
+                    <td>{{ p.startDate | date:'dd/MM/yyyy' }}</td>
+                    <td>{{ p.endDate | date:'dd/MM/yyyy' }}</td>
+                    <td class="text-end"><span class="badge bg-info">{{ p.totalScore | number:'1.1-1' }}/100</span></td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="3" class="text-center text-muted py-3">{{ '::NoPeriodsYet' | abpLocalization }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         @if (scorecard.id) {
           <app-document-connections [documentType]="'SupplierScorecard'" [documentId]="scorecard.id" />
         }
@@ -155,6 +179,7 @@ export class SupplierScorecardDetailComponent implements OnInit {
   private toaster = inject(ToasterService);
   private l = inject(LocalizationService);
   scorecard: ScorecardDto | null = null;
+  periods: ScorecardPeriodDto[] = [];
   isLoading = false;
 
   showSubmitPanel = false;
@@ -177,6 +202,10 @@ export class SupplierScorecardDetailComponent implements OnInit {
       this.service.get(id).subscribe({
         next: s => { this.scorecard = s; this.isLoading = false; },
         error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
+      });
+      this.service.getPeriods?.(id).subscribe({
+        next: list => { this.periods = list ?? []; },
+        error: () => { /* optional period history */ },
       });
     }
   }
@@ -245,6 +274,8 @@ export class SupplierScorecardDetailComponent implements OnInit {
   isCurrentStanding(standing: ScorecardStandingDto): boolean {
     const score = this.scorecard?.score;
     if (score === undefined || standing.minScore === undefined || standing.maxScore === undefined) return false;
-    return score >= standing.minScore && score <= standing.maxScore;
+    const highestMax = Math.max(...(this.scorecard?.standings ?? []).map(s => s.maxScore ?? 0), 0);
+    const isTopBand = standing.maxScore === highestMax;
+    return score >= standing.minScore && (isTopBand ? score <= standing.maxScore : score < standing.maxScore);
   }
 }

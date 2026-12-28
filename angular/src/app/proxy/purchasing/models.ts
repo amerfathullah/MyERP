@@ -1352,6 +1352,7 @@ export interface ScorecardCriterionDto extends EntityDto<string> {
 
 export interface ScorecardDto extends EntityDto<string> {
   supplierId?: string;
+  supplierName?: string | null;
   companyId?: string;
   periodType?: string;
   score?: number;
@@ -1359,6 +1360,15 @@ export interface ScorecardDto extends EntityDto<string> {
   weightingFunction?: string | null;
   standings?: ScorecardStandingDto[];
   criteria?: ScorecardCriterionDto[];
+}
+
+export interface ScorecardPeriodDto extends EntityDto<string> {
+  supplierScorecardId?: string;
+  supplierId?: string;
+  startDate?: string;
+  endDate?: string;
+  totalScore?: number;
+  isSubmitted?: boolean;
 }
 
 export interface ScorecardStandingDto extends EntityDto<string> {

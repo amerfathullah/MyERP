@@ -1,4 +1,5 @@
 using System;
+using System.Text.RegularExpressions;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
@@ -13,6 +14,8 @@ namespace MyERP.Purchasing.Entities;
 /// </summary>
 public class SupplierScorecardVariable : FullAuditedAggregateRoot<Guid>, IMultiTenant
 {
+    private static readonly Regex ValidParamNameRegex = new(@"^[a-zA-Z_][a-zA-Z0-9_]*$", RegexOptions.Compiled);
+
     public Guid? TenantId { get; set; }
 
     public string VariableLabel { get; set; } = null!;
@@ -28,10 +31,22 @@ public class SupplierScorecardVariable : FullAuditedAggregateRoot<Guid>, IMultiT
         : base(id)
     {
         VariableLabel = Check.NotNullOrWhiteSpace(variableLabel, nameof(variableLabel), maxLength: SupplierScorecardVariableConsts.MaxVariableLabelLength);
-        ParamName = Check.NotNullOrWhiteSpace(paramName, nameof(paramName), maxLength: SupplierScorecardVariableConsts.MaxParamNameLength);
+        SetParamName(paramName);
         Path = Check.NotNullOrWhiteSpace(path, nameof(path), maxLength: SupplierScorecardVariableConsts.MaxPathLength);
         IsCustom = isCustom;
         Description = description;
         TenantId = tenantId;
+    }
+
+    public void SetParamName(string paramName)
+    {
+        var trimmed = Check.NotNullOrWhiteSpace(paramName, nameof(paramName), maxLength: SupplierScorecardVariableConsts.MaxParamNameLength).Trim();
+        if (!ValidParamNameRegex.IsMatch(trimmed))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Parameter name '{trimmed}' must start with a letter or underscore and contain only letters, digits, and underscores.");
+        }
+
+        ParamName = trimmed;
     }
 }

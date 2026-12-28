@@ -7,6 +7,7 @@ namespace MyERP.Purchasing;
 public class ScorecardDto : EntityDto<Guid>
 {
     public Guid SupplierId { get; set; }
+    public string? SupplierName { get; set; }
     public Guid CompanyId { get; set; }
     public string PeriodType { get; set; } = null!;
     public decimal Score { get; set; }
@@ -69,4 +70,14 @@ public class CreateScorecardPeriodDto
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
     public decimal Score { get; set; }
+}
+
+public class ScorecardPeriodDto : EntityDto<Guid>
+{
+    public Guid SupplierScorecardId { get; set; }
+    public Guid SupplierId { get; set; }
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+    public decimal TotalScore { get; set; }
+    public bool IsSubmitted { get; set; }
 }

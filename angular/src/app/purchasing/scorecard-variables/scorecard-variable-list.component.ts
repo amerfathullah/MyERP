@@ -84,8 +84,9 @@ export class ScorecardVariableListComponent implements OnInit {
   }
 
   load(): void {
-    this.service.getList({ filter: this.filter, maxResultCount: 200, skipCount: 0 } as any).subscribe(res => {
-      this.items = res.items ?? [];
+    this.service.getList({ filter: this.filter, maxResultCount: 200, skipCount: 0 } as any).subscribe({
+      next: res => { this.items = res.items ?? []; },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 

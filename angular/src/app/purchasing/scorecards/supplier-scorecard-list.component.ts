@@ -3,9 +3,10 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { SupplierScorecardService } from '../../proxy/purchasing/supplier-scorecard.service';
+import type { ScorecardDto, ScorecardStandingDto } from '../../proxy/purchasing/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
@@ -37,25 +38,36 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <th>{{ '::Standing' | abpLocalization }}</th>
               <th>{{ '::Period' | abpLocalization }}</th>
               <th>{{ '::Enforcement' | abpLocalization }}</th>
+              <th class="text-end">{{ '::Actions' | abpLocalization }}</th>
             </tr></thead>
             <tbody>
               @for (s of scorecards; track s.id) {
                 <tr>
-                  <td><a [routerLink]="['/purchasing/scorecards', s.id]">{{ s.supplierId }}</a></td>
+                  <td><a [routerLink]="['/purchasing/scorecards', s.id]" class="fw-semibold">{{ s.supplierName || s.supplierId }}</a></td>
                   <td>
-                    <span class="badge" [class]="getScoreBadge(s.score)">{{ s.score | number:'1.0-0' }}/100</span>
+                    <span class="badge" [class]="getScoreBadge(s.score ?? 0)">{{ s.score | number:'1.0-0' }}/100</span>
                   </td>
                   <td>{{ s.currentStanding ?? '—' }}</td>
                   <td>{{ s.periodType }}</td>
                   <td>
                     @if (hasEnforcement(s)) {
-                      <span class="badge bg-danger">
-                        @if (isPoBlocked(s)) { <i class="fa fa-ban me-1"></i>PO }
-                        @if (isRfqBlocked(s)) { <i class="fa fa-ban me-1"></i>RFQ }
-                      </span>
+                      @if (isPoBlocked(s)) { <span class="badge bg-danger me-1"><i class="fa fa-ban me-1"></i>PO</span> }
+                      @if (isRfqBlocked(s)) { <span class="badge bg-danger me-1"><i class="fa fa-ban me-1"></i>RFQ</span> }
+                      @if (isPoWarned(s)) { <span class="badge bg-warning text-dark me-1">{{ '::WarnPO' | abpLocalization }}</span> }
+                      @if (isRfqWarned(s)) { <span class="badge bg-warning text-dark me-1">{{ '::WarnRFQ' | abpLocalization }}</span> }
                     } @else {
                       <span class="badge bg-light text-dark">None</span>
                     }
+                  </td>
+                  <td class="text-end">
+                    <div class="btn-group btn-group-sm">
+                      <a [routerLink]="['/purchasing/scorecards', s.id]" class="btn btn-outline-secondary">
+                        <i class="fa fa-eye"></i>
+                      </a>
+                      <button type="button" class="btn btn-outline-danger" (click)="delete(s)">
+                        <i class="fa fa-trash"></i>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               }
@@ -70,8 +82,10 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 })
 export class SupplierScorecardListComponent implements OnInit {
   private service = inject(SupplierScorecardService);
+  private confirmation = inject(ConfirmationService, { optional: true });
   private toaster = inject(ToasterService);
-  scorecards: any[] = [];
+
+  scorecards: ScorecardDto[] = [];
   isLoading = false;
   totalCount = 0;
   pageSize = 20;
@@ -87,22 +101,59 @@ export class SupplierScorecardListComponent implements OnInit {
     });
   }
 
+  delete(s: ScorecardDto) {
+    const run = () => {
+      this.service.delete(s.id!).subscribe({
+        next: () => { this.toaster.success('::SuccessfullyDeleted'); this.loadData(); },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
+      });
+    };
+    if (this.confirmation) {
+      this.confirmation.warn('::AreYouSureToDelete', '::AreYouSure').subscribe((status) => {
+        if (status === Confirmation.Status.confirm) run();
+      });
+      return;
+    }
+    run();
+  }
+
   getScoreBadge(score: number): string {
     if (score >= 70) return 'bg-success';
     if (score >= 40) return 'bg-warning';
     return 'bg-danger';
   }
 
-  hasEnforcement(s: any): boolean {
-    return s.standings?.some((st: any) => st.preventPos || st.preventRfqs && s.score >= st.minScore && s.score < st.maxScore);
+  activeStanding(s: ScorecardDto): ScorecardStandingDto | undefined {
+    const score = s.score;
+    const standings = s.standings ?? [];
+    if (score === undefined || standings.length === 0) return undefined;
+    const highestMax = Math.max(...standings.map(st => st.maxScore ?? 0), 0);
+    return standings.find(st => {
+      const min = st.minScore ?? 0;
+      const max = st.maxScore ?? 0;
+      return score >= min && (max === highestMax ? score <= max : score < max);
+    });
   }
 
-  isPoBlocked(s: any): boolean {
-    return s.standings?.find((st: any) => s.score >= st.minScore && s.score < st.maxScore)?.preventPos ?? false;
+  hasEnforcement(s: ScorecardDto): boolean {
+    const st = this.activeStanding(s);
+    return !!(st && (st.preventPos || st.preventRfqs || st.warnPos || st.warnRfqs));
   }
 
-  isRfqBlocked(s: any): boolean {
-    return s.standings?.find((st: any) => s.score >= st.minScore && s.score < st.maxScore)?.preventRfqs ?? false;
+  isPoBlocked(s: ScorecardDto): boolean {
+    return !!this.activeStanding(s)?.preventPos;
+  }
+
+  isRfqBlocked(s: ScorecardDto): boolean {
+    return !!this.activeStanding(s)?.preventRfqs;
+  }
+
+  isPoWarned(s: ScorecardDto): boolean {
+    return !!this.activeStanding(s)?.warnPos;
+  }
+
+  isRfqWarned(s: ScorecardDto): boolean {
+    return !!this.activeStanding(s)?.warnRfqs;
   }
 
   onPageChange(e: PageEvent) { this.currentPage = e.pageIndex; this.loadData(); }

@@ -72,12 +72,22 @@ public class SupplierScorecard : FullAuditedAggregateRoot<Guid>, IMultiTenant
             minGrade, maxGrade, preventPos, preventRfqs, warnPos, warnRfqs));
     }
 
+    public void ClearStandings()
+    {
+        Standings.Clear();
+    }
+
     /// <summary>
     /// Add a scoring criterion with a weight and formula.
     /// </summary>
     public void AddCriterion(string name, decimal weight, decimal maxScore, string? formula = null)
     {
         Criteria.Add(new ScorecardCriterion(Guid.NewGuid(), Id, name, weight, maxScore, formula));
+    }
+
+    public void ClearCriteria()
+    {
+        Criteria.Clear();
     }
 
     /// <summary>
@@ -264,6 +274,12 @@ public class ScorecardPeriod : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void Submit(decimal totalScore)
     {
+        if (totalScore < 0m || totalScore > 100m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Scorecard period score must be between 0 and 100.");
+        }
+
         TotalScore = totalScore;
         IsSubmitted = true;
     }

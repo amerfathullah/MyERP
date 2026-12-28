@@ -1018,7 +1018,9 @@ public partial class ProjectMapper : MapperBase<Projects.Entities.Project, Proje
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class SupplierScorecardMapper : MapperBase<Purchasing.Entities.SupplierScorecard, Purchasing.ScorecardDto>
 {
+    [MapperIgnoreTarget(nameof(Purchasing.ScorecardDto.SupplierName))]
     public override partial Purchasing.ScorecardDto Map(Purchasing.Entities.SupplierScorecard source);
+    [MapperIgnoreTarget(nameof(Purchasing.ScorecardDto.SupplierName))]
     public override partial void Map(Purchasing.Entities.SupplierScorecard source, Purchasing.ScorecardDto destination);
 
     [MapProperty(nameof(Purchasing.Entities.ScorecardStanding.MinGrade), nameof(Purchasing.ScorecardStandingDto.MinScore))]

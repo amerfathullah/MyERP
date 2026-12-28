@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Permissions;
 using MyERP.Purchasing.Entities;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Domain.Repositories;
 
@@ -55,6 +56,8 @@ public class SupplierScorecardVariableAppService : MyERPAppService, ISupplierSco
     [Authorize(MyERPPermissions.SupplierScorecardVariables.Create)]
     public async Task<SupplierScorecardVariableDto> CreateAsync(CreateUpdateSupplierScorecardVariableDto input)
     {
+        await GuardUniqueVariableAsync(input.VariableLabel, input.ParamName, null);
+
         var entity = new SupplierScorecardVariable(
             GuidGenerator.Create(),
             input.VariableLabel,
@@ -71,10 +74,12 @@ public class SupplierScorecardVariableAppService : MyERPAppService, ISupplierSco
     [Authorize(MyERPPermissions.SupplierScorecardVariables.Edit)]
     public async Task<SupplierScorecardVariableDto> UpdateAsync(Guid id, CreateUpdateSupplierScorecardVariableDto input)
     {
+        await GuardUniqueVariableAsync(input.VariableLabel, input.ParamName, id);
+
         var entity = await _repository.GetAsync(id);
-        entity.VariableLabel = input.VariableLabel;
-        entity.ParamName = input.ParamName;
-        entity.Path = input.Path;
+        entity.VariableLabel = Check.NotNullOrWhiteSpace(input.VariableLabel, nameof(input.VariableLabel), SupplierScorecardVariableConsts.MaxVariableLabelLength);
+        entity.SetParamName(input.ParamName);
+        entity.Path = Check.NotNullOrWhiteSpace(input.Path, nameof(input.Path), SupplierScorecardVariableConsts.MaxPathLength);
         entity.IsCustom = input.IsCustom;
         entity.Description = input.Description;
 
@@ -86,5 +91,30 @@ public class SupplierScorecardVariableAppService : MyERPAppService, ISupplierSco
     public async Task DeleteAsync(Guid id)
     {
         await _repository.DeleteAsync(id);
+    }
+
+    private async Task GuardUniqueVariableAsync(string variableLabel, string paramName, Guid? excludeId)
+    {
+        var trimmedLabel = Check.NotNullOrWhiteSpace(variableLabel, nameof(variableLabel), SupplierScorecardVariableConsts.MaxVariableLabelLength).Trim();
+        var trimmedParam = Check.NotNullOrWhiteSpace(paramName, nameof(paramName), SupplierScorecardVariableConsts.MaxParamNameLength).Trim();
+        var query = await _repository.GetQueryableAsync();
+        if (query == null) return;
+
+        var existing = query
+            .Where(x => !excludeId.HasValue || x.Id != excludeId.Value)
+            .Select(x => new { x.VariableLabel, x.ParamName })
+            .ToList();
+
+        if (existing.Any(e => string.Equals(e.ParamName?.Trim(), trimmedParam, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("detail", $"Scorecard variable parameter '{trimmedParam}' already exists.");
+        }
+
+        if (existing.Any(e => string.Equals(e.VariableLabel?.Trim(), trimmedLabel, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("detail", $"Scorecard variable '{trimmedLabel}' already exists.");
+        }
     }
 }
