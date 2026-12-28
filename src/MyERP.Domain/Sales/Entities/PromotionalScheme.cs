@@ -79,12 +79,95 @@ public class PromotionalScheme : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (!_priceDiscountSlabs.Any() && !_productDiscountSlabs.Any())
             throw new BusinessException(MyERPDomainErrorCodes.PromotionalSchemeRequiresSlabs);
 
+        if (ValidFrom.HasValue && ValidUpto.HasValue && ValidUpto.Value < ValidFrom.Value)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
+
         if (ApplicableFor != PromotionalSchemeApplicableFor.None && !_parties.Any())
             throw new BusinessException(MyERPDomainErrorCodes.PromotionalSchemeApplicableForRequiresParty)
                 .WithData("applicableFor", ApplicableFor.ToString());
 
+        if (ApplyRuleOnOtherItem && (!OtherApplyOn.HasValue || !OtherTargetId.HasValue || OtherTargetId.Value == Guid.Empty))
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Other Apply On and Other Target are required when Apply Rule On Other Item is enabled.");
+
         if (MixedConditions && _productDiscountSlabs.Any(s => s.IsRecursive))
             throw new BusinessException(MyERPDomainErrorCodes.PromotionalSchemeRecursiveWithMixedConditions);
+
+        var windows = new List<PromotionalSlabWindow>();
+        var rowIdx = 0;
+
+        foreach (var s in _priceDiscountSlabs)
+        {
+            rowIdx++;
+            if (s.DiscountPercentage < 0m || s.DiscountPercentage > 100m)
+                throw new BusinessException(MyERPDomainErrorCodes.InvalidDiscountPercentage);
+
+            if (s.DiscountAmount < 0m || s.Rate < 0m || s.MinQty < 0m || s.MaxQty < 0m || s.MinAmount < 0m || s.MaxAmount < 0m)
+                throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                    .WithData("field", "PriceDiscountSlabs");
+
+            if (s.MaxQty > 0m && s.MinQty > s.MaxQty)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Price discount slab row {rowIdx}: Min Qty cannot exceed Max Qty.");
+
+            if (s.MaxAmount > 0m && s.MinAmount > s.MaxAmount)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Price discount slab row {rowIdx}: Min Amount cannot exceed Max Amount.");
+
+            windows.Add(new PromotionalSlabWindow(
+                rowIdx,
+                s.MinQty,
+                s.MaxQty,
+                s.MinAmount,
+                s.MaxAmount,
+                Priority: s.Priority,
+                ApplyMultiplePricingRules: IsCumulative,
+                WarehouseId: s.WarehouseId,
+                RateOrDiscount: s.RateOrDiscount == PricingRuleType.Rate ? "Rate" : "Discount Percentage",
+                IsDisabled: s.IsDisabled));
+        }
+
+        foreach (var s in _productDiscountSlabs)
+        {
+            rowIdx++;
+            if (s.FreeQty <= 0m)
+                throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                    .WithData("field", "FreeQty");
+
+            if (s.FreeItemRate < 0m || s.MinQty < 0m || s.MaxQty < 0m || s.MinAmount < 0m || s.MaxAmount < 0m || s.RecurseFor < 0m)
+                throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                    .WithData("field", "ProductDiscountSlabs");
+
+            if (!s.SameItem && (!s.FreeItemId.HasValue || s.FreeItemId.Value == Guid.Empty))
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Product discount slab row {rowIdx}: Free Item is required when Same Item is unchecked.");
+
+            if (s.MaxQty > 0m && s.MinQty > s.MaxQty)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Product discount slab row {rowIdx}: Min Qty cannot exceed Max Qty.");
+
+            if (s.MaxAmount > 0m && s.MinAmount > s.MaxAmount)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Product discount slab row {rowIdx}: Min Amount cannot exceed Max Amount.");
+
+            if (s.IsRecursive && s.RecurseFor <= 0m)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Product discount slab row {rowIdx}: Recurse For must be greater than zero when Is Recursive is enabled.");
+
+            windows.Add(new PromotionalSlabWindow(
+                rowIdx,
+                s.MinQty,
+                s.MaxQty,
+                s.MinAmount,
+                s.MaxAmount,
+                Priority: s.Priority,
+                ApplyMultiplePricingRules: IsCumulative,
+                WarehouseId: s.WarehouseId,
+                RateOrDiscount: "Free Item",
+                IsDisabled: s.IsDisabled));
+        }
+
+        ValidateNoOverlappingSlabs(IsDisabled, ApplyOn == PricingRuleApplyOn.TransactionTotal, windows);
     }
 
     public void AddTarget(Guid targetId, string? targetName = null)
@@ -106,11 +189,11 @@ public class PromotionalScheme : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public PromotionalSchemePriceDiscountSlab AddPriceDiscountSlab(
         PricingRuleType rateOrDiscount, decimal discountPercentage, decimal discountAmount, decimal rate,
         decimal minQty = 0, decimal maxQty = 0, decimal minAmount = 0, decimal maxAmount = 0,
-        int priority = 1, Guid? warehouseId = null, string? description = null)
+        int priority = 1, Guid? warehouseId = null, string? description = null, bool isDisabled = false)
     {
         var slab = new PromotionalSchemePriceDiscountSlab(Guid.NewGuid(), Id, rateOrDiscount,
             discountPercentage, discountAmount, rate, minQty, maxQty, minAmount, maxAmount,
-            priority, warehouseId, description);
+            priority, warehouseId, description, isDisabled);
         _priceDiscountSlabs.Add(slab);
         return slab;
     }
@@ -118,14 +201,15 @@ public class PromotionalScheme : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public void ClearPriceDiscountSlabs() => _priceDiscountSlabs.Clear();
 
     public PromotionalSchemeProductDiscountSlab AddProductDiscountSlab(
-        Guid freeItemId, decimal freeQty, decimal freeItemRate, bool sameItem,
+        Guid? freeItemId, decimal freeQty, decimal freeItemRate, bool sameItem,
         decimal minQty = 0, decimal maxQty = 0, decimal minAmount = 0, decimal maxAmount = 0,
         int priority = 1, Guid? warehouseId = null, string? description = null,
-        bool isRecursive = false, decimal recurseFor = 0, bool roundFreeQty = false)
+        bool isRecursive = false, decimal recurseFor = 0, bool roundFreeQty = false, bool isDisabled = false)
     {
-        var slab = new PromotionalSchemeProductDiscountSlab(Guid.NewGuid(), Id, freeItemId, freeQty,
+        var normalizedFreeItemId = sameItem ? null : (freeItemId == Guid.Empty ? null : freeItemId);
+        var slab = new PromotionalSchemeProductDiscountSlab(Guid.NewGuid(), Id, normalizedFreeItemId, freeQty,
             freeItemRate, sameItem, minQty, maxQty, minAmount, maxAmount, priority, warehouseId,
-            description, isRecursive, recurseFor, roundFreeQty);
+            description, isRecursive, recurseFor, roundFreeQty, isDisabled);
         _productDiscountSlabs.Add(slab);
         return slab;
     }
@@ -334,7 +418,7 @@ public class PromotionalSchemePriceDiscountSlab : Entity<Guid>
     public PromotionalSchemePriceDiscountSlab(Guid id, Guid promotionalSchemeId, PricingRuleType rateOrDiscount,
         decimal discountPercentage, decimal discountAmount, decimal rate,
         decimal minQty, decimal maxQty, decimal minAmount, decimal maxAmount,
-        int priority, Guid? warehouseId, string? description) : base(id)
+        int priority, Guid? warehouseId, string? description, bool isDisabled = false) : base(id)
     {
         PromotionalSchemeId = promotionalSchemeId;
         RateOrDiscount = rateOrDiscount;
@@ -348,6 +432,7 @@ public class PromotionalSchemePriceDiscountSlab : Entity<Guid>
         Priority = priority;
         WarehouseId = warehouseId;
         Description = description;
+        IsDisabled = isDisabled;
     }
 
     public override object[] GetKeys() => new object[] { Id };
@@ -358,7 +443,7 @@ public class PromotionalSchemeProductDiscountSlab : Entity<Guid>
 {
     public Guid PromotionalSchemeId { get; set; }
 
-    public Guid FreeItemId { get; set; }
+    public Guid? FreeItemId { get; set; }
     public decimal FreeQty { get; set; }
     public decimal FreeItemRate { get; set; }
     /// <summary>When true, the free item is the same as the item that triggered the rule.</summary>
@@ -376,12 +461,14 @@ public class PromotionalSchemeProductDiscountSlab : Entity<Guid>
     public bool IsRecursive { get; set; }
     public decimal RecurseFor { get; set; }
     public bool RoundFreeQty { get; set; }
+    public bool IsDisabled { get; set; }
 
     protected PromotionalSchemeProductDiscountSlab() { }
 
-    public PromotionalSchemeProductDiscountSlab(Guid id, Guid promotionalSchemeId, Guid freeItemId, decimal freeQty,
+    public PromotionalSchemeProductDiscountSlab(Guid id, Guid promotionalSchemeId, Guid? freeItemId, decimal freeQty,
         decimal freeItemRate, bool sameItem, decimal minQty, decimal maxQty, decimal minAmount, decimal maxAmount,
-        int priority, Guid? warehouseId, string? description, bool isRecursive, decimal recurseFor, bool roundFreeQty) : base(id)
+        int priority, Guid? warehouseId, string? description, bool isRecursive, decimal recurseFor, bool roundFreeQty,
+        bool isDisabled = false) : base(id)
     {
         PromotionalSchemeId = promotionalSchemeId;
         FreeItemId = freeItemId;
@@ -398,6 +485,7 @@ public class PromotionalSchemeProductDiscountSlab : Entity<Guid>
         IsRecursive = isRecursive;
         RecurseFor = recurseFor;
         RoundFreeQty = roundFreeQty;
+        IsDisabled = isDisabled;
     }
 
     public override object[] GetKeys() => new object[] { Id };

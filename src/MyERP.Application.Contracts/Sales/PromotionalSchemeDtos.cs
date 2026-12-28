@@ -61,7 +61,7 @@ public class PromotionalSchemePriceDiscountSlabDto
 
 public class PromotionalSchemeProductDiscountSlabDto
 {
-    public Guid FreeItemId { get; set; }
+    public Guid? FreeItemId { get; set; }
     public decimal FreeQty { get; set; }
     public decimal FreeItemRate { get; set; }
     public bool SameItem { get; set; }
@@ -75,6 +75,7 @@ public class PromotionalSchemeProductDiscountSlabDto
     public bool IsRecursive { get; set; }
     public decimal RecurseFor { get; set; }
     public bool RoundFreeQty { get; set; }
+    public bool IsDisabled { get; set; }
 }
 
 public class CreateUpdatePromotionalSchemeDto

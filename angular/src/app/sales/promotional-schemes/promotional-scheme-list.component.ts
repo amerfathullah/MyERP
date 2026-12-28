@@ -1,5 +1,6 @@
 import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -15,11 +16,24 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-promotional-scheme-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, LoadingOverlayComponent, PaginationComponent],
+  imports: [CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, LoadingOverlayComponent, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::PromotionalSchemes' | abpLocalization">
-      <div class="d-flex justify-content-end gap-2 mb-3">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div class="d-flex gap-2 flex-wrap">
+          <input class="form-control form-control-sm" style="width:240px"
+                 [placeholder]="'::Search' | abpLocalization"
+                 [(ngModel)]="searchTerm"
+                 (keyup.enter)="onFilterChange()" />
+          <select class="form-select form-select-sm" style="width:160px"
+                  [(ngModel)]="statusFilter"
+                  (change)="onFilterChange()">
+            <option value="">{{ '::AllStatuses' | abpLocalization }}</option>
+            <option value="Active">{{ '::Active' | abpLocalization }}</option>
+            <option value="Disabled">{{ '::Disabled' | abpLocalization }}</option>
+          </select>
+        </div>
         <button class="btn btn-primary btn-sm" routerLink="/sales/promotional-schemes/new">
           <i class="fa fa-plus me-1"></i>{{ '::NewPromotionalScheme' | abpLocalization }}
         </button>
@@ -40,7 +54,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
       } @else if (!isLoading) {
         <div class="card">
           <div class="card-body">
-            <table class="table table-hover mb-0">
+            <table class="table table-hover align-middle mb-0">
               <thead>
                 <tr>
                   <th>{{ '::Title' | abpLocalization }}</th>
@@ -49,26 +63,44 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   <th class="text-end">{{ '::GeneratedRules' | abpLocalization }}</th>
                   <th>{{ '::ValidFrom' | abpLocalization }}</th>
                   <th>{{ '::ValidUpto' | abpLocalization }}</th>
-                  <th>{{ '::IsDisabled' | abpLocalization }}</th>
-                  <th></th>
+                  <th>{{ '::Status' | abpLocalization }}</th>
+                  <th class="text-end">{{ '::Actions' | abpLocalization }}</th>
                 </tr>
               </thead>
               <tbody>
                 @for (s of schemes; track s.id) {
                   <tr>
-                    <td>{{ s.title }}</td>
+                    <td>
+                      <a [routerLink]="['/sales/promotional-schemes', s.id]" class="fw-semibold text-primary text-decoration-none">
+                        {{ s.title }}
+                      </a>
+                    </td>
                     <td>{{ getApplyOnLabel(s.applyOn) }}</td>
-                    <td>{{ s.selling ? 'Selling' : '' }} {{ s.buying ? 'Buying' : '' }}</td>
-                    <td class="text-end">{{ s.generatedRuleCount ?? 0 }}</td>
+                    <td>
+                      @if (s.selling) { <span class="badge bg-light text-dark border me-1">{{ '::Selling' | abpLocalization }}</span> }
+                      @if (s.buying) { <span class="badge bg-light text-dark border">{{ '::Buying' | abpLocalization }}</span> }
+                    </td>
+                    <td class="text-end font-monospace">{{ s.generatedRuleCount ?? 0 }}</td>
                     <td>{{ s.validFrom ? (s.validFrom | date:'dd/MM/yyyy') : '—' }}</td>
                     <td>{{ s.validUpto ? (s.validUpto | date:'dd/MM/yyyy') : '—' }}</td>
-                    <td>@if (s.isDisabled) { <span class="badge bg-secondary">Disabled</span> }</td>
                     <td>
+                      @if (s.isDisabled) {
+                        <span class="badge bg-secondary">{{ '::Disabled' | abpLocalization }}</span>
+                      } @else {
+                        <span class="badge bg-success">{{ '::Active' | abpLocalization }}</span>
+                      }
+                    </td>
+                    <td class="text-end">
                       <div class="btn-group btn-group-sm">
-                        <a class="btn btn-outline-primary" [routerLink]="['/sales/promotional-schemes', s.id]">
+                        <a class="btn btn-outline-primary" [routerLink]="['/sales/promotional-schemes', s.id]" [title]="'::Edit' | abpLocalization">
                           <i class="fa fa-pen"></i>
                         </a>
-                        <button class="btn btn-outline-danger" (click)="remove(s)">
+                        <button class="btn" [class]="s.isDisabled ? 'btn-outline-success' : 'btn-outline-warning'"
+                                (click)="toggleDisabled(s)"
+                                [title]="(s.isDisabled ? '::Enable' : '::Disable') | abpLocalization">
+                          <i class="fa" [class]="s.isDisabled ? 'fa-check' : 'fa-ban'"></i>
+                        </button>
+                        <button class="btn btn-outline-danger" (click)="remove(s)" [title]="'::Delete' | abpLocalization">
                           <i class="fa fa-trash"></i>
                         </button>
                       </div>
@@ -101,6 +133,8 @@ export class PromotionalSchemeListComponent implements OnInit {
 
   currentPage = 0;
   pageSize = 20;
+  searchTerm = '';
+  statusFilter = '';
 
   private applyOnLabels = pricingRuleApplyOnOptions.reduce((acc, o) => ({ ...acc, [o.value as number]: o.key }), {} as Record<number, string>);
 
@@ -108,10 +142,23 @@ export class PromotionalSchemeListComponent implements OnInit {
     this.load();
   }
 
+  onFilterChange(): void {
+    this.currentPage = 0;
+    this.load();
+  }
+
   load(): void {
     this.isLoading = true;
     const companyId = this.companyContext.currentCompanyId() || undefined;
-    this.service.getList({ companyId, skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
+    const params: any = {
+      companyId,
+      skipCount: this.currentPage * this.pageSize,
+      maxResultCount: this.pageSize,
+    };
+    if (this.searchTerm) params.filter = this.searchTerm;
+    if (this.statusFilter) params.status = this.statusFilter;
+
+    this.service.getList(params).subscribe({
       next: (result) => {
         this.schemes = result.items ?? [];
         this.totalCount = result.totalCount ?? 0;
@@ -125,15 +172,30 @@ export class PromotionalSchemeListComponent implements OnInit {
     return this.applyOnLabels[applyOn ?? 0] ?? '—';
   }
 
-  remove(s: PromotionalSchemeDto): void {
-    this.confirmation.warn('::AreYouSure', '::AreYouSure').subscribe((status) => {
-      if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(s.id!).subscribe(() => {
-        this.toaster.success('::SuccessfullyDeleted');
+  toggleDisabled(s: PromotionalSchemeDto): void {
+    if (!s.id) return;
+    const nextDisabled = !s.isDisabled;
+    this.service.setDisabled(s.id, nextDisabled).subscribe({
+      next: () => {
+        this.toaster.success(nextDisabled ? '::SuccessfullyDisabled' : '::SuccessfullyEnabled');
         this.load();
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
+  }
+
+  remove(s: PromotionalSchemeDto): void {
+    this.confirmation.warn('::ConfirmDeletePromotionalScheme', '::AreYouSure').subscribe((status) => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.service.delete(s.id!).subscribe({
+        next: () => {
+          this.toaster.success('::SuccessfullyDeleted');
+          this.load();
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }
 
-  onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.load(); }
+  onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.pageSize = event.pageSize; this.load(); }
 }

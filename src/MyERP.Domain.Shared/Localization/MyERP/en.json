@@ -8148,6 +8148,18 @@
     "PaymentRouteHint": "Choose either a Bank Account or a Payment Gateway (not both).",
     "Subscription": "Subscription",
     "OpenDocument": "Open Document",
-    "MarkFailedConfirmation": "Mark this payment request as Failed? You can retry or cancel it afterward."
+    "MarkFailedConfirmation": "Mark this payment request as Failed? You can retry or cancel it afterward.",
+    "EditPromotionalScheme": "Edit Promotional Scheme",
+    "ApplyRuleOnOtherItem": "Apply Rule on Other Item",
+    "OtherApplyOn": "Other Apply On",
+    "OtherTarget": "Other Target",
+    "FreeItemRate": "Free Item Rate",
+    "RoundFreeQty": "Round Free Qty",
+    "RegeneratePricingRules": "Regenerate Pricing Rules",
+    "GeneratedPricingRules": "Generated Pricing Rules",
+    "NoGeneratedPricingRulesYet": "No pricing rules generated yet.",
+    "PricingRulesRegenerated": "Pricing rules regenerated successfully.",
+    "ConfirmDeletePromotionalScheme": "Delete this promotional scheme and all its generated pricing rules?",
+    "SuccessfullyEnabled": "Successfully enabled."
   }
 }

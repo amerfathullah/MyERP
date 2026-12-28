@@ -3650,7 +3650,7 @@ public class MyERPDbContext :
             b.Property(x => x.MinAmount).HasColumnType("decimal(18,2)");
             b.Property(x => x.MaxAmount).HasColumnType("decimal(18,2)");
             b.Property(x => x.RecurseFor).HasColumnType("decimal(18,4)");
-            b.HasOne<Item>().WithMany().HasForeignKey(x => x.FreeItemId).IsRequired();
+            b.HasOne<Item>().WithMany().HasForeignKey(x => x.FreeItemId).IsRequired(false);
         });
 
         builder.Entity<ShippingRule>(b =>

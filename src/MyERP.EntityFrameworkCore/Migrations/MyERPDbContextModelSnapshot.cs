@@ -29639,7 +29639,7 @@ namespace MyERP.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<Guid>("FreeItemId")
+                    b.Property<Guid?>("FreeItemId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("FreeItemRate")
@@ -29647,6 +29647,9 @@ namespace MyERP.Migrations
 
                     b.Property<decimal>("FreeQty")
                         .HasColumnType("decimal(18,4)");
+
+                    b.Property<bool>("IsDisabled")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("IsRecursive")
                         .HasColumnType("boolean");
@@ -38560,9 +38563,7 @@ namespace MyERP.Migrations
                 {
                     b.HasOne("MyERP.Inventory.Entities.Item", null)
                         .WithMany()
-                        .HasForeignKey("FreeItemId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("FreeItemId");
 
                     b.HasOne("MyERP.Sales.Entities.PromotionalScheme", null)
                         .WithMany("ProductDiscountSlabs")

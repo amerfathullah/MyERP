@@ -1,4 +1,4 @@
-import type { CreateUpdatePromotionalSchemeDto, PromotionalSchemeDto } from './models';
+import type { CreateUpdatePromotionalSchemeDto, PricingRuleDto, PromotionalSchemeDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -60,6 +60,31 @@ export class PromotionalSchemeService {
       headers: { Accept: 'application/json' },
       url: `/api/app/promotional-scheme/${id}`,
       body: input,
+    },
+      { apiName: this.apiName,...config });
+
+  getGeneratedPricingRules = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, PricingRuleDto[]>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/promotional-scheme/${id}/generated-pricing-rules`,
+    },
+      { apiName: this.apiName,...config });
+
+  regeneratePricingRules = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, PromotionalSchemeDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/promotional-scheme/${id}/regenerate-pricing-rules`,
+    },
+      { apiName: this.apiName,...config });
+
+  setDisabled = (id: string, isDisabled: boolean, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, PromotionalSchemeDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/promotional-scheme/${id}/set-disabled`,
+      params: { isDisabled },
     },
       { apiName: this.apiName,...config });
 }

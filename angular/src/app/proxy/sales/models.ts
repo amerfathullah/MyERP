@@ -2493,7 +2493,7 @@ export interface PromotionalSchemePriceDiscountSlabDto {
 }
 
 export interface PromotionalSchemeProductDiscountSlabDto {
-  freeItemId?: string;
+  freeItemId?: string | null;
   freeQty?: number;
   freeItemRate?: number;
   sameItem?: boolean;
@@ -2507,6 +2507,7 @@ export interface PromotionalSchemeProductDiscountSlabDto {
   isRecursive?: boolean;
   recurseFor?: number;
   roundFreeQty?: boolean;
+  isDisabled?: boolean;
 }
 
 export interface PromotionalSchemeTargetDto {
