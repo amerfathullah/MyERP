@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
 
@@ -37,11 +38,22 @@ public class ProjectUpdate : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         ProjectId = projectId;
         Date = date;
-        PercentComplete = percentComplete;
+        SetPercentComplete(percentComplete);
         Summary = summary;
         Notes = notes;
         Time = time ?? DateTime.Now.TimeOfDay;
         TenantId = tenantId;
+    }
+
+    public void SetPercentComplete(decimal percentComplete)
+    {
+        if (percentComplete < 0 || percentComplete > 100)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Percent Complete must be between 0 and 100.");
+        }
+
+        PercentComplete = percentComplete;
     }
 
     /// <summary>

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using MyERP.HumanResources.Entities;
 using MyERP.Permissions;
 using MyERP.Projects.Entities;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Domain.Repositories;
 
@@ -30,16 +31,7 @@ public class ActivityCostAppService : MyERPAppService, IActivityCostAppService
     public async Task<ActivityCostDto> GetAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
-        var dto = new ActivityCostMapper().Map(entity);
-
-        var employee = await _employeeRepository.FindAsync(entity.EmployeeId);
-        dto.EmployeeName = employee?.FullName;
-        dto.Department = employee?.Department;
-
-        var activityType = await _activityTypeRepository.FindAsync(entity.ActivityTypeId);
-        dto.ActivityTypeName = activityType?.Name;
-
-        return dto;
+        return await MapEnrichedAsync(entity);
     }
 
     public async Task<PagedResultDto<ActivityCostDto>> GetListAsync(GetActivityCostListDto input)
@@ -89,6 +81,8 @@ public class ActivityCostAppService : MyERPAppService, IActivityCostAppService
     [Authorize(MyERPPermissions.ActivityCosts.Create)]
     public async Task<ActivityCostDto> CreateAsync(CreateUpdateActivityCostDto input)
     {
+        await GuardUniqueEmployeeActivityAsync(input.EmployeeId, input.ActivityTypeId, null);
+
         var entity = new ActivityCost(
             GuidGenerator.Create(),
             input.EmployeeId,
@@ -98,25 +92,56 @@ public class ActivityCostAppService : MyERPAppService, IActivityCostAppService
             CurrentTenant.Id);
 
         await _repository.InsertAsync(entity);
-        return new ActivityCostMapper().Map(entity);
+        return await MapEnrichedAsync(entity);
     }
 
     [Authorize(MyERPPermissions.ActivityCosts.Edit)]
     public async Task<ActivityCostDto> UpdateAsync(Guid id, CreateUpdateActivityCostDto input)
     {
+        await GuardUniqueEmployeeActivityAsync(input.EmployeeId, input.ActivityTypeId, id);
+
         var entity = await _repository.GetAsync(id);
         entity.EmployeeId = input.EmployeeId;
         entity.ActivityTypeId = input.ActivityTypeId;
-        entity.BillingRate = input.BillingRate;
-        entity.CostingRate = input.CostingRate;
+        entity.SetRates(input.BillingRate, input.CostingRate);
 
         await _repository.UpdateAsync(entity);
-        return new ActivityCostMapper().Map(entity);
+        return await MapEnrichedAsync(entity);
     }
 
     [Authorize(MyERPPermissions.ActivityCosts.Delete)]
     public async Task DeleteAsync(Guid id)
     {
         await _repository.DeleteAsync(id);
+    }
+
+    /// <summary>Per ERPNext activity_cost.py check_unique(): one ActivityCost per (Employee, ActivityType).</summary>
+    private async Task GuardUniqueEmployeeActivityAsync(Guid employeeId, Guid activityTypeId, Guid? excludeId)
+    {
+        var query = await _repository.GetQueryableAsync();
+        if (query == null) return;
+
+        var exists = query.Any(x =>
+            x.EmployeeId == employeeId
+            && x.ActivityTypeId == activityTypeId
+            && (!excludeId.HasValue || x.Id != excludeId.Value));
+
+        if (exists)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("detail", "Activity Cost already exists for this Employee and Activity Type.");
+        }
+    }
+
+    private async Task<ActivityCostDto> MapEnrichedAsync(ActivityCost entity)
+    {
+        var dto = new ActivityCostMapper().Map(entity);
+        var employee = await _employeeRepository.FindAsync(entity.EmployeeId);
+        dto.EmployeeName = employee?.FullName;
+        dto.Department = employee?.Department;
+
+        var activityType = await _activityTypeRepository.FindAsync(entity.ActivityTypeId);
+        dto.ActivityTypeName = activityType?.Name;
+        return dto;
     }
 }

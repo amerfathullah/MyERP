@@ -6,11 +6,14 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ProjectTemplateService } from '../../proxy/projects/project-template.service';
+import { TaskTypeService } from '../../proxy/projects/task-type.service';
+import type { TaskTypeDto } from '../../proxy/projects/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 interface TaskRow {
   key: string;
   subject: string;
+  taskTypeId: string | null;
   taskWeight: number;
   expectedHours: number;
   isMilestone: boolean;
@@ -45,6 +48,7 @@ function newKey(): string {
         <table class="table table-sm">
           <thead><tr>
             <th style="min-width:200px">{{ '::TaskSubject' | abpLocalization }}</th>
+            <th style="min-width:150px">{{ '::TaskType' | abpLocalization }}</th>
             <th style="width:100px">{{ '::TaskWeight' | abpLocalization }}</th>
             <th style="width:120px">{{ '::ExpectedHours' | abpLocalization }}</th>
             <th style="width:90px" class="text-center">{{ '::IsMilestone' | abpLocalization }}</th>
@@ -55,6 +59,14 @@ function newKey(): string {
             @for (row of form.tasks; track row.key) {
               <tr>
                 <td><input class="form-control form-control-sm" [(ngModel)]="row.subject" /></td>
+                <td>
+                  <select class="form-select form-select-sm" [(ngModel)]="row.taskTypeId">
+                    <option [ngValue]="null">—</option>
+                    @for (tt of taskTypes(); track tt.id) {
+                      <option [ngValue]="tt.id">{{ tt.name }}</option>
+                    }
+                  </select>
+                </td>
                 <td><input type="number" class="form-control form-control-sm" [(ngModel)]="row.taskWeight" min="0" step="0.1" /></td>
                 <td><input type="number" class="form-control form-control-sm" [(ngModel)]="row.expectedHours" min="0" step="0.5" /></td>
                 <td class="text-center"><input type="checkbox" [(ngModel)]="row.isMilestone" /></td>
@@ -89,12 +101,14 @@ function newKey(): string {
 })
 export class ProjectTemplateFormComponent implements OnInit {
   private service = inject(ProjectTemplateService);
+  private taskTypeService = inject(TaskTypeService, { optional: true });
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private toaster = inject(ToasterService);
 
   saving = signal(false);
   isEdit = signal(false);
+  taskTypes = signal<TaskTypeDto[]>([]);
   private templateId: string | null = null;
 
   form: { templateName: string; disabled: boolean; tasks: TaskRow[] } = {
@@ -102,19 +116,27 @@ export class ProjectTemplateFormComponent implements OnInit {
   };
 
   ngOnInit(): void {
+    this.taskTypeService?.getAllList().subscribe({
+      next: (list) => this.taskTypes.set(list ?? []),
+      error: () => { /* optional task type lookup */ },
+    });
+
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
       this.isEdit.set(true);
       this.templateId = id;
-      this.service.get(id).subscribe(t => {
-        this.form = {
-          templateName: t.templateName!, disabled: !!t.disabled,
-          tasks: (t.tasks ?? []).map(row => ({
-            key: row.key, subject: row.subject, taskWeight: row.taskWeight ?? 1,
-            expectedHours: row.expectedHours ?? 0, isMilestone: !!row.isMilestone,
-            dependsOnKeys: row.dependsOnKeys ?? [],
-          })),
-        };
+      this.service.get(id).subscribe({
+        next: (t) => {
+          this.form = {
+            templateName: t.templateName!, disabled: !!t.disabled,
+            tasks: (t.tasks ?? []).map(row => ({
+              key: row.key!, subject: row.subject!, taskTypeId: row.taskTypeId ?? null,
+              taskWeight: row.taskWeight ?? 1, expectedHours: row.expectedHours ?? 0,
+              isMilestone: !!row.isMilestone, dependsOnKeys: row.dependsOnKeys ?? [],
+            })),
+          };
+        },
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
       });
     }
   }
@@ -128,7 +150,7 @@ export class ProjectTemplateFormComponent implements OnInit {
   }
 
   addTask(): void {
-    this.form.tasks.push({ key: newKey(), subject: '', taskWeight: 1, expectedHours: 0, isMilestone: false, dependsOnKeys: [] });
+    this.form.tasks.push({ key: newKey(), subject: '', taskTypeId: null, taskWeight: 1, expectedHours: 0, isMilestone: false, dependsOnKeys: [] });
   }
 
   removeTask(key: string): void {
@@ -153,7 +175,8 @@ export class ProjectTemplateFormComponent implements OnInit {
       templateName: this.form.templateName,
       disabled: this.form.disabled,
       tasks: this.form.tasks.filter(t => t.subject).map(t => ({
-        key: t.key, subject: t.subject, taskWeight: t.taskWeight, expectedHours: t.expectedHours,
+        key: t.key, subject: t.subject, taskTypeId: t.taskTypeId || null,
+        taskWeight: t.taskWeight, expectedHours: t.expectedHours,
         isMilestone: t.isMilestone, dependsOnKeys: t.dependsOnKeys,
       })),
     };

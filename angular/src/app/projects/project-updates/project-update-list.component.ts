@@ -5,7 +5,9 @@ import { FormsModule } from '@angular/forms';
 import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ProjectUpdateService } from '../../proxy/projects/project-update.service';
-import { ProjectUpdateDto } from '../../proxy/projects/models';
+import { ProjectService } from '../../proxy/projects/project.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
+import type { ProjectDto, ProjectUpdateDto } from '../../proxy/projects/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
@@ -20,7 +22,15 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
         <a routerLink="/projects/project-updates/new" class="btn btn-primary btn-sm">{{ '::NewUpdate' | abpLocalization }}</a>
       </div>
       <div class="card-body">
-        <div class="row mb-3">
+        <div class="row g-2 mb-3">
+          <div class="col-md-4">
+            <select class="form-select form-select-sm" [(ngModel)]="filterProjectId" (ngModelChange)="load()">
+              <option value="">{{ '::AllProjects' | abpLocalization }}</option>
+              @for (p of projects; track p.id) {
+                <option [value]="p.id">{{ p.projectNumber }} - {{ p.projectName }}</option>
+              }
+            </select>
+          </div>
           <div class="col-md-4">
             <input type="text" class="form-control form-control-sm" [placeholder]="'::Placeholder:FilterByProjectOrSummary' | abpLocalization" [(ngModel)]="filter" (ngModelChange)="load()">
           </div>
@@ -75,19 +85,34 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 })
 export class ProjectUpdateListComponent implements OnInit {
   private service = inject(ProjectUpdateService);
+  private projectService = inject(ProjectService, { optional: true });
+  private companyContext = inject(CompanyContextService, { optional: true });
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
 
   items: ProjectUpdateDto[] = [];
+  projects: ProjectDto[] = [];
+  filterProjectId = '';
   filter = '';
 
   ngOnInit() {
+    const cid = this.companyContext?.currentCompanyId() || undefined;
+    this.projectService?.getList({ companyId: cid, maxResultCount: 500 } as any).subscribe({
+      next: (res) => { this.projects = res.items ?? []; },
+      error: () => { /* optional filter lookup */ },
+    });
     this.load();
   }
 
   load(): void {
-    this.service.getList({ filter: this.filter, maxResultCount: 200, skipCount: 0 } as any).subscribe(res => {
-      this.items = res.items ?? [];
+    this.service.getList({
+      projectId: this.filterProjectId || undefined,
+      filter: this.filter || undefined,
+      maxResultCount: 200,
+      skipCount: 0,
+    } as any).subscribe({
+      next: (res) => { this.items = res.items ?? []; },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 

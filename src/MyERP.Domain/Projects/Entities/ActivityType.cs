@@ -69,8 +69,19 @@ public class ActivityCost : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         EmployeeId = employeeId;
         ActivityTypeId = activityTypeId;
+        SetRates(billingRate, costingRate);
+        TenantId = tenantId;
+    }
+
+    public void SetRates(decimal billingRate, decimal costingRate)
+    {
+        if (billingRate < 0 || costingRate < 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Billing rate and costing rate cannot be negative.");
+        }
+
         BillingRate = billingRate;
         CostingRate = costingRate;
-        TenantId = tenantId;
     }
 }

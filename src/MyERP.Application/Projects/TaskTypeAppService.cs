@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Permissions;
 using MyERP.Projects.Entities;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Domain.Repositories;
 
@@ -55,6 +56,8 @@ public class TaskTypeAppService : MyERPAppService, ITaskTypeAppService
     [Authorize(MyERPPermissions.TaskTypes.Create)]
     public async Task<TaskTypeDto> CreateAsync(CreateUpdateTaskTypeDto input)
     {
+        await GuardUniqueNameAsync(input.Name, null);
+
         var entity = new TaskType(
             GuidGenerator.Create(),
             input.Name,
@@ -69,8 +72,10 @@ public class TaskTypeAppService : MyERPAppService, ITaskTypeAppService
     [Authorize(MyERPPermissions.TaskTypes.Edit)]
     public async Task<TaskTypeDto> UpdateAsync(Guid id, CreateUpdateTaskTypeDto input)
     {
+        await GuardUniqueNameAsync(input.Name, id);
+
         var entity = await _repository.GetAsync(id);
-        entity.Name = input.Name;
+        entity.Name = Check.NotNullOrWhiteSpace(input.Name, nameof(input.Name), TaskTypeConsts.MaxNameLength);
         entity.SetWeight(input.Weight);
         entity.Description = input.Description;
 
@@ -82,5 +87,23 @@ public class TaskTypeAppService : MyERPAppService, ITaskTypeAppService
     public async Task DeleteAsync(Guid id)
     {
         await _repository.DeleteAsync(id);
+    }
+
+    private async Task GuardUniqueNameAsync(string name, Guid? excludeId)
+    {
+        var trimmed = Check.NotNullOrWhiteSpace(name, nameof(name), TaskTypeConsts.MaxNameLength).Trim();
+        var query = await _repository.GetQueryableAsync();
+        if (query == null) return;
+
+        var existingNames = query
+            .Where(x => !excludeId.HasValue || x.Id != excludeId.Value)
+            .Select(x => x.Name)
+            .ToList();
+
+        if (existingNames.Any(n => string.Equals(n?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("detail", $"Task Type '{trimmed}' already exists.");
+        }
     }
 }

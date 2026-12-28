@@ -54,6 +54,12 @@ public class ProjectTemplate : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         foreach (var t in taskList)
         {
+            if (t.TaskWeight < 0 || t.ExpectedHours < 0)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Task '{t.Subject}' weight and expected hours cannot be negative.");
+            }
+
             foreach (var dep in t.DependsOnKeys)
             {
                 if (!keys.Contains(dep))
@@ -62,6 +68,18 @@ public class ProjectTemplate : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 if (dep == t.Key)
                     throw new BusinessException(MyERPDomainErrorCodes.CircularDependencyDetected)
                         .WithData("task", t.Subject);
+            }
+        }
+
+        // Detect multi-hop dependency cycles (A -> B -> A, A -> B -> C -> A)
+        var depsByKey = taskList.ToDictionary(t => t.Key, t => t.DependsOnKeys ?? new List<Guid>());
+        var subjectByKey = taskList.ToDictionary(t => t.Key, t => t.Subject);
+        var visitState = new Dictionary<Guid, int>(); // 0 = unvisited, 1 = visiting, 2 = visited
+        foreach (var t in taskList)
+        {
+            if (visitState.GetValueOrDefault(t.Key, 0) == 0)
+            {
+                DetectCycle(t.Key, depsByKey, subjectByKey, visitState);
             }
         }
 
@@ -74,6 +92,32 @@ public class ProjectTemplate : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 task.AddDependency(idByKey[dep]);
             _tasks.Add(task);
         }
+    }
+
+    private static void DetectCycle(
+        Guid current,
+        Dictionary<Guid, List<Guid>> depsByKey,
+        Dictionary<Guid, string> subjectByKey,
+        Dictionary<Guid, int> visitState)
+    {
+        visitState[current] = 1;
+        if (depsByKey.TryGetValue(current, out var deps))
+        {
+            foreach (var dep in deps)
+            {
+                var state = visitState.GetValueOrDefault(dep, 0);
+                if (state == 1)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.CircularDependencyDetected)
+                        .WithData("task", subjectByKey.GetValueOrDefault(current, current.ToString()));
+                }
+                if (state == 0)
+                {
+                    DetectCycle(dep, depsByKey, subjectByKey, visitState);
+                }
+            }
+        }
+        visitState[current] = 2;
     }
 }
 

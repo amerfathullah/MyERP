@@ -1,16 +1,21 @@
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ActivityCostService } from '../../proxy/projects/activity-cost.service';
-import { ActivityCostDto } from '../../proxy/projects/models';
+import { ActivityTypeService } from '../../proxy/projects/activity-type.service';
+import { EmployeeService } from '../../proxy/human-resources/employee.service';
+import { CompanyContextService } from '../../shared/services/company-context.service';
+import type { ActivityCostDto, ActivityTypeDto } from '../../proxy/projects/models';
+import type { EmployeeDto } from '../../proxy/human-resources/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-activity-cost-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, LocalizationPipe],
+  imports: [CommonModule, FormsModule, RouterModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="card">
@@ -19,6 +24,24 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
         <a routerLink="/projects/activity-costs/new" class="btn btn-primary btn-sm">{{ '::NewActivityCost' | abpLocalization }}</a>
       </div>
       <div class="card-body">
+        <div class="row g-2 mb-3">
+          <div class="col-md-4">
+            <select class="form-select form-select-sm" [(ngModel)]="filterEmployeeId" (ngModelChange)="load()">
+              <option value="">{{ '::AllEmployees' | abpLocalization }}</option>
+              @for (e of employees; track e.id) {
+                <option [value]="e.id">{{ e.fullName }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-4">
+            <select class="form-select form-select-sm" [(ngModel)]="filterActivityTypeId" (ngModelChange)="load()">
+              <option value="">{{ '::AllActivityTypes' | abpLocalization }}</option>
+              @for (a of activityTypes; track a.id) {
+                <option [value]="a.id">{{ a.name }}</option>
+              }
+            </select>
+          </div>
+        </div>
         <table class="table table-bordered table-hover">
           <thead class="table-light">
             <tr>
@@ -60,18 +83,40 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 })
 export class ActivityCostListComponent implements OnInit {
   private service = inject(ActivityCostService);
+  private employeeService = inject(EmployeeService, { optional: true });
+  private activityTypeService = inject(ActivityTypeService, { optional: true });
+  private companyContext = inject(CompanyContextService, { optional: true });
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
 
   items: ActivityCostDto[] = [];
+  employees: EmployeeDto[] = [];
+  activityTypes: ActivityTypeDto[] = [];
+  filterEmployeeId = '';
+  filterActivityTypeId = '';
 
   ngOnInit() {
+    const companyId = this.companyContext?.currentCompanyId() || undefined;
+    this.employeeService?.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe({
+      next: (r) => { this.employees = r.items ?? []; },
+      error: () => { /* optional filter lookup */ },
+    });
+    this.activityTypeService?.getList().subscribe({
+      next: (r) => { this.activityTypes = r ?? []; },
+      error: () => { /* optional filter lookup */ },
+    });
     this.load();
   }
 
   load(): void {
-    this.service.getList({ maxResultCount: 200, skipCount: 0 } as any).subscribe(res => {
-      this.items = res.items ?? [];
+    this.service.getList({
+      employeeId: this.filterEmployeeId || undefined,
+      activityTypeId: this.filterActivityTypeId || undefined,
+      maxResultCount: 200,
+      skipCount: 0,
+    } as any).subscribe({
+      next: (res) => { this.items = res.items ?? []; },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::LoadFailed')),
     });
   }
 
