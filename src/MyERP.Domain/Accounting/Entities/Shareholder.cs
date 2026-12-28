@@ -51,10 +51,11 @@ public class Shareholder : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
             if (entry.FromNo <= fromNo && entry.ToNo >= toNo)
                 return "Complete";
-            if (entry.FromNo <= fromNo && fromNo <= entry.ToNo)
-                return "Partial";
-            if (entry.FromNo <= toNo && toNo <= entry.ToNo)
-                return "Partial";
+
+            // Any overlapping entry that does not completely cover [fromNo, toNo] —
+            // including an entry strictly contained inside [fromNo, toNo] — is a Partial overlap
+            // per ERPNext share_transfer.py:share_exists.
+            return "Partial";
         }
         return "Outside";
     }

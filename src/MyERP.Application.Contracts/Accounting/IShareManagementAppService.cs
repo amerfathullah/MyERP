@@ -32,4 +32,7 @@ public interface IShareTransferAppService : IApplicationService
     Task DeleteAsync(Guid id);
     Task<ShareTransferDto> SubmitAsync(Guid id);
     Task<ShareTransferDto> CancelAsync(Guid id);
+
+    /// <summary>Creates a balanced Draft Journal Entry for a submitted Issue or Purchase Share Transfer (ERPNext make_jv_entry).</summary>
+    Task<JournalEntryDto> CreateJournalEntryAsync(Guid id);
 }

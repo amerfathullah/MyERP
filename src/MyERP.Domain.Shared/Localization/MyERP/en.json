@@ -8164,6 +8164,10 @@
     "BankGuarantee": "Bank Guarantee",
     "BankGuaranteeDetails": "Bank Guarantee Details",
     "ReferenceOrder": "Reference Order",
-    "FetchOrderDetails": "Fetch Order Details"
+    "FetchOrderDetails": "Fetch Order Details",
+    "FromFolioNo": "From Folio No",
+    "ToFolioNo": "To Folio No",
+    "ShareRange": "Share Range",
+    "AllTransferTypes": "All Transfer Types"
   }
 }

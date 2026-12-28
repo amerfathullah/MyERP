@@ -74,10 +74,14 @@ public class ShareTransfer : FullAuditedAggregateRoot<Guid>, IMultiTenant
         switch (TransferType)
         {
             case ShareTransferType.Issue:
+                FromShareholderId = null;
+                FromFolioNo = null;
                 if (ToShareholderId == null)
                     throw new BusinessException(MyERPDomainErrorCodes.ShareTransferMissingParty).WithData("field", "ToShareholder");
                 break;
             case ShareTransferType.Purchase:
+                ToShareholderId = null;
+                ToFolioNo = null;
                 if (FromShareholderId == null)
                     throw new BusinessException(MyERPDomainErrorCodes.ShareTransferMissingParty).WithData("field", "FromShareholder");
                 if (AssetAccountId == null)
@@ -92,8 +96,11 @@ public class ShareTransfer : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (FromShareholderId.HasValue && FromShareholderId == ToShareholderId)
             throw new BusinessException(MyERPDomainErrorCodes.ShareTransferSellerBuyerSame);
 
-        if (NoOfShares <= 0)
+        if (FromNo <= 0 || NoOfShares <= 0)
             throw new BusinessException(MyERPDomainErrorCodes.ShareTransferCountMismatch);
+
+        if (Rate < 0m)
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive).WithData("field", "Rate");
 
         var expectedAmount = Math.Round(Rate * NoOfShares, amountPrecision, MidpointRounding.AwayFromZero);
         if (Amount != 0m && Math.Round(Amount, amountPrecision, MidpointRounding.AwayFromZero) != expectedAmount)
@@ -102,6 +109,19 @@ public class ShareTransfer : FullAuditedAggregateRoot<Guid>, IMultiTenant
         Amount = expectedAmount;
     }
 
-    public void MarkSubmitted() => Status = DocumentStatus.Submitted;
-    public void MarkCancelled() => Status = DocumentStatus.Cancelled;
+    public void MarkSubmitted()
+    {
+        if (Status != DocumentStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only Draft Share Transfers can be submitted.");
+        Status = DocumentStatus.Submitted;
+    }
+
+    public void MarkCancelled()
+    {
+        if (Status != DocumentStatus.Submitted)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only Submitted Share Transfers can be cancelled.");
+        Status = DocumentStatus.Cancelled;
+    }
 }

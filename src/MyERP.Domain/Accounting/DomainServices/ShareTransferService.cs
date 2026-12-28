@@ -36,6 +36,10 @@ public class ShareTransferService : DomainService
 
     public async Task SubmitAsync(ShareTransfer transfer, string companyTitle)
     {
+        if (transfer.Status != Core.DocumentStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only Draft Share Transfers can be submitted.");
+
         transfer.Validate();
 
         switch (transfer.TransferType)
@@ -45,6 +49,8 @@ public class ShareTransferService : DomainService
                 var companyHolder = await GetOrCreateCompanyShareholderAsync(transfer.CompanyId, companyTitle, transfer.TenantId);
                 ValidateNotAlreadyIssued(companyHolder, transfer);
                 var toHolder = await _shareholderRepository.GetAsync(transfer.ToShareholderId!.Value);
+                ValidateShareholderCompany(toHolder, transfer.CompanyId);
+                transfer.ToFolioNo = EnsureFolioNo(toHolder);
 
                 companyHolder.AddShareBalance(transfer.ShareTypeId, transfer.FromNo, transfer.ToNo, transfer.Rate, isCompany: true, currentState: "Issued");
                 toHolder.AddShareBalance(transfer.ShareTypeId, transfer.FromNo, transfer.ToNo, transfer.Rate);
@@ -56,7 +62,9 @@ public class ShareTransferService : DomainService
             case ShareTransferType.Purchase:
             {
                 var fromHolder = await _shareholderRepository.GetAsync(transfer.FromShareholderId!.Value);
+                ValidateShareholderCompany(fromHolder, transfer.CompanyId);
                 ValidateSharesHeld(fromHolder, transfer);
+                transfer.FromFolioNo = EnsureFolioNo(fromHolder);
                 var companyHolder = await GetOrCreateCompanyShareholderAsync(transfer.CompanyId, companyTitle, transfer.TenantId);
 
                 fromHolder.RemoveShareBalanceRange(transfer.ShareTypeId, transfer.FromNo, transfer.ToNo);
@@ -69,8 +77,12 @@ public class ShareTransferService : DomainService
             case ShareTransferType.Transfer:
             {
                 var fromHolder = await _shareholderRepository.GetAsync(transfer.FromShareholderId!.Value);
+                ValidateShareholderCompany(fromHolder, transfer.CompanyId);
                 ValidateSharesHeld(fromHolder, transfer);
                 var toHolder = await _shareholderRepository.GetAsync(transfer.ToShareholderId!.Value);
+                ValidateShareholderCompany(toHolder, transfer.CompanyId);
+                transfer.FromFolioNo = EnsureFolioNo(fromHolder);
+                transfer.ToFolioNo = EnsureFolioNo(toHolder);
 
                 fromHolder.RemoveShareBalanceRange(transfer.ShareTypeId, transfer.FromNo, transfer.ToNo);
                 toHolder.AddShareBalance(transfer.ShareTypeId, transfer.FromNo, transfer.ToNo, transfer.Rate);
@@ -86,6 +98,10 @@ public class ShareTransferService : DomainService
 
     public async Task CancelAsync(ShareTransfer transfer, string companyTitle)
     {
+        if (transfer.Status != Core.DocumentStatus.Submitted)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Only Submitted Share Transfers can be cancelled.");
+
         switch (transfer.TransferType)
         {
             case ShareTransferType.Issue:
@@ -127,6 +143,26 @@ public class ShareTransferService : DomainService
         }
 
         transfer.MarkCancelled();
+    }
+
+    private static void ValidateShareholderCompany(Shareholder holder, Guid companyId)
+    {
+        if (companyId != Guid.Empty && holder.CompanyId != Guid.Empty && holder.CompanyId != companyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                .WithData("shareholderCompany", holder.CompanyId)
+                .WithData("documentCompany", companyId)
+                .WithData("detail", $"Shareholder '{holder.Title}' does not belong to the transfer's company.");
+        }
+    }
+
+    private static string EnsureFolioNo(Shareholder holder)
+    {
+        if (string.IsNullOrWhiteSpace(holder.FolioNo))
+        {
+            holder.FolioNo = $"FN-{holder.Id.ToString("N")[..8].ToUpperInvariant()}";
+        }
+        return holder.FolioNo;
     }
 
     private static void ValidateNotAlreadyIssued(Shareholder companyHolder, ShareTransfer transfer)

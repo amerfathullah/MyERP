@@ -1,4 +1,4 @@
-import type { CreateUpdateShareTransferDto, ShareTransferDto } from './models';
+import type { CreateUpdateShareTransferDto, JournalEntryDto, ShareTransferDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -74,6 +74,14 @@ export class ShareTransferService {
   
 
   
+  createJournalEntry = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, JournalEntryDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/share-transfer/${id}/journal-entry`,
+    },
+      { apiName: this.apiName,...config });
+
   update = (id: string, input: CreateUpdateShareTransferDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, ShareTransferDto>({
       method: 'PUT',

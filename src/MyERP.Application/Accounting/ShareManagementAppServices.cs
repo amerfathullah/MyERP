@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Accounting.DomainServices;
 using MyERP.Accounting.Entities;
+using MyERP.Core;
 using MyERP.Core.Entities;
 using MyERP.Permissions;
 using MyERP.Shared;
@@ -10,6 +12,7 @@ using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
+using Volo.Abp.Domain.Entities;
 using Volo.Abp.Domain.Repositories;
 
 namespace MyERP.Accounting;
@@ -71,8 +74,10 @@ public class ShareholderAppService : ApplicationService, IShareholderAppService
             query = query.Where(s => s.CompanyId == input.CompanyId.Value);
         if (!string.IsNullOrWhiteSpace(input.Filter))
         {
-            var f = input.Filter;
-            query = query.Where(s => s.Title.Contains(f));
+            var f = input.Filter.Trim().ToLower();
+            query = query.Where(s =>
+                s.Title.ToLower().Contains(f)
+                || (s.FolioNo != null && s.FolioNo.ToLower().Contains(f)));
         }
 
         var totalCount = query.Count();
@@ -82,7 +87,8 @@ public class ShareholderAppService : ApplicationService, IShareholderAppService
 
     public async Task<ShareholderDto> GetAsync(Guid id)
     {
-        var shareholder = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var shareholder = (await _repository.WithDetailsAsync()).FirstOrDefault(s => s.Id == id)
+            ?? throw new EntityNotFoundException(typeof(Shareholder), id);
         return ObjectMapper.Map<Shareholder, ShareholderDto>(shareholder);
     }
 
@@ -100,7 +106,8 @@ public class ShareholderAppService : ApplicationService, IShareholderAppService
     [Authorize(MyERPPermissions.ShareManagement.Edit)]
     public async Task<ShareholderDto> UpdateAsync(Guid id, CreateUpdateShareholderDto input)
     {
-        var shareholder = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var shareholder = (await _repository.WithDetailsAsync()).FirstOrDefault(s => s.Id == id)
+            ?? throw new EntityNotFoundException(typeof(Shareholder), id);
 
         // Per ERPNext PR #61496 / commits 3421cba306 & 6ddb6d8617: protect shareholder registers
         if (shareholder.CompanyId != input.CompanyId)
@@ -134,7 +141,8 @@ public class ShareholderAppService : ApplicationService, IShareholderAppService
     [Authorize(MyERPPermissions.ShareManagement.Delete)]
     public async Task DeleteAsync(Guid id)
     {
-        var shareholder = (await _repository.WithDetailsAsync()).First(s => s.Id == id);
+        var shareholder = (await _repository.WithDetailsAsync()).FirstOrDefault(s => s.Id == id)
+            ?? throw new EntityNotFoundException(typeof(Shareholder), id);
 
         // Per ERPNext PR #61496 / commits 3421cba306 & 6ddb6d8617: protect shareholder registers
         if (shareholder.ShareBalances.Any(b => b.NoOfShares > 0))
@@ -181,8 +189,29 @@ public class ShareTransferAppService : ApplicationService, IShareTransferAppServ
         if (input.CompanyId.HasValue)
             query = query.Where(t => t.CompanyId == input.CompanyId.Value);
 
+        if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<DocumentStatus>(input.Status, true, out var status))
+            query = query.Where(t => t.Status == status);
+
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var f = input.Filter.Trim().ToLower();
+            var matchedType = Enum.TryParse<ShareTransferType>(input.Filter.Trim(), true, out var parsedType);
+            query = query.Where(t =>
+                (matchedType && t.TransferType == parsedType)
+                || (t.FromFolioNo != null && t.FromFolioNo.ToLower().Contains(f))
+                || (t.ToFolioNo != null && t.ToFolioNo.ToLower().Contains(f))
+                || (t.Remarks != null && t.Remarks.ToLower().Contains(f)));
+        }
+
+        if (input.FromDate.HasValue)
+            query = query.Where(t => t.Date >= input.FromDate.Value);
+
+        if (input.ToDate.HasValue)
+            query = query.Where(t => t.Date <= input.ToDate.Value);
+
         var totalCount = query.Count();
-        var items = query.OrderByDescending(t => t.Date).Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
+        var items = query.OrderByDescending(t => t.Date).ThenByDescending(t => t.CreationTime)
+            .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
         return new PagedResultDto<ShareTransferDto>(totalCount, items.Select(ObjectMapper.Map<ShareTransfer, ShareTransferDto>).ToList());
     }
 
@@ -201,7 +230,12 @@ public class ShareTransferAppService : ApplicationService, IShareTransferAppServ
             input.ShareTypeId, input.FromNo, input.ToNo, input.Rate, CurrentTenant.Id);
         ApplyInput(transfer, input);
         transfer.Validate();
+        await PopulateAndValidateShareholdersAsync(transfer);
         await _repository.InsertAsync(transfer);
+
+        await LogActivityAsync(transfer, "Created", "Draft", "Draft",
+            $"Share transfer ({transfer.TransferType}) created for shares {transfer.FromNo}-{transfer.ToNo}");
+
         return ObjectMapper.Map<ShareTransfer, ShareTransferDto>(transfer);
     }
 
@@ -209,13 +243,14 @@ public class ShareTransferAppService : ApplicationService, IShareTransferAppServ
     public async Task<ShareTransferDto> UpdateAsync(Guid id, CreateUpdateShareTransferDto input)
     {
         var transfer = await _repository.GetAsync(id);
-        if (transfer.Status != Core.DocumentStatus.Draft)
+        if (transfer.Status != DocumentStatus.Draft)
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("documentType", "ShareTransfer")
                 .WithData("status", transfer.Status.ToString());
         await ValidateTransferAccountsAsync(input.CompanyId, input.EquityOrLiabilityAccountId, input.AssetAccountId);
         ApplyInput(transfer, input);
         transfer.Validate();
+        await PopulateAndValidateShareholdersAsync(transfer);
         await _repository.UpdateAsync(transfer);
         return ObjectMapper.Map<ShareTransfer, ShareTransferDto>(transfer);
     }
@@ -278,6 +313,10 @@ public class ShareTransferAppService : ApplicationService, IShareTransferAppServ
         var company = await _companyRepository.GetAsync(transfer.CompanyId);
         await _shareTransferService.SubmitAsync(transfer, company.Name);
         await _repository.UpdateAsync(transfer);
+
+        await LogActivityAsync(transfer, "Submitted", "Draft", "Submitted",
+            $"Share transfer ({transfer.TransferType}) submitted for {transfer.NoOfShares} share(s) ({transfer.FromNo}-{transfer.ToNo})");
+
         return ObjectMapper.Map<ShareTransfer, ShareTransferDto>(transfer);
     }
 
@@ -288,7 +327,148 @@ public class ShareTransferAppService : ApplicationService, IShareTransferAppServ
         var company = await _companyRepository.GetAsync(transfer.CompanyId);
         await _shareTransferService.CancelAsync(transfer, company.Name);
         await _repository.UpdateAsync(transfer);
+
+        await LogActivityAsync(transfer, "Cancelled", "Submitted", "Cancelled",
+            $"Share transfer ({transfer.TransferType}) cancelled for shares {transfer.FromNo}-{transfer.ToNo}");
+
         return ObjectMapper.Map<ShareTransfer, ShareTransferDto>(transfer);
+    }
+
+    [Authorize(MyERPPermissions.JournalEntries.Create)]
+    public async Task<JournalEntryDto> CreateJournalEntryAsync(Guid id)
+    {
+        var transfer = await _repository.GetAsync(id);
+        if (transfer.Status != DocumentStatus.Submitted)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Journal Entry can only be created for a Submitted Share Transfer.");
+        }
+
+        if (transfer.TransferType == ShareTransferType.Transfer)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Journal Entry applies only to Issue or Purchase share transfers.");
+        }
+
+        if (transfer.Amount <= 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", "Amount");
+        }
+
+        if (transfer.EquityOrLiabilityAccountId == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ShareTransferMissingAccount)
+                .WithData("field", "EquityOrLiabilityAccount");
+        }
+
+        if (!transfer.AssetAccountId.HasValue || transfer.AssetAccountId.Value == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ShareTransferMissingAccount)
+                .WithData("field", "AssetAccount");
+        }
+
+        var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<FiscalYear, Guid>>();
+        var fyQuery = await fyRepo.GetQueryableAsync();
+        var postingDate = transfer.Date.Date;
+        var fiscalYear = fyQuery
+            .Where(f => f.CompanyId == transfer.CompanyId && f.StartDate <= postingDate && f.EndDate >= postingDate)
+            .OrderByDescending(f => f.StartDate)
+            .FirstOrDefault()
+            ?? throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"No fiscal year covers posting date {postingDate:yyyy-MM-dd}.");
+
+        var isIssue = transfer.TransferType == ShareTransferType.Issue;
+        var debitAccountId = isIssue ? transfer.AssetAccountId.Value : transfer.EquityOrLiabilityAccountId;
+        var creditAccountId = isIssue ? transfer.EquityOrLiabilityAccountId : transfer.AssetAccountId.Value;
+        var narration = isIssue
+            ? $"Share Issue: {transfer.NoOfShares} share(s) ({transfer.FromNo}-{transfer.ToNo}) @ {transfer.Rate:0.00}"
+            : $"Share Purchase (Buyback): {transfer.NoOfShares} share(s) ({transfer.FromNo}-{transfer.ToNo}) @ {transfer.Rate:0.00}";
+
+        var jeService = LazyServiceProvider.LazyGetRequiredService<IJournalEntryAppService>();
+        var je = await jeService.CreateAsync(new CreateJournalEntryDto
+        {
+            CompanyId = transfer.CompanyId,
+            FiscalYearId = fiscalYear.Id,
+            PostingDate = postingDate,
+            VoucherType = JournalEntryVoucherType.JournalEntry,
+            ReferenceType = "ShareTransfer",
+            ReferenceId = transfer.Id,
+            Narration = narration,
+            Lines = new List<CreateJournalEntryLineDto>
+            {
+                new()
+                {
+                    AccountId = debitAccountId,
+                    Amount = transfer.Amount,
+                    IsDebit = true,
+                    Description = narration,
+                },
+                new()
+                {
+                    AccountId = creditAccountId,
+                    Amount = transfer.Amount,
+                    IsDebit = false,
+                    Description = narration,
+                },
+            },
+        });
+
+        await LogActivityAsync(transfer, "JournalEntryCreated", "Submitted", "Submitted",
+            $"Journal Entry {je.EntryNumber ?? je.Id.ToString()[..8]} created for amount {transfer.Amount:C}");
+
+        return je;
+    }
+
+    private async Task PopulateAndValidateShareholdersAsync(ShareTransfer transfer)
+    {
+        if (LazyServiceProvider == null) return;
+        var shareholderRepo = LazyServiceProvider.LazyGetService<IRepository<Shareholder, Guid>>();
+        if (shareholderRepo == null) return;
+
+        if (transfer.FromShareholderId.HasValue)
+        {
+            var fromHolder = await shareholderRepo.FindAsync(transfer.FromShareholderId.Value);
+            if (fromHolder != null)
+            {
+                if (transfer.CompanyId != Guid.Empty && fromHolder.CompanyId != Guid.Empty && fromHolder.CompanyId != transfer.CompanyId)
+                    throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("shareholderCompany", fromHolder.CompanyId)
+                        .WithData("documentCompany", transfer.CompanyId);
+                transfer.FromFolioNo = fromHolder.FolioNo;
+            }
+        }
+
+        if (transfer.ToShareholderId.HasValue)
+        {
+            var toHolder = await shareholderRepo.FindAsync(transfer.ToShareholderId.Value);
+            if (toHolder != null)
+            {
+                if (transfer.CompanyId != Guid.Empty && toHolder.CompanyId != Guid.Empty && toHolder.CompanyId != transfer.CompanyId)
+                    throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("shareholderCompany", toHolder.CompanyId)
+                        .WithData("documentCompany", transfer.CompanyId);
+                transfer.ToFolioNo = toHolder.FolioNo;
+            }
+        }
+    }
+
+    private async Task LogActivityAsync(ShareTransfer transfer, string action, string fromStatus, string toStatus, string detail)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+        await activityLogRepo.InsertAsync(new DocumentActivityLog(
+            GuidGenerator?.Create() ?? Guid.NewGuid(),
+            "ShareTransfer",
+            transfer.Id,
+            action,
+            transfer.CompanyId,
+            $"{transfer.TransferType} {transfer.FromNo}-{transfer.ToNo}",
+            fromStatus,
+            toStatus,
+            CurrentUser?.Id,
+            detail,
+            CurrentTenant?.Id));
     }
 
     private static void ApplyInput(ShareTransfer transfer, CreateUpdateShareTransferDto input)
