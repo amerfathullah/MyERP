@@ -36,7 +36,7 @@ public class PriceList : FullAuditedAggregateRoot<Guid>, IMultiTenant
         : base(id)
     {
         SetName(name);
-        CurrencyCode = currencyCode;
+        SetCurrencyCode(currencyCode);
         IsSelling = isSelling;
         IsBuying = isBuying;
         TenantId = tenantId;
@@ -44,7 +44,12 @@ public class PriceList : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void SetName(string name)
     {
-        Name = Check.NotNullOrWhiteSpace(name, nameof(name), PriceListConsts.MaxNameLength);
+        Name = Check.NotNullOrWhiteSpace(name, nameof(name), PriceListConsts.MaxNameLength).Trim();
+    }
+
+    public void SetCurrencyCode(string currencyCode)
+    {
+        CurrencyCode = Check.NotNullOrWhiteSpace(currencyCode, nameof(currencyCode), 10).Trim().ToUpperInvariant();
     }
 
     /// <summary>

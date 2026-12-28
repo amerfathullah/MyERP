@@ -40,8 +40,23 @@ public class ItemAlternativeAppService :
 
     private async Task ValidateAlternativeItemAsync(Guid baseItemId, Guid altItemId, bool twoWay = false)
     {
-        var itemValidation = LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
-        await itemValidation.ValidateItemsForTransactionAsync(new[] { baseItemId, altItemId });
+        if (baseItemId == Guid.Empty || altItemId == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "Base item and alternative item are required.");
+        }
+
+        if (baseItemId == altItemId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("reason", "Alternative item must not be same as base item");
+        }
+
+        var itemValidation = LazyServiceProvider?.LazyGetService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
+        if (itemValidation != null)
+        {
+            await itemValidation.ValidateItemsForTransactionAsync(new[] { baseItemId, altItemId });
+        }
 
         var baseItem = await _itemRepository.GetAsync(baseItemId);
         if (!baseItem.AllowAlternativeItem)
@@ -122,12 +137,40 @@ public class ItemAlternativeAppService :
         var reverseTwoWay = await Repository.GetListAsync(ia => ia.AlternativeItemId == itemId && ia.TwoWay);
 
         var allEntities = direct.Concat(reverseTwoWay).DistinctBy(ia => ia.Id).ToList();
-        var result = new List<ItemAlternativeDto>();
-        foreach (var entity in allEntities)
+        return await MapToGetListOutputDtosAsync(allEntities);
+    }
+
+    protected override Task<ItemAlternativeDto> MapToGetOutputDtoAsync(ItemAlternative entity)
+    {
+        return MapToDtoWithNamesAsync(entity);
+    }
+
+    protected override async Task<List<ItemAlternativeDto>> MapToGetListOutputDtosAsync(List<ItemAlternative> entities)
+    {
+        var itemIds = entities
+            .SelectMany(e => new[] { e.ItemId, e.AlternativeItemId })
+            .Distinct()
+            .ToList();
+
+        var items = itemIds.Count > 0
+            ? (await _itemRepository.GetListAsync(i => itemIds.Contains(i.Id))).ToDictionary(i => i.Id)
+            : new Dictionary<Guid, Item>();
+
+        return entities.Select(entity =>
         {
-            result.Add(await MapToDtoWithNamesAsync(entity));
-        }
-        return result;
+            var dto = ObjectMapper.Map<ItemAlternative, ItemAlternativeDto>(entity);
+            if (items.TryGetValue(entity.ItemId, out var item))
+            {
+                dto.ItemCode = item.ItemCode;
+                dto.ItemName = item.ItemName;
+            }
+            if (items.TryGetValue(entity.AlternativeItemId, out var altItem))
+            {
+                dto.AlternativeItemCode = altItem.ItemCode;
+                dto.AlternativeItemName = altItem.ItemName;
+            }
+            return dto;
+        }).ToList();
     }
 
     private async Task<ItemAlternativeDto> MapToDtoWithNamesAsync(ItemAlternative entity)

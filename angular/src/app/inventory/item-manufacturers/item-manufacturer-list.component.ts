@@ -185,6 +185,7 @@ export class ItemManufacturerListComponent implements OnInit {
           this.toaster.success('::SuccessfullyDeleted');
           this.load();
         },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

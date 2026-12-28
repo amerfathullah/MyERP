@@ -117,8 +117,19 @@ export class ItemAttributeListComponent implements OnInit {
   }
 
   createAttribute() {
+    const trimmedName = this.newName.trim();
+    if (!trimmedName) {
+      this.toaster.error('::RequiredField');
+      return;
+    }
+
+    if (this.isNumeric && (this.fromRange >= this.toRange || this.increment <= 0)) {
+      this.toaster.error('::ValidationFailed');
+      return;
+    }
+
     const dto: any = {
-      name: this.newName.trim(),
+      name: trimmedName,
       isNumeric: this.isNumeric,
       values: []
     };
@@ -133,7 +144,8 @@ export class ItemAttributeListComponent implements OnInit {
         this.newName = '';
         this.isNumeric = false;
         this.loadData();
-      }
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
@@ -147,14 +159,21 @@ export class ItemAttributeListComponent implements OnInit {
         valInput.value = '';
         abbrInput.value = '';
         this.loadData();
-      }
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   deleteAttribute(id: string) {
     this.confirmation.warn('::DeleteConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.service.delete(id).subscribe({ next: () => this.loadData() });
+      this.service.delete(id).subscribe({
+        next: () => {
+          this.toaster.success('::SuccessfullyDeleted');
+          this.loadData();
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+      });
     });
   }
 }

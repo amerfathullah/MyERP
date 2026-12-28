@@ -39,7 +39,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <label class="form-label">{{ 'MyERP::AlternativeItem' | abpLocalization }} *</label>
               <select class="form-select" formControlName="alternativeItemId">
                 <option value="">-- {{ 'MyERP::Select' | abpLocalization }} --</option>
-                @for (item of items; track item.id) {
+                @for (item of availableAlternativeItems; track item.id) {
                   <option [value]="item.id">{{ item.itemCode }} - {{ item.itemName }}</option>
                 }
               </select>
@@ -111,15 +111,23 @@ export class ItemAlternativeFormComponent implements OnInit {
     });
 
     if (this.isEditMode && this.id) {
-      this.service.get(this.id).subscribe((item) => {
-        this.form.patchValue({
-          companyId: item.companyId,
-          itemId: item.itemId,
-          alternativeItemId: item.alternativeItemId,
-          twoWay: item.twoWay,
-        });
+      this.service.get(this.id).subscribe({
+        next: (item) => {
+          this.form.patchValue({
+            companyId: item.companyId,
+            itemId: item.itemId,
+            alternativeItemId: item.alternativeItemId,
+            twoWay: item.twoWay,
+          });
+        },
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     }
+  }
+
+  get availableAlternativeItems(): ItemDto[] {
+    const selectedItemId = this.form.get('itemId')?.value;
+    return this.items.filter(i => !selectedItemId || i.id !== selectedItemId);
   }
 
   save(): void {

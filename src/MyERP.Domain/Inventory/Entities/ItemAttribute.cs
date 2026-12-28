@@ -47,7 +47,7 @@ public class ItemAttribute : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public ItemAttribute(Guid id, string attributeName, bool isNumeric = false, Guid? tenantId = null)
         : base(id)
     {
-        AttributeName = Check.NotNullOrWhiteSpace(attributeName, nameof(attributeName));
+        AttributeName = Check.NotNullOrWhiteSpace(attributeName, nameof(attributeName)).Trim();
         IsNumeric = isNumeric;
         TenantId = tenantId;
     }
@@ -73,17 +73,27 @@ public class ItemAttribute : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     /// <summary>
     /// Add a discrete text value to the attribute.
+    /// Enforces ERPNext item_attribute.py validate_duplication(): both value and abbreviation must be unique (case-insensitive).
     /// </summary>
     public void AddValue(string value, string abbreviation)
     {
         if (IsNumeric)
             throw new BusinessException(MyERPDomainErrorCodes.NumericAttributeCannotHaveTextValues);
 
-        if (Values.Any(v => string.Equals(v.AttributeValue, value, StringComparison.OrdinalIgnoreCase)))
-            throw new BusinessException(MyERPDomainErrorCodes.DuplicateAttributeValue)
-                .WithData("value", value);
+        var trimmedValue = Check.NotNullOrWhiteSpace(value, nameof(value)).Trim();
+        var trimmedAbbr = Check.NotNullOrWhiteSpace(abbreviation, nameof(abbreviation)).Trim();
 
-        Values.Add(new ItemAttributeValue(Guid.NewGuid(), Id, value, abbreviation));
+        if (Values.Any(v => string.Equals(v.AttributeValue, trimmedValue, StringComparison.OrdinalIgnoreCase)))
+            throw new BusinessException(MyERPDomainErrorCodes.DuplicateAttributeValue)
+                .WithData("value", trimmedValue)
+                .WithData("detail", $"Attribute value '{trimmedValue}' must appear only once.");
+
+        if (Values.Any(v => string.Equals(v.Abbreviation, trimmedAbbr, StringComparison.OrdinalIgnoreCase)))
+            throw new BusinessException(MyERPDomainErrorCodes.DuplicateAttributeValue)
+                .WithData("abbreviation", trimmedAbbr)
+                .WithData("detail", $"Abbreviation '{trimmedAbbr}' must appear only once.");
+
+        Values.Add(new ItemAttributeValue(Guid.NewGuid(), Id, trimmedValue, trimmedAbbr));
     }
 
     /// <summary>
@@ -119,8 +129,8 @@ public class ItemAttributeValue : Entity<Guid>
         : base(id)
     {
         ItemAttributeId = attributeId;
-        AttributeValue = value;
-        Abbreviation = Check.NotNullOrWhiteSpace(abbreviation, nameof(abbreviation));
+        AttributeValue = Check.NotNullOrWhiteSpace(value, nameof(value)).Trim();
+        Abbreviation = Check.NotNullOrWhiteSpace(abbreviation, nameof(abbreviation)).Trim();
     }
 }
 

@@ -56,8 +56,11 @@ public class ItemManufacturerAppService :
                 .WithData("reason", "An entry for this item, manufacturer, and part number already exists.");
         }
 
-        var itemValidation = LazyServiceProvider.LazyGetRequiredService<DomainServices.ItemTransactionValidationService>();
-        await itemValidation.ValidateItemAsync(input.ItemId);
+        var itemValidation = LazyServiceProvider?.LazyGetService<DomainServices.ItemTransactionValidationService>();
+        if (itemValidation != null)
+        {
+            await itemValidation.ValidateItemAsync(input.ItemId);
+        }
 
         var entity = new ItemManufacturer(
             GuidGenerator.Create(),
@@ -73,17 +76,20 @@ public class ItemManufacturerAppService :
         if (input.IsDefault)
         {
             await ClearOtherDefaultsAsync(input.CompanyId, input.ItemId);
-            await UpdateItemDefaultManufacturerAsync(input.ItemId, input.ManufacturerId, input.ManufacturerPartNo);
+            await UpdateItemDefaultManufacturerAsync(entity.ItemId, entity.ManufacturerId, entity.ManufacturerPartNo);
         }
 
         await Repository.InsertAsync(entity, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "ItemManufacturer", entity.Id,
-            "Created", entity.CompanyId,
-            entity.ManufacturerPartNo, "Draft", "Active", CurrentUser.Id,
-            $"Item manufacturer part '{entity.ManufacturerPartNo}' created for item {entity.ItemId.ToString()[..8]}", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "ItemManufacturer", entity.Id,
+                "Created", entity.CompanyId,
+                entity.ManufacturerPartNo, "Draft", "Active", CurrentUser.Id,
+                $"Item manufacturer part '{entity.ManufacturerPartNo}' created for item {entity.ItemId.ToString()[..8]}", CurrentTenant.Id));
+        }
 
         return await MapToDtoWithNamesAsync(entity);
     }
@@ -92,6 +98,10 @@ public class ItemManufacturerAppService :
     public override async Task<ItemManufacturerDto> UpdateAsync(Guid id, CreateUpdateItemManufacturerDto input)
     {
         var entity = await Repository.GetAsync(id);
+        var wasDefault = entity.IsDefault;
+        var prevItemId = entity.ItemId;
+        var prevManufacturerId = entity.ManufacturerId;
+        var prevPartNo = entity.ManufacturerPartNo;
 
         var existing = await Repository.FindAsync(im =>
             im.Id != id &&
@@ -106,8 +116,11 @@ public class ItemManufacturerAppService :
                 .WithData("reason", "An entry for this item, manufacturer, and part number already exists.");
         }
 
-        var itemValidation = LazyServiceProvider.LazyGetRequiredService<DomainServices.ItemTransactionValidationService>();
-        await itemValidation.ValidateItemAsync(input.ItemId);
+        var itemValidation = LazyServiceProvider?.LazyGetService<DomainServices.ItemTransactionValidationService>();
+        if (itemValidation != null)
+        {
+            await itemValidation.ValidateItemAsync(input.ItemId);
+        }
 
         entity.ItemId = input.ItemId;
         entity.ManufacturerId = input.ManufacturerId;
@@ -115,33 +128,61 @@ public class ItemManufacturerAppService :
         entity.Description = input.Description;
         entity.IsDefault = input.IsDefault;
 
-        if (input.IsDefault)
+        // Per ERPNext item_manufacturer.py manage_default_item_manufacturer():
+        // clear previous item's default when IsDefault was unchecked or identifying fields changed
+        var defaultChanged = wasDefault != entity.IsDefault
+            || prevItemId != entity.ItemId
+            || prevManufacturerId != entity.ManufacturerId
+            || !string.Equals(prevPartNo, entity.ManufacturerPartNo, StringComparison.Ordinal);
+
+        if (wasDefault && defaultChanged)
         {
-            await ClearOtherDefaultsAsync(input.CompanyId, input.ItemId, id);
-            await UpdateItemDefaultManufacturerAsync(input.ItemId, input.ManufacturerId, input.ManufacturerPartNo);
+            await ClearItemDefaultIfMatchingAsync(prevItemId, prevManufacturerId, prevPartNo);
+        }
+
+        if (entity.IsDefault)
+        {
+            await ClearOtherDefaultsAsync(input.CompanyId, entity.ItemId, id);
+            await UpdateItemDefaultManufacturerAsync(entity.ItemId, entity.ManufacturerId, entity.ManufacturerPartNo);
         }
 
         await Repository.UpdateAsync(entity, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "ItemManufacturer", entity.Id,
-            "Updated", entity.CompanyId,
-            entity.ManufacturerPartNo, "Active", "Active", CurrentUser.Id,
-            $"Item manufacturer part '{entity.ManufacturerPartNo}' updated for item {entity.ItemId.ToString()[..8]}", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "ItemManufacturer", entity.Id,
+                "Updated", entity.CompanyId,
+                entity.ManufacturerPartNo, "Active", "Active", CurrentUser.Id,
+                $"Item manufacturer part '{entity.ManufacturerPartNo}' updated for item {entity.ItemId.ToString()[..8]}", CurrentTenant.Id));
+        }
 
         return await MapToDtoWithNamesAsync(entity);
+    }
+
+    /// <summary>
+    /// Clears the parent Item's default manufacturer fields when deleting the default ItemManufacturer
+    /// per ERPNext item_manufacturer.py on_trash().
+    /// </summary>
+    [Authorize(MyERPPermissions.ItemManufacturers.Delete)]
+    public override async Task DeleteAsync(Guid id)
+    {
+        var entity = await Repository.FindAsync(id);
+        if (entity == null) return;
+
+        if (entity.IsDefault)
+        {
+            await ClearItemDefaultIfMatchingAsync(entity.ItemId, entity.ManufacturerId, entity.ManufacturerPartNo);
+        }
+
+        await Repository.DeleteAsync(entity, autoSave: true);
     }
 
     public async Task<List<ItemManufacturerDto>> GetListByItemAsync(Guid itemId)
     {
         var entities = await Repository.GetListAsync(im => im.ItemId == itemId);
-        var result = new List<ItemManufacturerDto>();
-        foreach (var entity in entities)
-        {
-            result.Add(await MapToDtoWithNamesAsync(entity));
-        }
-        return result;
+        return await MapToGetListOutputDtosAsync(entities);
     }
 
     private async Task ClearOtherDefaultsAsync(Guid companyId, Guid itemId, Guid? currentId = null)
@@ -166,6 +207,19 @@ public class ItemManufacturerAppService :
         {
             item.DefaultManufacturerId = manufacturerId;
             item.DefaultManufacturerPartNo = partNo;
+            await _itemRepository.UpdateAsync(item, autoSave: true);
+        }
+    }
+
+    private async Task ClearItemDefaultIfMatchingAsync(Guid itemId, Guid manufacturerId, string partNo)
+    {
+        var item = await _itemRepository.FindAsync(itemId);
+        if (item != null
+            && item.DefaultManufacturerId == manufacturerId
+            && string.Equals(item.DefaultManufacturerPartNo, partNo, StringComparison.Ordinal))
+        {
+            item.DefaultManufacturerId = null;
+            item.DefaultManufacturerPartNo = null;
             await _itemRepository.UpdateAsync(item, autoSave: true);
         }
     }

@@ -148,6 +148,7 @@ export class ItemManufacturerFormComponent implements OnInit {
             isDefault: Boolean(dto.isDefault),
           });
         },
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     }
   }
@@ -160,9 +161,20 @@ export class ItemManufacturerFormComponent implements OnInit {
 
   save(): void {
     if (this.form.invalid) return;
+    const raw = this.form.value;
+    const trimmedPartNo = (raw.manufacturerPartNo ?? '').trim();
+    if (!trimmedPartNo) {
+      this.toaster.error('::RequiredField');
+      return;
+    }
+
     this.saving.set(true);
 
-    const payload = this.form.value;
+    const payload = {
+      ...raw,
+      manufacturerPartNo: trimmedPartNo,
+      description: (raw.description ?? '').trim() || null,
+    };
     const req$ = this.isEditMode
       ? this.service.update(this.editId, payload)
       : this.service.create(payload);
